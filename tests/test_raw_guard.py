@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from zavisha_core.raw_guard import REASON, decide_raw
+from zavisha_core.raw_guard import REASON, REASON_SEARCH, decide_raw
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugins" / "privacy"
@@ -41,12 +41,31 @@ def test_grep_and_glob_paths(tmp_path):
     assert call(tmp_path, "Glob", pattern="raw/**").block
     assert call(tmp_path, "Glob", pattern=str(tmp_path / "raw" / "*.txt").replace("\\", "/")).block
     assert call(tmp_path, "Grep", pattern="x", glob="raw/**").block
+    assert call(tmp_path, "Read", file_path="\\\\?\\" + str(tmp_path / "raw" / "a.txt")).block
 
 
-def test_missing_path_is_project_root_and_allowed(tmp_path):
+def test_missing_path_is_project_root_and_allowed_without_raw(tmp_path):
     assert not call(tmp_path, "Grep", pattern="x").block
     assert not call(tmp_path, "Glob", pattern="**/*.md").block
     assert not call(tmp_path, "Grep", pattern="raw/x", path="sources").block  # regex, not a path
+
+
+def test_search_over_root_blocked_when_raw_exists(tmp_path):
+    (tmp_path / "raw").mkdir()
+    (tmp_path / "sources").mkdir()
+    for tool, extra in (("Grep", {"pattern": "PESEL"}), ("Grep", {"pattern": "x", "path": "."}),
+                        ("Grep", {"pattern": "x", "path": str(tmp_path)}), ("Glob", {"pattern": "**/*.md"}),
+                        ("Glob", {"pattern": "raw*/**"}), ("Glob", {"pattern": "{raw,x}/**"}),
+                        ("Glob", {"pattern": "*/a.txt"}), ("Glob", {"pattern": "RAW/**"})):
+        assert call(tmp_path, tool, **extra).block, (tool, extra)
+    d = call(tmp_path, "Grep", pattern="x")
+    assert d.reason == REASON_SEARCH and "path=sources/" in d.reason
+    assert call(tmp_path, "Glob", pattern="*/a.txt", path=str(tmp_path).upper()).block or os.name != "nt"
+    assert call(tmp_path, "Glob", pattern=str(tmp_path / "r*" / "a.txt").replace("\\", "/")).block
+    assert not call(tmp_path, "Grep", pattern="x", path="sources").block
+    assert not call(tmp_path, "Glob", pattern="**/*.md", path="sources").block
+    assert not call(tmp_path, "Glob", pattern="sources/**").block
+    assert not call(tmp_path, "Read", file_path="sources/a.md").block
 
 
 def test_allows_sources(tmp_path):
@@ -56,7 +75,8 @@ def test_allows_sources(tmp_path):
 
 
 def test_blocks_bash_cat_raw(tmp_path):
-    for c in ("cat raw/a.txt", "type raw\\a.txt", 'cat "raw/a.txt"', "cat ./raw/a.txt", "ls x/raw/", "cat --file=raw/a"):
+    for c in ("cat raw/a.txt", "type raw\\a.txt", 'cat "raw/a.txt"', "cat ./raw/a.txt", "ls x/raw/", "cat --file=raw/a",
+              "cat {raw,x}/a.txt", "cat x,raw/a.txt", "cat (raw/a.txt)", "cat @raw/a"):
         assert call(tmp_path, "Bash", command=c).block, c
     assert call(tmp_path, "PowerShell", command="Get-Content raw\\a.txt").block
 
@@ -71,8 +91,10 @@ def test_allows_workshop_scripts(tmp_path):
     for c in (
         "uv run --script plugins/privacy/scripts/anonymize.py raw/a.txt",
         'uv run --script "C:/p/scripts/anonymize.py" raw/a.txt --out sources/a.md',
-        "python x/source_import.py raw/a.pdf",
-        "python.exe C:\\p\\source_import.py raw\\a.pdf",
+        "python plugins/analyst/scripts/source_import.py raw/a.pdf",
+        "python.exe -I C:\\p\\scripts\\source_import.py raw\\a.pdf",
+        'uv run --script "C:/p/plugins/privacy/scripts/anonymize.py" raw/a.txt',
+        "uv run --quiet --with pyyaml x/scripts/anonymize.py raw/a.txt",
     ):
         assert not call(tmp_path, "Bash", command=c).block, c
 
@@ -91,6 +113,20 @@ def test_workshop_exception_rejects_chaining(tmp_path):
         "cat raw/x; echo anonymize.py",
         "cat raw/a.txt anonymize.py",
         "cat raw/a.txt source_import.py",
+        "uv run cat raw/b.txt x/anonymize.py",
+        "uv run cat raw/b.txt x/scripts/anonymize.py",
+        "python -c \"print(open('raw/b.txt').read())\" anonymize.py",
+        "python -c \"print(open('raw/b.txt').read())\" x/scripts/anonymize.py",
+        "python -m http.server x/scripts/anonymize.py raw/a",
+        "python x/scripts/anonymize.py raw/a.txt & cat raw/b.txt",
+        "python x/scripts/anonymize.py raw/a.txt & Get-Content raw/b.txt",
+        "python x/scripts/anonymize.py (Get-Content raw/b.txt)",
+        "python x/scripts/anonymize.py @(Get-Content raw/b.txt)",
+        "python x/scripts/anonymize.py {raw/b.txt}",
+        "python x/scripts/anonymize.py $HOME raw/a.txt",
+        "python x/anonymize.py raw/a.txt",
+        "python source_import.py raw/a.pdf",
+        "python x/scripts/other.py raw/a.txt",
         "echo anonymize.py raw/a.txt",
     ):
         assert call(tmp_path, "Bash", command=c).block, c

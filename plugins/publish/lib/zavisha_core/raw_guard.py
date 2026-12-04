@@ -10,32 +10,62 @@ from .guard import GuardDecision
 SHELL_TOOLS = {"Bash", "PowerShell"}
 PATH_TOOLS = {"Read", "Grep", "Glob", "NotebookRead"}
 PATH_KEYS = ("file_path", "notebook_path", "path")
-RAW_TEXT_RE = re.compile(r"""(^|[\s"'=/\\])raw[/\\]""", re.IGNORECASE)
+RAW_TEXT_RE = re.compile(
+    r"""(^|[\s"'=/\\:,({@])raw[/\\]|\{[^}]*\braw\b[^}]*\}""", re.IGNORECASE)  # 2nd branch: {raw,x}
 WORKSHOP_SCRIPTS = ("source_import.py", "anonymize.py")
-INTERPRETERS = {"uv", "python", "python3", "py", "pythonw"}
-CHAIN_CHARS = (";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "\r")
+PYTHON_RE = re.compile(r"python(3(\.\d+)?)?|py|pythonw")
+PYTHON_FLAGS = {"-I", "-u", "-B", "-E", "-s", "-O"}
+UV_VALUE_FLAGS = {"--with", "--python", "-p", "--project", "--directory", "--with-requirements",
+                  "--env-file", "--extra", "--group", "--index"}
+TOKEN_RE = re.compile(r"\"[^\"]*\"|'[^']*'|\S+")
+CHAIN_CHARS = (";", "&", "|", "`", "$", ">", "<", "(", ")", "{", "}", "\n", "\r")
 GLOB_CHARS = "*?[{"
 
+REASON_SEARCH = (
+    "Blocked: raw/ holds unprocessed sources and this search would reach it. "
+    "Search sources/ instead (set path=sources/ or another folder that does not contain raw/)."
+)
 REASON = (
     "Blocked: raw/ holds unprocessed sources. Import and anonymise them first "
     "(/zavisha:ingest); then read sources/."
 )
 
 
+def _clean(raw_path: str) -> str:
+    for prefix in ("\\\\?\\", "//?/"):
+        if raw_path.startswith(prefix):
+            return raw_path[len(prefix):]
+    return raw_path
+
+
 def _norm(p: Path) -> str:
     return os.path.normcase(str(p))
 
 
-def _inside_raw(raw_path: str, base: Path, raw_dir: Path) -> bool:
-    p = Path(raw_path)
+def _resolved(raw_path: str, base: Path) -> Path:
+    p = Path(_clean(raw_path))
     if not p.is_absolute():
         p = Path(base) / p
     try:
-        p = p.resolve()
+        return p.resolve()
     except OSError:
-        pass
-    target, root = _norm(p), _norm(raw_dir)
-    return target == root or target.startswith(root.rstrip("\\/") + os.sep)
+        return p
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    c, r = _norm(child), _norm(parent).rstrip("\\/")
+    return c.rstrip("\\/") == r or c.startswith(r + os.sep)
+
+
+def _inside_raw(raw_path: str, base: Path, raw_dir: Path) -> bool:
+    return _is_within(_resolved(raw_path, base), raw_dir)
+
+
+def _search_blocked(search_base: Path, raw_dir: Path) -> bool:
+    """A recursive search from a directory that is or contains raw/ would reach it."""
+    if not raw_dir.exists():
+        return False
+    return _is_within(search_base, raw_dir) or _is_within(raw_dir, search_base)
 
 
 def _glob_literal_prefix(pattern: str) -> str:
@@ -46,21 +76,38 @@ def _glob_literal_prefix(pattern: str) -> str:
     return prefix
 
 
+def _base(t: str) -> str:
+    name = re.split(r"[/\\]", t)[-1].lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def _is_workshop_script(token: str) -> bool:
+    parts = re.split(r"[/\\]", token)
+    return len(parts) >= 2 and parts[-1].lower() in WORKSHOP_SCRIPTS and parts[-2].lower() == "scripts"
+
+
 def _is_workshop_script_call(command: str) -> bool:
-    """True only for a plain interpreter call of a workshop script: no chaining, redirection or substitution."""
+    """True only when the program executed is a workshop script (R28/R29): a plain python or
+    `uv run` call, no -c/-m, no chaining, redirection, substitution or grouping."""
     if any(c in command for c in CHAIN_CHARS):
         return False
-    tokens = [t.strip("\"'") for t in command.split()]
+    tokens = [t.strip("\"'") for t in TOKEN_RE.findall(command)]
     if not tokens:
         return False
-
-    def base(t: str) -> str:
-        name = re.split(r"[/\\]", t)[-1].lower()
-        return name[:-4] if name.endswith(".exe") else name
-
-    if base(tokens[0]) not in INTERPRETERS and base(tokens[0]) not in WORKSHOP_SCRIPTS:
+    first = _base(tokens[0])
+    i = 1
+    if PYTHON_RE.fullmatch(first):
+        while i < len(tokens) and tokens[i] in PYTHON_FLAGS:
+            i += 1
+    elif first == "uv":
+        if len(tokens) < 2 or tokens[1] != "run":
+            return False
+        i = 2
+        while i < len(tokens) and tokens[i].startswith("-"):
+            i += 2 if tokens[i] in UV_VALUE_FLAGS else 1
+    else:
         return False
-    return any(base(t) in WORKSHOP_SCRIPTS for t in tokens)
+    return i < len(tokens) and _is_workshop_script(tokens[i])
 
 
 def decide_raw(hook_input: dict, project_root: Path) -> GuardDecision:
@@ -90,27 +137,39 @@ def decide_raw(hook_input: dict, project_root: Path) -> GuardDecision:
     except OSError:
         pass
 
-    # A missing path means the project root (or cwd), which is not blocked.
-    search_base = base
-    for key in PATH_KEYS:
-        value = tool_input.get(key)
-        if isinstance(value, str) and value:
-            if _inside_raw(value, base, raw_dir):
+    if tool in ("Read", "NotebookRead"):
+        for key in ("file_path", "notebook_path"):
+            value = tool_input.get(key)
+            if isinstance(value, str) and value and _inside_raw(value, base, raw_dir):
                 return GuardDecision(True, REASON)
-            if key == "path":
-                search_base = Path(value) if Path(value).is_absolute() else base / value
+        return GuardDecision(False)
 
-    for key in ("pattern", "glob"):
-        if tool == "Glob" and key == "glob":
-            continue
-        if tool == "Grep" and key == "pattern":
-            continue  # a regex, not a path
-        value = tool_input.get(key)
-        if not isinstance(value, str) or not value:
-            continue
-        if RAW_TEXT_RE.search(value) or value.lower().startswith("raw/"):
+    # Grep / Glob: the search base is `path`, or the project root when it is missing or ".".
+    root = Path(project_root)
+    value = tool_input.get("path")
+    if isinstance(value, str) and value and value != ".":
+        if _inside_raw(value, base, raw_dir):
             return GuardDecision(True, REASON)
-        prefix = _glob_literal_prefix(value)
-        if prefix and _inside_raw(prefix, search_base, raw_dir):
+        search_base = _resolved(value, base)
+    else:
+        search_base = _resolved(str(root), root)
+
+    if tool == "Grep":
+        glob = tool_input.get("glob")
+        if isinstance(glob, str) and RAW_TEXT_RE.search(glob):
             return GuardDecision(True, REASON)
+        if _search_blocked(search_base, raw_dir):
+            return GuardDecision(True, REASON_SEARCH)
+        return GuardDecision(False)
+
+    pattern = tool_input.get("pattern")  # Glob
+    if not isinstance(pattern, str) or not pattern:
+        return GuardDecision(_search_blocked(search_base, raw_dir), REASON_SEARCH)
+    if RAW_TEXT_RE.search(pattern) or pattern.lower().startswith("raw/") or pattern.lower() == "raw":
+        return GuardDecision(True, REASON)
+    # The directory the pattern starts walking from; a wildcard in the first segment keeps it
+    # at the search base, which then contains raw/.
+    effective = _resolved(_glob_literal_prefix(_clean(pattern)) or ".", search_base)
+    if _inside_raw(str(effective), search_base, raw_dir) or _search_blocked(effective, raw_dir):
+        return GuardDecision(True, REASON_SEARCH if _is_within(raw_dir, effective) else REASON)
     return GuardDecision(False)
