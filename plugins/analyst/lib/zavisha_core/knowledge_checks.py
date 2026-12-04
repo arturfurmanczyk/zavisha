@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .artifact import Artifact, SECTION_RE, parse_artifact, required_sections, validate_metadata
+from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
 from .templates_spec import TEMPLATE_SECTIONS
 
@@ -22,7 +23,6 @@ ID_RE = re.compile(r"\b(TERM|RULE|PROC|ROLE|ADR|PRI|SYS|SRC|DISC|Q|A)-\d+\b")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
 REFERENCE_DIRS = ("specs", "openspec")
 LAYER_FILES = ("product", "domain", "architecture")
-_FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -74,24 +74,21 @@ def _body_start(lines: list[str]) -> int:
     return 0
 
 
-def _scan_file(path: Path, definitions: bool) -> tuple[list[_Row], list[tuple[str, Path, int]]]:
+def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tuple[list[_Row], list[tuple[str, Path, int]]]:
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return [], []
     rows: list[_Row] = []
     refs: list[tuple[str, Path, int]] = []
-    in_fence = False
+    fence = FenceTracker()
     section: str | None = None
     header: list[str] | None = None
     in_table = False
     for idx in range(_body_start(lines), len(lines)):
         text = lines[idx]
         number = idx + 1
-        if _FENCE_RE.match(text):
-            in_fence = not in_fence
-            continue
-        if in_fence:
+        if fence.skip(text):
             continue
         marker = SECTION_RE.search(text)
         if marker:
@@ -111,6 +108,9 @@ def _scan_file(path: Path, definitions: bool) -> tuple[list[_Row], list[tuple[st
             elif definitions and cells and ID_RE.fullmatch(_plain(cells[0])):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
+            elif include_all and cells:
+                rows.append(_Row(path, number, cells, section, header))
+                texts = cells
             else:
                 texts = cells
         for chunk in texts:
@@ -139,10 +139,12 @@ def _scan(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> _Scan:
 
 
 def table_rows(target: Path, section: str) -> list[TableRow]:
-    """ID-led table rows of one section (e.g. 'business-rules') in a file or every .md under a directory."""
+    """Every table body row of one section (e.g. 'business-rules'), with or without an ID, in a file or
+    every .md under a directory. Header and separator rows are not rows."""
     target = Path(target)
     paths = _md_files(target) if target.is_dir() else [target]
-    return [row for path in paths for row in _scan_file(path, definitions=True)[0] if row.section == section]
+    return [row for path in paths for row in _scan_file(path, definitions=True, include_all=True)[0]
+            if row.section == section]
 
 
 def collect_ids(knowledge_dir: Path) -> dict[str, list[tuple[Path, int]]]:

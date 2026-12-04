@@ -40,6 +40,17 @@ def _edit(path, old, new):
     path.write_text(path.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
 
 
+def _approved_change(tmp_path):
+    root = _repo(tmp_path)
+    shutil.copytree(OPENSPEC_FIXTURE / "openspec", root / "openspec")
+    cdir = root / "openspec" / "changes" / "add-task-reminders"
+    p = cdir / "proposal.md"
+    head = '---\nstatus: approved\nversion: "0.2"\nverified_by: "Anna/2026-01-01"\n---\n'
+    p.write_text(head + p.read_text(encoding="utf-8"), encoding="utf-8")
+    _commit(root)
+    return root, cdir, p
+
+
 def _approved_repo(tmp_path):
     root = _repo(tmp_path)
     f = root / "knowledge" / "domain.md"
@@ -141,11 +152,12 @@ def test_version_bump_unknown_base_and_git_missing(tmp_path):
 
 def test_b1_on_file_without_frontmatter_errors(tmp_path):
     root, f = _approved_repo(tmp_path)
-    f.write_text("# Domain without frontmatter\n", encoding="utf-8")
-    results = run_b1(root, [f], None)
+    product = root / "knowledge" / "product.md"           # draft at base: nothing was approved
+    product.write_text("# Product without frontmatter\n", encoding="utf-8")
+    results = run_b1(root, [product], None)
     errors = [r for r in results if r.status is CheckStatus.ERROR]
-    assert errors and all(str(f) in (r.location or "") for r in errors)
-    broken = root / "knowledge" / "product.md"
+    assert errors and all(str(product) in (r.location or "") for r in errors)
+    broken = root / "knowledge" / "architecture.md"
     broken.write_text("---\nlayer: [unclosed\n---\n", encoding="utf-8")
     assert any(r.status is CheckStatus.ERROR for r in run_b1(root, [broken], None))
     missing = run_b1(root, [root / "knowledge" / "nope.md"], None)
@@ -266,6 +278,196 @@ def test_b1_out_of_scope_target_errors(tmp_path):
     assert any(r.status is CheckStatus.ERROR for r in run_b1(root, [root / "README.md"], None))
 
 
+# --- fix round 1 -----------------------------------------------------------------------------
+
+def _bump(results):
+    return [r for r in results if r.check_id == "b1.version-bump"]
+
+
+def _has(results, status, text=""):
+    return any(r.check_id == "b1.version-bump" and r.status is status and text in r.message for r in _bump(results))
+
+
+def test_approved_file_losing_frontmatter_fails(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    f.write_text("# Domain without frontmatter\n", encoding="utf-8")
+    result = check_version_bump(root, f)
+    assert result.status is CheckStatus.FAILED and "frontmatter" in result.message
+    assert _has(run_b1(root, [f], None), CheckStatus.FAILED, "frontmatter")
+    assert _has(run_b1(root, None, None, today=TODAY), CheckStatus.FAILED, "frontmatter")
+    assert _has(run_b1(root, None, "HEAD"), CheckStatus.FAILED, "frontmatter")
+    f.write_text("---\nlayer: [unclosed\n---\n", encoding="utf-8")
+    assert check_version_bump(root, f).status is CheckStatus.FAILED
+
+
+def test_approved_proposal_losing_frontmatter_fails(tmp_path):
+    root, cdir, p = _approved_change(tmp_path)
+    p.write_text("# Proposal\n", encoding="utf-8")
+    assert _has(run_b1(root, None, None, today=TODAY), CheckStatus.FAILED, "frontmatter")
+
+
+def test_unparsable_baseline_is_unverified(tmp_path):
+    root = _repo(tmp_path)
+    f = root / "knowledge" / "domain.md"
+    good = f.read_text(encoding="utf-8")
+    f.write_text("---\nlayer: [unclosed\n---\nbody\n", encoding="utf-8")
+    _commit(root)
+    f.write_text(good, encoding="utf-8")
+    assert check_version_bump(root, f).status is CheckStatus.UNVERIFIED
+
+
+def test_deleted_approved_artifact_is_unverified(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    f.unlink()
+    assert _has(run_b1(root, None, None, today=TODAY), CheckStatus.UNVERIFIED, "deleted")
+    assert _has(run_b1(root, None, "HEAD"), CheckStatus.UNVERIFIED, "deleted")
+    assert _has(run_b1(root, [f], None), CheckStatus.UNVERIFIED, "deleted")
+    _git(root, "checkout", "-b", "feature")
+    _commit(root)
+    assert _has(run_b1(root, None, "main"), CheckStatus.UNVERIFIED, "deleted")
+
+
+def test_deleted_approved_change_is_unverified(tmp_path):
+    root, cdir, p = _approved_change(tmp_path)
+    shutil.rmtree(cdir)
+    assert _has(run_b1(root, None, None, today=TODAY), CheckStatus.UNVERIFIED, "deleted")
+    assert _has(run_b1(root, None, "HEAD"), CheckStatus.UNVERIFIED, "deleted")
+
+
+def test_deleted_draft_is_not_reported(tmp_path):
+    root = _repo(tmp_path)
+    _commit(root)
+    (root / "knowledge" / "domain.md").unlink()
+    assert not _has(run_b1(root, None, "HEAD"), CheckStatus.UNVERIFIED, "deleted")
+
+
+def test_renamed_approved_file_is_compared_with_old_path(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    new = root / "knowledge" / "domain-renamed.md"
+    _git(root, "mv", "knowledge/domain.md", "knowledge/domain-renamed.md")
+    assert check_version_bump(root, new).status is CheckStatus.PASSED
+    assert not _has(run_b1(root, None, "HEAD"), CheckStatus.UNVERIFIED, "deleted")
+    _edit(new, "Example: order", "Example: purchase")
+    assert check_version_bump(root, new).status is CheckStatus.FAILED
+    assert _has(run_b1(root, None, "HEAD"), CheckStatus.FAILED)
+
+
+def test_untracked_move_of_approved_file_is_not_a_pass(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    new = root / "knowledge" / "moved.md"
+    new.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    f.unlink()
+    assert _has(run_b1(root, None, "HEAD"), CheckStatus.UNVERIFIED, "deleted")
+
+
+def test_approved_change_covers_whole_directory(tmp_path):
+    root, cdir, p = _approved_change(tmp_path)
+    assert check_version_bump(root, p).status is CheckStatus.PASSED
+    assert _has(run_b1(root, None, None, today=TODAY), CheckStatus.PASSED)
+    tasks = cdir / "tasks.md"
+    tasks.write_text(tasks.read_text(encoding="utf-8") + "\n- [ ] extra\n", encoding="utf-8")
+    failed = [r for r in run_b1(root, None, None, today=TODAY) if r.status is CheckStatus.FAILED
+              and r.check_id == "b1.version-bump"]
+    assert failed and "tasks.md" in failed[0].message
+    assert any("tasks.md" in r.message for r in run_b1(root, [tasks], None) if r.status is CheckStatus.FAILED)
+    tasks.write_text(tasks.read_text(encoding="utf-8").replace("\n- [ ] extra\n", ""), encoding="utf-8")
+    (cdir / "design.md").write_text("# Design\n", encoding="utf-8")
+    assert any("design.md" in r.message for r in run_b1(root, None, None, today=TODAY)
+               if r.status is CheckStatus.FAILED)
+    (cdir / "design.md").unlink()
+    tasks.unlink()
+    assert any("tasks.md" in r.message for r in run_b1(root, None, None, today=TODAY)
+               if r.status is CheckStatus.FAILED)
+    _git(root, "checkout", "--", "openspec")
+    _edit(p, 'version: "0.2"', 'version: "0.3"')
+    _edit(p, "status: approved", "status: draft")
+    tasks.write_text("changed\n", encoding="utf-8")
+    assert check_version_bump(root, p).status is CheckStatus.PASSED
+
+
+def test_changed_from_checks_proposal_when_other_change_file_changed(tmp_path):
+    root, cdir, p = _approved_change(tmp_path)
+    _git(root, "checkout", "-b", "feature")
+    (cdir / "tasks.md").write_text("changed\n", encoding="utf-8")
+    _commit(root)
+    assert _has(run_b1(root, None, "main"), CheckStatus.FAILED, "tasks.md")
+
+
+def test_changed_from_uses_merge_base(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    _git(root, "checkout", "-b", "feature")
+    _edit(f, "Example: order", "Example: purchase")           # silent edit, version stays 0.2
+    _commit(root)
+    _git(root, "checkout", "main")
+    _edit(f, 'version: "0.2"', 'version: "0.3"')               # main moved on with a new approved version
+    _edit(f, "Example: order", "Example: shipment")
+    _commit(root)
+    _git(root, "checkout", "feature")
+    assert _has(run_b1(root, None, "main"), CheckStatus.FAILED)
+
+
+def test_changed_from_without_merge_base_is_one_unverified_result(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    _git(root, "checkout", "--orphan", "other")
+    _commit(root, "unrelated")
+    results = run_b1(root, None, "main")
+    assert [r.status for r in results] == [CheckStatus.UNVERIFIED] and "merge" in results[0].message
+
+
+def test_frontmatter_only_edit_fails_but_approval_fields_do_not(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    _edit(f, 'sources: ["interview"]', 'sources: ["interview", "workshop"]')
+    result = check_version_bump(root, f)
+    assert result.status is CheckStatus.FAILED and "sources" in result.message
+    _git(root, "checkout", "--", "knowledge")
+    _edit(f, "verified_by: Anna", "verified_by: Boris")
+    assert check_version_bump(root, f).status is CheckStatus.PASSED
+
+
+def test_fences_track_marker_and_length():
+    text = "````\n```\nfast\n````\nfast here\n~~~\nfast\n~~~\n"
+    failed = [r.location for r in check_forbidden_terms(text, "en", P) if r.status is CheckStatus.FAILED]
+    assert failed == [f"{P}:5"]
+
+
+def test_unclosed_fence_ends_at_eof_with_unverified_note():
+    results = check_forbidden_terms("fast one\n```\nfast two\n", "en", P)
+    assert [r.location for r in results if r.status is CheckStatus.FAILED] == [f"{P}:1"]
+    assert any(r.status is CheckStatus.UNVERIFIED and "fence" in r.message for r in results)
+
+
+def test_requirement_heading_is_scanned(tmp_path):
+    root = _repo(tmp_path)
+    shutil.copytree(OPENSPEC_FIXTURE / "openspec", root / "openspec")
+    _commit(root)
+    spec = next((root / "openspec" / "changes" / "add-task-reminders" / "specs").rglob("spec.md"))
+    text = spec.read_text(encoding="utf-8")
+    first = next(ln for ln in text.splitlines() if ln.startswith("### Requirement:"))
+    spec.write_text(text.replace(first, first + " is fast", 1), encoding="utf-8")
+    hit = [r for r in run_b1(root, [spec], None) if r.check_id == "b1.forbidden-term" and r.status is CheckStatus.FAILED]
+    assert len(hit) == 1
+
+
+def test_business_rule_rows_without_id_are_scanned(tmp_path):
+    root = _repo(tmp_path)
+    _commit(root)
+    f = root / "knowledge" / "domain.md"
+    _edit(f, "| RULE-001 ", "| fast checkout rule | - | ASSUMPTION |\n| RULE-001 ")
+    hit = [r for r in run_b1(root, [f], None) if r.check_id == "b1.forbidden-term" and r.status is CheckStatus.FAILED]
+    assert len(hit) == 1
+
+
+def test_full_run_version_checks_every_knowledge_markdown(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    extra = root / "knowledge" / "extra.md"
+    extra.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    _commit(root)
+    _edit(extra, "Example: order", "Example: purchase")
+    failed = [r for r in run_b1(root, None, None, today=TODAY)
+              if r.check_id == "b1.version-bump" and r.status is CheckStatus.FAILED]
+    assert len(failed) == 1 and "extra.md" in failed[0].location
+
+
 # --- CLI -------------------------------------------------------------------------------------
 
 def _cli(*args, cwd):
@@ -299,3 +501,11 @@ def test_cli_changed_from_and_root_fallback(tmp_path):
     via_env = subprocess.run(["uv", "run", "--script", str(SCRIPT), "b1", "--changed-from", "main"], cwd=tmp_path,
                              env=env, capture_output=True, text=True, encoding="utf-8", timeout=180)
     assert "domain.md" in via_env.stdout
+
+
+def test_cli_notes_restricted_run(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    restricted = _cli("b1", "knowledge/domain.md", "--root", str(root), cwd=root)
+    assert "cross-file" in restricted.stdout
+    full = _cli("b1", "--root", str(root), cwd=root)
+    assert "cross-file" not in full.stdout

@@ -33,6 +33,9 @@ def main(argv: list[str] | None = None) -> int:
     results = run_b1(root, targets, args.changed_from)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
+    if targets is not None or args.changed_from:
+        sys.stdout.write("note: cross-file knowledge checks (IDs, references, terms, sources, orphans, review dates) "
+                         "were not run; run `gate.py b1` without paths for them.\n")
     return exit_code(results)
 
 

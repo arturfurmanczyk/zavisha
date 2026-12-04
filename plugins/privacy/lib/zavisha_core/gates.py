@@ -3,6 +3,20 @@
 B1 never calls a model. It combines the knowledge lint, structural spec checks, a ban on
 unverifiable words in criteria (business-rules rows and requirement text) and a git-based check
 that an approved artifact is not edited without a new version.
+
+The version check is the only detector of silent edits to approved files, so it never reports
+`passed` or `skipped` for an edit it could not verify:
+- the baseline is a commit (HEAD, or the merge base with `--changed-from`);
+- content = body plus every frontmatter key except `status`, `version`, `verified_by` (the keys the
+  approval module writes);
+- an approved artifact that lost its frontmatter fails; one that was deleted is `unverified`
+  ("confirm with a human"); an unparsable baseline is `unverified`;
+- a renamed file (`git diff -M`, working tree against the baseline) is compared with its old path;
+- approving an OpenSpec change covers its whole directory: any added, modified or deleted file in
+  the change directory without a new proposal version fails.
+
+Known limitations: copy detection is not implemented, and a rename that git does not see (the new
+file is untracked and not staged) shows up as a deleted approved file, hence `unverified`.
 """
 from __future__ import annotations
 
@@ -15,7 +29,8 @@ from typing import Callable, Iterable
 
 from .artifact import Artifact, parse_artifact, parse_text, required_sections, validate_metadata
 from .config import ConfigError, load_config
-from .knowledge_checks import LAYER_FILES, TableRow, lint_knowledge, table_rows
+from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, lint_knowledge, table_rows
+from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
 from .spec_engine import Requirement, SpecEngine, SpecReadError, get_engine, run_bounded, structural_checks
 from .templates_spec import TEMPLATE_SECTIONS
@@ -31,10 +46,12 @@ DEFAULT_LANG = "en"
 GIT_TIMEOUT_S = 30
 VERSION_CHECK = "b1.version-bump"
 TERM_CHECK = "b1.forbidden-term"
+# Frontmatter keys the approval module writes; changing only these is not a content change.
+APPROVAL_KEYS = frozenset({"status", "version", "verified_by"})
 
-_FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE_RE = re.compile(r"(`+).+?\1")
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s")
+_BOM = "﻿"
 _patterns: dict[str, re.Pattern] = {}
 
 
@@ -57,16 +74,19 @@ def _language(lang: str) -> tuple[str, CheckResult | None]:
                                  f"no forbidden-term list for language '{lang}'; using '{DEFAULT_LANG}'")
 
 
-def _numbered_lines(text: str, start: int = 1) -> list[tuple[int, str]]:
-    """(line number, text) of the lines outside fenced code."""
+def _numbered_lines(text: str, start: int = 1) -> tuple[list[tuple[int, str]], bool]:
+    """((line number, text) of the lines outside fenced code, whether a fence was left unclosed)."""
     out: list[tuple[int, str]] = []
-    in_fence = False
+    fence = FenceTracker()
     for number, line in enumerate(text.splitlines(), start=start):
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
-        elif not in_fence:
+        if not fence.skip(line):
             out.append((number, line))
-    return out
+    return out, fence.unclosed
+
+
+def _fence_note(path: Path) -> CheckResult:
+    return _result("b1.fence", CheckStatus.UNVERIFIED,
+                   "unclosed code fence: the rest of the file is treated as code and not scanned", str(path))
 
 
 def _terms_in(items: Iterable[tuple[int, str]], lang: str, path: Path) -> list[CheckResult]:
@@ -83,11 +103,14 @@ def _terms_in(items: Iterable[tuple[int, str]], lang: str, path: Path) -> list[C
 def check_forbidden_terms(text: str, lang: str, path: Path) -> list[CheckResult]:
     """Fail every line of `text` that uses an unverifiable word (fenced code and code spans are skipped)."""
     used, note = _language(lang)
-    results = _terms_in(_numbered_lines(text), used, Path(path))
+    lines, unclosed = _numbered_lines(text)
+    results = _terms_in(lines, used, Path(path))
+    if unclosed:
+        results.append(_fence_note(Path(path)))
     return results + [note] if note else results
 
 
-# --- version bump ------------------------------------------------------------------------------
+# --- git baseline ------------------------------------------------------------------------------
 
 def _git(root: Path, run: Callable, *args: str) -> tuple[subprocess.CompletedProcess | None, str | None]:
     """(process, None) or (None, reason) when git is missing, times out or cannot start."""
@@ -104,76 +127,234 @@ def _git(root: Path, run: Callable, *args: str) -> tuple[subprocess.CompletedPro
     return proc, None
 
 
-def _unverified(path: Path, reason: str) -> CheckResult:
-    return _result(VERSION_CHECK, CheckStatus.UNVERIFIED, reason, str(path))
-
-
-def check_version_bump(root: Path, path: Path, base: str = "HEAD", run: Callable = run_bounded) -> CheckResult:
-    """An artifact approved at `base` must get a new `version` when its content changes."""
-    root, path = Path(root), Path(path)
-    current = parse_artifact(path)
-    if isinstance(current, CheckResult):
-        return current
-    try:
-        rel = path.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return _unverified(path, f"{path} is outside the project root")
-    inside, reason = _git(root, run, "rev-parse", "--is-inside-work-tree")
-    if inside is None:
-        return _unverified(path, f"cannot compare with git: {reason}")
-    if inside.returncode != 0 or inside.stdout.strip() != "true":
-        return _unverified(path, "cannot compare with git: not a git repository")
-    known, reason = _git(root, run, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
-    if known is None:
-        return _unverified(path, f"cannot compare with git: {reason}")
-    if known.returncode != 0:
-        return _unverified(path, f"cannot compare with git: base '{base}' is not a known commit")
-    listed, reason = _git(root, run, "ls-tree", "--name-only", base, "--", f"./{rel}")
-    if listed is None or listed.returncode != 0:
-        return _unverified(path, f"cannot compare with git: {reason or 'git ls-tree failed'}")
-    if not listed.stdout.strip():
-        return _result(VERSION_CHECK, CheckStatus.PASSED, f"new file (absent at {base})", str(path))
-    shown, reason = _git(root, run, "show", f"{base}:./{rel}")
-    if shown is None or shown.returncode != 0:
-        return _unverified(path, f"cannot compare with git: {reason or 'git show failed'}")
-    baseline = parse_text(shown.stdout, path)
-    if isinstance(baseline, CheckResult) or baseline.meta.get("status") != "approved":
-        return _result(VERSION_CHECK, CheckStatus.PASSED, f"not approved at {base}", str(path))
-    old, new = str(baseline.meta.get("version")), str(current.meta.get("version"))
-    if old != new:
-        return _result(VERSION_CHECK, CheckStatus.PASSED, f"version changed {old} -> {new}", str(path))
-    if baseline.body == current.body:
-        return _result(VERSION_CHECK, CheckStatus.PASSED, f"approved {old} unchanged", str(path))
-    return _result(VERSION_CHECK, CheckStatus.FAILED,
-                   f"content changed but version is still {old}; approved at {base}. "
-                   "Bump the version and set status: draft until a human approves again", str(path))
-
-
-# --- scope -------------------------------------------------------------------------------------
-
-def _git_lines(root: Path, run: Callable, *args: str) -> tuple[list[str] | None, str | None]:
+def _git_out(root: Path, run: Callable, *args: str) -> tuple[str | None, str | None]:
+    """(stdout, None) or (None, reason) when git cannot run or exits non-zero."""
     proc, reason = _git(root, run, *args)
     if proc is None:
         return None, reason
     if proc.returncode != 0:
         tail = (proc.stderr or "").strip().splitlines()
         return None, tail[-1] if tail else f"git {args[0]} failed"
-    return [n for n in proc.stdout.split("\0") if n], None
+    return proc.stdout, None
 
 
-def _changed_files(root: Path, ref: str, run: Callable = run_bounded) -> tuple[set[Path], str | None]:
-    """Files changed against `ref` (committed, staged, working tree, untracked), under `root`."""
-    names: set[str] = set()
-    for args in (("diff", "--name-only", "-z", "--relative", f"{ref}...HEAD"),
-                 ("diff", "--name-only", "-z", "--relative", "HEAD"),
-                 ("ls-files", "--others", "--exclude-standard", "-z")):
-        lines, reason = _git_lines(root, run, *args)
-        if lines is None:
-            return set(), reason
-        names.update(lines)
-    base = Path(root).resolve()
-    return {(base / n).resolve() for n in names}, None
+def _name_status(output: str) -> list[tuple[str, list[str]]]:
+    """Parse `git diff --name-status -z`: [(status letter, [path] or [old, new])]."""
+    tokens = [t for t in output.split("\0") if t]
+    entries: list[tuple[str, list[str]]] = []
+    i = 0
+    while i < len(tokens):
+        status = tokens[i]
+        width = 2 if status[0] in "RC" else 1
+        entries.append((status[0], tokens[i + 1:i + 1 + width]))
+        i += 1 + width
+    return entries
 
+
+def _unverified(path: Path, reason: str) -> CheckResult:
+    return _result(VERSION_CHECK, CheckStatus.UNVERIFIED, reason, str(path))
+
+
+def _has_frontmatter(text: str) -> bool:
+    return text.lstrip(_BOM).startswith("---")
+
+
+class _Baseline:
+    """The commit approved artifacts are compared with, and the renames since then."""
+
+    def __init__(self, root: Path, ref: str, run: Callable, merge: bool = False):
+        self.root = Path(root).resolve()
+        self.ref, self.run = ref, run
+        self.commit: str | None = None
+        self.error: str | None = None
+        self.renames: dict[str, str] = {}    # current relative path -> path at the baseline
+        self._open(merge)
+
+    def _open(self, merge: bool) -> None:
+        inside, reason = _git(self.root, self.run, "rev-parse", "--is-inside-work-tree")
+        if inside is None:
+            self.error = reason
+            return
+        if inside.returncode != 0 or inside.stdout.strip() != "true":
+            self.error = "not a git repository"
+            return
+        known, reason = _git_out(self.root, self.run, "rev-parse", "--verify", "--quiet", f"{self.ref}^{{commit}}")
+        if known is None:
+            self.error = f"base '{self.ref}' is not a known commit"
+            return
+        self.commit = known.strip()
+        if merge:
+            base, reason = _git_out(self.root, self.run, "merge-base", self.ref, "HEAD")
+            if base is None or not base.strip():
+                self.commit = None
+                self.error = (f"no merge base between '{self.ref}' and HEAD "
+                              "(shallow clone or unrelated history)")
+                return
+            self.commit = base.split()[0]
+        diff, reason = _git_out(self.root, self.run, "diff", "-M", "--name-status", "-z", "--relative", self.commit)
+        if diff is None:
+            self.commit, self.error = None, f"cannot detect renames: {reason}"
+            return
+        for status, paths in _name_status(diff):
+            if status == "R":
+                self.renames[paths[1]] = paths[0]
+
+    def _rel(self, path: Path) -> str | None:
+        try:
+            return Path(path).resolve().relative_to(self.root).as_posix()
+        except ValueError:
+            return None
+
+    def text_at(self, rel: str) -> tuple[str, str]:
+        """("ok", text) | ("absent", "") | ("error", reason) for `rel` at the baseline commit."""
+        listed, reason = _git_out(self.root, self.run, "ls-tree", "--name-only", self.commit, "--", f"./{rel}")
+        if listed is None:
+            return "error", reason or "git ls-tree failed"
+        if not listed.strip():
+            return "absent", ""
+        shown, reason = _git_out(self.root, self.run, "show", f"{self.commit}:./{rel}")
+        if shown is None:
+            return "error", reason or "git show failed"
+        return "ok", shown
+
+    def _approved_at_base(self, text: str, path: Path) -> tuple[str, Artifact | None]:
+        """("approved", artifact) | ("draft", None) | ("unknown", None)."""
+        art = parse_text(text, path)
+        if isinstance(art, Artifact):
+            return ("approved", art) if art.meta.get("status") == "approved" else ("draft", None)
+        return ("unknown", None) if _has_frontmatter(text) else ("draft", None)
+
+    def changed_in_dir(self, directory: Path, exclude: str) -> tuple[list[str], str | None]:
+        """Files added, modified, deleted or renamed in `directory` since the baseline, minus `exclude`."""
+        rel = self._rel(directory)
+        if rel is None:
+            return [], "change directory is outside the project root"
+        diff, reason = _git_out(self.root, self.run, "diff", "-M", "--name-status", "-z", "--relative",
+                                self.commit, "--", f"./{rel}")
+        if diff is None:
+            return [], reason
+        untracked, reason = _git_out(self.root, self.run, "ls-files", "--others", "--exclude-standard", "-z",
+                                     "--", f"./{rel}")
+        if untracked is None:
+            return [], reason
+        names = {p for _, paths in _name_status(diff) for p in paths}
+        names.update(n for n in untracked.split("\0") if n)
+        names.discard(exclude)
+        names.discard(self.renames.get(exclude, exclude))
+        return sorted(names), None
+
+    def check(self, path: Path, *, lenient: bool = False, change_dir: Path | None = None) -> CheckResult:
+        """Version check of one artifact.
+
+        `lenient`: a file without frontmatter that was not approved at the baseline is `skipped`
+        (a proposal or note that never had metadata) instead of an `error`.
+        `change_dir`: set for an OpenSpec status file; its directory is covered by the approval.
+        """
+        path = Path(path)
+        if not path.is_file():
+            return self.check_missing(path) or _result("artifact.parse", CheckStatus.ERROR,
+                                                       "file not found", str(path))
+        current = parse_artifact(path)
+        if self.error:
+            if isinstance(current, CheckResult) and not lenient:
+                return current
+            return _unverified(path, f"cannot compare with git: {self.error}")
+        rel = self._rel(path)
+        if rel is None:
+            return _unverified(path, f"{path} is outside the project root")
+        old_rel = self.renames.get(rel, rel)
+        state, text = self.text_at(old_rel)
+        if state == "error":
+            return _unverified(path, f"cannot compare with git: {text}")
+        kind, base_art = (self._approved_at_base(text, path) if state == "ok" else ("absent", None))
+        if isinstance(current, CheckResult):
+            if kind == "approved":
+                return _result(VERSION_CHECK, CheckStatus.FAILED,
+                               f"approved artifact lost its frontmatter or it no longer parses ({self.ref} "
+                               "had it approved); restore it and bump the version", str(path))
+            if kind == "unknown":
+                return _unverified(path, "the baseline frontmatter does not parse; approval state unknown")
+            if lenient and not _has_frontmatter(path.read_text(encoding="utf-8", errors="replace")):
+                return _result(VERSION_CHECK, CheckStatus.SKIPPED, "no frontmatter: nothing approved", str(path))
+            return current
+        if kind == "absent":
+            return _result(VERSION_CHECK, CheckStatus.PASSED, f"new file (absent at {self.ref})", str(path))
+        if kind == "unknown":
+            return _unverified(path, "the baseline frontmatter does not parse; approval state unknown")
+        if kind == "draft":
+            return _result(VERSION_CHECK, CheckStatus.PASSED, f"not approved at {self.ref}", str(path))
+        old, new = str(base_art.meta.get("version")), str(current.meta.get("version"))
+        if old != new:
+            return _result(VERSION_CHECK, CheckStatus.PASSED, f"version changed {old} -> {new}", str(path))
+        changed: list[str] = []
+        if base_art.body != current.body:
+            changed.append("body")
+        keys = (set(base_art.meta) | set(current.meta)) - APPROVAL_KEYS
+        changed += [f"frontmatter '{k}'" for k in sorted(keys) if base_art.meta.get(k) != current.meta.get(k)]
+        if change_dir is not None:
+            files, reason = self.changed_in_dir(change_dir, rel)
+            if reason:
+                return _unverified(path, f"cannot compare the change directory with git: {reason}")
+            changed += [f"file {name}" for name in files]
+        if changed:
+            return _result(VERSION_CHECK, CheckStatus.FAILED,
+                           f"approved version {old} changed without a new version ({', '.join(changed)}). "
+                           "Bump the version and set status: draft until a human approves again", str(path))
+        return _result(VERSION_CHECK, CheckStatus.PASSED, f"approved {old} unchanged", str(path))
+
+    def check_missing(self, path: Path) -> CheckResult | None:
+        """`unverified` when a file that does not exist now was approved at the baseline, else None."""
+        if self.error or self.commit is None:
+            return None
+        rel = self._rel(path)
+        if rel is None:
+            return None
+        state, text = self.text_at(self.renames.get(rel, rel))
+        if state == "error":
+            return _unverified(path, f"cannot compare with git: {text}")
+        if state == "ok" and self._approved_at_base(text, path)[0] in ("approved", "unknown"):
+            return _unverified(path, "approved artifact deleted - confirm with a human")
+        return None
+
+    def deleted(self, scope: "_Scope") -> list[CheckResult]:
+        """Approved artifacts of the baseline that are gone; renamed ones are checked at their new path."""
+        if self.error:
+            return []
+        out, _ = _git_out(self.root, self.run, "ls-tree", "-r", "--name-only", "-z", self.commit, "--",
+                          f"./{scope.knowledge.name}", f"./{scope.changes_rel}")
+        results: list[CheckResult] = []
+        moved = {old: new for new, old in self.renames.items()}
+        for name in (out or "").split("\0"):
+            if not name.endswith(".md") or not scope.is_candidate(name):
+                continue
+            current = self.root / moved.get(name, name)
+            if current.exists():
+                if name in moved and scope.classify(current.resolve()) is None:
+                    results.append(self.check(current))      # moved out of scope, e.g. archived
+                continue
+            found = self.check_missing(self.root / name)
+            if found:
+                results.append(found)
+        return results
+
+    def changed_files(self) -> tuple[set[Path], str | None]:
+        """Files changed since the baseline (committed, staged, working tree, untracked) under the root."""
+        names: set[str] = set()
+        for args in (("diff", "--name-only", "-z", "--relative", self.commit),
+                     ("ls-files", "--others", "--exclude-standard", "-z")):
+            out, reason = _git_out(self.root, self.run, *args)
+            if out is None:
+                return set(), reason
+            names.update(n for n in out.split("\0") if n)
+        return {(self.root / n).resolve() for n in names}, None
+
+
+def check_version_bump(root: Path, path: Path, base: str = "HEAD", run: Callable = run_bounded) -> CheckResult:
+    """An artifact approved at `base` must get a new `version` when its content changes."""
+    return _Baseline(root, base, run).check(path)
+
+
+# --- scope -------------------------------------------------------------------------------------
 
 @dataclass
 class _Scope:
@@ -181,6 +362,8 @@ class _Scope:
     knowledge: Path
     engine: SpecEngine | None
     change_dirs: dict[Path, str]
+    changes_rel: str = "openspec/changes"
+    status_name: str = "proposal.md"
 
     def classify(self, path: Path) -> tuple[str, str | None] | None:
         if path.is_relative_to(self.knowledge):
@@ -189,6 +372,20 @@ class _Scope:
             if path.is_relative_to(directory):
                 return "change", change
         return None
+
+    def is_candidate(self, rel: str) -> bool:
+        """Baseline file that can carry approval: a knowledge Markdown file or a change status file."""
+        p = Path(rel)
+        if p.parts and p.parts[0] == self.knowledge.name:
+            return True
+        return p.name == self.status_name and p.parent.parent.as_posix() == self.changes_rel \
+            and p.parent.name != "archive"
+
+    def directory_of(self, change: str) -> Path:
+        return next(d for d, c in self.change_dirs.items() if c == change)
+
+    def status_file(self, change: str) -> Path:
+        return self.engine.status_file(self.root, change).resolve()
 
 
 def _settings(root: Path) -> tuple[str, str, list[CheckResult]]:
@@ -204,16 +401,23 @@ def _settings(root: Path) -> tuple[str, str, list[CheckResult]]:
 def _scope(root: Path, engine_name: str) -> tuple[_Scope, list[CheckResult]]:
     root = root.resolve()
     notes: list[CheckResult] = []
-    engine: SpecEngine | None = None
-    change_dirs: dict[Path, str] = {}
+    scope = _Scope(root, root / "knowledge", None, {})
     try:
-        engine = get_engine(engine_name)
+        scope.engine = get_engine(engine_name)
     except (ValueError, NotImplementedError) as exc:
         notes.append(_result("b1.engine", CheckStatus.ERROR, str(exc)))
-    if engine is not None and engine.detect(root):
+        return scope, notes
+    engine = scope.engine
+    try:
+        probe = engine.status_file(root, "probe")
+        scope.status_name = probe.name
+        scope.changes_rel = probe.parent.parent.resolve().relative_to(root).as_posix()
+    except ValueError:
+        pass
+    if engine.detect(root):
         for change in engine.changes(root):
-            change_dirs[engine.status_file(root, change).parent.resolve()] = change
-    return _Scope(root, root / "knowledge", engine, change_dirs), notes
+            scope.change_dirs[engine.status_file(root, change).parent.resolve()] = change
+    return scope, notes
 
 
 def _expand(root: Path, targets: Iterable[Path]) -> list[tuple[Path, bool]]:
@@ -231,40 +435,53 @@ def _expand(root: Path, targets: Iterable[Path]) -> list[tuple[Path, bool]]:
 
 # --- per-artifact checks -----------------------------------------------------------------------
 
-def _row_items(rows: list[TableRow]) -> dict[Path, list[tuple[int, str]]]:
-    by_path: dict[Path, list[tuple[int, str]]] = {}
+def _row_items(rows: list[TableRow]) -> list[tuple[int, str]]:
+    items = []
     for row in rows:
         header = [h.strip().lower() for h in row.header or []]
         skip = header.index("source") if "source" in header else -1
-        text = " ".join(c for i, c in enumerate(row.cells) if i != 0 and i != skip)
-        by_path.setdefault(row.path, []).append((row.line, text))
-    return by_path
+        first = 1 if row.cells and ID_RE.fullmatch(row.cells[0]) else 0
+        items.append((row.line, " ".join(c for i, c in enumerate(row.cells) if i >= first and i != skip)))
+    return items
 
 
 def _rule_terms(target: Path, lang: str) -> list[CheckResult]:
+    """Forbidden terms in every business-rules table row of a file or of every .md under a directory."""
+    target = Path(target)
+    paths = sorted(p for p in target.rglob("*.md") if p.is_file()) if target.is_dir() else [target]
     results: list[CheckResult] = []
-    for path, items in _row_items(table_rows(target, "business-rules")).items():
-        results += _terms_in(items, lang, path)
+    for path in paths:
+        rows = table_rows(path, "business-rules")
+        if rows:
+            results += _terms_in(_row_items(rows), lang, path)
+        try:
+            tracker = FenceTracker()
+            for line in path.read_text(encoding="utf-8").splitlines():
+                tracker.skip(line)
+        except (OSError, UnicodeDecodeError):
+            continue
+        if tracker.unclosed:
+            results.append(_fence_note(path))
     return results
 
 
-def _requirement_items(req: Requirement, lines: list[str]) -> list[tuple[int, str]]:
-    """Lines under a requirement heading (text and scenarios) up to the next heading of level 1-3."""
+def _requirement_items(req: Requirement, lines: list[str]) -> tuple[list[tuple[int, str]], bool]:
+    """The requirement heading and the lines under it (text and scenarios) up to the next heading of
+    level 1-3, as (line number, text) outside fenced code, and whether a fence was left unclosed."""
     body: list[str] = []
-    in_fence = False
-    for line in lines[req.line:]:
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
-        elif not in_fence and (m := _HEADING_RE.match(line)) and len(m.group(1)) <= 3:
+    fence = FenceTracker()
+    for index, line in enumerate(lines[req.line - 1:]):
+        if index and not fence.skip(line) and (m := _HEADING_RE.match(line)) and len(m.group(1)) <= 3:
             break
+        if index == 0:
+            fence.skip(line)
         body.append(line)
-    return _numbered_lines("\n".join(body), req.line + 1)
+    return _numbered_lines("\n".join(body), req.line)
 
 
 def _spec_checks(scope: _Scope, change: str, sources: set[Path] | None, lang: str) -> list[CheckResult]:
-    engine = scope.engine
     try:
-        reqs = engine.requirements(scope.root, change)
+        reqs = scope.engine.requirements(scope.root, change)
     except (ValueError, SpecReadError) as exc:
         location = getattr(exc, "path", None)
         return [_result("spec.read", CheckStatus.ERROR, str(exc), str(location) if location else None)]
@@ -272,60 +489,59 @@ def _spec_checks(scope: _Scope, change: str, sources: set[Path] | None, lang: st
         reqs = [r for r in reqs if r.source.resolve() in sources]
     results = structural_checks(reqs)
     items: dict[Path, list[tuple[int, str]]] = {}
+    unclosed: set[Path] = set()
     for req in reqs:
         try:
             lines = req.source.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeDecodeError) as exc:
             results.append(_result("spec.read", CheckStatus.ERROR, f"cannot read spec: {exc}", str(req.source)))
             continue
-        items.setdefault(req.source, []).extend(_requirement_items(req, lines))
+        found, open_fence = _requirement_items(req, lines)
+        items.setdefault(req.source, []).extend(found)
+        if open_fence:
+            unclosed.add(req.source)
     for path, found in items.items():
         results += _terms_in(found, lang, path)
+        if path in unclosed:
+            results.append(_fence_note(path))
     return results
 
 
-def _artifact_checks(root: Path, path: Path, base: str, layer: bool, lenient: bool) -> list[CheckResult]:
-    """Metadata (layer files) and version-bump checks of one artifact; one error if it cannot be parsed.
-
-    `lenient`: a file that does not start with frontmatter is skipped (a change proposal not yet approved).
-    """
-    if lenient:
-        try:
-            if not path.read_text(encoding="utf-8").lstrip("﻿").startswith("---"):
-                return [_result(VERSION_CHECK, CheckStatus.SKIPPED, "no frontmatter: nothing approved", str(path))]
-        except (OSError, UnicodeDecodeError):
-            pass  # parse_artifact reports it as an error below
-    art = parse_artifact(path)
-    if isinstance(art, CheckResult):
-        return [art]
+def _artifact_checks(ctx: _Baseline, path: Path, layer: bool, lenient: bool,
+                     change_dir: Path | None = None) -> list[CheckResult]:
+    """Metadata (layer files) and version checks of one artifact. An artifact that cannot be parsed
+    yields only the version check's verdict (an error, or a failure when it was approved)."""
+    if isinstance(parse_artifact(path), CheckResult):
+        return [ctx.check(path, lenient=lenient, change_dir=change_dir)]
     results: list[CheckResult] = []
     if layer:
+        art = parse_artifact(path)
         results += validate_metadata(art)
         results += required_sections(art, TEMPLATE_SECTIONS[path.stem])
-    return results + [check_version_bump(root, path, base)]
+    return results + [ctx.check(path, lenient=lenient, change_dir=change_dir)]
 
 
-def _full(scope: _Scope, lang: str, today: date, base: str) -> list[CheckResult]:
+def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckResult]:
     results = lint_knowledge(scope.root, today)
     if scope.knowledge.is_dir():
         results += _rule_terms(scope.knowledge, lang)
-        for name in LAYER_FILES:
-            path = scope.knowledge / f"{name}.md"
-            if path.is_file():
-                art = parse_artifact(path)  # parse errors are already reported by lint_knowledge
-                if isinstance(art, Artifact):
-                    results.append(check_version_bump(scope.root, path, base))
-    for change in scope.change_dirs.values():
+        for path in sorted(p for p in scope.knowledge.rglob("*.md") if p.is_file()):
+            found = ctx.check(path, lenient=True)
+            if found.status is not CheckStatus.SKIPPED and found not in results:
+                results.append(found)
+    for directory, change in scope.change_dirs.items():
         results += _spec_checks(scope, change, None, lang)
-        status = scope.engine.status_file(scope.root, change)
+        status = scope.status_file(change)
         if status.is_file():
-            results += _artifact_checks(scope.root, status.resolve(), base, layer=False, lenient=True)
-    return results
+            results += _artifact_checks(ctx, status, layer=False, lenient=True, change_dir=directory)
+    return results + ctx.deleted(scope)
 
 
-def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, base: str) -> list[CheckResult]:
+def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _Baseline,
+                full_scan_deleted: bool) -> list[CheckResult]:
     results: list[CheckResult] = []
     spec_sources: dict[str, set[Path]] = {}
+    touched: dict[str, bool] = {}        # change -> its status file was named explicitly
     for path, explicit in files:
         where = scope.classify(path)
         if where is None:
@@ -333,30 +549,35 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, base: 
                 results.append(_result("b1.scope", CheckStatus.ERROR,
                                        "not under knowledge/ or a spec change directory", str(path)))
             continue
+        kind, change = where
         if not path.is_file():
             if explicit:
-                results.append(_result("b1.scope", CheckStatus.ERROR, "file not found", str(path)))
+                results.append(ctx.check_missing(path) or _result("b1.scope", CheckStatus.ERROR,
+                                                                  "file not found", str(path)))
             continue
-        kind, change = where
         if kind == "knowledge":
-            layer = path.parent == scope.knowledge and path.stem in LAYER_FILES and path.suffix == ".md"
             if path.suffix != ".md":
                 continue
-            if explicit or layer:
-                found = _artifact_checks(scope.root, path, base, layer=layer, lenient=False)
-                results += found
-                if len(found) == 1 and found[0].status is CheckStatus.ERROR:
-                    continue
+            layer = path.parent == scope.knowledge and path.stem in LAYER_FILES
+            found = _artifact_checks(ctx, path, layer=layer, lenient=not explicit)
+            found = [r for r in found if explicit or r.status is not CheckStatus.SKIPPED]
+            results += found
+            if any(r.status is CheckStatus.ERROR for r in found):
+                continue
             results += _rule_terms(path, lang)
-        elif path.name == "spec.md":
-            spec_sources.setdefault(change, set()).add(path)
-        elif path == scope.engine.status_file(scope.root, change).resolve():
-            results += _artifact_checks(scope.root, path, base, layer=False, lenient=not explicit)
-        elif explicit:
-            results.append(_result("b1.scope", CheckStatus.SKIPPED, "no B1 check applies to this file", str(path)))
+        else:
+            if path.name == "spec.md":
+                spec_sources.setdefault(change, set()).add(path)
+            named = path == scope.status_file(change) and explicit
+            touched[change] = touched.get(change, False) or named
     for change, sources in spec_sources.items():
         results += _spec_checks(scope, change, sources, lang)
-    return results
+    for change, named in touched.items():
+        status = scope.status_file(change)
+        if status.is_file():
+            results += _artifact_checks(ctx, status, layer=False, lenient=not named,
+                                        change_dir=scope.directory_of(change))
+    return results + (ctx.deleted(scope) if full_scan_deleted else [])
 
 
 def run_b1(root: Path, targets: list[Path] | None, changed_from: str | None,
@@ -365,8 +586,9 @@ def run_b1(root: Path, targets: list[Path] | None, changed_from: str | None,
 
     No targets and no `changed_from`: the whole knowledge/ directory and every change of the spec
     engine, with the cross-file knowledge checks. With targets and/or `changed_from` only those files
-    are checked (per-file checks: metadata, sections, forbidden terms, version bump, spec structure).
-    The version-bump base is `changed_from`, else HEAD.
+    are checked (per-file checks: metadata, sections, forbidden terms, version check, spec structure);
+    a changed file in an OpenSpec change directory also checks that change's approval.
+    The version baseline is HEAD, or the merge base of `changed_from` and HEAD.
     """
     root = Path(root)
     lang, engine_name, results = _settings(root)
@@ -374,16 +596,15 @@ def run_b1(root: Path, targets: list[Path] | None, changed_from: str | None,
     results += notes
     if scope.engine is None:
         return results
-    base = changed_from or "HEAD"
     if targets is None and changed_from is None:
-        return results + _full(scope, lang, today or date.today(), base)
-    files: list[tuple[Path, bool]]
-    if targets is not None:
-        files = _expand(scope.root, targets)
-    else:
-        files = []
+        return results + _full(scope, lang, today or date.today(), _Baseline(root, "HEAD", run))
+    ctx = _Baseline(root, changed_from or "HEAD", run, merge=changed_from is not None)
+    files: list[tuple[Path, bool]] = _expand(scope.root, targets) if targets is not None else []
     if changed_from is not None:
-        changed, reason = _changed_files(scope.root, changed_from, run)
+        if ctx.error:
+            return results + [_result("b1.changed-files", CheckStatus.UNVERIFIED,
+                                      f"cannot list files changed from '{changed_from}': {ctx.error}")]
+        changed, reason = ctx.changed_files()
         if reason is not None:
             return results + [_result("b1.changed-files", CheckStatus.UNVERIFIED,
                                       f"cannot list files changed from '{changed_from}': {reason}")]
@@ -391,4 +612,4 @@ def run_b1(root: Path, targets: list[Path] | None, changed_from: str | None,
             files = [(p, False) for p in sorted(changed)]
         else:
             files = [(p, e) for p, e in files if p in changed]
-    return results + _restricted(scope, files, lang, base)
+    return results + _restricted(scope, files, lang, ctx, full_scan_deleted=changed_from is not None)

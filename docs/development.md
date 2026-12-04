@@ -56,6 +56,12 @@ Change ids must match `^[a-z0-9][a-z0-9._-]*$`, contain no `..`, and resolve ins
 
 Status file: OpenSpec 2.3.0 `validate --strict` accepts YAML frontmatter in `proposal.md`, so `/zavisha:approve` acts on `openspec/changes/<id>/proposal.md`. No separate status file is used. Check this again when you raise the pinned version.
 
+## Gate B1
+
+`plugins/zavisha/scripts/gate.py b1 [PATHS...] [--changed-from REF]` runs `zavisha_core.gates.run_b1`. Without paths it checks all of `knowledge/` and every spec change; with paths or `--changed-from` it runs only per-file checks and prints a note that the cross-file knowledge checks were skipped. The version check compares each artifact with HEAD, or with the merge base of REF and HEAD, and never reports `passed` for an edit it could not verify: an approved file that lost its frontmatter fails, a deleted approved file or an unparsable baseline is `unverified`, and approving an OpenSpec change covers its whole directory. "Content" is the body plus every frontmatter key except `status`, `version` and `verified_by`.
+
+Known limitations: renames are found with `git diff -M` (working tree against the baseline), so a moved file must be staged (`git mv`); an untracked move shows as a deleted approved file (`unverified`). Copy detection is not implemented.
+
 ## Approval model
 
 Only a human approves an artifact (`status: approved`), through `/zavisha:approve` (script `plugins/zavisha/scripts/approve.py`).
