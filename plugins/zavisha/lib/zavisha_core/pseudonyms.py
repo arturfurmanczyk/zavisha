@@ -22,6 +22,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from .pii import IGNORABLE, SEPARATORS
 from .spec_engine import slugify
 from .textutil import fold_diacritics
 
@@ -126,6 +127,18 @@ def _read_secret(path: Path) -> bytes:
     return dpapi_unprotect(data) if sys.platform == "win32" else data
 
 
+def _give_back(claimed: Path, lock: Path) -> None:
+    """Restore a lock renamed by mistake without overwriting a newer one."""
+    try:
+        if sys.platform == "win32":
+            os.rename(claimed, lock)  # fails if `lock` exists
+        else:
+            os.link(claimed, lock)  # fails if `lock` exists
+            claimed.unlink()
+    except FileExistsError:
+        claimed.unlink(missing_ok=True)
+
+
 @contextmanager
 def _locked(directory: Path):
     _private_dirs(directory)
@@ -138,7 +151,13 @@ def _locked(directory: Path):
         except FileExistsError:
             try:
                 if time.time() - lock.stat().st_mtime > LOCK_STALE_AFTER:
-                    lock.unlink(missing_ok=True)
+                    # Rename first (atomic): of two runs taking over, only one rename succeeds.
+                    claimed = lock.with_name(f"{LOCK_FILE}.stale-{secrets.token_hex(8)}")
+                    os.rename(lock, claimed)
+                    if time.time() - claimed.stat().st_mtime <= LOCK_STALE_AFTER:
+                        _give_back(claimed, lock)  # we took a lock another run created a moment ago
+                    else:
+                        claimed.unlink(missing_ok=True)
                     continue
             except FileNotFoundError:
                 continue
@@ -155,7 +174,7 @@ def _locked(directory: Path):
 
 # --- the map -----------------------------------------------------------------------------------------
 
-_NUMBER_JUNK = re.compile(r"[\s()\-‐‑–]")
+_NUMBER_JUNK = re.compile("[" + re.escape(SEPARATORS + IGNORABLE + ".()") + r"\s]")
 
 
 def normalize(type_: str, value: str) -> str:

@@ -35,7 +35,11 @@ Show the result table as it is and keep the statuses:
   digit, so it was left in the output. Give the user the type and offset and ask them to check that spot in
   their own editor; do not open the file to look at it yourself.
 - `privacy.unclassified-number` `unverified`: a run of 9 or more digits that matched no known type was left
-  in the output; same handling, the user checks it by hand.
+  in the output; same handling, the user checks it by hand. Two dates in a row (`2024-01-15 2024-02-15`) are
+  reported this way too.
+- Numbers are found also when their groups are split by no-break or thin spaces, dashes, minus signs, dots
+  (phones) or invisible characters. Side effect: an amount grouped as `600 700 800` (for example with no-break
+  spaces) is masked as a phone.
 - `privacy.level` `unverified` (level `off`): the file was copied unchanged; say so plainly.
 - `privacy.level` `failed` (level `full`): full anonymisation is not available yet; the file was moved to
   `raw/_quarantine/` (or copied there if it was outside `raw/`). Relay the message: rerun with `--level rules`
@@ -51,8 +55,12 @@ Show the result table as it is and keep the statuses:
 `allow_persons` names never masked (they win over `persons`), `allow_terms` text never masked of any type
 (for example a public company hotline). An allowed entry protects only a value that lies entirely inside it:
 allowing `Example` does not protect `anna@example.pl`. Names in `persons` and `allow_persons` also match common
-Polish case endings (`Kowalska` finds `Kowalskiej`, `Wiśniewski` finds `Wiśniewskiego`), and all forms of a
-listed name share one pseudonym; irregular or very short names (`Ewa`, `Ewy`) still need each form listed.
+Polish case endings and common stem changes (`Kowalska` finds `Kowalskiej`, `Wiśniewski` finds `Wiśniewskiego`,
+`Marek` finds `Markiem`, `Agnieszka` finds `Agnieszce`, `Piotr` finds `Piotrze`); a changed form counts only
+when it starts with a capital letter, so `ani` or `maju` stay untouched. Each found name belongs to the entry
+that fits it best (the exact form first): `Kowalski` and `Kowalska` are different people with different
+pseudonyms, and allowing one never hides the other; on a tie the name is masked. All forms of one entry share
+its pseudonym. Irregular or very short names (`Ewa`, `Ewy`) still need each form listed.
 Suggest an entry when the user points at a miss; add it only after they agree.
 
 ## The pseudonym map and moving the project

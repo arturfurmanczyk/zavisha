@@ -232,3 +232,25 @@ def test_full_level_quarantines(project, tmp_path):
     r = cli(outside, "--out", out, "--level", "full", "--root", project, cwd=project, secrets=tmp_path / "sec")
     assert r.returncode == 1 and outside.is_file()
     assert (project / "raw" / "_quarantine" / "outside.md").is_file()
+
+
+def test_stale_lock_takeover_leaves_no_lock_files(tmp_path):
+    d = tmp_path / "s"
+    d.mkdir()
+    lock = d / "map.lock"
+    lock.write_text("", encoding="utf-8")
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+    m = PseudonymMap(d)
+    m.pseudonym("phone", "600700800")
+    m.save()
+    assert not list(d.glob("map.lock*"))
+
+
+def test_fresh_lock_renamed_by_mistake_is_given_back(tmp_path):
+    d = tmp_path / "s"
+    d.mkdir()
+    claimed, lock = d / "map.lock.stale-x", d / "map.lock"
+    claimed.write_text("", encoding="utf-8")
+    pseudonyms._give_back(claimed, lock)
+    assert lock.is_file() and not claimed.exists()

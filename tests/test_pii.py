@@ -300,7 +300,7 @@ def test_crlf_kept_and_lines_not_joined(pmap):
 
 
 def test_country_code_forms_same_pseudonym(pmap):
-    out, _ = anonymize_text("(+48) 600 700 800|+48600700800|48600700800|600–700–800", WorkshopConfig(), pmap)
+    out, _ = anonymize_text("(+48) 600 700 800|+48600700800|48600700800|600\N{EN DASH}700\N{EN DASH}800", WorkshopConfig(), pmap)
     assert len(set(out.split("|"))) == 1
 
 
@@ -309,3 +309,89 @@ def test_declined_names_share_one_pseudonym(pmap):
     cfg.privacy_dictionary["persons"].append("Anna Kowalska")
     out, _ = anonymize_text("Anna Kowalska|Anny Kowalskiej|Annie Kowalskiej", cfg, pmap)
     assert len(set(out.split("|"))) == 1 and out.startswith("⟦person:")
+
+
+# --- fix round 2 -----------------------------------------------------------------------------------
+
+def texts(hits, type_="person"):
+    return [h.text for h in hits if h.type == type_]
+
+
+@pytest.mark.parametrize("text, allow, persons, masked", [
+    ("Spotkanie: Kowalski i Kowalska", ["Kowalska"], ["Kowalski"], ["Kowalski"]),
+    ("Spotkanie: Kowalski i Kowalska", ["Kowalski"], ["Kowalska"], ["Kowalska"]),
+    ("Kamil zatwierdził", ["Kamila"], ["Kamil"], ["Kamil"]),
+    ("Jana Nowak zatwierdziła", ["Jan Nowak"], ["Jana Nowak"], ["Jana Nowak"]),
+])
+def test_allowed_person_does_not_hide_other_listed_person(text, allow, persons, masked):
+    assert texts(run(text, allow_persons=allow, persons=persons)) == masked
+
+
+def test_allowed_person_still_protects_its_own_forms():
+    assert run("Kowalskiej nie ma", allow_persons=["Kowalska"], persons=["Kowalski"]) == []
+
+
+@pytest.mark.parametrize("text, name", [
+    ("z Nowakiem", "Nowak"), ("z Kowalczykiem", "Kowalczyk"), ("z Janem Nowakiem", "Jan Nowak"),
+    ("do Marka", "Marek"), ("z Markiem", "Marek"), ("od Pawła", "Paweł"), ("o Marcie", "Marta"),
+    ("o Agnieszce", "Agnieszka"), ("o Oldze", "Olga"), ("o Piotrze", "Piotr"), ("o Michale", "Michał"),
+    ("o Barbarze", "Barbara"), ("od Ani", "Ania"), ("od Mai", "Maja"), ("od Poli", "Pola"),
+])
+def test_declension_alternations(text, name):
+    assert texts(run(text, persons=[name])) == [text.split(" ", 1)[1]]
+
+
+@pytest.mark.parametrize("text, name", [
+    ("nie ma ani jednego", "Ania"), ("w maj", "Maja"), ("w maju", "Maja"), ("pole", "Pola"),
+    ("len", "Lena"), ("u kowala", "Kowal"),
+])
+def test_declension_does_not_over_mask_common_words(text, name):
+    assert run(text, persons=[name]) == []
+
+
+@pytest.mark.parametrize("text", ["(22) 123 45 67", "+48 (22) 123 45 67", "(022) 123 45 67", "22.123.45.67",
+                                  "600.700.800"])
+def test_parenthesised_area_codes_and_dots(text):
+    hits = run(f"tel. {text}, dzięki")
+    assert [(h.type, h.text) for h in hits] == [("phone", text)]
+
+
+@pytest.mark.parametrize("sep", ["\N{EM DASH}", "\N{FIGURE DASH}", "\N{MINUS SIGN}"])
+def test_more_dash_separators(sep):
+    assert texts(run(f"tel {sep.join(['600', '700', '800'])}."), "phone") == [sep.join(["600", "700", "800"])]
+
+
+@pytest.mark.parametrize("ign", ["\N{SOFT HYPHEN}", "\N{ZERO WIDTH SPACE}", "\N{ZERO WIDTH NON-JOINER}", "\N{ZERO WIDTH JOINER}", "\N{WORD JOINER}", "\N{ZERO WIDTH NO-BREAK SPACE}"])
+def test_ignorable_characters_inside_numbers(ign, pmap):
+    phone = ign.join(["600", "700", "800"])
+    p = pesel()
+    text = f"tel {phone}, PESEL {p[:6]}{ign}{p[6:]}, x"
+    hits = run(text)
+    assert [(h.type, h.valid, h.text) for h in hits] == [("phone", True, phone), ("pesel", True, f"{p[:6]}{ign}{p[6:]}")]
+    out, results = anonymize_text(text, WorkshopConfig(), pmap)
+    assert out.startswith("tel ⟦phone:") and out.endswith(", x") and not any(c.isdigit() for c in out.replace("⟧", "|").split("|")[-1])
+    assert [r.status for r in results] == [CheckStatus.PASSED]
+
+
+def test_safety_net_sees_through_ignorables_and_new_dashes():
+    hits = run("ref 1234\N{ZERO WIDTH SPACE}5678\N{EM DASH}9012 end")
+    assert [(h.type, h.valid) for h in hits] == [("unknown", False)]
+
+
+def test_male_and_female_forms_get_own_pseudonyms(pmap):
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["persons"] += ["Kowalska", "Kowalski"]
+    out, _ = anonymize_text("Kowalski|Kowalska|Kowalskiego|Kowalskiej", cfg, pmap)
+    he, she, he2, she2 = out.split("|")
+    assert he != she and he == he2 and she == she2
+
+
+@pytest.mark.parametrize("text", ["0048 600 700 800", "0048600700800", "48 600 700 800", "(0048) 600 700 800"])
+def test_country_code_without_plus(text):
+    assert [(h.type, h.text) for h in run(f"tel {text}.")] == [("phone", text)]
+
+
+def test_account_number_grouped_in_fours_from_start():
+    digits = iban_pl()[2:]
+    text = spaced(digits)  # 4-4-4-4-4-4-2
+    assert [(h.type, h.valid, h.text) for h in run(f"konto {text}.")] == [("iban", True, text)]

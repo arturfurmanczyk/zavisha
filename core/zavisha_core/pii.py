@@ -20,12 +20,21 @@ UNKNOWN = "unknown"
 # Lower index wins an overlap; REGON-14 and REGON-9 rank differently around NIP.
 _PRIORITY = ("email", "iban", "card", "pesel", "regon14", "nip", "regon9", "phone", "person")
 # One separator between digit groups: space, tab, no-break spaces, thin space, hyphen and dashes. Never a newline.
-SEPARATORS = " \t    -‐‑–"
+SEPARATORS = (" \t\N{NO-BREAK SPACE}\N{FIGURE SPACE}\N{THIN SPACE}\N{NARROW NO-BREAK SPACE}"
+              "-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}\N{EM DASH}\N{MINUS SIGN}")
 _S = "[" + re.escape(SEPARATORS) + "]"
+_SP = "[" + re.escape(SEPARATORS + ".") + "]"  # phones may also be written 600.700.800
+# Invisible characters dropped before matching; offsets are mapped back to the original text.
+IGNORABLE = ("\N{SOFT HYPHEN}\N{ZERO WIDTH SPACE}\N{ZERO WIDTH NON-JOINER}\N{ZERO WIDTH JOINER}"
+             "\N{WORD JOINER}\N{ZERO WIDTH NO-BREAK SPACE}")
 # Polish declension endings (diacritics folded) tolerated after a listed name or its stem.
-_ENDINGS = ("owie", "owi", "ami", "ach", "ego", "emu", "iej", "ej", "em", "ie", "ow", "om", "im", "ym",
+_ENDINGS = ("owie", "owi", "ami", "ach", "ego", "emu", "iej", "iem", "ej", "em", "ie", "ow", "om", "im", "ym",
             "a", "y", "i", "e", "u")
+_FEMININE_ENDINGS = ("y", "i", "ie", "iej", "ej", "e", "o", "om", "ami", "ach")  # after dropping the final -a
 _VOWELS = "aeiouy"
+# Stem alternations before -e (folded): Agnieszka -> Agnieszce, Olga -> Oldze, Marta -> Marcie,
+# Magda -> Magdzie, Barbara -> Barbarze, Piotr -> Piotrze. (Michal -> Michale needs none: l is folded.)
+_ALTERNATIONS = (("ka", "c"), ("ga", "dz"), ("ta", "ci"), ("da", "dzi"), ("ra", "rz"), ("r", "rz"))
 
 
 @dataclass
@@ -89,27 +98,30 @@ def _pl_account_ok(d: list[int]) -> bool:
 
 _NB = r"(?<!\d)"  # no digit before
 _NA = r"(?!\d)"  # no digit after
-_CC = rf"(?:\(?\+48\)?{_S}?)"  # +48, (+48)
+_CC = rf"(?:\(?(?:\+|00)48\)?{_SP}?|48{_SP})"  # +48, (+48), 0048, '48 ' before the number
 _NUMBER_RULES = (
     ("pesel", "pesel", _NB + r"\d{11}" + _NA, _pesel_ok),
     ("nip", "nip", _NB + rf"(?:\d{{10}}|\d{{3}}{_S}\d{{3}}{_S}\d{{2}}{_S}\d{{2}}|\d{{3}}{_S}\d{{2}}{_S}\d{{2}}{_S}\d{{3}})"
      + _NA, _nip_ok),
     ("regon", "regon9", _NB + r"\d{9}" + _NA, _regon_ok),
     ("regon", "regon14", _NB + r"\d{14}" + _NA, _regon_ok),
-    ("card", "card", _NB + rf"(?:\d{{13,19}}|\d{{4}}(?:{_S}\d{{4}}){{3}}(?:{_S}\d{{1,3}})?"
+    # no card issuer number starts with 0 (keeps 0048... phone numbers out)
+    ("card", "card", _NB + rf"(?!0)(?:\d{{13,19}}|\d{{4}}(?:{_S}\d{{4}}){{3}}(?:{_S}\d{{1,3}})?"
      rf"|\d{{4}}{_S}\d{{6}}{_S}\d{{4,5}})" + _NA, _luhn_ok),
-    ("iban", "iban", _NB + rf"(?:\d{{26}}|\d{{2}}(?:{_S}\d{{4}}){{6}})" + _NA, _pl_account_ok),
+    ("iban", "iban", _NB + rf"(?:\d{{26}}|\d{{2}}(?:{_S}\d{{4}}){{6}}|\d{{4}}(?:{_S}\d{{4}}){{5}}{_S}\d{{2}})" + _NA,
+     _pl_account_ok),
 )
 _NUMBER_RULES = tuple((t, r, re.compile(rx), check) for t, r, rx, check in _NUMBER_RULES)
 _PHONE_RES = (
-    re.compile(r"(?<![\d+(])" + rf"{_CC}?\d{{3}}{_S}?\d{{3}}{_S}?\d{{3}}" + _NA),  # mobile 3-3-3
-    re.compile(r"(?<![\d+(])" + rf"{_CC}?\d{{2}}{_S}\d{{3}}{_S}\d{{2}}{_S}\d{{2}}" + _NA),  # landline 2-3-2-2
+    re.compile(r"(?<![\d+(])" + rf"{_CC}?\d{{3}}{_SP}?\d{{3}}{_SP}?\d{{3}}" + _NA),  # mobile 3-3-3
+    # landline 2-3-2-2; the area code may have a leading 0 and/or parentheses
+    re.compile(r"(?<![\d+(])" + rf"{_CC}?(?:\(0?\d{{2}}\){_SP}?|0?\d{{2}}{_SP})\d{{3}}{_SP}\d{{2}}{_SP}\d{{2}}" + _NA),
     re.compile(_NB + r"48\d{9}" + _NA),  # country code without '+'
 )
 _IBAN_RE = re.compile(rf"(?<![A-Za-z0-9])[A-Za-z]{{2}}\d{{2}}(?:{_S}?[A-Za-z0-9]{{4}}){{2,7}}"
                       rf"(?:{_S}?[A-Za-z0-9]{{1,3}})?(?![A-Za-z0-9])")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_DIGIT_RUN_RE = re.compile(rf"\d(?:{_S}?\d)*")
+_DIGIT_RUN_RE = re.compile(rf"\d(?:{_SP}?\d)*")
 
 
 def _fold(text: str) -> str:
@@ -137,19 +149,102 @@ def _term_re(term: str) -> re.Pattern[str] | None:
     return re.compile(_edge(words[0], True) + body + _edge(words[-1], False))
 
 
-def _declined(word: str) -> str:
-    stems = {word}
-    if word[-1] in _VOWELS and len(word) - 1 >= 3:
-        stems.add(word[:-1])
-    alts = "|".join(map(re.escape, sorted(stems, key=len, reverse=True)))
-    return f"(?:{alts})(?:{'|'.join(_ENDINGS)})?"
+def _word_forms(word: str) -> dict[str, int]:
+    """Accepted forms of one folded name word -> score: 0 as listed, 1 listed + ending, 2 changed stem."""
+    forms: dict[str, int] = {word: 0}
+
+    def add(form: str, score: int) -> None:
+        forms[form] = min(score, forms.get(form, score))
+
+    last = word[-1]
+    if last == "i":  # adjectival masculine: Kowalski -> Kowalskiego, Kowalskiemu, Kowalskim
+        for e in ("ego", "emu", "m"):
+            add(word + e, 1)
+    elif last == "y":  # Bialy -> Bialego, Bialemu, Bialym
+        add(word + "m", 1)
+        for e in ("ego", "emu"):
+            add(word[:-1] + e, 1)
+    elif last == "a":  # Kowalska -> Kowalskiej, Anna -> Anny, Annie; never the bare stem
+        if len(word) > 3:
+            for e in _FEMININE_ENDINGS:
+                add(word[:-1] + e, 1)
+    elif last in _VOWELS:
+        for e in _ENDINGS:
+            add(word + e, 1)
+        if len(word) > 3:
+            for e in _ENDINGS:
+                add(word[:-1] + e, 2)
+    else:  # consonant: Nowak -> Nowaka, Nowakiem, Nowakowi
+        for e in _ENDINGS:
+            add(word + e, 1)
+        if len(word) >= 4 and word[-2] == "e":  # fleeting e: Marek -> Marka, Pawel -> Pawla
+            for e in _ENDINGS:
+                add(word[:-2] + last + e, 2)
+    for tail, repl in _ALTERNATIONS:
+        if word.endswith(tail) and len(word) - len(tail) >= 2:
+            add(word[:-len(tail)] + repl + "e", 2)
+    if word.endswith("ia") and len(word) > 3:
+        add(word[:-1], 2)  # Ania -> Ani
+    if word.endswith("ja") and len(word) > 3:
+        add(word[:-2] + "i", 2)  # Maja -> Mai
+    return forms
 
 
-def _name_re(name: str) -> re.Pattern[str] | None:
+@dataclass
+class _NameMatcher:
+    name: str
+    regex: re.Pattern[str]
+    forms: list[dict[str, int]]
+
+    def score(self, text: str, m: re.Match[str]) -> int | None:
+        """Sum of word scores; a changed form (score > 0) must start with a capital letter in `text`."""
+        total = 0
+        for i, table in enumerate(self.forms, start=1):
+            s = table[m.group(i)]
+            if s and not text[m.start(i)].isupper():
+                return None
+            total += s
+        return total
+
+
+def _name_matcher(name: str) -> _NameMatcher | None:
     words = _fold(name).split()
     if not words:
         return None
-    return re.compile(r"(?<!\w)" + r"\s+".join(_declined(w) for w in words) + r"(?!\w)")
+    forms = [_word_forms(w) for w in words]
+    groups = ["(" + "|".join(map(re.escape, sorted(f, key=len, reverse=True))) + ")" for f in forms]
+    return _NameMatcher(name, re.compile(r"(?<!\w)" + r"\s+".join(groups) + r"(?!\w)"), forms)
+
+
+def _best_entry(text: str, folded: str, span: tuple[int, int], entries: list[tuple[str, bool]]):
+    """(score, allowed, name) of the dictionary entry that explains `span` best; `persons` wins ties."""
+    best = None
+    for name, allowed in entries:
+        matcher = _name_matcher(name)
+        m = matcher.regex.fullmatch(folded, *span) if matcher else None
+        score = matcher.score(text, m) if m else None
+        if score is not None and (best is None or (score, allowed) < best[:2]):
+            best = (score, allowed, name)
+    return best
+
+
+def _person_spans(text: str, folded: str, persons: list[str], allow_persons: list[str]):
+    """Spans to mask as persons, and spans protected because an allowed entry explains them best."""
+    allowed = {" ".join(_fold(p).split()) for p in allow_persons}
+    # The same name in both lists is allowed; different names compete by how well they fit (persons win ties).
+    entries = [(p, False) for p in persons if " ".join(_fold(p).split()) not in allowed]
+    entries += [(p, True) for p in allow_persons]
+    spans: set[tuple[int, int]] = set()
+    for name, _ in entries:
+        matcher = _name_matcher(name)
+        if matcher:
+            spans |= {m.span() for m in matcher.regex.finditer(folded) if matcher.score(text, m) is not None}
+    masked, protected = [], []
+    for span in sorted(spans):
+        best = _best_entry(text, folded, span, entries)
+        if best:
+            (protected if best[1] else masked).append(span)
+    return masked, protected
 
 
 def _spans(folded: str, patterns: list[re.Pattern[str] | None]) -> list[tuple[int, int]]:
@@ -171,7 +266,7 @@ def _iban_candidates(text: str) -> list[_Candidate]:
     return found
 
 
-def _candidates(text: str, folded: str, persons: list[str]) -> list[_Candidate]:
+def _candidates(text: str, persons: list[tuple[int, int]]) -> list[_Candidate]:
     found = [_Candidate(Hit("email", m.start(), m.end(), m.group(), True), "email") for m in _EMAIL_RE.finditer(text)]
     found += _iban_candidates(text)
     for type_, rank, rx, check in _NUMBER_RULES:
@@ -179,8 +274,7 @@ def _candidates(text: str, folded: str, persons: list[str]) -> list[_Candidate]:
             found.append(_Candidate(Hit(type_, m.start(), m.end(), m.group(), check(_digits(m.group()))), rank))
     for rx in _PHONE_RES:
         found += [_Candidate(Hit("phone", m.start(), m.end(), m.group(), True), "phone") for m in rx.finditer(text)]
-    found += [_Candidate(Hit("person", a, b, text[a:b], True), "person")
-              for a, b in _spans(folded, [_name_re(p) for p in persons])]
+    found += [_Candidate(Hit("person", a, b, text[a:b], True), "person") for a, b in persons]
     return found
 
 
@@ -214,12 +308,23 @@ def _unclassified(text: str, covered: list[tuple[int, int]]) -> list[Hit]:
 
 
 def detect(text: str, allow_terms: list[str], allow_persons: list[str], persons: list[str]) -> list[Hit]:
+    keep = [i for i, c in enumerate(text) if c not in IGNORABLE]
+    hits = _detect_clean("".join(text[i] for i in keep), allow_terms, allow_persons, persons)
+    if len(keep) == len(text):
+        return hits
+    mapped = []
+    for h in hits:  # back to offsets of the original text
+        a, b = keep[h.start], keep[h.end - 1] + 1
+        mapped.append(Hit(h.type, a, b, text[a:b], h.valid))
+    return mapped
+
+
+def _detect_clean(text: str, allow_terms: list[str], allow_persons: list[str], persons: list[str]) -> list[Hit]:
     folded = _fold(text)
-    allowed_names = {" ".join(_fold(p).split()) for p in allow_persons}
-    masked_persons = [p for p in persons if " ".join(_fold(p).split()) not in allowed_names]
-    protected = _spans(folded, [_term_re(t) for t in allow_terms]) + _spans(folded, [_name_re(p) for p in allow_persons])
+    person_spans, protected = _person_spans(text, folded, persons, allow_persons)
+    protected += _spans(folded, [_term_re(t) for t in allow_terms])
     # A candidate is protected only when it lies entirely inside an allowed span.
-    candidates = [c for c in _candidates(text, folded, masked_persons)
+    candidates = [c for c in _candidates(text, person_spans)
                   if not any(a <= c.hit.start and c.hit.end <= b for a, b in protected)]
     chosen = _select(text, candidates)
     chosen += _unclassified(text, protected + [(h.start, h.end) for h in chosen])
@@ -227,9 +332,10 @@ def detect(text: str, allow_terms: list[str], allow_persons: list[str], persons:
 
 
 def _listed_name(found: str, persons: list[str]) -> str:
-    """The dictionary entry a (possibly declined) name was found by, so every form gets one pseudonym."""
-    folded = _fold(found)
-    return next((p for p in persons if (rx := _name_re(p)) and rx.fullmatch(folded)), found)
+    """The entry that explains a (possibly declined) name best (exact form first): one pseudonym per entry."""
+    clean = "".join(c for c in found if c not in IGNORABLE)
+    best = _best_entry(clean, _fold(clean), (0, len(clean)), [(p, False) for p in persons])
+    return best[2] if best else found
 
 
 def anonymize_text(text: str, cfg, pmap) -> tuple[str, list[CheckResult]]:
