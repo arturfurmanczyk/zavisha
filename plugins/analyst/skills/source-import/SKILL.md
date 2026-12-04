@@ -6,7 +6,7 @@ description: Zavisha (Zawisza) workshop. Import a raw PDF, Word, Excel, PowerPoi
 # Import a source
 
 Raw material stays in `raw/` (ignored by git). The agent reads only `sources/`. This skill turns a PDF, DOCX,
-XLSX, PPTX or image into Markdown in `sources/<name>/` through one script, without you ever opening the raw
+XLSX, PPTX or image into Markdown in `sources/` through one script, without you ever opening the raw
 file. The text goes through the same anonymisation as `/privacy:anonymize` and follows `privacy.level` from
 `.zavisha/config.yml`.
 
@@ -32,7 +32,7 @@ as a single plain command. `--root <path>` sets the project root.
 
 Show the result table as it is and keep the statuses:
 
-- `sources.import` `passed`: the source id (`S-NNN`) and the number of files written to `sources/<name>/`.
+- `sources.import` `passed`: the source id (`S-NNN`) and the number of files written to `sources/S-NNN/` (at level `off`: a folder named after the raw file). With any other level, folder and file names are the source id, never the original name, and the manifest keeps the original name pseudonymised.
 - `privacy.anonymize` `passed`, `privacy.checksum`, `privacy.possible-person` and
   `privacy.unclassified-number` `unverified`: as in `/privacy:anonymize`. Give the user the type and offset and
   ask them to check that spot in their own editor; do not open the raw file.

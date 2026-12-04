@@ -140,3 +140,8 @@ def test_subagents_flag(tmp_path):
     assert load_config(tmp_path).subagents is True
     write(tmp_path, "models: {subagents: false}\n")
     assert load_config(tmp_path).subagents is False
+
+
+def test_unquoted_off_level_loads_as_off(tmp_path):
+    write(tmp_path, "privacy:\n  level: off\n")  # YAML 1.1 reads a bare off as false
+    assert load_config(tmp_path).privacy_level == "off"

@@ -39,6 +39,8 @@ def make_docx(path: Path) -> None:
     for cell, text in zip(table._cells, ["Item", "Quantity", "Widget", "3"]):
         cell.text = text
     doc.add_paragraph(f"Write to {EMAIL} or call +48 600 700 800.")
+    doc.core_properties.author = ""
+    doc.core_properties.last_modified_by = ""  # the python-docx template names a real person
     doc.save(path)
 
 
@@ -64,6 +66,8 @@ def make_pptx(path: Path) -> None:
         slide = prs.slides.add_slide(prs.slide_layouts[1])
         slide.shapes.title.text = title
         slide.placeholders[1].text = body
+    prs.core_properties.author = ""
+    prs.core_properties.last_modified_by = ""
     prs.save(path)
 
 

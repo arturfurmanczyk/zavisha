@@ -223,7 +223,7 @@ def test_full_level_quarantines(project, tmp_path):
     r = cli(project / "raw" / "notes.md", "--out", out, "--level", "full", "--root", project,
             cwd=project, secrets=tmp_path / "sec")
     assert r.returncode == 1
-    assert "level full is planned in plan 04; rerun with --level rules if acceptable" in r.stdout
+    assert "level full is planned in plan 04; set privacy.level to rules in .zavisha/config.yml if acceptable" in r.stdout
     assert not (project / "raw" / "notes.md").exists()
     assert (project / "raw" / "_quarantine" / "notes.md").is_file()
     assert not out.exists()

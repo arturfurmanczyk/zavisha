@@ -8,7 +8,7 @@ from .pii import anonymize_text
 from .pseudonyms import PseudonymError, PseudonymMap
 from .results import CheckResult, CheckStatus
 
-FULL_MESSAGE = "level full is planned in plan 04; rerun with --level rules if acceptable"
+FULL_MESSAGE = "level full is planned in plan 04; set privacy.level to rules in .zavisha/config.yml if acceptable"
 
 
 def error(message: str, location: str | None = None) -> list[CheckResult]:
@@ -33,11 +33,26 @@ def quarantine_file(src: Path, root: Path) -> Path:
     qdir = root / "raw" / "_quarantine"
     qdir.mkdir(parents=True, exist_ok=True)
     dest = unique_destination(qdir, src.name)
-    if src.is_relative_to(root / "raw"):
-        shutil.move(src, dest)
-    else:
-        shutil.copy2(src, dest)
+    try:
+        if src.is_relative_to(root / "raw"):
+            shutil.move(src, dest)
+        else:
+            shutil.copy2(src, dest)
+    except OSError:
+        # e.g. the source is open in another program: the copy may exist but the original could not be removed
+        if src.exists():
+            dest.unlink(missing_ok=True)
+        raise
     return dest
+
+
+def mask_text(text: str, root: Path, cfg) -> str:
+    """Pseudonymise a short string (a file name) with the project's map; findings are not reported."""
+    pmap = PseudonymMap.for_project(root)
+    pmap.load()
+    masked, _ = anonymize_text(text, cfg, pmap)
+    pmap.save()
+    return masked
 
 
 def apply_level(src: Path, out: Path, level: str, root: Path, cfg) -> list[CheckResult]:

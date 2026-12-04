@@ -89,6 +89,9 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         data = {}
     if not isinstance(data, dict):
         raise ConfigError("config must be a mapping at top level")
+    privacy_raw = data.get("privacy")
+    if isinstance(privacy_raw, dict) and privacy_raw.get("level") is False:
+        privacy_raw["level"] = "off"  # YAML 1.1 reads a bare off as false
     _validate(data)
 
     language = data.get("language", "en")

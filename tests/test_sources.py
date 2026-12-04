@@ -225,11 +225,11 @@ def test_import_docx_rules_masks_and_registers(project):
     raw = _put(project, "fixture.docx", "fixture.docx")
     results = _run(project, raw)
     assert CheckStatus.ERROR not in _statuses(results) and CheckStatus.FAILED not in _statuses(results)
-    text = (project / "sources" / "fixture" / "fixture.md").read_text(encoding="utf-8")
+    text = (project / "sources" / "S-001" / "S-001.md").read_text(encoding="utf-8")
     assert "jan.testowy@example.com" not in text and "+48 600 700 800" not in text
     assert "⟦email:" in text and "⟦phone:" in text and "Fixture Document" in text
     manifest = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))
-    assert manifest["sources"][0]["files"] == ["fixture/fixture.md"]
+    assert manifest["sources"][0]["files"] == ["S-001/S-001.md"]
     assert raw.is_file()  # the original stays in raw/
     assert not (project / "raw" / "_work" / "fixture").exists()
 
@@ -255,18 +255,18 @@ def test_images_need_review_flag(project):
     _level(project, "rules")
     raw = _put(project, "fixture.png", "fixture.png")
     results = _run(project, raw)
-    folder = project / "sources" / "fixture"
-    assert (folder / "fixture.md").is_file() and not (folder / "fixture.png").exists()
+    folder = project / "sources" / "S-001"
+    assert (folder / "S-001.md").is_file() and not (folder / "S-001.png").exists()
     assert any(r.check_id == "sources.image" and r.status is CheckStatus.UNVERIFIED for r in results)
     entry = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"][0]
-    assert entry["files"] == ["fixture/fixture.md"]
+    assert entry["files"] == ["S-001/S-001.md"]
     # second run with the human's confirmation
     shutil.rmtree(project / "sources")
     results = _run(project, raw, "--images-reviewed")
-    assert (folder / "fixture.png").is_file()
+    assert (folder / "S-001.png").is_file()
     assert not any(r.check_id == "sources.image" for r in results)
     entry = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"][0]
-    assert sorted(entry["files"]) == ["fixture/fixture.md", "fixture/fixture.png"]
+    assert sorted(entry["files"]) == ["S-001/S-001.md", "S-001/S-001.png"]
 
 
 def test_images_copied_at_level_off_without_flag(project):
@@ -278,8 +278,8 @@ def test_images_copied_at_level_off_without_flag(project):
 def test_pdf_pages_withheld_without_review(project):
     _level(project, "rules")
     results = _run(project, _put(project, "fixture.pdf", "fixture.pdf"))
-    folder = project / "sources" / "fixture"
-    assert (folder / "fixture.md").is_file() and not list(folder.glob("*.png"))
+    folder = project / "sources" / "S-001"
+    assert (folder / "S-001.md").is_file() and not list(folder.glob("*.png"))
     assert any(r.check_id == "sources.image" and "2 image" in r.message for r in results)
 
 
@@ -321,10 +321,26 @@ def test_failed_run_leaves_manifest_unchanged(project):
 
 def test_polish_filename_import(project):
     _level(project, "rules")
-    raw = _put(project, "Umowa zażółć.docx", "fixture.docx")
+    raw = _put(project, "Umowa Jan Kowalski zażółć.docx", "fixture.docx")
+    (project / ".zavisha" / "config.yml").write_text(
+        'privacy:\n  level: "rules"\n  dictionary:\n    persons: ["Jan Kowalski"]\n', encoding="utf-8")
     results = _run(project, raw)
     assert CheckStatus.ERROR not in _statuses(results)
+    assert (project / "sources" / "S-001" / "S-001.md").is_file()
+    everything = "\n".join(p.relative_to(project / "sources").as_posix() for p in (project / "sources").rglob("*"))
+    everything += "".join(p.read_text(encoding="utf-8") for p in (project / "sources").rglob("*") if p.suffix in
+                          (".md", ".yml"))
+    assert "Kowalski" not in everything and "Jan" not in everything
+    entry = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"][0]
+    assert "⟦person:" in entry["original_name"] and entry["original_name"].endswith("zażółć.docx")
+
+
+def test_level_off_keeps_raw_stem(project):
+    _level(project, "off")
+    _run(project, _put(project, "Umowa zażółć.docx", "fixture.docx"))
     assert (project / "sources" / "Umowa zażółć" / "Umowa zażółć.md").is_file()
+    entry = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"][0]
+    assert entry["original_name"] == "Umowa zażółć.docx"
 
 
 def test_same_stem_does_not_overwrite(project):
@@ -359,4 +375,82 @@ def test_cli_via_uv_script(project, tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "| passed |" in r.stdout and "S-001" in r.stdout
     assert "Fixture-1" not in r.stdout  # never prints content
-    assert (project / "sources" / "fixture" / "fixture.md").is_file()
+    assert (project / "sources" / "S-001" / "S-001.md").is_file()
+
+
+# --- fix round 1: error path, names, images, config -----------------------------------------------------------
+
+def test_quarantine_failure_is_an_error_not_a_traceback(project, monkeypatch):
+    _level(project, "rules")
+    raw = _put(project, "notes.odt", data=b"PKodt")
+
+    def locked_move(src, dst, *a, **k):  # Windows: the copy succeeds, the unlink fails (file open elsewhere)
+        shutil.copy2(src, dst)
+        raise PermissionError(13, "in use")
+
+    monkeypatch.setattr(shutil, "move", locked_move)
+    results = _run(project, raw)
+    quarantine_rows = [r for r in results if r.check_id == "sources.quarantine"]
+    assert len(quarantine_rows) == 1 and quarantine_rows[0].status is CheckStatus.ERROR
+    assert "could not move to quarantine: PermissionError" in quarantine_rows[0].message
+    assert "close the file and rerun" in quarantine_rows[0].message
+    assert raw.is_file()
+    qdir = project / "raw" / "_quarantine"
+    assert not qdir.exists() or not [p for p in qdir.iterdir() if p.suffix == ".odt"]
+    assert not (project / "sources").exists()
+
+
+def test_quarantine_oserror_never_escapes(project, tmp_path, monkeypatch):
+    _level(project, "rules")
+    raw = _put(project, "notes.odt", data=b"x")
+    monkeypatch.setattr(shutil, "move", lambda *a, **k: (_ for _ in ()).throw(PermissionError(13, "in use")))
+    results = _run(project, raw)
+    assert all(isinstance(r.message, str) for r in results) and raw.is_file()
+
+
+def test_unexpected_exception_quarantines_and_cleans(project, monkeypatch):
+    _level(project, "rules")
+    raw = _put(project, "fixture.docx", "fixture.docx")
+
+    def boom(*a, **k):
+        raise RuntimeError("secret content must not leak")
+
+    monkeypatch.setattr(sources, "apply_level", boom)
+    results = _run(project, raw)
+    assert any(r.status is CheckStatus.ERROR for r in results)
+    assert "secret content" not in "".join(r.message for r in results)
+    assert "RuntimeError" in "".join(r.message for r in results)
+    assert not raw.exists() and (project / "raw" / "_quarantine" / "fixture.docx").is_file()
+    assert not (project / "sources").exists() or not any((project / "sources").iterdir())
+    assert not (project / "raw" / "_work" / "fixture").exists()
+
+
+def test_corrupt_image_is_error(tmp_path):
+    src = tmp_path / "broken.png"
+    src.write_bytes(b"this is not a png")
+    outs, results = sources.convert(src, tmp_path / "out")
+    assert outs == [] and results[0].status is CheckStatus.ERROR
+    assert not (tmp_path / "out" / "broken.png").exists()
+
+
+def test_corrupt_image_quarantined(project):
+    _level(project, "rules")
+    raw = _put(project, "broken.jpg", data=b"not a jpeg")
+    results = _run(project, raw)
+    assert any(r.status is CheckStatus.ERROR for r in results)
+    assert (project / "raw" / "_quarantine" / "broken.jpg").is_file() and not (project / "sources").exists()
+
+
+def test_convert_stem_override(tmp_path):
+    outs, _ = sources.convert(FIX / "fixture.pdf", tmp_path, stem="S-007")
+    assert sorted(p.name for p in outs) == ["S-007-p1.png", "S-007-p2.png", "S-007.md"]
+    outs, _ = sources.convert(FIX / "fixture.png", tmp_path / "img", stem="S-007")
+    assert sorted(p.name for p in outs) == ["S-007.md", "S-007.png"]
+    assert "![S-007](S-007.png)" in (tmp_path / "img" / "S-007.md").read_text(encoding="utf-8")
+
+
+def test_full_message_is_caller_neutral(project):
+    _level(project, "full")
+    results = _run(project, _put(project, "fixture.docx", "fixture.docx"))
+    message = next(r.message for r in results if r.check_id == "privacy.level")
+    assert "--level" not in message and "privacy.level" in message

@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 import yaml
 
-from .anonymize import FULL_MESSAGE, apply_level, quarantine_file, show, unique_destination
+from .anonymize import FULL_MESSAGE, apply_level, mask_text, quarantine_file, show, unique_destination
 from .config import ConfigError, load_config
 from .results import CheckResult, CheckStatus
 
@@ -53,7 +53,7 @@ def _table(rows: list[list[object]]) -> str:
     return "\n".join(lines)
 
 
-def _pdf(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
+def _pdf(path: Path, out_dir: Path, written: list[Path], stem: str) -> list[CheckResult]:
     import pymupdf
 
     doc = pymupdf.open(str(path))
@@ -66,13 +66,13 @@ def _pdf(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
         for number, page in enumerate(doc, start=1):
             text = page.get_text("text").strip()
             empty += not text
-            png = out_dir / f"{path.stem}-p{number}.png"
+            png = out_dir / f"{stem}-p{number}.png"
             page.get_pixmap(dpi=PDF_DPI).save(str(png))
             written.append(png)
             parts.append(f"<!-- page: {number} -->\n\n{text}\n\n![page {number}]({quote(png.name)})")
     finally:
         doc.close()
-    _write_md(out_dir, path.stem, "\n\n".join(parts), written)
+    _write_md(out_dir, stem, "\n\n".join(parts), written)
     if empty:
         return [_res(CheckStatus.UNVERIFIED, "sources.text",
                      f"{empty} of {len(parts)} page(s) have no text layer (scanned?); OCR is not available",
@@ -80,7 +80,7 @@ def _pdf(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
     return []
 
 
-def _docx(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
+def _docx(path: Path, out_dir: Path, written: list[Path], stem: str) -> list[CheckResult]:
     import docx
     from docx.table import Table
     from docx.text.paragraph import Paragraph
@@ -107,11 +107,11 @@ def _docx(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
             table = _table([[cell.text for cell in row.cells] for row in Table(child, doc).rows])
             if table:
                 parts.append(table)
-    _write_md(out_dir, path.stem, "\n\n".join(parts), written)
+    _write_md(out_dir, stem, "\n\n".join(parts), written)
     return []
 
 
-def _xlsx(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
+def _xlsx(path: Path, out_dir: Path, written: list[Path], stem: str) -> list[CheckResult]:
     import openpyxl
 
     wb = openpyxl.load_workbook(str(path), read_only=True, data_only=True)
@@ -122,11 +122,11 @@ def _xlsx(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
             parts.append(f"<!-- sheet: {ws.title} -->\n\n{table}".rstrip())
     finally:
         wb.close()
-    _write_md(out_dir, path.stem, "\n\n".join(parts), written)
+    _write_md(out_dir, stem, "\n\n".join(parts), written)
     return []
 
 
-def _pptx(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
+def _pptx(path: Path, out_dir: Path, written: list[Path], stem: str) -> list[CheckResult]:
     import pptx
 
     prs = pptx.Presentation(str(path))
@@ -139,15 +139,22 @@ def _pptx(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
             elif getattr(shape, "has_table", False) and shape.has_table:
                 texts.append(_table([[cell.text for cell in row.cells] for row in shape.table.rows]))
         parts.append(f"<!-- slide: {number} -->\n\n" + "\n\n".join(texts))
-    _write_md(out_dir, path.stem, "\n\n".join(parts), written)
+    _write_md(out_dir, stem, "\n\n".join(parts), written)
     return []
 
 
-def _image(path: Path, out_dir: Path, written: list[Path]) -> list[CheckResult]:
-    copy = out_dir / path.name
+def _image(path: Path, out_dir: Path, written: list[Path], stem: str) -> list[CheckResult]:
+    with path.open("rb") as f:
+        head = f.read(12)
+    jpeg = head.startswith(bytes.fromhex("ffd8ff"))
+    magic = {".png": head.startswith(bytes.fromhex("89504e470d0a1a0a")), ".jpg": jpeg, ".jpeg": jpeg,
+             ".webp": head[:4] == b"RIFF" and head[8:12] == b"WEBP"}
+    if not magic[path.suffix.lower()]:
+        raise SourceError(f"not a valid {path.suffix.lower()[1:]} image (corrupted?)")
+    copy = out_dir / f"{stem}{path.suffix}"
     shutil.copyfile(path, copy)
     written.append(copy)
-    _write_md(out_dir, path.stem, f"![{path.stem}]({quote(path.name)})", written)
+    _write_md(out_dir, stem, f"![{stem}]({quote(copy.name)})", written)
     return []
 
 
@@ -161,8 +168,11 @@ _CONVERTERS = {".pdf": _pdf, ".docx": _docx, ".xlsx": _xlsx, ".pptx": _pptx,
                ".png": _image, ".jpg": _image, ".jpeg": _image, ".webp": _image}
 
 
-def convert(path: Path, out_dir: Path) -> tuple[list[Path], list[CheckResult]]:
-    """Convert one source into `out_dir`: the Markdown file first, then images. Any error: empty list, one error."""
+def convert(path: Path, out_dir: Path, stem: str | None = None) -> tuple[list[Path], list[CheckResult]]:
+    """Convert one source into `out_dir`: the Markdown file first, then images. Any error: empty list, one error.
+
+    Output files are named after `stem` (default: the source file name without extension).
+    """
     path, out_dir = Path(path), Path(out_dir)
     suffix = path.suffix.lower()
     if suffix not in SUPPORTED:
@@ -174,7 +184,7 @@ def convert(path: Path, out_dir: Path) -> tuple[list[Path], list[CheckResult]]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     try:
-        results = _CONVERTERS[suffix](path, out_dir, written)
+        results = _CONVERTERS[suffix](path, out_dir, written, stem or path.stem)
     except SourceError as exc:
         message = str(exc)
     except Exception as exc:  # library errors are many and varied; none may escape as a traceback
@@ -227,18 +237,35 @@ def _load_manifest(path: Path) -> list[dict]:
     return entries
 
 
-def register(root: Path, original: Path, outputs: list[Path], privacy_level: str, now: datetime) -> str:
-    """Append an entry to sources/manifest.yml and return its id (`S-NNN`, max+1 so ids are never reused)."""
+def next_id(root: Path) -> str:
+    """The id the next `register` call would use: max existing number + 1 (an id freed by removing the last entry
+    can be reused; an id in the middle never is)."""
+    return _next_id(_load_manifest(Path(root) / "sources" / "manifest.yml"))
+
+
+def _next_id(entries: list[dict]) -> str:
+    numbers = [int(m.group(1)) for e in entries if (m := _ID_RE.match(str(e.get("id", ""))))]
+    return f"S-{max(numbers, default=0) + 1:03d}"
+
+
+def register(root: Path, original: Path, outputs: list[Path], privacy_level: str, now: datetime,
+             source_id: str | None = None, original_name: str | None = None) -> str:
+    """Append an entry to sources/manifest.yml (written atomically, last) and return its id (`S-NNN`).
+
+    The id is max+1 over the entries present, unless `source_id` (reserved earlier by `next_id`) is given.
+    `original_name` overrides the recorded file name (the import passes a pseudonymised one).
+    """
     root, original = Path(root), Path(original)
     base = root / "sources"
     manifest = base / "manifest.yml"
     entries = _load_manifest(manifest)
-    numbers = [int(m.group(1)) for e in entries if (m := _ID_RE.match(str(e.get("id", ""))))]
-    new_id = f"S-{max(numbers, default=0) + 1:03d}"
+    new_id = source_id or _next_id(entries)
+    if any(e.get("id") == new_id for e in entries):
+        raise SourceError(f"source id {new_id} is already in sources/manifest.yml")
     files = [p.relative_to(base).as_posix() if Path(p).is_relative_to(base) else Path(p).name for p in outputs]
     entries.append({
         "id": new_id,
-        "original_name": original.name,
+        "original_name": original_name if original_name is not None else original.name,
         "sha256": _sha256(original),
         "kind": _kind(original),
         "date": now.date().isoformat(),
@@ -254,18 +281,16 @@ def register(root: Path, original: Path, outputs: list[Path], privacy_level: str
 
 # --- the import run -------------------------------------------------------------------------------------------
 
-def _free_dir(parent: Path, stem: str) -> Path:
-    dest, n = parent / stem, 1
-    while dest.exists():
-        n += 1
-        dest = parent / f"{stem}-{n}"
-    return dest
-
-
 def _reject(raw: Path, root: Path, target: Path | None, results: list[CheckResult], reason: str) -> list[CheckResult]:
+    """Quarantine `raw`, drop the partial output and report; never raises."""
     if target is not None:
         shutil.rmtree(target, ignore_errors=True)
-    dest = quarantine(raw, root, reason)
+    try:
+        dest = quarantine(raw, root, reason)
+    except Exception as exc:  # a locked file (open in Word or Acrobat) must not end in a traceback
+        return results + [_res(CheckStatus.ERROR, "sources.quarantine",
+                               f"could not move to quarantine: {type(exc).__name__}; close the file and rerun",
+                               show(raw, root))]
     failed = any(r.status is CheckStatus.FAILED for r in results)
     return results + [_res(CheckStatus.FAILED if failed else CheckStatus.ERROR, "sources.quarantine",
                            "source moved to raw/_quarantine/ and nothing was written to sources/", show(dest, root))]
@@ -273,12 +298,14 @@ def _reject(raw: Path, root: Path, target: Path | None, results: list[CheckResul
 
 def import_source(raw: Path, root: Path, images_reviewed: bool = False,
                   now: datetime | None = None) -> list[CheckResult]:
-    """Convert `raw` into sources/<stem>/, anonymise the text by the project's privacy level and register it.
+    """Convert `raw` into sources/, anonymise the text by the project's privacy level and register it.
 
-    Level off copies unchanged; rules anonymises with the vendored detector; full is not available yet, so the
-    source is quarantined and the run fails (same as anonymize). Images and PDF page renders may show
-    sensitive data that no text rule can mask: with a level other than off they are copied only when the human
-    confirmed with `images_reviewed`. Any failed step quarantines the original and leaves sources/ untouched.
+    Level off copies unchanged under the raw file name. Level rules anonymises with the vendored detector and
+    names everything by source id (sources/S-NNN/S-NNN.md, S-NNN-pN.png), and the manifest keeps the original
+    file name pseudonymised, so no file name carries a person's name. Level full is not available yet: the source
+    is quarantined and the run fails (same as anonymize). Images and PDF page renders may show sensitive data
+    that no text rule can mask: with a level other than off they are copied only when the human confirmed with
+    `images_reviewed`. Any failed step quarantines the original and leaves sources/ without a partial entry.
     """
     root, raw = Path(root).resolve(), Path(raw).resolve()
     try:
@@ -295,13 +322,16 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
     work = root / "raw" / "_work" / raw.stem
     target: Path | None = None
     try:
+        source_id = next_id(root)  # reserved now so file names are known; recorded in the manifest last
+        stem = raw.stem if level == "off" else source_id
+        original_name = raw.name if level == "off" else mask_text(raw.name, root, cfg)
         shutil.rmtree(work, ignore_errors=True)
-        outputs, results = convert(raw, work)
+        outputs, results = convert(raw, work, stem)
         errors = [r for r in results if r.status is CheckStatus.ERROR]
         if errors:
             return _reject(raw, root, None, results, errors[0].message)
 
-        target = _free_dir(root / "sources", raw.stem)
+        target = unique_destination(root / "sources", stem)
         target.mkdir(parents=True)
         copied, withheld = [], 0
         for item in outputs:
@@ -322,12 +352,12 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
                                 f"{withheld} image file(s) not copied to sources/: images can show sensitive data "
                                 "that text rules cannot mask; the human reviews them, then reruns with "
                                 "--images-reviewed", show(target, root)))
-        source_id = register(root, raw, copied, level, now or datetime.now())
+        register(root, raw, copied, level, now or datetime.now(), source_id, original_name)
         results.append(_res(CheckStatus.PASSED, "sources.import", f"{source_id} imported: {len(copied)} file(s)",
                             show(target, root)))
         return results
-    except (SourceError, OSError) as exc:
-        reason = str(exc) if isinstance(exc, SourceError) else f"file operation failed: {exc.strerror or type(exc).__name__}"
+    except Exception as exc:  # whatever fails, the original is quarantined and sources/ gets no partial entry
+        reason = str(exc) if isinstance(exc, SourceError) else f"import failed ({type(exc).__name__})"
         return _reject(raw, root, target, [_res(CheckStatus.ERROR, "sources.import", reason, show(raw, root))], reason)
     finally:
         shutil.rmtree(work, ignore_errors=True)
