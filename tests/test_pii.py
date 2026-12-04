@@ -277,7 +277,8 @@ def test_persons_declension():
     hits = run(text, persons=persons)
     assert [h.text for h in hits] == ["Anny Kowalskiej", "Wiśniewskiemu", "Wiśniewskim", "Jana", "Janowi"]
     assert run("Kowalskiej i Kowalską", allow_persons=["Kowalska"], persons=["Kowalska"]) == []
-    assert run("ale Ala", persons=["Ala"])[0].text == "Ala"  # short stems keep the vowel
+    # a short name: the capitalised form is masked, the lowercase word is only reported
+    assert [(h.text, h.valid) for h in run("ale Ala", persons=["Ala"])] == [("ale", False), ("Ala", True)]
 
 
 def test_landline_and_country_code_forms():
@@ -341,12 +342,14 @@ def test_declension_alternations(text, name):
     assert texts(run(text, persons=[name])) == [text.split(" ", 1)[1]]
 
 
-@pytest.mark.parametrize("text, name", [
-    ("nie ma ani jednego", "Ania"), ("w maj", "Maja"), ("w maju", "Maja"), ("pole", "Pola"),
-    ("len", "Lena"), ("u kowala", "Kowal"),
+@pytest.mark.parametrize("text, name, reported", [
+    ("nie ma ani jednego", "Ania", ["ani"]), ("w maj", "Maja", []), ("w maju", "Maja", []),
+    ("pole", "Pola", ["pole"]), ("len", "Lena", []), ("u kowala", "Kowal", ["kowala"]),
 ])
-def test_declension_does_not_over_mask_common_words(text, name):
-    assert run(text, persons=[name]) == []
+def test_declension_does_not_over_mask_common_words(text, name, reported):
+    """Lowercase changed or short forms are never masked; they are reported as possible persons instead."""
+    hits = run(text, persons=[name])
+    assert [(h.type, h.valid, h.text) for h in hits] == [("person", False, r) for r in reported]
 
 
 @pytest.mark.parametrize("text", ["(22) 123 45 67", "+48 (22) 123 45 67", "(022) 123 45 67", "22.123.45.67",
@@ -395,3 +398,60 @@ def test_account_number_grouped_in_fours_from_start():
     digits = iban_pl()[2:]
     text = spaced(digits)  # 4-4-4-4-4-4-2
     assert [(h.type, h.valid, h.text) for h in run(f"konto {text}.")] == [("iban", True, text)]
+
+
+# --- fix round 3 -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, persons, expected", [
+    ("rozmawiałem z nowakiem", ["Nowak"], [("nowakiem", False)]),
+    ("od kowalskiego", ["Kowalski"], [("kowalskiego", True)]),
+    ("pisałem do kowalskiej", ["Kowalska"], [("kowalskiej", True)]),
+    ("z piotrem", ["Piotr"], [("piotrem", False)]),
+    ("marka nie było", ["Marek"], [("marka", False)]),
+    ("dzięki Agnieszce kowalskiej", ["Agnieszka Kowalska"], [("Agnieszce kowalskiej", True)]),
+    ("dzięki agnieszce Kowalskiej", ["Agnieszka Kowalska"], [("agnieszce Kowalskiej", True)]),
+    ("spotkanie z agnieszką kowalską", ["Agnieszka Kowalska"], [("agnieszką kowalską", True)]),
+    ("Z NOWAKIEM", ["Nowak"], [("NOWAKIEM", True)]),
+    ("dzwonił nowak", ["Nowak"], [("nowak", True)]),
+])
+def test_lowercase_declined_names_never_pass_silently(text, persons, expected):
+    hits = run(text, persons=persons)
+    assert [(h.text, h.valid) for h in hits] == expected and all(h.type == "person" for h in hits)
+
+
+def test_possible_person_is_reported_without_text(pmap):
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["persons"].append("Nowak")
+    text = "rozmawiałem z nowakiem"
+    out, results = anonymize_text(text, cfg, pmap)
+    assert out == text
+    unverified = [r for r in results if r.status is CheckStatus.UNVERIFIED]
+    assert [r.check_id for r in unverified] == ["privacy.possible-person"]
+    assert f"offset {text.index('nowakiem')}" in unverified[0].message and "nowak" not in unverified[0].message.lower()
+
+
+def test_short_feminine_names_and_owa():
+    assert [(h.text, h.valid) for h in run("u Ewy, o Ewie, widzę Ewę", persons=["Ewa"])] == [
+        ("Ewy", True), ("Ewie", True), ("Ewę", True)]
+    assert [(h.text, h.valid) for h in run("u Oli i Ali", persons=["Ola", "Ala"])] == [("Oli", True), ("Ali", True)]
+    assert [(h.text, h.valid) for h in run("pani Nowakowa i Nowakowej", persons=["Nowak"])] == [
+        ("Nowakowa", True), ("Nowakowej", True)]
+
+
+@pytest.mark.parametrize("text", [
+    "(22) 1234567", "(22)1234567", "+48 (22) 1234567", "(022) 1234567", "(0-22) 123 45 67", "(22) 123.45.67",
+    "(22) 123 4567", "(+48) 600700800", "(+48)600 700 800", "(22) 12 345 67", "(12) 345-67-89", "22/123 45 67",
+])
+def test_more_landline_shapes(text):
+    assert [(h.type, h.valid, h.text) for h in run(f"tel. {text} wew. 1")] == [("phone", True, text)]
+
+
+def test_safety_net_bridges_parentheses_and_slashes():
+    hits = run("nr (123) 456/789 x")
+    assert [(h.type, h.valid, h.text) for h in hits] == [("unknown", False, "123) 456/789")]
+
+
+def test_account_number_after_country_in_parentheses():
+    digits = iban_pl()[2:]
+    text = digits[:2] + " " + spaced(digits[2:])
+    assert [(h.type, h.valid) for h in run(f"konto (PL) {text}")] == [("iban", True)]

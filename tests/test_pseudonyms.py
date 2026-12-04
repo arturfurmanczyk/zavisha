@@ -254,3 +254,12 @@ def test_fresh_lock_renamed_by_mistake_is_given_back(tmp_path):
     claimed.write_text("", encoding="utf-8")
     pseudonyms._give_back(claimed, lock)
     assert lock.is_file() and not claimed.exists()
+
+
+@pytest.mark.parametrize("forms", [
+    ["22 123 45 67", "(22) 123 45 67", "+48 (22) 123 45 67", "022 123 45 67", "(022) 1234567", "0048 22 123 45 67"],
+    ["600 700 800", "0048600700800", "(0048) 600 700 800", "48 600 700 800", "+48600700800", "600.700.800"],
+])
+def test_phone_forms_share_one_pseudonym(tmp_path, forms):
+    m = PseudonymMap(tmp_path / "s")
+    assert len({m.pseudonym("phone", f) for f in forms}) == 1

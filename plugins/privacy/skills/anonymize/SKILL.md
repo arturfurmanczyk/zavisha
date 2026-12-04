@@ -34,6 +34,8 @@ Show the result table as it is and keep the statuses:
 - `privacy.checksum` `unverified`: a number shaped like a PESEL, NIP, REGON, IBAN or card has a wrong check
   digit, so it was left in the output. Give the user the type and offset and ask them to check that spot in
   their own editor; do not open the file to look at it yourself.
+- `privacy.possible-person` `unverified`: a lowercase word that may be a form of a listed name was left in the
+  output (offset only); ask the user to check it, and suggest listing the form if it is the person.
 - `privacy.unclassified-number` `unverified`: a run of 9 or more digits that matched no known type was left
   in the output; same handling, the user checks it by hand. Two dates in a row (`2024-01-15 2024-02-15`) are
   reported this way too.
@@ -56,11 +58,14 @@ Show the result table as it is and keep the statuses:
 (for example a public company hotline). An allowed entry protects only a value that lies entirely inside it:
 allowing `Example` does not protect `anna@example.pl`. Names in `persons` and `allow_persons` also match common
 Polish case endings and common stem changes (`Kowalska` finds `Kowalskiej`, `Wiśniewski` finds `Wiśniewskiego`,
-`Marek` finds `Markiem`, `Agnieszka` finds `Agnieszce`, `Piotr` finds `Piotrze`); a changed form counts only
-when it starts with a capital letter, so `ani` or `maju` stay untouched. Each found name belongs to the entry
-that fits it best (the exact form first): `Kowalski` and `Kowalska` are different people with different
-pseudonyms, and allowing one never hides the other; on a tie the name is masked. All forms of one entry share
-its pseudonym. Irregular or very short names (`Ewa`, `Ewy`) still need each form listed.
+`Marek` finds `Markiem`, `Agnieszka` finds `Agnieszce`, `Piotr` finds `Piotrze`, `Ewa` finds `Ewie`, `Nowak`
+finds `Nowakowa`). A found form is masked when it is surely the name: the exact form in any case, every word of a
+multi-word entry, a regular ending on a word of 6 or more letters (`kowalskiego`), or any form written with a
+capital letter. A lowercase form with a changed stem or of a shorter name (`nowakiem`, `marka`, `ani` for `Ania`,
+`ale` for `Ala`) is not masked but reported as `privacy.possible-person`; the user decides. Each found name
+belongs to the entry that fits it best (the exact form first): `Kowalski` and `Kowalska` are different people
+with different pseudonyms, and allowing one never hides the other; on a tie the name is masked. All forms of one
+entry share its pseudonym. Irregular names still need each form listed.
 Suggest an entry when the user points at a miss; add it only after they agree.
 
 ## The pseudonym map and moving the project

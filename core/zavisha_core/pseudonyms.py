@@ -180,9 +180,13 @@ _NUMBER_JUNK = re.compile("[" + re.escape(SEPARATORS + IGNORABLE + ".()") + r"\s
 def normalize(type_: str, value: str) -> str:
     if type_ in NUMBER_TYPES:
         norm = _NUMBER_JUNK.sub("", value).upper()
-        if type_ == "phone":
-            norm = norm.lstrip("+")
-            return norm[2:] if norm.startswith("48") and len(norm) == 11 else norm
+        if type_ == "phone":  # one pseudonym for +48 / 0048 / 48 / trunk-0 forms of the same number
+            norm = "".join(c for c in norm if c.isdigit())
+            if norm.startswith("0048"):
+                norm = norm[4:]
+            elif norm.startswith("48") and len(norm) == 11:
+                norm = norm[2:]
+            return norm[1:] if norm.startswith("0") and len(norm) == 10 else norm
         if type_ == "iban" and norm.isdigit() and len(norm) == 26:
             return "PL" + norm
         return norm
