@@ -1,0 +1,47 @@
+---
+name: knowledge-lint
+description: Zavisha (Zawisza) workshop. Check the project's knowledge base - run the deterministic lint script, then look for contradicting rules and inconsistencies between the product, domain and architecture layers, and report what you find without resolving it. Use when the user runs /zavisha:knowledge-lint or asks whether the knowledge base is consistent. Do not use to fix or approve knowledge files, to decide which of two conflicting rules is right, or to lint skills.
+---
+
+# Lint the knowledge base
+
+Two passes: a script for what can be checked mechanically, then your own reading for what cannot.
+You report. You never settle a contradiction and never edit approved files.
+
+## Pass 1: the script
+
+Run from the project root, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path:
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge_lint.py"
+```
+
+Use `--root <path>` when the project root is elsewhere. It checks required metadata and sections,
+unique IDs, dead references (including `specs/` and `openspec/`), duplicate terms, missing sources,
+overdue `review_by` dates and files missing from `knowledge/index.md`. Show its table as it is,
+and keep its statuses (`passed`, `failed`, `unverified`, `skipped`, `error`).
+
+## Pass 2: your judgement
+
+Read `knowledge/product.md`, `domain.md` and `architecture.md`. Look for:
+
+- two business rules or standards that cannot both hold;
+- a layer that contradicts another (for example a priority that an architecture standard forbids);
+- a term used with a different meaning than its glossary definition;
+- a process step whose role or rule does not exist or says something else.
+
+Report each finding as an `unverified` row, never as `failed` or `passed`: your reading is a
+judgement, not a check. Quote both places verbatim with file and line, for example:
+
+| check | status | message | location |
+| --- | --- | --- | --- |
+| knowledge.model-conflict | unverified | "an order ships only after payment" vs "orders ship on the same day" | domain.md:41 and domain.md:47 |
+
+If you find nothing, say that you found nothing, not that the knowledge base is consistent.
+
+## Hard rules
+
+- Never resolve a contradiction and never pick a side. Present both quotes and let the user decide.
+- You may propose a `DISC-` row for the Discrepancies section of a draft (`status: draft`) recording both versions, and only after the user agrees. Number it in sequence after the highest existing `DISC-` ID.
+- Never edit a file whose `status` is `approved`, and never set `status: approved`. Approval is the user's, see `/zavisha:approve`.
+- Do not hide script failures behind your own findings, and do not downgrade a `failed` row.

@@ -1,0 +1,313 @@
+"""Deterministic checks over a project's knowledge/ directory.
+
+Definitions: an ID in the first column of a table row. Every other occurrence of an ID
+(prose, other columns, files under specs/ and openspec/) is a reference. Fenced code blocks
+and frontmatter are ignored. Rows marked as examples (a cell starting with "Example:") still
+count as definitions for dead-reference purposes, but are left out of the uniqueness check
+because the shipped templates reuse the same example IDs in several files.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Iterable
+
+from .artifact import Artifact, SECTION_RE, parse_artifact, required_sections, validate_metadata
+from .results import CheckResult, CheckStatus
+from .templates_spec import TEMPLATE_SECTIONS
+
+ID_RE = re.compile(r"\b(TERM|RULE|PROC|ROLE|ADR|PRI|SYS|SRC|DISC|Q|A)-\d+\b")
+SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
+REFERENCE_DIRS = ("specs", "openspec")
+LAYER_FILES = ("product", "domain", "architecture")
+_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+_SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
+
+
+@dataclass
+class _Row:
+    path: Path
+    line: int
+    cells: list[str]
+    section: str | None
+    header: list[str] | None
+    example: bool
+
+
+@dataclass
+class _Scan:
+    rows: list[_Row]                       # every table row whose first cell is an ID
+    refs: list[tuple[str, Path, int]]      # (id, path, line) of non-definition occurrences
+
+
+def _result(check_id: str, status: CheckStatus, message: str, location: str | None = None) -> CheckResult:
+    return CheckResult(check_id, status, message, location)
+
+
+def _split_row(line: str) -> list[str]:
+    parts = _CELL_SPLIT_RE.split(line.strip())
+    if parts and not parts[0].strip():
+        parts = parts[1:]
+    if parts and not parts[-1].strip():
+        parts = parts[:-1]
+    return [p.strip().replace("\\|", "|") for p in parts]
+
+
+def _body_start(lines: list[str]) -> int:
+    """Index of the first line after a frontmatter block (0 when there is none)."""
+    if lines and lines[0].lstrip("\ufeff").strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() == "---":
+                return i + 1
+    return 0
+
+
+def _scan_file(path: Path, definitions: bool) -> tuple[list[_Row], list[tuple[str, Path, int]]]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return [], []
+    rows: list[_Row] = []
+    refs: list[tuple[str, Path, int]] = []
+    in_fence = False
+    section: str | None = None
+    header: list[str] | None = None
+    in_table = False
+    for idx in range(_body_start(lines), len(lines)):
+        text = lines[idx]
+        number = idx + 1
+        if _FENCE_RE.match(text):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        marker = SECTION_RE.search(text)
+        if marker:
+            section = marker.group(1)
+        if not text.lstrip().startswith("|"):
+            in_table = False
+            header = None
+            texts = [text]
+        else:
+            cells = _split_row(text)
+            if all(_SEPARATOR_CELL_RE.match(c) for c in cells if c) and cells:
+                continue
+            if not in_table:
+                in_table = True
+                header = cells
+                texts = cells
+            elif definitions and cells and ID_RE.fullmatch(cells[0]):
+                example = any(c.lower().startswith("example:") for c in cells[1:])
+                rows.append(_Row(path, number, cells, section, header, example))
+                texts = cells[1:]
+            else:
+                texts = cells
+        for chunk in texts:
+            for m in ID_RE.finditer(chunk):
+                refs.append((m.group(0), path, number))
+    return rows, refs
+
+
+def _md_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    return sorted(p for p in directory.rglob("*.md") if p.is_file())
+
+
+def _scan(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> _Scan:
+    rows: list[_Row] = []
+    refs: list[tuple[str, Path, int]] = []
+    for path in _md_files(Path(knowledge_dir)):
+        r, f = _scan_file(path, definitions=True)
+        rows += r
+        refs += f
+    for directory in reference_dirs:
+        for path in _md_files(Path(directory)):
+            refs += _scan_file(path, definitions=False)[1]
+    return _Scan(rows, refs)
+
+
+def collect_ids(knowledge_dir: Path) -> dict[str, list[tuple[Path, int]]]:
+    """Definitions: ID -> [(file, line)] for IDs in the first column of table rows."""
+    found: dict[str, list[tuple[Path, int]]] = {}
+    for row in _scan(knowledge_dir).rows:
+        found.setdefault(row.cells[0], []).append((row.path, row.line))
+    return found
+
+
+def _loc(path: Path, line: int | None = None) -> str:
+    return f"{path}:{line}" if line else str(path)
+
+
+def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
+    seen: dict[str, list[_Row]] = {}
+    for row in _scan(knowledge_dir).rows:
+        if not row.example:
+            seen.setdefault(row.cells[0], []).append(row)
+    results = [
+        _result("knowledge.id-unique", CheckStatus.FAILED,
+                f"{id_} is defined {len(rows)} times (also at "
+                + ", ".join(f"{r.path.name}:{r.line}" for r in rows[1:]) + ")",
+                _loc(rows[0].path, rows[0].line))
+        for id_, rows in sorted(seen.items()) if len(rows) > 1
+    ]
+    return results or [_result("knowledge.id-unique", CheckStatus.PASSED,
+                               "no ID is defined more than once", str(knowledge_dir))]
+
+
+def check_dead_refs(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> list[CheckResult]:
+    scan = _scan(knowledge_dir, reference_dirs)
+    defined = {row.cells[0] for row in scan.rows}
+    results: list[CheckResult] = []
+    reported: set[tuple[str, Path, int]] = set()
+    for id_, path, line in scan.refs:
+        if id_ in defined or (id_, path, line) in reported:
+            continue
+        reported.add((id_, path, line))
+        results.append(_result("knowledge.dead-ref", CheckStatus.FAILED,
+                               f"{id_} is referenced but never defined", _loc(path, line)))
+    return results or [_result("knowledge.dead-ref", CheckStatus.PASSED,
+                               f"{len(scan.refs)} references, all resolve", str(knowledge_dir))]
+
+
+def normalize_term(name: str) -> str:
+    """Lower case, no diacritics (including Polish l-stroke), no punctuation, single spaces."""
+    text = name.replace("ł", "l").replace("Ł", "L")
+    text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    text = re.sub(r"[^\w\s]|_", " ", text.lower())
+    return " ".join(text.split())
+
+
+def check_duplicate_terms(knowledge_dir: Path) -> list[CheckResult]:
+    groups: dict[str, list[_Row]] = {}
+    for row in _scan(knowledge_dir).rows:
+        if row.cells[0].startswith("TERM-") and len(row.cells) > 1:
+            key = normalize_term(row.cells[1])
+            if key:
+                groups.setdefault(key, []).append(row)
+    results = [
+        _result("knowledge.term-duplicate", CheckStatus.FAILED,
+                f"term '{key}' is defined by " + ", ".join(f"{r.cells[0]} ({r.path.name}:{r.line})" for r in rows),
+                _loc(rows[0].path, rows[0].line))
+        for key, rows in sorted(groups.items()) if len(rows) > 1
+    ]
+    return results or [_result("knowledge.term-duplicate", CheckStatus.PASSED,
+                               f"{len(groups)} terms, no duplicates", str(knowledge_dir))]
+
+
+def check_sources(knowledge_dir: Path) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    tables: dict[tuple[Path, str | None, int], list[_Row]] = {}
+    for row in _scan(knowledge_dir).rows:
+        if row.section in SOURCE_SECTIONS and row.header is not None:
+            key = (row.path, row.section, id(row.header))
+            tables.setdefault(key, []).append(row)
+    for (path, section, _), rows in tables.items():
+        header = [h.strip().lower() for h in rows[0].header or []]
+        if "source" not in header:
+            results.append(_result("knowledge.source", CheckStatus.SKIPPED,
+                                   f"table in '{section}' has no Source column", _loc(path, rows[0].line)))
+            continue
+        col = header.index("source")
+        bad = [r for r in rows if len(r.cells) <= col or not r.cells[col].strip()]
+        for r in bad:
+            results.append(_result("knowledge.source", CheckStatus.FAILED,
+                                   f"{r.cells[0]} has no source (write a source or ASSUMPTION)",
+                                   _loc(r.path, r.line)))
+        if not bad:
+            results.append(_result("knowledge.source", CheckStatus.PASSED,
+                                   f"all rows in '{section}' have a source", _loc(path)))
+    return results or [_result("knowledge.source", CheckStatus.SKIPPED,
+                               "no glossary, business-rules or processes tables found", str(knowledge_dir))]
+
+
+def _as_date(value: object) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _artifacts(knowledge_dir: Path) -> list[tuple[str, Artifact | CheckResult]]:
+    found = []
+    for name in LAYER_FILES:
+        path = Path(knowledge_dir) / f"{name}.md"
+        if path.is_file():
+            found.append((name, parse_artifact(path)))
+    return found
+
+
+def check_review_due(knowledge_dir: Path, today: date) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    for name, art in _artifacts(knowledge_dir):
+        if isinstance(art, CheckResult):
+            continue  # parse errors are reported by lint_knowledge
+        due = _as_date(art.meta.get("review_by"))
+        if due is None:
+            results.append(_result("knowledge.review-due", CheckStatus.ERROR,
+                                   "review_by is not a valid date (YYYY-MM-DD)", str(art.path)))
+        elif due < today:
+            results.append(_result("knowledge.review-due", CheckStatus.FAILED,
+                                   f"review overdue: review_by {due.isoformat()} is before {today.isoformat()}",
+                                   str(art.path)))
+        else:
+            results.append(_result("knowledge.review-due", CheckStatus.PASSED,
+                                   f"review_by {due.isoformat()} not reached", str(art.path)))
+    return results or [_result("knowledge.review-due", CheckStatus.SKIPPED,
+                               "no layer files to check", str(knowledge_dir))]
+
+
+def check_orphans(knowledge_dir: Path) -> list[CheckResult]:
+    """Every .md in knowledge/ except index.md and log.md must be named in index.md."""
+    kdir = Path(knowledge_dir)
+    index = kdir / "index.md"
+    try:
+        index_text = index.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return [_result("knowledge.orphan", CheckStatus.FAILED, "index.md is missing or unreadable", str(index))]
+    results = []
+    for path in _md_files(kdir):
+        rel = path.relative_to(kdir).as_posix()
+        if rel in ("index.md", "log.md"):
+            continue
+        if rel not in index_text and path.name not in index_text:
+            results.append(_result("knowledge.orphan", CheckStatus.FAILED,
+                                   f"{rel} is not listed in index.md", str(path)))
+    return results or [_result("knowledge.orphan", CheckStatus.PASSED,
+                               "every knowledge file is listed in index.md", str(index))]
+
+
+def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
+    root = Path(root)
+    kdir = root / "knowledge"
+    if not kdir.is_dir():
+        return [_result("knowledge.dir", CheckStatus.ERROR, "knowledge/ directory not found", str(kdir))]
+    results: list[CheckResult] = []
+    for name in LAYER_FILES:
+        path = kdir / f"{name}.md"
+        if not path.is_file():
+            results.append(_result("knowledge.file", CheckStatus.SKIPPED, f"{name}.md not present", str(path)))
+            continue
+        art = parse_artifact(path)
+        if isinstance(art, CheckResult):
+            results.append(art)
+            continue
+        results += validate_metadata(art)
+        results += required_sections(art, TEMPLATE_SECTIONS[name])
+    results += check_unique_ids(kdir)
+    results += check_dead_refs(kdir, [root / d for d in REFERENCE_DIRS])
+    results += check_duplicate_terms(kdir)
+    results += check_sources(kdir)
+    results += check_review_due(kdir, today)
+    results += check_orphans(kdir)
+    return results
