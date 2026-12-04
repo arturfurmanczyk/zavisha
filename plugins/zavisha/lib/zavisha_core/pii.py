@@ -7,7 +7,8 @@ so no fragment is left. Digits that are part of a longer digit run are not match
 digits not fully covered by a hit is reported as type `unknown` (`valid=False`), never masked. Invisible
 characters (soft hyphen, zero-width) are ignored for matching. Each found name belongs to the dictionary
 entry that explains it best (`persons` win ties); a form that may not be the name (lowercase changed stem or
-short word) is reported as a possible person (`valid=False`), never dropped.
+short word, or one word of a multi-word entry seen alone) is reported as a possible person (`valid=False`),
+never dropped.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ IGNORABLE = ("\N{SOFT HYPHEN}\N{ZERO WIDTH SPACE}\N{ZERO WIDTH NON-JOINER}\N{ZER
 # Polish declension endings (diacritics folded) tolerated after a listed name or its stem.
 _ENDINGS = ("owie", "owi", "ami", "ach", "ego", "emu", "iej", "iem", "ej", "em", "ie", "ow", "om", "im", "ym",
             "a", "y", "i", "e", "u")
-_LONG_WORD = 6  # a listed word this long is masked with regular endings even in lowercase
+_LONG_WORD = 5  # a listed word this long is masked with regular endings even in lowercase
 _FEMININE_ENDINGS = ("y", "i", "ie", "iej", "ej", "e", "o", "om", "ami", "ach")  # after dropping the final -a
 _VOWELS = "aeiouy"
 # Stem alternations before -e (folded): Agnieszka -> Agnieszce, Olga -> Oldze, Marta -> Marcie,
@@ -116,19 +117,19 @@ _NUMBER_RULES = (
      _pl_account_ok),
 )
 _NUMBER_RULES = tuple((t, r, re.compile(rx), check) for t, r, rx, check in _NUMBER_RULES)
-# landline: area code (optionally 0-prefixed, in parentheses or followed by '/') and a 7-digit local number
-_AREA = rf"(?:\(0?{_SP}?\d{{2}}\){_SP}?|0?\d{{2}}(?:{_SP}|/))"
+# landline: area code (optionally 0-prefixed, in round or square brackets or followed by '/') and a 7-digit local number
+_AREA = rf"(?:[(\[]0?{_SP}?\d{{2}}[)\]]{_SP}?|0?\d{{2}}(?:{_SP}|/))"
 _LOCAL = rf"(?:\d{{3}}{_SP}\d{{2}}{_SP}\d{{2}}|\d{{3}}{_SP}\d{{4}}|\d{{2}}{_SP}\d{{3}}{_SP}\d{{2}}|\d{{7}})"
 _PHONE_RES = (
-    re.compile(r"(?<![\d+(])" + rf"{_CC}?\d{{3}}{_SP}?\d{{3}}{_SP}?\d{{3}}" + _NA),  # mobile 3-3-3
-    re.compile(r"(?<![\d+(])" + rf"{_CC}?{_AREA}{_LOCAL}" + _NA),
+    re.compile(r"(?<![\d+(\[])" + rf"{_CC}?\d{{3}}{_SP}?\d{{3}}{_SP}?\d{{3}}" + _NA),  # mobile 3-3-3
+    re.compile(r"(?<![\d+(\[])" + rf"{_CC}?{_AREA}{_LOCAL}" + _NA),
     re.compile(_NB + r"48\d{9}" + _NA),  # country code without '+'
 )
 _IBAN_RE = re.compile(rf"(?<![A-Za-z0-9])[A-Za-z]{{2}}\d{{2}}(?:{_S}?[A-Za-z0-9]{{4}}){{2,7}}"
                       rf"(?:{_S}?[A-Za-z0-9]{{1,3}})?(?![A-Za-z0-9])")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# safety net: digits joined by up to 3 separators, dots, parentheses or slashes
-_DIGIT_RUN_RE = re.compile(r"\d(?:[" + re.escape(SEPARATORS + ".()/") + r"]{0,3}\d)*")
+# safety net: digits joined by up to 3 separators, dots, round or square brackets or slashes
+_DIGIT_RUN_RE = re.compile(r"\d(?:[" + re.escape(SEPARATORS + ".()[]/") + r"]{0,3}\d)*")
 
 
 def _fold(text: str) -> str:
@@ -187,7 +188,7 @@ def _word_forms(word: str) -> dict[str, int]:
             for e in _ENDINGS:
                 add(word[:-2] + last + e, 2)
     for tail, repl in _ALTERNATIONS:
-        if word.endswith(tail) and len(word) - len(tail) >= 2:
+        if word.endswith(tail) and len(word) > len(tail):  # also 1-letter stems: Ida -> Idzie, Aga -> Adze
             add(word[:-len(tail)] + repl + "e", 2)
     if word.endswith("ia") and len(word) > 3:
         add(word[:-1], 2)  # Ania -> Ani
@@ -205,7 +206,7 @@ class _NameMatcher:
 
     def evaluate(self, text: str, m: re.Match[str]) -> tuple[int, bool]:
         """(score, maskable). Every word of a multi-word entry matched, an exact form, or a regular ending on a
-        word of 6+ letters is masked in any case; a changed stem or a short word must start with a capital."""
+        word of 5+ letters is masked in any case; a changed stem or a short word must start with a capital."""
         total, maskable = 0, True
         for i, (word, table) in enumerate(zip(self.words, self.forms), start=1):
             score = table[m.group(i)]
@@ -258,7 +259,24 @@ def _person_spans(text: str, folded: str, persons: list[str], allow_persons: lis
             protected.append(span)
         elif best:
             found.append((span, best[3]))
+    # One word of a multi-word entry seen alone (`Nowakiem` for `Jan Nowak`) is reported, not masked: masking
+    # it would mask a common first name everywhere. A word listed on its own is masked by its own entry.
+    taken = [s for s, _ in found] + protected
+    for name, allowed in entries:
+        words = name.split()
+        if allowed or len(words) < 2:
+            continue
+        for word in words:
+            matcher = _name_matcher(word)
+            for m in matcher.regex.finditer(folded) if matcher else ():
+                if not any(_overlap(m.span(), s) for s in taken):
+                    found.append((m.span(), False))
+                    taken.append(m.span())
     return found, protected
+
+
+def _overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    return a[0] < b[1] and b[0] < a[1]
 
 
 def _spans(folded: str, patterns: list[re.Pattern[str] | None]) -> list[tuple[int, int]]:
@@ -363,14 +381,20 @@ def anonymize_text(text: str, cfg, pmap) -> tuple[str, list[CheckResult]]:
     counts = Counter(h.type for h in hits if h.valid)
     summary = ", ".join(f"{t} {counts[t]}" for t in TYPES if counts[t]) or "nothing found"
     results = [CheckResult("privacy.anonymize", CheckStatus.PASSED, f"masked {sum(counts.values())}: {summary}")]
+    possible: dict[str, list[int]] = {}  # one row per word form, never the form itself
     for h in hits:
-        if h.valid:
+        if not h.valid and h.type == "person":
+            possible.setdefault(_fold(h.text), []).append(h.start)
+    for offsets in possible.values():
+        where = (f"at offset {offsets[0]}" if len(offsets) == 1
+                 else f"{len(offsets)} times at offsets {', '.join(map(str, offsets))}")
+        results.append(CheckResult("privacy.possible-person", CheckStatus.UNVERIFIED,
+                                   f"person-like word form {where} left unmasked (lowercase or short form of a "
+                                   "listed name, or one word of a multi-word name); check it by hand"))
+    for h in hits:
+        if h.valid or h.type == "person":
             continue
-        if h.type == "person":
-            results.append(CheckResult("privacy.possible-person", CheckStatus.UNVERIFIED,
-                                       f"person-like word form at offset {h.start} left unmasked (lowercase or "
-                                       "short form of a listed name); check it by hand"))
-        elif h.type == UNKNOWN:
+        if h.type == UNKNOWN:
             results.append(CheckResult("privacy.unclassified-number", CheckStatus.UNVERIFIED,
                                        f"number of unknown type at offset {h.start} left unmasked; check it by hand"))
         else:

@@ -128,7 +128,10 @@ def _read_secret(path: Path) -> bytes:
 
 
 def _give_back(claimed: Path, lock: Path) -> None:
-    """Restore a lock renamed by mistake without overwriting a newer one."""
+    """Restore a lock renamed by mistake without overwriting a newer one.
+
+    Known limitation: with three or more runs racing for a stale lock, a run may give back a lock in a narrow
+    window after a third run has already taken over, so two runs can briefly hold the lock."""
     try:
         if sys.platform == "win32":
             os.rename(claimed, lock)  # fails if `lock` exists
@@ -141,6 +144,7 @@ def _give_back(claimed: Path, lock: Path) -> None:
 
 @contextmanager
 def _locked(directory: Path):
+    # Stale takeover is exact for two runs; with three or more racing runs see `_give_back` (narrow window).
     _private_dirs(directory)
     lock = directory / LOCK_FILE
     deadline = time.monotonic() + LOCK_TIMEOUT
@@ -182,10 +186,10 @@ def normalize(type_: str, value: str) -> str:
         norm = _NUMBER_JUNK.sub("", value).upper()
         if type_ == "phone":  # one pseudonym for +48 / 0048 / 48 / trunk-0 forms of the same number
             norm = "".join(c for c in norm if c.isdigit())
-            if norm.startswith("0048"):
-                norm = norm[4:]
-            elif norm.startswith("48") and len(norm) == 11:
-                norm = norm[2:]
+            for cc in ("0048", "48"):  # country code, only when a 9-10 digit national number remains
+                if norm.startswith(cc) and 9 <= len(norm) - len(cc) <= 10:
+                    norm = norm[len(cc):]
+                    break
             return norm[1:] if norm.startswith("0") and len(norm) == 10 else norm
         if type_ == "iban" and norm.isdigit() and len(norm) == 26:
             return "PL" + norm

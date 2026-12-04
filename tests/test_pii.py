@@ -344,7 +344,7 @@ def test_declension_alternations(text, name):
 
 @pytest.mark.parametrize("text, name, reported", [
     ("nie ma ani jednego", "Ania", ["ani"]), ("w maj", "Maja", []), ("w maju", "Maja", []),
-    ("pole", "Pola", ["pole"]), ("len", "Lena", []), ("u kowala", "Kowal", ["kowala"]),
+    ("pole", "Pola", ["pole"]), ("len", "Lena", []),
 ])
 def test_declension_does_not_over_mask_common_words(text, name, reported):
     """Lowercase changed or short forms are never masked; they are reported as possible persons instead."""
@@ -403,10 +403,11 @@ def test_account_number_grouped_in_fours_from_start():
 # --- fix round 3 -----------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("text, persons, expected", [
-    ("rozmawiałem z nowakiem", ["Nowak"], [("nowakiem", False)]),
+    ("rozmawiałem z nowakiem", ["Nowak"], [("nowakiem", True)]),
     ("od kowalskiego", ["Kowalski"], [("kowalskiego", True)]),
     ("pisałem do kowalskiej", ["Kowalska"], [("kowalskiej", True)]),
-    ("z piotrem", ["Piotr"], [("piotrem", False)]),
+    ("z piotrem", ["Piotr"], [("piotrem", True)]),
+    ("z markiem", ["Marek"], [("markiem", False)]),
     ("marka nie było", ["Marek"], [("marka", False)]),
     ("dzięki Agnieszce kowalskiej", ["Agnieszka Kowalska"], [("Agnieszce kowalskiej", True)]),
     ("dzięki agnieszce Kowalskiej", ["Agnieszka Kowalska"], [("agnieszce Kowalskiej", True)]),
@@ -421,13 +422,13 @@ def test_lowercase_declined_names_never_pass_silently(text, persons, expected):
 
 def test_possible_person_is_reported_without_text(pmap):
     cfg = WorkshopConfig()
-    cfg.privacy_dictionary["persons"].append("Nowak")
-    text = "rozmawiałem z nowakiem"
+    cfg.privacy_dictionary["persons"].append("Marek")
+    text = "rozmawiałem z markiem"
     out, results = anonymize_text(text, cfg, pmap)
     assert out == text
     unverified = [r for r in results if r.status is CheckStatus.UNVERIFIED]
     assert [r.check_id for r in unverified] == ["privacy.possible-person"]
-    assert f"offset {text.index('nowakiem')}" in unverified[0].message and "nowak" not in unverified[0].message.lower()
+    assert f"offset {text.index('markiem')}" in unverified[0].message and "mark" not in unverified[0].message.lower()
 
 
 def test_short_feminine_names_and_owa():
@@ -455,3 +456,68 @@ def test_account_number_after_country_in_parentheses():
     digits = iban_pl()[2:]
     text = digits[:2] + " " + spaced(digits[2:])
     assert [(h.type, h.valid) for h in run(f"konto (PL) {text}")] == [("iban", True)]
+
+
+# --- fix round 4 -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, name", [("o Idzie", "Ida"), ("o Adzie", "Ada"), ("o Adze", "Aga")])
+def test_locatives_of_three_letter_da_ga_names(text, name):
+    assert [(h.text, h.valid) for h in run(text, persons=[name])] == [(text[2:], True)]
+
+
+def test_lowercase_locative_of_short_name_is_reported():
+    assert [(h.text, h.valid) for h in run("to idzie dobrze", persons=["Ida"])] == [("idzie", False)]
+
+
+@pytest.mark.parametrize("text, name", [("u nowaka", "Nowak"), ("nowakowi", "Nowak"), ("z nowakiem", "Nowak"),
+                                        ("u kowala", "Kowal")])
+def test_five_letter_names_with_regular_endings_masked_in_lowercase(text, name):
+    form = text.split()[-1]
+    assert [(h.type, h.text, h.valid) for h in run(text, persons=[name])] == [("person", form, True)]
+
+
+@pytest.mark.parametrize("text, part", [("rozmawiałem z Nowakiem", "Nowakiem"), ("dzwonił nowak", "nowak"),
+                                        ("u Jana w biurze", "Jana")])
+def test_single_word_of_multi_word_entry_is_reported(text, part):
+    assert [(h.type, h.text, h.valid) for h in run(text, persons=["Jan Nowak"])] == [("person", part, False)]
+
+
+def test_multi_word_entry_matched_whole_is_one_masked_hit():
+    assert [(h.text, h.valid) for h in run("u Jana Nowaka", persons=["Jan Nowak"])] == [("Jana Nowaka", True)]
+
+
+def test_single_word_listed_on_its_own_is_masked():
+    assert [(h.text, h.valid) for h in run("z Nowakiem", persons=["Jan Nowak", "Nowak"])] == [("Nowakiem", True)]
+
+
+def test_single_word_report_is_a_possible_person(pmap):
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["persons"].append("Jan Nowak")
+    text = "rozmawiałem z Nowakiem"
+    out, results = anonymize_text(text, cfg, pmap)
+    assert out == text
+    assert [r.check_id for r in results if r.status is CheckStatus.UNVERIFIED] == ["privacy.possible-person"]
+
+
+def test_possible_persons_of_one_form_merged_into_one_row(pmap):
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["persons"].append("Marek")
+    text = "z markiem, potem z markiem"
+    _, results = anonymize_text(text, cfg, pmap)
+    rows = [r for r in results if r.check_id == "privacy.possible-person"]
+    assert len(rows) == 1
+    assert "2 times" in rows[0].message and f"{text.index('markiem')}, {text.rindex('markiem')}" in rows[0].message
+
+
+def test_square_bracket_area_code():
+    assert [(h.type, h.valid, h.text) for h in run("tel. [22] 123 45 67 wew. 1")] == [("phone", True, "[22] 123 45 67")]
+
+
+def test_safety_net_bridges_square_brackets():
+    assert [(h.type, h.valid, h.text) for h in run("nr [123] 456/789 x")] == [("unknown", False, "123] 456/789")]
+
+
+def test_trunk_zero_after_country_code_shares_pseudonym(pmap):
+    out, _ = anonymize_text("22 123 45 67|+48 022 123 45 67|+48 (022) 123 45 67|0048 022 123 45 67",
+                            WorkshopConfig(), pmap)
+    assert len(set(out.split("|"))) == 1 and out.startswith("⟦phone:")
