@@ -1,0 +1,299 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+from zavisha_core.profiles import profile_defaults
+from zavisha_core.results import CheckStatus
+from zavisha_core.scaffold import (
+    apply_changes,
+    merge_settings,
+    plan_init,
+    preflight,
+    render_agent,
+    upsert_block,
+)
+
+REPO = Path(__file__).resolve().parents[1]
+PLUGIN = REPO / "plugins" / "zavisha"
+TEMPLATES = PLUGIN / "templates"
+SCRIPT = PLUGIN / "scripts" / "init_apply.py"
+AGENTS = ["zavisha-implementer", "zavisha-task-reviewer", "zavisha-final-reviewer", "zavisha-source-analyst"]
+KNOWLEDGE = ["index", "log", "product", "domain", "architecture"]
+
+
+def _config():
+    return profile_defaults("ai-native")
+
+
+def _snapshot(root: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and ".git" not in p.relative_to(root).parts
+    }
+
+
+def _dirs(root: Path) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_dir()}
+
+
+def _by_path(changes):
+    return {c.path.as_posix(): c for c in changes}
+
+
+def test_upsert_block_appends_and_replaces():
+    user = "# My project\r\n\r\nKeep this.\r\n"
+    once = upsert_block(user, "first body")
+    assert once.startswith(user)
+    assert once.count("<!-- zavisha:begin -->") == 1
+    assert "first body" in once
+    trailer = "\r\n## After\r\ntail text\r\n"
+    with_tail = once + trailer
+    twice = upsert_block(with_tail, "second body")
+    assert "second body" in twice and "first body" not in twice
+    assert twice.startswith(user) and twice.endswith(trailer)
+    assert twice.count("<!-- zavisha:begin -->") == 1 and twice.count("<!-- zavisha:end -->") == 1
+    assert upsert_block(twice, "second body") == twice
+    # empty text: block only; custom markers for .gitignore
+    gi = upsert_block("", "raw/", "# zavisha:begin", "# zavisha:end")
+    assert gi == "# zavisha:begin\nraw/\n# zavisha:end\n"
+
+
+def test_merge_settings_keeps_user_rules():
+    existing = {"env": {"FOO": "1"}, "permissions": {"deny": ["Bash(rm -rf*)"]}}
+    deny = ["Read(raw/**)", "Bash(rm -rf*)"]
+    ask = ["Bash(git push*)"]
+    once = merge_settings(existing, deny, ask)
+    assert once["env"] == {"FOO": "1"}
+    assert once["permissions"]["deny"] == ["Bash(rm -rf*)", "Read(raw/**)"]
+    assert once["permissions"]["ask"] == ["Bash(git push*)"]
+    assert merge_settings(once, deny, ask) == once
+    assert existing == {"env": {"FOO": "1"}, "permissions": {"deny": ["Bash(rm -rf*)"]}}  # not mutated
+
+
+def test_render_agent_substitutes_model_in_frontmatter():
+    tpl = "---\nname: x\nmodel: {{model}}\n---\nBody mentions {{model}} literally.\n"
+    out = render_agent(tpl, "opus")
+    assert "model: opus\n" in out
+    assert out.endswith("Body mentions {{model}} literally.\n")
+
+
+def test_plan_init_fresh_repo(tmp_path):
+    changes = plan_init(tmp_path, _config(), TEMPLATES)
+    by = _by_path(changes)
+    expected = {".zavisha/config.yml", "CLAUDE.md", ".claude/settings.json", ".gitignore"}
+    expected |= {f"knowledge/{k}.md" for k in KNOWLEDGE}
+    expected |= {f".claude/agents/{a}.md" for a in AGENTS}
+    assert set(by) == expected
+    assert all(c.action == "create" for c in changes)
+    assert all(c.content for c in changes)
+    impl = by[".claude/agents/zavisha-implementer.md"].content
+    assert "model: sonnet" in impl and "zavisha-managed: true" in impl
+    assert "model: opus" in by[".claude/agents/zavisha-final-reviewer.md"].content
+    settings = json.loads(by[".claude/settings.json"].content)
+    assert "Read(raw/**)" in settings["permissions"]["deny"]
+    assert "Bash(git push*)" in settings["permissions"]["ask"]
+    assert "raw/" in by[".gitignore"].content
+    assert yaml.safe_load(by[".zavisha/config.yml"].content) == _config()
+    assert _snapshot(tmp_path) == {}  # pure: nothing written
+
+
+def test_plan_init_uses_configured_tiers(tmp_path):
+    cfg = _config()
+    cfg["models"]["tiers"] = {"build": "opus"}
+    by = _by_path(plan_init(tmp_path, cfg, TEMPLATES))
+    assert "model: opus" in by[".claude/agents/zavisha-implementer.md"].content
+    assert "model: sonnet" in by[".claude/agents/zavisha-source-analyst.md"].content
+
+
+def test_plan_init_is_idempotent(tmp_path):
+    results = apply_changes(tmp_path, plan_init(tmp_path, _config(), TEMPLATES))
+    assert all(r.status == CheckStatus.PASSED for r in results), results
+    again = plan_init(tmp_path, _config(), TEMPLATES)
+    assert all(c.action == "skip" for c in again), [(c.path, c.action) for c in again]
+    before = _snapshot(tmp_path)
+    apply_changes(tmp_path, again)
+    assert _snapshot(tmp_path) == before
+
+
+def test_existing_claude_md_preserved(tmp_path):
+    user = "# Team rules\n\nAlways write tests.\n"
+    (tmp_path / "CLAUDE.md").write_bytes(user.encode("utf-8"))
+    by = _by_path(plan_init(tmp_path, _config(), TEMPLATES))
+    assert by["CLAUDE.md"].action == "update"
+    apply_changes(tmp_path, list(by.values()))
+    text = (tmp_path / "CLAUDE.md").read_bytes().decode("utf-8")
+    assert text.startswith(user)
+    assert "<!-- zavisha:begin -->" in text and "status: approved" in text
+
+
+def test_user_agent_not_overwritten(tmp_path):
+    agent = tmp_path / ".claude" / "agents" / "zavisha-implementer.md"
+    agent.parent.mkdir(parents=True)
+    mine = "---\nname: zavisha-implementer\nmodel: haiku\n---\nMy own agent.\n"
+    agent.write_bytes(mine.encode("utf-8"))
+    by = _by_path(plan_init(tmp_path, _config(), TEMPLATES))
+    assert by[".claude/agents/zavisha-implementer.md"].action == "skip"
+    apply_changes(tmp_path, list(by.values()))
+    assert agent.read_bytes() == mine.encode("utf-8")
+
+
+def test_managed_agent_is_updated(tmp_path):
+    apply_changes(tmp_path, plan_init(tmp_path, _config(), TEMPLATES))
+    cfg = _config()
+    cfg["models"]["tiers"] = {"build": "opus"}
+    by = _by_path(plan_init(tmp_path, cfg, TEMPLATES))
+    assert by[".claude/agents/zavisha-implementer.md"].action == "update"
+    assert by[".claude/agents/zavisha-task-reviewer.md"].action == "skip"
+
+
+def test_existing_settings_merged(tmp_path):
+    s = tmp_path / ".claude" / "settings.json"
+    s.parent.mkdir()
+    s.write_text(json.dumps({"env": {"A": "b"}, "permissions": {"allow": ["Bash(ls)"]}}), encoding="utf-8")
+    apply_changes(tmp_path, plan_init(tmp_path, _config(), TEMPLATES))
+    data = json.loads(s.read_text(encoding="utf-8"))
+    assert data["env"] == {"A": "b"} and data["permissions"]["allow"] == ["Bash(ls)"]
+    assert "Read(raw/**)" in data["permissions"]["deny"]
+
+
+def test_invalid_settings_json_aborts_everything(tmp_path):
+    (tmp_path / "CLAUDE.md").write_text("# mine\n", encoding="utf-8")
+    s = tmp_path / ".claude" / "settings.json"
+    s.parent.mkdir()
+    s.write_text('{"permissions": {"deny": [', encoding="utf-8")
+    before, dirs_before = _snapshot(tmp_path), _dirs(tmp_path)
+    changes = plan_init(tmp_path, _config(), TEMPLATES)
+    assert _by_path(changes)[".claude/settings.json"].action == "error"
+    results = apply_changes(tmp_path, changes)
+    assert any(r.status == CheckStatus.ERROR for r in results)
+    assert not any(r.status == CheckStatus.PASSED for r in results)
+    assert _snapshot(tmp_path) == before
+    assert _dirs(tmp_path) == dirs_before
+
+
+def test_apply_rolls_back_on_write_failure(tmp_path):
+    (tmp_path / "CLAUDE.md").write_text("# mine\n", encoding="utf-8")
+    changes = plan_init(tmp_path, _config(), TEMPLATES)
+    # a file sits where a directory must be created -> the run must fail without leftovers
+    (tmp_path / "knowledge").write_text("not a dir", encoding="utf-8")
+    before, dirs_before = _snapshot(tmp_path), _dirs(tmp_path)
+    results = apply_changes(tmp_path, changes)
+    assert any(r.status == CheckStatus.ERROR for r in results)
+    assert _snapshot(tmp_path) == before
+    assert _dirs(tmp_path) == dirs_before
+
+
+def test_apply_restores_files_when_replace_fails(tmp_path, monkeypatch):
+    (tmp_path / "CLAUDE.md").write_text("# mine\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
+    changes = plan_init(tmp_path, _config(), TEMPLATES)
+    before, dirs_before = _snapshot(tmp_path), _dirs(tmp_path)
+    import zavisha_core.scaffold as scaffold
+
+    real, calls = scaffold.os.replace, []
+
+    def flaky(src, dst):
+        calls.append(dst)
+        if len(calls) == 9:  # after config, knowledge and CLAUDE.md were already moved into place
+            raise OSError("disk full")
+        real(src, dst)
+
+    monkeypatch.setattr(scaffold.os, "replace", flaky)
+    results = apply_changes(tmp_path, changes)
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert _snapshot(tmp_path) == before
+    assert _dirs(tmp_path) == dirs_before
+
+
+def _git(root, *args):
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+def _repo(root: Path) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.name", "Test")
+    _git(root, "config", "user.email", "test@example.com")
+    (root / "README.md").write_text("hi\n", encoding="utf-8")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "init")
+    return root
+
+
+def _failed_text(results):
+    failed = [r for r in results if r.status == CheckStatus.FAILED]
+    assert failed, results
+    return " ".join(r.message for r in failed)
+
+
+def test_preflight_refuses_main_dirty_nongit(tmp_path):
+    nongit = tmp_path / "plain"
+    nongit.mkdir()
+    assert "git switch -c zavisha/init" in _failed_text(preflight(nongit))
+
+    on_main = _repo(tmp_path / "onmain")
+    assert "git switch -c zavisha/init" in _failed_text(preflight(on_main))
+
+    dirty = _repo(tmp_path / "dirty")
+    _git(dirty, "switch", "-q", "-c", "zavisha/init")
+    (dirty / "README.md").write_text("changed\n", encoding="utf-8")
+    assert "commit" in _failed_text(preflight(dirty))
+
+    clean = _repo(tmp_path / "clean")
+    _git(clean, "switch", "-q", "-c", "zavisha/init")
+    assert all(r.status == CheckStatus.PASSED for r in preflight(clean))
+
+
+def _answers(tmp_path: Path, data) -> Path:
+    p = tmp_path / "answers.yml"
+    p.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return p
+
+
+def _run(*args, cwd):
+    return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=cwd, capture_output=True, text=True,
+                          encoding="utf-8")
+
+
+def test_cli_preview_writes_nothing(tmp_path):
+    answers = _answers(tmp_path, _config())
+    project = tmp_path / "project"
+    project.mkdir()
+    proc = _run("--config", str(answers), "--root", str(project), cwd=tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "CLAUDE.md" in proc.stdout and "create" in proc.stdout
+    assert _snapshot(project) == {} and _dirs(project) == set()
+
+
+def test_cli_invalid_answers_is_error(tmp_path):
+    answers = _answers(tmp_path, {"work_model": "nonsense"})
+    project = tmp_path / "project"
+    project.mkdir()
+    proc = _run("--config", str(answers), "--root", str(project), "--apply", cwd=tmp_path)
+    assert proc.returncode == 2
+    assert "error" in proc.stdout and "work_model" in proc.stdout
+    assert _snapshot(project) == {}
+
+
+def test_cli_apply_refuses_main(tmp_path):
+    answers = _answers(tmp_path, _config())
+    project = _repo(tmp_path / "project")
+    before = _snapshot(project)
+    proc = _run("--config", str(answers), "--root", str(project), "--apply", cwd=tmp_path)
+    assert proc.returncode == 1
+    assert "git switch -c zavisha/init" in proc.stdout
+    assert _snapshot(project) == before
+
+
+def test_cli_apply_on_feature_branch(tmp_path):
+    answers = _answers(tmp_path, _config())
+    project = _repo(tmp_path / "project")
+    _git(project, "switch", "-q", "-c", "zavisha/init")
+    proc = _run("--config", str(answers), "--root", str(project), "--apply", cwd=tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert (project / ".claude" / "agents" / "zavisha-implementer.md").is_file()
+    assert (project / ".zavisha" / "config.yml").is_file()

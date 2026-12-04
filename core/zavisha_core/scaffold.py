@@ -1,0 +1,317 @@
+"""Init scaffold: plan the files a project needs (pure), then apply them all-or-nothing."""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Literal
+
+import yaml
+
+from .config import validate_config
+from .profiles import DEFAULT_TIERS
+from .results import CheckResult, CheckStatus
+
+MD_BEGIN, MD_END = "<!-- zavisha:begin -->", "<!-- zavisha:end -->"
+GI_BEGIN, GI_END = "# zavisha:begin", "# zavisha:end"
+
+DENY_RULES = ["Bash(*approve.py*)", "PowerShell(*approve.py*)", "Read(raw/**)"]
+ASK_RULES = ["Bash(git push*)", "PowerShell(git push*)"]
+
+KNOWLEDGE_FILES = ("index", "log", "product", "domain", "architecture")
+
+# agent template stem -> model tier key in models.tiers
+AGENT_TIERS = {
+    "zavisha-implementer": "build",
+    "zavisha-task-reviewer": "review_task",
+    "zavisha-final-reviewer": "review_final",
+    "zavisha-source-analyst": "explore",
+}
+
+BRANCH_HINT = "git switch -c zavisha/init"
+
+
+@dataclass
+class Change:
+    path: Path  # relative to the project root
+    action: Literal["create", "update", "skip", "error"]
+    reason: str
+    content: str | None = None  # full new content for create/update
+
+
+def _read(path: Path) -> str:
+    # newline="" keeps CRLF/LF exactly as on disk, so untouched text stays byte-identical
+    with open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
+
+
+def upsert_block(text: str, block: str, begin: str = MD_BEGIN, end: str = MD_END) -> str:
+    """Insert the marked block at the end of text, or replace an existing one; the rest stays unchanged."""
+    nl = "\r\n" if "\r\n" in text else "\n"
+    body = nl.join(block.strip("\r\n").splitlines())
+    wrapped = f"{begin}{nl}{body}{nl}{end}"
+    start = text.find(begin)
+    if start != -1:
+        stop = text.find(end, start + len(begin))
+        if stop == -1:
+            raise ValueError(f"found '{begin}' without a matching '{end}'")
+        return text[:start] + wrapped + text[stop + len(end):]
+    if end in text:
+        raise ValueError(f"found '{end}' without a matching '{begin}'")
+    prefix = text
+    if prefix:
+        if not prefix.endswith("\n"):
+            prefix += nl
+        prefix += nl
+    return prefix + wrapped + nl
+
+
+def merge_settings(existing: dict, deny: list[str], ask: list[str]) -> dict:
+    """Add missing deny/ask rules without duplicates; never removes anything. Returns a new dict."""
+    merged = copy.deepcopy(existing)
+    perms = merged.setdefault("permissions", {})
+    if not isinstance(perms, dict):
+        raise ValueError("'permissions' is not an object")
+    for key, rules in (("deny", deny), ("ask", ask)):
+        current = perms.setdefault(key, [])
+        if not isinstance(current, list):
+            raise ValueError(f"'permissions.{key}' is not a list")
+        for rule in rules:
+            if rule not in current:
+                current.append(rule)
+    return merged
+
+
+def _split_frontmatter(text: str) -> tuple[str, str] | None:
+    if not text.startswith("---"):
+        return None
+    stop = text.find("\n---", 3)
+    if stop == -1:
+        return None
+    return text[: stop + 4], text[stop + 4:]
+
+
+def render_agent(template: str, model: str) -> str:
+    """Substitute {{model}} in the template's frontmatter only."""
+    parts = _split_frontmatter(template)
+    if parts is None:
+        raise ValueError("agent template has no frontmatter")
+    head, body = parts
+    return head.replace("{{model}}", model) + body
+
+
+def _is_managed(text: str) -> bool:
+    parts = _split_frontmatter(text)
+    if parts is None:
+        return False
+    try:
+        meta = yaml.safe_load(parts[0][3:-4])
+    except yaml.YAMLError:
+        return False
+    return isinstance(meta, dict) and meta.get("zavisha-managed") is True
+
+
+def _new_or_skip(root: Path, rel: str, content: str) -> Change:
+    if (root / rel).exists():
+        return Change(Path(rel), "skip", "already exists; init never overwrites it")
+    return Change(Path(rel), "create", "new file", content)
+
+
+def _upsert_change(root: Path, rel: str, block: str, begin: str, end: str) -> Change:
+    path = root / rel
+    if not path.exists():
+        return Change(Path(rel), "create", "new file with the Zavisha block", upsert_block("", block, begin, end))
+    try:
+        old = _read(path)
+        new = upsert_block(old, block, begin, end)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return Change(Path(rel), "error", f"cannot update: {exc}")
+    if new == old:
+        return Change(Path(rel), "skip", "Zavisha block is up to date")
+    return Change(Path(rel), "update", "add or refresh the Zavisha block; the rest is kept", new)
+
+
+def _settings_change(root: Path) -> Change:
+    rel = Path(".claude/settings.json")
+    path = root / rel
+    existing: dict = {}
+    if path.exists():
+        try:
+            existing = json.loads(_read(path))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return Change(rel, "error", f"invalid JSON, fix it by hand first: {exc}")
+        if not isinstance(existing, dict):
+            return Change(rel, "error", "settings must be a JSON object; fix it by hand first")
+    try:
+        merged = merge_settings(existing, DENY_RULES, ASK_RULES)
+    except ValueError as exc:
+        return Change(rel, "error", f"cannot merge permissions: {exc}")
+    content = json.dumps(merged, indent=2, ensure_ascii=False) + "\n"
+    if not path.exists():
+        return Change(rel, "create", "permission rules for Zavisha", content)
+    if merged == existing:
+        return Change(rel, "skip", "permission rules already present")
+    return Change(rel, "update", "add missing permission rules; existing rules are kept", content)
+
+
+def _agent_change(root: Path, template: Path, tiers: dict[str, str]) -> Change:
+    rel = Path(".claude/agents") / template.name
+    if template.stem not in AGENT_TIERS:
+        raise ValueError(f"unknown agent template '{template.name}'")
+    content = render_agent(_read(template), tiers[AGENT_TIERS[template.stem]])
+    path = root / rel
+    if not path.exists():
+        return Change(rel, "create", "new Zavisha agent", content)
+    try:
+        old = _read(path)
+    except (OSError, UnicodeDecodeError) as exc:
+        return Change(rel, "error", f"cannot read: {exc}")
+    if not _is_managed(old):
+        return Change(rel, "skip", "user-owned agent (no 'zavisha-managed: true'); left untouched")
+    if old == content:
+        return Change(rel, "skip", "agent is up to date")
+    return Change(rel, "update", "refresh Zavisha-managed agent", content)
+
+
+def plan_init(root: Path, config: dict, templates_dir: Path) -> list[Change]:
+    """Plan every file init needs. Pure: reads the project, writes nothing. Raises ConfigError."""
+    validate_config(config)
+    root, templates_dir = Path(root), Path(templates_dir)
+    changes = [
+        _new_or_skip(root, ".zavisha/config.yml", yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
+    ]
+    for name in KNOWLEDGE_FILES:
+        changes.append(_new_or_skip(root, f"knowledge/{name}.md", _read(templates_dir / "knowledge" / f"{name}.md")))
+    project = templates_dir / "project"
+    changes.append(_upsert_change(root, "CLAUDE.md", _read(project / "claude-md-block.md"), MD_BEGIN, MD_END))
+    changes.append(_settings_change(root))
+    changes.append(_upsert_change(root, ".gitignore", _read(project / "gitignore-block.txt"), GI_BEGIN, GI_END))
+    tiers = {**DEFAULT_TIERS, **((config.get("models") or {}).get("tiers") or {})}
+    for template in sorted((templates_dir / "agents").glob("*.md")):
+        changes.append(_agent_change(root, template, tiers))
+    return changes
+
+
+def _cleanup(temps: list[Path], made_dirs: list[Path]) -> None:
+    for tmp in temps:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    for d in reversed(made_dirs):
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+
+
+def apply_changes(root: Path, changes: list[Change]) -> list[CheckResult]:
+    """Write every create/update or nothing at all.
+
+    Any 'error' change aborts before touching the disk. Otherwise all contents go to temporary
+    files next to their targets first, then each is moved into place with os.replace; a failure
+    at any point removes temporaries and created directories and restores replaced files.
+    """
+    root = Path(root)
+    errors = [c for c in changes if c.action == "error"]
+    if errors:
+        return [CheckResult("init.write", CheckStatus.ERROR, f"{c.reason}; nothing was written",
+                            c.path.as_posix()) for c in errors]
+    writes = [c for c in changes if c.action in ("create", "update")]
+    temps: list[Path] = []
+    made_dirs: list[Path] = []
+    staged: list[tuple[Change, Path, Path]] = []
+    current: Change | None = None
+    try:
+        for change in writes:
+            current = change
+            target = root / change.path
+            missing, d = [], target.parent
+            while not d.exists():
+                missing.append(d)
+                d = d.parent
+            for d in reversed(missing):
+                d.mkdir()
+                made_dirs.append(d)
+            if change.action == "create" and target.exists():
+                raise FileExistsError(f"{change.path.as_posix()} appeared after planning")
+            fd, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".zavisha-tmp")
+            tmp = Path(name)
+            temps.append(tmp)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+                fh.write(change.content or "")
+            staged.append((change, tmp, target))
+    except Exception as exc:  # noqa: BLE001 - any failure must leave the project untouched
+        _cleanup(temps, made_dirs)
+        where = current.path.as_posix() if current else None
+        return [CheckResult("init.write", CheckStatus.ERROR, f"{exc}; nothing was written", where)]
+
+    backups: dict[Path, bytes] = {}
+    done: list[Path] = []
+    try:
+        for change, tmp, target in staged:
+            current = change
+            if target.exists():
+                backups[target] = target.read_bytes()
+            os.replace(tmp, target)
+            done.append(target)
+    except Exception as exc:  # noqa: BLE001
+        for target in reversed(done):
+            try:
+                if target in backups:
+                    target.write_bytes(backups[target])
+                else:
+                    target.unlink()
+            except OSError:
+                pass
+        _cleanup([t for _, t, _ in staged if t.exists()], made_dirs)
+        return [CheckResult("init.write", CheckStatus.ERROR, f"{exc}; all changes were rolled back",
+                            current.path.as_posix() if current else None)]
+
+    results = []
+    for c in changes:
+        status = CheckStatus.SKIPPED if c.action == "skip" else CheckStatus.PASSED
+        msg = {"create": "created", "update": "updated"}.get(c.action, f"skipped: {c.reason}")
+        results.append(CheckResult(f"init.{c.action}", status, msg, c.path.as_posix()))
+    return results
+
+
+def _git(root: Path, run: Callable, *args: str):
+    try:
+        return run(
+            ["git", "--no-optional-locks", "-C", str(root), *args],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+    except (OSError, ValueError):
+        return None
+
+
+def preflight(root: Path, run: Callable = subprocess.run) -> list[CheckResult]:
+    """Refuse to write outside git, on main/master, on a detached HEAD or with uncommitted changes."""
+    inside = _git(root, run, "rev-parse", "--is-inside-work-tree")
+    if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
+        return [CheckResult("init.preflight.git", CheckStatus.FAILED,
+                            f"not a git repository: run `git init`, commit your files, then `{BRANCH_HINT}`")]
+    results = []
+    head = _git(root, run, "symbolic-ref", "--short", "HEAD")
+    branch = head.stdout.strip() if head is not None and head.returncode == 0 else None
+    if branch in (None, "main", "master"):
+        where = f"on '{branch}'" if branch else "on a detached HEAD"
+        results.append(CheckResult("init.preflight.branch", CheckStatus.FAILED,
+                                   f"init never writes {where}; create a branch first: `{BRANCH_HINT}`"))
+    else:
+        results.append(CheckResult("init.preflight.branch", CheckStatus.PASSED, f"branch '{branch}'"))
+    status = _git(root, run, "status", "--porcelain")
+    if status is None or status.returncode != 0:
+        results.append(CheckResult("init.preflight.clean", CheckStatus.FAILED,
+                                   "cannot read `git status`; commit or stash your changes and retry"))
+    elif status.stdout.strip():
+        results.append(CheckResult("init.preflight.clean", CheckStatus.FAILED,
+                                   "uncommitted changes: commit or stash them first (`git commit`)"))
+    else:
+        results.append(CheckResult("init.preflight.clean", CheckStatus.PASSED, "working tree clean"))
+    return results

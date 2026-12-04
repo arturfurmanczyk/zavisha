@@ -55,6 +55,13 @@ def _validate(data: dict) -> None:
     raise ConfigError(f"invalid config key '{key}': {err.message}")
 
 
+def validate_config(data: object) -> None:
+    """Validate a nested config dict (shape of config.yml) against the schema; raise ConfigError."""
+    if not isinstance(data, dict):
+        raise ConfigError("config must be a mapping at top level")
+    _validate(data)
+
+
 def _unexpected(err) -> str:
     props = set(err.schema.get("properties", {}))
     extra = sorted(k for k in err.instance if k not in props)
