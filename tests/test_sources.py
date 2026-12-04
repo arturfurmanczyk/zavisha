@@ -1,0 +1,362 @@
+"""Source import: conversion of PDF/Office/images, quarantine, manifest and the CLI."""
+import importlib.util
+import os
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+import yaml
+
+from zavisha_core import sources
+from zavisha_core.results import CheckStatus
+
+REPO = Path(__file__).resolve().parents[1]
+FIX = REPO / "tests" / "fixtures" / "sources"
+SCRIPT = REPO / "plugins" / "analyst" / "scripts" / "source_import.py"
+NOW = datetime(2026, 12, 4, 10, 0, 0)
+
+
+def _statuses(results):
+    return {r.status for r in results}
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location("source_import_script", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    root = tmp_path / "proj"
+    (root / "raw").mkdir(parents=True)
+    (root / ".zavisha").mkdir()
+    return root
+
+
+def _level(root, level):
+    # level is quoted: YAML 1.1 reads a bare off as false
+    (root / ".zavisha" / "config.yml").write_text(f'privacy:\n  level: "{level}"\n', encoding="utf-8")
+
+
+def _put(root, name, source=None, data=None):
+    dest = root / "raw" / name
+    if source is not None:
+        shutil.copyfile(FIX / source, dest)
+    else:
+        dest.write_bytes(data)
+    return dest
+
+
+def _run(root, raw, *extra):
+    return _load_script().run(raw, root, images_reviewed="--images-reviewed" in extra)
+
+
+# --- conversion -----------------------------------------------------------------------------------------------
+
+def test_supported_extensions():
+    assert sources.SUPPORTED == {".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".webp"}
+
+
+def test_pdf_markers_and_text(tmp_path):
+    outs, results = sources.convert(FIX / "fixture.pdf", tmp_path)
+    assert CheckStatus.ERROR not in _statuses(results)
+    md = (tmp_path / "fixture.md").read_text(encoding="utf-8")
+    assert "<!-- page: 1 -->" in md and "<!-- page: 2 -->" in md
+    assert "Fixture Alpha page one" in md and "Fixture Alpha page two" in md
+    assert (tmp_path / "fixture.md") in outs
+
+
+def test_pdf_renders_pngs(tmp_path):
+    outs, _ = sources.convert(FIX / "fixture.pdf", tmp_path)
+    pngs = sorted(p.name for p in outs if p.suffix == ".png")
+    assert pngs == ["fixture-p1.png", "fixture-p2.png"]
+    assert all((tmp_path / n).read_bytes().startswith(b"\x89PNG") for n in pngs)
+    import pymupdf
+    width = pymupdf.Pixmap(str(tmp_path / "fixture-p1.png")).width
+    assert width == round(300 / 72 * 150)  # 150 dpi of a 300 pt wide page
+
+
+def test_docx_paragraphs_and_table(tmp_path):
+    _, results = sources.convert(FIX / "fixture.docx", tmp_path)
+    assert CheckStatus.ERROR not in _statuses(results)
+    md = (tmp_path / "fixture.md").read_text(encoding="utf-8")
+    assert "# Fixture Document" in md
+    assert "zażółć gęślą jaźń" in md
+    assert "| Item | Quantity |" in md and "| Widget | 3 |" in md and "| --- | --- |" in md
+
+
+def test_xlsx_table_per_sheet(tmp_path):
+    _, results = sources.convert(FIX / "fixture.xlsx", tmp_path)
+    assert CheckStatus.ERROR not in _statuses(results)
+    md = (tmp_path / "fixture.md").read_text(encoding="utf-8")
+    assert "<!-- sheet: Orders -->" in md and "<!-- sheet: Zażółć -->" in md
+    assert "| Order | Amount |" in md and "| Fixture-1 | 100 |" in md
+    assert "pipe \\| inside" in md
+
+
+def test_pptx_text_per_slide(tmp_path):
+    _, results = sources.convert(FIX / "fixture.pptx", tmp_path)
+    assert CheckStatus.ERROR not in _statuses(results)
+    md = (tmp_path / "fixture.md").read_text(encoding="utf-8")
+    assert "<!-- slide: 1 -->" in md and "<!-- slide: 2 -->" in md
+    assert "Slide One Title" in md and "Second slide body" in md
+
+
+def test_image_copied_with_markdown_link(tmp_path):
+    outs, results = sources.convert(FIX / "fixture.png", tmp_path)
+    assert CheckStatus.ERROR not in _statuses(results)
+    assert (tmp_path / "fixture.png").read_bytes() == (FIX / "fixture.png").read_bytes()
+    assert "![fixture](fixture.png)" in (tmp_path / "fixture.md").read_text(encoding="utf-8")
+    assert {p.name for p in outs} == {"fixture.md", "fixture.png"}
+
+
+def test_polish_filename(tmp_path):
+    src = tmp_path / "Umowa zażółć.docx"
+    shutil.copyfile(FIX / "fixture.docx", src)
+    out_dir = tmp_path / "out"
+    outs, results = sources.convert(src, out_dir)
+    assert CheckStatus.ERROR not in _statuses(results)
+    assert [p.name for p in outs] == ["Umowa zażółć.md"]
+    assert "Fixture Document" in (out_dir / "Umowa zażółć.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name,data", [
+    ("broken.docx", b"PK\x03\x04 not really a zip"),
+    ("broken.xlsx", b"garbage"),
+    ("broken.pptx", b"garbage"),
+    ("broken.pdf", b"%PDF-1.7 garbage"),
+    ("report.odt", b"PK\x03\x04odt"),
+])
+def test_convert_errors_return_empty_list(tmp_path, name, data):
+    src = tmp_path / name
+    src.write_bytes(data)
+    outs, results = sources.convert(src, tmp_path / "out")
+    assert outs == []
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert not list((tmp_path / "out").glob("*")) if (tmp_path / "out").exists() else True
+
+
+def _encrypted_pdf(path):
+    import pymupdf
+    doc = pymupdf.open()
+    doc.new_page().insert_text((20, 40), "secret text")
+    doc.save(path, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="pw-for-tests", owner_pw="pw-for-tests")
+    doc.close()
+
+
+def test_encrypted_pdf_is_error(tmp_path):
+    src = tmp_path / "locked.pdf"
+    _encrypted_pdf(src)
+    outs, results = sources.convert(src, tmp_path / "out")
+    assert outs == [] and results[0].status is CheckStatus.ERROR
+    assert "password" in results[0].message
+    assert "secret text" not in results[0].message
+
+
+# --- quarantine and manifest ----------------------------------------------------------------------------------
+
+def test_quarantine_moves_and_notes_reason(project):
+    raw = _put(project, "a.odt", data=b"x")
+    dest = sources.quarantine(raw, project, "unsupported format")
+    assert dest == project / "raw" / "_quarantine" / "a.odt" and dest.is_file() and not raw.exists()
+    readme = (project / "raw" / "_quarantine" / "README.md").read_text(encoding="utf-8")
+    assert "a.odt" in readme and "unsupported format" in readme
+
+
+def test_quarantine_never_overwrites(project):
+    first = sources.quarantine(_put(project, "a.odt", data=b"1"), project, "r1")
+    second = sources.quarantine(_put(project, "a.odt", data=b"2"), project, "r2")
+    assert first != second and first.read_bytes() == b"1" and second.read_bytes() == b"2"
+    readme = (project / "raw" / "_quarantine" / "README.md").read_text(encoding="utf-8")
+    assert "r1" in readme and "r2" in readme
+
+
+def test_manifest_ids_increment(project):
+    raw = _put(project, "fixture.docx", "fixture.docx")
+    out = project / "sources" / "fixture" / "fixture.md"
+    out.parent.mkdir(parents=True)
+    out.write_text("x", encoding="utf-8")
+    ids = [sources.register(project, raw, [out], "rules", NOW) for _ in range(3)]
+    assert ids == ["S-001", "S-002", "S-003"]
+    data = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))
+    entry = data["sources"][0]
+    assert entry["id"] == "S-001" and entry["original_name"] == "fixture.docx" and entry["kind"] == "docx"
+    assert entry["date"] == "2026-12-04" and entry["privacy_level"] == "rules"
+    assert entry["files"] == ["fixture/fixture.md"]
+    assert entry["sha256"] == __import__("hashlib").sha256(raw.read_bytes()).hexdigest()
+
+
+def test_manifest_ids_not_reused_after_removal(project):
+    raw = _put(project, "fixture.docx", "fixture.docx")
+    out = project / "sources" / "f.md"
+    out.parent.mkdir(parents=True)
+    out.write_text("x", encoding="utf-8")
+    for _ in range(3):
+        sources.register(project, raw, [out], "rules", NOW)
+    path = project / "sources" / "manifest.yml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["sources"] = [e for e in data["sources"] if e["id"] != "S-002"]
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert sources.register(project, raw, [out], "rules", NOW) == "S-004"
+    data["sources"] = [e for e in data["sources"] if e["id"] == "S-001"]
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert sources.register(project, raw, [out], "rules", NOW) == "S-002"  # max+1, only the survivors count
+
+
+def test_register_rejects_corrupt_manifest(project):
+    raw = _put(project, "fixture.docx", "fixture.docx")
+    (project / "sources").mkdir()
+    (project / "sources" / "manifest.yml").write_text("sources: [unclosed", encoding="utf-8")
+    with pytest.raises(sources.SourceError):
+        sources.register(project, raw, [], "rules", NOW)
+    assert (project / "sources" / "manifest.yml").read_text(encoding="utf-8") == "sources: [unclosed"
+
+
+# --- the import run (what the CLI does) -----------------------------------------------------------------------
+
+def test_import_docx_rules_masks_and_registers(project):
+    _level(project, "rules")
+    raw = _put(project, "fixture.docx", "fixture.docx")
+    results = _run(project, raw)
+    assert CheckStatus.ERROR not in _statuses(results) and CheckStatus.FAILED not in _statuses(results)
+    text = (project / "sources" / "fixture" / "fixture.md").read_text(encoding="utf-8")
+    assert "jan.testowy@example.com" not in text and "+48 600 700 800" not in text
+    assert "⟦email:" in text and "⟦phone:" in text and "Fixture Document" in text
+    manifest = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))
+    assert manifest["sources"][0]["files"] == ["fixture/fixture.md"]
+    assert raw.is_file()  # the original stays in raw/
+    assert not (project / "raw" / "_work" / "fixture").exists()
+
+
+def test_import_level_off_copies_unchanged(project):
+    _level(project, "off")
+    results = _run(project, _put(project, "fixture.docx", "fixture.docx"))
+    text = (project / "sources" / "fixture" / "fixture.md").read_text(encoding="utf-8")
+    assert "jan.testowy@example.com" in text
+    assert any(r.check_id == "privacy.level" and r.status is CheckStatus.UNVERIFIED for r in results)
+
+
+def test_import_level_full_quarantines(project):
+    _level(project, "full")
+    raw = _put(project, "fixture.docx", "fixture.docx")
+    results = _run(project, raw)
+    assert any(r.status is CheckStatus.FAILED for r in results)
+    assert not raw.exists() and (project / "raw" / "_quarantine" / "fixture.docx").is_file()
+    assert not (project / "sources").exists()
+
+
+def test_images_need_review_flag(project):
+    _level(project, "rules")
+    raw = _put(project, "fixture.png", "fixture.png")
+    results = _run(project, raw)
+    folder = project / "sources" / "fixture"
+    assert (folder / "fixture.md").is_file() and not (folder / "fixture.png").exists()
+    assert any(r.check_id == "sources.image" and r.status is CheckStatus.UNVERIFIED for r in results)
+    entry = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"][0]
+    assert entry["files"] == ["fixture/fixture.md"]
+    # second run with the human's confirmation
+    shutil.rmtree(project / "sources")
+    results = _run(project, raw, "--images-reviewed")
+    assert (folder / "fixture.png").is_file()
+    assert not any(r.check_id == "sources.image" for r in results)
+    entry = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"][0]
+    assert sorted(entry["files"]) == ["fixture/fixture.md", "fixture/fixture.png"]
+
+
+def test_images_copied_at_level_off_without_flag(project):
+    _level(project, "off")
+    _run(project, _put(project, "fixture.png", "fixture.png"))
+    assert (project / "sources" / "fixture" / "fixture.png").is_file()
+
+
+def test_pdf_pages_withheld_without_review(project):
+    _level(project, "rules")
+    results = _run(project, _put(project, "fixture.pdf", "fixture.pdf"))
+    folder = project / "sources" / "fixture"
+    assert (folder / "fixture.md").is_file() and not list(folder.glob("*.png"))
+    assert any(r.check_id == "sources.image" and "2 image" in r.message for r in results)
+
+
+def test_corrupted_docx_quarantined(project):
+    _level(project, "rules")
+    raw = _put(project, "broken.docx", data=b"PK\x03\x04 broken")
+    results = _run(project, raw)
+    assert any(r.status is CheckStatus.ERROR for r in results)
+    assert not raw.exists() and (project / "raw" / "_quarantine" / "broken.docx").is_file()
+    assert not (project / "sources").exists() and not (project / "raw" / "_work" / "broken").exists()
+
+
+def test_encrypted_pdf_quarantined(project):
+    _level(project, "rules")
+    raw = project / "raw" / "locked.pdf"
+    _encrypted_pdf(raw)
+    results = _run(project, raw)
+    assert any(r.status is CheckStatus.ERROR for r in results)
+    assert (project / "raw" / "_quarantine" / "locked.pdf").is_file() and not raw.exists()
+    assert not (project / "sources").exists()
+
+
+def test_unsupported_odt_quarantined(project):
+    _level(project, "rules")
+    raw = _put(project, "notes.odt", data=b"PK\x03\x04odt")
+    results = _run(project, raw)
+    assert any(r.status is CheckStatus.ERROR and "unsupported" in r.message for r in results)
+    assert (project / "raw" / "_quarantine" / "notes.odt").is_file()
+    assert not (project / "sources").exists()
+
+
+def test_failed_run_leaves_manifest_unchanged(project):
+    _level(project, "rules")
+    _run(project, _put(project, "fixture.docx", "fixture.docx"))
+    before = (project / "sources" / "manifest.yml").read_bytes()
+    _run(project, _put(project, "broken.docx", data=b"nope"))
+    assert (project / "sources" / "manifest.yml").read_bytes() == before
+
+
+def test_polish_filename_import(project):
+    _level(project, "rules")
+    raw = _put(project, "Umowa zażółć.docx", "fixture.docx")
+    results = _run(project, raw)
+    assert CheckStatus.ERROR not in _statuses(results)
+    assert (project / "sources" / "Umowa zażółć" / "Umowa zażółć.md").is_file()
+
+
+def test_same_stem_does_not_overwrite(project):
+    _level(project, "off")
+    _run(project, _put(project, "fixture.docx", "fixture.docx"))
+    _run(project, _put(project, "fixture.xlsx", "fixture.xlsx"))
+    entries = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"]
+    assert entries[0]["files"] != entries[1]["files"]
+    assert "Fixture Document" in (project / "sources" / "fixture" / "fixture.md").read_text(encoding="utf-8")
+
+
+def test_missing_file_is_error(project):
+    results = _run(project, project / "raw" / "nope.pdf")
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert not (project / "raw" / "_quarantine").exists()
+
+
+def test_broken_config_is_error_and_keeps_file(project):
+    (project / ".zavisha" / "config.yml").write_text("privacy: [", encoding="utf-8")
+    raw = _put(project, "fixture.docx", "fixture.docx")
+    results = _run(project, raw)
+    assert results[0].status is CheckStatus.ERROR and raw.is_file()
+
+
+def test_cli_via_uv_script(project, tmp_path):
+    _level(project, "rules")
+    _put(project, "fixture.xlsx", "fixture.xlsx")
+    env = {**os.environ, "ZAVISHA_SECRETS_DIR": str(tmp_path / "sec")}
+    env.pop("CLAUDE_PROJECT_DIR", None)
+    r = subprocess.run(["uv", "run", "--script", str(SCRIPT), "raw/fixture.xlsx"], cwd=project, env=env,
+                       capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "| passed |" in r.stdout and "S-001" in r.stdout
+    assert "Fixture-1" not in r.stdout  # never prints content
+    assert (project / "sources" / "fixture" / "fixture.md").is_file()
