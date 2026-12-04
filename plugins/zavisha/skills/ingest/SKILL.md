@@ -16,6 +16,8 @@ You propose and write drafts; a human gates and approves. All commands run from 
   available in this session, stop and tell the user to install it, from the project directory:
   `claude plugin install analyst@zavisha` (add `--scope project` or `--scope local` as `/zavisha:init` explains),
   then restart the session. Do not copy or call the script from another plugin's folder.
+- Installing the `privacy` plugin too is recommended: it adds `/privacy:anonymize` for plain text files. The
+  guard that keeps the agent out of `raw/` already comes with `analyst` (or `privacy`).
 - Read `.zavisha/config.yml`: `question_mode` (`ask` or `defaults`) and `privacy.level`. If it is missing or
   unreadable, use `question_mode: defaults` and say so.
 

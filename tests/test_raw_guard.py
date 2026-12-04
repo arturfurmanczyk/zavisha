@@ -19,11 +19,22 @@ def call(tmp_path, tool, **tool_input):
     return decide_raw({"tool_name": tool, "cwd": str(tmp_path), "tool_input": tool_input}, tmp_path)
 
 
-def test_hooks_json():
-    data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+GUARD_PLUGINS = ("privacy", "analyst")  # R40: the guard comes with either plugin
+
+
+@pytest.mark.parametrize("plugin", GUARD_PLUGINS)
+def test_hooks_json(plugin):
+    data = json.loads((REPO / "plugins" / plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     entry = data["hooks"]["PreToolUse"][0]
     assert entry["matcher"] == "Read|Grep|Glob|NotebookRead|Bash|PowerShell"
     assert entry["hooks"][0]["command"] == 'uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/raw_guard_hook.py"'
+    assert (REPO / "plugins" / plugin / "scripts" / "raw_guard_hook.py").is_file()
+    assert (REPO / "plugins" / plugin / "lib" / "zavisha_core" / "raw_guard.py").is_file()
+
+
+def test_analyst_hook_script_mirrors_privacy():
+    names = [REPO / "plugins" / p / "scripts" / "raw_guard_hook.py" for p in GUARD_PLUGINS]
+    assert names[0].read_bytes() == names[1].read_bytes()
 
 
 def test_blocks_read_in_raw(tmp_path):
@@ -109,6 +120,24 @@ def test_allows_workshop_scripts(tmp_path):
         assert not call(tmp_path, "Bash", command=c).block, c
 
 
+def test_workshop_exception_dropped_with_root_or_level(tmp_path):
+    for c in (
+        "uv run --script x/scripts/anonymize.py raw/a.txt --out notes/a.txt --level off",
+        "uv run --script x/scripts/anonymize.py raw/a.txt --out notes/a.txt --level=rules",
+        "python x/scripts/source_import.py raw/a.pdf --root C:/tmp/fake",
+        "python x/scripts/source_import.py raw/a.pdf --root=C:/tmp/fake",
+        'uv run --script "C:/p/scripts/anonymize.py" raw/a.txt --out sources/a.md --LEVEL off',
+    ):
+        d = call(tmp_path, "Bash", command=c)
+        assert d.block, c
+        assert "--root" in d.reason and "--level" in d.reason
+
+
+def test_block_reason_names_import_commands(tmp_path):
+    reason = call(tmp_path, "Bash", command="cat raw/a.txt").reason
+    assert "/analyst:source-import" in reason and "/zavisha:ingest" in reason
+
+
 UV_BAD_FLAGS = ("--index-url", "--cache-dir", "-i", "--default-index", "--extra-index-url", "-f", "--find-links",
                 "--with-editable", "--config-file", "--package", "--python-platform", "--project", "--directory")
 
@@ -181,9 +210,17 @@ def test_tolerates_odd_input(tmp_path):
     assert not call(tmp_path, "Write", file_path="raw/a.txt").block  # not a read tool
 
 
-def run_hook(payload: bytes, cwd: Path):
+def run_hook(payload: bytes, cwd: Path, hook: Path = HOOK):
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(cwd)}
-    return subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, cwd=cwd, env=env)
+    return subprocess.run([sys.executable, str(hook)], input=payload, capture_output=True, cwd=cwd, env=env)
+
+
+@pytest.mark.parametrize("plugin", GUARD_PLUGINS)
+def test_hook_cli_blocks_raw_read(tmp_path, plugin):
+    hook = REPO / "plugins" / plugin / "scripts" / "raw_guard_hook.py"
+    block = json.dumps({"tool_name": "Read", "cwd": str(tmp_path), "tool_input": {"file_path": "raw/a.txt"}})
+    proc = run_hook(block.encode("utf-8"), tmp_path, hook)
+    assert proc.returncode == 2 and b"raw/ holds unprocessed sources" in proc.stderr
 
 
 def test_hook_cli_exit_codes(tmp_path):

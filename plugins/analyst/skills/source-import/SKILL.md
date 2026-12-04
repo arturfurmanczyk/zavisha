@@ -8,7 +8,8 @@ description: Zavisha (Zawisza) workshop. Import a raw PDF, Word, Excel, PowerPoi
 Raw material stays in `raw/` (ignored by git). The agent reads only `sources/`. This skill turns a PDF, DOCX,
 XLSX, PPTX or image into Markdown in `sources/` through one script, without you ever opening the raw
 file. The text goes through the same anonymisation as `/privacy:anonymize` and follows `privacy.level` from
-`.zavisha/config.yml`.
+`.zavisha/config.yml`. This plugin brings the guard that blocks agent reads of `raw/`; installing the `privacy`
+plugin as well is recommended, for `/privacy:anonymize` on plain text files.
 
 ## 1. Check the file
 
@@ -30,7 +31,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/source_import.py" raw/<file>
 
 Workshop script calls need the resolved plugin path, without `$ { } ( ) & ; |`: the raw-sources guard blocks
 a command that contains any of those characters, so write the real path, not `${CLAUDE_PLUGIN_ROOT}`, and run it
-as a single plain command. `--root <path>` sets the project root.
+as a single plain command, from the project root and without `--root`: the guard blocks a workshop call that
+names `raw/` with `--root` or `--level` (rule R39). With `privacy.mode: never` the script itself refuses with a
+`privacy.mode` `error` and reads nothing.
 
 Show the result table as it is and keep the statuses:
 

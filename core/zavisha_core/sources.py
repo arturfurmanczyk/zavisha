@@ -15,8 +15,10 @@ from urllib.parse import quote
 
 import yaml
 
-from .anonymize import FULL_MESSAGE, apply_level, mask_text, quarantine_file, show, unique_destination
+from .anonymize import (FULL_MESSAGE, apply_level, mask_text, never_result, quarantine_file, show,
+                        unique_destination)
 from .config import ConfigError, load_config
+from .pseudonyms import PseudonymError
 from .results import CheckResult, CheckStatus
 
 SUPPORTED = {".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".webp"}
@@ -312,6 +314,8 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
         cfg = load_config(root)
     except ConfigError as exc:
         return [_res(CheckStatus.ERROR, "sources.import", str(exc), ".zavisha/config.yml")]
+    if cfg.privacy_mode == "never":
+        return never_result(show(raw, root))
     if not raw.is_file():
         return [_res(CheckStatus.ERROR, "sources.import", "input file not found", show(raw, root))]
     level = cfg.privacy_level
@@ -319,12 +323,17 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
         return _reject(raw, root, None, [_res(CheckStatus.FAILED, "privacy.level", FULL_MESSAGE, show(raw, root))],
                        "privacy level full is not available yet")
 
+    # A broken manifest or pseudonym map is the project's problem, not the source's: report, never quarantine.
+    try:
+        source_id = next_id(root)  # reserved now so file names are known; recorded in the manifest last
+        original_name = raw.name if level == "off" else mask_text(raw.name, root, cfg)
+    except (SourceError, PseudonymError, OSError) as exc:
+        reason = str(exc) if not isinstance(exc, OSError) else f"cannot read project files ({type(exc).__name__})"
+        return [_res(CheckStatus.ERROR, "sources.import", f"{reason}; the source was left in raw/", show(raw, root))]
+    stem = raw.stem if level == "off" else source_id
     work = root / "raw" / "_work" / raw.stem
     target: Path | None = None
     try:
-        source_id = next_id(root)  # reserved now so file names are known; recorded in the manifest last
-        stem = raw.stem if level == "off" else source_id
-        original_name = raw.name if level == "off" else mask_text(raw.name, root, cfg)
         shutil.rmtree(work, ignore_errors=True)
         outputs, results = convert(raw, work, stem)
         errors = [r for r in results if r.status is CheckStatus.ERROR]

@@ -365,6 +365,47 @@ def test_broken_config_is_error_and_keeps_file(project):
     assert results[0].status is CheckStatus.ERROR and raw.is_file()
 
 
+def test_privacy_mode_never_refuses_without_reading(project, monkeypatch):
+    (project / ".zavisha" / "config.yml").write_text("privacy:\n  mode: never\n", encoding="utf-8")
+    raw = _put(project, "fixture.docx", "fixture.docx")
+
+    def no_read(*args, **kwargs):
+        raise AssertionError("the source must not be read")
+
+    monkeypatch.setattr(sources, "convert", no_read)
+    monkeypatch.setattr(sources, "_sha256", no_read)
+    results = _run(project, raw)
+    assert [(r.check_id, r.status) for r in results] == [("privacy.mode", CheckStatus.ERROR)]
+    assert raw.is_file() and not (project / "sources").exists()
+    assert not (project / "raw" / "_quarantine").exists()
+
+
+def test_broken_manifest_does_not_quarantine_good_source(project):
+    _level(project, "rules")
+    raw = _put(project, "fixture.docx", "fixture.docx")
+    (project / "sources").mkdir()
+    (project / "sources" / "manifest.yml").write_text("sources: [unclosed", encoding="utf-8")
+    results = _run(project, raw)
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert "manifest" in results[0].message
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+
+
+def test_broken_pseudonym_map_does_not_quarantine_good_source(project, monkeypatch):
+    from zavisha_core.pseudonyms import PseudonymError
+    _level(project, "rules")
+    raw = _put(project, "fixture.docx", "fixture.docx")
+
+    def broken(*args, **kwargs):
+        raise PseudonymError("pseudonym map is corrupt")
+
+    monkeypatch.setattr(sources, "mask_text", broken)
+    results = _run(project, raw)
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert "pseudonym map is corrupt" in results[0].message
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+
+
 def test_cli_via_uv_script(project, tmp_path):
     _level(project, "rules")
     _put(project, "fixture.xlsx", "fixture.xlsx")

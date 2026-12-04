@@ -4,11 +4,53 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from .config import ConfigError, load_config
 from .pii import anonymize_text
 from .pseudonyms import PseudonymError, PseudonymMap
 from .results import CheckResult, CheckStatus
 
 FULL_MESSAGE = "level full is planned in plan 04; set privacy.level to rules in .zavisha/config.yml if acceptable"
+LEVEL_STRENGTH = {"off": 0, "rules": 1, "full": 2}
+NEVER_MESSAGE = ("privacy.mode is never in .zavisha/config.yml: sources are not imported or anonymised by the "
+                 "workshop; nothing was read")
+
+
+def never_result(location: str | None = None) -> list[CheckResult]:
+    return [CheckResult("privacy.mode", CheckStatus.ERROR, NEVER_MESSAGE, location)]
+
+
+def weaker_level(asked: str | None, configured: str) -> str | None:
+    """Refusal message when `asked` is weaker than the project's `configured` level (off < rules < full)."""
+    if asked is None or LEVEL_STRENGTH.get(asked, -1) >= LEVEL_STRENGTH.get(configured, 0):
+        return None
+    return (f"level '{asked}' is weaker than the project's privacy.level '{configured}'; refused. "
+            "Change privacy.level in .zavisha/config.yml if the project really needs it")
+
+
+def run(src: Path, out: Path, level: str | None, root: Path) -> list[CheckResult]:
+    """Anonymise one file at `level` (default: the project's privacy.level), never weaker than that level.
+
+    `privacy.mode: never` is an error before the file is touched."""
+    root = Path(root).resolve()
+    try:
+        cfg = load_config(root)
+    except ConfigError as exc:
+        return error(str(exc), ".zavisha/config.yml")
+    src, out = Path(src).resolve(), Path(out).resolve()
+    if cfg.privacy_mode == "never":
+        return never_result(show(src, root))
+    refused = weaker_level(level, cfg.privacy_level)
+    if refused:
+        return [CheckResult("privacy.level", CheckStatus.ERROR, refused, show(src, root))]
+    level = level or cfg.privacy_level
+    if not src.is_file():
+        return error("input file not found", show(src, root))
+    if out == src:
+        return error("the output file must not be the input file", show(src, root))
+    try:
+        return apply_level(src, out, level, root, cfg)
+    except OSError as exc:
+        return error(f"file operation failed: {exc.strerror or type(exc).__name__}", show(out, root))
 
 
 def error(message: str, location: str | None = None) -> list[CheckResult]:

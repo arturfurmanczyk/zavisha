@@ -24,11 +24,14 @@ REASON_SEARCH = (
     "Blocked: raw/ holds unprocessed sources and this search would reach it. "
     "Search sources/ instead (set path=sources/ or another folder that does not contain raw/)."
 )
-REASON_SCRIPT_HINT = " Workshop script calls need the resolved plugin path, without $ { } ( ) & ; |."
+REASON_SCRIPT_HINT = (" Workshop script calls need the resolved plugin path, without $ { } ( ) & ; | and "
+                      "without --root or --level (run those yourself in a terminal).")
 REASON = (
     "Blocked: raw/ holds unprocessed sources. Import and anonymise them first "
-    "(/zavisha:ingest); then read sources/."
+    "(/analyst:source-import for a single file, or /zavisha:ingest); then read sources/."
 )
+# R39: a workshop call that picks its own project root or privacy level could copy raw/ unmasked
+OVERRIDE_FLAGS = ("--root", "--level")
 
 
 def _clean(raw_path: str) -> str:
@@ -88,8 +91,9 @@ def _is_workshop_script(token: str) -> bool:
 
 def _is_workshop_script_call(command: str) -> bool:
     """True only when the program executed is a workshop script (R28/R29): a plain python or
-    `uv run` call, no -c/-m, no chaining, redirection, substitution or grouping."""
-    if any(c in command for c in CHAIN_CHARS):
+    `uv run` call, no -c/-m, no chaining, redirection, substitution or grouping, and (R39) no
+    --root or --level option."""
+    if any(c in command for c in CHAIN_CHARS) or any(f in command.lower() for f in OVERRIDE_FLAGS):
         return False
     tokens = [t.strip("\"'") for t in TOKEN_RE.findall(command)]
     if not tokens:

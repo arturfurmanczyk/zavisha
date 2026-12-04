@@ -30,7 +30,10 @@ Workshop script calls need the resolved plugin path, without `$ { } ( ) & ; |`: 
 a command that contains any of those characters, so write the real path, not `${CLAUDE_PLUGIN_ROOT}`, and run it
 as a single plain command.
 
-`--level off|rules|full` overrides `privacy.level` from the config; `--root <path>` sets the project root.
+Do not add `--level` or `--root`: the guard blocks any workshop call that names `raw/` with either option
+(rule R39), so a different level or root is the user's call, run by them in a terminal. The script itself
+refuses a `--level` weaker than `privacy.level` (`off` < `rules` < `full`) with a `privacy.level` `error`, and
+with `privacy.mode: never` it refuses with a `privacy.mode` `error` before reading the file.
 The input must be UTF-8 text (convert PDF and Office files first). The output path must differ from the input.
 Show the result table as it is and keep the statuses:
 
@@ -50,8 +53,8 @@ Show the result table as it is and keep the statuses:
   spaces) is masked as a phone.
 - `privacy.level` `unverified` (level `off`): the file was copied unchanged; say so plainly.
 - `privacy.level` `failed` (level `full`): full anonymisation is not available yet; the file was moved to
-  `raw/_quarantine/` (or copied there if it was outside `raw/`). Relay the message: rerun with `--level rules`
-  only if the user accepts that.
+  `raw/_quarantine/` (or copied there if it was outside `raw/`). Relay the message: the user can set `privacy.level`
+  to `rules` in the config if they accept that.
 - `privacy.anonymize` `error`: broken config, missing input, output equal to input, non-UTF-8 input, or a
   missing, corrupt or undecryptable pseudonym key or map, a map locked by another run, or a failed file
   write. Relay the message and stop. Never delete or recreate the key or map: a new key changes every

@@ -201,7 +201,51 @@ def test_cli_refuses_to_overwrite_input(project, tmp_path):
     assert r.returncode == 2 and "600 700 800" in src.read_text(encoding="utf-8")
 
 
+def _config(root, text):
+    (root / ".zavisha").mkdir(exist_ok=True)
+    (root / ".zavisha" / "config.yml").write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("configured,asked", [("rules", "off"), ("full", "rules"), ("full", "off")])
+def test_run_refuses_level_weaker_than_project(project, tmp_path, monkeypatch, configured, asked):
+    from zavisha_core import anonymize
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
+    _config(project, f'privacy:\n  level: "{configured}"\n')
+    out = project / "notes" / "notes.md"
+    results = anonymize.run(project / "raw" / "notes.md", out, asked, project)
+    assert [(r.check_id, r.status.value) for r in results] == [("privacy.level", "error")]
+    assert f"'{asked}' is weaker than the project's privacy.level '{configured}'" in results[0].message
+    assert not out.exists() and (project / "raw" / "notes.md").is_file()
+
+
+@pytest.mark.parametrize("configured,asked", [("off", "rules"), ("rules", "rules"), ("off", "off")])
+def test_run_accepts_level_as_strong_as_project(project, tmp_path, monkeypatch, configured, asked):
+    from zavisha_core import anonymize
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
+    _config(project, f'privacy:\n  level: "{configured}"\n')
+    out = project / "sources" / "notes.md"
+    results = anonymize.run(project / "raw" / "notes.md", out, asked, project)
+    assert out.is_file() and not any(r.status.value == "error" for r in results)
+
+
+def test_run_privacy_mode_never_reads_nothing(project, tmp_path, monkeypatch):
+    from zavisha_core import anonymize
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
+    _config(project, "privacy:\n  mode: never\n")
+
+    def no_read(*args, **kwargs):
+        raise AssertionError("the file must not be read")
+
+    monkeypatch.setattr(anonymize, "apply_level", no_read)
+    monkeypatch.setattr(Path, "read_bytes", no_read)
+    out = project / "sources" / "notes.md"
+    results = anonymize.run(project / "raw" / "notes.md", out, None, project)
+    assert [(r.check_id, r.status.value) for r in results] == [("privacy.mode", "error")]
+    assert not out.exists()
+
+
 def test_cli_level_off_copies_unchanged(project, tmp_path):
+    _config(project, 'privacy:\n  level: "off"\n')
     out = project / "sources" / "notes.md"
     r = cli(project / "raw" / "notes.md", "--out", out, "--level", "off", "--root", project,
             cwd=project, secrets=tmp_path / "sec")

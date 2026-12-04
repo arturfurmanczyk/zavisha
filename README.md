@@ -42,7 +42,7 @@ Open the project in Claude Code, on a clean working tree, then:
    - Claude desktop app or an IDE: there is no `!` mode, so run the command in a terminal (the app's Terminal panel or any shell window).
    - `/zavisha:approve` shows you the exact command for your file and does not run it.
 
-The workshop never sets `status: approved` itself. A guard hook blocks agent edits to approved files; it is a best-effort text match, not a security boundary.
+The workshop never sets `status: approved` itself. A guard hook blocks agent edits to approved files and agent shell commands that name the approval script or module; it is a best-effort text match, not a security boundary.
 
 ## Which command when
 
@@ -61,10 +61,10 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Import a PDF, Word, Excel, PowerPoint or image file | `/analyst:source-import` |
 | Anonymise a text file from `raw/` | `/privacy:anonymize` |
 
-`/zavisha:feedback` keeps records locally. `export --send` creates a public GitHub issue on `furmanczyk/zavisha`, under your own GitHub account, and runs only after you say an explicit yes; you can also paste the previewed export into an issue yourself, or not send it.
+`/zavisha:feedback` keeps records locally. Sending (the feedback script's `export --send` step, which the skill runs for you) creates a public GitHub issue on `furmanczyk/zavisha`, under your own GitHub account, and runs only after you say an explicit yes; you can also paste the previewed export into an issue yourself, or not send it.
 
 ## Privacy of sources
 
-Put raw documents in `raw/` (ignored by git). The import and anonymisation scripts turn them into text in `sources/`, with stable pseudonyms such as `⟦phone:abcd⟧`; the pseudonym map is kept outside the repository. The agent reads only `sources/`. The `privacy` plugin adds a hook that blocks the agent's attempts to read `raw/`. It is best-effort and does not cover every indirect route (see [docs/development.md](docs/development.md)), so keep sensitive files out of reach on your side too.
+Put raw documents in `raw/` (ignored by git). The import and anonymisation scripts turn them into text in `sources/`, with stable pseudonyms such as `⟦phone:abcd⟧`; the pseudonym map is kept outside the repository. The agent reads only `sources/`. The `analyst` and `privacy` plugins each add the same hook, so it is active when either is installed; it blocks the agent's attempts to read `raw/`. While `raw/` exists, a `Grep` or `Glob` without a path (or with the project root as its path) is blocked too, because it would search `raw/`: the agent searches `sources/` or another folder instead. Workshop script calls that name `raw/` together with `--root` or `--level` are blocked; run those yourself in a terminal. It is best-effort and does not cover every indirect route (see [docs/development.md](docs/development.md)), so keep sensitive files out of reach on your side too.
 
 See [docs/development.md](docs/development.md) for development, tests and checks. Polish version: [README.pl.md](README.pl.md).
