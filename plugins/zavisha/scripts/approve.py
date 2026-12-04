@@ -4,7 +4,8 @@
 # ///
 """Human-only approval: uv run --script approve.py <file> --by <name> [--note "..."]
 
-Run it yourself with Claude Code's '!' prefix. Project root: $CLAUDE_PROJECT_DIR if the file
+Run it yourself: in the Claude Code CLI with the '!' prefix, in the desktop app or an IDE in a
+terminal (e.g. the Terminal panel). Project root: $CLAUDE_PROJECT_DIR if the file
 is inside it, else the nearest ancestor of the file holding a `knowledge` directory, else the cwd.
 """
 from __future__ import annotations

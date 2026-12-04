@@ -56,7 +56,10 @@ The `PreToolUse` guard (`guard_hook.py`, matcher `Write|Edit|MultiEdit|NotebookE
 - it blocks new Markdown content that sets `status: approved`;
 - it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `zavisha_core.approval`. This is a best-effort text match, not a guarantee.
 
-Approving is done only by the human, with the `!` prefix: bash mode runs outside the tool pipeline, so the guard never sees it.
+Approving is done only by the human, outside the agent's tools, so the guard never sees it:
+
+- Claude Code CLI: type the command in the prompt with the `!` prefix (bash mode).
+- Claude desktop app or IDE: there is no `!` bash mode (a message starting with `!` goes to the agent, which the guard then blocks). Run the command in a terminal: the app's Terminal panel or any PowerShell/shell window.
 
 `approve.py` finds the project root from `CLAUDE_PROJECT_DIR` (if the artifact is inside it), else the nearest ancestor of the artifact that holds a `knowledge` directory, else the current directory. It appends a row to `knowledge/log.md` with the columns `Date | Action | File | By | Commit | Note`; `Commit` is the short git HEAD of the project (`-` outside a git repo). A log that still has the old five-column header keeps getting five-column rows.
 

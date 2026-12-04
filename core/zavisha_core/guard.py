@@ -20,10 +20,11 @@ REASON_APPROVED_FILE = (
 )
 REASON_SETS_APPROVED = (
     "Blocked: agents cannot set 'status: approved'. Only a human approves, by running "
-    "approve.py themselves with the '!' prefix."
+    "approve.py themselves (CLI: '!' prefix; desktop app or IDE: in a terminal)."
 )
 REASON_BASH = (
-    "Blocked: approve.py is human-only. Ask the user to run it themselves with the '!' prefix."
+    "Blocked: approve.py is human-only. Ask the user to run it themselves "
+    "(CLI: '!' prefix; desktop app or IDE: in a terminal, e.g. the Terminal panel)."
 )
 
 

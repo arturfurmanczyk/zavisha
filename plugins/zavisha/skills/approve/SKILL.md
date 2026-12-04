@@ -6,9 +6,17 @@ disable-model-invocation: true
 
 # Approve an artifact (human-only)
 
-Only a human approves. Agents write drafts. Approval is a shell command the user types
-themselves with Claude Code's `!` prefix, so it never passes through your tools. A guard hook
-blocks you from running `approve.py` or setting `status: approved` by any other route.
+Only a human approves. Agents write drafts. Approval is a shell command the user runs
+themselves, so it never passes through your tools. A guard hook blocks you from running
+`approve.py` or setting `status: approved` by any other route.
+
+Where the user runs it depends on the client:
+
+- **Claude Code in a terminal (CLI):** type the command in the prompt with the `!` prefix (bash mode).
+- **Claude desktop app or IDE:** there is no `!` bash mode; a message starting with `!` reaches you
+  as an ordinary request, and the guard will block you if you try it. The user runs the command
+  in a terminal instead: the app's Terminal panel (a single-line `powershell` code block gets a
+  Run button) or any PowerShell/shell window.
 
 The user names a file (for example `knowledge/product.md`). If they did not, ask which one.
 
@@ -18,13 +26,22 @@ The user names a file (for example `knowledge/product.md`). If they did not, ask
 2. Show what the agent changed since the last approval: run `git diff` and `git log --oneline -- <file>` for that file, and summarise the differences in plain language. List every claim marked `ASSUMPTION`.
 3. Tell the user which checks `approve.py` will run: it validates the metadata itself (required frontmatter fields, non-empty `sources` once approved, `verified_by`) and prints the results. Preview them by reading the file; do not invent or run any command for this, and report honestly anything you could not verify.
 4. If the draft clearly would fail those checks (for example empty `sources`), say what to fix first. The script refuses and leaves the file untouched in that case.
-5. Otherwise give the user the ready command, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path (never print the variable unresolved), and ask for their name:
+5. Otherwise give the user the ready command, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path (never print the variable unresolved) and the file as an absolute path, and ask for their name. Give the form for their client (if unsure, give both):
+
+   CLI, typed in the prompt:
 
    ```
-   ! uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/approve.py" <file> --by <name>
+   ! uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/approve.py" <absolute file path> --by <name>
    ```
 
-   Optional: `--note "why this is approved"`. The command is run from the project root.
+   Desktop app or IDE, in a terminal (a `powershell` block, one line, no `!`):
+
+   ```powershell
+   uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/approve.py" "<absolute file path>" --by <name>
+   ```
+
+   Optional: `--note "why this is approved"`.
+6. If the user sends you a message starting with `! uv run … approve.py`, do not try to run it: explain that in this client they must run it in a terminal and give the terminal form.
 
 ## Hard rules
 
