@@ -139,3 +139,28 @@ def test_required_section_missing_fails(tmp_path):
     assert ids["section.one"].status is CheckStatus.PASSED
     assert ids["section.two"].status is CheckStatus.FAILED
     assert ids["section.empty"].status is CheckStatus.FAILED
+
+
+
+def test_invalid_date_is_error_not_exception(tmp_path):
+    r = parse_artifact(write(tmp_path, "---\ndate: 2026-13-45\n---\nbody\n"))
+    assert isinstance(r, CheckResult)
+    assert r.status is CheckStatus.ERROR and r.check_id == "artifact.parse"
+
+
+def test_crlf_line_endings(tmp_path):
+    text = meta_doc(body="<!-- section: one -->\nA\n").replace("\n", "\r\n")
+    p = tmp_path / "crlf.md"
+    p.write_bytes(text.encode("utf-8"))
+    a = parse_artifact(p)
+    assert isinstance(a, Artifact)
+    assert a.sections["one"].strip() == "A"
+    assert a.meta["status"] == "draft"
+
+
+def test_utf8_bom_at_start(tmp_path):
+    p = tmp_path / "bom.md"
+    p.write_bytes(b"\xef\xbb\xbf" + meta_doc(body="<!-- section: one -->\nA\n").encode("utf-8"))
+    a = parse_artifact(p)
+    assert isinstance(a, Artifact)
+    assert a.meta["layer"] == "domain"

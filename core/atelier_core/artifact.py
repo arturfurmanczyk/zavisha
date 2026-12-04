@@ -59,7 +59,7 @@ def parse_artifact(path: Path) -> Artifact | CheckResult:
         return _error(path, "unterminated frontmatter: closing '---' not found", 1)
     try:
         meta = yaml.safe_load("".join(lines[1:end]))
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError, OverflowError, TypeError) as exc:
         mark = getattr(exc, "problem_mark", None)
         line = mark.line + 2 if mark is not None else None  # +1 for 1-based, +1 for opening '---'
         return _error(path, f"invalid YAML frontmatter: {exc}", line)
