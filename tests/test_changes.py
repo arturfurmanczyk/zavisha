@@ -1,0 +1,194 @@
+import os
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+import yaml
+
+from zavisha_core.changes import STAGES, WAYS, log_progress, model_for, new_change, read_progress
+from zavisha_core.config import WorkshopConfig
+from zavisha_core.knowledge_checks import normalize_term
+from zavisha_core.profiles import profile_defaults
+from zavisha_core.spec_engine import slugify
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPT = REPO / "plugins" / "zavisha" / "scripts" / "change.py"
+NOW = datetime(2026, 12, 4, 9, 30, 15)
+
+
+def _frontmatter(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    return yaml.safe_load(text.split("---\n")[1])
+
+
+def test_constants():
+    assert WAYS == ("team", "explore", "full")
+    assert STAGES == ("explore", "specify", "plan", "build", "review")
+
+
+def test_new_change_creates_files_and_slug(tmp_path):
+    d = new_change(tmp_path, "Due-soon reminder", "team", NOW)
+    assert d == tmp_path / ".zavisha" / "changes" / "20261204-due-soon-reminder"
+    fm = _frontmatter(d / "change.md")
+    assert fm["title"] == "Due-soon reminder"
+    assert fm["way"] == "team"
+    assert fm["status"] == "draft"
+    assert fm["created"] == NOW
+    assert fm["stages"] == ["specify", "plan", "build", "review"]
+    body = (d / "change.md").read_text(encoding="utf-8")
+    assert "{{" not in body
+    assert "Why this way" in body
+    assert "Assumption" not in body and "Impact analysis" not in body
+    assert (d / "progress.md").read_text(encoding="utf-8") == ""
+
+
+def test_new_change_way_sections(tmp_path):
+    ex = new_change(tmp_path, "Try a thing", "explore", NOW)
+    body = (ex / "change.md").read_text(encoding="utf-8")
+    for heading in ("Assumption", "Evaluation criterion", "Budget"):
+        assert heading in body
+    assert "Impact analysis" not in body
+    assert _frontmatter(ex / "change.md")["stages"] == ["explore"]
+    full = new_change(tmp_path, "Change the contract", "full", NOW)
+    body = (full / "change.md").read_text(encoding="utf-8")
+    assert "Impact analysis" in body and "ADR" in body
+    assert "Assumption" not in body
+    assert _frontmatter(full / "change.md")["stages"] == list(STAGES)
+
+
+def test_new_change_rejects_bad_input(tmp_path):
+    with pytest.raises(ValueError):
+        new_change(tmp_path, "x", "yolo", NOW)
+    with pytest.raises(ValueError):
+        new_change(tmp_path, "!!! ???", "team", NOW)
+    assert not (tmp_path / ".zavisha" / "changes").exists()
+
+
+def test_title_stored_verbatim_yaml_safe(tmp_path):
+    title = 'Fix: "quotes" # and: colons\nsecond line'
+    d = new_change(tmp_path, title, "team", NOW)
+    assert _frontmatter(d / "change.md")["title"] == title
+
+
+def test_slug_collision_suffix(tmp_path):
+    a = new_change(tmp_path, "Same title", "team", NOW)
+    b = new_change(tmp_path, "Same title", "team", NOW)
+    c = new_change(tmp_path, "Same title", "team", NOW)
+    assert [p.name for p in (a, b, c)] == ["20261204-same-title", "20261204-same-title-2", "20261204-same-title-3"]
+
+
+def test_polish_title_slug(tmp_path):
+    assert slugify("Zamówienia hurtowe") == "zamowienia-hurtowe"
+    assert slugify("Łódź --- 24h") == "lodz-24h"
+    assert slugify("Żółć") == "zolc"
+    assert new_change(tmp_path, "Zamówienia hurtowe", "team", NOW).name == "20261204-zamowienia-hurtowe"
+    assert normalize_term("Zamówienia Łódzkie") == "zamowienia lodzkie"
+
+
+def test_log_and_read_progress(tmp_path):
+    d = new_change(tmp_path, "Log me", "team", NOW)
+    log_progress(d, "build", "task 1", "sonnet", "passed", NOW)
+    log_progress(d, "review", "multi\nline | task", "inherit", "2 findings\nopen | x", datetime(2026, 12, 4, 10, 0, 0))
+    raw = (d / "progress.md").read_bytes().decode("utf-8")
+    assert raw.splitlines()[0] == "- 2026-12-04T09:30:15 | stage: build | task: task 1 | model: sonnet | result: passed"
+    assert "\r" not in raw and raw.endswith("\n") and len(raw.splitlines()) == 2
+    rows = read_progress(d)
+    assert rows[0] == {"time": "2026-12-04T09:30:15", "stage": "build", "task": "task 1", "model": "sonnet",
+                       "result": "passed"}
+    assert rows[1]["task"] == "multi line   task" and rows[1]["result"] == "2 findings open   x"
+    assert rows[1]["stage"] == "review"
+    with pytest.raises(ValueError):
+        log_progress(d, "party", "t", "sonnet", "ok", NOW)
+    assert read_progress(d)[-1]["stage"] == "review" and len(read_progress(d)) == 2
+
+
+def test_read_progress_empty(tmp_path):
+    d = new_change(tmp_path, "Empty", "team", NOW)
+    assert read_progress(d) == []
+
+
+def test_model_for_stages():
+    cfg = WorkshopConfig()
+    assert model_for(cfg, "explore") == "sonnet"
+    assert model_for(cfg, "specify") == "opus"
+    assert model_for(cfg, "plan") == "opus"
+    assert model_for(cfg, "build") == "sonnet"
+    assert model_for(cfg, "review") == "sonnet"
+    assert model_for(cfg, "review", final=True) == "opus"
+    with pytest.raises(ValueError):
+        model_for(cfg, "nope")
+
+
+def test_model_for_mechanical():
+    cfg = WorkshopConfig()
+    assert model_for(cfg, "build", mechanical=True) == "haiku"
+    assert model_for(cfg, "specify", mechanical=True) == "opus"
+
+
+def test_model_for_escalation_after_three_rounds():
+    cfg = WorkshopConfig()
+    assert model_for(cfg, "build", failed_rounds=2) == "sonnet"
+    assert model_for(cfg, "build", failed_rounds=3) == "opus"
+    assert model_for(cfg, "build", mechanical=True, failed_rounds=3) == "sonnet"
+    assert model_for(cfg, "review", failed_rounds=5) == "opus"
+    assert model_for(cfg, "review", final=True, failed_rounds=3) == "opus"
+
+
+def test_model_for_uses_configured_tiers():
+    cfg = WorkshopConfig(model_tiers={**WorkshopConfig().model_tiers, "build": "inherit"})
+    assert model_for(cfg, "build") == "inherit"
+    assert model_for(cfg, "build", failed_rounds=3) == "inherit"
+
+
+def _cli(*args, cwd, env_root=None):
+    env = {**os.environ}
+    env.pop("CLAUDE_PROJECT_DIR", None)
+    if env_root:
+        env["CLAUDE_PROJECT_DIR"] = str(env_root)
+    return subprocess.run(["uv", "run", "--script", str(SCRIPT), *args], cwd=cwd, env=env,
+                          capture_output=True, text=True, encoding="utf-8")
+
+
+def test_cli_new_log_and_model(tmp_path):
+    r = _cli("new", "Zamówienia hurtowe", "--way", "full", "--root", str(tmp_path), cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    created = Path(r.stdout.strip().splitlines()[-1])
+    assert created.name.endswith("-zamowienia-hurtowe") and (created / "change.md").is_file()
+    r = _cli("log", str(created), "--stage", "build", "--task", "t1", "--model", "sonnet", "--result", "passed",
+             cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "stage: build" in (created / "progress.md").read_text(encoding="utf-8")
+    r = _cli("log", str(created), "--stage", "zzz", "--task", "t", "--model", "m", "--result", "r", cwd=tmp_path)
+    assert r.returncode == 2 and "stage" in r.stderr
+    r = _cli("new", "!!!", "--way", "team", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 2
+
+
+def test_cli_model_output_default_and_flags(tmp_path):
+    r = _cli("model", "--stage", "build", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["model: sonnet", "subagents: true"]
+    r = _cli("model", "--stage", "build", "--mechanical", cwd=tmp_path, env_root=tmp_path)
+    assert "model: haiku" in r.stdout
+    r = _cli("model", "--stage", "review", "--final", cwd=tmp_path, env_root=tmp_path)
+    assert "model: opus" in r.stdout
+    r = _cli("model", "--stage", "build", "--failed-rounds", "3", "--root", str(tmp_path), cwd=tmp_path)
+    assert "model: opus" in r.stdout
+
+
+def test_ai_assist_config_disables_subagents_in_cli_output(tmp_path):
+    cfg = tmp_path / ".zavisha"
+    cfg.mkdir()
+    (cfg / "config.yml").write_text(yaml.safe_dump(profile_defaults("ai-assist")), encoding="utf-8")
+    r = _cli("model", "--stage", "build", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "subagents: false" in r.stdout.splitlines()
+
+
+def test_cli_model_bad_config_is_error(tmp_path):
+    cfg = tmp_path / ".zavisha"
+    cfg.mkdir()
+    (cfg / "config.yml").write_text("bogus: 1\n", encoding="utf-8")
+    r = _cli("model", "--stage", "build", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 2 and "bogus" in r.stderr

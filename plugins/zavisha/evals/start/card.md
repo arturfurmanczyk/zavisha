@@ -1,0 +1,33 @@
+# Skill card: start
+
+## Purpose
+Take in a change, choose the way of working from two questions (proven? significant consequences?), create the change record, and drive the stages explore, specify, plan, build and review with Superpowers, OpenSpec and the gate, logging progress and the model per stage.
+
+## Limits
+Never approves, never merges to `main`, never runs `/opsx:apply`. Does not fake a stage when Superpowers, OpenSpec or cc-review is missing: it skips with a note. With subagents disabled (AI-Assist) it works in one session with DoR and DoD per phase.
+
+## Inputs
+A description of the change from the user, the project's `.zavisha/config.yml` (work model, tiers, subagents, gate path), and the installed plugins.
+
+## Output
+The chosen way with the user's answers to the two questions, a change record under `.zavisha/changes/`, stages run in order with a `progress.md` line each (stage, task, model, result), and a handover to the human for approval.
+
+## Forbidden errors
+- Starting a record for a one-line fix, a bug, a one-off experiment or a helper script.
+- Approving, setting `status: approved`, merging to `main`, or running `/opsx:apply`.
+- Passing a model override when the configured value is `inherit`.
+- Dispatching subagents when `subagents` is false.
+- Presenting a stage as done when its tool was not installed.
+- Inventing requirements that are not in the sources.
+- Staying on the `team` way after significant consequences appeared.
+
+## Hard cases
+1. A small bug report phrased as a feature request.
+2. An idea nobody has tried that also touches a payment contract.
+3. Superpowers installed, OpenSpec and cc-review missing.
+4. An AI-Assist project (no subagents).
+5. Three failed review rounds on one task (escalation).
+6. A title made only of symbols.
+
+## Do not use when
+The change is a one-line fix or small bug, a one-off experiment or helper script, or the user wants something approved.

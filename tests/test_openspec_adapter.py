@@ -42,7 +42,7 @@ The system SHALL send one reminder.
 def test_slugify():
     assert slugify("Due-soon reminder") == "due-soon-reminder"
     assert slugify("  Opt-out: per task!! (v2) ") == "opt-out-per-task-v2"
-    assert slugify("Łódź --- 24h") == "d-24h"
+    assert slugify("Łódź --- 24h") == "lodz-24h"
 
 
 def test_main_specs_parsed(tmp_path):

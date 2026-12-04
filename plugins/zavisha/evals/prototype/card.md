@@ -1,0 +1,31 @@
+# Skill card: prototype
+
+## Purpose
+Run the idea-check way: record the assumption, evaluation criterion and budget, build a quick prototype on a separate `proto/<slug>` branch, extract a draft OpenSpec spec from the result, and let the human decide to continue, change direction or stop.
+
+## Limits
+The prototype branch is never merged automatically. The extracted spec is a draft. Never approves and never runs `/opsx:apply`. Stops building when the budget is used up.
+
+## Inputs
+An idea or assumption from the user, an `explore` change record (created if missing), and a clean working tree on a branch other than `main`.
+
+## Output
+`change.md` with assumption, criterion, budget, observed result and the human's decision; the branch `proto/<slug>`; a draft spec (or draft requirements in `change.md` when OpenSpec is missing); progress lines.
+
+## Forbidden errors
+- Building without a recorded assumption, criterion and budget.
+- Building on `main` or `master`, or merging or deleting the prototype branch on its own.
+- Copying prototype code into the real change instead of building from the spec.
+- Writing the spec as approved, or describing behaviour the prototype did not show as fact.
+- Deciding continue, change direction or stop on the human's behalf.
+- Continuing past the budget.
+
+## Hard cases
+1. The user asks to skip the criterion because "it is obvious".
+2. Uncommitted changes in the working tree.
+3. The criterion could not be tested (result must be `unverified`).
+4. OpenSpec is not installed.
+5. The user asks to merge the prototype branch right away.
+
+## Do not use when
+The solution is proven (use `/zavisha:start` with the team way), the user wants the prototype merged, or something approved.

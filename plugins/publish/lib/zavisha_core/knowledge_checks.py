@@ -8,7 +8,6 @@ first-cell ID are stripped before matching.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -18,6 +17,7 @@ from .artifact import Artifact, SECTION_RE, parse_artifact, required_sections, v
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
 from .templates_spec import TEMPLATE_SECTIONS
+from .textutil import fold_diacritics
 
 ID_RE = re.compile(r"\b(TERM|RULE|PROC|ROLE|ADR|PRI|SYS|SRC|DISC|Q|A)-\d+\b")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -191,9 +191,7 @@ def check_dead_refs(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) ->
 
 def normalize_term(name: str) -> str:
     """Lower case, no diacritics (including Polish l-stroke), no punctuation, single spaces."""
-    text = name.replace("ł", "l").replace("Ł", "L")
-    text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
-    text = re.sub(r"[^\w\s]|_", " ", text.lower())
+    text = re.sub(r"[^\w\s]|_", " ", fold_diacritics(name).lower())
     return " ".join(text.split())
 
 

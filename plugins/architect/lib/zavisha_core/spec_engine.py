@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from .results import CheckResult, CheckStatus
+from .textutil import fold_diacritics
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _DRAIN_TIMEOUT_S = 5
@@ -105,8 +106,8 @@ def _reap(proc: subprocess.Popen) -> None:
 
 
 def slugify(text: str) -> str:
-    """Lowercase; every run of characters outside [a-z0-9] becomes one '-'; no leading/trailing '-'."""
-    return _SLUG_RE.sub("-", text.lower()).strip("-")
+    """Fold diacritics, lowercase; every run of characters outside [a-z0-9] becomes one '-'; no edge '-'."""
+    return _SLUG_RE.sub("-", fold_diacritics(text).lower()).strip("-")
 
 
 @dataclass
