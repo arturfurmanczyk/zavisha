@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -55,36 +56,75 @@ pytestmark_ps = pytest.mark.skipif(PS is None, reason="no PowerShell available")
 PLUGINS = ["atelier", "analyst", "architect", "publish", "privacy"]
 
 
-def _run(script, *args):
+def _run(script, *args, env=None, check=True):
     result = subprocess.run(
-        [PS, "-NoProfile", "-File", str(REPO / "scripts" / script), "-DryRun", *args],
-        capture_output=True, text=True, encoding="utf-8", timeout=60,
+        [PS, "-NoProfile", "-File", str(REPO / "scripts" / script), *args],
+        capture_output=True, text=True, encoding="utf-8", timeout=60, env=env,
     )
-    assert result.returncode == 0, result.stderr
-    return result.stdout
+    if check:
+        assert result.returncode == 0, result.stderr
+    return result
 
 
 @pytestmark_ps
 def test_install_dry_run_prints_commands():
-    out = _run("install.ps1")
+    out = _run("install.ps1", "-DryRun").stdout
     assert "claude plugin marketplace add" in out
-    assert "atelier-sdd" in out
+    assert str(REPO) in out
     for p in PLUGINS:
         assert f"claude plugin install {p}@atelier" in out
     assert out.count("claude plugin install") == 5
 
 
 @pytestmark_ps
-def test_install_dry_run_config_dir():
-    out = _run("install.ps1", "-ConfigDir", r"C:\tmp\x y")
+def test_install_dry_run_config_dir(tmp_path):
+    cfg = tmp_path / "x y"
+    cfg.mkdir()
+    out = _run("install.ps1", "-DryRun", "-ConfigDir", str(cfg)).stdout
     assert "CLAUDE_CONFIG_DIR" in out
-    assert r"C:\tmp\x y" in out
+    assert str(cfg) in out
 
 
 @pytestmark_ps
-def test_update_dry_run_prints_commands():
-    out = _run("update.ps1", "-ConfigDir", r"C:\tmp\x y")
+def test_update_dry_run_prints_commands(tmp_path):
+    cfg = tmp_path / "x y"
+    cfg.mkdir()
+    out = _run("update.ps1", "-DryRun", "-ConfigDir", str(cfg)).stdout
     assert "claude plugin marketplace update atelier" in out
     for p in PLUGINS:
         assert f"claude plugin update {p}@atelier" in out
     assert "CLAUDE_CONFIG_DIR" in out
+
+
+@pytestmark_ps
+def test_dry_run_quotes_repo_path_with_spaces(tmp_path):
+    root = tmp_path / "a b"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy(REPO / "scripts" / "install.ps1", root / "scripts" / "install.ps1")
+    result = subprocess.run(
+        [PS, "-NoProfile", "-File", str(root / "scripts" / "install.ps1"), "-DryRun"],
+        capture_output=True, text=True, encoding="utf-8", timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert f'marketplace add "{root}"' in result.stdout
+
+
+@pytestmark_ps
+@pytest.mark.parametrize("script", ["install.ps1", "update.ps1"])
+def test_missing_config_dir_fails(tmp_path, script):
+    result = _run(script, "-DryRun", "-ConfigDir", str(tmp_path / "nope"), check=False)
+    assert result.returncode != 0
+    assert "does not exist" in (result.stdout + result.stderr)
+
+
+@pytestmark_ps
+@pytest.mark.parametrize("script", ["install.ps1", "update.ps1"])
+def test_dry_run_never_invokes_claude(tmp_path, script):
+    marker = tmp_path / "hit.txt"
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    body = f'@echo hit>"{marker}"\r\n@exit /b 99\r\n'
+    (stub / "claude.cmd").write_bytes(body.encode("utf-8"))
+    env = dict(os.environ, PATH=str(stub) + os.pathsep + os.environ["PATH"])
+    _run(script, "-DryRun", env=env)
+    assert not marker.exists()
