@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 from jsonschema import Draft202012Validator
 
 from .paths import DEFAULT_I18N_DIR
+from .profiles import DEFAULT_TIERS
 
 _SCHEMA_PATH = Path(__file__).parent / "config_schema.json"
 
@@ -31,6 +32,8 @@ class WorkshopConfig:
     models_local: str | None = None
     sensitive_tasks: str = "cloud"
     vtr: bool = False
+    model_tiers: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_TIERS))
+    subagents: bool = True
 
 
 def _dotted(path) -> str:
@@ -101,4 +104,6 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         models_local=models.get("local", d.models_local),
         sensitive_tasks=models.get("sensitive_tasks", d.sensitive_tasks),
         vtr=data.get("vtr", d.vtr),
+        model_tiers={**DEFAULT_TIERS, **(models.get("tiers") or {})},
+        subagents=models.get("subagents", d.subagents),
     )

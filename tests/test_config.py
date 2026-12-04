@@ -88,3 +88,39 @@ def test_language_pattern_blocks_path_probing(tmp_path, key, value):
     write(tmp_path, f"{key}: '{value}'\n")
     with pytest.raises(ConfigError, match=key):
         load_config(tmp_path, i18n_dir=i18n)
+
+
+def test_tiers_default_when_missing(tmp_path):
+    from zavisha_core.profiles import DEFAULT_TIERS
+
+    assert load_config(tmp_path).model_tiers == DEFAULT_TIERS
+    write(tmp_path, "language: en\n")
+    assert load_config(tmp_path).model_tiers == DEFAULT_TIERS
+
+
+def test_tiers_partial_merge(tmp_path):
+    from zavisha_core.profiles import DEFAULT_TIERS
+
+    write(tmp_path, "models: {tiers: {build: opus}}\n")
+    tiers = load_config(tmp_path).model_tiers
+    assert tiers["build"] == "opus"
+    assert {k: v for k, v in tiers.items() if k != "build"} == {
+        k: v for k, v in DEFAULT_TIERS.items() if k != "build"
+    }
+
+
+def test_tiers_full_model_id_accepted(tmp_path):
+    write(tmp_path, "models: {tiers: {review_final: claude-opus-5-5}}\n")
+    assert load_config(tmp_path).model_tiers["review_final"] == "claude-opus-5-5"
+
+
+def test_tiers_invalid_value_names_key(tmp_path):
+    write(tmp_path, "models: {tiers: {build: gpt-5}}\n")
+    with pytest.raises(ConfigError, match=r"models\.tiers\.build"):
+        load_config(tmp_path)
+
+
+def test_subagents_flag(tmp_path):
+    assert load_config(tmp_path).subagents is True
+    write(tmp_path, "models: {subagents: false}\n")
+    assert load_config(tmp_path).subagents is False

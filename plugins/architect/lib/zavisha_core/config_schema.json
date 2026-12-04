@@ -2,6 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
+  "$defs": {
+    "model": {
+      "anyOf": [
+        {"enum": ["haiku", "sonnet", "opus", "inherit"]},
+        {"type": "string", "pattern": "^claude-[a-z0-9-]+$"}
+      ]
+    }
+  },
   "properties": {
     "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z]+)?$"},
     "publish_language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z]+)?$"},
@@ -38,7 +46,20 @@
       "additionalProperties": false,
       "properties": {
         "local": {"type": ["string", "null"]},
-        "sensitive_tasks": {"enum": ["cloud", "local"]}
+        "sensitive_tasks": {"enum": ["cloud", "local"]},
+        "subagents": {"type": "boolean"},
+        "tiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "explore": {"$ref": "#/$defs/model"},
+            "specify": {"$ref": "#/$defs/model"},
+            "build": {"$ref": "#/$defs/model"},
+            "build_mechanical": {"$ref": "#/$defs/model"},
+            "review_task": {"$ref": "#/$defs/model"},
+            "review_final": {"$ref": "#/$defs/model"}
+          }
+        }
       }
     },
     "vtr": {"type": "boolean"}
