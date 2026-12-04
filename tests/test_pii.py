@@ -521,3 +521,39 @@ def test_trunk_zero_after_country_code_shares_pseudonym(pmap):
     out, _ = anonymize_text("22 123 45 67|+48 022 123 45 67|+48 (022) 123 45 67|0048 022 123 45 67",
                             WorkshopConfig(), pmap)
     assert len(set(out.split("|"))) == 1 and out.startswith("⟦phone:")
+
+
+@pytest.mark.parametrize("text, phone", [
+    ("[600 700 800]", "600 700 800"),
+    ("[22 123 45 67]", "22 123 45 67"),
+    ("[600-700-800]", "600-700-800"),
+    ("tel.[600700800]", "600700800"),
+    ("[+48 600 700 800]", "+48 600 700 800"),
+    ("[48 600 700 800]", "48 600 700 800"),
+])
+def test_bracketed_phone_is_masked(pmap, text, phone):
+    assert [(h.type, h.valid, h.text) for h in run(text)] == [("phone", True, phone)]
+    out, results = anonymize_text(text, WorkshopConfig(), pmap)
+    assert phone not in out and "⟦phone:" in out
+    assert not [r for r in results if r.status is CheckStatus.UNVERIFIED]
+
+
+def test_markdown_phone_link_is_masked(pmap):
+    text = "[600 700 800](tel:+48600700800)"
+    hits = run(text)
+    assert hits and all(h.type == "phone" and h.valid for h in hits)
+    out, results = anonymize_text(text, WorkshopConfig(), pmap)
+    assert "600 700 800" not in out and "48600700800" not in out and out.count("⟦phone:") == 2
+    assert not [r for r in results if r.status is CheckStatus.UNVERIFIED]
+
+
+@pytest.mark.parametrize("text, phone", [
+    ("[22] 123 45 67", "[22] 123 45 67"),
+    ("[022] 123 45 67", "[022] 123 45 67"),
+    ("+48 [22] 123 45 67", "+48 [22] 123 45 67"),
+    ("[22]1234567", "[22]1234567"),
+])
+def test_square_bracket_area_code_still_masked(pmap, text, phone):
+    assert [(h.type, h.valid, h.text) for h in run(text)] == [("phone", True, phone)]
+    out, results = anonymize_text(text, WorkshopConfig(), pmap)
+    assert phone not in out and not [r for r in results if r.status is CheckStatus.UNVERIFIED]

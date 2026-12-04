@@ -121,8 +121,8 @@ _NUMBER_RULES = tuple((t, r, re.compile(rx), check) for t, r, rx, check in _NUMB
 _AREA = rf"(?:[(\[]0?{_SP}?\d{{2}}[)\]]{_SP}?|0?\d{{2}}(?:{_SP}|/))"
 _LOCAL = rf"(?:\d{{3}}{_SP}\d{{2}}{_SP}\d{{2}}|\d{{3}}{_SP}\d{{4}}|\d{{2}}{_SP}\d{{3}}{_SP}\d{{2}}|\d{{7}})"
 _PHONE_RES = (
-    re.compile(r"(?<![\d+(\[])" + rf"{_CC}?\d{{3}}{_SP}?\d{{3}}{_SP}?\d{{3}}" + _NA),  # mobile 3-3-3
-    re.compile(r"(?<![\d+(\[])" + rf"{_CC}?{_AREA}{_LOCAL}" + _NA),
+    re.compile(r"(?<![\d+(])" + rf"{_CC}?\d{{3}}{_SP}?\d{{3}}{_SP}?\d{{3}}" + _NA),  # mobile 3-3-3
+    re.compile(r"(?<![\d+(])" + rf"{_CC}?{_AREA}{_LOCAL}" + _NA),
     re.compile(_NB + r"48\d{9}" + _NA),  # country code without '+'
 )
 _IBAN_RE = re.compile(rf"(?<![A-Za-z0-9])[A-Za-z]{{2}}\d{{2}}(?:{_S}?[A-Za-z0-9]{{4}}){{2,7}}"
