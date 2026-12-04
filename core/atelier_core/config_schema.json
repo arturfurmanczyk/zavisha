@@ -3,8 +3,8 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "language": {"type": "string"},
-    "publish_language": {"type": "string"},
+    "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z]+)?$"},
+    "publish_language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z]+)?$"},
     "spec_engine": {"enum": ["openspec", "speckit"]},
     "work_model": {"enum": ["ai-native", "ai-first", "ai-assist"]},
     "question_mode": {"enum": ["ask", "defaults"]},

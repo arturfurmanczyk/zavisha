@@ -1,0 +1,52 @@
+---
+layer: product
+version: "0.1"
+date: 2026-01-01
+owner: TBD
+review_by: 2026-07-01
+status: draft
+ai_generated: false
+sources: []
+---
+
+# Product knowledge
+
+Status: draft. Agents write drafts only; a human approves. Mark anything unverified as ASSUMPTION.
+
+<!-- section: purpose -->
+## Purpose
+
+Say in a few sentences what the product is for, who uses it, and what problem it solves.
+Link evidence in `sources`; do not state guesses as facts.
+
+<!-- section: priorities -->
+## Priorities
+
+List what matters most, in order. Give each a stable ID so specs can reference it.
+
+| ID | Priority | Why it matters | Source |
+|----|----------|----------------|--------|
+| A-1 | Example: keep checkout under two steps | Drop-off data | ASSUMPTION |
+
+<!-- section: not-the-product -->
+## Not the product
+
+State explicitly what is out of scope, so agents do not invent features in these areas.
+
+- Example: no in-house payment processing.
+
+<!-- section: open-questions -->
+## Open questions
+
+Questions that block a confident answer. Resolve them or turn them into decisions.
+
+| ID | Question | Owner | Status |
+|----|----------|-------|--------|
+| Q-1 | Example: who approves pricing changes? | TBD | open |
+
+<!-- section: agent-rules -->
+## Agent rules
+
+- Write drafts only; never set `status: approved`.
+- Cite a source for every claim, or label it ASSUMPTION.
+- Ask instead of guessing when a question above is open.

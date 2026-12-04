@@ -77,3 +77,14 @@ def test_custom_i18n_dir(tmp_path):
     (i18n / "xx.yml").write_text("sections: {}\nterms: {}\n", encoding="utf-8")
     write(tmp_path, "language: xx\n")
     assert load_config(tmp_path, i18n_dir=i18n).language == "xx"
+
+
+@pytest.mark.parametrize("key", ["language", "publish_language"])
+@pytest.mark.parametrize("value", ["../x", "a/b", "P", "plxx"])
+def test_language_pattern_blocks_path_probing(tmp_path, key, value):
+    i18n = tmp_path / "i18n"
+    i18n.mkdir()
+    (tmp_path / "x.yml").write_text("sections: {}\nterms: {}\n", encoding="utf-8")  # reachable via ../x
+    write(tmp_path, f"{key}: '{value}'\n")
+    with pytest.raises(ConfigError, match=key):
+        load_config(tmp_path, i18n_dir=i18n)
