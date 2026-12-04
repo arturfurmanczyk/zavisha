@@ -10,6 +10,6 @@ Rules:
 
 Output: reply with one JSON object and nothing else:
 
-{"findings": [{"severity": "critical|major|minor", "message": "what is wrong", "quote": "exact words", "location": "section, line or id"}]}
+{"nonce": "<the marker given below>", "findings": [{"severity": "critical|major|minor", "message": "what is wrong", "quote": "exact words", "location": "section, line or id"}]}
 
-If you find nothing, reply with {"findings": []}.
+If you find nothing, reply with {"nonce": "<the marker given below>", "findings": []}.

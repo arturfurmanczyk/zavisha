@@ -645,10 +645,12 @@ def _context_text(root: Path, paths: list[Path]) -> tuple[str, list[CheckResult]
 
 
 def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: Judge | None = None,
-           instructions: str = "", findings_out: list[Finding] | None = None) -> list[CheckResult]:
+           instructions: str = "", findings_out: list[Finding] | None = None,
+           artifact_bytes: bytes | None = None) -> list[CheckResult]:
     """Gate B2: ask the judge to review `target` against `context` (default: approved knowledge files).
 
     Appends the judge's findings to `findings_out` when given. Every technical problem is `unverified`.
+    `artifact_bytes` (already read by the caller) is what the judge sees, so a report hash matches it.
     """
     root = Path(root)
     try:
@@ -661,7 +663,9 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
         results.append(_result("b2.provider", CheckStatus.SKIPPED,
                                f"judge '{cfg.judge}' is planned in plan 04; using claude"))
     try:
-        artifact_text = Path(target).read_text(encoding="utf-8")
+        if artifact_bytes is None:
+            artifact_bytes = Path(target).read_bytes()
+        artifact_text = artifact_bytes.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return results + [_result("b2.artifact", CheckStatus.ERROR, f"cannot read artifact: {exc}", str(target))]
     paths = list(context) if context else _approved_context(root)
@@ -690,10 +694,15 @@ def run_gate(root: Path, target: Path, path_mode: str | None = None, context: li
     target = target if target.is_absolute() else root / target
     results = run_b1(root, [target], None)
     findings: list[Finding] = []
+    artifact_bytes: bytes | None = None
     if path_mode == "full":
-        results += run_b2(root, target, context, judge, instructions, findings)
+        try:
+            artifact_bytes = target.read_bytes()
+        except OSError:
+            pass  # run_b2 reports the unreadable artifact
+        results += run_b2(root, target, context, judge, instructions, findings, artifact_bytes)
     try:
-        write_gate_report(root, target, results, findings)
+        write_gate_report(root, target, results, findings, artifact_bytes)
     except (OSError, ValueError) as exc:
         results.append(_result("gate.report", CheckStatus.ERROR, f"cannot write the gate report: {exc}", str(target)))
     return results

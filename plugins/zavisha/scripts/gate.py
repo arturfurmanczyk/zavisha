@@ -64,9 +64,14 @@ def _judged(args: argparse.Namespace, root: Path) -> int:
         results = run_gate(root, target, args.mode, context, instructions=instructions)
     else:
         findings: list = []
-        results = run_b2(root, target, context, instructions=instructions, findings_out=findings)
         try:
-            write_gate_report(root, target, results, findings)
+            artifact_bytes: bytes | None = target.read_bytes()
+        except OSError:
+            artifact_bytes = None
+        results = run_b2(root, target, context, instructions=instructions, findings_out=findings,
+                         artifact_bytes=artifact_bytes)
+        try:
+            write_gate_report(root, target, results, findings, artifact_bytes)
         except (OSError, ValueError) as exc:
             results.append(CheckResult("gate.report", CheckStatus.ERROR, f"cannot write the gate report: {exc}",
                                        str(target)))
