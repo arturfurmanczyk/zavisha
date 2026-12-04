@@ -69,10 +69,11 @@ def test_blocks_edit_new_string_setting_approved(tmp_path):
     assert d.block
 
 
-def test_blocks_notebook_edit_with_approved(tmp_path):
+def test_non_markdown_with_approved_line_allowed(tmp_path):
     f = put(tmp_path, "n.ipynb", "{}")
-    d = decide({"tool_name": "NotebookEdit", "tool_input": {"notebook_path": str(f), "new_source": "status: approved"}}, tmp_path)
-    assert d.block
+    assert not decide({"tool_name": "NotebookEdit", "tool_input": {"notebook_path": str(f), "new_source": "status: approved"}}, tmp_path).block
+    assert not decide({"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "t.py"), "content": "status: approved\n"}}, tmp_path).block
+    assert decide({"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "A.MARKDOWN"), "content": APPROVED}}, tmp_path).block
 
 
 def test_blocks_multiedit_with_approved_in_any_edit(tmp_path):
@@ -104,11 +105,11 @@ def test_allows_edit_of_unparseable_file(tmp_path):
     assert not decide({"tool_name": "Edit", "tool_input": {"file_path": str(f), "new_string": "hello"}}, tmp_path).block
 
 
-def test_allows_file_outside_project_and_missing_file(tmp_path):
+def test_missing_file_allowed_and_outside_approved_file_blocked(tmp_path):
     root = tmp_path / "proj"
     root.mkdir()
     outside = put(tmp_path, "other/product.md", APPROVED)
-    assert not decide({"tool_name": "Edit", "tool_input": {"file_path": str(outside), "new_string": "x"}}, root).block
+    assert decide({"tool_name": "Edit", "tool_input": {"file_path": str(outside), "new_string": "x"}}, root).block
     assert not decide({"tool_name": "Write", "tool_input": {"file_path": "new.md", "content": "hi"}}, root).block
 
 
@@ -154,3 +155,62 @@ def test_hook_works_with_spaces_and_polish_characters(tmp_path):
     assert proc.returncode == 2
     payload = json.dumps({"tool_name": "Edit", "cwd": str(root), "tool_input": {"file_path": "knowledge/produkt żółć.md", "new_string": "x"}}, ensure_ascii=True)
     assert run_hook(payload.encode("utf-8"), tmp_path).returncode == 2
+
+
+def edit(path, old, new, **kw):
+    return {"tool_name": "Edit", "tool_input": {"file_path": str(path), "old_string": old, "new_string": new, **kw}}
+
+
+def test_value_only_edit_approving_draft_blocked(tmp_path):
+    f = put(tmp_path, "knowledge/product.md", DRAFT)
+    assert decide(edit(f, "draft", "approved"), tmp_path).block
+    assert decide(edit(f, "s: draft", "s: approved"), tmp_path).block
+    assert decide(edit(f, "draft\nverified_by", "approved\nverified_by"), tmp_path).block
+
+
+def test_edit_replace_all_and_unrelated_edit(tmp_path):
+    f = put(tmp_path, "knowledge/product.md", DRAFT)
+    assert decide(edit(f, "draft", "approved", replace_all=True), tmp_path).block
+    assert not decide(edit(f, "body", "other body"), tmp_path).block
+
+
+def test_yaml_variants_in_write_blocked(tmp_path):
+    f = tmp_path / "knowledge" / "product.md"
+    for line in ("status: approved  # ok", "status : approved", "status: !!str approved", "status: >-\n  approved"):
+        text = DRAFT.replace("status: draft", line)
+        assert decide({"tool_name": "Write", "tool_input": {"file_path": str(f), "content": text}}, tmp_path).block, line
+
+
+def test_multiedit_edits_only_together_produce_approved(tmp_path):
+    f = put(tmp_path, "knowledge/product.md", DRAFT)
+    edits = [{"old_string": "status: draft", "new_string": "status: XX"}, {"old_string": "XX", "new_string": "approved"}]
+    d = decide({"tool_name": "MultiEdit", "tool_input": {"file_path": str(f), "edits": edits}}, tmp_path)
+    assert d.block
+
+
+def test_cwd_changed_into_subdir_still_blocks_with_env_root(tmp_path):
+    f = put(tmp_path, "knowledge/x.md", APPROVED)
+    (tmp_path / "src").mkdir()
+    hi = {"tool_name": "Edit", "cwd": str(tmp_path / "src"), "tool_input": {"file_path": str(f), "old_string": "body", "new_string": "x"}}
+    assert decide(hi, tmp_path).block  # root from CLAUDE_PROJECT_DIR
+    assert decide(hi, tmp_path / "src").block  # cwd fallback: existing file is approved
+
+
+def test_hook_script_cwd_in_subdir_with_and_without_env(tmp_path):
+    f = put(tmp_path, "knowledge/x.md", APPROVED)
+    (tmp_path / "src").mkdir()
+    payload = json.dumps({"tool_name": "Edit", "cwd": str(tmp_path / "src"), "tool_input": {"file_path": str(f), "old_string": "body", "new_string": "x"}}).encode()
+    base = {"PYTHONPATH": str(REPO / "core"), "SYSTEMROOT": "C:/Windows"}
+    for extra in ({"CLAUDE_PROJECT_DIR": str(tmp_path)}, {}):
+        proc = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, cwd=tmp_path / "src", env={**base, **extra})
+        assert proc.returncode == 2
+
+
+def test_bash_blocks_core_approval_import(tmp_path):
+    for c in ("python -c 'from atelier_core.approval import approve'", 'python -c "FROM atelier_core IMPORT approval"', "python -m atelier_core.approval"):
+        assert decide({"tool_name": "Bash", "tool_input": {"command": c}}, tmp_path).block, c
+
+
+def test_hook_prints_allow_reason(tmp_path):
+    proc = run_hook(json.dumps({"tool_name": "Edit", "cwd": str(tmp_path)}).encode(), tmp_path)
+    assert proc.returncode == 0 and b"allowing" in proc.stderr

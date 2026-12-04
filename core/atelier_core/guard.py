@@ -5,9 +5,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .artifact import Artifact, parse_artifact
+from .artifact import Artifact, parse_artifact, parse_text
 
 APPROVED_LINE_RE = re.compile(r"^\s*status:\s*[\"']?approved[\"']?\s*$", re.MULTILINE)
+BASH_MARKERS = ("approve.py", "atelier_core.approval", "from atelier_core import approval")
+MARKDOWN_SUFFIXES = (".md", ".markdown")
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 PATH_KEYS = ("file_path", "notebook_path")
 
@@ -45,16 +47,56 @@ def _new_contents(tool: str, tool_input: dict) -> list[str]:
     return [v for v in values if isinstance(v, str)]
 
 
-def _resolve(raw: str, project_root: Path) -> Path | None:
+def _resolve(raw: str, base: Path) -> Path:
     p = Path(raw)
     if not p.is_absolute():
-        p = Path(project_root) / p
+        p = Path(base) / p
     try:
-        resolved = p.resolve()
-        resolved.relative_to(Path(project_root).resolve())
-    except (OSError, ValueError):
+        return p.resolve()
+    except OSError:
+        return p
+
+
+def _read(target: Path) -> str | None:
+    try:
+        return target.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
         return None
-    return resolved
+
+
+def _apply(text: str, old: object, new: object, replace_all: bool) -> str | None:
+    if not isinstance(old, str) or not isinstance(new, str):
+        return None
+    # Simulation only: normalise line endings so CRLF files cannot dodge the check.
+    text, old, new = (x.replace("\r\n", "\n") for x in (text, old, new))
+    if old not in text:
+        return None
+    return text.replace(old, new) if replace_all else text.replace(old, new, 1)
+
+
+def _resulting_text(tool: str, tool_input: dict, current: str | None) -> str | None:
+    """Content the file would have after the tool call; None if it cannot be computed."""
+    if tool == "Write":
+        content = tool_input.get("content")
+        return content if isinstance(content, str) else None
+    if current is None:
+        return None
+    if tool == "Edit":
+        return _apply(current, tool_input.get("old_string"), tool_input.get("new_string"),
+                      bool(tool_input.get("replace_all")))
+    if tool == "MultiEdit":
+        edits = tool_input.get("edits")
+        if not isinstance(edits, list):
+            return None
+        text = current
+        for e in edits:
+            if not isinstance(e, dict):
+                return None
+            text = _apply(text, e.get("old_string"), e.get("new_string"), bool(e.get("replace_all")))
+            if text is None:
+                return None
+        return text
+    return None
 
 
 def decide(hook_input: dict, project_root: Path) -> GuardDecision:
@@ -67,7 +109,8 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
 
     if tool == "Bash":
         command = tool_input.get("command")
-        if isinstance(command, str) and "approve.py" in command.lower():
+        lowered = command.lower() if isinstance(command, str) else ""
+        if any(m in lowered for m in BASH_MARKERS):
             return GuardDecision(True, REASON_BASH)
         return GuardDecision(False)
 
@@ -76,14 +119,22 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     raw = next((tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str) and tool_input[k]), None)
     if raw is None:
         return GuardDecision(False, "no file path; allowing")
-    target = _resolve(raw, project_root)
-    if target is None:
-        return GuardDecision(False, "file is outside the project; allowing")
+    cwd = hook_input.get("cwd")
+    base = Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root)
+    target = _resolve(raw, base)
 
-    if target.is_file():
-        current = parse_artifact(target)
+    current_text = _read(target) if target.is_file() else None
+    if current_text is not None:
+        current = parse_text(current_text, target)
         if isinstance(current, Artifact) and current.meta.get("status") == "approved":
             return GuardDecision(True, REASON_APPROVED_FILE)
-    if any(APPROVED_LINE_RE.search(text) for text in _new_contents(tool, tool_input)):
-        return GuardDecision(True, REASON_SETS_APPROVED)
+
+    if target.suffix.lower() in MARKDOWN_SUFFIXES:
+        if any(APPROVED_LINE_RE.search(t) for t in _new_contents(tool, tool_input)):
+            return GuardDecision(True, REASON_SETS_APPROVED)
+        result = _resulting_text(tool, tool_input, current_text)
+        if result is not None:
+            after = parse_text(result, target)
+            if isinstance(after, Artifact) and str(after.meta.get("status")).strip().lower() == "approved":
+                return GuardDecision(True, REASON_SETS_APPROVED)
     return GuardDecision(False)

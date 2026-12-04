@@ -11,7 +11,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .artifact import Artifact, parse_artifact, validate_metadata
+from .artifact import Artifact, parse_artifact, parse_text, validate_metadata
 from .results import CheckResult, CheckStatus
 
 LOG_TITLE = "# Knowledge log"
@@ -71,6 +71,8 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
     parsed = parse_artifact(path)
     if not isinstance(parsed, Artifact):
         return [parsed]
+    if parsed.meta.get("status") == "approved":
+        return _fail("approval.status", "artifact is already approved; nothing to do", path)
     if not approver.strip():
         return _fail("approval.approver", "approver name is required", path)
     new_version = bump_minor(parsed.meta.get("version"))
@@ -78,7 +80,8 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
         return _fail("approval.version", "version must look like MAJOR.MINOR (e.g. 0.3)", path)
     verified_by = f"{approver.strip()}/{now.date().isoformat()}"
 
-    simulated = Artifact(path, {**parsed.meta, "status": "approved", "verified_by": verified_by},
+    simulated = Artifact(path, {**parsed.meta, "status": "approved", "verified_by": verified_by,
+                                           "version": new_version},
                          parsed.body, parsed.sections, parsed.duplicate_sections)
     problems = [r for r in validate_metadata(simulated)
                 if r.status in (CheckStatus.FAILED, CheckStatus.ERROR)]
@@ -92,23 +95,39 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
     if edited is None:
         return [CheckResult("approval.write", CheckStatus.ERROR, "cannot locate frontmatter to edit", str(path))]
 
+    check = parse_text(edited, path)
+    if (not isinstance(check, Artifact) or check.meta.get("status") != "approved"
+            or str(check.meta.get("version")) != new_version
+            or check.meta.get("verified_by") != verified_by):
+        return [CheckResult("approval.edit", CheckStatus.ERROR,
+                            "textual frontmatter edit did not produce the expected metadata "
+                            "(multi-line values or duplicate keys?); file left untouched", str(path))]
+
     try:
         rel = path.resolve().relative_to(log_path.resolve().parent.parent).as_posix()
     except ValueError:
         rel = path.as_posix()
     row = f"| {now.date().isoformat()} | approve | {_cell(rel)} | {_cell(approver.strip())} | {_cell(note)} |"
 
-    path.write_bytes(edited.encode("utf-8"))
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    if log_path.exists():
-        log_raw = log_path.read_bytes().decode("utf-8")
-        log_nl = "\r\n" if "\r\n" in log_raw else "\n"
-        if log_raw and not log_raw.endswith("\n"):
-            log_raw += log_nl
-    else:
-        log_nl = "\n"
-        log_raw = log_nl.join([LOG_TITLE, "", LOG_HEADER, LOG_SEPARATOR, ""])
-    log_path.write_bytes((log_raw + row + log_nl).encode("utf-8"))
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        if log_path.exists():
+            log_raw = log_path.read_bytes().decode("utf-8")
+            log_nl = "\r\n" if "\r\n" in log_raw else "\n"
+            if log_raw and not log_raw.endswith("\n"):
+                log_raw += log_nl
+        else:
+            log_nl = "\n"
+            log_raw = log_nl.join([LOG_TITLE, "", LOG_HEADER, LOG_SEPARATOR, ""])
+        log_path.write_bytes((log_raw + row + log_nl).encode("utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        return [CheckResult("approval.log", CheckStatus.ERROR, f"cannot write log: {exc}; artifact untouched", str(log_path))]
+    try:
+        path.write_bytes(edited.encode("utf-8"))
+    except OSError as exc:
+        return [CheckResult("approval.write", CheckStatus.ERROR,
+                            f"cannot write artifact: {exc}; a log row for this approval WAS already "
+                            f"appended to {log_path} and must be removed by hand", str(path))]
 
     return [CheckResult("approval.approve", CheckStatus.PASSED,
                         f"approved by {approver.strip()}; version {new_version}", str(path))]

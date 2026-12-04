@@ -16,8 +16,8 @@ The user names a file (for example `knowledge/product.md`). If they did not, ask
 
 1. Read the file and show its frontmatter (`status`, `version`, `sources`, `ai_generated`, `verified_by`).
 2. Show what the agent changed since the last approval: run `git diff` and `git log --oneline -- <file>` for that file, and summarise the differences in plain language. List every claim marked `ASSUMPTION`.
-3. Run the B1 checks on the file (frontmatter fields, required sections, non-empty `sources`) and report each result honestly. A check that was not run is `unverified`, not passed.
-4. If any check failed, stop and say what to fix. Do not hand over the command for a file that would be refused.
+3. Tell the user which checks `approve.py` will run: it validates the metadata itself (required frontmatter fields, non-empty `sources` once approved, `verified_by`) and prints the results. Preview them by reading the file; do not invent or run any command for this, and report honestly anything you could not verify.
+4. If the draft clearly would fail those checks (for example empty `sources`), say what to fix first. The script refuses and leaves the file untouched in that case.
 5. Otherwise give the user the ready command, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path (never print the variable unresolved), and ask for their name:
 
    ```

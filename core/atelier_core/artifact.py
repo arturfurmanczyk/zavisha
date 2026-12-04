@@ -51,6 +51,12 @@ def parse_artifact(path: Path) -> Artifact | CheckResult:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return _error(path, f"cannot read artifact: {exc}")
+    return parse_text(text, path)
+
+
+def parse_text(text: str, path: Path) -> Artifact | CheckResult:
+    """Parse artifact text (as if it were stored at path). Never raises."""
+    path = Path(path)
     lines = text.lstrip("\ufeff").splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
         return _error(path, "missing frontmatter: file must start with '---'", 1)

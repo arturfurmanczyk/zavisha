@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -24,11 +25,18 @@ def main() -> int:
         sys.stderr.write(f"atelier guard: cannot parse hook input ({exc}); allowing\n")
         return 0
     cwd = data.get("cwd")
-    root = Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd()
-    decision = decide(data, root)
+    env_root = os.environ.get("CLAUDE_PROJECT_DIR")
+    root = Path(env_root) if env_root else (Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd())
+    try:
+        decision = decide(data, root)
+    except Exception as exc:  # deliberate, visible fail-open: a broken hook must not stop work
+        sys.stderr.write(f"atelier guard: internal error ({exc!r}); allowing\n")
+        return 0
     if decision.block:
         sys.stderr.write(decision.reason + "\n")
         return 2
+    if decision.reason:
+        sys.stderr.write(f"atelier guard: {decision.reason}\n")
     return 0
 
 

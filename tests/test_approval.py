@@ -132,3 +132,35 @@ def test_cli_approves_and_exit_code(tmp_path):
     assert "approval.approve" in proc.stdout
     assert parse_artifact(art).meta["status"] == "approved"
     assert "| approve | knowledge/product.md | Ann | ok |" in (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
+
+
+def test_already_approved_refused_nothing_written(tmp_path):
+    art, log = make(tmp_path, DRAFT.replace("status: draft", "status: approved\nverified_by: X/2026-01-01"))
+    before = art.read_bytes()
+    results = approve(art, "Ann", "", NOW, log)
+    assert [r.check_id for r in results] == ["approval.status"]
+    assert results[0].status is CheckStatus.FAILED
+    assert art.read_bytes() == before and not log.exists()
+
+
+def test_multiline_value_edit_rejected_untouched(tmp_path):
+    art, log = make(tmp_path, DRAFT.replace('version: "0.3"', "version: >-\n  0.3"))
+    before = art.read_bytes()
+    results = approve(art, "Ann", "", NOW, log)
+    assert any(r.check_id == "approval.edit" and r.status is CheckStatus.ERROR for r in results)
+    assert art.read_bytes() == before and not log.exists()
+
+
+def test_artifact_write_failure_reports_log_row(tmp_path, monkeypatch):
+    art, log = make(tmp_path)
+    real = Path.write_bytes
+
+    def boom(self, data):
+        if self == art:
+            raise OSError("disk full")
+        return real(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", boom)
+    results = approve(art, "Ann", "", NOW, log)
+    assert results[0].check_id == "approval.write" and results[0].status is CheckStatus.ERROR
+    assert "log row" in results[0].message

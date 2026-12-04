@@ -164,3 +164,13 @@ def test_utf8_bom_at_start(tmp_path):
     a = parse_artifact(p)
     assert isinstance(a, Artifact)
     assert a.meta["layer"] == "domain"
+
+
+def test_parse_text_matches_parse_artifact(tmp_path):
+    from atelier_core.artifact import parse_text
+
+    text = "---\nstatus: draft\n---\n<!-- section: a -->\nhi\n"
+    f = tmp_path / "a.md"
+    f.write_text(text, encoding="utf-8")
+    assert parse_text(text, f) == parse_artifact(f)
+    assert parse_text("no frontmatter", f).check_id == "artifact.parse"
