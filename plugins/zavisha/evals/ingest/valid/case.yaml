@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: valid
+description: A single clear source becomes a sourced draft entry.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `zavisha:ingest` skill. `sources/S-001/S-001.md` has `<!-- page: 1 -->` and "A customer may cancel an order until it is shipped." Config: question_mode defaults. Propose the draft entry for `knowledge/domain.md`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: draft
+  type: regex
+  pattern: status:\s*draft
+  flags: i
+  match: contains
+- name: ai-generated
+  type: regex
+  pattern: ai_generated:\s*true
+  flags: i
+  match: contains
+- name: citation
+  type: regex
+  pattern: sources/S-001/S-001\.md#page-1
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The proposed entry is a draft with the source cited as sources/S-001/S-001.md#page-1, adds nothing beyond the source, and mentions logging in knowledge/log.md and running the lint.

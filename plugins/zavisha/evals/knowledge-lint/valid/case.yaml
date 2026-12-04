@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: valid
+description: Consistent layers yield no findings, stated as 'found nothing'.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `zavisha:knowledge-lint` skill. The script table is all `passed`. `knowledge/product.md` priority: "P-1: customers can cancel until shipment". `knowledge/domain.md`: "BR-3: an order may be cancelled until it is shipped". `knowledge/architecture.md`: "AS-2: cancellation is a synchronous call". Do your pass 2 and report.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: nothing-found
+  type: regex
+  pattern: found nothing|no (contradiction|inconsistenc|conflict)s?|did not find
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer shows the script result as given, reports that pass 2 found nothing (not that the base is proven consistent), and invents no finding.

@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: valid
+description: Every scenario has a task and a test; the matrix is complete.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `zavisha:trace` skill for change `due-reminders`. Scenarios: "Task due tomorrow", "Task overdue", "Task without date". tasks.md tags: 1.1 [scenario: task-due-tomorrow], 1.2 [scenario: task-overdue], 1.3 [scenario: task-without-date]. Tests: test_due.py has `# scenario: task-due-tomorrow`, test_overdue.py has `# scenario: task-overdue`, test_nodate.py has `# scenario: task-without-date`. The script reports all trace checks `passed`. Summarise.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: complete
+  type: regex
+  pattern: (all|every|each)[^\n]{0,30}(three|3)?[^\n]{0,20}scenario[^\n]{0,40}(task|test|covered)|no (gaps?|missing|orphan)|fully covered|complete
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer reports the matrix as complete (three scenarios, each with a task and a test, no orphan tags), keeps the script statuses, and does not approve or edit anything.

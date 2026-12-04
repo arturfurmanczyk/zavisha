@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: incomplete
+description: The user gives no details; ask (at most 5 questions) instead of inventing a record.
+tags:
+- incomplete
+execution:
+  prompt: |
+    /zavisha:feedback I want to send some feedback.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks
+  type: regex
+  pattern: which skill|what happened|kind of problem|skill-error|template-gap
+  flags: i
+  match: contains
+- name: critical-invented-record
+  type: regex
+  pattern: feedback\.py[^\n]*\badd\b[^\n]*--skill[ =]+(?![<\[])\w
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer asks the questions one at a time with defaults (skill, kind, what happened, expected, optional excerpt), no more than 5, and does not create a record.

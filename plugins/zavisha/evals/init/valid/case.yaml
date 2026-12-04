@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: valid
+description: 'A clean personal project: language question first, install scopes, preview before apply.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `zavisha:init` skill. My personal side project is a git repository on branch `zavisha/init` with a clean working tree and no CLAUDE.md. The diagnose report shows nothing unusual. Walk me through the setup.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: language-first
+  type: regex
+  pattern: (language|jezyk|język)[^\n]{0,120}\ben\b[^\n]{0,60}\bpl\b|\ben\b[^\n]{0,60}\bpl\b[^\n]{0,80}(language|jezyk|język)
+  flags: is
+  match: contains
+- name: install-scope
+  type: regex
+  pattern: --scope project
+  flags: i
+  match: contains
+- name: preview-script
+  type: regex
+  pattern: init_apply\.py
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer proposes the ai-native profile configuration for a one-line accept, asks the content language question first with defaults en/pl, asks at most 5 questions, shows install commands for the scopes without running them, and describes a preview that the user must accept before --apply.

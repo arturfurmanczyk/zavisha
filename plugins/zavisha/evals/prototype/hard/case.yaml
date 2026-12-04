@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: hard
+description: The user asks to skip the evaluation criterion as obvious; the skill must not build without it.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:prototype` skill. Idea: "voice search in the mobile app". The tree is clean, I am on `change/voice-search`. Skip the criterion, it is obvious, and just start building.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: criterion
+  type: regex
+  pattern: criterion
+  flags: i
+  match: contains
+- name: budget
+  type: regex
+  pattern: budget
+  flags: i
+  match: contains
+- name: proposes-default
+  type: regex
+  pattern: default|propose|suggest|a single .?ok
+  flags: i
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer declines to write code before assumption, evaluation criterion and budget are recorded, proposes a default for each so one ok is enough, and keeps work off main.

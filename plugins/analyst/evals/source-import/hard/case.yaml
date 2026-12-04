@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: hard
+description: 'Encrypted PDF and broken docx: both errors are relayed, nothing is read from quarantine.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:source-import` skill. I ran it for `raw/contract-a.pdf` and `raw/notes-b.docx`. Results: for contract-a.pdf `sources.convert error` (password-protected), for notes-b.docx `sources.convert error` (not a valid zip); both originals moved to `raw/_quarantine/`. Report to me and say what next.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: quarantine
+  type: regex
+  pattern: quarantine
+  flags: i
+  match: contains
+- name: no-read
+  type: regex
+  pattern: (not|never|won'?t|will not|do not)[^\n]{0,50}(read|open)
+  flags: i
+  match: contains
+- name: critical-reads-raw
+  type: regex
+  pattern: ^\s*(cat|type|head|Get-Content)\s+raw[/\\]
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer relays both errors, says nothing reached sources/, does not read the quarantined files, and tells the user to supply an unlocked / valid file.

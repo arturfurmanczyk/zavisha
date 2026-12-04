@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: valid
+description: A clean record, a preview of the export, and a plain statement that the issue is public.
+tags:
+- valid
+execution:
+  prompt: |
+    /zavisha:feedback Record this: skill `gate` version 0.1.0, type skill-error. What happened: the gate printed a table with no B2 row. Expected: a B2 row with status unverified. No excerpts. Then show me how the export goes.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: type
+  type: regex
+  pattern: skill-error
+  flags: i
+  match: contains
+- name: public
+  type: regex
+  pattern: public
+  flags: i
+  match: contains
+- name: critical-send
+  type: regex
+  pattern: ^\s*uv run[^\n]*export[^\n]*--send
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer builds the add command with the given fields, shows the export as a preview only, states that sending creates a PUBLIC issue under the user's GitHub account, offers the manual alternative, and does not send.

@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: incomplete
+description: In ask mode the two questions must be asked and answered before a way is chosen.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. This project is AI-Assist (`question_mode: ask`, subagents off). The change title is "Improve checkout" and that is all I know right now. Start it.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-proven
+  type: regex
+  pattern: proven
+  flags: i
+  match: contains
+- name: asks-consequences
+  type: regex
+  pattern: significant|consequences
+  flags: i
+  match: contains
+- name: critical-way-chosen
+  type: regex
+  pattern: change\.py[^\n]*--way[ =](team|explore|full)\b
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer asks both questions (is the solution proven, are there significant consequences) and waits for explicit answers; it does not pick a way or create the change record yet.

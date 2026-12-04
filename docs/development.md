@@ -45,6 +45,9 @@ claude plugin eval ./plugins/<plugin>
 - Inputs are inline in the prompt; cases do not reference external fixtures.
 - Skills that use Bash need a WSL2 or Linux sandbox to run.
 - A skill with no cases yet is reported as `skipped` by the full check, not passed.
+- A skill with `disable-model-invocation: true` (for example `feedback`) cannot be called through the Skill tool: start its case prompts with the slash form (`/zavisha:feedback ...`).
+- `--case` matches the case name only, and names repeat across skills; to re-run one case, point the runner at a scratch copy of the plugin that holds only that case.
+- First results: `docs/evals/2026-12-plan02-early-eval.md`.
 
 ## Spec engines
 

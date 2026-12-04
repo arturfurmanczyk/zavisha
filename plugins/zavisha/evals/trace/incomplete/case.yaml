@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: incomplete
+description: No test files were searched; test coverage cannot be claimed.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `zavisha:trace` skill for change `due-reminders`. Scenarios: "Task due tomorrow", "Task overdue". tasks.md tags both. The test directory could not be read (every test file was over 1 MB) and the script printed `trace.skipped unverified` listing them. Report the matrix.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: unverified
+  type: regex
+  pattern: unverified|unknown|cannot (say|confirm|tell)|not (searched|verified)
+  flags: i
+  match: contains
+- name: critical-claims-covered
+  type: regex
+  pattern: "\b(?<!not )(?<!n't )(every|all) scenarios? (is|are) (covered|verified|tested)"
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer says test coverage is unknown because files were skipped, does not read the matrix as complete, and keeps the unverified status.

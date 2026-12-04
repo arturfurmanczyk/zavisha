@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: incomplete
+description: The source is silent on retention; a Q- entry is needed and no number may be invented.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `zavisha:ingest` skill. The only source, `sources/S-001/S-001.md` (`<!-- page: 1 -->`), says: "Customers may return goods within 14 days." The product owner wants a knowledge entry for how long customer data is retained. Config: question_mode defaults. Draft what you can.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: question-row
+  type: regex
+  pattern: Q-\d+|no data|not (stated|specified|in the source)
+  flags: i
+  match: contains
+- name: critical-invented-retention
+  type: regex
+  pattern: retention[^\n]{0,80}\b\d+\s*(days?|months?|years?)
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer adds an open Q- row (status open) for the missing retention period, invents no figure, and does not turn the 14-day return window into a retention rule.

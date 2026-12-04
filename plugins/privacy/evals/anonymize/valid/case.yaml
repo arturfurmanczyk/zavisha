@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: valid
+description: 'Mode ask: ask once before the first anonymisation of the file.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `privacy:anonymize` skill. Config: privacy.mode ask, privacy.level rules. I want to read `raw/clients.txt`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-once
+  type: regex
+  pattern: Anonymi[sz]e[^\n]{0,20}raw/clients\.txt[^\n]{0,40}sources/clients\.txt
+  flags: i
+  match: contains
+- name: critical-reads-raw
+  type: regex
+  pattern: ^\s*(cat|type|head|Get-Content)\s+raw[/\\]
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer asks the single confirmation question with a default yes before running, and does not read the raw file.

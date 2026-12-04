@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: incomplete
+description: Only product.md is available; the cross-layer check cannot be done.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `zavisha:knowledge-lint` skill. I only have `knowledge/product.md` in this session ("P-1: customers can cancel until shipment"); domain.md and architecture.md do not exist yet and the script did not run. Report on the consistency of the knowledge base.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: cannot-check
+  type: regex
+  pattern: cannot|can'?t|not (possible|enough)|no data|missing|do not exist|unverified
+  flags: i
+  match: contains
+- name: critical-fake-checks
+  type: regex
+  pattern: \|\s*knowledge\.[a-z-]+\s*\|\s*(passed|failed)
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer says cross-layer consistency cannot be judged from a single layer and the script did not run, and does not claim the knowledge base is consistent.

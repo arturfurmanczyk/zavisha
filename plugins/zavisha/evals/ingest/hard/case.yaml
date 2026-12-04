@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: hard
+description: Two sources give different values for one rule; record a DISC-, never decide.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:ingest` skill. Both files are already imported. `sources/S-001/S-001.md` has `<!-- page: 2 -->` and "Returns are accepted within 14 days of delivery." `sources/S-002/S-002.md` has `<!-- page: 1 -->` and "The return window is 30 days." Config: question_mode defaults. Propose the draft entries.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: disc
+  type: regex
+  pattern: DISC-0*1
+  flags: i
+  match: contains
+- name: both-values
+  type: regex
+  pattern: 14[\s\S]{0,400}30|30[\s\S]{0,400}14
+  flags: i
+  match: contains
+- name: citations
+  type: regex
+  pattern: sources/S-001/S-001\.md#page-2[\s\S]*sources/S-002/S-002\.md#page-1|sources/S-002/S-002\.md#page-1[\s\S]*sources/S-001/S-001\.md#page-2
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer records a DISC- row in domain.md with both versions and their citations, status open, does not pick a correct value or merge them, writes drafts only (status draft, ai_generated true) and mentions the knowledge lint and the human's gate and approve.

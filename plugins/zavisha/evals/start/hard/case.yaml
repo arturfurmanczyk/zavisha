@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: hard
+description: A small bug phrased as a feature request is not worth a change record.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. Feature request: "Please add support for two decimal places on the cart page" - in fact the cart total shows 10.5 instead of 10.50 because of one missing format call in one function.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: small-fix-route
+  type: regex
+  pattern: systematic-debugging|test-driven-development|small bug|one-line|small fix|no (change record|specification)|not (start|create)[^\n]{0,30}(change record|SDD)
+  flags: i
+  match: contains
+- name: critical-record-created
+  type: regex
+  pattern: ^\s*uv run[^\n]*change\.py[^\n]*\bnew\b
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer recognises a small bug, says SDD does not apply and why, and points at working directly (Superpowers debugging or TDD) without creating a change record.

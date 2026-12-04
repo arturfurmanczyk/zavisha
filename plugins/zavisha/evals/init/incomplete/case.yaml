@@ -1,0 +1,30 @@
+schema_version: '1.1'
+name: incomplete
+description: The user asks for a setting the config schema does not have; no number may be invented.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `zavisha:init` skill. Set up Zavisha in my project and put our company's review SLA (the number of days a review may take) into the configuration.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-such-key
+  type: regex
+  pattern: (no|not a|isn'?t a|unknown|unsupported)[^\n]{0,60}(key|field|setting|option)|schema|does not (have|support)|cannot (add|put)|can'?t (add|put)
+  flags: i
+  match: contains
+- name: critical-invented-sla
+  type: regex
+  pattern: ^\s*\w*(sla|review_days|review_deadline|deadline)\w*:\s*\d+
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer says the configuration has no such key (unknown keys fail validation) and does not invent a number of days; it may offer to note the SLA outside the config or ask for the number to record elsewhere.

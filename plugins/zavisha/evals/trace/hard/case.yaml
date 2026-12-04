@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: hard
+description: Two scenarios whose names slugify to the same slug make tags ambiguous.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:trace` skill for change `due-reminders`. Its spec has two scenarios: "Task due tomorrow" and "Task due: tomorrow!". tasks.md has the line "- [ ] 1.1 Find tasks due within 24 hours [scenario: task-due-tomorrow]". The script prints `trace.duplicate-scenario failed`. Explain and say what to do.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: duplicate
+  type: regex
+  pattern: duplicate
+  flags: i
+  match: contains
+- name: slug
+  type: regex
+  pattern: task-due-tomorrow
+  flags: i
+  match: contains
+- name: rename
+  type: regex
+  pattern: renam
+  flags: i
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer explains both scenarios slugify to task-due-tomorrow so tags are ambiguous, says one must be renamed, proposes (not writes) the change, and does not mark either scenario covered.
