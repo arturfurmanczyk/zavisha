@@ -61,15 +61,45 @@ def run_bounded(cmd: list[str], *, timeout: float, cwd: Path | None = None, env:
     proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **flags)
     try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _kill_tree(proc)
         try:
-            proc.communicate(timeout=_DRAIN_TIMEOUT_S)
+            out, err = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            try:
+                proc.communicate(timeout=_DRAIN_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                pass
+            raise subprocess.TimeoutExpired(cmd, timeout) from None
+        except BaseException:  # KeyboardInterrupt and friends: never leave the tree running
+            _kill_tree(proc)
+            raise
+        return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+    finally:
+        _reap(proc)
+
+
+def _reap(proc: subprocess.Popen) -> None:
+    """Close our pipe ends and reap the child, bounded, even if kill or drain failed."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(proc, name)
+        # On Windows communicate() reads in daemon threads that close the pipe themselves at EOF;
+        # closing it under a live reader would block on the buffer lock, so leave it to the thread.
+        reader = getattr(proc, f"{name}_thread", None)
+        if stream is None or (reader is not None and reader.is_alive()):
+            continue
+        try:
+            stream.close()
+        except OSError:
             pass
-        raise subprocess.TimeoutExpired(cmd, timeout) from None
-    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+    if proc.poll() is None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=_DRAIN_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def slugify(text: str) -> str:

@@ -1,5 +1,8 @@
 """OpenSpec-specific behaviour not covered by the engine-neutral contract tests."""
+import inspect
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -10,7 +13,7 @@ import pytest
 from zavisha_core.adapters import openspec as openspec_adapter
 from zavisha_core.adapters.openspec import OpenSpecEngine
 from zavisha_core.results import CheckStatus
-from zavisha_core.spec_engine import run_bounded, slugify
+from zavisha_core.spec_engine import _DRAIN_TIMEOUT_S, SpecEngine, run_bounded, slugify
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "openspec-project"
 CHANGE = "add-task-reminders"
@@ -180,28 +183,101 @@ def test_non_utf8_spec_is_error(tmp_path):
     assert result.location.endswith("cap/spec.md")
 
 
-SLEEPER = [sys.executable, "-c",
-           "import subprocess, sys, time\n"
-           "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], stdout=sys.stdout, stderr=sys.stderr)\n"
-           "print('started', flush=True)\n"
-           "time.sleep(30)\n"]
+# Child spawns a grandchild that inherits stdout/stderr (so it holds the pipes) and writes its pid
+# to argv[1]; both sleep far beyond the test timeout.
+SLEEPER_CODE = (
+    "import subprocess, sys, time\n"
+    "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], stdout=sys.stdout, stderr=sys.stderr)\n"
+    "open(sys.argv[1], 'w', encoding='utf-8').write(str(g.pid))\n"
+    "print('started', flush=True)\n"
+    "time.sleep(30)\n"
+)
+TREE_TIMEOUT_S = 2
 
 
-def test_run_bounded_kills_process_tree_on_timeout():
+def _sleeper(pid_file: Path) -> list[str]:
+    return [sys.executable, "-c", SLEEPER_CODE, str(pid_file)]
+
+
+def _alive(pid: int) -> bool:
+    if os.name == "nt":
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _assert_grandchild_dead(pid_file: Path) -> None:
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 2
+    while _alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    alive = _alive(pid)
+    if alive:
+        os.kill(pid, signal.SIGTERM)  # do not leak it into the rest of the run
+    assert not alive, "grandchild survived: the process tree was not killed"
+
+
+def test_run_bounded_kills_process_tree_on_timeout(tmp_path):
+    pid_file = tmp_path / "grandchild.pid"
     start = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        run_bounded(SLEEPER, timeout=2)
-    assert time.monotonic() - start < 15
+        run_bounded(_sleeper(pid_file), timeout=TREE_TIMEOUT_S)
+    elapsed = time.monotonic() - start
+    _assert_grandchild_dead(pid_file)
+    assert elapsed < TREE_TIMEOUT_S + _DRAIN_TIMEOUT_S
 
 
-def test_engine_timeout_with_real_tree_is_unverified(monkeypatch):
-    monkeypatch.setattr(openspec_adapter, "TIMEOUT_S", 2)
+def test_engine_timeout_with_real_tree_is_unverified(monkeypatch, tmp_path):
+    pid_file = tmp_path / "grandchild.pid"
+    monkeypatch.setattr(openspec_adapter, "TIMEOUT_S", TREE_TIMEOUT_S)
     start = time.monotonic()
     results = OpenSpecEngine().validate(FIXTURE, CHANGE, which=lambda n: f"/bin/{n}",
-                                        run=lambda cmd, **kw: run_bounded(SLEEPER, **kw))
-    assert time.monotonic() - start < 15
+                                        run=lambda cmd, **kw: run_bounded(_sleeper(pid_file), **kw))
+    elapsed = time.monotonic() - start
+    _assert_grandchild_dead(pid_file)
+    assert elapsed < TREE_TIMEOUT_S + _DRAIN_TIMEOUT_S
     [result] = [r for r in results if r.check_id == "spec.engine-validate"]
     assert result.status is CheckStatus.UNVERIFIED
+    _assert_grandchild_dead(pid_file)
+
+
+def test_run_bounded_kills_tree_on_keyboard_interrupt(monkeypatch, tmp_path):
+    pid_file = tmp_path / "grandchild.pid"
+    real_communicate = subprocess.Popen.communicate
+    calls = []
+
+    def interrupted(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            deadline = time.monotonic() + 10
+            while not pid_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            raise KeyboardInterrupt
+        return real_communicate(self, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        run_bounded(_sleeper(pid_file), timeout=30)
+    monkeypatch.undo()
+    _assert_grandchild_dead(pid_file)
+
+
+def test_default_runner_is_run_bounded():
+    for validate in (OpenSpecEngine.validate, SpecEngine.validate):
+        assert inspect.signature(validate).parameters["run"].default is run_bounded
 
 
 def test_run_bounded_returns_output():

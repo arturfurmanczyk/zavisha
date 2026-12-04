@@ -180,7 +180,7 @@ def test_unknown_change_is_error(engine_case):
     assert [r.status for r in results] == [CheckStatus.ERROR]
 
 
-BAD_IDS = ["../../x", "a/b", "..", "-x", "a&b", "a\\b", "", "Upper", "a..b"]
+BAD_IDS = ["../../x", "a/b", "..", "-x", "a&b", "a\\b", "", "Upper", "a..b", "x\n"]
 
 
 @pytest.mark.parametrize("bad", BAD_IDS)

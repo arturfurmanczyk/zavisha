@@ -43,7 +43,7 @@ SPEC_FILE = "spec.md"
 STATUS_FILE = "proposal.md"
 MAIN_SECTIONS = ("Requirements",)
 DELTA_SECTIONS = ("ADDED Requirements", "MODIFIED Requirements")  # REMOVED/RENAMED carry no scenarios
-CHANGE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+CHANGE_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]*")  # always used with fullmatch
 
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
@@ -119,7 +119,7 @@ def _excerpt(proc: subprocess.CompletedProcess) -> str:
 
 
 def _valid_id(change: str) -> bool:
-    return (isinstance(change, str) and bool(CHANGE_ID_RE.match(change)) and ".." not in change
+    return (isinstance(change, str) and bool(CHANGE_ID_RE.fullmatch(change)) and ".." not in change
             and change != ARCHIVE_DIR)
 
 
