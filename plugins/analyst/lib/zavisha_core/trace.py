@@ -6,6 +6,15 @@ Convention (plain-text search, any language):
 - in a test file (`test_*`, `*_test.*`, `*.test.*`, `*.spec.*`) a comment or docstring says
   `scenario: <slug>` (the bracket form counts too).
 `<slug>` is the scenario name slugified (see `spec_engine.slugify`).
+
+A test tag must follow a comment marker (`#`, `//`, `--`, `/*`, `*`, `<!--`, triple quotes) or use the
+bracket form, must not be glued to a word (`myscenario: x`), and the slug must end the sentence (end of
+line, `]`, `,`, `.`, `)`, a quote or a comment closer), so prose like `# the scenario: when the user ...`
+is not a tag. A test tag for a slug shared by several changes counts for each of them, and a test tag is an
+orphan only if no scenario in the main specs or any change has that slug.
+
+A plan in `docs/superpowers/plans/` counts for a change only if it mentions the change id as a whole token;
+its tags for scenarios of other changes or the main specs are ignored, unknown ones are orphans.
 """
 from __future__ import annotations
 
@@ -13,7 +22,7 @@ import fnmatch
 import os
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .changes import STAGES, read_progress
@@ -23,13 +32,15 @@ from .results import CheckResult, CheckStatus
 from .spec_engine import Requirement, SpecReadError, get_engine
 
 TASK_TAG_RE = re.compile(r"\[scenario:\s*([a-z0-9][a-z0-9-]*)\]")
-TEST_TAG_RE = re.compile(r"scenario:\s*([a-z0-9][a-z0-9-]*)")
+# left boundary, slug, then a sentence end (never more words, never "_" or other word characters)
+TEST_TAG_RE = re.compile(r"(?<![\w-])scenario:\s*([a-z0-9][a-z0-9-]*)(?=\s*(?:$|-->|\*/|[\],.)\"']))")
+COMMENT_MARKERS = ("#", "//", "--", "/*", "*", "<!--", '"""', "'''")
 TEST_FILE_PATTERNS = ("test_*", "*_test.*", "*.test.*", "*.spec.*")
 PLANS_DIR = ("docs", "superpowers", "plans")
 WALK_SKIP_DIRS = SKIP_DIRS | {".git", ".zavisha", "openspec"}
 MAX_FILE_BYTES = 1_000_000
 TASK_TEXT_CHARS = 80
-ORPHAN = ""  # TraceRow.requirement of a tag that matches no scenario
+MAX_LISTED_SKIPS = 10
 
 
 @dataclass
@@ -38,6 +49,7 @@ class TraceRow:
     scenario: str
     tasks: list[str]
     tests: list[str]
+    orphan: bool = False  # True: a tag slug that matches no scenario (requirement is empty)
 
 
 class TraceUnavailable(Exception):
@@ -48,12 +60,15 @@ class TraceUnavailable(Exception):
         self.result = result
 
 
-def _read_lines(path: Path) -> list[str]:
+def _read_lines(path: Path, skipped: list[str] | None = None) -> list[str]:
+    """Lines of a text file; an unreadable, non-UTF-8 or oversized file is recorded in `skipped`."""
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
-            return []
+            raise OSError("too large")
         return path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
+        if skipped is not None:
+            skipped.append(path.as_posix())
         return []
 
 
@@ -64,32 +79,42 @@ def _rel(root: Path, path: Path) -> str:
         return path.as_posix()
 
 
-def _task_refs(root: Path, files: list[Path]) -> list[tuple[str, str]]:
+def _task_refs(root: Path, files: list[Path], skipped: list[str]) -> list[tuple[str, str]]:
     """(slug, 'file:line: task text') for every task tag in `files`."""
     refs = []
     for path in files:
-        for number, line in enumerate(_read_lines(path), start=1):
+        for number, line in enumerate(_read_lines(path, skipped), start=1):
             for slug in TASK_TAG_RE.findall(line):
                 text = line.strip()[:TASK_TEXT_CHARS]
                 refs.append((slug, f"{_rel(root, path)}:{number}: {text}"))
     return refs
 
 
+def _test_tags(line: str) -> list[str]:
+    """Slugs tagged on a test-file line: bracket form, or after a comment marker; never prose."""
+    slugs = []
+    for m in TEST_TAG_RE.finditer(line):
+        before = line[:m.start()]
+        if before.rstrip().endswith("[") or any(marker in before for marker in COMMENT_MARKERS):
+            slugs.append(m.group(1))
+    return slugs
+
+
 def _is_test_file(name: str) -> bool:
     return any(fnmatch.fnmatch(name, pattern) for pattern in TEST_FILE_PATTERNS)
 
 
-def _test_refs(root: Path) -> list[tuple[str, str]]:
+def _test_refs(root: Path, skipped: list[str]) -> list[tuple[str, str]]:
     """(slug, 'file:line') for every test tag in the repo's test files (vendor and Zavisha dirs skipped)."""
     refs = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in WALK_SKIP_DIRS)
         for name in sorted(filenames):
-            if not _is_test_file(name):
-                continue
             path = Path(dirpath) / name
-            for number, line in enumerate(_read_lines(path), start=1):
-                for slug in TEST_TAG_RE.findall(line):
+            if not _is_test_file(name) or not path.is_file():
+                continue
+            for number, line in enumerate(_read_lines(path, skipped), start=1):
+                for slug in _test_tags(line):
                     refs.append((slug, f"{_rel(root, path)}:{number}"))
     return refs
 
@@ -133,40 +158,79 @@ def _all_slugs(root: Path, engine, scope: list[Requirement]) -> set[str]:
     return slugs
 
 
-def _build(root: Path, change: str | None) -> tuple[list[TraceRow], bool]:
+@dataclass
+class _Built:
+    rows: list[TraceRow]
+    tasks_known: bool
+    notes: list[CheckResult]  # trace.skipped / trace.tasks
+    no_tasks_file: bool
+
+
+def _mentions(text: str, change: str) -> bool:
+    return re.search(r"(?<![A-Za-z0-9._-])" + re.escape(change) + r"(?![A-Za-z0-9._-])", text) is not None
+
+
+def _build(root: Path, change: str | None) -> _Built:
     root = Path(root)
     engine, reqs = _scope(root, change)
     tasks_known = change is not None
-    task_refs: list[tuple[str, str]] = []
+    skipped: list[str] = []
+    md_refs: list[tuple[str, str]] = []
+    plan_refs: list[tuple[str, str]] = []
+    no_tasks_file = False
     if tasks_known:
-        files = [engine.status_file(root, change).parent / "tasks.md"]
-        files += sorted(root.joinpath(*PLANS_DIR).glob("*.md"))
-        task_refs = _task_refs(root, files)
-    test_refs = _test_refs(root)
+        tasks_md = engine.status_file(root, change).parent / "tasks.md"
+        if tasks_md.is_file():
+            md_refs = _task_refs(root, [tasks_md], skipped)
+        else:
+            no_tasks_file = True
+        plans = [p for p in sorted(root.joinpath(*PLANS_DIR).glob("*.md")) if p.is_file()]
+        counted = [p for p in plans if _mentions("\n".join(_read_lines(p, skipped)), change)]
+        plan_refs = _task_refs(root, counted, [])
+    test_refs = _test_refs(root, skipped)
 
     scope_slugs = {s.slug for r in reqs for s in r.scenarios}
     known = _all_slugs(root, engine, reqs)
+    task_refs = md_refs + [(slug, t) for slug, t in plan_refs if slug in scope_slugs]
     rows = [TraceRow(r.name, s.slug,
                      [text for slug, text in task_refs if slug == s.slug],
                      [loc for slug, loc in test_refs if slug == s.slug])
             for r in reqs for s in r.scenarios]
     orphans: dict[str, TraceRow] = {}
-    for slug, text in task_refs:
+
+    def orphan(slug: str) -> TraceRow:
+        return orphans.setdefault(slug, TraceRow("", slug, [], [], orphan=True))
+
+    for slug, text in md_refs:
         if slug not in scope_slugs:
-            orphans.setdefault(slug, TraceRow(ORPHAN, slug, [], [])).tasks.append(text)
+            orphan(slug).tasks.append(text)
+    for slug, text in plan_refs:
+        if slug not in known:
+            orphan(slug).tasks.append(text)
     for slug, loc in test_refs:
         if slug not in known:
-            orphans.setdefault(slug, TraceRow(ORPHAN, slug, [], [])).tests.append(loc)
-    return rows + [orphans[k] for k in sorted(orphans)], tasks_known
+            orphan(slug).tests.append(loc)
+
+    notes = []
+    if skipped:
+        listed = ", ".join(skipped[:MAX_LISTED_SKIPS])
+        more = f" and {len(skipped) - MAX_LISTED_SKIPS} more" if len(skipped) > MAX_LISTED_SKIPS else ""
+        notes.append(CheckResult("trace.skipped", CheckStatus.UNVERIFIED,
+                                 f"{len(skipped)} file(s) skipped (unreadable, not UTF-8 or over 1 MB): "
+                                 f"{listed}{more}"))
+    if no_tasks_file:
+        notes.append(CheckResult("trace.tasks", CheckStatus.UNVERIFIED,
+                                 f"no tasks.md for change '{change}', so tasks could not be checked"))
+    return _Built(rows + [orphans[k] for k in sorted(orphans)], tasks_known, notes, no_tasks_file)
 
 
 def build_matrix(root: Path, change: str | None) -> list[TraceRow]:
-    """Matrix rows, one per scenario, then one orphan row (empty requirement) per unknown tag slug.
+    """Matrix rows, one per scenario, then one orphan row (`orphan=True`) per unknown tag slug.
 
     `change=None` traces the main specs; tasks are then not read. Raises TraceUnavailable when no
     matrix can be built (no engine, unknown change, unreadable spec) and ValueError for an invalid change id.
     """
-    return _build(root, change)[0]
+    return _build(root, change).rows
 
 
 def _location(ref: str) -> str:
@@ -174,9 +238,13 @@ def _location(ref: str) -> str:
 
 
 def trace_checks(rows: list[TraceRow], tasks_known: bool = True) -> list[CheckResult]:
-    """trace.scenario-has-task, trace.scenario-has-test, trace.duplicate-scenario, trace.orphan-tag."""
-    scenarios = [r for r in rows if r.requirement != ORPHAN]
-    orphans = [r for r in rows if r.requirement == ORPHAN]
+    """trace.scenario-has-task, trace.scenario-has-test, trace.duplicate-scenario, trace.orphan-tag.
+
+    Warning: `tasks_known` defaults to True; pass False when no tasks were read (main specs), or the
+    has-task check reports every scenario as failed. `run_trace` always passes it.
+    """
+    scenarios = [r for r in rows if not r.orphan]
+    orphans = [r for r in rows if r.orphan]
     results: list[CheckResult] = []
     if not scenarios:
         results += [CheckResult(i, CheckStatus.SKIPPED, "no scenarios found")
@@ -216,12 +284,15 @@ def _missing(scenarios: list[TraceRow], check_id: str, noun: str, refs) -> list[
 def run_trace(root: Path, change: str | None) -> tuple[list[TraceRow], list[CheckResult]]:
     """Matrix and checks; never raises: an unavailable matrix or invalid change id is a single result."""
     try:
-        rows, tasks_known = _build(root, change)
+        built = _build(root, change)
     except TraceUnavailable as exc:
         return [], [exc.result]
     except ValueError as exc:
         return [], [CheckResult("trace.change", CheckStatus.ERROR, str(exc))]
-    return rows, trace_checks(rows, tasks_known)
+    results = trace_checks(built.rows, built.tasks_known)
+    if built.no_tasks_file:
+        results = [r for r in results if r.check_id != "trace.scenario-has-task"]
+    return built.rows, results + built.notes
 
 
 def _cell(value: str) -> str:
@@ -238,13 +309,21 @@ def format_matrix(rows: list[TraceRow]) -> str:
 
 
 def find_change_dir(root: Path, change_id: str) -> Path | None:
-    """Latest `.zavisha/changes/<YYYYMMDD>-<change_id>` (optional `-N` suffix), or None."""
+    """Latest `.zavisha/changes/<YYYYMMDD>-<change_id>` (optional `-N` suffix), or None.
+
+    Ordered by date, then numeric suffix. Ambiguity: id `x` also matches the directory of a change
+    whose id is `x-2`; use distinct ids.
+    """
     base = Path(root) / ".zavisha" / "changes"
     if not base.is_dir():
         return None
-    pattern = re.compile(r"\d{8}-" + re.escape(change_id) + r"(?:-\d+)?")
-    found = sorted(p for p in base.iterdir() if p.is_dir() and pattern.fullmatch(p.name))
-    return found[-1] if found else None
+    pattern = re.compile(r"(\d{8})-" + re.escape(change_id) + r"(?:-(\d+))?")
+    found = []
+    for p in base.iterdir():
+        m = pattern.fullmatch(p.name)
+        if m and p.is_dir():
+            found.append(((m.group(1), int(m.group(2) or 1)), p))
+    return max(found)[1] if found else None
 
 
 def model_report(change_dir: Path) -> str:

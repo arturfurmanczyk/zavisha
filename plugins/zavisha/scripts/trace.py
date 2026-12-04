@@ -30,7 +30,10 @@ def _models(root: Path, change: str | None) -> tuple[str, list[CheckResult]]:
     if change_dir is None:
         return "", [CheckResult("trace.models", CheckStatus.UNVERIFIED,
                                 f"no change record .zavisha/changes/<date>-{change} found")]
-    return model_report(change_dir), []
+    try:
+        return model_report(change_dir), []
+    except (OSError, UnicodeDecodeError) as exc:
+        return "", [CheckResult("trace.models", CheckStatus.ERROR, f"cannot read progress.md: {exc}")]
 
 
 def main(argv: list[str] | None = None) -> int:

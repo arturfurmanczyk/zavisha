@@ -22,6 +22,15 @@ replaced by one `-` (`Task due tomorrow` becomes `task-due-tomorrow`).
 
 One task or test may carry several tags. Vendor folders, `.git`, `.zavisha` and `openspec` are not searched.
 
+Details that decide whether a tag counts:
+- A test tag must follow a comment marker (`#`, `//`, `--`, `/*`, `*`, `<!--`, triple quotes) or be written
+  `[scenario: <slug>]`, must not be glued to a word, and the slug must end the sentence. Prose such as
+  `# the scenario: when the user logs in` is not a tag.
+- A plan in `docs/superpowers/plans/` counts for a change only if it mentions the change id as a whole token.
+  In a counted plan, tags of scenarios from other changes or the main specs are ignored; unknown ones are orphans.
+- A test tag counts for every change that has a scenario with that slug, and is an orphan only if no scenario
+  anywhere (main specs or any change) has that slug.
+
 ## 1. Run the script
 
 From the project root, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path:
@@ -37,6 +46,13 @@ Show the matrix and the check table as they are and keep the statuses.
 - `trace.scenario-has-task` / `trace.scenario-has-test` `failed`: that scenario has no tagged task or test.
 - `trace.orphan-tag` `failed`: a tag names a scenario that does not exist (typo, renamed or removed
   scenario); the location is file and line.
+- `trace.scenario-has-task` `unverified`: no change was selected, so tasks were not read.
+- `trace.tasks` `unverified`: the change has no `tasks.md`; the has-task check is not run.
+- `trace.skipped` `unverified`: some files were unreadable, not UTF-8 or over 1 MB and were not searched
+  (up to 10 are listed); tags in them are unknown, so do not read the matrix as complete.
+- `trace.change` / `trace.config` / `trace.spec` / `trace.models` `error`: invalid change id, broken config,
+  unreadable spec file or unreadable `progress.md`. `trace.models` `unverified`: `--models` without a
+  change or no change record found.
 - `trace.duplicate-scenario` `failed`: two scenarios share a slug, so tags are ambiguous; one must be renamed.
 - `unverified` (`trace.engine`): no spec engine project, or unknown change; say why, never read it as clean.
 

@@ -98,7 +98,7 @@ def test_vendor_dirs_and_plans(project):
     (vendor / "x.test.js").write_text("// scenario: vendor-ghost\n", encoding="utf-8")
     plans = project / "docs" / "superpowers" / "plans"
     plans.mkdir(parents=True)
-    (plans / "plan.md").write_text(f"### Task 1 [scenario: {OFF}]\n", encoding="utf-8")
+    (plans / "plan.md").write_text(f"### Task 1 of {CHANGE} [scenario: {OFF}]\n", encoding="utf-8")
     rows = {r.scenario: r for r in build_matrix(project, CHANGE)}
     assert "vendor-ghost" not in rows
     assert any(t.startswith("docs/superpowers/plans/plan.md:1:") for t in rows[OFF].tasks)
@@ -173,3 +173,122 @@ def test_cli_models(project):
     assert out.returncode == 0 and "| build | sonnet | 1 |" in out.stdout
     assert _run("--root", str(project), "--change", "nothing", "--models").returncode == 2
     assert _run("--root", str(project), "--models").returncode == 2
+
+
+# ---- fix round 1 ----
+
+def _add_change(project, change_id, scenario):
+    spec = project / "openspec" / "changes" / change_id / "specs" / "cap" / "spec.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text(
+        "## ADDED Requirements\n\n### Requirement: Other\nThe system SHALL x.\n\n"
+        f"#### Scenario: {scenario}\n- **WHEN** a\n- **THEN** b\n", encoding="utf-8")
+
+
+def _plan(project, name, text):
+    plans = project / "docs" / "superpowers" / "plans"
+    plans.mkdir(parents=True, exist_ok=True)
+    (plans / name).write_text(text, encoding="utf-8")
+
+
+def test_plan_of_other_change_not_counted(project):
+    (project / "openspec" / "changes" / CHANGE / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
+    _plan(project, "other.md", f"### Task 1 for add-other-thing [scenario: {DUE}]\n")
+    _plan(project, "partial.md", f"### Task 1 for {CHANGE}-v2 [scenario: {OFF}] [scenario: ghost-x]\n")
+    rows, results = run_trace(project, CHANGE)
+    assert all(not r.tasks for r in rows)
+    assert not _by_id(results, "trace.orphan-tag") or all(
+        r.status is CheckStatus.PASSED for r in _by_id(results, "trace.orphan-tag"))
+
+
+def test_plan_tag_of_other_change_is_not_orphan(project):
+    _add_change(project, "add-other-thing", "Other scenario")
+    _plan(project, "p.md", f"### Task 1 for {CHANGE} [scenario: other-scenario] [scenario: {OFF}]\n")
+    rows, results = run_trace(project, CHANGE)
+    assert all(r.status is CheckStatus.PASSED for r in _by_id(results, "trace.orphan-tag"))
+    assert not any(r.scenario == "other-scenario" for r in rows)
+
+
+def test_plan_typo_tag_is_orphan(project):
+    _plan(project, "p.md", f"### Task 1 for {CHANGE} [scenario: reminders-turned-of]\n")
+    _, results = run_trace(project, CHANGE)
+    orphan = [r for r in _by_id(results, "trace.orphan-tag") if r.status is CheckStatus.FAILED]
+    assert [r.location for r in orphan] == ["docs/superpowers/plans/p.md:1"]
+
+
+def test_test_tag_of_main_spec_or_other_change_is_not_orphan(project):
+    _add_change(project, "add-other-thing", "Other scenario")
+    main = project / "openspec" / "specs" / "cap" / "spec.md"
+    main.parent.mkdir(parents=True)
+    main.write_text("## Requirements\n\n### Requirement: M\nThe system SHALL m.\n\n#### Scenario: Main one\n"
+                    "- **WHEN** a\n- **THEN** b\n", encoding="utf-8")
+    (project / "tests" / "test_more.py").write_text("# scenario: main-one\n# scenario: other-scenario\n",
+                                                    encoding="utf-8")
+    _, results = run_trace(project, CHANGE)
+    assert [r.status for r in _by_id(results, "trace.orphan-tag")] == [CheckStatus.PASSED]
+
+
+@pytest.mark.parametrize("line", [
+    "# the scenario: when the user logs in",
+    "x = 1  # myscenario: task-due-tomorrow",
+    "scenario: task-due-tomorrow",              # no comment marker
+    "# scenario: task_due",                     # slug glued to a word character
+    "# scenario: ghost-tag_x",
+])
+def test_non_tags_are_ignored(project, line):
+    (project / "tests" / "test_prose.py").write_text(line + "\n", encoding="utf-8")
+    _, results = run_trace(project, CHANGE)
+    assert all(r.status is CheckStatus.PASSED for r in _by_id(results, "trace.orphan-tag")), line
+
+
+@pytest.mark.parametrize("line", [
+    "# scenario: ghost-a", "// scenario: ghost-a.", "-- scenario: ghost-a, other", "/* scenario: ghost-a */",
+    '"""scenario: ghost-a"""', "# see [scenario: ghost-a]", "<!-- scenario: ghost-a -->", "# (scenario: ghost-a)",
+])
+def test_real_tags_are_found(project, line):
+    (project / "tests" / "test_tags.py").write_text(line + "\n", encoding="utf-8")
+    _, results = run_trace(project, CHANGE)
+    assert any(r.status is CheckStatus.FAILED and "ghost-a" in r.message
+               for r in _by_id(results, "trace.orphan-tag")), line
+
+
+def test_orphan_is_explicit_field(project):
+    (project / "tests" / "test_x.py").write_text("# scenario: ghost-a\n", encoding="utf-8")
+    rows = build_matrix(project, CHANGE)
+    assert [r.orphan for r in rows] == [False, False, True]
+    assert rows[-1].requirement == ""
+
+
+def test_skipped_files_reported_unverified(project):
+    (project / "tests" / "test_bin.py").write_bytes(b"\xff\xfe\x00bad")
+    _, results = run_trace(project, CHANGE)
+    skipped = _by_id(results, "trace.skipped")
+    assert [r.status for r in skipped] == [CheckStatus.UNVERIFIED]
+    assert "test_bin.py" in skipped[0].message and "1 file" in skipped[0].message
+
+
+def test_missing_tasks_md_is_one_unverified(project):
+    (project / "openspec" / "changes" / CHANGE / "tasks.md").unlink()
+    _, results = run_trace(project, CHANGE)
+    assert [r.status for r in _by_id(results, "trace.tasks")] == [CheckStatus.UNVERIFIED]
+    assert not _by_id(results, "trace.scenario-has-task")
+
+
+def test_directory_named_like_test_is_ignored(project):
+    (project / "tests" / "test_dir.py").mkdir()
+    _, results = run_trace(project, CHANGE)
+    assert not _by_id(results, "trace.skipped")
+
+
+def test_find_change_dir_numeric_suffix_order(tmp_path):
+    base = tmp_path / ".zavisha" / "changes"
+    for name in ("20260101-x", "20260101-x-2", "20260101-x-10"):
+        (base / name).mkdir(parents=True)
+    assert find_change_dir(tmp_path, "x").name == "20260101-x-10"
+
+
+def test_cli_models_unreadable_progress_is_error(project):
+    change_dir = new_change(project, CHANGE, "full", NOW)
+    (change_dir / "progress.md").write_bytes(b"\xff\xfe\x00bad")
+    out = _run("--root", str(project), "--change", CHANGE, "--models")
+    assert out.returncode == 2 and "trace.models" in out.stdout
