@@ -1,0 +1,85 @@
+import importlib.util
+import json
+from pathlib import Path
+
+from atelier_core.results import CheckStatus
+
+REPO = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("sync_core", REPO / "scripts" / "sync_core.py")
+sync_core = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sync_core)
+
+
+def make_repo(root: Path, plugins=("alpha", "beta")) -> Path:
+    (root / ".claude-plugin").mkdir(parents=True)
+    manifest = {"plugins": [{"name": p, "source": f"./plugins/{p}"} for p in plugins]}
+    (root / ".claude-plugin" / "marketplace.json").write_text(json.dumps(manifest), encoding="utf-8")
+    core = root / "core" / "atelier_core"
+    (core / "i18n").mkdir(parents=True)
+    (core / "__init__.py").write_bytes(b"VALUE = 1\n")
+    (core / "i18n" / "pl.yml").write_bytes(b"a: b\n")
+    (core / "__pycache__").mkdir()
+    (core / "__pycache__" / "x.cpython-311.pyc").write_bytes(b"junk")
+    for p in plugins:
+        (root / "plugins" / p).mkdir(parents=True)
+    return root
+
+
+def test_sync_copies_and_removes_stale(tmp_path):
+    repo = make_repo(tmp_path)
+    stale = repo / "plugins" / "alpha" / "lib" / "atelier_core" / "old" / "gone.py"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"stale")
+
+    changed = sync_core.sync(repo)
+
+    for p in ("alpha", "beta"):
+        dest = repo / "plugins" / p / "lib" / "atelier_core"
+        assert (dest / "__init__.py").read_bytes() == b"VALUE = 1\n"
+        assert (dest / "i18n" / "pl.yml").read_bytes() == b"a: b\n"
+        assert not (dest / "__pycache__").exists()
+    assert not stale.exists()
+    assert not stale.parent.exists()
+    assert changed
+    assert sync_core.sync(repo) == []
+
+
+def test_check_detects_drift(tmp_path):
+    repo = make_repo(tmp_path)
+    sync_core.sync(repo)
+    assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
+
+    (repo / "plugins" / "beta" / "lib" / "atelier_core" / "__init__.py").write_bytes(b"VALUE = 2\n")
+    results = {r.check_id: r for r in sync_core.check(repo)}
+    assert results["sync.alpha"].status is CheckStatus.PASSED
+    assert results["sync.beta"].status is CheckStatus.FAILED
+    assert "__init__.py" in results["sync.beta"].message
+
+
+def test_repo_is_in_sync():
+    failed = [r for r in sync_core.check(REPO) if r.status is not CheckStatus.PASSED]
+    assert failed == [], "run `uv run python scripts/sync_core.py`"
+
+
+def test_sync_refuses_missing_core_before_touching_plugins(tmp_path):
+    import shutil
+    import pytest
+    repo = make_repo(tmp_path)
+    sync_core.sync(repo)
+    vendored = repo / "plugins" / "alpha" / "lib" / "atelier_core" / "__init__.py"
+    shutil.rmtree(repo / "core" / "atelier_core")
+    with pytest.raises(SystemExit, match="core/atelier_core"):
+        sync_core.sync(repo)
+    assert vendored.read_bytes() == b"VALUE = 1\n"
+    with pytest.raises(SystemExit):
+        sync_core.check(repo)
+
+
+def test_sync_refuses_plugin_outside_repo(tmp_path):
+    import pytest
+    repo = make_repo(tmp_path / "repo", plugins=("alpha",))
+    manifest = repo / ".claude-plugin" / "marketplace.json"
+    manifest.write_text(json.dumps({"plugins": [{"name": "evil", "source": "../outside"}]}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="outside"):
+        sync_core.sync(repo)
+    assert not (tmp_path / "outside").exists()

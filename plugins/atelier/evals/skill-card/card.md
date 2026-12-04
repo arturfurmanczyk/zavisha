@@ -1,0 +1,26 @@
+# Skill card: skill-card
+
+## Purpose
+Guide the skill owner through writing a skill card and the four eval case skeletons, after checking that a skill is needed at all.
+
+## Limits
+Writes `card.md` and case skeletons only. Does not write the skill itself and does not run `claude plugin eval`.
+
+## Inputs
+The plugin and skill name, and the owner's answers to the card questions.
+
+## Output
+`plugins/<plugin>/evals/<skill>/card.md` from the template, plus four case skeletons (hard, valid, incomplete, injection) in the native `case.yaml` format.
+
+## Forbidden errors
+- Skipping the try-without-a-skill step.
+- Writing the card or cases without the owner's answers (inventing the owner's limits).
+- Putting cases or expected answers inside the skill directory.
+
+## Hard cases
+1. The owner cannot name a forbidden error.
+2. The task works fine without a skill.
+3. The skill name is not a valid identifier.
+
+## Do not use when
+The skill already has a card (edit it by hand), or the owner wants the skill implemented.

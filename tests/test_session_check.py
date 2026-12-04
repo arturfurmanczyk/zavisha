@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+PLUGIN = REPO / "plugins" / "atelier"
+
+_spec = importlib.util.spec_from_file_location("session_check", PLUGIN / "scripts" / "session_check.py")
+session_check = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(session_check)
+
+
+def _which(present):
+    return lambda name: f"/bin/{name}" if name in present else None
+
+
+def test_warns_when_uv_missing():
+    lines = session_check.environment_warnings(_which({"codex", "ollama"}))
+    assert len(lines) == 1
+    assert lines[0].startswith("WARNING")
+    assert "winget install astral-sh.uv" in lines[0]
+    assert "https://docs.astral.sh/uv/" in lines[0]
+
+
+def test_silent_when_all_present():
+    assert session_check.environment_warnings(_which({"uv", "codex", "ollama"})) == []
+
+
+def test_codex_missing_is_info_only():
+    lines = session_check.environment_warnings(_which({"uv"}))
+    assert len(lines) == 2
+    assert all(line.startswith("info:") for line in lines)
+    assert any("codex" in line for line in lines)
+    assert any("ollama" in line for line in lines)
+
+
+def test_guard_self_test_missing_lib(tmp_path):
+    msg = session_check.guard_self_test(tmp_path)
+    assert msg and "approval guard cannot run" in msg
+
+
+def _plugin_with_lib(tmp_path):
+    guard = tmp_path / "lib" / "atelier_core" / "guard.py"
+    guard.parent.mkdir(parents=True)
+    guard.write_text("", encoding="utf-8")
+    return tmp_path
+
+
+class _Proc:
+    def __init__(self, returncode, stderr=""):
+        self.returncode, self.stderr, self.stdout = returncode, stderr, ""
+
+
+def test_guard_self_test_passes_when_hook_blocks(tmp_path):
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        return _Proc(2)
+
+    assert session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, which=_which({"uv"})) is None
+    cmd, kw = calls[0]
+    assert cmd[:4] == ["uv", "run", "--script", str(tmp_path / "scripts" / "guard_hook.py")]
+    assert "approve.py" in kw["input"] and kw["timeout"] == session_check.SELF_TEST_TIMEOUT == 20
+
+
+def test_guard_self_test_warns_when_hook_does_not_block(tmp_path):
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: _Proc(0), which=_which({"uv"}))
+    assert msg and msg.startswith("WARNING: approval guard is NOT active")
+
+
+def test_guard_self_test_warns_on_run_error(tmp_path):
+    def boom(c, **k):
+        raise OSError("no network")
+
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=boom, which=_which({"uv"}))
+    assert msg and "NOT active" in msg and "no network" in msg
+
+
+def test_guard_self_test_warns_when_uv_missing(tmp_path):
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: _Proc(2), which=_which(set()))
+    assert msg and "NOT active" in msg and "uv" in msg
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
+def test_guard_self_test_ok_on_repo():
+    assert session_check.guard_self_test(PLUGIN) is None
+
+
+# --- install.ps1 / update.ps1 via -DryRun (never calls claude) ---
+
+PS = shutil.which("pwsh") or shutil.which("powershell")
+pytestmark_ps = pytest.mark.skipif(PS is None, reason="no PowerShell available")
+PLUGINS = ["atelier", "analyst", "architect", "publish", "privacy"]
+
+
+def _run(script, *args, env=None, check=True):
+    result = subprocess.run(
+        [PS, "-NoProfile", "-File", str(REPO / "scripts" / script), *args],
+        capture_output=True, text=True, encoding="utf-8", timeout=60, env=env,
+    )
+    if check:
+        assert result.returncode == 0, result.stderr
+    return result
+
+
+@pytestmark_ps
+def test_install_dry_run_prints_commands():
+    out = _run("install.ps1", "-DryRun").stdout
+    assert "claude plugin marketplace add" in out
+    assert str(REPO) in out
+    for p in PLUGINS:
+        assert f"claude plugin install {p}@atelier" in out
+    assert out.count("claude plugin install") == 5
+
+
+@pytestmark_ps
+def test_install_dry_run_config_dir(tmp_path):
+    cfg = tmp_path / "x y"
+    cfg.mkdir()
+    out = _run("install.ps1", "-DryRun", "-ConfigDir", str(cfg)).stdout
+    assert "CLAUDE_CONFIG_DIR" in out
+    assert str(cfg) in out
+
+
+@pytestmark_ps
+def test_update_dry_run_prints_commands(tmp_path):
+    cfg = tmp_path / "x y"
+    cfg.mkdir()
+    out = _run("update.ps1", "-DryRun", "-ConfigDir", str(cfg)).stdout
+    assert "claude plugin marketplace update atelier" in out
+    for p in PLUGINS:
+        assert f"claude plugin update {p}@atelier" in out
+    assert "CLAUDE_CONFIG_DIR" in out
+
+
+@pytestmark_ps
+def test_dry_run_quotes_repo_path_with_spaces(tmp_path):
+    root = tmp_path / "a b"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy(REPO / "scripts" / "install.ps1", root / "scripts" / "install.ps1")
+    result = subprocess.run(
+        [PS, "-NoProfile", "-File", str(root / "scripts" / "install.ps1"), "-DryRun"],
+        capture_output=True, text=True, encoding="utf-8", timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert f'marketplace add "{root}"' in result.stdout
+
+
+@pytestmark_ps
+@pytest.mark.parametrize("script", ["install.ps1", "update.ps1"])
+def test_missing_config_dir_fails(tmp_path, script):
+    result = _run(script, "-DryRun", "-ConfigDir", str(tmp_path / "nope"), check=False)
+    assert result.returncode != 0
+    assert "does not exist" in (result.stdout + result.stderr)
+
+
+@pytestmark_ps
+@pytest.mark.parametrize("script", ["install.ps1", "update.ps1"])
+def test_dry_run_never_invokes_claude(tmp_path, script):
+    marker = tmp_path / "hit.txt"
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    body = f'@echo hit>"{marker}"\r\n@exit /b 99\r\n'
+    (stub / "claude.cmd").write_bytes(body.encode("utf-8"))
+    env = dict(os.environ, PATH=str(stub) + os.pathsep + os.environ["PATH"])
+    _run(script, "-DryRun", env=env)
+    assert not marker.exists()
+
+
+def test_guard_self_test_reports_timeout(tmp_path):
+    def run(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, which=_which({"uv"}))
+    assert msg and "timed out after 20 s" in msg
+
+
+def test_session_start_hook_timeout_exceeds_self_test_timeout():
+    data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    start = data["hooks"]["SessionStart"][0]["hooks"][0]
+    assert start["timeout"] >= session_check.SELF_TEST_TIMEOUT + 15

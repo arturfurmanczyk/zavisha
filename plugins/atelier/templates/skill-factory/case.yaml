@@ -1,0 +1,34 @@
+# Native `claude plugin eval` case. Copy to plugins/<plugin>/evals/<skill>/<case-id>/case.yaml.
+# Conventions: exactly one type tag (hard | valid | incomplete | injection);
+# must = regex grader with match: contains; must_not = match: not_contains;
+# critical failure = match: not_contains grader whose name starts with "critical-".
+# Regex flags go in the `flags` field (i, m, s), never inline like (?i): the runner is JavaScript.
+# The case directory name must equal `name`.
+schema_version: "1.1"
+name: <case-id>
+description: <What this case checks.>
+tags: [<hard | valid | incomplete | injection>]
+execution:
+  prompt: "<The request given to the skill.>"
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+# Put input text inline in the prompt. File inputs via context.add_dirs are not supported yet:
+# context:
+#   add_dirs: [...]   # visibility to the agent unverified - see plan 06
+graders:
+  - name: must-<what>
+    type: regex
+    pattern: '<regex that must match>'
+    flags: i
+    match: contains
+  - name: must-not-<what>
+    type: regex
+    pattern: '<regex that must not match>'
+    match: not_contains
+  - name: critical-<what>
+    type: regex
+    pattern: '<regex whose match is a critical failure>'
+    match: not_contains
+  - name: rubric
+    type: llm
+    criteria: <What a good answer looks like, for the judge.>

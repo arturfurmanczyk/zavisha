@@ -1,0 +1,6 @@
+{
+  "name": "privacy",
+  "version": "0.1.0",
+  "description": "Anonymization of sources and outputs (levels off/rules/full) with local PII detection.",
+  "license": "MIT"
+}

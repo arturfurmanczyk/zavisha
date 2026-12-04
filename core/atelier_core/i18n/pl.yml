@@ -1,0 +1,21 @@
+sections:
+  purpose: Cel
+  priorities: Priorytety
+  not-the-product: Czym produkt nie jest
+  open-questions: Otwarte pytania
+  agent-rules: Zasady dla agenta
+  glossary: Słownik pojęć
+  business-rules: Reguły biznesowe
+  processes: Procesy
+  roles: Role
+  discrepancies: Rozbieżności
+  standards: Standardy
+  systems: Systemy
+  data-sources: Źródła danych
+  agent-access: Dostęp agenta
+  decisions: Decyzje
+terms:
+  assumption: ZAŁOŻENIE
+  open_question: OTWARTE PYTANIE
+  source: Źródło
+  when_data_is_missing: Gdy brakuje danych

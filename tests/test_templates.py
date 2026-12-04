@@ -1,0 +1,68 @@
+from pathlib import Path
+
+import pytest
+
+from atelier_core.artifact import Artifact, parse_artifact, required_sections, validate_metadata
+from atelier_core.results import CheckStatus
+from atelier_core.templates_spec import TEMPLATE_SECTIONS
+
+TEMPLATES = Path(__file__).resolve().parents[1] / "plugins" / "atelier" / "templates" / "knowledge"
+LAYERED = ["product", "domain", "architecture"]
+
+
+def test_spec_covers_all_templates():
+    assert set(TEMPLATE_SECTIONS) == {"index", "log", *LAYERED}
+    assert TEMPLATE_SECTIONS["index"] == [] and TEMPLATE_SECTIONS["log"] == []
+
+
+@pytest.mark.parametrize("name", LAYERED)
+def test_each_template_has_required_sections(name):
+    art = parse_artifact(TEMPLATES / f"{name}.md")
+    assert isinstance(art, Artifact)
+    results = required_sections(art, TEMPLATE_SECTIONS[name])
+    assert all(r.status == CheckStatus.PASSED for r in results), results
+    assert set(art.sections) == set(TEMPLATE_SECTIONS[name])  # no unlisted sections
+
+
+@pytest.mark.parametrize("name", LAYERED)
+def test_templates_metadata_valid_as_draft(name):
+    art = parse_artifact(TEMPLATES / f"{name}.md")
+    assert isinstance(art, Artifact)
+    assert art.meta["status"] == "draft" and art.meta["layer"] == name
+    assert art.meta["version"] == "0.1"
+    results = validate_metadata(art)
+    assert all(r.status == CheckStatus.PASSED for r in results), results
+
+
+@pytest.mark.parametrize("name", LAYERED)
+def test_every_section_has_heading_after_marker(name):
+    art = parse_artifact(TEMPLATES / f"{name}.md")
+    for sid, content in art.sections.items():
+        assert content.lstrip().startswith("## "), sid
+
+
+def test_log_template_header_and_index_title():
+    log = (TEMPLATES / "log.md").read_text(encoding="utf-8")
+    assert "| Date | Action | File | By | Commit | Note |" in log
+    assert (TEMPLATES / "index.md").read_text(encoding="utf-8").lstrip().startswith("# ")
+
+
+def test_data_source_table_has_missing_data_column():
+    text = (TEMPLATES / "architecture.md").read_text(encoding="utf-8")
+    assert "When data is missing" in text
+
+
+def test_templates_use_lf_and_id_conventions():
+    all_text = ""
+    for p in TEMPLATES.glob("*.md"):
+        raw = p.read_bytes()
+        assert b"\r" not in raw, p
+        all_text += raw.decode("utf-8")
+    import re
+    for prefix in ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A"):
+        assert re.search(rf"^\| {prefix}-\d+ \|", all_text, re.MULTILINE), prefix
+    cells = lambda pre: re.findall(rf"^\| ({pre}-\d+) \| (.*)$", all_text, re.MULTILINE)
+    assert [c for c, _ in cells("A")] == ["A-1"]  # the one genuine assumption
+    assert "| ID | Assumption |" in all_text
+    questions = cells("Q")
+    assert questions and all("?" in rest for _, rest in questions)
