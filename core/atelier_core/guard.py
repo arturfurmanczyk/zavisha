@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .artifact import Artifact, parse_artifact, parse_text
 
-APPROVED_LINE_RE = re.compile(r"^\s*status:\s*[\"']?approved[\"']?\s*$", re.MULTILINE)
+APPROVED_LINE_RE = re.compile(r"""^\s*status:\s*["'“”‘’]?approved["'“”‘’]?\s*$""", re.MULTILINE)
 BASH_MARKERS = ("approve.py", "atelier_core.approval", "from atelier_core import approval")
 MARKDOWN_SUFFIXES = (".md", ".markdown")
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -45,6 +45,18 @@ def _new_contents(tool: str, tool_input: dict) -> list[str]:
         if isinstance(edits, list):
             values.extend(e.get("new_string") for e in edits if isinstance(e, dict))
     return [v for v in values if isinstance(v, str)]
+
+
+def _is_markdown(path: Path) -> bool:
+    """Markdown test on the name the filesystem will really create (Windows drops
+    trailing dots/spaces and ignores NTFS stream suffixes such as '::$DATA')."""
+    name = path.name.split(":", 1)[0]
+    while True:
+        stripped = name.rstrip(". ")
+        if stripped == name:
+            break
+        name = stripped
+    return name.lower().endswith(MARKDOWN_SUFFIXES)
 
 
 def _resolve(raw: str, base: Path) -> Path:
@@ -129,7 +141,7 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
         if isinstance(current, Artifact) and current.meta.get("status") == "approved":
             return GuardDecision(True, REASON_APPROVED_FILE)
 
-    if target.suffix.lower() in MARKDOWN_SUFFIXES:
+    if _is_markdown(target):
         if any(APPROVED_LINE_RE.search(t) for t in _new_contents(tool, tool_input)):
             return GuardDecision(True, REASON_SETS_APPROVED)
         result = _resulting_text(tool, tool_input, current_text)

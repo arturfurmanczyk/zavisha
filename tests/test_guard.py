@@ -214,3 +214,17 @@ def test_bash_blocks_core_approval_import(tmp_path):
 def test_hook_prints_allow_reason(tmp_path):
     proc = run_hook(json.dumps({"tool_name": "Edit", "cwd": str(tmp_path)}).encode(), tmp_path)
     assert proc.returncode == 0 and b"allowing" in proc.stderr
+
+
+def test_windows_name_tricks_still_markdown(tmp_path):
+    for name in ("n.md.", "n.md ", "n.md::$DATA", "N.MD.."):
+        d = decide({"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "knowledge" / name), "content": APPROVED}}, tmp_path)
+        assert d.block, name
+    d = decide({"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "notes.txt"), "content": APPROVED}}, tmp_path)
+    assert not d.block
+
+
+def test_curly_quoted_status_blocked(tmp_path):
+    text = DRAFT.replace("status: draft", "status: \u201capproved\u201d")
+    d = decide({"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "a.md"), "content": text}}, tmp_path)
+    assert d.block
