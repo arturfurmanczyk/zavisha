@@ -1,7 +1,7 @@
 [project]
-name = "atelier-dev"
+name = "zavisha-dev"
 version = "0.1.0"
-description = "Development environment for the Atelier spec-driven development workshop"
+description = "Development environment for the Zavisha spec-driven development workshop"
 requires-python = ">=3.11"
 dependencies = [
     "pyyaml>=6",

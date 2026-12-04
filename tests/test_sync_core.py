@@ -2,7 +2,7 @@ import importlib.util
 import json
 from pathlib import Path
 
-from atelier_core.results import CheckStatus
+from zavisha_core.results import CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("sync_core", REPO / "scripts" / "sync_core.py")
@@ -14,7 +14,7 @@ def make_repo(root: Path, plugins=("alpha", "beta")) -> Path:
     (root / ".claude-plugin").mkdir(parents=True)
     manifest = {"plugins": [{"name": p, "source": f"./plugins/{p}"} for p in plugins]}
     (root / ".claude-plugin" / "marketplace.json").write_text(json.dumps(manifest), encoding="utf-8")
-    core = root / "core" / "atelier_core"
+    core = root / "core" / "zavisha_core"
     (core / "i18n").mkdir(parents=True)
     (core / "__init__.py").write_bytes(b"VALUE = 1\n")
     (core / "i18n" / "pl.yml").write_bytes(b"a: b\n")
@@ -27,14 +27,14 @@ def make_repo(root: Path, plugins=("alpha", "beta")) -> Path:
 
 def test_sync_copies_and_removes_stale(tmp_path):
     repo = make_repo(tmp_path)
-    stale = repo / "plugins" / "alpha" / "lib" / "atelier_core" / "old" / "gone.py"
+    stale = repo / "plugins" / "alpha" / "lib" / "zavisha_core" / "old" / "gone.py"
     stale.parent.mkdir(parents=True)
     stale.write_bytes(b"stale")
 
     changed = sync_core.sync(repo)
 
     for p in ("alpha", "beta"):
-        dest = repo / "plugins" / p / "lib" / "atelier_core"
+        dest = repo / "plugins" / p / "lib" / "zavisha_core"
         assert (dest / "__init__.py").read_bytes() == b"VALUE = 1\n"
         assert (dest / "i18n" / "pl.yml").read_bytes() == b"a: b\n"
         assert not (dest / "__pycache__").exists()
@@ -49,7 +49,7 @@ def test_check_detects_drift(tmp_path):
     sync_core.sync(repo)
     assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
 
-    (repo / "plugins" / "beta" / "lib" / "atelier_core" / "__init__.py").write_bytes(b"VALUE = 2\n")
+    (repo / "plugins" / "beta" / "lib" / "zavisha_core" / "__init__.py").write_bytes(b"VALUE = 2\n")
     results = {r.check_id: r for r in sync_core.check(repo)}
     assert results["sync.alpha"].status is CheckStatus.PASSED
     assert results["sync.beta"].status is CheckStatus.FAILED
@@ -66,9 +66,9 @@ def test_sync_refuses_missing_core_before_touching_plugins(tmp_path):
     import pytest
     repo = make_repo(tmp_path)
     sync_core.sync(repo)
-    vendored = repo / "plugins" / "alpha" / "lib" / "atelier_core" / "__init__.py"
-    shutil.rmtree(repo / "core" / "atelier_core")
-    with pytest.raises(SystemExit, match="core/atelier_core"):
+    vendored = repo / "plugins" / "alpha" / "lib" / "zavisha_core" / "__init__.py"
+    shutil.rmtree(repo / "core" / "zavisha_core")
+    with pytest.raises(SystemExit, match="core/zavisha_core"):
         sync_core.sync(repo)
     assert vendored.read_bytes() == b"VALUE = 1\n"
     with pytest.raises(SystemExit):

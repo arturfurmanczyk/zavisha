@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from atelier_core.artifact import Artifact, parse_artifact, required_sections, validate_metadata
-from atelier_core.results import CheckStatus
-from atelier_core.templates_spec import TEMPLATE_SECTIONS
+from zavisha_core.artifact import Artifact, parse_artifact, required_sections, validate_metadata
+from zavisha_core.results import CheckStatus
+from zavisha_core.templates_spec import TEMPLATE_SECTIONS
 
-TEMPLATES = Path(__file__).resolve().parents[1] / "plugins" / "atelier" / "templates" / "knowledge"
+TEMPLATES = Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "templates" / "knowledge"
 LAYERED = ["product", "domain", "architecture"]
 
 

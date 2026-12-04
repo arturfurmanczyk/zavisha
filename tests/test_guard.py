@@ -5,10 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from atelier_core.guard import decide
+from zavisha_core.guard import decide
 
 REPO = Path(__file__).resolve().parents[1]
-PLUGIN = REPO / "plugins" / "atelier"
+PLUGIN = REPO / "plugins" / "zavisha"
 HOOK = PLUGIN / "scripts" / "guard_hook.py"
 
 APPROVED = """---
@@ -211,7 +211,7 @@ def test_hook_script_cwd_in_subdir_with_and_without_env(tmp_path):
 
 
 def test_bash_blocks_core_approval_import(tmp_path):
-    for c in ("python -c 'from atelier_core.approval import approve'", 'python -c "FROM atelier_core IMPORT approval"', "python -m atelier_core.approval"):
+    for c in ("python -c 'from zavisha_core.approval import approve'", 'python -c "FROM zavisha_core IMPORT approval"', "python -m zavisha_core.approval"):
         assert decide({"tool_name": "Bash", "tool_input": {"command": c}}, tmp_path).block, c
 
 
@@ -235,7 +235,7 @@ def test_curly_quoted_status_blocked(tmp_path):
 
 
 def test_powershell_blocks_approve_and_core_approval(tmp_path):
-    for c in ("uv run --script approve.py x.md --by me", "python -m atelier_core.approval", "& .\\APPROVE.PY f"):
+    for c in ("uv run --script approve.py x.md --by me", "python -m zavisha_core.approval", "& .\\APPROVE.PY f"):
         assert decide({"tool_name": "PowerShell", "tool_input": {"command": c}}, tmp_path).block, c
     assert not decide({"tool_name": "PowerShell", "tool_input": {"command": "Get-ChildItem"}}, tmp_path).block
 

@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from atelier_core.artifact import (
+from zavisha_core.artifact import (
     Artifact,
     parse_artifact,
     required_sections,
     validate_metadata,
 )
-from atelier_core.results import CheckResult, CheckStatus
+from zavisha_core.results import CheckResult, CheckStatus
 
 FIXTURES = Path(__file__).parent / "fixtures" / "artifacts"
 
@@ -167,7 +167,7 @@ def test_utf8_bom_at_start(tmp_path):
 
 
 def test_parse_text_matches_parse_artifact(tmp_path):
-    from atelier_core.artifact import parse_text
+    from zavisha_core.artifact import parse_text
 
     text = "---\nstatus: draft\n---\n<!-- section: a -->\nhi\n"
     f = tmp_path / "a.md"

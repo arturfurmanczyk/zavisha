@@ -1,4 +1,4 @@
-from atelier_core.results import CheckResult, CheckStatus, exit_code, format_results
+from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results
 
 
 def r(status):

@@ -1,0 +1,83 @@
+"""SessionStart hook: prints environment warnings as session context. Standard library only.
+
+Silent when everything is fine. Always exits 0.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Callable
+
+UV_HINT = (
+    "WARNING: 'uv' not found on PATH; Zavisha hooks and checks need it. "
+    "Install: winget install astral-sh.uv (see https://docs.astral.sh/uv/)."
+)
+OPTIONAL = {
+    "codex": "info: 'codex' not found; optional cross-model review is unavailable.",
+    "ollama": "info: 'ollama' not found; optional local-model privacy checks are unavailable.",
+}
+GUARD_MISSING = (
+    "WARNING: approval guard cannot run: vendored library missing "
+    "- run scripts/sync_core.py / reinstall."
+)
+
+
+def environment_warnings(which: Callable[[str], str | None]) -> list[str]:
+    lines: list[str] = []
+    if not which("uv"):
+        lines.append(UV_HINT)
+    for tool, message in OPTIONAL.items():
+        if not which(tool):
+            lines.append(message)
+    return lines
+
+
+SELF_TEST_INPUT = json.dumps({
+    "tool_name": "Bash",
+    "tool_input": {"command": "uv run --script approve.py x.md --by test"},
+    "cwd": ".",
+})
+NOT_ACTIVE = "WARNING: approval guard is NOT active: {reason}."
+# Must stay well below the SessionStart hook "timeout" in hooks/hooks.json,
+# so a slow first `uv` run produces a warning instead of being killed silently.
+SELF_TEST_TIMEOUT = 20
+
+
+def guard_self_test(plugin_root: Path, run: Callable = subprocess.run,
+                    which: Callable[[str], str | None] = shutil.which) -> str | None:
+    """None if the guard hook demonstrably blocks an approve.py command, else a warning."""
+    plugin_root = Path(plugin_root)
+    if not (plugin_root / "lib" / "zavisha_core" / "guard.py").is_file():
+        return GUARD_MISSING
+    if not which("uv"):
+        return NOT_ACTIVE.format(reason="'uv' not found on PATH, so the hook cannot start")
+    hook = plugin_root / "scripts" / "guard_hook.py"
+    try:
+        proc = run(["uv", "run", "--script", str(hook)], input=SELF_TEST_INPUT, capture_output=True,
+                   text=True, encoding="utf-8", errors="replace", timeout=SELF_TEST_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return NOT_ACTIVE.format(reason=f"self-test timed out after {SELF_TEST_TIMEOUT} s "
+                                 "(first 'uv' run may still be installing dependencies; start a new session to recheck)")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return NOT_ACTIVE.format(reason=f"self-test could not run ({exc})")
+    if proc.returncode != 2:
+        detail = (proc.stderr or "").strip().splitlines()[-1:] or [""]
+        return NOT_ACTIVE.format(reason=f"self-test exit code {proc.returncode}, expected 2 {detail[0]}".strip())
+    return None
+
+
+def main() -> int:
+    lines = environment_warnings(shutil.which)
+    problem = guard_self_test(Path(__file__).resolve().parents[1])
+    if problem:
+        lines.append(problem)
+    if lines:
+        sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

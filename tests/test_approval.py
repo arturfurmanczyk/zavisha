@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from atelier_core.approval import approve
-from atelier_core.artifact import parse_artifact
-from atelier_core.results import CheckStatus
+from zavisha_core.approval import approve
+from zavisha_core.artifact import parse_artifact
+from zavisha_core.results import CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 4, 10, 30)
@@ -122,7 +122,7 @@ def test_pipe_in_note_is_escaped(tmp_path):
 
 def test_cli_approves_and_exit_code(tmp_path):
     art, _ = make(tmp_path)
-    script = REPO / "plugins" / "atelier" / "scripts" / "approve.py"
+    script = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
     env = {"PYTHONPATH": str(REPO / "core"), "PATH": "", "SYSTEMROOT": "C:\\Windows"}
     proc = subprocess.run(
         [sys.executable, str(script), "knowledge/product.md", "--by", "Ann", "--note", "ok"],
@@ -192,7 +192,7 @@ def test_old_five_column_log_gets_five_column_row(tmp_path):
 def test_cli_from_subfolder_logs_at_project_root(tmp_path):
     art, _ = make(tmp_path)
     (tmp_path / "src").mkdir()
-    script = REPO / "plugins" / "atelier" / "scripts" / "approve.py"
+    script = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
     env = {"PYTHONPATH": str(REPO / "core"), "PATH": "", "SYSTEMROOT": "C:\\Windows"}
     proc = subprocess.run(
         [sys.executable, str(script), "../knowledge/product.md", "--by", "Ann"],

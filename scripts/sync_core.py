@@ -1,7 +1,7 @@
-"""Vendor core/atelier_core into every plugin listed in the marketplace manifest.
+"""Vendor core/zavisha_core into every plugin listed in the marketplace manifest.
 
 Installed plugins cannot see the repo's core/, so each gets a byte-exact copy at
-plugins/<name>/lib/atelier_core/. Dev tooling only; not shipped with plugins.
+plugins/<name>/lib/zavisha_core/. Dev tooling only; not shipped with plugins.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "core"))
 
-from atelier_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
+from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 
 def _is_payload(rel: Path) -> bool:
@@ -39,7 +39,7 @@ def _dest_files(dest: Path) -> dict[str, Path]:
 
 
 def _core_dir(repo_root: Path) -> Path:
-    core = Path(repo_root) / "core" / "atelier_core"
+    core = Path(repo_root) / "core" / "zavisha_core"
     if not core.is_dir():
         raise SystemExit(f"error: {core.as_posix()} is missing or not a directory; refusing to touch any plugin")
     return core
@@ -71,7 +71,7 @@ def sync(repo_root: Path) -> list[Path]:
     plugins = _plugin_dirs(repo_root)
     changed: list[Path] = []
     for _name, plugin in plugins:
-        dest = plugin / "lib" / "atelier_core"
+        dest = plugin / "lib" / "zavisha_core"
         existing = _dest_files(dest)
         for rel, data in src_files.items():
             target = dest / rel
@@ -96,8 +96,8 @@ def check(repo_root: Path) -> list[CheckResult]:
     src_files = _source_files(_core_dir(repo_root))
     results: list[CheckResult] = []
     for name, plugin in _plugin_dirs(repo_root):
-        diff = _drift(src_files, plugin / "lib" / "atelier_core")
-        loc = f"plugins/{name}/lib/atelier_core"
+        diff = _drift(src_files, plugin / "lib" / "zavisha_core")
+        loc = f"plugins/{name}/lib/zavisha_core"
         if diff:
             shown = ", ".join(diff[:5]) + (f" (+{len(diff) - 5} more)" if len(diff) > 5 else "")
             results.append(CheckResult(

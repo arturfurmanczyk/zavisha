@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Updates the Atelier marketplace and its plugins in Claude Code.
+  Updates the Zavisha marketplace and its plugins in Claude Code.
 .PARAMETER ConfigDir
   Existing Claude config dir of another account (sets CLAUDE_CONFIG_DIR for this process only; restored on exit).
 .PARAMETER DryRun
@@ -12,8 +12,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$Marketplace = 'atelier'
-$Plugins = @('atelier', 'analyst', 'architect', 'publish', 'privacy')
+$Marketplace = 'zavisha'
+$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy')
 
 function Quote-Arg([string]$Value) {
     if ($Value -match '\s') { return '"' + $Value + '"' }

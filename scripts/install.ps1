@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs the Atelier marketplace and its plugins into Claude Code (idempotent).
+  Installs the Zavisha marketplace and its plugins into Claude Code (idempotent).
 .PARAMETER ConfigDir
   Existing Claude config dir of another account (sets CLAUDE_CONFIG_DIR for this process only; restored on exit).
 .PARAMETER DryRun
@@ -13,8 +13,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
-$Marketplace = 'atelier'
-$Plugins = @('atelier', 'analyst', 'architect', 'publish', 'privacy')
+$Marketplace = 'zavisha'
+$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy')
 
 function Quote-Arg([string]$Value) {
     if ($Value -match '\s') { return '"' + $Value + '"' }

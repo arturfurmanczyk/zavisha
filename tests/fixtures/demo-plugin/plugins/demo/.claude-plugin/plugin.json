@@ -1,6 +1,6 @@
 {
   "name": "demo",
   "version": "0.1.0",
-  "description": "Fixture plugin used by Atelier tests.",
+  "description": "Fixture plugin used by Zavisha tests.",
   "license": "MIT"
 }

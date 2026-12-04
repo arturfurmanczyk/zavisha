@@ -2,6 +2,6 @@
 __pycache__/
 .pytest_cache/
 plugins/*/evals/**/results/
-.atelier/secrets/
+.zavisha/secrets/
 *.env
 .superpowers/

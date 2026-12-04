@@ -4,8 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from atelier_core.results import CheckStatus
-from atelier_core.skill_lint import lint_skill
+from zavisha_core.results import CheckStatus
+from zavisha_core.skill_lint import lint_skill
 
 REPO = Path(__file__).resolve().parents[1]
 DEMO = Path(__file__).parent / "fixtures" / "demo-plugin"
@@ -70,7 +70,7 @@ def test_lint_missing_skill_file(tmp_path):
 
 def test_real_skills_pass_lint():
     for skill in ("approve", "skill-card"):
-        results = lint_skill(REPO / "plugins" / "atelier" / "skills" / skill)
+        results = lint_skill(REPO / "plugins" / "zavisha" / "skills" / skill)
         failed = [r for r in results if r.status is not CheckStatus.PASSED]
         assert not failed, (skill, failed)
 
@@ -78,7 +78,7 @@ def test_real_skills_pass_lint():
 def _cli(skill, evals_root):
     env = {**os.environ, "PYTHONPATH": str(REPO / "core")}
     return subprocess.run(
-        [sys.executable, str(REPO / "plugins" / "atelier" / "scripts" / "skill_lint.py"),
+        [sys.executable, str(REPO / "plugins" / "zavisha" / "scripts" / "skill_lint.py"),
          str(skill), *(["--evals-root", str(evals_root)] if evals_root else [])],
         capture_output=True, text=True, encoding="utf-8", env=env,
     )

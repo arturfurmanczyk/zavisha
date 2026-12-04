@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-PLUGIN = REPO / "plugins" / "atelier"
+PLUGIN = REPO / "plugins" / "zavisha"
 
 _spec = importlib.util.spec_from_file_location("session_check", PLUGIN / "scripts" / "session_check.py")
 session_check = importlib.util.module_from_spec(_spec)
@@ -47,7 +47,7 @@ def test_guard_self_test_missing_lib(tmp_path):
 
 
 def _plugin_with_lib(tmp_path):
-    guard = tmp_path / "lib" / "atelier_core" / "guard.py"
+    guard = tmp_path / "lib" / "zavisha_core" / "guard.py"
     guard.parent.mkdir(parents=True)
     guard.write_text("", encoding="utf-8")
     return tmp_path
@@ -98,7 +98,7 @@ def test_guard_self_test_ok_on_repo():
 
 PS = shutil.which("pwsh") or shutil.which("powershell")
 pytestmark_ps = pytest.mark.skipif(PS is None, reason="no PowerShell available")
-PLUGINS = ["atelier", "analyst", "architect", "publish", "privacy"]
+PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy"]
 
 
 def _run(script, *args, env=None, check=True):
@@ -117,7 +117,7 @@ def test_install_dry_run_prints_commands():
     assert "claude plugin marketplace add" in out
     assert str(REPO) in out
     for p in PLUGINS:
-        assert f"claude plugin install {p}@atelier" in out
+        assert f"claude plugin install {p}@zavisha" in out
     assert out.count("claude plugin install") == 5
 
 
@@ -135,9 +135,9 @@ def test_update_dry_run_prints_commands(tmp_path):
     cfg = tmp_path / "x y"
     cfg.mkdir()
     out = _run("update.ps1", "-DryRun", "-ConfigDir", str(cfg)).stdout
-    assert "claude plugin marketplace update atelier" in out
+    assert "claude plugin marketplace update zavisha" in out
     for p in PLUGINS:
-        assert f"claude plugin update {p}@atelier" in out
+        assert f"claude plugin update {p}@zavisha" in out
     assert "CLAUDE_CONFIG_DIR" in out
 
 

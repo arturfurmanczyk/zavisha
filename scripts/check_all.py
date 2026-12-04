@@ -1,7 +1,7 @@
 """Run every repository check: pytest, vendoring drift, i18n lint, skill lint, eval cases.
 
 Usage: python scripts/check_all.py [--no-pytest]
-Exit code follows atelier_core.results.exit_code.
+Exit code follows zavisha_core.results.exit_code.
 """
 from __future__ import annotations
 
@@ -13,17 +13,17 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "core"))
 
-from atelier_core.eval.cases import CaseError, check_case_coverage, load_cases  # noqa: E402
-from atelier_core.i18n import lint_i18n  # noqa: E402
-from atelier_core.paths import DEFAULT_I18N_DIR  # noqa: E402
-from atelier_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
-from atelier_core.skill_lint import lint_skill  # noqa: E402
+from zavisha_core.eval.cases import CaseError, check_case_coverage, load_cases  # noqa: E402
+from zavisha_core.i18n import lint_i18n  # noqa: E402
+from zavisha_core.paths import DEFAULT_I18N_DIR  # noqa: E402
+from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
+from zavisha_core.skill_lint import lint_skill  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("sync_core", REPO / "scripts" / "sync_core.py")
 sync_core = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sync_core)
 
-TEMPLATES_DIR = REPO / "plugins" / "atelier" / "templates" / "knowledge"
+TEMPLATES_DIR = REPO / "plugins" / "zavisha" / "templates" / "knowledge"
 
 
 def run_pytest() -> list[CheckResult]:

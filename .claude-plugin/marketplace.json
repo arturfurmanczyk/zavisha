@@ -1,13 +1,13 @@
 {
-  "name": "atelier",
+  "name": "zavisha",
   "owner": {
     "name": "Artur Furmańczyk"
   },
   "plugins": [
     {
-      "name": "atelier",
-      "source": "./plugins/atelier",
-      "description": "Core workflow: project init and diagnosis, work-model profiles, gates, traceability, knowledge base and human-only approval.",
+      "name": "zavisha",
+      "source": "./plugins/zavisha",
+      "description": "Zavisha (Zawisza) core workflow: project init and diagnosis, work-model profiles, gates, traceability, knowledge base and human-only approval.",
       "version": "0.1.0"
     },
     {

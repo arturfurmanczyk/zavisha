@@ -2,12 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from atelier_core.i18n import EN_TERMS, heading, lint_i18n, term
-from atelier_core.paths import DEFAULT_I18N_DIR
-from atelier_core.results import CheckStatus
+from zavisha_core.i18n import EN_TERMS, heading, lint_i18n, term
+from zavisha_core.paths import DEFAULT_I18N_DIR
+from zavisha_core.results import CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
-TEMPLATES = REPO / "plugins" / "atelier" / "templates" / "knowledge"
+TEMPLATES = REPO / "plugins" / "zavisha" / "templates" / "knowledge"
 
 
 def make_dirs(tmp_path, pl_text="sections: {}\nterms: {}\n", template_extra=""):

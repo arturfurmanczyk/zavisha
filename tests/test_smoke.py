@@ -1,5 +1,5 @@
-import atelier_core
+import zavisha_core
 
 
 def test_version():
-    assert atelier_core.__version__ == "0.1.0"
+    assert zavisha_core.__version__ == "0.1.0"

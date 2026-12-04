@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from atelier_core.eval.cases import CaseError, check_case_coverage, load_cases
-from atelier_core.results import CheckStatus
+from zavisha_core.eval.cases import CaseError, check_case_coverage, load_cases
+from zavisha_core.results import CheckStatus
 
 DEMO = Path(__file__).parent / "fixtures" / "demo-plugin" / "plugins" / "demo" / "evals" / "extract-terms"
 

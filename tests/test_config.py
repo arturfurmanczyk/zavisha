@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from atelier_core.config import ConfigError, load_config
+from zavisha_core.config import ConfigError, load_config
 
 
 def write(root: Path, text: str) -> None:
-    d = root / ".atelier"
+    d = root / ".zavisha"
     d.mkdir()
     (d / "config.yml").write_text(text, encoding="utf-8")
 

@@ -12,7 +12,7 @@ def _marketplace():
 
 def test_marketplace_lists_five_plugins():
     names = {p["name"] for p in _marketplace()["plugins"]}
-    assert names == {"atelier", "analyst", "architect", "publish", "privacy"}
+    assert names == {"zavisha", "analyst", "architect", "publish", "privacy"}
 
 
 def test_plugin_manifest_matches_marketplace():

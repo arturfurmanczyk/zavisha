@@ -1,26 +1,26 @@
-# Atelier development guide
+# Zavisha development guide
 
-Atelier is a spec-driven development workshop distributed as a Claude Code plugin marketplace. "Atelier" is a working name; identifiers (`atelier`, `.atelier/`, `atelier_core`) are kept in few places so a rename is a search-and-replace.
+Zavisha is a spec-driven development workshop distributed as a Claude Code plugin marketplace. The name comes from Zawisza the Black (Polish spelling Zawisza is accepted as an alias in skill descriptions); identifiers (`zavisha`, `.zavisha/`, `zavisha_core`) are kept in few places so a rename is a search-and-replace.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | Marketplace manifest listing every plugin |
-| `core/atelier_core/` | Shared Python package (single source of truth) |
-| `plugins/<plugin>/` | `atelier`, `analyst`, `architect`, `publish`, `privacy` |
+| `core/zavisha_core/` | Shared Python package (single source of truth) |
+| `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy` |
 | `plugins/<p>/skills/<skill>/SKILL.md` | Skills |
 | `plugins/<p>/evals/<skill>/` | `card.md` and eval cases (`<case>/case.yaml`) |
-| `plugins/<p>/lib/atelier_core/` | Vendored copy of `core/` (generated) |
-| `plugins/atelier/templates/` | Knowledge-base templates |
+| `plugins/<p>/lib/zavisha_core/` | Vendored copy of `core/` (generated) |
+| `plugins/zavisha/templates/` | Knowledge-base templates |
 | `scripts/` | `sync_core.py`, `check_all.py`, `install.ps1`, `update.ps1` |
 | `tests/` | pytest suite |
 
 ## Vendoring
 
-Installed plugins cannot see the repo's `core/`, so every plugin carries a byte-exact copy in `plugins/<p>/lib/atelier_core/`.
+Installed plugins cannot see the repo's `core/`, so every plugin carries a byte-exact copy in `plugins/<p>/lib/zavisha_core/`.
 
-- Edit only `core/atelier_core/`.
+- Edit only `core/zavisha_core/`.
 - Run `uv run python scripts/sync_core.py` after every change to `core/`.
 - Never edit `plugins/*/lib` by hand. `uv run python scripts/sync_core.py --check` (also part of the full check) fails on drift.
 
@@ -48,13 +48,13 @@ claude plugin eval ./plugins/<plugin>
 
 ## Approval model
 
-Only a human approves an artifact (`status: approved`), through `/atelier:approve` (script `plugins/atelier/scripts/approve.py`).
+Only a human approves an artifact (`status: approved`), through `/zavisha:approve` (script `plugins/zavisha/scripts/approve.py`).
 
 The `PreToolUse` guard (`guard_hook.py`, matcher `Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell`) does the following:
 
 - it blocks agent edits (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) to any existing file whose frontmatter has `status: approved`, whatever the extension and whether the file is inside or outside the project;
 - it blocks new Markdown content that sets `status: approved`;
-- it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `atelier_core.approval`. This is a best-effort text match, not a guarantee.
+- it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `zavisha_core.approval`. This is a best-effort text match, not a guarantee.
 
 Approving is done only by the human, with the `!` prefix: bash mode runs outside the tool pipeline, so the guard never sees it.
 
