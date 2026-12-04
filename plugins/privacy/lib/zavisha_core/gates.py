@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import subprocess
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -33,6 +33,7 @@ from .judge import Finding, Judge, findings_to_results, get_judge, write_gate_re
 from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, lint_knowledge, table_rows
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
+from .signals import record_gate_findings
 from .spec_engine import Requirement, SpecEngine, SpecReadError, get_engine, run_bounded, structural_checks
 from .templates_spec import TEMPLATE_SECTIONS
 
@@ -682,7 +683,8 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
 
 
 def run_gate(root: Path, target: Path, path_mode: str | None = None, context: list[Path] | None = None,
-             judge: Judge | None = None, instructions: str = "") -> list[CheckResult]:
+             judge: Judge | None = None, instructions: str = "",
+             now: datetime | None = None) -> list[CheckResult]:
     """Run the short (B1) or full (B1 + B2) path on one artifact and always write the gate report."""
     root = Path(root)
     if path_mode is None:
@@ -705,4 +707,23 @@ def run_gate(root: Path, target: Path, path_mode: str | None = None, context: li
         write_gate_report(root, target, results, findings, artifact_bytes)
     except (OSError, ValueError) as exc:
         results.append(_result("gate.report", CheckStatus.ERROR, f"cannot write the gate report: {exc}", str(target)))
+    results += record_finding_signals(root, target, findings, now)
     return results
+
+
+def record_finding_signals(root: Path, target: Path, findings: list[Finding],
+                           now: datetime | None = None) -> list[CheckResult]:
+    """Record a `gate-finding` signal per critical/major finding; a failure is a warning, never an error."""
+    if not any(f.severity in ("critical", "major") for f in findings):
+        return []
+    root = Path(root)
+    try:
+        target = Path(target)
+        rel = (target if target.is_absolute() else root / target).resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        rel = Path(target).name
+    try:
+        record_gate_findings(root, rel, findings, now or datetime.now(timezone.utc))
+    except (OSError, ValueError) as exc:
+        return [_result("gate.signals", CheckStatus.UNVERIFIED, f"cannot record feedback signals: {exc}", rel)]
+    return []

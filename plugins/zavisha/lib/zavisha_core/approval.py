@@ -6,14 +6,21 @@ preserved: the file is read and written as bytes and the dominant ending reused.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from . import signals
 from .artifact import Artifact, parse_artifact, parse_text, validate_metadata
 from .results import CheckResult, CheckStatus
+from .spec_engine import run_bounded
+
+FAST_SECONDS = 120
+FAST_MIN_LINES = 150
+NO_B2_VERDICT = ("unverified", "not_run", "skipped")
 
 LOG_TITLE = "# Knowledge log"
 LOG_HEADER = "| Date | Action | File | By | Commit | Note |"
@@ -78,9 +85,80 @@ def _edit_frontmatter(text: str, status_line: str, version_line: str, verified_l
     return "".join(out + lines[end:])
 
 
+def _rel(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _changed_lines(root: Path, rel: str) -> int | None:
+    """Lines added plus removed against HEAD (`git diff --numstat`); None without git, HEAD or a tracked file."""
+    def git(*args: str) -> subprocess.CompletedProcess | None:
+        try:
+            proc = run_bounded(["git", "--no-optional-locks", "-C", str(root), *args], timeout=10)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+        return proc if proc.returncode == 0 else None
+
+    diff = git("diff", "--numstat", "HEAD", "--", rel)
+    if diff is None:
+        return None
+    row = next((ln.split("\t") for ln in diff.stdout.splitlines() if ln.strip()), None)
+    if row is None:
+        return 0 if git("ls-files", "--error-unmatch", "--", rel) is not None else None
+    try:
+        return int(row[0]) + int(row[1])
+    except (ValueError, IndexError):  # binary files print "-"
+        return None
+
+
+def _gate_state(root: Path, rel: str, raw: bytes) -> tuple[str, str, int]:
+    """Compare the gate report for `rel` with the current bytes: (state, reason, open_critical).
+
+    state: "critical" | "clean" | "missing". A report counts only when its sha256 matches `raw`.
+    """
+    report_path = root / ".zavisha" / "gates" / (rel.replace("/", "__") + ".json")
+    if not report_path.is_file():
+        return "missing", "no gate report for this file", 0
+    try:
+        report = json.loads(report_path.read_bytes().decode("utf-8"))
+        sha, critical, b2 = report["sha256"], report["open_critical"], report["b2_status"]
+        if not (isinstance(sha, str) and isinstance(critical, int) and not isinstance(critical, bool)
+                and isinstance(b2, str)):
+            raise TypeError("unexpected field types")
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
+        return "missing", f"gate report unreadable ({type(exc).__name__})", 0
+    if sha != hashlib.sha256(raw).hexdigest():
+        return "missing", "the gate report is for an earlier version of the file", 0
+    if critical > 0:
+        return "critical", f"{critical} open critical finding(s)", critical
+    if b2 in NO_B2_VERDICT:
+        return "missing", f"the report has no B2 verdict (b2_status: {b2})", 0
+    return "clean", f"b2_status: {b2}", 0
+
+
 def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path) -> list[CheckResult]:
+    """Approve `path`; see the module docstring. Besides the approval result the list may carry
+    `approval.gate*` (human gate B4), `approval.fast` and `approval.signals` (a warning when a
+    feedback signal could not be recorded; recording never blocks approval)."""
     path = Path(path)
     log_path = Path(log_path)
+    root = log_path.resolve().parent.parent
+    extra: list[CheckResult] = []
+
+    def signal(kind: str, data: dict) -> None:
+        try:
+            signals.record(root, kind, data, now)
+        except (OSError, ValueError) as exc:
+            extra.append(CheckResult("approval.signals", CheckStatus.UNVERIFIED,
+                                     f"cannot record feedback signal '{kind}': {exc}", path.as_posix()))
+
+    out = _approve(path, approver, note, now, log_path, root, extra, signal)
+    return out + extra
+
+
+def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[CheckResult]:
     parsed = parse_artifact(path)
     if not isinstance(parsed, Artifact):
         return [parsed]
@@ -101,7 +179,38 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
     if problems:
         return problems
 
-    raw = path.read_bytes().decode("utf-8")
+    raw_bytes = path.read_bytes()
+    raw = raw_bytes.decode("utf-8")
+    rel = _rel(path, root)
+
+    pending: list[tuple[str, dict]] = []
+    state, reason, critical = _gate_state(root, rel, raw_bytes)
+    if state == "critical":
+        signal("approval-blocked-critical", {"path": rel, "open_critical": critical})
+        return [CheckResult("approval.gate-critical", CheckStatus.FAILED,
+                            f"the current gate report has {critical} open critical finding(s); address them "
+                            f"and re-run /zavisha:gate before approving. File left untouched", path.as_posix())]
+    if state == "missing":
+        extra.append(CheckResult("approval.gate-missing", CheckStatus.UNVERIFIED,
+                                 f"no current gate report: {reason}; approving without a verified gate",
+                                 path.as_posix()))
+        pending.append(("approval-no-gate", {"path": rel, "reason": reason}))
+    else:
+        extra.append(CheckResult("approval.gate", CheckStatus.PASSED,
+                                 f"current gate report has no open critical findings ({reason})", path.as_posix()))
+    line_count = len(raw.splitlines())
+    try:
+        age = now.timestamp() - path.stat().st_mtime
+    except (OSError, OverflowError, ValueError):
+        age = None
+    if age is not None and abs(age) <= FAST_SECONDS and line_count > FAST_MIN_LINES:
+        extra.append(CheckResult("approval.fast", CheckStatus.UNVERIFIED,
+                                 f"{line_count} lines were last changed {max(int(age), 0)} s before approval; "
+                                 f"make sure you actually read them", path.as_posix()))
+        pending.append(("approval-fast", {"path": rel, "lines": line_count,
+                                          "seconds_since_change": max(int(age), 0)}))
+    changed_lines = _changed_lines(root, rel)
+
     nl = "\r\n" if "\r\n" in raw else "\n"
     edited = _edit_frontmatter(raw, "status: approved", f"version: {_quote(new_version)}",
                                f"verified_by: {_quote(verified_by)}", nl)
@@ -116,11 +225,7 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
                             "textual frontmatter edit did not produce the expected metadata "
                             "(multi-line values or duplicate keys?); file left untouched", path.as_posix())]
 
-    try:
-        rel = path.resolve().relative_to(log_path.resolve().parent.parent).as_posix()
-    except ValueError:
-        rel = path.as_posix()
-    project_root = log_path.resolve().parent.parent
+    project_root = root
     legacy_columns = False
 
     try:
@@ -149,5 +254,8 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
                             f"cannot write artifact: {exc}; a log row for this approval WAS already "
                             f"appended to {log_path} and must be removed by hand", path.as_posix())]
 
+    for kind, data in pending:  # signals describe an approval only once it happened
+        signal(kind, data)
+    signal("approval", {"path": rel, "changed_lines": changed_lines})
     return [CheckResult("approval.approve", CheckStatus.PASSED,
                         f"approved by {approver.strip()}; version {new_version}", path.as_posix())]

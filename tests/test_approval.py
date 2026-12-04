@@ -128,7 +128,7 @@ def test_cli_approves_and_exit_code(tmp_path):
         [sys.executable, str(script), "knowledge/product.md", "--by", "Ann", "--note", "ok"],
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8",
     )
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 2, proc.stderr  # approved, but no current gate report (unverified)
     assert "approval.approve" in proc.stdout
     assert parse_artifact(art).meta["status"] == "approved"
     assert "| approve | knowledge/product.md | Ann | - | ok |" in (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
@@ -198,9 +198,161 @@ def test_cli_from_subfolder_logs_at_project_root(tmp_path):
         [sys.executable, str(script), "../knowledge/product.md", "--by", "Ann"],
         cwd=tmp_path / "src", env=env, capture_output=True, text=True, encoding="utf-8",
     )
-    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert proc.returncode == 2, proc.stderr + proc.stdout
     row = next(l for l in proc.stdout.splitlines() if "approval.approve" in l)
     assert "\\" not in row
     log = (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
     assert "| approve | knowledge/product.md | Ann |" in log
     assert not (tmp_path / "src" / "knowledge").exists()
+
+
+# --- human gate B4 and feedback signals -------------------------------------------------------
+
+import json  # noqa: E402
+import os  # noqa: E402
+import shutil  # noqa: E402
+
+from zavisha_core import signals as signals_module  # noqa: E402
+from zavisha_core.judge import Finding  # noqa: E402
+from zavisha_core.results import CheckResult  # noqa: E402
+from zavisha_core.judge import write_gate_report  # noqa: E402
+
+OLD = NOW.timestamp() - 3600
+
+
+def kinds(root: Path) -> list[str]:
+    path = root / ".zavisha" / "feedback" / "signals.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(x)["kind"] for x in path.read_text(encoding="utf-8").splitlines()]
+
+
+def by_id(results, check_id):
+    return next((r for r in results if r.check_id == check_id), None)
+
+
+def gate_report(root: Path, art: Path, findings=(), b2="passed"):
+    results = [] if b2 == "not_run" else [CheckResult("b2.review", CheckStatus(b2), "judge verdict")]
+    return write_gate_report(root, art, results, list(findings))
+
+
+def test_approve_blocked_by_open_critical(tmp_path):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, [Finding("critical", "contradicts the glossary", "q", "L1")], b2="failed")
+    before = art.read_bytes()
+    results = approve(art, "Ann", "", NOW, log)
+    blocked = by_id(results, "approval.gate-critical")
+    assert blocked is not None and blocked.status is CheckStatus.FAILED
+    assert by_id(results, "approval.approve") is None
+    assert art.read_bytes() == before and not log.exists()
+    assert kinds(tmp_path) == ["approval-blocked-critical"]
+
+
+def test_approve_stale_report_does_not_block(tmp_path):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, [Finding("critical", "m", "q", "L1")], b2="failed")
+    art.write_bytes(art.read_bytes() + b"\nOne more line.\n")  # different sha256 than the report
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    missing = by_id(results, "approval.gate-missing")
+    assert missing.status is CheckStatus.UNVERIFIED and "no current gate report" in missing.message
+    assert "approval-no-gate" in kinds(tmp_path)
+
+
+def test_approve_without_report_is_unverified_and_signals(tmp_path):
+    art, log = make(tmp_path)
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    missing = by_id(results, "approval.gate-missing")
+    assert missing.status is CheckStatus.UNVERIFIED and "no current gate report" in missing.message
+    assert kinds(tmp_path) == ["approval-no-gate", "approval"]
+    assert by_id(results, "approval.gate") is None
+
+
+@pytest.mark.parametrize("b2", ["unverified", "not_run", "skipped"])
+def test_approve_report_without_b2_verdict_is_unverified(tmp_path, b2):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, b2=b2)
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    missing = by_id(results, "approval.gate-missing")
+    assert missing.status is CheckStatus.UNVERIFIED and b2 in missing.message
+    assert "approval-no-gate" in kinds(tmp_path)
+
+
+def test_approve_corrupt_report_is_unverified(tmp_path):
+    art, log = make(tmp_path)
+    out = gate_report(tmp_path, art)
+    out.write_text("{not json", encoding="utf-8")
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    assert "no current gate report" in by_id(results, "approval.gate-missing").message
+    assert "approval-no-gate" in kinds(tmp_path)
+
+
+def test_approve_with_clean_current_report_passes(tmp_path):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art)
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.gate").status is CheckStatus.PASSED
+    assert by_id(results, "approval.gate-missing") is None
+    assert kinds(tmp_path) == ["approval"]
+
+
+def test_fast_approval_signal(tmp_path):
+    art, log = make(tmp_path, DRAFT + "line\n" * 200)
+    os.utime(art, (NOW.timestamp() - 30, NOW.timestamp() - 30))
+    results = approve(art, "Ann", "", NOW, log)
+    fast = by_id(results, "approval.fast")
+    assert fast.status is CheckStatus.UNVERIFIED
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    assert "approval-fast" in kinds(tmp_path)
+
+
+@pytest.mark.parametrize("long_file,age", [(False, 30), (True, 3600)])
+def test_not_fast_when_short_or_old(tmp_path, long_file, age):
+    art, log = make(tmp_path, DRAFT + "line\n" * 200 if long_file else DRAFT)
+    os.utime(art, (NOW.timestamp() - age, NOW.timestamp() - age))
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.fast") is None
+    assert "approval-fast" not in kinds(tmp_path)
+
+
+def test_signal_failure_never_blocks_approval(tmp_path, monkeypatch):
+    art, log = make(tmp_path)
+
+    def boom(*args, **kwargs):
+        raise OSError("read-only disk")
+
+    monkeypatch.setattr(signals_module, "record", boom)
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    warning = by_id(results, "approval.signals")
+    assert warning.status is CheckStatus.UNVERIFIED and "read-only disk" in warning.message
+    assert parse_artifact(art).meta["status"] == "approved"
+
+
+def approval_signal(root: Path) -> dict:
+    rows = [json.loads(x) for x in (root / ".zavisha" / "feedback" / "signals.jsonl").read_text(encoding="utf-8").splitlines()]
+    return next(r for r in rows if r["kind"] == "approval")
+
+
+def test_approval_signal_has_null_changed_lines_without_git(tmp_path):
+    art, log = make(tmp_path)
+    approve(art, "Ann", "", NOW, log)
+    row = approval_signal(tmp_path)
+    assert row["changed_lines"] is None and row["path"] == "knowledge/product.md"
+    assert "Body text." not in json.dumps(row)
+
+
+def test_approval_signal_counts_lines_changed_since_head(tmp_path):
+    if shutil.which("git") is None:
+        pytest.skip("git not available")
+    art, log = make(tmp_path)
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "draft"], check=True)
+    art.write_text(DRAFT.replace("Body text.", "Body text changed.\nAnd one more."), encoding="utf-8")
+    approve(art, "Ann", "", NOW, log)
+    assert approval_signal(tmp_path)["changed_lines"] == 3  # 1 removed + 2 added (frontmatter edit comes after)

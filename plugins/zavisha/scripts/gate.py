@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core.gates import run_b1, run_b2, run_gate  # noqa: E402
+from zavisha_core.gates import record_finding_signals, run_b1, run_b2, run_gate  # noqa: E402
 from zavisha_core.judge import write_gate_report  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
@@ -75,6 +75,7 @@ def _judged(args: argparse.Namespace, root: Path) -> int:
         except (OSError, ValueError) as exc:
             results.append(CheckResult("gate.report", CheckStatus.ERROR, f"cannot write the gate report: {exc}",
                                        str(target)))
+        results += record_finding_signals(root, target, findings)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
     return exit_code(results)

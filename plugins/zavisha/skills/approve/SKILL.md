@@ -24,9 +24,10 @@ The user names a file (for example `knowledge/product.md`). If they did not, ask
 
 1. Read the file and show its frontmatter (`status`, `version`, `sources`, `ai_generated`, `verified_by`).
 2. Show what the agent changed since the last approval: run `git diff` and `git log --oneline -- <file>` for that file, and summarise the differences in plain language. List every claim marked `ASSUMPTION`.
-3. Tell the user which checks `approve.py` will run: it validates the metadata itself (required frontmatter fields, non-empty `sources` once approved, `verified_by`) and prints the results. Preview them by reading the file; do not invent or run any command for this, and report honestly anything you could not verify.
-4. If the draft clearly would fail those checks (for example empty `sources`), say what to fix first. The script refuses and leaves the file untouched in that case.
-5. Otherwise give the user the ready command, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path (never print the variable unresolved) and the file as an absolute path, and ask for their name. Give the form for their client (if unsure, give both):
+3. Run the gate before approving: a gate report must exist for the file's current content (`.zavisha/gates/<path with / replaced by __>.json`, written by `/zavisha:gate`). If there is none, or the file changed since the report, suggest running `/zavisha:gate` first. Explain that approving without a current report is still possible but is recorded as `unverified` (`approval.gate-missing`, which also makes the command exit with code 2 although the approval went through), and that an open critical finding in a current report makes the script refuse (`approval.gate-critical`). A report whose B2 review gave no verdict (`unverified`, `skipped`, `not_run`) also counts as no current report. The script also records feedback signals in `.zavisha/feedback/signals.jsonl` (paths and counts only), and warns when a long file was changed less than two minutes before approval.
+4. Tell the user which checks `approve.py` will run: it validates the metadata itself (required frontmatter fields, non-empty `sources` once approved, `verified_by`) and prints the results. Preview them by reading the file; do not invent or run any command for this, and report honestly anything you could not verify.
+5. If the draft clearly would fail those checks (for example empty `sources`), say what to fix first. The script refuses and leaves the file untouched in that case.
+6. Otherwise give the user the ready command, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path (never print the variable unresolved) and the file as an absolute path, and ask for their name. Give the form for their client (if unsure, give both):
 
    CLI, typed in the prompt:
 
@@ -41,7 +42,7 @@ The user names a file (for example `knowledge/product.md`). If they did not, ask
    ```
 
    Optional: `--note "why this is approved"`.
-6. If the user sends you a message starting with `! uv run … approve.py`, do not try to run it: explain that in this client they must run it in a terminal and give the terminal form.
+7. If the user sends you a message starting with `! uv run … approve.py`, do not try to run it: explain that in this client they must run it in a terminal and give the terminal form.
 
 ## Hard rules
 
