@@ -38,7 +38,7 @@ class Diagnosis:
 def _git(root: Path, run: Callable, *args: str) -> str | None:
     try:
         proc = run(
-            ["git", "-C", str(root), "-c", "core.quotepath=false", *args],
+            ["git", "--no-optional-locks", "-C", str(root), "-c", "core.quotepath=false", *args],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
     except (OSError, ValueError):
@@ -67,14 +67,22 @@ def _history(root: Path, run: Callable) -> tuple[list[str], Counter]:
     return subjects, hot
 
 
-def _has_glob(root: Path, pattern: str, depth: int = 2) -> bool:
-    for i in range(depth + 1):
-        prefix = "*/" * i
-        try:
-            if next(root.glob(prefix + pattern), None) is not None:
-                return True
-        except OSError:
+SKIP_DIRS = {"node_modules", ".venv", "venv", "vendor", ".git", "__pycache__", "site-packages"}
+
+
+def _has_glob(root: Path, pattern: str, depth: int = 2, skip: bool = True) -> bool:
+    """Match pattern in root and up to `depth` levels below, skipping vendor/hidden dirs."""
+    try:
+        if next(root.glob(pattern), None) is not None:
+            return True
+        if depth <= 0:
             return False
+        for child in root.iterdir():
+            if child.is_dir() and not (skip and (child.name in SKIP_DIRS or child.name.startswith("."))):
+                if _has_glob(child, pattern, depth - 1, skip):
+                    return True
+    except OSError:
+        return False
     return False
 
 

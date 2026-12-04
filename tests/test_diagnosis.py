@@ -110,3 +110,28 @@ def test_cli_json_roundtrip(tmp_path):
     assert proc.returncode == 0
     assert "maturity" in json.loads(proc.stdout)
     assert "maturity" in json.loads(to_json(diagnose(tmp_path)))
+
+
+def _snapshot(root):
+    return sorted(
+        (str(p.relative_to(root)), p.stat().st_mtime_ns, p.stat().st_size)
+        for p in root.rglob("*") if p.is_file()
+    )
+
+
+def test_diagnose_is_read_only(tmp_path):
+    _init(tmp_path)
+    _commit(tmp_path, "src/a.py", "feat: a")
+    (tmp_path / "untracked.txt").write_text("x", encoding="utf-8")
+    before = _snapshot(tmp_path)
+    diagnose(tmp_path)
+    assert _snapshot(tmp_path) == before
+
+
+def test_vendor_test_files_ignored(tmp_path):
+    pkg = tmp_path / "node_modules" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "a.test.js").write_text("", encoding="utf-8")
+    d = diagnose(tmp_path)
+    assert d.tests is False
+    assert "no tests" in d.risks
