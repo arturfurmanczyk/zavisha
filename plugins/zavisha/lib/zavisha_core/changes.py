@@ -20,7 +20,8 @@ _WAY_STAGES = {
 }
 _STAGE_TIER = {"explore": "explore", "specify": "specify", "plan": "specify", "build": "build",
                "review": "review_task"}
-_ESCALATE_AFTER = 3
+# at most 3 fix rounds: rounds 1-2 on the stage tier, round 3 (after 2 failures) one tier up
+_ESCALATE_AFTER = 2
 _WAY_BLOCK = re.compile(r"<!-- way:(\w+) -->\n(.*?)<!-- /way -->\n", re.DOTALL)
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 # every code point str.splitlines() splits on
@@ -107,7 +108,8 @@ def read_progress(change_dir: Path) -> list[dict]:
 
 def model_for(cfg: WorkshopConfig, stage: str, mechanical: bool = False, failed_rounds: int = 0,
               final: bool = False) -> str:
-    """Model for a stage per the configured tiers; escalated one tier after 3 failed review rounds."""
+    """Model for a stage per the configured tiers; escalated one tier once 2 rounds have failed
+    (round 3 is the last; after it the human takes over)."""
     if stage not in STAGES:
         raise ValueError(f"unknown stage '{stage}'; expected one of {list(STAGES)}")
     if stage == "build" and mechanical:

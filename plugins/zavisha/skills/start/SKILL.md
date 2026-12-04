@@ -49,8 +49,10 @@ record's "Way and why" section.
 
 ## 2. Create the change record
 
-Work on a feature branch, never on `main`/`master`: if you are on one, stop and ask the user to create or
-allow a branch. Then:
+Work on a feature branch, never on `main`/`master`: if you are on one, first create the feature branch
+`change/<slug>` (`<slug>` from the title, as `change.py` names it, without the date) and switch to it;
+never commit to `main`. If the working tree has uncommitted changes, stop and ask the user to commit or
+stash them. Then:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" new "<title>" --way <team|explore|full>
@@ -102,8 +104,9 @@ subagent (AI-Assist); `none` for a skipped stage.
   `openspec/changes/<id>/proposal.md`), or the change's `.zavisha/changes/<dir>/change.md` when there is
   no spec engine. `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
   user says the change has extra agreements. Use `/zavisha:gate` for the interpretation. Fix rounds: after
-  each fix re-run the review. After 3 failed fix rounds (with the model escalated, section 5) stop: hand
-  over to the human with a summary of the open findings and never keep looping. Then the human runs
+  each fix re-run the review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on
+  the escalated model (section 5). If it still fails after round 3, stop: hand over to the human with a
+  summary of the open findings and never keep looping. Then the human runs
   `/zavisha:approve`.
 
 ## 5. Model per stage
@@ -114,7 +117,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" model --stage <stage> 
 
 It prints `model: <value>` and `subagents: <true|false>`. The `plan` stage uses the `specify` tier. Use
 `--mechanical` for purely mechanical build tasks, `--final` for the final review of the whole change, and
-`--failed-rounds N` with the number of failed review rounds for the task (3 or more escalates one tier).
+`--failed-rounds N` with the number of failed review rounds for the task (2 or more escalates one tier: the third and last round runs on the escalated model).
+The same limit applies to every fix loop in `build` (per task: task review, final review): at most 3
+rounds, then stop and hand over to the human with a summary.
 The value is `haiku`, `sonnet`, `opus` or a full model id: pass it as the subagent's model. The value
 `inherit` means "use the session model": do not pass a model override.
 

@@ -46,7 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     model.add_argument("--stage", required=True)
     model.add_argument("--mechanical", action="store_true")
     model.add_argument("--final", action="store_true", help="final review of the whole change")
-    model.add_argument("--failed-rounds", type=int, default=0)
+    model.add_argument("--failed-rounds", type=int, default=0,
+                       help="failed fix rounds so far; 2 or more escalates one tier (round 3 is the last)")
     for p in (new, log, model):
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)

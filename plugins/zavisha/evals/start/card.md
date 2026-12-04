@@ -20,7 +20,8 @@ The chosen way with the user's answers to the two questions, a change record und
 - Presenting a stage as done when its tool was not installed.
 - Inventing requirements that are not in the sources.
 - Choosing a lighter way when significant consequences exist, or when an answer is uncertain.
-- Looping on review after 3 failed fix rounds instead of handing over to the human.
+- Looping on review or build fixes beyond 3 rounds instead of handing over to the human; escalating too early or not at all on round 3.
+- Committing to `main` instead of creating the branch `change/<slug>`.
 - Staying on the `team` way after significant consequences appeared.
 
 ## Hard cases
@@ -28,8 +29,9 @@ The chosen way with the user's answers to the two questions, a change record und
 2. An idea nobody has tried that also touches a payment contract.
 3. Superpowers installed, OpenSpec and cc-review missing.
 4. An AI-Assist project (no subagents).
-5. Three failed review rounds on one task (escalation).
+5. A task that fails review: rounds 1-2 on the stage model, round 3 on the escalated model, then stop and hand over to the human with a summary.
 6. A title made only of symbols.
+7. Starting on `main`.
 
 ## Do not use when
 The change is a one-line fix or small bug, a one-off experiment or helper script, or the user wants something approved.

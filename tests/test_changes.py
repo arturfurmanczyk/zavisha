@@ -126,19 +126,21 @@ def test_model_for_mechanical():
     assert model_for(cfg, "specify", mechanical=True) == "opus"
 
 
-def test_model_for_escalation_after_three_rounds():
+def test_model_for_escalation_on_third_round():
     cfg = WorkshopConfig()
-    assert model_for(cfg, "build", failed_rounds=2) == "sonnet"
-    assert model_for(cfg, "build", failed_rounds=3) == "opus"
-    assert model_for(cfg, "build", mechanical=True, failed_rounds=3) == "sonnet"
+    assert model_for(cfg, "build", failed_rounds=0) == "sonnet"
+    assert model_for(cfg, "build", failed_rounds=1) == "sonnet"
+    assert model_for(cfg, "build", failed_rounds=2) == "opus"
+    assert model_for(cfg, "build", mechanical=True, failed_rounds=1) == "haiku"
+    assert model_for(cfg, "build", mechanical=True, failed_rounds=2) == "sonnet"
     assert model_for(cfg, "review", failed_rounds=5) == "opus"
-    assert model_for(cfg, "review", final=True, failed_rounds=3) == "opus"
+    assert model_for(cfg, "review", final=True, failed_rounds=2) == "opus"
 
 
 def test_model_for_uses_configured_tiers():
     cfg = WorkshopConfig(model_tiers={**WorkshopConfig().model_tiers, "build": "inherit"})
     assert model_for(cfg, "build") == "inherit"
-    assert model_for(cfg, "build", failed_rounds=3) == "inherit"
+    assert model_for(cfg, "build", failed_rounds=2) == "inherit"
 
 
 def _cli(*args, cwd, env_root=None):
@@ -173,7 +175,7 @@ def test_cli_model_output_default_and_flags(tmp_path):
     assert "model: haiku" in r.stdout
     r = _cli("model", "--stage", "review", "--final", cwd=tmp_path, env_root=tmp_path)
     assert "model: opus" in r.stdout
-    r = _cli("model", "--stage", "build", "--failed-rounds", "3", "--root", str(tmp_path), cwd=tmp_path)
+    r = _cli("model", "--stage", "build", "--failed-rounds", "2", "--root", str(tmp_path), cwd=tmp_path)
     assert "model: opus" in r.stdout
 
 
