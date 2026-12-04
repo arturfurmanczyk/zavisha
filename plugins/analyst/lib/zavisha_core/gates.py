@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from .artifact import Artifact, parse_artifact, parse_text, required_sections, validate_metadata
-from .config import ConfigError, load_config
+from .config import ConfigError, WorkshopConfig, load_config
+from .judge import Finding, Judge, findings_to_results, get_judge, write_gate_report
 from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, lint_knowledge, table_rows
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
@@ -618,3 +619,81 @@ def run_b1(root: Path, targets: list[Path] | None, changed_from: str | None,
         else:
             files = [(p, e) for p, e in files if p in changed]
     return results + _restricted(scope, files, lang, ctx, full_scan_deleted=changed_from is not None)
+
+
+# --- gate B2 and gate runs ---------------------------------------------------------------------
+
+def _approved_context(root: Path) -> list[Path]:
+    files = sorted(p for p in (root / "knowledge").rglob("*.md") if p.is_file())
+    return [p for p in files if isinstance(a := parse_artifact(p), Artifact) and a.meta.get("status") == "approved"]
+
+
+def _context_text(root: Path, paths: list[Path]) -> tuple[str, list[CheckResult]]:
+    parts, notes = [], []
+    for path in paths:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            notes.append(_result("b2.context", CheckStatus.UNVERIFIED, f"cannot read context file: {exc}", str(path)))
+            continue
+        try:
+            label = path.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            label = path.name
+        parts.append(f"--- FILE {label} ---\n{text}")
+    return "\n\n".join(parts), notes
+
+
+def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: Judge | None = None,
+           instructions: str = "", findings_out: list[Finding] | None = None) -> list[CheckResult]:
+    """Gate B2: ask the judge to review `target` against `context` (default: approved knowledge files).
+
+    Appends the judge's findings to `findings_out` when given. Every technical problem is `unverified`.
+    """
+    root = Path(root)
+    try:
+        cfg = load_config(root)
+        results: list[CheckResult] = []
+    except ConfigError as exc:
+        cfg = WorkshopConfig()
+        results = [_result("b2.config", CheckStatus.UNVERIFIED, f"config unusable ({exc}); using defaults")]
+    if cfg.judge != "claude":
+        results.append(_result("b2.provider", CheckStatus.SKIPPED,
+                               f"judge '{cfg.judge}' is planned in plan 04; using claude"))
+    try:
+        artifact_text = Path(target).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return results + [_result("b2.artifact", CheckStatus.ERROR, f"cannot read artifact: {exc}", str(target))]
+    paths = list(context) if context else _approved_context(root)
+    context_text, notes = _context_text(root, paths)
+    results += notes
+    if not context_text:
+        results.append(_result("b2.context", CheckStatus.UNVERIFIED, "no approved knowledge to judge against"))
+    outcome = (judge or get_judge(cfg)).review(artifact_text, context_text, instructions)
+    if isinstance(outcome, CheckResult):
+        return results + [outcome]
+    if findings_out is not None:
+        findings_out += outcome
+    return results + findings_to_results(outcome)
+
+
+def run_gate(root: Path, target: Path, path_mode: str | None = None, context: list[Path] | None = None,
+             judge: Judge | None = None, instructions: str = "") -> list[CheckResult]:
+    """Run the short (B1) or full (B1 + B2) path on one artifact and always write the gate report."""
+    root = Path(root)
+    if path_mode is None:
+        try:
+            path_mode = load_config(root).gate_path_default
+        except ConfigError:
+            path_mode = "short"
+    target = Path(target)
+    target = target if target.is_absolute() else root / target
+    results = run_b1(root, [target], None)
+    findings: list[Finding] = []
+    if path_mode == "full":
+        results += run_b2(root, target, context, judge, instructions, findings)
+    try:
+        write_gate_report(root, target, results, findings)
+    except (OSError, ValueError) as exc:
+        results.append(_result("gate.report", CheckStatus.ERROR, f"cannot write the gate report: {exc}", str(target)))
+    return results

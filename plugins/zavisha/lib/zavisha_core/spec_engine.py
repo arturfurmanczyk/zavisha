@@ -48,21 +48,23 @@ def _kill_tree(proc: subprocess.Popen) -> None:
 
 
 def run_bounded(cmd: list[str], *, timeout: float, cwd: Path | None = None, env: dict[str, str] | None = None,
-                **_ignored) -> subprocess.CompletedProcess:
+                input: str | None = None, **_ignored) -> subprocess.CompletedProcess:
     """Run `cmd` and return within roughly `timeout` seconds even if grandchildren hold its pipes.
 
     The child gets its own process group/session. On timeout the whole tree is killed
     (`taskkill /T /F` on Windows, `killpg` elsewhere), the pipes are drained for at most a few
-    seconds, and `subprocess.TimeoutExpired` is raised. Accepts and ignores `subprocess.run`-style
-    keyword arguments so it can stand in for it; output is always captured as UTF-8 text.
+    seconds, and `subprocess.TimeoutExpired` is raised. `input` (text) is written to stdin, otherwise
+    stdin is closed. Other `subprocess.run`-style keyword arguments are accepted and ignored so it can
+    stand in for it; output is always captured as UTF-8 text.
     """
     flags: dict = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
                    else {"start_new_session": True})
-    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **flags)
+    stdin = subprocess.DEVNULL if input is None else subprocess.PIPE
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace", **flags)
     try:
         try:
-            out, err = proc.communicate(timeout=timeout)
+            out, err = proc.communicate(input, timeout=timeout)
         except subprocess.TimeoutExpired:
             _kill_tree(proc)
             try:
