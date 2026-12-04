@@ -6,6 +6,7 @@ from pathlib import Path
 
 from zavisha_core.gates import FORBIDDEN_TERMS, check_forbidden_terms, check_version_bump, run_b1
 from zavisha_core.results import CheckStatus, exit_code
+from zavisha_core.spec_engine import run_bounded
 
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATES = REPO / "plugins" / "zavisha" / "templates" / "knowledge"
@@ -466,6 +467,50 @@ def test_full_run_version_checks_every_knowledge_markdown(tmp_path):
     failed = [r for r in run_b1(root, None, None, today=TODAY)
               if r.check_id == "b1.version-bump" and r.status is CheckStatus.FAILED]
     assert len(failed) == 1 and "extra.md" in failed[0].location
+
+
+def test_changed_from_delete_only_commit_in_approved_change_fails(tmp_path):
+    root, cdir, p = _approved_change(tmp_path)
+    _git(root, "checkout", "-b", "feature")
+    _git(root, "rm", "-q", "openspec/changes/add-task-reminders/tasks.md")
+    _commit(root)
+    assert _has(run_b1(root, None, "main"), CheckStatus.FAILED, "tasks.md")
+
+
+def test_changed_from_move_out_of_approved_change_fails(tmp_path):
+    root, cdir, p = _approved_change(tmp_path)
+    _git(root, "checkout", "-b", "feature")
+    _git(root, "mv", "openspec/changes/add-task-reminders/tasks.md", "moved-tasks.md")
+    _commit(root)
+    assert _has(run_b1(root, None, "main"), CheckStatus.FAILED, "tasks.md")
+
+
+def test_listing_baseline_failure_is_unverified_not_silent(tmp_path):
+    root, f = _approved_repo(tmp_path)
+
+    def failing(cmd, **kw):
+        if "ls-tree" in cmd and "-r" in cmd:
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: boom")
+        return run_bounded(cmd, **kw)
+
+    def slow(cmd, **kw):
+        if "ls-tree" in cmd and "-r" in cmd:
+            raise subprocess.TimeoutExpired(cmd, 1)
+        return run_bounded(cmd, **kw)
+
+    for runner in (failing, slow):
+        results = run_b1(root, None, "HEAD", run=runner)
+        assert _has(results, CheckStatus.UNVERIFIED, "approved artifacts"), results
+        assert exit_code(results) == 2
+
+
+def test_changed_from_messages_name_the_merge_base(tmp_path):
+    root, f = _approved_repo(tmp_path)
+    _git(root, "checkout", "-b", "feature")
+    new = root / "knowledge" / "extra.md"
+    new.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    messages = [r.message for r in run_b1(root, None, "main") if r.check_id == "b1.version-bump"]
+    assert messages and all("merge-base of main" in m for m in messages), messages
 
 
 # --- CLI -------------------------------------------------------------------------------------

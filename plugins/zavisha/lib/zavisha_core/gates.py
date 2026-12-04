@@ -166,6 +166,7 @@ class _Baseline:
         self.root = Path(root).resolve()
         self.ref, self.run = ref, run
         self.commit: str | None = None
+        self.label = ref                     # how messages name the baseline
         self.error: str | None = None
         self.renames: dict[str, str] = {}    # current relative path -> path at the baseline
         self._open(merge)
@@ -191,6 +192,7 @@ class _Baseline:
                               "(shallow clone or unrelated history)")
                 return
             self.commit = base.split()[0]
+            self.label = f"merge-base of {self.ref} ({self.commit[:7]})"
         diff, reason = _git_out(self.root, self.run, "diff", "-M", "--name-status", "-z", "--relative", self.commit)
         if diff is None:
             self.commit, self.error = None, f"cannot detect renames: {reason}"
@@ -270,7 +272,7 @@ class _Baseline:
         if isinstance(current, CheckResult):
             if kind == "approved":
                 return _result(VERSION_CHECK, CheckStatus.FAILED,
-                               f"approved artifact lost its frontmatter or it no longer parses ({self.ref} "
+                               f"approved artifact lost its frontmatter or it no longer parses ({self.label} "
                                "had it approved); restore it and bump the version", str(path))
             if kind == "unknown":
                 return _unverified(path, "the baseline frontmatter does not parse; approval state unknown")
@@ -278,11 +280,11 @@ class _Baseline:
                 return _result(VERSION_CHECK, CheckStatus.SKIPPED, "no frontmatter: nothing approved", str(path))
             return current
         if kind == "absent":
-            return _result(VERSION_CHECK, CheckStatus.PASSED, f"new file (absent at {self.ref})", str(path))
+            return _result(VERSION_CHECK, CheckStatus.PASSED, f"new file (absent at {self.label})", str(path))
         if kind == "unknown":
             return _unverified(path, "the baseline frontmatter does not parse; approval state unknown")
         if kind == "draft":
-            return _result(VERSION_CHECK, CheckStatus.PASSED, f"not approved at {self.ref}", str(path))
+            return _result(VERSION_CHECK, CheckStatus.PASSED, f"not approved at {self.label}", str(path))
         old, new = str(base_art.meta.get("version")), str(current.meta.get("version"))
         if old != new:
             return _result(VERSION_CHECK, CheckStatus.PASSED, f"version changed {old} -> {new}", str(path))
@@ -320,8 +322,11 @@ class _Baseline:
         """Approved artifacts of the baseline that are gone; renamed ones are checked at their new path."""
         if self.error:
             return []
-        out, _ = _git_out(self.root, self.run, "ls-tree", "-r", "--name-only", "-z", self.commit, "--",
-                          f"./{scope.knowledge.name}", f"./{scope.changes_rel}")
+        out, reason = _git_out(self.root, self.run, "ls-tree", "-r", "--name-only", "-z", self.commit, "--",
+                               f"./{scope.knowledge.name}", f"./{scope.changes_rel}")
+        if out is None:
+            return [_unverified(self.root, f"cannot list approved artifacts at {self.label} "
+                                           f"to look for deleted ones: {reason}")]
         results: list[CheckResult] = []
         moved = {old: new for new, old in self.renames.items()}
         for name in (out or "").split("\0"):
@@ -340,7 +345,7 @@ class _Baseline:
     def changed_files(self) -> tuple[set[Path], str | None]:
         """Files changed since the baseline (committed, staged, working tree, untracked) under the root."""
         names: set[str] = set()
-        for args in (("diff", "--name-only", "-z", "--relative", self.commit),
+        for args in (("diff", "--name-only", "--no-renames", "-z", "--relative", self.commit),
                      ("ls-files", "--others", "--exclude-standard", "-z")):
             out, reason = _git_out(self.root, self.run, *args)
             if out is None:
@@ -550,6 +555,8 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
                                        "not under knowledge/ or a spec change directory", str(path)))
             continue
         kind, change = where
+        if kind == "change":     # a deleted or moved file counts too: the approval covers the directory
+            touched[change] = touched.get(change, False) or (explicit and path == scope.status_file(change))
         if not path.is_file():
             if explicit:
                 results.append(ctx.check_missing(path) or _result("b1.scope", CheckStatus.ERROR,
@@ -568,8 +575,6 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
         else:
             if path.name == "spec.md":
                 spec_sources.setdefault(change, set()).add(path)
-            named = path == scope.status_file(change) and explicit
-            touched[change] = touched.get(change, False) or named
     for change, sources in spec_sources.items():
         results += _spec_checks(scope, change, sources, lang)
     for change, named in touched.items():
