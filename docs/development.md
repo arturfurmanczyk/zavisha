@@ -100,6 +100,13 @@ The `privacy` plugin has a `PreToolUse` hook (`raw_guard_hook.py`, matcher `Read
 
 Limits: this is a text match and best-effort, not a guarantee. It does not cover indirect access: `cd raw` followed by a relative path, shell variables, `ls raw` without a trailing slash, wildcards such as `r*w/` in a shell command, interpreters reading files from inside a script, MCP file tools. The brace rule also blocks commands that merely mention `raw` inside braces (`jq '{raw: .x}'`); this fails safe. R29 also rejects workshop-script calls whose path contains `(`, `)`, `{`, `}`, `&` or `$` (for example `C:/Program Files (x86)/...`); run those by hand. A block of a command that names a workshop script adds the hint that script calls need the resolved plugin path, without `$ { } ( ) & ; |`. The hook runs only while the `privacy` plugin is installed.
 
+## Releases and versions
+
+- The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
+- Record every release in `CHANGELOG.md` under a `## [x.y.z]` heading, with `Added`, `Changed`, `Fixed` and `Removed` subsections in the Keep a Changelog style.
+- Current release: 0.2.0 for `zavisha`, `analyst` and `privacy`; `architect` and `publish` are still 0.1.0.
+- Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. Check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
+
 ## Updates
 
 - A marketplace added from a local path loads plugins in place at every session start. No version bump is needed locally; use `/reload-plugins` in a running session.
