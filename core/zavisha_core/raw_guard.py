@@ -9,14 +9,13 @@ from .guard import GuardDecision
 
 SHELL_TOOLS = {"Bash", "PowerShell"}
 PATH_TOOLS = {"Read", "Grep", "Glob", "NotebookRead"}
-PATH_KEYS = ("file_path", "notebook_path", "path")
 RAW_TEXT_RE = re.compile(
     r"""(^|[\s"'=/\\:,({@])raw[/\\]|\{[^}]*\braw\b[^}]*\}""", re.IGNORECASE)  # 2nd branch: {raw,x}
 WORKSHOP_SCRIPTS = ("source_import.py", "anonymize.py")
 PYTHON_RE = re.compile(r"python(3(\.\d+)?)?|py|pythonw")
 PYTHON_FLAGS = {"-I", "-u", "-B", "-E", "-s", "-O"}
-UV_VALUE_FLAGS = {"--with", "--python", "-p", "--project", "--directory", "--with-requirements",
-                  "--env-file", "--extra", "--group", "--index"}
+UV_FLAGS = {"--script", "-q", "--quiet", "--no-project", "--isolated"}
+UV_VALUE_FLAGS = {"--with", "-w", "--python", "-p"}
 TOKEN_RE = re.compile(r"\"[^\"]*\"|'[^']*'|\S+")
 CHAIN_CHARS = (";", "&", "|", "`", "$", ">", "<", "(", ")", "{", "}", "\n", "\r")
 GLOB_CHARS = "*?[{"
@@ -25,6 +24,7 @@ REASON_SEARCH = (
     "Blocked: raw/ holds unprocessed sources and this search would reach it. "
     "Search sources/ instead (set path=sources/ or another folder that does not contain raw/)."
 )
+REASON_SCRIPT_HINT = " Workshop script calls need the resolved plugin path, without $ { } ( ) & ; |."
 REASON = (
     "Blocked: raw/ holds unprocessed sources. Import and anonymise them first "
     "(/zavisha:ingest); then read sources/."
@@ -104,7 +104,15 @@ def _is_workshop_script_call(command: str) -> bool:
             return False
         i = 2
         while i < len(tokens) and tokens[i].startswith("-"):
-            i += 2 if tokens[i] in UV_VALUE_FLAGS else 1
+            flag = tokens[i]
+            if flag in UV_FLAGS:
+                i += 1
+            elif flag in UV_VALUE_FLAGS:
+                i += 2
+            elif flag.split("=", 1)[0] in ("--with", "--python") and "=" in flag:
+                i += 1
+            else:
+                return False  # any other flag may take a value and swallow the script path
     else:
         return False
     return i < len(tokens) and _is_workshop_script(tokens[i])
@@ -124,6 +132,8 @@ def decide_raw(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(False)
         if _is_workshop_script_call(command):
             return GuardDecision(False)
+        if any(name in command.lower() for name in WORKSHOP_SCRIPTS):
+            return GuardDecision(True, REASON + REASON_SCRIPT_HINT)
         return GuardDecision(True, REASON)
 
     if tool not in PATH_TOOLS:
@@ -164,7 +174,9 @@ def decide_raw(hook_input: dict, project_root: Path) -> GuardDecision:
 
     pattern = tool_input.get("pattern")  # Glob
     if not isinstance(pattern, str) or not pattern:
-        return GuardDecision(_search_blocked(search_base, raw_dir), REASON_SEARCH)
+        if _search_blocked(search_base, raw_dir):
+            return GuardDecision(True, REASON_SEARCH)
+        return GuardDecision(False)
     if RAW_TEXT_RE.search(pattern) or pattern.lower().startswith("raw/") or pattern.lower() == "raw":
         return GuardDecision(True, REASON)
     # The directory the pattern starts walking from; a wildcard in the first segment keeps it

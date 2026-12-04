@@ -26,6 +26,10 @@ From the project root, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin 
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/anonymize.py" raw/<file> --out sources/<file>
 ```
 
+Workshop script calls need the resolved plugin path, without `$ { } ( ) & ; |`: the raw-sources guard blocks
+a command that contains any of those characters, so write the real path, not `${CLAUDE_PLUGIN_ROOT}`, and run it
+as a single plain command.
+
 `--level off|rules|full` overrides `privacy.level` from the config; `--root <path>` sets the project root.
 The input must be UTF-8 text (convert PDF and Office files first). The output path must differ from the input.
 Show the result table as it is and keep the statuses:

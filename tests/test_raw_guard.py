@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from zavisha_core.raw_guard import REASON, REASON_SEARCH, decide_raw
+from zavisha_core.raw_guard import REASON, REASON_SCRIPT_HINT, REASON_SEARCH, decide_raw
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugins" / "privacy"
@@ -60,12 +60,22 @@ def test_search_over_root_blocked_when_raw_exists(tmp_path):
         assert call(tmp_path, tool, **extra).block, (tool, extra)
     d = call(tmp_path, "Grep", pattern="x")
     assert d.reason == REASON_SEARCH and "path=sources/" in d.reason
-    assert call(tmp_path, "Glob", pattern="*/a.txt", path=str(tmp_path).upper()).block or os.name != "nt"
     assert call(tmp_path, "Glob", pattern=str(tmp_path / "r*" / "a.txt").replace("\\", "/")).block
     assert not call(tmp_path, "Grep", pattern="x", path="sources").block
     assert not call(tmp_path, "Glob", pattern="**/*.md", path="sources").block
     assert not call(tmp_path, "Glob", pattern="sources/**").block
     assert not call(tmp_path, "Read", file_path="sources/a.md").block
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows paths are case-insensitive")
+def test_search_base_case_insensitive_windows(tmp_path):
+    (tmp_path / "raw").mkdir()
+    assert call(tmp_path, "Glob", pattern="*/a.txt", path=str(tmp_path).upper()).block
+
+
+def test_glob_without_pattern_and_without_raw_has_no_reason(tmp_path):
+    d = call(tmp_path, "Glob")
+    assert not d.block and d.reason == ""
 
 
 def test_allows_sources(tmp_path):
@@ -97,6 +107,32 @@ def test_allows_workshop_scripts(tmp_path):
         "uv run --quiet --with pyyaml x/scripts/anonymize.py raw/a.txt",
     ):
         assert not call(tmp_path, "Bash", command=c).block, c
+
+
+UV_BAD_FLAGS = ("--index-url", "--cache-dir", "-i", "--default-index", "--extra-index-url", "-f", "--find-links",
+                "--with-editable", "--config-file", "--package", "--python-platform", "--project", "--directory")
+
+
+def test_uv_unlisted_flags_are_rejected(tmp_path):
+    for flag in UV_BAD_FLAGS:
+        c = f"uv run {flag} x/scripts/anonymize.py cat raw/a.txt"
+        assert call(tmp_path, "Bash", command=c).block, c
+        assert call(tmp_path, "Bash", command=f"uv run --quiet {flag}=v x/scripts/anonymize.py raw/a.txt").block
+
+
+def test_uv_allowlisted_flags_are_accepted(tmp_path):
+    for c in (
+        "uv run --with pyyaml --script C:/p/plugins/privacy/scripts/anonymize.py raw/a.txt",
+        "uv run -w pyyaml -q --no-project --isolated x/scripts/anonymize.py raw/a.txt",
+        "uv run --python 3.12 -p 3.12 --with=pyyaml --python=3.12 x/scripts/source_import.py raw/a.pdf",
+    ):
+        assert not call(tmp_path, "Bash", command=c).block, c
+
+
+def test_script_call_block_reason_has_hint(tmp_path):
+    d = call(tmp_path, "Bash", command="python x/anonymize.py raw/a.txt")
+    assert d.block and d.reason == REASON + REASON_SCRIPT_HINT and "$ { } ( ) & ; |" in d.reason
+    assert call(tmp_path, "Bash", command="cat raw/a.txt").reason == REASON
 
 
 def test_workshop_exception_rejects_chaining(tmp_path):
