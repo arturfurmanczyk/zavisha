@@ -36,9 +36,9 @@ Rules that hold regardless of implementation. State each as a testable sentence.
 
 Describe how work flows, step by step, with the role responsible for each step.
 
-| ID | Process | Steps | Roles |
-|----|---------|-------|-------|
-| PROC-001 | Example: handle a return | Receive request, inspect, refund | ROLE-001 |
+| ID | Process | Steps | Roles | Source |
+|----|---------|-------|-------|--------|
+| PROC-001 | Example: handle a return | Receive request, inspect, refund | ROLE-001 | ASSUMPTION |
 
 <!-- section: roles -->
 ## Roles
@@ -65,7 +65,7 @@ Questions that block a confident answer. Resolve them or turn them into decision
 
 | ID | Question | Owner | Status |
 |----|----------|-------|--------|
-| Q-1 | Example: are gift orders a separate process? | TBD | open |
+| Q-101 | Example: are gift orders a separate process? | TBD | open |
 
 <!-- section: agent-rules -->
 ## Agent rules

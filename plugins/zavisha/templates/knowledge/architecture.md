@@ -20,7 +20,7 @@ Conventions every change must follow: naming, testing, security, review.
 
 | ID | Standard | Applies to | Source |
 |----|----------|------------|--------|
-| RULE-001 | Example: all secrets come from environment variables | all services | ASSUMPTION |
+| RULE-101 | Example: all secrets come from environment variables | all services | ASSUMPTION |
 
 <!-- section: systems -->
 ## Systems
@@ -65,7 +65,7 @@ Questions that block a confident answer. Resolve them or turn them into decision
 
 | ID | Question | Owner | Status |
 |----|----------|-------|--------|
-| Q-2 | Example: which system is the source of truth for stock? | TBD | open |
+| Q-201 | Example: which system is the source of truth for stock? | TBD | open |
 
 <!-- section: agent-rules -->
 ## Agent rules

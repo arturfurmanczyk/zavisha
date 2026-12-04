@@ -2,9 +2,8 @@
 
 Definitions: an ID in the first column of a table row. Every other occurrence of an ID
 (prose, other columns, files under specs/ and openspec/) is a reference. Fenced code blocks
-and frontmatter are ignored. Rows marked as examples (a cell starting with "Example:") still
-count as definitions for dead-reference purposes, but are left out of the uniqueness check
-because the shipped templates reuse the same example IDs in several files.
+and frontmatter are ignored. Markdown emphasis, code ticks and link syntax around a
+first-cell ID are stripped before matching.
 """
 from __future__ import annotations
 
@@ -26,6 +25,8 @@ LAYER_FILES = ("product", "domain", "architecture")
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
+_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_MD_FILE_TOKEN_RE = re.compile(r"[\w./\-]+\.md(?![\w.-])")
 
 
 @dataclass
@@ -35,7 +36,6 @@ class _Row:
     cells: list[str]
     section: str | None
     header: list[str] | None
-    example: bool
 
 
 @dataclass
@@ -55,6 +55,11 @@ def _split_row(line: str) -> list[str]:
     if parts and not parts[-1].strip():
         parts = parts[:-1]
     return [p.strip().replace("\\|", "|") for p in parts]
+
+
+def _plain(cell: str) -> str:
+    """Cell text without link syntax, emphasis and code ticks."""
+    return re.sub(r"[*_`]", "", _LINK_RE.sub(lambda m: m.group(1), cell)).strip()
 
 
 def _body_start(lines: list[str]) -> int:
@@ -100,9 +105,8 @@ def _scan_file(path: Path, definitions: bool) -> tuple[list[_Row], list[tuple[st
                 in_table = True
                 header = cells
                 texts = cells
-            elif definitions and cells and ID_RE.fullmatch(cells[0]):
-                example = any(c.lower().startswith("example:") for c in cells[1:])
-                rows.append(_Row(path, number, cells, section, header, example))
+            elif definitions and cells and ID_RE.fullmatch(_plain(cells[0])):
+                rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             else:
                 texts = cells
@@ -146,8 +150,7 @@ def _loc(path: Path, line: int | None = None) -> str:
 def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
     seen: dict[str, list[_Row]] = {}
     for row in _scan(knowledge_dir).rows:
-        if not row.example:
-            seen.setdefault(row.cells[0], []).append(row)
+        seen.setdefault(row.cells[0], []).append(row)
     results = [
         _result("knowledge.id-unique", CheckStatus.FAILED,
                 f"{id_} is defined {len(rows)} times (also at "
@@ -209,7 +212,7 @@ def check_sources(knowledge_dir: Path) -> list[CheckResult]:
     for (path, section, _), rows in tables.items():
         header = [h.strip().lower() for h in rows[0].header or []]
         if "source" not in header:
-            results.append(_result("knowledge.source", CheckStatus.SKIPPED,
+            results.append(_result("knowledge.source", CheckStatus.FAILED,
                                    f"table in '{section}' has no Source column", _loc(path, rows[0].line)))
             continue
         col = header.index("source")
@@ -268,19 +271,23 @@ def check_review_due(knowledge_dir: Path, today: date) -> list[CheckResult]:
 
 
 def check_orphans(knowledge_dir: Path) -> list[CheckResult]:
-    """Every .md in knowledge/ except index.md and log.md must be named in index.md."""
+    """Every .md in knowledge/ except index.md itself must be named in index.md.
+
+    Named means a whole path token (link target, table cell or plain text), never a substring.
+    """
     kdir = Path(knowledge_dir)
     index = kdir / "index.md"
     try:
         index_text = index.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return [_result("knowledge.orphan", CheckStatus.FAILED, "index.md is missing or unreadable", str(index))]
+    tokens = {t.replace("\\", "/").removeprefix("./") for t in _MD_FILE_TOKEN_RE.findall(index_text)}
     results = []
     for path in _md_files(kdir):
         rel = path.relative_to(kdir).as_posix()
-        if rel in ("index.md", "log.md"):
+        if rel == "index.md":
             continue
-        if rel not in index_text and path.name not in index_text:
+        if rel not in tokens:
             results.append(_result("knowledge.orphan", CheckStatus.FAILED,
                                    f"{rel} is not listed in index.md", str(path)))
     return results or [_result("knowledge.orphan", CheckStatus.PASSED,

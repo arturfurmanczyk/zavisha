@@ -1,4 +1,7 @@
+import os
 import shutil
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -13,9 +16,10 @@ from zavisha_core.knowledge_checks import (
     collect_ids,
     lint_knowledge,
 )
-from zavisha_core.results import CheckStatus
+from zavisha_core.results import CheckStatus, exit_code
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "templates" / "knowledge"
+SCRIPT = Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "scripts" / "knowledge_lint.py"
 TODAY = date(2026, 3, 1)  # before the templates' review_by (2026-07-01)
 
 
@@ -45,6 +49,10 @@ def _statuses(results):
     return {r.status for r in results}
 
 
+def _passed(results):
+    return bool(results) and all(r.status is CheckStatus.PASSED for r in results)
+
+
 def _failed(results):
     return [r for r in results if r.status is CheckStatus.FAILED]
 
@@ -71,7 +79,7 @@ def test_collect_ids_ignores_fenced_code(tmp_path):
 
 def test_unique_ids_pass_and_fail(tmp_path):
     _, k = _project(tmp_path)
-    assert _statuses(check_unique_ids(k)) == {CheckStatus.PASSED}
+    assert _passed(check_unique_ids(k))
     _add_row(k / "domain.md", "| TERM-002 | Customer | Buyer | ASSUMPTION |\n")
     _add_row(k / "domain.md", "| TERM-002 | Client | Buyer | ASSUMPTION |\n")
     failed = _failed(check_unique_ids(k))
@@ -81,7 +89,7 @@ def test_unique_ids_pass_and_fail(tmp_path):
 
 def test_dead_refs_pass_and_fail(tmp_path):
     root, k = _project(tmp_path)
-    assert _statuses(check_dead_refs(k, [root / "specs"])) == {CheckStatus.PASSED}
+    assert _passed(check_dead_refs(k, [root / "specs"]))
     _append(k / "domain.md", "\nSee RULE-777 for details.\n")
     failed = _failed(check_dead_refs(k, []))
     assert failed and failed[0].check_id == "knowledge.dead-ref" and "RULE-777" in failed[0].message
@@ -101,12 +109,12 @@ def test_dead_refs_scans_specs_and_openspec(tmp_path):
 def test_dead_refs_ignore_fenced_code(tmp_path):
     _, k = _project(tmp_path)
     _append(k / "domain.md", "\n```\nRULE-888\n```\n")
-    assert _statuses(check_dead_refs(k, [])) == {CheckStatus.PASSED}
+    assert _passed(check_dead_refs(k, []))
 
 
 def test_duplicate_terms_pass_and_fail(tmp_path):
     _, k = _project(tmp_path)
-    assert _statuses(check_duplicate_terms(k)) == {CheckStatus.PASSED}
+    assert _passed(check_duplicate_terms(k))
     _add_row(k / "domain.md", "| TERM-002 | Order! | Same word again | ASSUMPTION |\n")
     _add_row(k / "domain.md", "| TERM-003 | ORDER | Same word again | ASSUMPTION |\n")
     failed = _failed(check_duplicate_terms(k))
@@ -126,7 +134,7 @@ def test_diacritics_duplicate(tmp_path):
 
 def test_sources_pass_and_fail(tmp_path):
     _, k = _project(tmp_path)
-    assert not _failed(check_sources(k))
+    assert _passed(check_sources(k))
     _add_row(k / "domain.md", "| TERM-002 | Customer | Buyer |  |\n")
     failed = _failed(check_sources(k))
     assert [r.check_id for r in failed] == ["knowledge.source"]
@@ -141,21 +149,38 @@ def test_sources_row_without_source_cell_fails(tmp_path):
 
 def test_review_due_pass_and_fail(tmp_path):
     _, k = _project(tmp_path)
-    assert not _failed(check_review_due(k, TODAY))
+    assert _passed(check_review_due(k, TODAY))
     failed = _failed(check_review_due(k, date(2026, 7, 2)))
     assert failed and {r.check_id for r in failed} == {"knowledge.review-due"}
-    assert not _failed(check_review_due(k, date(2026, 7, 1)))  # due today is not overdue
+    assert _passed(check_review_due(k, date(2026, 7, 1)))  # due today is not overdue
 
 
 def test_orphans_pass_and_fail(tmp_path):
     _, k = _project(tmp_path)
-    assert not _failed(check_orphans(k))
+    assert _passed(check_orphans(k))
     (k / "extra.md").write_text("# Extra\n", encoding="utf-8")
     failed = _failed(check_orphans(k))
     assert [r.check_id for r in failed] == ["knowledge.orphan"]
     assert "extra.md" in failed[0].message
     _append(k / "index.md", "| extra.md | domain | Extras | TBD |\n")
-    assert not _failed(check_orphans(k))
+    assert _passed(check_orphans(k))
+
+
+def test_orphans_match_whole_tokens_not_substrings(tmp_path):
+    _, k = _project(tmp_path)
+    (k / "a.md").write_text("# A\n", encoding="utf-8")
+    _append(k / "index.md", "| data.md | domain | Data | TBD |\n")
+    failed = _failed(check_orphans(k))
+    assert [Path(r.location).name for r in failed] == ["a.md"]
+    _add_row(k / "index.md", "| [a](a.md) | domain | A | TBD |\n", after="| domain.md")
+    assert _passed(check_orphans(k))
+
+
+def test_log_must_be_listed_in_index(tmp_path):
+    _, k = _project(tmp_path)
+    _replace(k / "index.md", "| log.md | - | Append-only record of knowledge changes | TBD |\n", "")
+    failed = _failed(check_orphans(k))
+    assert [Path(r.location).name for r in failed] == ["log.md"]
 
 
 def test_lint_template_project_passes(tmp_path):
@@ -163,6 +188,8 @@ def test_lint_template_project_passes(tmp_path):
     results = lint_knowledge(root, TODAY)
     assert results
     assert not _failed(results), _failed(results)
+    assert CheckStatus.ERROR not in _statuses(results)
+    assert exit_code(results) == 0
     late = _failed(lint_knowledge(root, date(2026, 8, 1)))
     assert late and {r.check_id for r in late} == {"knowledge.review-due"}
 
@@ -178,3 +205,78 @@ def test_lint_reports_metadata_and_sections(tmp_path):
 def test_lint_missing_knowledge_dir_is_error(tmp_path):
     results = lint_knowledge(tmp_path, TODAY)
     assert [r.status for r in results] == [CheckStatus.ERROR]
+
+
+def test_unique_ids_across_files_fail(tmp_path):
+    _, k = _project(tmp_path)
+    _add_row(k / "architecture.md", "| RULE-001 | Duplicate of the domain rule | all | ASSUMPTION |\n", after="| RULE-101 ")
+    failed = _failed(check_unique_ids(k))
+    assert failed and "RULE-001" in failed[0].message
+
+
+def test_template_example_ids_are_distinct_across_files(tmp_path):
+    _, k = _project(tmp_path)
+    assert all(len(places) == 1 for places in collect_ids(k).values())
+
+
+def test_sources_table_without_source_column_fails(tmp_path):
+    _, k = _project(tmp_path)
+    _replace(k / "domain.md", "| ID | Term | Definition | Source |", "| ID | Term | Definition |")
+    failed = _failed(check_sources(k))
+    assert failed and "no Source column" in failed[0].message
+
+
+def test_sources_processes_row_without_source_fails(tmp_path):
+    _, k = _project(tmp_path)
+    _add_row(k / "domain.md", "| PROC-002 | Ship | Pack, send | ROLE-001 |  |\n", after="| PROC-001 ")
+    failed = _failed(check_sources(k))
+    assert [r.message.split()[0] for r in failed] == ["PROC-002"]
+
+
+def test_first_cell_markup_is_stripped(tmp_path):
+    _, k = _project(tmp_path)
+    _add_row(k / "domain.md", "| **TERM-002** | Customer | Buyer | ASSUMPTION |\n")
+    _add_row(k / "domain.md", "| [TERM-003](x.md) | Client | Buyer | ASSUMPTION |\n")
+    _add_row(k / "domain.md", "| `TERM-004` | Shopper | Buyer | ASSUMPTION |\n")
+    ids = collect_ids(k)
+    assert {"TERM-002", "TERM-003", "TERM-004"} <= set(ids)
+    _add_row(k / "domain.md", "| **TERM-002** | Again | Buyer | ASSUMPTION |\n")
+    assert _failed(check_unique_ids(k))
+
+
+def _cli(*args, cwd, env_root=None):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    if env_root is not None:
+        env["CLAUDE_PROJECT_DIR"] = str(env_root)
+    return subprocess.run(["uv", "run", "--script", str(SCRIPT), *args], cwd=cwd, env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+def _late_project(tmp_path):
+    root, k = _project(tmp_path)
+    # keep the CLI result independent of the run date
+    for name in ("product", "domain", "architecture"):
+        _replace(k / f"{name}.md", "review_by: 2026-07-01", "review_by: 2999-01-01")
+    return root, k
+
+
+def test_cli_root_option_exit_zero(tmp_path):
+    root, _ = _late_project(tmp_path / "p")
+    result = _cli("--root", str(root), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "knowledge.orphan" in result.stdout
+
+
+def test_cli_env_fallback_and_cwd_fallback(tmp_path):
+    root, _ = _late_project(tmp_path / "p")
+    assert _cli(cwd=tmp_path, env_root=root).returncode == 0
+    assert _cli(cwd=root).returncode == 0
+
+
+def test_cli_exit_codes(tmp_path):
+    root, k = _late_project(tmp_path / "p")
+    _add_row(k / "domain.md", "| TERM-002 | Customer | Buyer |  |\n")
+    result = _cli("--root", str(root), cwd=tmp_path)
+    assert result.returncode == 1 and "knowledge.source" in result.stdout
+    missing = _cli("--root", str(tmp_path / "none"), cwd=tmp_path)
+    assert missing.returncode == 2 and "knowledge.dir" in missing.stdout
