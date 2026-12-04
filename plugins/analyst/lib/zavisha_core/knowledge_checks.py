@@ -38,6 +38,9 @@ class _Row:
     header: list[str] | None
 
 
+TableRow = _Row  # public name for callers that read table rows (gates)
+
+
 @dataclass
 class _Scan:
     rows: list[_Row]                       # every table row whose first cell is an ID
@@ -133,6 +136,13 @@ def _scan(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> _Scan:
         for path in _md_files(Path(directory)):
             refs += _scan_file(path, definitions=False)[1]
     return _Scan(rows, refs)
+
+
+def table_rows(target: Path, section: str) -> list[TableRow]:
+    """ID-led table rows of one section (e.g. 'business-rules') in a file or every .md under a directory."""
+    target = Path(target)
+    paths = _md_files(target) if target.is_dir() else [target]
+    return [row for path in paths for row in _scan_file(path, definitions=True)[0] if row.section == section]
 
 
 def collect_ids(knowledge_dir: Path) -> dict[str, list[tuple[Path, int]]]:
