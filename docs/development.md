@@ -46,6 +46,14 @@ claude plugin eval ./plugins/<plugin>
 - Skills that use Bash need a WSL2 or Linux sandbox to run.
 - A skill with no cases yet is reported as `skipped` by the full check, not passed.
 
+## Spec engines
+
+`zavisha_core.spec_engine` defines the stage contract (`SpecEngine`), and `get_engine(name)` returns the adapter for the `spec_engine` value in `.zavisha/config.yml`. `openspec` is implemented; `speckit` is planned in plan 04. Every adapter must pass `tests/contract/test_spec_engine_contract.py`. To add an engine, add it to `ENGINES` and `CASES` there, with a fixture project.
+
+OpenSpec is pinned to `@fission-ai/openspec@2.3.0`. The fixture `tests/fixtures/openspec-project/` is the `openspec/` tree from `openspec init --tools claude --scope project` with that version, plus one change made with `openspec new change`. `validate` runs `openspec validate <change> --strict --no-interactive`. It uses a local `openspec` on `PATH` if there is one, else `npx --yes @fission-ai/openspec@2.3.0`, with a 120 s timeout. If neither is available, or the run times out or cannot start, the result is `unverified`, never `passed`.
+
+Status file: OpenSpec 2.3.0 `validate --strict` accepts YAML frontmatter in `proposal.md`, so `/zavisha:approve` acts on `openspec/changes/<id>/proposal.md`. No separate status file is used. Check this again when you raise the pinned version.
+
 ## Approval model
 
 Only a human approves an artifact (`status: approved`), through `/zavisha:approve` (script `plugins/zavisha/scripts/approve.py`).
