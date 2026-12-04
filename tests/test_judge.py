@@ -192,7 +192,9 @@ def test_report_has_b2_status(tmp_path):
              (findings_to_results([]), "passed"),
              (findings_to_results([Finding("critical", "m", "q", "l")]), "failed"),
              ([], "not_run"),
-             ([CheckResult("b2.provider", CheckStatus.SKIPPED, "m")], "skipped")]
+             ([CheckResult("b2.provider", CheckStatus.SKIPPED, "m")], "skipped"),
+             ([CheckResult("b2.context", CheckStatus.UNVERIFIED, "no approved knowledge"),
+               CheckResult("b2.judge", CheckStatus.PASSED, "no findings")], "unverified")]
     for results, expected in cases:
         path = write_gate_report(tmp_path, target, results, [])
         assert json.loads(path.read_text(encoding="utf-8"))["b2_status"] == expected, expected
@@ -336,7 +338,7 @@ def test_cli_full_with_unverified_judge_exits_2(tmp_path):
                           encoding="utf-8")
     assert "b2.judge" in done.stdout and "unverified" in done.stdout
     assert (root / ".zavisha" / "gates" / "spec.md.json").is_file()
-    assert done.returncode in (1, 2)  # B1 may fail on the sample project; B2 alone never yields 0
+    assert done.returncode == 2, done.stdout
 
 
 def test_report_sha_matches_bytes_sent_to_judge(tmp_path):

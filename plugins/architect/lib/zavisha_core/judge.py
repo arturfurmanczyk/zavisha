@@ -189,7 +189,7 @@ def findings_to_results(findings: list[Finding]) -> list[CheckResult]:
 
 def b2_status(results: list[CheckResult]) -> str:
     """passed | failed | unverified | skipped | not_run, from the `b2.*` results (anything else is not B2)."""
-    b2 = [r for r in results if r.check_id.startswith("b2.") and r.check_id != "b2.context"]
+    b2 = [r for r in results if r.check_id.startswith("b2.")]
     if not b2:
         return "not_run"
     statuses = {r.status for r in b2}
