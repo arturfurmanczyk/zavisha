@@ -57,20 +57,13 @@ def _list(root: Path) -> list[CheckResult]:
     return results or [CheckResult("feedback.list", CheckStatus.PASSED, f"{len(records)} record(s)")]
 
 
-def _exported_count(results: list[CheckResult]) -> int:
-    """Records in the export, from its own result row ("N record(s), ...")."""
-    head = results[0].message if results and results[0].check_id == "feedback.export" else ""
-    return int(head.split(" ", 1)[0]) if head[:1].isdigit() else 0
-
-
 def _export(root: Path, args) -> list[CheckResult]:
     try:
         cfg = load_config(root)
     except ConfigError as exc:
         return [CheckResult("feedback.export", CheckStatus.ERROR, str(exc), ".zavisha/config.yml")]
     now = datetime.now().astimezone()
-    path, results = feedback.export_project(root, cfg, now)
-    exported = _exported_count(results)
+    path, results, exported = feedback.export_project(root, cfg, now)
     if any(r.status is CheckStatus.ERROR for r in results):
         return results
     print(path.read_text(encoding="utf-8"))

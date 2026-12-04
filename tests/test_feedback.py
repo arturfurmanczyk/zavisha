@@ -48,9 +48,9 @@ def _sig(kind, **data):
 def _export(root, cfg=None):
     pmap = PseudonymMap.for_project(root)
     pmap.load()
-    out = feedback.export_bundle(root, cfg or WorkshopConfig(), pmap, NOW)
+    path, results, _count = feedback.export_bundle(root, cfg or WorkshopConfig(), pmap, NOW)
     pmap.save()
-    return out
+    return path, results
 
 
 def test_add_and_list(project):
@@ -286,3 +286,94 @@ def test_cli_send_without_records_is_skipped(project, capsys, monkeypatch):
     monkeypatch.setattr(mod.feedback, "run_bounded", lambda cmd, **kw: calls.append(cmd))
     code = mod.main(["--root", str(project), "export", "--send"])
     assert code == 0 and not calls and "no records to send" in capsys.readouterr().out
+
+
+# --- final review I6: no double public issue; count from export_bundle; shared slug -----------------------
+
+def _gh_ok(calls, number=7):
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, f"https://github.com/furmanczyk/zavisha/issues/{number}\n", "")
+    return run
+
+
+def test_export_bundle_returns_record_count(project):
+    _add(project)
+    _add(project, now=datetime(2026, 12, 4, 10, 0, 5))
+    pmap = PseudonymMap.for_project(project)
+    pmap.load()
+    _path, _results, count = feedback.export_bundle(project, WorkshopConfig(), pmap, NOW)
+    assert count == 2
+
+
+def test_send_writes_sent_marker_with_url_and_sha(project):
+    import hashlib
+    _add(project)
+    body = _body(project)
+    results = feedback.send(project, body, NOW, which=lambda name: "gh", run=_gh_ok([]))
+    assert results[0].status is CheckStatus.PASSED
+    marker = body.with_suffix(".sent")
+    assert marker.name == "export-2026-12-04.sent"
+    text = marker.read_text(encoding="utf-8")
+    assert "https://github.com/furmanczyk/zavisha/issues/7" in text
+    assert hashlib.sha256(body.read_bytes()).hexdigest() in text
+
+
+def test_send_refuses_same_export_twice(project):
+    _add(project)
+    body = _body(project)
+    calls = []
+    feedback.send(project, body, NOW, which=lambda name: "gh", run=_gh_ok(calls))
+    again = feedback.send(project, _body(project), NOW, which=lambda name: "gh", run=_gh_ok(calls, 8))
+    assert len(calls) == 1
+    assert again[0].check_id == "feedback.send" and again[0].status is CheckStatus.SKIPPED
+    assert "already sent" in again[0].message and "issues/7" in again[0].message
+
+
+def test_send_allows_changed_export_after_earlier_send(project):
+    _add(project)
+    calls = []
+    feedback.send(project, _body(project), NOW, which=lambda name: "gh", run=_gh_ok(calls))
+    _add(project, what_happened="another problem", now=datetime(2026, 12, 4, 11, 0, 0))
+    second = feedback.send(project, _body(project), NOW, which=lambda name: "gh", run=_gh_ok(calls, 8))
+    assert len(calls) == 2 and second[0].status is CheckStatus.PASSED and "issues/8" in second[0].message
+
+
+def test_send_marker_write_failure_is_reported_after_passed_row(project, monkeypatch):
+    _add(project)
+    body = _body(project)
+    real = Path.write_text
+
+    def boom(self, *args, **kwargs):
+        if self.suffix == ".sent":
+            raise OSError("disk full")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", boom)
+    results = feedback.send(project, body, NOW, which=lambda name: "gh", run=_gh_ok([]))
+    assert results[0].status is CheckStatus.PASSED and "issues/7" in results[0].message
+    assert results[1].status is CheckStatus.UNVERIFIED and "do not send again" in results[1].message
+
+
+def test_cli_second_send_does_not_call_gh(project, capsys, monkeypatch):
+    mod = _load_script()
+    calls = []
+    monkeypatch.setattr(mod.feedback.shutil, "which", lambda name: "gh")
+    monkeypatch.setattr(mod.feedback, "run_bounded", _gh_ok(calls, 9))
+    _add(project)
+    assert mod.main(["--root", str(project), "export", "--send"]) == 0
+    capsys.readouterr()
+    mod.main(["--root", str(project), "export", "--send"])
+    out = capsys.readouterr().out
+    assert len(calls) == 1 and "already sent" in out and "issues/9" in out
+
+
+def test_cli_has_no_message_parsing_count():
+    assert not hasattr(_load_script(), "_exported_count")
+
+
+def test_slug_reuses_shared_slugify():
+    from zavisha_core.spec_engine import slugify
+    for text in ("zavisha:gate-skill-error", "Zażółć gęślą jaźń-łódź", "---x---"):
+        assert feedback._slug(text) == (slugify(text)[:40].strip("-") or "record")
+    assert feedback._slug("ł-skill") == "l-skill"

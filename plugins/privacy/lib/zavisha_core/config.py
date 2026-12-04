@@ -77,6 +77,13 @@ def _check_lang(key: str, value: str, i18n_dir: Path) -> None:
         raise ConfigError(f"invalid config key '{key}': unsupported language '{value}'")
 
 
+def check_languages(data: dict, i18n_dir: Path = DEFAULT_I18N_DIR) -> None:
+    """Raise ConfigError when `language` or `publish_language` (default: language) is not supported."""
+    language = data.get("language", "en")
+    _check_lang("language", language, i18n_dir)
+    _check_lang("publish_language", data.get("publish_language", language), i18n_dir)
+
+
 def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> WorkshopConfig:
     path = Path(project_root) / ".zavisha" / "config.yml"
     if not path.is_file():
@@ -94,10 +101,9 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         privacy_raw["level"] = "off"  # YAML 1.1 reads a bare off as false
     _validate(data)
 
+    check_languages(data, i18n_dir)
     language = data.get("language", "en")
-    _check_lang("language", language, i18n_dir)
     publish_language = data.get("publish_language", language)
-    _check_lang("publish_language", publish_language, i18n_dir)
 
     privacy = data.get("privacy") or {}
     gates = data.get("gates") or {}

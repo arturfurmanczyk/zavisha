@@ -171,8 +171,33 @@ class ClaudeCliJudge:
         return parse_response(done.stdout or "", nonce)
 
 
+class UnavailableJudge:
+    """Stands in for a judge that is configured but not implemented: every review is `unverified`."""
+    name = "unavailable"
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+    def review(self, artifact_text: str, context_text: str, instructions: str) -> CheckResult:
+        return _unverified(f"judge not available: {self.reason}")
+
+
+def unavailable_reason(cfg: WorkshopConfig) -> str | None:
+    """Why the configured judge cannot run (R41), or None for the implemented `claude` judge in the cloud."""
+    if cfg.judge != "claude":
+        return f"gates.judge_model '{cfg.judge}' is planned in plan 04; no other judge is used instead"
+    if cfg.sensitive_tasks == "local":
+        return ("models.sensitive_tasks is 'local' and a local judge is planned in plan 04; "
+                "the cloud judge is not used instead")
+    return None
+
+
 def get_judge(cfg: WorkshopConfig) -> Judge:
-    """`claude` is implemented; `codex` and `ollama` fall back to it (the caller reports `b2.provider`)."""
+    """`claude` is implemented. Any other judge, or `models.sensitive_tasks: local`, gets an
+    `UnavailableJudge`: B2 is `unverified` and no cloud judge is called (R41)."""
+    reason = unavailable_reason(cfg)
+    if reason:
+        return UnavailableJudge(reason)
     return ClaudeCliJudge(cfg.model_tiers["review_final"])
 
 

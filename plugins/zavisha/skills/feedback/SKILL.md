@@ -65,6 +65,9 @@ public issue from your GitHub account?" Wait for a clear yes in the user's own m
 - If `gh` is missing, not signed in, the `feedback` label is missing or it times out, the result is
   `unverified`: relay the file path and the manual route (open an issue in `furmanczyk/zavisha` and paste the
   file; it will be public too). Do not retry in a loop.
+- A `feedback.send` `passed` row with a URL means it was sent: never run `--send` again for this export, even if
+  the exit code is 2. Give the user the URL. The script also records each send in `export-<date>.sent` and
+  refuses to send the same export again (`feedback.send` `skipped`, "already sent", with the earlier URL).
 
 ## Hard rules
 

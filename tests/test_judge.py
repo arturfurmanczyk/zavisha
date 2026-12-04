@@ -210,7 +210,17 @@ def test_findings_to_results():
 
 def test_get_judge_providers():
     assert get_judge(WorkshopConfig()).model == "opus"
-    assert isinstance(get_judge(WorkshopConfig(judge="codex")), ClaudeCliJudge)
+    assert isinstance(get_judge(WorkshopConfig()), ClaudeCliJudge)
+
+
+@pytest.mark.parametrize("cfg", [WorkshopConfig(judge="codex"), WorkshopConfig(judge="ollama"),
+                                 WorkshopConfig(sensitive_tasks="local")])
+def test_get_judge_unavailable_never_calls_a_cloud_judge(cfg):
+    judge = get_judge(cfg)
+    assert not isinstance(judge, ClaudeCliJudge)
+    outcome = judge.review("artifact", "context", "I")
+    assert outcome.check_id == "b2.judge" and outcome.status is CheckStatus.UNVERIFIED
+    assert outcome.message.startswith("judge not available")
 
 
 def test_report_written_with_open_critical(tmp_path):
@@ -305,14 +315,17 @@ def test_run_bounded_passes_stdin_input():
     assert done.stdout == "ZAŻÓŁĆ"
 
 
-def test_provider_note_for_codex_and_ollama(tmp_path):
+@pytest.mark.parametrize("config", ["gates:\n  judge_model: codex\n", "gates:\n  judge_model: ollama\n",
+                                    "models:\n  sensitive_tasks: local\n"])
+def test_unavailable_judge_is_unverified_and_never_called(tmp_path, config):
     root = _project(tmp_path)
-    for provider in ("codex", "ollama"):
-        (root / ".zavisha").mkdir(exist_ok=True)
-        (root / ".zavisha" / "config.yml").write_text(f"gates:\n  judge_model: {provider}\n", encoding="utf-8")
-        results = gates.run_b2(root, root / "spec.md", judge=FakeJudge(), instructions="I")
-        note = [r for r in results if r.check_id == "b2.provider"]
-        assert note and note[0].status is CheckStatus.SKIPPED and "planned in plan 04" in note[0].message
+    (root / ".zavisha").mkdir(exist_ok=True)
+    (root / ".zavisha" / "config.yml").write_text(config, encoding="utf-8")
+    judge = FakeJudge()
+    results = gates.run_b2(root, root / "spec.md", judge=judge, instructions="I")
+    assert not judge.calls
+    assert [(r.check_id, r.status) for r in results] == [("b2.judge", CheckStatus.UNVERIFIED)]
+    assert results[0].message.startswith("judge not available") and "plan 04" in results[0].message
 
 
 def test_broken_config_falls_back_with_unverified_note(tmp_path):

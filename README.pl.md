@@ -42,7 +42,7 @@ Otwórz projekt w Claude Code, przy czystym drzewie roboczym, i po kolei:
    - Aplikacja desktopowa Claude albo IDE: tam nie ma trybu `!`, więc uruchom polecenie w terminalu (panel Terminal aplikacji lub zwykłe okno powłoki).
    - `/zavisha:approve` pokaże dokładne polecenie dla Twojego pliku, ale go nie uruchomi.
 
-Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi edycję zatwierdzonych plików, ale to dopasowanie tekstu „na ile się da”, a nie bariera bezpieczeństwa.
+Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi edycję zatwierdzonych plików oraz polecenia powłoki, które wymieniają skrypt lub moduł zatwierdzania, ale to dopasowanie tekstu „na ile się da”, a nie bariera bezpieczeństwa.
 
 ## Które polecenie kiedy
 
@@ -61,10 +61,10 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Zaimportować plik PDF, Word, Excel, PowerPoint lub obraz | `/analyst:source-import` |
 | Zanonimizować plik tekstowy z `raw/` | `/privacy:anonymize` |
 
-`/zavisha:feedback` zapisuje uwagi lokalnie. Dopiero `export --send` zakłada publiczne zgłoszenie (issue) w `furmanczyk/zavisha` z Twojego własnego konta GitHub i działa tylko po Twoim wyraźnym „tak”. Możesz też wkleić obejrzany eksport do zgłoszenia samodzielnie albo go nie wysyłać.
+`/zavisha:feedback` zapisuje uwagi lokalnie. Dopiero wysyłka (krok `export --send` skryptu uwag, który skill uruchamia za Ciebie) zakłada publiczne zgłoszenie (issue) w `furmanczyk/zavisha` z Twojego własnego konta GitHub i działa tylko po Twoim wyraźnym „tak”. Możesz też wkleić obejrzany eksport do zgłoszenia samodzielnie albo go nie wysyłać.
 
 ## Prywatność źródeł
 
-Surowe dokumenty wkładasz do `raw/` (katalog ignorowany przez gita). Skrypty importu i anonimizacji zamieniają je w tekst w `sources/`, ze stałymi pseudonimami w rodzaju `⟦phone:abcd⟧`; mapa pseudonimów leży poza repozytorium. Agent czyta wyłącznie `sources/`. Plugin `privacy` dodaje hak, który blokuje próby odczytu `raw/` przez agenta. Działa on „na ile się da” i nie obejmuje każdej drogi okrężnej (szczegóły w [docs/development.md](docs/development.md)), więc wrażliwe pliki trzymaj poza zasięgiem także po swojej stronie.
+Surowe dokumenty wkładasz do `raw/` (katalog ignorowany przez gita). Skrypty importu i anonimizacji zamieniają je w tekst w `sources/`, ze stałymi pseudonimami w rodzaju `⟦phone:abcd⟧`; mapa pseudonimów leży poza repozytorium. Agent czyta wyłącznie `sources/`. Pluginy `analyst` i `privacy` dodają ten sam hak, więc działa, gdy zainstalowany jest którykolwiek z nich; blokuje on próby odczytu `raw/` przez agenta. Dopóki istnieje `raw/`, blokowane jest też `Grep` lub `Glob` bez ścieżki (albo z katalogiem głównym projektu), bo przeszukałoby `raw/`: agent przeszukuje wtedy `sources/` albo inny katalog. Wywołania skryptów warsztatu, które wymieniają `raw/` razem z `--root` lub `--level`, są blokowane; uruchom je sam w terminalu. Hak działa „na ile się da” i nie obejmuje każdej drogi okrężnej (szczegóły w [docs/development.md](docs/development.md)), więc wrażliwe pliki trzymaj poza zasięgiem także po swojej stronie.
 
 Szczegóły dla deweloperów, testy i kontrole: [docs/development.md](docs/development.md) (po angielsku). Wersja angielska: [README.md](README.md).

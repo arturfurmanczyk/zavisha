@@ -13,11 +13,10 @@ have no private mode); it never runs on its own: the skill asks the human first.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
-import re
 import shutil
 import subprocess
-import unicodedata
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -29,7 +28,7 @@ from .pii import anonymize_text
 from .pseudonyms import PseudonymError, PseudonymMap
 from .results import CheckResult, CheckStatus
 from .signals import KINDS, SIGNALS_FILE
-from .spec_engine import run_bounded
+from .spec_engine import run_bounded, slugify
 
 TYPES = ("skill-error", "missed-defect", "false-alarm", "template-gap", "process")
 FEEDBACK_DIR = Path(".zavisha") / "feedback"
@@ -53,8 +52,8 @@ def _cap(value: str, limit: int) -> tuple[str, bool]:
 
 
 def _slug(text: str) -> str:
-    folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
-    return re.sub(r"[^a-z0-9]+", "-", folded).strip("-")[:40].strip("-") or "record"
+    """File-name slug: the shared `slugify` (diacritics folded, R19), at most 40 characters."""
+    return slugify(text)[:40].strip("-") or "record"
 
 
 def add(root: Path, skill: str, skill_version: str, type: str, what_happened: str, expected: str,
@@ -189,8 +188,10 @@ def _fence(text: str) -> str:
     return "\n".join(f"    {line}" for line in text.splitlines()) if text else "    (empty)"
 
 
-def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[CheckResult]]:
-    """Write `.zavisha/feedback/export-<date>.md`: anonymised records plus the signal summary."""
+def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[CheckResult], int]:
+    """Write `.zavisha/feedback/export-<date>.md`: anonymised records plus the signal summary.
+
+    Returns (path, results, number of records in the export)."""
     root = Path(root)
     cfg = effective_config(cfg)
     path = root / FEEDBACK_DIR / f"export-{now.strftime('%Y-%m-%d')}.md"
@@ -219,7 +220,7 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
         lines += [f"- {kind}: {counts[kind]}" for kind in sorted(counts)] or ["- unreadable" if signals_error else "- none recorded"]
         lines += [""]
     except PseudonymError as exc:
-        return path, [CheckResult("feedback.export", CheckStatus.ERROR, str(exc))]
+        return path, [CheckResult("feedback.export", CheckStatus.ERROR, str(exc))], 0
 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
@@ -233,19 +234,42 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
     if malformed:
         results.append(CheckResult("feedback.signals", CheckStatus.UNVERIFIED,
                                    f"{malformed} malformed signal line(s) skipped", SIGNALS_FILE.as_posix()))
-    return path, results
+    return path, results, len(records)
 
 
-def export_project(root: Path, cfg, now: datetime) -> tuple[Path, list[CheckResult]]:
+def export_project(root: Path, cfg, now: datetime) -> tuple[Path, list[CheckResult], int]:
     """`export_bundle` with the project's pseudonym map (loaded and saved around the run)."""
     try:
         pmap = PseudonymMap.for_project(Path(root))
         pmap.load()
-        path, results = export_bundle(root, cfg, pmap, now)
+        path, results, count = export_bundle(root, cfg, pmap, now)
         pmap.save()
-        return path, results
+        return path, results, count
     except PseudonymError as exc:
-        return Path(root) / FEEDBACK_DIR, [CheckResult("feedback.export", CheckStatus.ERROR, str(exc))]
+        return Path(root) / FEEDBACK_DIR, [CheckResult("feedback.export", CheckStatus.ERROR, str(exc))], 0
+
+
+def sent_marker(export_path: Path) -> Path:
+    """`export-<date>.sent` next to the export: one JSON line per issue created from it."""
+    return Path(export_path).with_suffix(".sent")
+
+
+def _earlier_send(marker: Path, sha: str) -> str | None:
+    """URL of an earlier send of the export with this sha256, else None (an unreadable marker blocks)."""
+    if not marker.exists():
+        return None
+    try:
+        lines = marker.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return "(unknown: the .sent record is unreadable)"
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("sha256") == sha:
+            return str(row.get("url", "(no URL recorded)"))
+    return None
 
 
 def send(root: Path, export_path: Path, now: datetime, which: Callable | None = None,
@@ -254,6 +278,15 @@ def send(root: Path, export_path: Path, now: datetime, which: Callable | None = 
     which, run = which or shutil.which, run or run_bounded  # resolved late so tests can patch them
     shown = show(Path(export_path), Path(root))
     manual = f"export file: {shown}; {_MANUAL}"
+    try:
+        sha = hashlib.sha256(Path(export_path).read_bytes()).hexdigest()
+    except OSError as exc:
+        return [CheckResult("feedback.send", CheckStatus.ERROR, f"cannot read the export: {exc}", shown)]
+    marker = sent_marker(export_path)
+    earlier = _earlier_send(marker, sha)
+    if earlier:
+        return [CheckResult("feedback.send", CheckStatus.SKIPPED,
+                            f"already sent: this export is the public issue {earlier}; not sent again", shown)]
     exe = which("gh")
     if not exe:
         return [CheckResult("feedback.send", CheckStatus.UNVERIFIED, f"the 'gh' CLI is not available; {manual}", shown)]
@@ -269,5 +302,16 @@ def send(root: Path, export_path: Path, now: datetime, which: Callable | None = 
         detail = (done.stderr or "").strip()[:200]
         return [CheckResult("feedback.send", CheckStatus.UNVERIFIED,
                             f"'gh' exited with code {done.returncode}: {detail}; {manual}", shown)]
-    url = (done.stdout or "").strip().splitlines()[-1:] or ["(no URL printed)"]
-    return [CheckResult("feedback.send", CheckStatus.PASSED, f"public issue created: {url[0]}", shown)]
+    url = ((done.stdout or "").strip().splitlines()[-1:] or ["(no URL printed)"])[0]
+    results = [CheckResult("feedback.send", CheckStatus.PASSED, f"public issue created: {url}", shown)]
+    try:
+        old = marker.read_text(encoding="utf-8") if marker.exists() else ""
+        if old and not old.endswith("\n"):
+            old += "\n"
+        marker.write_text(old + json.dumps({"sha256": sha, "url": url, "date": now.isoformat()}) + "\n",
+                          encoding="utf-8", newline="\n")
+    except (OSError, UnicodeDecodeError) as exc:
+        results.append(CheckResult("feedback.sent-record", CheckStatus.UNVERIFIED,
+                                   f"the issue was created ({url}) but {marker.name} could not be written: {exc}; "
+                                   "do not send again", show(marker, Path(root))))
+    return results

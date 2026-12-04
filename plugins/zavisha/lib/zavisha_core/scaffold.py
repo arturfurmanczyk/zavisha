@@ -12,7 +12,7 @@ from typing import Callable, Literal
 
 import yaml
 
-from .config import validate_config
+from .config import check_languages, validate_config
 from .profiles import DEFAULT_TIERS
 from .results import CheckResult, CheckStatus
 
@@ -161,6 +161,16 @@ def _upsert_change(root: Path, rel: Path, block: str, begin: str, end: str) -> C
     return Change(rel, "update", "add or refresh the Zavisha block; the rest is kept", new)
 
 
+def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+    """json object_pairs_hook: a repeated key would be merged silently by json.loads, so refuse it."""
+    seen: dict = {}
+    for key, value in pairs:
+        if key in seen:
+            raise ValueError(f"duplicate key '{key}'")
+        seen[key] = value
+    return seen
+
+
 def _settings_change(root: Path, rel: Path) -> Change:
     path = root / rel
     existing: dict = {}
@@ -170,8 +180,8 @@ def _settings_change(root: Path, rel: Path) -> Change:
             text = _read(path)
             if text.startswith(BOM):  # common on Windows (Notepad, PowerShell 5); kept on write
                 bom, text = BOM, text[len(BOM):]
-            existing = json.loads(text)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            existing = json.loads(text, object_pairs_hook=_no_duplicate_keys)
+        except (OSError, UnicodeDecodeError, ValueError) as exc:  # JSONDecodeError is a ValueError
             return Change(rel, "error", f"invalid JSON, fix it by hand first: {exc}")
         if not isinstance(existing, dict):
             return Change(rel, "error", "settings must be a JSON object; fix it by hand first")
@@ -215,6 +225,7 @@ def plan_init(root: Path, config: dict, templates_dir: Path) -> list[Change]:
     target when that is inside the project, so the link survives; a target outside is an error.
     """
     validate_config(config)
+    check_languages(config)  # an unsupported language is refused before anything is planned or written
     root, templates_dir = Path(root), Path(templates_dir)
     project = templates_dir / "project"
     config_text = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
@@ -299,6 +310,7 @@ def apply_changes(root: Path, changes: list[Change]) -> list[CheckResult]:
             os.replace(tmp, target)
             done.append(target)
     except Exception as exc:  # noqa: BLE001
+        stuck: list[Path] = []
         for target in reversed(done):
             try:
                 if target in backups:
@@ -306,10 +318,16 @@ def apply_changes(root: Path, changes: list[Change]) -> list[CheckResult]:
                 else:
                     target.unlink()
             except OSError:
-                pass
+                stuck.append(target)
         _cleanup([t for _, t, _ in staged if t.exists()], made_dirs)
-        return [CheckResult("init.write", CheckStatus.ERROR, f"{exc}; all changes were rolled back",
-                            current.path.as_posix() if current else None)]
+        where = current.path.as_posix() if current else None
+        if not stuck:
+            return [CheckResult("init.write", CheckStatus.ERROR, f"{exc}; all changes were rolled back", where)]
+        return [CheckResult("init.write", CheckStatus.ERROR,
+                            f"{exc}; rollback incomplete: {len(stuck)} file(s) could not be restored", where)] + [
+            CheckResult("init.restore", CheckStatus.ERROR,
+                        "could not be restored after the failed run; it holds the new content: check it by hand "
+                        "(git diff / git status)", _rel_to(target, root)) for target in reversed(stuck)]
 
     results = []
     for c in changes:
@@ -317,6 +335,13 @@ def apply_changes(root: Path, changes: list[Change]) -> list[CheckResult]:
         msg = {"create": "created", "update": "updated"}.get(c.action, f"skipped: {c.reason}")
         results.append(CheckResult(f"init.{c.action}", status, msg, c.path.as_posix()))
     return results
+
+
+def _rel_to(path: Path, root: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
 
 
 def _git(root: Path, run: Callable, *args: str):

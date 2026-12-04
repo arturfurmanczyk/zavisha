@@ -28,7 +28,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/gate.py" run <path> --path <short
 
 It prints a table and writes the gate report to `.zavisha/gates/`. Show the table as it is and keep its
 statuses (`passed`, `failed`, `unverified`, `skipped`, `error`). A B2 row that is `unverified` means the
-judge gave no verdict: say so, never read it as clean.
+judge gave no verdict: say so, never read it as clean. "judge not available" means the config asks for a judge
+other than `claude` or for `models.sensitive_tasks: local` (both planned in plan 04): no cloud judge was called.
 
 ## 3. B3: your own comparison (full path)
 

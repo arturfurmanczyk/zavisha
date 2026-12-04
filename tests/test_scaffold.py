@@ -298,6 +298,55 @@ def test_apply_restores_files_when_replace_fails(tmp_path, monkeypatch):
     assert _dirs(tmp_path) == dirs_before
 
 
+def test_apply_reports_files_that_failed_to_restore(tmp_path, monkeypatch):
+    (tmp_path / "CLAUDE.md").write_text("# mine\n", encoding="utf-8")
+    changes = plan_init(tmp_path, _config(), TEMPLATES)
+    import zavisha_core.scaffold as scaffold
+
+    real_replace, calls = scaffold.os.replace, []
+
+    def flaky(src, dst):
+        calls.append(dst)
+        if len(calls) == 9:
+            raise OSError("disk full")
+        real_replace(src, dst)
+
+    real_write = Path.write_bytes
+
+    def stuck(self, data):
+        if self.name == "CLAUDE.md":
+            raise OSError("locked")
+        return real_write(self, data)
+
+    monkeypatch.setattr(scaffold.os, "replace", flaky)
+    monkeypatch.setattr(Path, "write_bytes", stuck)
+    results = apply_changes(tmp_path, changes)
+    assert all(r.status == CheckStatus.ERROR for r in results)
+    assert "all changes were rolled back" not in " ".join(r.message for r in results)
+    restore = [r for r in results if r.check_id == "init.restore"]
+    assert [r.location for r in restore] == ["CLAUDE.md"]
+    assert "could not be restored" in restore[0].message
+
+
+@pytest.mark.parametrize("text", ['{"permissions": {"deny": []}, "permissions": {"ask": []}}',
+                                  '{"env": {"A": "1", "A": "2"}}'])
+def test_settings_with_duplicate_keys_is_error(tmp_path, text):
+    s = tmp_path / ".claude" / "settings.json"
+    s.parent.mkdir()
+    s.write_text(text, encoding="utf-8")
+    change = _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".claude/settings.json"]
+    assert change.action == "error" and "duplicate key" in change.reason
+
+
+def test_plan_init_rejects_unsupported_language_before_writing(tmp_path):
+    from zavisha_core.config import ConfigError
+    for key in ("language", "publish_language"):
+        cfg = {**_config(), key: "xx"}
+        with pytest.raises(ConfigError, match="unsupported language 'xx'"):
+            plan_init(tmp_path, cfg, TEMPLATES)
+    assert list(tmp_path.iterdir()) == []
+
+
 def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 

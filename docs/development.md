@@ -65,6 +65,14 @@ Status file: OpenSpec 2.3.0 `validate --strict` accepts YAML frontmatter in `pro
 
 Known limitations: renames are found with `git diff -M` (working tree against the baseline), so a moved file must be staged (`git mv`); an untracked move shows as a deleted approved file (`unverified`). Copy detection is not implemented.
 
+## Model tiers and escalation
+
+`zavisha_core.changes.model_for` picks the model per stage from `models.tiers`. A fix loop (build per task, review) has at most 3 rounds: rounds 1 and 2 run on the stage's tier, round 3 runs one tier up (`haiku -> sonnet -> opus`), because escalation starts after 2 failed rounds (`changes._ESCALATE_AFTER = 2`, ruling R21). After a third failed round the loop stops and hands over to the human.
+
+## Hook cost and failure
+
+Every hook (the approval guard of `zavisha`, the raw guard of `analyst` and `privacy`) starts one `uv run --script` process per matching tool call, which adds a little latency to each `Read`, `Grep`, `Glob`, `Bash` or `PowerShell` call. If `uv` is missing, the hook command cannot start; Claude Code treats that as a non-blocking hook error and shows its stderr (for example "uv: command not found"), so both guards fail open with a visible message rather than silently. The approval guard additionally warns at `SessionStart` ("approval guard is NOT active"); the raw guard has no such self-test, so a missing `uv` shows only as that hook error.
+
 ## Approval model
 
 Only a human approves an artifact (`status: approved`), through `/zavisha:approve` (script `plugins/zavisha/scripts/approve.py`).
@@ -91,7 +99,7 @@ Limits, stated plainly:
 
 The `privacy` and `analyst` plugins both register the same `PreToolUse` hook (`raw_guard_hook.py`, identical copies in each plugin's `scripts/`, rule R40; when both are installed it runs twice, which is harmless; matcher `Read|Grep|Glob|NotebookRead|Bash|PowerShell`, logic in `zavisha_core.raw_guard.decide_raw`) that stops the agent from reading unprocessed sources. The agent reads `sources/` only; `raw/` is for the workshop scripts.
 
-- `Read`, `Grep`, `Glob` and `NotebookRead` are blocked when their path resolves inside `<project root>/raw/` (case-insensitive on Windows). For `Glob`, the `pattern` is checked too (and the `glob` filter of `Grep`). A missing `path` means the project root, which is not blocked.
+- `Read`, `Grep`, `Glob` and `NotebookRead` are blocked when their path resolves inside `<project root>/raw/` (case-insensitive on Windows). For `Glob`, the `pattern` is checked too (and the `glob` filter of `Grep`). A missing `path` means the project root; a `Grep` or `Glob` searching from there is blocked while `raw/` exists (R30, below).
 - `Bash` and `PowerShell` are blocked when the command text matches `(^|[\s"'=/\\])raw[/\\]`, so `cat raw/a.txt` is blocked and `draw/x.md` is not.
 - Exception (rules R28 and R29): a command is allowed only when the program it executes is a workshop script: `python`, `py`, `pythonw` or `python3` with only the flags `-I -u -B -E -s -O`, or `uv run` with only these flags (R31 allowlist): `--script`, `-q`/`--quiet`, `--no-project`, `--isolated`, `--with X`/`-w X`, `--python X`/`-p X` (also `--with=X`, `--python=X`), followed by `<dir>/scripts/source_import.py` or `<dir>/scripts/anonymize.py` (the parent directory must be named `scripts`). Any other dash token after `uv run` (a value flag we do not know would swallow the script path), `-c`, `-m`, `uv run <non-script>` and any other script name are rejected. The text must also contain none of `;`, `&` (so also `&&`), `|` (so also `||`), a backtick, `$` (so also `$(`), `>`, `<`, `(`, `)` (so also `@(`), `{`, `}` or a newline. Merely mentioning the script name is not enough: `cat raw/x; echo anonymize.py`, `uv run cat raw/b.txt x/anonymize.py` and `python x/scripts/anonymize.py raw/a.txt & cat raw/b.txt` are blocked.
 - Rule R39: the exception is dropped when the command contains `--root` or `--level` (any case, also `--level=off`): a workshop call that picks its own project root or privacy level could copy `raw/` unmasked, so such a call is the user's to run in a terminal. Independently, `anonymize.py` (`zavisha_core.anonymize.run`) refuses a `--level` weaker than the project's `privacy.level` (`off` < `rules` < `full`), and both `anonymize.run` and `sources.import_source` return a `privacy.mode` `error` without reading the file when `privacy.mode` is `never`.

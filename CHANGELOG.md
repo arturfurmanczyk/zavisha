@@ -17,22 +17,25 @@ New commands in `zavisha`:
 - `/zavisha:trace`: traceability matrix of requirement, scenario, task and test, with a per-stage model report.
 - `/zavisha:ingest`: turn imported sources into draft knowledge with a source for every claim, open questions and conflict rows.
 - `/zavisha:knowledge-lint`: deterministic checks of the knowledge base plus a reading for contradictions.
-- `/zavisha:feedback`: local feedback records, an anonymised export preview and signal counts; `export --send` creates a public issue under the user's own GitHub account and runs only after an explicit yes.
+- `/zavisha:feedback`: local feedback records, an anonymised export preview and signal counts; `export --send` creates a public issue under the user's own GitHub account, runs only after an explicit yes and never sends the same export twice.
 
 New commands in other plugins:
 
 - `analyst`: `/analyst:source-import` converts PDF, Word, Excel, PowerPoint and image files from `raw/` into anonymised Markdown in `sources/`, recorded in `sources/manifest.yml`.
-- `privacy`: `/privacy:anonymize` replaces personal and financial identifiers in a text source with stable pseudonyms, with the map kept outside the repository; a `PreToolUse` hook blocks agent reads of `raw/` (best-effort).
+- `privacy`: `/privacy:anonymize` replaces personal and financial identifiers in a text source with stable pseudonyms, with the map kept outside the repository. It never runs at a level weaker than the project's `privacy.level`, and not at all when `privacy.mode` is `never`.
+- `analyst` and `privacy` both register a `PreToolUse` hook that blocks agent reads of `raw/` (best-effort), so the guard is active when either plugin is installed.
 
 Other additions:
 
-- Work-model profiles (`ai-native`, `ai-first`, `ai-assist`) and the model tier policy with escalation after three failed review rounds.
+- Work-model profiles (`ai-native`, `ai-first`, `ai-assist`) and the model tier policy: at most 3 fix rounds, rounds 1 and 2 on the stage's tier, round 3 (after 2 failed rounds) one tier up, then stop and hand over to the human.
 - OpenSpec adapter behind a spec-engine contract.
 - Early eval cases for the new skills (`docs/evals/2026-12-plan02-early-eval.md`).
 
 ### Changed
 
 - Documentation: quick start in a project, a "which command when" table and install scopes, in English and Polish.
+- `/zavisha:approve` reads the current gate report (human gate B4): an open critical finding blocks; a report without B1 checks, with a B1 check that is `error` or `unverified`, or without its gate path counts as no gate (`unverified`). The project root is the nearest `.zavisha/config.yml` (else a `knowledge/` folder holding the file); without one it stops and writes nothing. Spec changes (`change.md`, OpenSpec `proposal.md`) carry the Zavisha frontmatter so they can be approved.
+- Gate B2: a judge other than `claude`, or `models.sensitive_tasks: local`, is `unverified` ("judge not available"); no cloud judge is called instead. `/zavisha:init` offers only the implemented options.
 
 ## [0.1.0]
 

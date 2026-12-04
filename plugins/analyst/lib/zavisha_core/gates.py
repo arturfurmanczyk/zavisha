@@ -30,7 +30,8 @@ from typing import Callable, Iterable
 
 from .artifact import Artifact, parse_artifact, parse_text, required_sections, validate_metadata
 from .config import ConfigError, WorkshopConfig, load_config
-from .judge import Finding, Judge, findings_to_results, get_judge, write_gate_report
+from .judge import (Finding, Judge, UnavailableJudge, findings_to_results, get_judge, unavailable_reason,
+                    write_gate_report)
 from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, lint_knowledge, table_rows
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
@@ -661,9 +662,9 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
     except ConfigError as exc:
         cfg = WorkshopConfig()
         results = [_result("b2.config", CheckStatus.UNVERIFIED, f"config unusable ({exc}); using defaults")]
-    if cfg.judge != "claude":
-        results.append(_result("b2.provider", CheckStatus.SKIPPED,
-                               f"judge '{cfg.judge}' is planned in plan 04; using claude"))
+    unavailable = unavailable_reason(cfg)
+    if unavailable:  # R41: never fall back to a cloud judge silently, not even an injected one
+        return results + [UnavailableJudge(unavailable).review("", "", "")]
     try:
         if artifact_bytes is None:
             artifact_bytes = Path(target).read_bytes()

@@ -25,12 +25,14 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      (`ai-assist` asks questions and keeps subagents off, with a phased flow);
    - spec engine: `openspec`. `speckit` arrives in a later plan: if the report shows `.specify/`, propose
      leaving it untouched and postponing the choice;
-   - judge model: `claude`; privacy: `level: rules`, `mode: ask`; publish target: `none`.
+   - judge model: `claude` (the only judge implemented; `codex` and `ollama` are planned in plan 04 and would
+     leave every B2 review `unverified`); privacy: `level: rules`, `mode: ask`; publish target: `none`.
 3. **Ask at most 5 questions** (hard cap), each with a default the user can accept. Order:
    1. content language, always, first: `en` (default) or `pl` only;
    2. profile, only when the report does not make it obvious (personal project vs work in a company);
-   3. then let the profile's `question_mode` decide: `ask` (`ai-assist`) asks privacy, judge model and publish
-      target one by one; `defaults` (`ai-native`, `ai-first`) just shows those defaults for a yes/no.
+   3. then let the profile's `question_mode` decide: `ask` (`ai-assist`) asks privacy and publish target one by
+      one and states the judge model `claude` (there is nothing to choose until plan 04); `defaults`
+      (`ai-native`, `ai-first`) just shows those defaults for a yes/no.
    If the user wants another language, say it is not available yet and ask them to confirm `en`; never
    switch silently. Do not ask what the report already answers.
 4. **Explain the install scope** and give the ready command; run nothing here. Run in the project directory,
@@ -74,9 +76,11 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      ```
 
      Allowed values: `work_model` ai-native|ai-first|ai-assist; `question_mode` ask|defaults;
-     `spec_engine` openspec|speckit; `privacy.level` off|rules|full (write it quoted, `level: "off"`: a bare `off` is accepted as `false`); `privacy.mode` ask|always|never;
+     `spec_engine` openspec (`speckit` is planned in plan 04: do not offer it); `privacy.level` off|rules|full (write it quoted, `level: "off"`: a bare `off` is accepted as `false`); `privacy.mode` ask|always|never;
      optional `privacy.dictionary` with string lists `allow_terms`, `allow_persons`, `persons`;
-     `gates.judge_model` claude|codex|ollama; `publish.target` none|clickup|jira. For `ai-assist` use
+     `gates.judge_model` claude (`codex` and `ollama` are planned in plan 04: do not offer them); keep
+     `models.sensitive_tasks` at its default `cloud` (`local` is planned in plan 04 and leaves B2 `unverified`);
+     `publish.target` none|clickup|jira. For `ai-assist` use
      `question_mode: ask` and `models.subagents: false`.
    - Preview: `init_apply.py --config <answers.yml>`. Show the table. Exit code 2 means either an `error`
      change in the plan (show the error and stop) or an invalid answers file (the message names the bad
