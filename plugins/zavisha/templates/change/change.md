@@ -2,8 +2,16 @@
 title: {{title}}
 way: {{way}}
 created: {{created}}
-status: draft
 stages: {{stages}}
+layer: product
+version: "0.1"
+date: {{date}}
+owner: TBD
+review_by: {{review_by}}
+status: draft
+ai_generated: true
+sources:
+  - "change request (this record)"
 ---
 
 # Change record

@@ -21,6 +21,8 @@ from .spec_engine import run_bounded
 FAST_SECONDS = 120
 FAST_MIN_LINES = 150
 NO_B2_VERDICT = ("unverified", "not_run", "skipped")
+GATE_PATHS = ("short", "full")
+NOT_B1_PREFIXES = ("b2.", "gate.")  # every other row of a gate report comes from B1
 
 LOG_TITLE = "# Knowledge log"
 LOG_HEADER = "| Date | Action | File | By | Commit | Note |"
@@ -117,9 +119,11 @@ def _changed_lines(root: Path, rel: str) -> int | None:
 def _gate_state(root: Path, rel: str, outside: bool, raw: bytes) -> tuple[str, str, int]:
     """Compare the gate report for `rel` with the current bytes: (state, text, open_critical).
 
-    A report counts only when its sha256 matches `raw`. States:
-    "critical" (blocks), "findings" (open failed checks or majors), "passed", "no-verdict"
-    (current report, but the judge gave no verdict), "missing" (no usable report; text is the reason).
+    A report counts only when its sha256 matches `raw`. States, in this order:
+    "critical" (blocks), "findings" (open failed checks or majors), "missing" (no usable report, or
+    one that does not name its gate path; text is the reason), "no-verdict" (current report, but it
+    holds no B1 rows, a B1 row is `error`/`unverified`, or the judge of a full path gave no verdict),
+    "passed" (short path with clean B1, or full path with clean B1 and B2).
     """
     if outside:
         return "missing", "the file is outside the project root", 0
@@ -143,14 +147,42 @@ def _gate_state(root: Path, rel: str, outside: bool, raw: bytes) -> tuple[str, s
     major = sum(1 for f in found if isinstance(f, dict) and f.get("severity") == "major")
     if failed or major:
         return "findings", f"approved with open gate findings: {failed} failed checks, {major} major", 0
+    if mode not in GATE_PATHS:
+        return "missing", "the gate report does not name its gate path (short or full); run /zavisha:gate", 0
+    b1 = [r for r in rows if isinstance(r, dict) and not str(r.get("check_id", "")).startswith(NOT_B1_PREFIXES)]
+    if not b1:
+        return "no-verdict", "the gate report holds no B1 checks; run /zavisha:gate", 0
+    unchecked = sorted({str(r.get("check_id")) for r in b1 if r.get("status") in ("error", "unverified")})
+    if unchecked:
+        return "no-verdict", f"B1 checks without a verdict: {', '.join(unchecked)}", 0
     if mode == "short" and b2 == "not_run":
         return "passed", "current gate report (short path: B1 only)", 0
     if b2 in NO_B2_VERDICT:
         return "no-verdict", f"judge gave no verdict ({b2})", 0
-    return "passed", f"current gate report ({mode or 'path unknown'} path, b2_status: {b2})", 0
+    return "passed", f"current gate report ({mode} path, b2_status: {b2})", 0
 
 
 GATE_UNVERIFIED_IDS = ("approval.gate-missing", "approval.gate-findings")
+
+
+def find_project_root(artifact: Path) -> Path | None:
+    """The project root of `artifact`: the nearest ancestor holding `.zavisha/config.yml`, else the
+    nearest ancestor whose `knowledge/` directory contains the artifact, else None (never the cwd)."""
+    artifact = Path(artifact).resolve()
+    for parent in artifact.parents:
+        if (parent / ".zavisha" / "config.yml").is_file():
+            return parent
+    for parent in artifact.parents:
+        knowledge = parent / "knowledge"
+        if knowledge.is_dir() and artifact.is_relative_to(knowledge):
+            return parent
+    return None
+
+
+def no_root_result(artifact: Path) -> CheckResult:
+    return CheckResult("approval.root", CheckStatus.ERROR,
+                       "cannot find the project root: no .zavisha/config.yml or knowledge/ folder above the file; "
+                       "nothing written. Approve a file inside an initialised project", Path(artifact).as_posix())
 
 
 def unverified_gate_note(results: list[CheckResult]) -> str | None:

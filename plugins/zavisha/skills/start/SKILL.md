@@ -59,7 +59,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" new "<title>" --way <t
 ```
 
 It prints the change directory (`.zavisha/changes/<YYYYMMDD>-<slug>/`) containing `change.md` and an empty
-`progress.md`. Fill `change.md` as a draft with the user. An empty slug (title without letters or digits)
+`progress.md`. Fill `change.md` as a draft with the user (in its frontmatter set `owner` and list the real
+`sources`; keep `status: draft`). An empty slug (title without letters or digits)
 is refused: ask for a better title. Then run once
 `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" model --stage explore` and read the `subagents:`
 line: it decides how the build stage runs (section 6).
@@ -89,7 +90,11 @@ subagent (AI-Assist); `none` for a skipped stage.
 - **specify** - create the OpenSpec change with the command OpenSpec documents (for example its propose
   command) or by writing the files the project's spec adapter expects; the change id should match the
   Zavisha change slug. Never fake it: if OpenSpec is not installed and you cannot write the files the
-  adapter expects, skip and say so. The files are drafts (`status: draft`). Never `/opsx:apply` and never
+  adapter expects, skip and say so. The files are drafts (`status: draft`). Put the Zavisha frontmatter
+  at the very top of `openspec/changes/<id>/proposal.md`: copy
+  `${CLAUDE_PLUGIN_ROOT}/templates/change/proposal-frontmatter.md`, set `date` to today and `review_by` to
+  about six months later, keep `status: draft`, and list the real sources (OpenSpec 2.3.0 accepts this
+  frontmatter). Without it `/zavisha:approve` cannot approve the change. Never `/opsx:apply` and never
   `/opsx:archive` (archiving promotes delta specs into the approved specs: a human decision). Anything not
   in the sources is an open question, not a requirement.
 - **plan** - invoke `superpowers:writing-plans` on the spec.

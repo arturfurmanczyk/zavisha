@@ -124,7 +124,8 @@ def test_cli_default_short_path_flow_exits_zero(tmp_path):
     from zavisha_core.judge import write_gate_report as write_report
     art, _ = make(tmp_path)
     env = {"PYTHONPATH": str(REPO / "core"), "PATH": "", "SYSTEMROOT": "C:\\Windows"}
-    write_report(tmp_path, art, [], [], path_mode="short")
+    from zavisha_core.results import CheckResult as Row
+    write_report(tmp_path, art, [Row("b1.version-bump", CheckStatus.PASSED, "new file")], [], path_mode="short")
     script = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
     proc = subprocess.run([sys.executable, str(script), "knowledge/product.md", "--by", "Ann"],
                           cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8")
@@ -247,9 +248,68 @@ def by_id(results, check_id):
     return next((r for r in results if r.check_id == check_id), None)
 
 
-def gate_report(root: Path, art: Path, findings=(), b2="passed", path_mode="full", extra=()):
-    results = ([] if b2 == "not_run" else [CheckResult("b2.review", CheckStatus(b2), "judge verdict")]) + list(extra)
+B1_ROW = CheckResult("b1.version-bump", CheckStatus.PASSED, "new file")
+
+
+def gate_report(root: Path, art: Path, findings=(), b2="passed", path_mode="full", extra=(), b1=(B1_ROW,)):
+    results = list(b1) + ([] if b2 == "not_run" else [CheckResult("b2.review", CheckStatus(b2), "judge verdict")]) \
+        + list(extra)
     return write_gate_report(root, art, results, list(findings), path_mode=path_mode)
+
+
+@pytest.mark.parametrize("status", [CheckStatus.ERROR, CheckStatus.UNVERIFIED])
+@pytest.mark.parametrize("path_mode,b2", [("short", "not_run"), ("full", "passed")])
+def test_approve_b1_row_without_verdict_is_gate_missing(tmp_path, status, path_mode, b2):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, b2=b2, path_mode=path_mode,
+                b1=(B1_ROW, CheckResult("b1.engine", status, "engine not available")))
+    results = approve(art, "Ann", "", NOW, log)
+    missing = by_id(results, "approval.gate-missing")
+    assert missing is not None and missing.status is CheckStatus.UNVERIFIED
+    assert "b1.engine" in missing.message
+    assert by_id(results, "approval.gate") is None
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+
+
+def test_approve_report_without_b1_rows_is_gate_missing(tmp_path):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, b2="passed", path_mode="full", b1=())
+    results = approve(art, "Ann", "", NOW, log)
+    missing = by_id(results, "approval.gate-missing")
+    assert missing is not None and "no B1 checks" in missing.message
+    assert by_id(results, "approval.gate") is None
+
+
+def test_approve_lone_b2_report_without_path_is_gate_missing(tmp_path):
+    art, log = make(tmp_path)
+    write_gate_report(tmp_path, art, [CheckResult("b2.judge", CheckStatus.PASSED, "no findings")], [])
+    results = approve(art, "Ann", "", NOW, log)
+    missing = by_id(results, "approval.gate-missing")
+    assert missing is not None and "gate path" in missing.message
+    assert by_id(results, "approval.gate") is None
+
+
+def test_approve_report_without_path_field_but_clean_is_gate_missing(tmp_path):
+    art, log = make(tmp_path)
+    out = gate_report(tmp_path, art)
+    report = json.loads(out.read_text(encoding="utf-8"))
+    del report["path"]
+    out.write_text(json.dumps(report), encoding="utf-8")
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.gate-missing") is not None
+    assert by_id(results, "approval.gate") is None
+
+
+def test_approve_after_speckit_gate_run_is_gate_missing(tmp_path):
+    from zavisha_core.gates import run_gate
+    art, log = make(tmp_path)
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text("spec_engine: speckit\n", encoding="utf-8")
+    gate_results = run_gate(tmp_path, art, "short")
+    assert [r.check_id for r in gate_results] == ["b1.engine"]
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.gate") is None
+    assert by_id(results, "approval.gate-missing").status is CheckStatus.UNVERIFIED
 
 
 def test_approve_blocked_by_open_critical(tmp_path):
@@ -467,3 +527,89 @@ def test_approval_signal_counts_lines_changed_since_head(tmp_path):
     art.write_text(DRAFT.replace("Body text.", "Body text changed.\nAnd one more."), encoding="utf-8")
     approve(art, "Ann", "", NOW, log)
     assert approval_signal(tmp_path)["changed_lines"] == 3  # 1 removed + 2 added (frontmatter edit comes after)
+
+
+# --- spec-change approval flow (R38) ------------------------------------------------------------
+
+from zavisha_core.approval import find_project_root  # noqa: E402
+from zavisha_core.changes import new_change  # noqa: E402
+
+PROPOSAL_FRONTMATTER = REPO / "plugins" / "zavisha" / "templates" / "change" / "proposal-frontmatter.md"
+APPROVE_SCRIPT = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
+CLI_ENV = {"PYTHONPATH": str(REPO / "core"), "PATH": "", "SYSTEMROOT": "C:\\Windows"}
+
+
+def test_fresh_change_md_from_template_passes_approval_prechecks(tmp_path):
+    change_dir = new_change(tmp_path, "Due-soon reminder", "team", NOW)
+    results = approve(change_dir / "change.md", "Ann", "", NOW, tmp_path / "knowledge" / "log.md")
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED, results
+    assert parse_artifact(change_dir / "change.md").meta["status"] == "approved"
+
+
+def test_specified_openspec_proposal_passes_approval_prechecks(tmp_path):
+    block = PROPOSAL_FRONTMATTER.read_text(encoding="utf-8")
+    filled = block.replace("{{date}}", "2026-12-04").replace("{{review_by}}", "2027-06-04")
+    assert "{{" not in filled and filled.startswith("---\n") and "status: draft" in filled
+    proposal = tmp_path / "openspec" / "changes" / "due-soon-reminder" / "proposal.md"
+    proposal.parent.mkdir(parents=True)
+    proposal.write_text(filled + "\n## Why\n\nSynthetic reason.\n\n## What Changes\n\n- One thing.\n",
+                        encoding="utf-8")
+    results = approve(proposal, "Ann", "", NOW, tmp_path / "knowledge" / "log.md")
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED, results
+
+
+def test_start_and_prototype_skills_point_at_proposal_frontmatter_template():
+    for skill in ("start", "prototype"):
+        text = (REPO / "plugins" / "zavisha" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        assert "templates/change/proposal-frontmatter.md" in text, skill
+
+
+def test_find_project_root_prefers_nearest_config(tmp_path):
+    outer = tmp_path / "outer"
+    inner = outer / "inner"
+    for root in (outer, inner):
+        (root / ".zavisha").mkdir(parents=True)
+        (root / ".zavisha" / "config.yml").write_text("language: en\n", encoding="utf-8")
+    art = inner / ".zavisha" / "changes" / "20261204-x" / "change.md"
+    art.parent.mkdir(parents=True)
+    art.write_text("x", encoding="utf-8")
+    assert find_project_root(art) == inner.resolve()
+
+
+def test_find_project_root_falls_back_to_knowledge_ancestor(tmp_path):
+    art, _ = make(tmp_path)
+    assert find_project_root(art) == tmp_path.resolve()
+
+
+def test_find_project_root_none_without_config_or_knowledge(tmp_path):
+    art = tmp_path / "loose" / "note.md"
+    art.parent.mkdir()
+    art.write_text(DRAFT, encoding="utf-8")
+    assert find_project_root(art) is None
+
+
+def test_cli_without_project_root_errors_and_writes_nothing(tmp_path):
+    art = tmp_path / "loose" / "note.md"
+    art.parent.mkdir()
+    art.write_text(DRAFT, encoding="utf-8")
+    home = tmp_path / "home"
+    home.mkdir()
+    proc = subprocess.run([sys.executable, str(APPROVE_SCRIPT), str(art), "--by", "Ann"],
+                          cwd=home, env=CLI_ENV, capture_output=True, text=True, encoding="utf-8")
+    assert proc.returncode == 2, proc.stdout + proc.stderr  # error
+    assert "approval.root | error" in proc.stdout and "approval.approve" not in proc.stdout
+    assert not (home / "knowledge").exists() and not (tmp_path / "loose" / "knowledge").exists()
+    assert b"status: draft" in art.read_bytes()
+
+
+def test_cli_change_md_logs_at_config_root(tmp_path):
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text("language: en\n", encoding="utf-8")
+    change_dir = new_change(tmp_path, "Due-soon reminder", "team", NOW)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    proc = subprocess.run([sys.executable, str(APPROVE_SCRIPT), str(change_dir / "change.md"), "--by", "Ann"],
+                          cwd=elsewhere, env=CLI_ENV, capture_output=True, text=True, encoding="utf-8")
+    assert "approval.approve | passed" in proc.stdout, proc.stdout + proc.stderr
+    assert (tmp_path / "knowledge" / "log.md").is_file()
+    assert not (elsewhere / "knowledge").exists()

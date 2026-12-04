@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .config import WorkshopConfig
@@ -12,6 +12,7 @@ from .spec_engine import slugify
 
 WAYS = ("team", "explore", "full")
 STAGES = ("explore", "specify", "plan", "build", "review")
+REVIEW_AFTER_DAYS = 182  # review_by of a new change record: about six months after it was created
 
 _WAY_STAGES = {
     "team": ("specify", "plan", "build", "review"),
@@ -66,6 +67,8 @@ def new_change(root: Path, title: str, way: str, now: datetime, template: Path |
             "title": json.dumps(title, ensure_ascii=False),
             "way": way,
             "created": now.replace(microsecond=0).isoformat(),
+            "date": now.date().isoformat(),
+            "review_by": (now.date() + timedelta(days=REVIEW_AFTER_DAYS)).isoformat(),
             "stages": "[" + ", ".join(_WAY_STAGES[way]) + "]",
         },
         way,
