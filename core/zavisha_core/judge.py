@@ -203,8 +203,11 @@ def b2_status(results: list[CheckResult]) -> str:
 
 
 def write_gate_report(root: Path, target: Path, results: list[CheckResult], findings: list[Finding],
-                      artifact_bytes: bytes | None = None) -> Path:
+                      artifact_bytes: bytes | None = None, path_mode: str | None = None) -> Path:
     """Write the gate report; `artifact_bytes` should be the bytes the judge was shown (default: re-read).
+
+    `path_mode` (`short` | `full`, the gate path that produced the report) is stored as `path`; a report
+    without it (older reports, a lone B2 run) has an unknown path.
 
     Consumers (the approval step) must not read `open_critical: 0` as clean: it is clean only when
     `b2_status` is `passed`; `unverified`, `skipped` and `not_run` mean B2 gave no verdict, and
@@ -219,6 +222,7 @@ def write_gate_report(root: Path, target: Path, results: list[CheckResult], find
         raise ValueError(f"target {target} is outside the project root {root}") from None
     report = {
         "target": rel,
+        "path": path_mode,
         "sha256": hashlib.sha256(target.read_bytes() if artifact_bytes is None else artifact_bytes).hexdigest(),
         "date": datetime.now(timezone.utc).isoformat(),
         "results": [{"check_id": r.check_id, "status": r.status.value, "message": r.message,

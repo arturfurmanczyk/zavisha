@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import signals
-from .artifact import Artifact, parse_artifact, parse_text, validate_metadata
+from .artifact import Artifact, parse_text, validate_metadata
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 
@@ -85,11 +85,12 @@ def _edit_frontmatter(text: str, status_line: str, version_line: str, verified_l
     return "".join(out + lines[end:])
 
 
-def _rel(path: Path, root: Path) -> str:
+def _rel(path: Path, root: Path) -> tuple[str, bool]:
+    """(path relative to root, False), or (file name only, True) for a file outside the root."""
     try:
-        return path.resolve().relative_to(root.resolve()).as_posix()
+        return path.resolve().relative_to(root.resolve()).as_posix(), False
     except ValueError:
-        return path.as_posix()
+        return path.name, True
 
 
 def _changed_lines(root: Path, rel: str) -> int | None:
@@ -113,29 +114,51 @@ def _changed_lines(root: Path, rel: str) -> int | None:
         return None
 
 
-def _gate_state(root: Path, rel: str, raw: bytes) -> tuple[str, str, int]:
-    """Compare the gate report for `rel` with the current bytes: (state, reason, open_critical).
+def _gate_state(root: Path, rel: str, outside: bool, raw: bytes) -> tuple[str, str, int]:
+    """Compare the gate report for `rel` with the current bytes: (state, text, open_critical).
 
-    state: "critical" | "clean" | "missing". A report counts only when its sha256 matches `raw`.
+    A report counts only when its sha256 matches `raw`. States:
+    "critical" (blocks), "findings" (open failed checks or majors), "passed", "no-verdict"
+    (current report, but the judge gave no verdict), "missing" (no usable report; text is the reason).
     """
+    if outside:
+        return "missing", "the file is outside the project root", 0
     report_path = root / ".zavisha" / "gates" / (rel.replace("/", "__") + ".json")
     if not report_path.is_file():
         return "missing", "no gate report for this file", 0
     try:
         report = json.loads(report_path.read_bytes().decode("utf-8"))
         sha, critical, b2 = report["sha256"], report["open_critical"], report["b2_status"]
+        rows, found, mode = report.get("results", []), report.get("findings", []), report.get("path")
         if not (isinstance(sha, str) and isinstance(critical, int) and not isinstance(critical, bool)
-                and isinstance(b2, str)):
+                and isinstance(b2, str) and isinstance(rows, list) and isinstance(found, list)):
             raise TypeError("unexpected field types")
-    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return "missing", f"gate report unreadable ({type(exc).__name__})", 0
     if sha != hashlib.sha256(raw).hexdigest():
         return "missing", "the gate report is for an earlier version of the file", 0
     if critical > 0:
         return "critical", f"{critical} open critical finding(s)", critical
+    failed = sum(1 for r in rows if isinstance(r, dict) and r.get("status") == "failed")
+    major = sum(1 for f in found if isinstance(f, dict) and f.get("severity") == "major")
+    if failed or major:
+        return "findings", f"approved with open gate findings: {failed} failed checks, {major} major", 0
+    if mode == "short" and b2 == "not_run":
+        return "passed", "current gate report (short path: B1 only)", 0
     if b2 in NO_B2_VERDICT:
-        return "missing", f"the report has no B2 verdict (b2_status: {b2})", 0
-    return "clean", f"b2_status: {b2}", 0
+        return "no-verdict", f"judge gave no verdict ({b2})", 0
+    return "passed", f"current gate report ({mode or 'path unknown'} path, b2_status: {b2})", 0
+
+
+GATE_UNVERIFIED_IDS = ("approval.gate-missing", "approval.gate-findings")
+
+
+def unverified_gate_note(results: list[CheckResult]) -> str | None:
+    """Closing line for the CLI when an approval went through with an unverified gate result."""
+    if not any(r.check_id == "approval.approve" and r.status is CheckStatus.PASSED for r in results):
+        return None
+    hit = next((r for r in results if r.check_id in GATE_UNVERIFIED_IDS and r.status is CheckStatus.UNVERIFIED), None)
+    return f"approved; gate unverified: {hit.check_id}" if hit else None
 
 
 def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path) -> list[CheckResult]:
@@ -155,11 +178,19 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
                                      f"cannot record feedback signal '{kind}': {exc}", path.as_posix()))
 
     out = _approve(path, approver, note, now, log_path, root, extra, signal)
-    return out + extra
+    if any(r.check_id == "approval.approve" for r in out):
+        return out + extra
+    return out + [r for r in extra if r.check_id == "approval.signals"]  # gate notes only describe an approval
 
 
 def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[CheckResult]:
-    parsed = parse_artifact(path)
+    try:
+        raw_bytes = path.read_bytes()  # read once: everything below is judged and written from these bytes
+        raw = raw_bytes.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [CheckResult("approval.read", CheckStatus.ERROR, f"cannot read artifact: {exc}", path.as_posix())]
+    read_sha = hashlib.sha256(raw_bytes).hexdigest()
+    parsed = parse_text(raw, path)
     if not isinstance(parsed, Artifact):
         return [parsed]
     if parsed.meta.get("status") == "approved":
@@ -179,25 +210,29 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
     if problems:
         return problems
 
-    raw_bytes = path.read_bytes()
-    raw = raw_bytes.decode("utf-8")
-    rel = _rel(path, root)
+    rel, outside = _rel(path, root)
+    where = {"path": rel, **({"outside_root": True} if outside else {})}
 
     pending: list[tuple[str, dict]] = []
-    state, reason, critical = _gate_state(root, rel, raw_bytes)
+    state, text, critical = _gate_state(root, rel, outside, raw_bytes)
     if state == "critical":
-        signal("approval-blocked-critical", {"path": rel, "open_critical": critical})
+        signal("approval-blocked-critical", {**where, "open_critical": critical})
         return [CheckResult("approval.gate-critical", CheckStatus.FAILED,
-                            f"the current gate report has {critical} open critical finding(s); address them "
+                            f"the current gate report has {text}; address them "
                             f"and re-run /zavisha:gate before approving. File left untouched", path.as_posix())]
     if state == "missing":
         extra.append(CheckResult("approval.gate-missing", CheckStatus.UNVERIFIED,
-                                 f"no current gate report: {reason}; approving without a verified gate",
+                                 f"no current gate report: {text}; approving without a verified gate",
                                  path.as_posix()))
-        pending.append(("approval-no-gate", {"path": rel, "reason": reason}))
+        pending.append(("approval-no-gate", {**where, "reason": text}))
+    elif state == "no-verdict":
+        extra.append(CheckResult("approval.gate-missing", CheckStatus.UNVERIFIED,
+                                 f"no current gate verdict: {text}", path.as_posix()))
+        pending.append(("approval-no-gate", {**where, "reason": text}))
+    elif state == "findings":
+        extra.append(CheckResult("approval.gate-findings", CheckStatus.UNVERIFIED, text, path.as_posix()))
     else:
-        extra.append(CheckResult("approval.gate", CheckStatus.PASSED,
-                                 f"current gate report has no open critical findings ({reason})", path.as_posix()))
+        extra.append(CheckResult("approval.gate", CheckStatus.PASSED, text, path.as_posix()))
     line_count = len(raw.splitlines())
     try:
         age = now.timestamp() - path.stat().st_mtime
@@ -207,9 +242,9 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
         extra.append(CheckResult("approval.fast", CheckStatus.UNVERIFIED,
                                  f"{line_count} lines were last changed {max(int(age), 0)} s before approval; "
                                  f"make sure you actually read them", path.as_posix()))
-        pending.append(("approval-fast", {"path": rel, "lines": line_count,
+        pending.append(("approval-fast", {**where, "lines": line_count,
                                           "seconds_since_change": max(int(age), 0)}))
-    changed_lines = _changed_lines(root, rel)
+    changed_lines = _changed_lines(root, rel) if not outside else None
 
     nl = "\r\n" if "\r\n" in raw else "\n"
     edited = _edit_frontmatter(raw, "status: approved", f"version: {_quote(new_version)}",
@@ -227,6 +262,17 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
 
     project_root = root
     legacy_columns = False
+
+    def changed_since_read() -> bool:
+        try:
+            return hashlib.sha256(path.read_bytes()).hexdigest() != read_sha
+        except OSError:
+            return True
+
+    if changed_since_read():
+        return [CheckResult("approval.changed", CheckStatus.ERROR,
+                            "file changed during approval; nothing written, run the approval again",
+                            path.as_posix())]
 
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -247,6 +293,11 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
         log_path.write_bytes((log_raw + row + log_nl).encode("utf-8"))
     except (OSError, UnicodeDecodeError) as exc:
         return [CheckResult("approval.log", CheckStatus.ERROR, f"cannot write log: {exc}; artifact untouched", log_path.as_posix())]
+    if changed_since_read():
+        return [CheckResult("approval.changed", CheckStatus.ERROR,
+                            f"file changed during approval; artifact not written, but a log row for this "
+                            f"approval WAS already appended to {log_path} and must be removed by hand",
+                            path.as_posix())]
     try:
         path.write_bytes(edited.encode("utf-8"))
     except OSError as exc:
@@ -256,6 +307,6 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
 
     for kind, data in pending:  # signals describe an approval only once it happened
         signal(kind, data)
-    signal("approval", {"path": rel, "changed_lines": changed_lines})
+    signal("approval", {**where, "changed_lines": changed_lines})
     return [CheckResult("approval.approve", CheckStatus.PASSED,
                         f"approved by {approver.strip()}; version {new_version}", path.as_posix())]

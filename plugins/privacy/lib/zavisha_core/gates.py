@@ -20,6 +20,7 @@ file is untracked and not staged) shows up as a deleted approved file, hence `un
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import subprocess
 from dataclasses import dataclass
@@ -704,26 +705,38 @@ def run_gate(root: Path, target: Path, path_mode: str | None = None, context: li
             pass  # run_b2 reports the unreadable artifact
         results += run_b2(root, target, context, judge, instructions, findings, artifact_bytes)
     try:
-        write_gate_report(root, target, results, findings, artifact_bytes)
+        write_gate_report(root, target, results, findings, artifact_bytes, path_mode)
     except (OSError, ValueError) as exc:
         results.append(_result("gate.report", CheckStatus.ERROR, f"cannot write the gate report: {exc}", str(target)))
-    results += record_finding_signals(root, target, findings, now)
+    results += record_finding_signals(root, target, findings, now, artifact_bytes)
     return results
 
 
-def record_finding_signals(root: Path, target: Path, findings: list[Finding],
-                           now: datetime | None = None) -> list[CheckResult]:
-    """Record a `gate-finding` signal per critical/major finding; a failure is a warning, never an error."""
+def record_finding_signals(root: Path, target: Path, findings: list[Finding], now: datetime | None = None,
+                           artifact_bytes: bytes | None = None) -> list[CheckResult]:
+    """Record a `gate-finding` signal per critical/major finding; a failure is a warning, never an error.
+
+    Each signal carries the artifact's `sha256` (of `artifact_bytes`, else of the file) so repeated
+    findings on unchanged content can be told apart from new ones. A target outside the root is
+    recorded by file name only, with `outside_root: true`.
+    """
     if not any(f.severity in ("critical", "major") for f in findings):
         return []
     root = Path(root)
+    target = Path(target)
+    full = (target if target.is_absolute() else root / target).resolve()
+    outside = False
     try:
-        target = Path(target)
-        rel = (target if target.is_absolute() else root / target).resolve().relative_to(root.resolve()).as_posix()
+        rel = full.relative_to(root.resolve()).as_posix()
     except ValueError:
-        rel = Path(target).name
+        rel, outside = full.name, True
     try:
-        record_gate_findings(root, rel, findings, now or datetime.now(timezone.utc))
+        sha = hashlib.sha256(full.read_bytes() if artifact_bytes is None else artifact_bytes).hexdigest()
+    except OSError:
+        sha = None
+    try:
+        record_gate_findings(root, rel, findings, now or datetime.now(timezone.utc), sha256=sha,
+                             outside_root=outside)
     except (OSError, ValueError) as exc:
         return [_result("gate.signals", CheckStatus.UNVERIFIED, f"cannot record feedback signals: {exc}", rel)]
     return []

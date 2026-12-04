@@ -2,7 +2,10 @@
 
 One JSON object per line in `.zavisha/feedback/signals.jsonl`:
 `{"ts": ISO-8601 UTC, "kind": ..., **data}`. Signals never carry artifact content: only paths
-relative to the project root, counts, severities and finding messages (each cut to 200 characters).
+relative to the project root (never absolute: a file outside the root is recorded by name with
+`outside_root: true`), counts, severities and finding messages. Every string value is cut to 200
+characters. `gate-finding` signals carry the artifact's `sha256` so repeated findings on unchanged
+content can be de-duplicated by the feedback summary.
 Recording can fail (disk, permissions); callers decide whether that matters - approval never blocks on it.
 """
 from __future__ import annotations
@@ -32,23 +35,31 @@ def record(root: Path, kind: str, data: dict, now: datetime) -> None:
         raise ValueError(f"unknown signal kind: {kind}")
     if "ts" in data or "kind" in data:
         raise ValueError("signal data must not contain 'ts' or 'kind'")
-    line = json.dumps({"ts": _timestamp(now), "kind": kind, **data}, ensure_ascii=False)
+    clean = {k: truncate(v) if isinstance(v, str) else v for k, v in data.items()}
+    line = json.dumps({"ts": _timestamp(now), "kind": kind, **clean}, ensure_ascii=False)
     path = Path(root) / SIGNALS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(line + "\n")
 
 
-def record_gate_findings(root: Path, target: str, findings: Iterable, now: datetime) -> int:
+def record_gate_findings(root: Path, target: str, findings: Iterable, now: datetime,
+                         sha256: str | None = None, outside_root: bool = False) -> int:
     """One `gate-finding` signal per critical/major finding; returns how many were written.
 
-    `target` is the artifact path relative to the root. `findings` items need `severity` and `message`.
+    `target` is the artifact path relative to the root (file name when `outside_root`). `findings`
+    items need `severity` and `message`. `sha256` identifies the artifact content the findings are about.
     """
+    extra: dict = {}
+    if sha256:
+        extra["sha256"] = sha256
+    if outside_root:
+        extra["outside_root"] = True
     written = 0
     for finding in findings:
         if finding.severity not in ("critical", "major"):
             continue
         record(root, "gate-finding", {"target": target, "severity": finding.severity,
-                                      "message": truncate(finding.message)}, now)
+                                      "message": truncate(finding.message), **extra}, now)
         written += 1
     return written

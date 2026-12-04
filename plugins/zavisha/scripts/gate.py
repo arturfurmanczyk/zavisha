@@ -75,7 +75,7 @@ def _judged(args: argparse.Namespace, root: Path) -> int:
         except (OSError, ValueError) as exc:
             results.append(CheckResult("gate.report", CheckStatus.ERROR, f"cannot write the gate report: {exc}",
                                        str(target)))
-        results += record_finding_signals(root, target, findings)
+        results += record_finding_signals(root, target, findings, None, artifact_bytes)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
     return exit_code(results)

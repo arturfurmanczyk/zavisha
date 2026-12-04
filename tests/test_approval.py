@@ -120,6 +120,18 @@ def test_pipe_in_note_is_escaped(tmp_path):
     assert "a\\|b" in log.read_text(encoding="utf-8")
 
 
+def test_cli_default_short_path_flow_exits_zero(tmp_path):
+    from zavisha_core.judge import write_gate_report as write_report
+    art, _ = make(tmp_path)
+    env = {"PYTHONPATH": str(REPO / "core"), "PATH": "", "SYSTEMROOT": "C:\\Windows"}
+    write_report(tmp_path, art, [], [], path_mode="short")
+    script = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
+    proc = subprocess.run([sys.executable, str(script), "knowledge/product.md", "--by", "Ann"],
+                          cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8")
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    assert "approval.gate | passed" in proc.stdout and "gate unverified" not in proc.stdout
+
+
 def test_cli_approves_and_exit_code(tmp_path):
     art, _ = make(tmp_path)
     script = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
@@ -129,7 +141,9 @@ def test_cli_approves_and_exit_code(tmp_path):
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8",
     )
     assert proc.returncode == 2, proc.stderr  # approved, but no current gate report (unverified)
-    assert "approval.approve" in proc.stdout
+    assert "approval.approve | passed" in proc.stdout
+    assert "approval.gate-missing | unverified" in proc.stdout
+    assert proc.stdout.rstrip().splitlines()[-1] == "approved; gate unverified: approval.gate-missing"
     assert parse_artifact(art).meta["status"] == "approved"
     assert "| approve | knowledge/product.md | Ann | - | ok |" in (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
 
@@ -199,6 +213,8 @@ def test_cli_from_subfolder_logs_at_project_root(tmp_path):
         cwd=tmp_path / "src", env=env, capture_output=True, text=True, encoding="utf-8",
     )
     assert proc.returncode == 2, proc.stderr + proc.stdout
+    assert "approval.gate-missing | unverified" in proc.stdout
+    assert proc.stdout.rstrip().splitlines()[-1] == "approved; gate unverified: approval.gate-missing"
     row = next(l for l in proc.stdout.splitlines() if "approval.approve" in l)
     assert "\\" not in row
     log = (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
@@ -231,9 +247,9 @@ def by_id(results, check_id):
     return next((r for r in results if r.check_id == check_id), None)
 
 
-def gate_report(root: Path, art: Path, findings=(), b2="passed"):
-    results = [] if b2 == "not_run" else [CheckResult("b2.review", CheckStatus(b2), "judge verdict")]
-    return write_gate_report(root, art, results, list(findings))
+def gate_report(root: Path, art: Path, findings=(), b2="passed", path_mode="full", extra=()):
+    results = ([] if b2 == "not_run" else [CheckResult("b2.review", CheckStatus(b2), "judge verdict")]) + list(extra)
+    return write_gate_report(root, art, results, list(findings), path_mode=path_mode)
 
 
 def test_approve_blocked_by_open_critical(tmp_path):
@@ -277,7 +293,102 @@ def test_approve_report_without_b2_verdict_is_unverified(tmp_path, b2):
     assert by_id(results, "approval.approve").status is CheckStatus.PASSED
     missing = by_id(results, "approval.gate-missing")
     assert missing.status is CheckStatus.UNVERIFIED and b2 in missing.message
+    assert "no current gate verdict: judge gave no verdict" in missing.message
     assert "approval-no-gate" in kinds(tmp_path)
+
+
+def test_approve_report_without_path_field_and_no_verdict_is_unverified(tmp_path):
+    art, log = make(tmp_path)
+    out = gate_report(tmp_path, art, b2="not_run")
+    report = json.loads(out.read_text(encoding="utf-8"))
+    del report["path"]
+    out.write_text(json.dumps(report), encoding="utf-8")
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.gate-missing").status is CheckStatus.UNVERIFIED
+
+
+def test_approve_short_path_report_is_passed(tmp_path):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, b2="not_run", path_mode="short")
+    results = approve(art, "Ann", "", NOW, log)
+    gate = by_id(results, "approval.gate")
+    assert gate.status is CheckStatus.PASSED and "short path: B1 only" in gate.message
+    assert by_id(results, "approval.gate-missing") is None
+    assert kinds(tmp_path) == ["approval"]
+
+
+def test_approve_majors_proceed_with_gate_findings(tmp_path):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, [Finding("major", "m", "q", "L1")], b2="failed",
+                extra=[CheckResult("b2.major", CheckStatus.FAILED, "m")])
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    found = by_id(results, "approval.gate-findings")
+    assert found.status is CheckStatus.UNVERIFIED
+    assert "approved with open gate findings: 2 failed checks, 1 major" in found.message
+
+
+def test_approve_failed_b1_row_proceeds_with_gate_findings(tmp_path):
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, b2="not_run", path_mode="short",
+                extra=[CheckResult("knowledge.sources", CheckStatus.FAILED, "x")])
+    results = approve(art, "Ann", "", NOW, log)
+    found = by_id(results, "approval.gate-findings")
+    assert found.status is CheckStatus.UNVERIFIED and "1 failed checks, 0 major" in found.message
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+
+
+def test_crlf_file_sha_matches_report(tmp_path):
+    art, log = make(tmp_path, newline="\r\n")
+    gate_report(tmp_path, art)
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.gate").status is CheckStatus.PASSED
+
+
+def test_final_note_names_unverified_gate(tmp_path):
+    from zavisha_core.approval import unverified_gate_note
+    art, log = make(tmp_path)
+    results = approve(art, "Ann", "", NOW, log)
+    assert unverified_gate_note(results) == "approved; gate unverified: approval.gate-missing"
+    art2, log2 = make(tmp_path / "b")
+    gate_report(tmp_path / "b", art2)
+    assert unverified_gate_note(approve(art2, "Ann", "", NOW, log2)) is None
+
+
+def test_file_changed_during_approval_writes_nothing(tmp_path, monkeypatch):
+    art, log = make(tmp_path)
+    import zavisha_core.approval as mod
+    real = mod._changed_lines
+
+    def sneaky(root, rel):
+        art.write_bytes(art.read_bytes() + b"\nsneaked in\n")
+        return real(root, rel)
+
+    monkeypatch.setattr(mod, "_changed_lines", sneaky)
+    results = approve(art, "Ann", "", NOW, log)
+    changed = by_id(results, "approval.changed")
+    assert changed.status is CheckStatus.ERROR and "file changed during approval" in changed.message
+    assert by_id(results, "approval.approve") is None
+    assert b"status: draft" in art.read_bytes() and not log.exists()
+    assert "approval" not in kinds(tmp_path)
+
+
+def test_outside_root_signals_hold_no_absolute_path(tmp_path):
+    root = tmp_path / "proj"
+    log = root / "knowledge" / "log.md"
+    art, _ = make(tmp_path / "elsewhere")
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, "approval.gate-missing") is not None
+    text = (root / ".zavisha" / "feedback" / "signals.jsonl").read_text(encoding="utf-8")
+    rows = [json.loads(x) for x in text.splitlines()]
+    assert all(r["path"] == "product.md" and r["outside_root"] is True for r in rows)
+    assert tmp_path.name not in text
+
+
+def test_signal_strings_are_truncated(tmp_path):
+    signals_module.record(tmp_path, "approval-no-gate", {"path": "p" * 500, "reason": "r" * 500, "n": 3}, NOW)
+    row = json.loads((tmp_path / ".zavisha" / "feedback" / "signals.jsonl").read_text(encoding="utf-8"))
+    assert len(row["path"]) == 200 and len(row["reason"]) == 200 and row["n"] == 3
 
 
 def test_approve_corrupt_report_is_unverified(tmp_path):

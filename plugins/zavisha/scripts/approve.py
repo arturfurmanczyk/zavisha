@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core.approval import approve  # noqa: E402
+from zavisha_core.approval import approve, unverified_gate_note  # noqa: E402
 from zavisha_core.results import exit_code, format_results  # noqa: E402
 
 
@@ -55,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     results = approve(artifact, args.by, args.note, datetime.now(), root / "knowledge" / "log.md")
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
+    note_line = unverified_gate_note(results)
+    if note_line:
+        sys.stdout.write(note_line + "\n")  # exit code 2 here means "approved, gate unverified", not a failure
     return exit_code(results)
 
 

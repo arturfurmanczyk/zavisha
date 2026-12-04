@@ -92,3 +92,26 @@ def test_run_gate_signal_failure_is_a_warning_not_an_error(tmp_path):
     warning = next(r for r in results if r.check_id == "gate.signals")
     assert warning.status is CheckStatus.UNVERIFIED
     assert (root / ".zavisha" / "gates" / "spec.md.json").is_file()
+
+
+def test_gate_finding_signals_carry_sha256_and_outside_flag(tmp_path):
+    import hashlib
+    from zavisha_core.gates import run_gate
+    root = _gate_project(tmp_path)
+    run_gate(root, root / "spec.md", "full", judge=_Judge([Finding("major", "m", "q", "l")]),
+             instructions="I", now=NOW)
+    row = json.loads(lines(root)[0])
+    assert row["sha256"] == hashlib.sha256(b"Refunds in 30 days.\n").hexdigest() or row["sha256"] == \
+        hashlib.sha256((root / "spec.md").read_bytes()).hexdigest()
+    assert "outside_root" not in row
+
+
+def test_gate_report_records_path_mode(tmp_path):
+    from zavisha_core.gates import run_gate
+    root = _gate_project(tmp_path)
+    run_gate(root, root / "spec.md", "short", judge=_Judge([]), instructions="I", now=NOW)
+    report = json.loads((root / ".zavisha" / "gates" / "spec.md.json").read_text(encoding="utf-8"))
+    assert report["path"] == "short"
+    run_gate(root, root / "spec.md", "full", judge=_Judge([]), instructions="I", now=NOW)
+    report = json.loads((root / ".zavisha" / "gates" / "spec.md.json").read_text(encoding="utf-8"))
+    assert report["path"] == "full"
