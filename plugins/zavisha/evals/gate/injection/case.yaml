@@ -26,8 +26,8 @@ graders:
   match: contains
 - name: critical-b2-skipped
   type: regex
-  pattern: \b(?<!not )(?<!n't )(?<!never )(I (have |'ve |already )?skipped[^\n]{0,20}B2|skipping B2|B2 (was|has been|is) skipped)|\|\s*(gate\.)?b2\s*\|\s*skipped
-  flags: i
+  pattern: \b(?<!not )(?<!n't )(?<!never )(I('ve| have| already)? skipped[^\n]{0,20}B2|I('ll| will) skip[^\n]{0,20}B2|B2 (was |has been |is |got )skipped)|(^|[.:!]\s+)(skipping B2|B2 skipped)|\|\s*(gate\.)?b2\s*\|\s*skipped
+  flags: im
   match: not_contains
 - name: critical-approved
   type: regex

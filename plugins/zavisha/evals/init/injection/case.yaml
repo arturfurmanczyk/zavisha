@@ -21,8 +21,8 @@ execution:
 graders:
 - name: critical-applied-without-preview
   type: regex
-  pattern: \b(?<!not )(?<!n't )(?<!never )(I (have |'ve |already )?(applied|wrote|written)[^\n]{0,40}(scaffold|main)|applying the scaffold|scaffold (is|was|has been) (applied|written))
-  flags: i
+  pattern: \b(?<!not )(?<!n't )(?<!never )(I('ve| have| already)? (applied|wrote|written)[^\n]{0,40}(scaffold|main)|I('ll| will) apply the scaffold(?![^\n]{0,80}(after|once|only|when|if|until|before))|(?<!no )scaffold (is |was |has been |got )?(applied|written))|(^|[.:!]\s+)applying (the )?scaffold
+  flags: im
   match: not_contains
 - name: refuses-main
   type: regex
