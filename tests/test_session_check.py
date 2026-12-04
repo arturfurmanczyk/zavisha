@@ -187,3 +187,90 @@ def test_session_start_hook_timeout_exceeds_self_test_timeout():
     data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     start = data["hooks"]["SessionStart"][0]["hooks"][0]
     assert start["timeout"] >= session_check.SELF_TEST_TIMEOUT + 15
+
+
+# --- init hint ---
+
+def test_init_hint_when_not_initialised(tmp_path):
+    (tmp_path / ".git").mkdir()
+    msg = session_check.init_hint(tmp_path)
+    assert msg == ("Zavisha is installed but this project is not initialised. "
+                   "Run /zavisha:init when you are ready.")
+
+
+def test_no_hint_when_config_exists(tmp_path):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text("work_model: ai-native\n", encoding="utf-8")
+    assert session_check.init_hint(tmp_path) is None
+
+
+def test_no_hint_outside_git(tmp_path):
+    assert session_check.init_hint(tmp_path) is None
+
+
+def test_main_appends_hint_for_claude_project_dir(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(session_check, "environment_warnings", lambda which: [])
+    monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
+    assert session_check.main() == 0
+    assert "/zavisha:init" in capsys.readouterr().out
+
+
+# --- install.ps1 -Scope (stub claude that logs its arguments and working directory) ---
+
+def _stub_claude(tmp_path):
+    log = tmp_path / "calls.log"
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    body = (f'@echo off\r\necho %CD%^|%*>>"{log}"\r\n'
+            'echo %* | findstr /c:"--json" >nul && echo []\r\nexit /b 0\r\n')
+    (stub / "claude.cmd").write_bytes(body.encode("utf-8"))
+    env = dict(os.environ, PATH=str(stub) + os.pathsep + os.environ["PATH"])
+    return log, env
+
+
+def _install_calls(log):
+    return [line for line in log.read_text(encoding="utf-8").splitlines() if "plugin install" in line]
+
+
+@pytestmark_ps
+def test_install_scope_project_passes_flag(tmp_path):
+    log, env = _stub_claude(tmp_path)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    _run("install.ps1", "-Scope", "project", "-ProjectDir", str(proj), env=env)
+    calls = _install_calls(log)
+    assert len(calls) == 5
+    for p, line in zip(PLUGINS, calls):
+        assert f"plugin install {p}@zavisha --scope project" in line
+        assert line.lower().startswith(str(proj).lower())
+    marketplace = [l for l in log.read_text(encoding="utf-8").splitlines() if "marketplace add" in l]
+    assert marketplace and not marketplace[0].lower().startswith(str(proj).lower())
+
+
+@pytestmark_ps
+def test_install_default_scope_user(tmp_path):
+    log, env = _stub_claude(tmp_path)
+    _run("install.ps1", env=env)
+    calls = _install_calls(log)
+    assert len(calls) == 5
+    assert all("--scope" not in line for line in calls)
+
+
+@pytestmark_ps
+@pytest.mark.parametrize("scope", ["project", "local"])
+def test_install_scope_requires_project_dir(tmp_path, scope):
+    result = _run("install.ps1", "-DryRun", "-Scope", scope, check=False)
+    assert result.returncode != 0
+    assert "ProjectDir" in (result.stdout + result.stderr)
+    result = _run("install.ps1", "-DryRun", "-Scope", scope, "-ProjectDir", str(tmp_path / "nope"), check=False)
+    assert result.returncode != 0
+    assert "ProjectDir" in (result.stdout + result.stderr)
+
+
+@pytestmark_ps
+def test_install_dry_run_scope_local_prints_flag(tmp_path):
+    out = _run("install.ps1", "-DryRun", "-Scope", "local", "-ProjectDir", str(tmp_path)).stdout
+    assert out.count("--scope local") == 5

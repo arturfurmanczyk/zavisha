@@ -84,6 +84,24 @@ scripts/update.ps1                           # update after pulling changes
 
 Both scripts are idempotent. Run them for each account that should have the plugins.
 
+## Install scopes
+
+`scripts/install.ps1` takes `-Scope user|project|local` (default `user`):
+
+```powershell
+scripts/install.ps1                                              # all your projects
+scripts/install.ps1 -Scope project -ProjectDir <project>        # this project, shared with the team
+scripts/install.ps1 -Scope local -ProjectDir <project>          # this project, only you
+```
+
+For `project` and `local`, `-ProjectDir` is required and must be an existing directory. The script runs
+`claude plugin install <plugin>@zavisha --scope <scope>` with that directory as the working directory.
+The marketplace is still added at user level. `-DryRun` and `-ConfigDir` work with every scope.
+`/zavisha:init` explains the choice and prints the command; it never runs it.
+
+At `SessionStart` the plugin prints a one-line hint to run `/zavisha:init` when the project (from
+`CLAUDE_PROJECT_DIR`, else the current directory) is a git repository without `.zavisha/config.yml`.
+
 ## Full check
 
 ```powershell

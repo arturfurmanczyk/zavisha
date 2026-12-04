@@ -3,11 +3,19 @@
   Installs the Zavisha marketplace and its plugins into Claude Code (idempotent).
 .PARAMETER ConfigDir
   Existing Claude config dir of another account (sets CLAUDE_CONFIG_DIR for this process only; restored on exit).
+.PARAMETER Scope
+  user (default, all your projects), project (this project, shared with the team via .claude/settings.json)
+  or local (this project, only you). project and local need -ProjectDir.
+.PARAMETER ProjectDir
+  Project directory in which `claude plugin install --scope project|local` runs. Required for those scopes.
 .PARAMETER DryRun
   Print the commands without running them (does not call claude at all).
 #>
 param(
     [string]$ConfigDir,
+    [ValidateSet('user', 'project', 'local')]
+    [string]$Scope = 'user',
+    [string]$ProjectDir,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -47,6 +55,12 @@ function Initialize-Claude {
         Write-Host "CLAUDE_CONFIG_DIR=$ConfigDir (this process only)"
         if (-not $DryRun) { $env:CLAUDE_CONFIG_DIR = $ConfigDir }
     }
+    if ($Scope -ne 'user') {
+        if (-not $ProjectDir) { throw "-ProjectDir is required with -Scope $Scope." }
+        if (-not (Test-Path -LiteralPath $ProjectDir -PathType Container)) {
+            throw "ProjectDir '$ProjectDir' does not exist or is not a directory."
+        }
+    }
     if (-not $DryRun -and -not (Get-Command claude -ErrorAction SilentlyContinue)) {
         throw 'claude is not on PATH. Install Claude Code first: https://docs.claude.com/claude-code'
     }
@@ -60,7 +74,9 @@ try {
     $installedIds = @()
     if (-not $DryRun) {
         $hasMarketplace = [bool](Get-ClaudeJsonList @('plugin', 'marketplace', 'list') | Where-Object { $_.name -eq $Marketplace })
-        $installedIds = @(Get-ClaudeJsonList @('plugin', 'list') | ForEach-Object { $_.id })
+        if ($Scope -ne 'user') { Push-Location -LiteralPath $ProjectDir }
+        try { $installedIds = @(Get-ClaudeJsonList @('plugin', 'list') | ForEach-Object { $_.id }) }
+        finally { if ($Scope -ne 'user') { Pop-Location } }
     }
 
     if ($hasMarketplace) {
@@ -69,12 +85,23 @@ try {
         Invoke-Claude @('plugin', 'marketplace', 'add', $RepoRoot)
     }
 
-    foreach ($p in $Plugins) {
-        if ($installedIds -contains "$p@$Marketplace") {
-            Write-Host "OK $p@$Marketplace already installed; skipping"
-        } else {
-            Invoke-Claude @('plugin', 'install', "$p@$Marketplace")
+    if ($Scope -ne 'user') {
+        Write-Host "(plugin install runs in $ProjectDir, scope $Scope)"
+        if (-not $DryRun) { Push-Location -LiteralPath $ProjectDir }
+    }
+    try {
+        foreach ($p in $Plugins) {
+            if ($installedIds -contains "$p@$Marketplace") {
+                Write-Host "OK $p@$Marketplace already installed; skipping"
+            } elseif ($Scope -eq 'user') {
+                Invoke-Claude @('plugin', 'install', "$p@$Marketplace")
+            } else {
+                Invoke-Claude @('plugin', 'install', "$p@$Marketplace", '--scope', $Scope)
+            }
         }
+    }
+    finally {
+        if ($Scope -ne 'user' -and -not $DryRun) { Pop-Location }
     }
     Write-Host 'Done. Restart Claude Code and check /plugin.'
 }

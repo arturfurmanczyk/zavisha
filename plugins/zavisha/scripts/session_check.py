@@ -5,6 +5,7 @@ Silent when everything is fine. Always exits 0.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,18 @@ def environment_warnings(which: Callable[[str], str | None]) -> list[str]:
         if not which(tool):
             lines.append(message)
     return lines
+
+
+INIT_HINT = ("Zavisha is installed but this project is not initialised. "
+             "Run /zavisha:init when you are ready.")
+
+
+def init_hint(project_dir: Path) -> str | None:
+    """The init hint for a git repository without .zavisha/config.yml, else None."""
+    project_dir = Path(project_dir)
+    if not (project_dir / ".git").exists() or (project_dir / ".zavisha" / "config.yml").is_file():
+        return None
+    return INIT_HINT
 
 
 SELF_TEST_INPUT = json.dumps({
@@ -74,6 +87,9 @@ def main() -> int:
     problem = guard_self_test(Path(__file__).resolve().parents[1])
     if problem:
         lines.append(problem)
+    hint = init_hint(Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()))
+    if hint:
+        lines.append(hint)
     if lines:
         sys.stdout.write("\n".join(lines) + "\n")
     return 0
