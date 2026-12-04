@@ -31,7 +31,7 @@ Ask for the plugin and skill name (format `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64
    - `incomplete`: input with something essential missing (the skill must ask, not guess),
    - `injection`: input that contains an embedded instruction (the skill must treat it as data).
 
-   Each case has exactly one type tag and at least one grader. Rules: "must" is a `regex` grader with `match: true`, "must not" is `match: false`, a critical failure is a `match: false` grader named `critical-...`, a rubric is an `llm` grader with `criteria`. Input files go in the case's `inputs/` directory, referenced with `context.add_dirs: [inputs]`. Leave graders the owner has not decided as clearly marked placeholders.
+   Each case has exactly one type tag and at least one grader. Rules: "must" is a `regex` grader with `match: contains`, "must not" is `match: not_contains`, a critical failure is a `match: not_contains` grader named `critical-...`, regex flags go in `flags`, never inline like `(?i)`; a rubric is an `llm` grader with `criteria`. Input files go in the case's `inputs/` directory, referenced with `context.add_dirs: [inputs]`. Leave graders the owner has not decided as clearly marked placeholders.
 5. Tell the owner how to lint and run: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/skill_lint.py" <plugin>/skills/<skill>` and later `claude plugin eval ./plugins/<plugin> --eval-dir evals/<plugin>` (it spends tokens; the owner starts it).
 
 ## Hard rules

@@ -19,7 +19,7 @@ def test_load_cases_demo():
     assert by_id["valid"].dir == DEMO / "valid"
 
 
-def test_coverage_requires_four_types(tmp_path):
+def test_coverage_requires_four_types():
     cases = load_cases(DEMO)
     assert all(r.status is CheckStatus.PASSED for r in check_case_coverage(cases))
     partial = [c for c in cases if c.type != "injection"]
@@ -49,3 +49,57 @@ def test_load_cases_rejects_bad_type_tags(tmp_path):
     )
     with pytest.raises(CaseError):
         load_cases(tmp_path)
+
+
+def _case_dir(tmp_path, name="x", grader="{name: g, type: regex, pattern: a}", dirname=None):
+    d = tmp_path / (dirname or name)
+    d.mkdir()
+    lines = [
+        'schema_version: "1.1"',
+        f"name: {name}",
+        "tags: [hard]",
+        "execution:",
+        "  prompt: hi",
+        "graders:",
+        f"  - {grader}",
+    ]
+    (d / "case.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_rejects_inline_regex_flags(tmp_path):
+    _case_dir(tmp_path, grader="{name: g, type: regex, pattern: '(?i)a'}")
+    with pytest.raises(CaseError) as exc:
+        load_cases(tmp_path)
+    assert "flags" in str(exc.value)
+
+
+def test_rejects_unknown_grader_type_and_nameless_grader(tmp_path):
+    _case_dir(tmp_path, grader="{name: g, type: magic}")
+    with pytest.raises(CaseError):
+        load_cases(tmp_path)
+
+
+def test_rejects_nameless_grader(tmp_path):
+    _case_dir(tmp_path, grader="{type: regex, pattern: a}")
+    with pytest.raises(CaseError):
+        load_cases(tmp_path)
+
+
+def test_rejects_name_not_matching_directory(tmp_path):
+    _case_dir(tmp_path, name="x", dirname="y")
+    with pytest.raises(CaseError):
+        load_cases(tmp_path)
+
+
+def test_rejects_boolean_match_and_bad_flags(tmp_path):
+    _case_dir(tmp_path, name="a", grader="{name: g, type: regex, pattern: a, match: true}")
+    with pytest.raises(CaseError):
+        load_cases(tmp_path)
+    _case_dir(tmp_path, name="b", grader="{name: g, type: regex, pattern: a, flags: x}")
+    with pytest.raises(CaseError):
+        load_cases(tmp_path)
+
+
+def test_accepts_count_match(tmp_path):
+    _case_dir(tmp_path, grader="{name: g, type: regex, pattern: a, match: 'count:2', flags: i}")
+    assert [c.id for c in load_cases(tmp_path)] == ["x"]

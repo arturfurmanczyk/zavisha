@@ -1,6 +1,7 @@
 """Eval cases in Claude Code's native plugin-eval format (case.yaml, schema 1.1)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from ..results import CheckResult, CheckStatus
 
 CASE_TYPES = ("hard", "valid", "incomplete", "injection")
 SCHEMA_VERSION = "1.1"
+GRADER_TYPES = ("regex", "tool_used", "tool_order", "file_exists", "llm", "baseline")
 
 
 class CaseError(Exception):
@@ -48,18 +50,46 @@ def _load_case(path: Path) -> EvalCase:
     graders = data.get("graders")
     if not isinstance(graders, list) or not graders or not all(isinstance(g, dict) for g in graders):
         raise bad("graders must be a non-empty list of mappings")
+    for i, g in enumerate(graders):
+        gname = g.get("name")
+        if not isinstance(gname, str) or not gname.strip():
+            raise bad(f"grader #{i + 1} has no name")
+        if g.get("type") not in GRADER_TYPES:
+            raise bad(f"grader {gname!r}: type must be one of " + ", ".join(GRADER_TYPES))
+        pattern = g.get("pattern")
+        if g["type"] == "regex" and isinstance(pattern, str) and pattern.lstrip().startswith("(?"):
+            raise bad(
+                f"grader {gname!r}: inline regex flag groups such as (?i) do not compile in the "
+                "native (JavaScript) runner; use the 'flags' field instead"
+            )
+        if g["type"] == "regex":
+            match = g.get("match", "contains")
+            if not (match in ("contains", "not_contains") or (isinstance(match, str) and re.fullmatch(r"count:\d+", match))):
+                raise bad(f"grader {gname!r}: match must be contains, not_contains or count:N")
+            if not re.fullmatch(r"[dgimsuvy]*", str(g.get("flags", ""))):
+                raise bad(f"grader {gname!r}: flags must be JS RegExp flags (d g i m s u v y)")
+    names = [g["name"] for g in graders]
+    if len(set(names)) != len(names):
+        raise bad("duplicate grader names")
     tags = data.get("tags")
     if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
         raise bad("tags must be a list including exactly one of " + ", ".join(CASE_TYPES))
     types = [t for t in tags if t in CASE_TYPES]
     if len(types) != 1:
         raise bad("tags must include exactly one of " + ", ".join(CASE_TYPES))
+    if name != path.parent.name:
+        raise bad(f"name {name!r} must equal the case directory name {path.parent.name!r}")
     return EvalCase(name, types[0], list(tags), prompt, graders, path.parent)
 
 
 def load_cases(skill_eval_dir: Path) -> list[EvalCase]:
     paths = sorted(Path(skill_eval_dir).glob("*/case.yaml"))
-    return sorted((_load_case(p) for p in paths), key=lambda c: c.id)
+    cases = sorted((_load_case(p) for p in paths), key=lambda c: c.id)
+    ids = [c.id for c in cases]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes:
+        raise CaseError(f"{skill_eval_dir}: duplicate case ids: {', '.join(dupes)}")
+    return cases
 
 
 def check_case_coverage(cases: list[EvalCase]) -> list[CheckResult]:

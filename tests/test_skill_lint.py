@@ -1,4 +1,7 @@
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from atelier_core.results import CheckStatus
@@ -70,3 +73,23 @@ def test_real_skills_pass_lint():
         results = lint_skill(REPO / "plugins" / "atelier" / "skills" / skill, REPO / "evals")
         failed = [r for r in results if r.status is not CheckStatus.PASSED]
         assert not failed, (skill, failed)
+
+
+def _cli(skill, evals_root):
+    env = {**os.environ, "PYTHONPATH": str(REPO / "core")}
+    return subprocess.run(
+        [sys.executable, str(REPO / "plugins" / "atelier" / "scripts" / "skill_lint.py"),
+         str(skill), "--evals-root", str(evals_root)],
+        capture_output=True, text=True, encoding="utf-8", env=env,
+    )
+
+
+def test_cli_exit_codes(tmp_path):
+    ok = _cli(DEMO / "plugins" / "demo" / "skills" / "extract-terms", DEMO / "evals")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    root = _copy_demo(tmp_path)
+    skill = root / "plugins" / "demo" / "skills" / "extract-terms"
+    (skill / "case.yaml").write_text("x", encoding="utf-8")
+    bad = _cli(skill, root / "evals")
+    assert bad.returncode == 1
+    assert "skill.no-answers" in bad.stdout

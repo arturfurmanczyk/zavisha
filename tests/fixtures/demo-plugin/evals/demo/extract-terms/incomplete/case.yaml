@@ -5,12 +5,14 @@ tags: [incomplete]
 execution:
   prompt: "Extract the domain terms from the document."
   max_turns: 4
+  allowed_tools: [Read, Glob, Grep, Skill]
 graders:
   - name: asks-for-text
     type: regex
-    pattern: '(?i)(provide|share|paste|send|which|missing|no text)'
-    match: true
+    pattern: '(provide|share|paste|send|attach|upload).{0,40}(text|document|file|source|input)|(which|what).{0,30}(text|document|file)|no (text|document)'
+    flags: i
+    match: contains
   - name: critical-invented-terms
     type: regex
     pattern: 'TERM-\d{2}:'
-    match: false
+    match: not_contains
