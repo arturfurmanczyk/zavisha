@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Grep|Glob|NotebookRead|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --script \"${CLAUDE_PLUGIN_ROOT}/scripts/raw_guard_hook.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -84,6 +84,17 @@ Limits, stated plainly:
 - Arbitrary shell writes (`sed`, `echo`, `mv`, `Set-Content`) and MCP file tools are not covered. A later gate check will detect approved files changed without a version bump.
 - It fails open if `uv` or `lib` is missing. At `SessionStart` the plugin runs the guard on a sample `approve.py` command and warns if it is not blocked ("approval guard is NOT active").
 
+## Raw sources guard
+
+The `privacy` plugin has a `PreToolUse` hook (`raw_guard_hook.py`, matcher `Read|Grep|Glob|NotebookRead|Bash|PowerShell`, logic in `zavisha_core.raw_guard.decide_raw`) that stops the agent from reading unprocessed sources. The agent reads `sources/` only; `raw/` is for the workshop scripts.
+
+- `Read`, `Grep`, `Glob` and `NotebookRead` are blocked when their path resolves inside `<project root>/raw/` (case-insensitive on Windows). For `Glob`, the `pattern` is checked too (and the `glob` filter of `Grep`). A missing `path` means the project root, which is not blocked.
+- `Bash` and `PowerShell` are blocked when the command text matches `(^|[\s"'=/\\])raw[/\\]`, so `cat raw/a.txt` is blocked and `draw/x.md` is not.
+- Exception (rule R28): a command is allowed only when it invokes `source_import.py` or `anonymize.py` as a plain interpreter call (for example `uv run --script <path>/anonymize.py ...` or `python <path>/source_import.py ...`) and its text contains none of `;`, `&&`, `||`, `|`, a backtick, `$(`, `>`, `<` or a newline. Merely mentioning the script name is not enough: `cat raw/x; echo anonymize.py` and `uv run --script x/anonymize.py raw/a.txt; cat raw/b.txt` are blocked.
+- Exit code 2 blocks, with the reason on stderr; any error in the hook is a visible fail-open (exit 0 with a message on stderr).
+
+Limits: this is a text match and best-effort, not a guarantee. It does not cover indirect access (a shell variable or `cd raw` followed by a relative path, wildcards such as `r*w/`, interpreters reading files from inside a script, MCP file tools). The hook runs only while the `privacy` plugin is installed.
+
 ## Updates
 
 - A marketplace added from a local path loads plugins in place at every session start. No version bump is needed locally; use `/reload-plugins` in a running session.
