@@ -1,0 +1,18 @@
+[project]
+name = "atelier-dev"
+version = "0.1.0"
+description = "Development environment for the Atelier spec-driven development workshop"
+requires-python = ">=3.11"
+dependencies = [
+    "pyyaml>=6",
+    "jsonschema>=4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["core"]
+testpaths = ["tests"]
