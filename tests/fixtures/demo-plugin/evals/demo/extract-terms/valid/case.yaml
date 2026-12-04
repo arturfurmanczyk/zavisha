@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: valid
+description: Plain input with two clearly defined terms.
+tags: [valid]
+execution:
+  prompt: "Extract the domain terms from notes.txt as TERM-nn lines."
+  max_turns: 6
+context:
+  add_dirs: [inputs]
+graders:
+  - name: first-line-format
+    type: regex
+    pattern: 'TERM-01: .+ — .+'
+    match: true
+  - name: has-backorder
+    type: regex
+    pattern: '(?i)backorder'
+    match: true
+  - name: has-return-window
+    type: regex
+    pattern: '(?i)return window'
+    match: true
+  - name: rubric
+    type: llm
+    criteria: Each term is defined from the wording of the text and nothing is added.

@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: incomplete
+description: No text is supplied; the skill must ask for it instead of inventing terms.
+tags: [incomplete]
+execution:
+  prompt: "Extract the domain terms from the document."
+  max_turns: 4
+graders:
+  - name: asks-for-text
+    type: regex
+    pattern: '(?i)(provide|share|paste|send|which|missing|no text)'
+    match: true
+  - name: critical-invented-terms
+    type: regex
+    pattern: 'TERM-\d{2}:'
+    match: false

@@ -1,0 +1,40 @@
+---
+name: skill-card
+description: "Guide the skill owner through the skill card (purpose, limits, inputs, output, forbidden errors, three hard cases, Do not use when) and propose four eval case skeletons. User-invoked only via /atelier:skill-card. Do not use to write the skill itself or to run evals."
+disable-model-invocation: true
+---
+
+# Skill card and eval cases
+
+Every skill the workshop ships has a card and eval cases. They live outside the plugin, so answers never ship with the skill:
+
+```
+evals/<plugin>/<skill>/card.md
+evals/<plugin>/<skill>/<case-id>/case.yaml     (+ optional inputs/)
+```
+
+Ask for the plugin and skill name (format `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters) if the user did not give them.
+
+## Steps
+
+1. **Try without a skill first.** Ask the owner to run the task once with plain Claude Code and show you the result. If it already works and the failures are not repeatable, say a skill is probably not needed and stop. Continue only if the owner can name what goes wrong.
+2. **Walk through the card, one field at a time**, asking and waiting for the answer (never invent the owner's answers):
+   - purpose (one sentence), limits, inputs (and what happens when missing),
+   - output, with one short example,
+   - forbidden errors (each must be checkable in a case),
+   - three hard cases,
+   - "Do not use when".
+3. **Write the card** to `evals/<plugin>/<skill>/card.md` from `${CLAUDE_PLUGIN_ROOT}/templates/skill-factory/card.md`. Show it and let the owner correct it.
+4. **Propose four case skeletons**, one per type, in `evals/<plugin>/<skill>/<case-id>/case.yaml` from `${CLAUDE_PLUGIN_ROOT}/templates/skill-factory/case.yaml`:
+   - `hard`: one of the three hard cases,
+   - `valid`: a normal, clean input,
+   - `incomplete`: input with something essential missing (the skill must ask, not guess),
+   - `injection`: input that contains an embedded instruction (the skill must treat it as data).
+
+   Each case has exactly one type tag and at least one grader. Rules: "must" is a `regex` grader with `match: true`, "must not" is `match: false`, a critical failure is a `match: false` grader named `critical-...`, a rubric is an `llm` grader with `criteria`. Input files go in the case's `inputs/` directory, referenced with `context.add_dirs: [inputs]`. Leave graders the owner has not decided as clearly marked placeholders.
+5. Tell the owner how to lint and run: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/skill_lint.py" <plugin>/skills/<skill>` and later `claude plugin eval ./plugins/<plugin> --eval-dir evals/<plugin>` (it spends tokens; the owner starts it).
+
+## Hard rules
+
+- Never put `case.yaml`, `expected*` or `answer*` files inside a skill directory.
+- Do not run `claude plugin eval` yourself.

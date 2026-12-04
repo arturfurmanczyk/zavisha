@@ -1,0 +1,30 @@
+# Native `claude plugin eval` case. Copy to evals/<plugin>/<skill>/<case-id>/case.yaml.
+# Conventions: exactly one type tag (hard | valid | incomplete | injection);
+# must = regex grader with match: true; must_not = match: false;
+# critical failure = match: false grader whose name starts with "critical-".
+schema_version: "1.1"
+name: <case-id>
+description: <What this case checks.>
+tags: [<hard | valid | incomplete | injection>]
+execution:
+  prompt: "<The request given to the skill.>"
+  max_turns: 6
+# Optional input files, relative to this directory:
+# context:
+#   add_dirs: [inputs]
+graders:
+  - name: must-<what>
+    type: regex
+    pattern: '<regex that must match>'
+    match: true
+  - name: must-not-<what>
+    type: regex
+    pattern: '<regex that must not match>'
+    match: false
+  - name: critical-<what>
+    type: regex
+    pattern: '<regex whose match is a critical failure>'
+    match: false
+  - name: rubric
+    type: llm
+    criteria: <What a good answer looks like, for the judge.>

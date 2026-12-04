@@ -1,0 +1,14 @@
+{
+  "name": "demo",
+  "owner": {
+    "name": "Atelier test fixture"
+  },
+  "plugins": [
+    {
+      "name": "demo",
+      "source": "./plugins/demo",
+      "description": "Fixture plugin used by Atelier tests.",
+      "version": "0.1.0"
+    }
+  ]
+}
