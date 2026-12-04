@@ -15,10 +15,7 @@ SKILLS = [
     "zavisha:trace",
     "zavisha:ingest",
     "zavisha:knowledge-lint",
-    pytest.param(
-        "zavisha:feedback",
-        marks=pytest.mark.xfail(strict=True, reason="skill arrives in Task 16"),
-    ),
+    "zavisha:feedback",
     "zavisha:approve",
     "zavisha:skill-card",
     "analyst:source-import",

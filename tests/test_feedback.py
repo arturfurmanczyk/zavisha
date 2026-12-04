@@ -1,0 +1,212 @@
+"""Feedback records, signal counts, anonymised export and the (public) send."""
+import importlib.util
+import json
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+import yaml
+
+from zavisha_core import feedback
+from zavisha_core.config import WorkshopConfig
+from zavisha_core.pseudonyms import PseudonymMap
+from zavisha_core.results import CheckStatus
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = REPO_ROOT / "plugins" / "zavisha" / "scripts" / "feedback.py"
+NOW = datetime(2026, 12, 4, 10, 0, 0)
+PESEL = "44051401359"  # valid checksum
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    root = tmp_path / "proj"
+    (root / ".zavisha").mkdir(parents=True)
+    return root
+
+
+def _add(root, **over):
+    args = dict(skill="zavisha:gate", skill_version="0.1.0", type="skill-error", what_happened="it crashed",
+                expected="a table", input_excerpt="in", output_excerpt="out", now=NOW)
+    args.update(over)
+    return feedback.add(root, **args)
+
+
+def _signals(root, *lines):
+    path = root / ".zavisha" / "feedback" / "signals.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _sig(kind, **data):
+    return json.dumps({"ts": "2026-12-04T10:00:00Z", "kind": kind, **data})
+
+
+def _export(root, cfg=None):
+    pmap = PseudonymMap.for_project(root)
+    pmap.load()
+    out = feedback.export_bundle(root, cfg or WorkshopConfig(), pmap, NOW)
+    pmap.save()
+    return out
+
+
+def test_add_and_list(project):
+    path = _add(project)
+    assert path.parent == project / ".zavisha" / "feedback"
+    assert path.name.startswith("20261204-100000-") and path.suffix == ".yml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert data["type"] == "skill-error" and data["what_happened"] == "it crashed" and data["truncated"] == []
+    _signals(project, _sig("approval"), _sig("approval"), _sig("approval-fast"))
+    *records, summary = feedback.list_records(project)
+    assert len(records) == 1 and records[0]["skill"] == "zavisha:gate" and records[0]["file"] == path.name
+    assert summary["signals"] == {"approval": 2, "approval-fast": 1}
+
+
+def test_add_rejects_unknown_type_and_never_overwrites(project):
+    with pytest.raises(ValueError):
+        _add(project, type="nope")
+    first, second = _add(project), _add(project)
+    assert first != second and first.exists() and second.exists()
+
+
+def test_add_yaml_is_safe_and_caps_excerpts(project):
+    nasty = "x: !!python/object/apply:os.system ['echo hi']\n- {a: b}: ż"
+    path = _add(project, what_happened=nasty, input_excerpt="a" * 900, output_excerpt="b" * 10)
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))  # safe_load must accept it
+    assert data["what_happened"] == nasty
+    assert len(data["input_excerpt"]) == feedback.EXCERPT_LIMIT
+    assert data["input_excerpt"].endswith(feedback.TRUNCATION_MARK)
+    assert data["truncated"] == ["input_excerpt"] and data["output_excerpt"] == "b" * 10
+
+
+def test_export_anonymises_even_when_privacy_off(project):
+    _add(project, what_happened=f"client PESEL {PESEL}, mail jan.kowalski@example.com")
+    cfg = WorkshopConfig(privacy_level="off")
+    path, results = _export(project, cfg)
+    text = path.read_text(encoding="utf-8")
+    assert PESEL not in text and "jan.kowalski@example.com" not in text
+    assert "⟦pesel:" in text and "⟦email:" in text
+    assert results[0].status is CheckStatus.PASSED
+
+
+def test_export_reports_unverified_items(project):
+    _add(project, what_happened="invoice 44051401358 attached")  # wrong checksum
+    _, results = _export(project)
+    assert any(r.status is CheckStatus.UNVERIFIED and r.check_id.startswith("privacy.") for r in results)
+
+
+def test_export_includes_signal_counts(project):
+    _add(project)
+    _signals(project, _sig("approval"), _sig("approval-blocked-critical"),
+             _sig("gate-finding", target="a.md", sha256="s1", severity="major", message="m1"),
+             _sig("gate-finding", target="a.md", sha256="s1", severity="major", message="m2"),
+             _sig("gate-finding", target="a.md", sha256="s2", severity="major", message="m3"),
+             _sig("gate-finding", target="b.md", sha256="s1", severity="critical", message="m4"),
+             "{not json", '"a string"', _sig("bogus-kind"))
+    path, results = _export(project)
+    text = path.read_text(encoding="utf-8")
+    assert "- gate-finding: 3" in text and "- approval: 1" in text and "- approval-blocked-critical: 1" in text
+    assert any(r.check_id == "feedback.signals" and r.status is CheckStatus.UNVERIFIED and "3 malformed" in r.message
+               for r in results)
+    assert feedback.list_records(project)[-1]["malformed_signal_lines"] == 3
+
+
+def test_export_has_no_identity(project, monkeypatch):
+    monkeypatch.setenv("USERNAME", "secretuser")
+    monkeypatch.setenv("COMPUTERNAME", "SECRETHOST")
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Secret Author")
+    _add(project)
+    path, _ = _export(project)
+    text = path.read_text(encoding="utf-8").lower()
+    for word in ("secretuser", "secrethost", "secret author", "@", "author", "email"):
+        assert word not in text
+
+
+def test_export_with_no_data_still_works(project):
+    path, results = _export(project)
+    assert path.name == "export-2026-12-04.md" and "none recorded" in path.read_text(encoding="utf-8")
+    assert results[0].status is CheckStatus.PASSED
+
+
+def _body(project):
+    return _export(project)[0]
+
+
+def test_send_without_gh_unverified(project):
+    _add(project)
+    results = feedback.send(project, _body(project), NOW, which=lambda name: None)
+    assert [r.status for r in results] == [CheckStatus.UNVERIFIED]
+    assert "export-2026-12-04.md" in results[0].message and "issue" in results[0].message
+
+
+def test_send_calls_gh_with_body_file(project):
+    _add(project)
+    body = _body(project)
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return subprocess.CompletedProcess(cmd, 0, "https://github.com/furmanczyk/zavisha/issues/7\n", "")
+
+    results = feedback.send(project, body, NOW, which=lambda name: "gh", run=run)
+    cmd, kwargs = calls[0]
+    assert cmd[:3] == ["gh", "issue", "create"]
+    assert cmd[cmd.index("--repo") + 1] == "furmanczyk/zavisha" and cmd[cmd.index("--label") + 1] == "feedback"
+    assert cmd[cmd.index("--body-file") + 1] == str(body) and kwargs["timeout"] > 0
+    assert results[0].status is CheckStatus.PASSED and "public" in results[0].message
+    assert "issues/7" in results[0].message
+
+
+@pytest.mark.parametrize("outcome", ["nonzero", "timeout", "oserror"])
+def test_send_gh_failures_are_unverified(project, outcome):
+    _add(project)
+    body = _body(project)
+
+    def run(cmd, **kwargs):
+        if outcome == "timeout":
+            raise subprocess.TimeoutExpired(cmd, 1)
+        if outcome == "oserror":
+            raise OSError("boom")
+        return subprocess.CompletedProcess(cmd, 1, "", "label 'feedback' not found")
+
+    results = feedback.send(project, body, NOW, which=lambda name: "gh", run=run)
+    assert results[0].status is CheckStatus.UNVERIFIED and "paste" in results[0].message
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location("feedback_script", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_cli_add_list_export_without_send(project, capsys, monkeypatch):
+    mod = _load_script()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    code = mod.main(["add", "--skill", "zavisha:gate", "--skill-version", "0.1.0", "--type", "process",
+                     "--what-happened", "slow", "--expected", "fast"])
+    assert code == 0
+    assert mod.main(["add", "--skill", "s", "--skill-version", "1", "--type", "bad",
+                     "--what-happened", "w", "--expected", "e"]) == 1
+    assert mod.main(["list"]) == 0
+    capsys.readouterr()
+    assert mod.main(["export"]) == 0
+    out = capsys.readouterr().out
+    assert "PUBLIC" in out and "Nothing was sent" in out
+    assert not list((project / ".zavisha" / "feedback").glob("*.txt"))
+
+
+def test_cli_send_blocked_by_unverified_items_and_missing_gh(project, capsys, monkeypatch):
+    mod = _load_script()
+    monkeypatch.setattr(mod.feedback.shutil, "which", lambda name: None)
+    _add(project, what_happened="invoice 44051401358")
+    assert mod.main(["--root", str(project), "export", "--send"]) == 2
+    out = capsys.readouterr().out
+    assert "not sent" in out
+    _add(project, what_happened="plain text", now=datetime(2026, 12, 4, 10, 0, 5))
+    (project / ".zavisha" / "feedback" / "20261204-100000-zavisha-gate-skill-error.yml").unlink()
+    assert mod.main(["--root", str(project), "export", "--send"]) == 2
+    assert "'gh' CLI is not available" in capsys.readouterr().out
