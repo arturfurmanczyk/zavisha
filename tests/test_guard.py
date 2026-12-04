@@ -42,6 +42,10 @@ def test_hooks_json_quotes_plugin_root():
     assert entry["hooks"][0]["type"] == "command"
     assert '"${CLAUDE_PLUGIN_ROOT}/' in command
     assert command.startswith("uv run --script ")
+    start = data["hooks"]["SessionStart"][0]["hooks"][0]
+    assert start["type"] == "command"
+    assert '"${CLAUDE_PLUGIN_ROOT}/' in start["command"]
+    assert start["command"].startswith("python ")
 
 
 def test_blocks_edit_of_approved_file(tmp_path):
