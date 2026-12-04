@@ -210,3 +210,79 @@ def test_cli_send_blocked_by_unverified_items_and_missing_gh(project, capsys, mo
     (project / ".zavisha" / "feedback" / "20261204-100000-zavisha-gate-skill-error.yml").unlink()
     assert mod.main(["--root", str(project), "export", "--send"]) == 2
     assert "'gh' CLI is not available" in capsys.readouterr().out
+
+
+def _write_record(project, name, **fields):
+    base = dict(skill="s", skill_version="1", type="process", what_happened="w", expected="e",
+                input_excerpt="", output_excerpt="", truncated=[], created="2026-12-04T10:00:00")
+    base.update(fields)
+    path = project / ".zavisha" / "feedback" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(base, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("bad", [5, "free text for the public issue", ["what_happened", "my secret"],
+                                 {"a": 1}, ["what_happened", 7]])
+def test_export_bad_truncated_counts_as_unreadable(project, bad):
+    _write_record(project, "a.yml", truncated=bad)
+    _write_record(project, "b.yml", truncated=["input_excerpt"])
+    path, results = _export(project)
+    text = path.read_text(encoding="utf-8")
+    assert "secret" not in text and "free text" not in text and "## Records (1)" in text
+    assert "truncated fields: input_excerpt" in text
+    assert any(r.check_id == "feedback.records" and r.status is CheckStatus.UNVERIFIED for r in results)
+
+
+@pytest.mark.parametrize("field,value", [("skill", 5), ("skill_version", ["x"]), ("what_happened", {"a": 1}),
+                                         ("input_excerpt", 3.5), ("expected", True)])
+def test_export_non_string_fields_do_not_crash_or_bypass_clean(project, field, value):
+    _write_record(project, "a.yml", **{field: value})
+    path, results = _export(project)
+    assert "## Records (0)" in path.read_text(encoding="utf-8")
+    assert any(r.check_id == "feedback.records" and r.status is CheckStatus.UNVERIFIED for r in results)
+
+
+def test_export_ignores_unknown_record_fields(project):
+    _write_record(project, "a.yml", author="Jan Nowak", host="PC-1")
+    text = _export(project)[0].read_text(encoding="utf-8")
+    assert "Jan Nowak" not in text and "PC-1" not in text and "## Records (1)" in text
+
+
+def test_unreadable_signals_file_is_unverified(project):
+    _add(project)
+    (project / ".zavisha" / "feedback" / "signals.jsonl").mkdir()  # a directory, not a file
+    path, results = _export(project)
+    assert "none recorded" not in path.read_text(encoding="utf-8")
+    assert any(r.check_id == "feedback.signals" and r.status is CheckStatus.UNVERIFIED for r in results)
+    assert feedback.list_records(project)[-1]["signals_error"]
+
+
+def test_missing_signals_file_is_silent(project):
+    _add(project)
+    _, results = _export(project)
+    assert all(r.check_id != "feedback.signals" for r in results)
+    assert feedback.list_records(project)[-1]["summary"] is True
+
+
+def test_cli_send_with_accept_unverified_calls_gh(project, capsys, monkeypatch):
+    mod = _load_script()
+    calls = []
+    monkeypatch.setattr(mod.feedback.shutil, "which", lambda name: "gh")
+    monkeypatch.setattr(mod.feedback, "run_bounded", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(
+        cmd, 0, "https://github.com/furmanczyk/zavisha/issues/9\n", ""))
+    _add(project, what_happened="invoice 44051401358")
+    assert mod.main(["--root", str(project), "export", "--send"]) == 2 and not calls
+    capsys.readouterr()
+    assert mod.main(["--root", str(project), "export", "--send", "--accept-unverified"]) == 2  # unverified rows remain
+    out = capsys.readouterr().out
+    assert len(calls) == 1 and "issues/9" in out and "public issue created" in out
+
+
+def test_cli_send_without_records_is_skipped(project, capsys, monkeypatch):
+    mod = _load_script()
+    calls = []
+    monkeypatch.setattr(mod.feedback.shutil, "which", lambda name: "gh")
+    monkeypatch.setattr(mod.feedback, "run_bounded", lambda cmd, **kw: calls.append(cmd))
+    code = mod.main(["--root", str(project), "export", "--send"])
+    assert code == 0 and not calls and "no records to send" in capsys.readouterr().out

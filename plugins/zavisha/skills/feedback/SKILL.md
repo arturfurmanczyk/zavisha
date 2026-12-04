@@ -51,8 +51,10 @@ items stay in the text, so offer to fix the record or leave it out.
 ## 4. Send only on an explicit yes
 
 Say plainly, before asking: **sending creates a PUBLIC issue on `furmanczyk/zavisha`. GitHub issues have no
-private mode, so anyone can read it.** Then ask: "Send this export as a public issue?" Wait for a clear yes
-in the user's own message.
+private mode, so anyone can read it, and it is posted under the user's own GitHub account, the one `gh` is
+signed in to (their username is visible on it).** Offer the alternative: they can paste the export file into a new
+issue themselves from whatever account they choose, or not send it at all. Then ask: "Send this export as a
+public issue from your GitHub account?" Wait for a clear yes in the user's own message.
 
 - Only after that yes, run the same command with `--send` appended: `export --send`. If the records changed since
   the preview, show the preview again and ask again.

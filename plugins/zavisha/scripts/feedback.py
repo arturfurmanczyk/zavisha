@@ -39,14 +39,15 @@ def _add(root: Path, args) -> list[CheckResult]:
 
 
 def _list(root: Path) -> list[CheckResult]:
-    items = feedback.list_records(root)
-    *records, summary = items
+    *records, summary = feedback.list_records(root)
     for rec in records:
         print(f"- {rec['file']}: {rec['type']} ({rec.get('skill', '?')} {rec.get('skill_version', '')})")
     print(f"{len(records)} record(s)")
     for kind, count in sorted(summary["signals"].items()):
         print(f"signal {kind}: {count}")
     results = []
+    if summary["signals_error"]:
+        results.append(CheckResult("feedback.signals", CheckStatus.UNVERIFIED, summary["signals_error"]))
     if summary["malformed_signal_lines"]:
         results.append(CheckResult("feedback.signals", CheckStatus.UNVERIFIED,
                                    f"{summary['malformed_signal_lines']} malformed signal line(s) skipped"))
@@ -56,6 +57,12 @@ def _list(root: Path) -> list[CheckResult]:
     return results or [CheckResult("feedback.list", CheckStatus.PASSED, f"{len(records)} record(s)")]
 
 
+def _exported_count(results: list[CheckResult]) -> int:
+    """Records in the export, from its own result row ("N record(s), ...")."""
+    head = results[0].message if results and results[0].check_id == "feedback.export" else ""
+    return int(head.split(" ", 1)[0]) if head[:1].isdigit() else 0
+
+
 def _export(root: Path, args) -> list[CheckResult]:
     try:
         cfg = load_config(root)
@@ -63,12 +70,14 @@ def _export(root: Path, args) -> list[CheckResult]:
         return [CheckResult("feedback.export", CheckStatus.ERROR, str(exc), ".zavisha/config.yml")]
     now = datetime.now().astimezone()
     path, results = feedback.export_project(root, cfg, now)
+    exported = _exported_count(results)
     if any(r.status is CheckStatus.ERROR for r in results):
         return results
     print(path.read_text(encoding="utf-8"))
     if not args.send:
         print(f"Preview only. Nothing was sent. File: {path.relative_to(root).as_posix()}")
-        print(f"--send would create a PUBLIC issue on {feedback.REPO} (GitHub issues have no private mode).")
+        print(f"--send would create a PUBLIC issue on {feedback.REPO} (GitHub issues have no private mode),")
+        print("posted under the GitHub account `gh` is signed in to; you can paste the file into an issue by hand instead.")
         return results
     held = [r for r in results if r.status is CheckStatus.UNVERIFIED and r.check_id.startswith("privacy.")]
     if held and not args.accept_unverified:
@@ -76,8 +85,7 @@ def _export(root: Path, args) -> list[CheckResult]:
                                       "not sent: the export has unmasked items listed above; fix the records "
                                       "or rerun with --accept-unverified after the human accepts them",
                                       path.relative_to(root).as_posix())]
-    records = [r for r in feedback.list_records(root)[:-1]]
-    if not records:
+    if not exported:
         return results + [CheckResult("feedback.send", CheckStatus.SKIPPED, "no records to send")]
     return results + feedback.send(root, path, now)
 

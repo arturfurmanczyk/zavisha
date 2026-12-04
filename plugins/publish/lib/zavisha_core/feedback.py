@@ -96,15 +96,42 @@ def _read_records(root: Path) -> tuple[list[dict], int]:
         except (OSError, UnicodeDecodeError, yaml.YAMLError):
             bad += 1
             continue
-        if not isinstance(data, dict) or data.get("type") not in TYPES:
+        record = _validated(data)
+        if record is None:
             bad += 1
             continue
-        records.append({"file": path.name, **data})
+        records.append({"file": path.name, **record})
     return records, bad
 
 
-def signal_counts(root: Path) -> tuple[dict[str, int], int]:
-    """Signals per kind and the number of malformed lines skipped.
+def _validated(data: object) -> dict | None:
+    """A record with only known fields, all text as `str`; None when the shape is wrong (hand-edited file)."""
+    if not isinstance(data, dict) or data.get("type") not in TYPES:
+        return None
+    record: dict = {"type": data["type"]}
+    for name in ("skill", "skill_version", *_TEXTS, *_EXCERPTS):
+        value = data.get(name, "")
+        if value is None:
+            value = ""
+        if not isinstance(value, str):
+            return None
+        record[name] = value
+    cut = data.get("truncated", [])
+    if cut is None:
+        cut = []
+    if not isinstance(cut, list) or any(n not in (*_TEXTS, *_EXCERPTS) for n in cut):
+        return None
+    record["truncated"] = [n for n in (*_TEXTS, *_EXCERPTS) if n in cut]
+    created = data.get("created")
+    if isinstance(created, str):
+        record["created"] = created
+    return record
+
+
+def signal_counts(root: Path) -> tuple[dict[str, int], int, str | None]:
+    """Signals per kind, the number of malformed lines skipped and a read error (None when fine).
+
+    A missing file is normal (no signals yet); any other read problem is returned as the third item.
 
     `gate-finding` counts once per distinct (target, sha256); one without a sha256 always counts.
     """
@@ -114,9 +141,11 @@ def signal_counts(root: Path) -> tuple[dict[str, int], int]:
     path = Path(root) / SIGNALS_FILE
     try:
         text = path.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return counts, 0
-    for number, line in enumerate(text.splitlines()):
+    except FileNotFoundError:
+        return counts, 0, None
+    except OSError as exc:
+        return counts, 0, f"cannot read {SIGNALS_FILE.as_posix()}: {exc}"
+    for line in text.splitlines():
         if not line.strip():
             continue
         try:
@@ -136,17 +165,19 @@ def signal_counts(root: Path) -> tuple[dict[str, int], int]:
                     continue
                 seen.add(key)
         counts[kind] = counts.get(kind, 0) + 1
-    return counts, malformed
+    return counts, malformed, None
 
 
 def list_records(root: Path) -> list[dict]:
     """The records (each with its `file` name), then one summary dict.
 
-    The last item is `{"signals": {kind: count}, "malformed_signal_lines": n, "unreadable_records": n}`.
+    The last item is `{"summary": True, "signals": {kind: count}, "malformed_signal_lines": n,
+    "signals_error": str | None, "unreadable_records": n}`.
     """
     records, bad = _read_records(root)
-    counts, malformed = signal_counts(root)
-    return records + [{"signals": counts, "malformed_signal_lines": malformed, "unreadable_records": bad}]
+    counts, malformed, error = signal_counts(root)
+    return records + [{"summary": True, "signals": counts, "malformed_signal_lines": malformed,
+                       "signals_error": error, "unreadable_records": bad}]
 
 
 def effective_config(cfg):
@@ -164,7 +195,7 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
     cfg = effective_config(cfg)
     path = root / FEEDBACK_DIR / f"export-{now.strftime('%Y-%m-%d')}.md"
     records, bad = _read_records(root)
-    counts, malformed = signal_counts(root)
+    counts, malformed, signals_error = signal_counts(root)
     results: list[CheckResult] = []
 
     def clean(text: object, where: str) -> str:
@@ -182,10 +213,10 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
                       f"{clean(rec.get('skill_version', ''), where)} - {rec['type']}", ""]
             for name in (*_TEXTS, *_EXCERPTS):
                 lines += [f"{name.replace('_', ' ')}:", "", _fence(clean(rec.get(name, ""), f"{where} {name}")), ""]
-            if rec.get("truncated"):
-                lines += [f"truncated fields: {', '.join(map(str, rec['truncated']))}", ""]
+            if rec["truncated"]:  # validated: only known field names
+                lines += [f"truncated fields: {', '.join(rec['truncated'])}", ""]
         lines += ["## Signals", ""]
-        lines += [f"- {kind}: {counts[kind]}" for kind in sorted(counts)] or ["- none recorded"]
+        lines += [f"- {kind}: {counts[kind]}" for kind in sorted(counts)] or ["- unreadable" if signals_error else "- none recorded"]
         lines += [""]
     except PseudonymError as exc:
         return path, [CheckResult("feedback.export", CheckStatus.ERROR, str(exc))]
@@ -197,6 +228,8 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
     if bad:
         results.append(CheckResult("feedback.records", CheckStatus.UNVERIFIED,
                                    f"{bad} unreadable record file(s) skipped", FEEDBACK_DIR.as_posix()))
+    if signals_error:
+        results.append(CheckResult("feedback.signals", CheckStatus.UNVERIFIED, signals_error, SIGNALS_FILE.as_posix()))
     if malformed:
         results.append(CheckResult("feedback.signals", CheckStatus.UNVERIFIED,
                                    f"{malformed} malformed signal line(s) skipped", SIGNALS_FILE.as_posix()))
