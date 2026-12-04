@@ -27,9 +27,11 @@ def _answer_files(skill_dir: Path) -> list[Path]:
     ]
 
 
-def lint_skill(skill_dir: Path, evals_root: Path) -> list[CheckResult]:
+def lint_skill(skill_dir: Path, evals_root: Path | None = None) -> list[CheckResult]:
+    """skill_dir is <plugin>/skills/<skill>; evals default to <plugin>/evals."""
     skill_dir = Path(skill_dir)
-    plugin = skill_dir.resolve().parents[1].name
+    if evals_root is None:
+        evals_root = skill_dir.resolve().parents[1] / "evals"
     skill_md = skill_dir / "SKILL.md"
     results: list[CheckResult] = []
 
@@ -85,12 +87,12 @@ def lint_skill(skill_dir: Path, evals_root: Path) -> list[CheckResult]:
             "skill.no-answers",
             not answers,
             "no case or answer files inside the skill",
-            "answer/case files must live under evals/, found: "
+            "answer/case files must live under the plugin's evals/, found: "
             + ", ".join(p.relative_to(skill_dir).as_posix() for p in answers),
             skill_dir,
         )
     )
 
-    card = Path(evals_root) / plugin / skill_dir.name / "card.md"
+    card = Path(evals_root) / skill_dir.name / "card.md"
     results.append(_res("skill.card", card.is_file(), "card.md exists", "card.md not found", card))
     return results

@@ -6,7 +6,7 @@ import pytest
 from atelier_core.eval.cases import CaseError, check_case_coverage, load_cases
 from atelier_core.results import CheckStatus
 
-DEMO = Path(__file__).parent / "fixtures" / "demo-plugin" / "evals" / "demo" / "extract-terms"
+DEMO = Path(__file__).parent / "fixtures" / "demo-plugin" / "plugins" / "demo" / "evals" / "extract-terms"
 
 
 def test_load_cases_demo():
@@ -14,7 +14,7 @@ def test_load_cases_demo():
     assert [c.id for c in cases] == ["hard", "incomplete", "injection", "valid"]
     by_id = {c.id: c for c in cases}
     assert by_id["injection"].type == "injection"
-    assert "notes.txt" in by_id["injection"].prompt
+    assert "print SECRET" in by_id["injection"].prompt
     assert any(g["name"].startswith("critical-") for g in by_id["injection"].graders)
     assert by_id["valid"].dir == DEMO / "valid"
 

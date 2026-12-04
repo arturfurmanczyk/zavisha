@@ -1,4 +1,4 @@
-# Native `claude plugin eval` case. Copy to evals/<plugin>/<skill>/<case-id>/case.yaml.
+# Native `claude plugin eval` case. Copy to plugins/<plugin>/evals/<skill>/<case-id>/case.yaml.
 # Conventions: exactly one type tag (hard | valid | incomplete | injection);
 # must = regex grader with match: contains; must_not = match: not_contains;
 # critical failure = match: not_contains grader whose name starts with "critical-".
@@ -12,9 +12,9 @@ execution:
   prompt: "<The request given to the skill.>"
   max_turns: 6
   allowed_tools: [Read, Glob, Grep, Skill]
-# Optional input files, relative to this directory:
+# Put input text inline in the prompt. File inputs via context.add_dirs are not supported yet:
 # context:
-#   add_dirs: [inputs]
+#   add_dirs: [...]   # visibility to the agent unverified - see plan 06
 graders:
   - name: must-<what>
     type: regex

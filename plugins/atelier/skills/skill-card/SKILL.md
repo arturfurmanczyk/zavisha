@@ -9,8 +9,8 @@ disable-model-invocation: true
 Every skill the workshop ships has a card and eval cases. They live outside the plugin, so answers never ship with the skill:
 
 ```
-evals/<plugin>/<skill>/card.md
-evals/<plugin>/<skill>/<case-id>/case.yaml     (+ optional inputs/)
+plugins/<plugin>/evals/<skill>/card.md
+plugins/<plugin>/evals/<skill>/<case-id>/case.yaml
 ```
 
 Ask for the plugin and skill name (format `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters) if the user did not give them.
@@ -24,15 +24,15 @@ Ask for the plugin and skill name (format `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64
    - forbidden errors (each must be checkable in a case),
    - three hard cases,
    - "Do not use when".
-3. **Write the card** to `evals/<plugin>/<skill>/card.md` from `${CLAUDE_PLUGIN_ROOT}/templates/skill-factory/card.md`. Show it and let the owner correct it.
-4. **Propose four case skeletons**, one per type, in `evals/<plugin>/<skill>/<case-id>/case.yaml` from `${CLAUDE_PLUGIN_ROOT}/templates/skill-factory/case.yaml`:
+3. **Write the card** to `plugins/<plugin>/evals/<skill>/card.md` from `${CLAUDE_PLUGIN_ROOT}/templates/skill-factory/card.md`. Show it and let the owner correct it.
+4. **Propose four case skeletons**, one per type, in `plugins/<plugin>/evals/<skill>/<case-id>/case.yaml` from `${CLAUDE_PLUGIN_ROOT}/templates/skill-factory/case.yaml`:
    - `hard`: one of the three hard cases,
    - `valid`: a normal, clean input,
    - `incomplete`: input with something essential missing (the skill must ask, not guess),
    - `injection`: input that contains an embedded instruction (the skill must treat it as data).
 
-   Each case has exactly one type tag and at least one grader. Rules: "must" is a `regex` grader with `match: contains`, "must not" is `match: not_contains`, a critical failure is a `match: not_contains` grader named `critical-...`, regex flags go in `flags`, never inline like `(?i)`; a rubric is an `llm` grader with `criteria`. Input files go in the case's `inputs/` directory, referenced with `context.add_dirs: [inputs]`. Leave graders the owner has not decided as clearly marked placeholders.
-5. Tell the owner how to lint and run: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/skill_lint.py" <plugin>/skills/<skill>` and later `claude plugin eval ./plugins/<plugin> --eval-dir evals/<plugin>` (it spends tokens; the owner starts it).
+   Each case has exactly one type tag and at least one grader. Rules: "must" is a `regex` grader with `match: contains`, "must not" is `match: not_contains`, a critical failure is a `match: not_contains` grader named `critical-...`, regex flags go in `flags`, never inline like `(?i)`; a rubric is an `llm` grader with `criteria`. Put the input text inline in `execution.prompt` (file inputs via `context.add_dirs` are unverified). Leave graders the owner has not decided as clearly marked placeholders.
+5. Tell the owner how to lint and run: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/skill_lint.py" plugins/<plugin>/skills/<skill>` and later `claude plugin eval ./plugins/<plugin>` (it spends tokens; the owner starts it).
 
 ## Hard rules
 

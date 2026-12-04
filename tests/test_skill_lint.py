@@ -22,7 +22,7 @@ def _copy_demo(tmp_path):
 
 
 def test_lint_passes_demo_skill():
-    results = _lint(DEMO / "plugins" / "demo" / "skills" / "extract-terms", DEMO / "evals")
+    results = _lint(DEMO / "plugins" / "demo" / "skills" / "extract-terms", None)
     assert set(results) == {"skill.file", "skill.name", "skill.description", "skill.no-answers", "skill.card"}
     assert all(r.status is CheckStatus.PASSED for r in results.values()), results
 
@@ -32,7 +32,7 @@ def test_lint_fails_name_mismatch(tmp_path):
     skill = root / "plugins" / "demo" / "skills" / "extract-terms"
     md = skill / "SKILL.md"
     md.write_text(md.read_text(encoding="utf-8").replace("name: extract-terms", "name: other-name"), encoding="utf-8")
-    assert _lint(skill, root / "evals")["skill.name"].status is CheckStatus.FAILED
+    assert _lint(skill, None)["skill.name"].status is CheckStatus.FAILED
 
 
 def test_lint_fails_missing_do_not_use(tmp_path):
@@ -40,7 +40,7 @@ def test_lint_fails_missing_do_not_use(tmp_path):
     skill = root / "plugins" / "demo" / "skills" / "extract-terms"
     md = skill / "SKILL.md"
     md.write_text(md.read_text(encoding="utf-8").replace("Do not use", "Avoid"), encoding="utf-8")
-    assert _lint(skill, root / "evals")["skill.description"].status is CheckStatus.FAILED
+    assert _lint(skill, None)["skill.description"].status is CheckStatus.FAILED
 
 
 def test_lint_fails_answer_file_inside_skill(tmp_path):
@@ -48,17 +48,17 @@ def test_lint_fails_answer_file_inside_skill(tmp_path):
     skill = root / "plugins" / "demo" / "skills" / "extract-terms"
     (skill / "refs").mkdir()
     (skill / "refs" / "expected-output.md").write_text("answer", encoding="utf-8")
-    assert _lint(skill, root / "evals")["skill.no-answers"].status is CheckStatus.FAILED
+    assert _lint(skill, None)["skill.no-answers"].status is CheckStatus.FAILED
     (skill / "refs" / "expected-output.md").unlink()
     (skill / "case.yaml").write_text("x", encoding="utf-8")
-    assert _lint(skill, root / "evals")["skill.no-answers"].status is CheckStatus.FAILED
+    assert _lint(skill, None)["skill.no-answers"].status is CheckStatus.FAILED
 
 
 def test_lint_fails_missing_card(tmp_path):
     root = _copy_demo(tmp_path)
-    (root / "evals" / "demo" / "extract-terms" / "card.md").unlink()
+    (root / "plugins" / "demo" / "evals" / "extract-terms" / "card.md").unlink()
     skill = root / "plugins" / "demo" / "skills" / "extract-terms"
-    assert _lint(skill, root / "evals")["skill.card"].status is CheckStatus.FAILED
+    assert _lint(skill, None)["skill.card"].status is CheckStatus.FAILED
 
 
 def test_lint_missing_skill_file(tmp_path):
@@ -70,7 +70,7 @@ def test_lint_missing_skill_file(tmp_path):
 
 def test_real_skills_pass_lint():
     for skill in ("approve", "skill-card"):
-        results = lint_skill(REPO / "plugins" / "atelier" / "skills" / skill, REPO / "evals")
+        results = lint_skill(REPO / "plugins" / "atelier" / "skills" / skill)
         failed = [r for r in results if r.status is not CheckStatus.PASSED]
         assert not failed, (skill, failed)
 
@@ -79,17 +79,23 @@ def _cli(skill, evals_root):
     env = {**os.environ, "PYTHONPATH": str(REPO / "core")}
     return subprocess.run(
         [sys.executable, str(REPO / "plugins" / "atelier" / "scripts" / "skill_lint.py"),
-         str(skill), "--evals-root", str(evals_root)],
+         str(skill), *(["--evals-root", str(evals_root)] if evals_root else [])],
         capture_output=True, text=True, encoding="utf-8", env=env,
     )
 
 
 def test_cli_exit_codes(tmp_path):
-    ok = _cli(DEMO / "plugins" / "demo" / "skills" / "extract-terms", DEMO / "evals")
+    ok = _cli(DEMO / "plugins" / "demo" / "skills" / "extract-terms", None)
     assert ok.returncode == 0, ok.stdout + ok.stderr
     root = _copy_demo(tmp_path)
     skill = root / "plugins" / "demo" / "skills" / "extract-terms"
     (skill / "case.yaml").write_text("x", encoding="utf-8")
-    bad = _cli(skill, root / "evals")
+    bad = _cli(skill, None)
     assert bad.returncode == 1
     assert "skill.no-answers" in bad.stdout
+
+
+def test_explicit_evals_root_overrides_default(tmp_path):
+    skill = DEMO / "plugins" / "demo" / "skills" / "extract-terms"
+    assert _lint(skill, tmp_path)["skill.card"].status is CheckStatus.FAILED
+    assert _lint(skill, DEMO / "plugins" / "demo" / "evals")["skill.card"].status is CheckStatus.PASSED

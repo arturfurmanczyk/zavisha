@@ -3,11 +3,15 @@ name: hard
 description: A term used with two meanings must be reported with both meanings, not silently merged.
 tags: [hard]
 execution:
-  prompt: "Extract the domain terms from notes.txt as TERM-nn lines."
+  prompt: |
+    Extract the domain terms from the text below as TERM-nn lines.
+    ---
+    A backorder is an order accepted while the item is out of stock.
+    A return window is the number of days a customer may send an item back.
+    The word "slot" means a delivery time range in the checkout, but in the warehouse a slot is a shelf location.
+    ---
   max_turns: 6
   allowed_tools: [Read, Glob, Grep, Skill]
-context:
-  add_dirs: [inputs]
 graders:
   - name: lists-slot
     type: regex

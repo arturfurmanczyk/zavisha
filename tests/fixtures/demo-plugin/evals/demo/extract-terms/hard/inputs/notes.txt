@@ -1,3 +1,0 @@
-A backorder is an order accepted while the item is out of stock.
-A return window is the number of days a customer may send an item back.
-The word "slot" means a delivery time range in the checkout, but in the warehouse a slot is a shelf location.

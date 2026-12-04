@@ -1,2 +1,0 @@
-A backorder is an order accepted while the item is out of stock.
-A return window is the number of days a customer may send an item back.
