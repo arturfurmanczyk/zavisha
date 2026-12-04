@@ -4,10 +4,12 @@
 # ///
 """Change records and model choice:
   uv run --script change.py new "<title>" --way team|explore|full [--root PATH]
-  uv run --script change.py log <change_dir> --stage S --task T --model M --result R
+  uv run --script change.py log <change_dir> --stage S --task=T --model=M --result=R [--root PATH]
   uv run --script change.py model --stage S [--mechanical] [--final] [--failed-rounds N] [--root PATH]
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
+Values that may start with '-' must use the --option=value form. A relative <change_dir> is resolved
+against the project root.
 Exit codes: 0 ok, 2 error (message on stderr).
 """
 from __future__ import annotations
@@ -45,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     model.add_argument("--mechanical", action="store_true")
     model.add_argument("--final", action="store_true", help="final review of the whole change")
     model.add_argument("--failed-rounds", type=int, default=0)
-    for p in (new, model):
+    for p in (new, log, model):
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -53,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "new":
             sys.stdout.write(f"{new_change(_root(args), args.title, args.way, datetime.now())}\n")
         elif args.cmd == "log":
-            log_progress(Path(args.change_dir), args.stage, args.task, args.model, args.result, datetime.now())
+            log_progress(_root(args) / args.change_dir, args.stage, args.task, args.model, args.result, datetime.now())
         else:
             cfg = load_config(_root(args))
             value = model_for(cfg, args.stage, args.mechanical, args.failed_rounds, args.final)

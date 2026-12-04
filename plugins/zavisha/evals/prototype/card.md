@@ -4,10 +4,10 @@
 Run the idea-check way: record the assumption, evaluation criterion and budget, build a quick prototype on a separate `proto/<slug>` branch, extract a draft OpenSpec spec from the result, and let the human decide to continue, change direction or stop.
 
 ## Limits
-The prototype branch is never merged automatically. The extracted spec is a draft. Never approves and never runs `/opsx:apply`. Stops building when the budget is used up.
+The prototype branch is never merged automatically. The extracted spec is a draft. Never approves and never runs `/opsx:apply` or `/opsx:archive`. Stops building when the budget is used up.
 
 ## Inputs
-An idea or assumption from the user, an `explore` change record (created if missing), and a clean working tree on a branch other than `main`.
+An idea or assumption from the user, an `explore` change record (created if missing), and a clean working tree (otherwise the skill stops and asks to commit or stash). On `main` the skill first creates the feature branch `change/<slug>`, records the experiment there and only then branches `proto/<slug>`.
 
 ## Output
 `change.md` with assumption, criterion, budget, observed result and the human's decision; the branch `proto/<slug>`; a draft spec (or draft requirements in `change.md` when OpenSpec is missing); progress lines.

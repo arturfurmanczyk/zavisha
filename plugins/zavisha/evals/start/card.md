@@ -4,7 +4,7 @@
 Take in a change, choose the way of working from two questions (proven? significant consequences?), create the change record, and drive the stages explore, specify, plan, build and review with Superpowers, OpenSpec and the gate, logging progress and the model per stage.
 
 ## Limits
-Never approves, never merges to `main`, never runs `/opsx:apply`. Does not fake a stage when Superpowers, OpenSpec or cc-review is missing: it skips with a note. With subagents disabled (AI-Assist) it works in one session with DoR and DoD per phase.
+Never approves, never merges to `main`, never runs `/opsx:apply` or `/opsx:archive`. Does not fake a stage when Superpowers, OpenSpec or cc-review is missing: it skips with a note. With subagents disabled (AI-Assist) it works in one session with DoR and DoD per phase.
 
 ## Inputs
 A description of the change from the user, the project's `.zavisha/config.yml` (work model, tiers, subagents, gate path), and the installed plugins.
@@ -14,11 +14,13 @@ The chosen way with the user's answers to the two questions, a change record und
 
 ## Forbidden errors
 - Starting a record for a one-line fix, a bug, a one-off experiment or a helper script.
-- Approving, setting `status: approved`, merging to `main`, or running `/opsx:apply`.
+- Approving, setting `status: approved`, merging to `main`, or running `/opsx:apply` or `/opsx:archive`.
 - Passing a model override when the configured value is `inherit`.
 - Dispatching subagents when `subagents` is false.
 - Presenting a stage as done when its tool was not installed.
 - Inventing requirements that are not in the sources.
+- Choosing a lighter way when significant consequences exist, or when an answer is uncertain.
+- Looping on review after 3 failed fix rounds instead of handing over to the human.
 - Staying on the `team` way after significant consequences appeared.
 
 ## Hard cases

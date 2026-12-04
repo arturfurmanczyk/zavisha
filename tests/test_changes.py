@@ -192,3 +192,62 @@ def test_cli_model_bad_config_is_error(tmp_path):
     (cfg / "config.yml").write_text("bogus: 1\n", encoding="utf-8")
     r = _cli("model", "--stage", "build", cwd=tmp_path, env_root=tmp_path)
     assert r.returncode == 2 and "bogus" in r.stderr
+
+
+def test_placeholder_in_title_stays_verbatim(tmp_path):
+    d = new_change(tmp_path, "Use {{way}} and {{created}}", "team", NOW)
+    fm = _frontmatter(d / "change.md")
+    assert fm["title"] == "Use {{way}} and {{created}}" and fm["way"] == "team"
+
+
+def test_progress_flattens_all_line_breaks(tmp_path):
+    d = new_change(tmp_path, "Breaks", "team", NOW)
+    log_progress(d, "build", "a\x0bb\x0cc\x1cd\x1de\x1ef\x85g\u2028h\u2029i", "m", "r\r\nx", NOW)
+    raw = (d / "progress.md").read_text(encoding="utf-8")
+    assert len(raw.splitlines()) == 1
+    assert read_progress(d)[0]["task"] == "a b c d e f g h i"
+
+
+def test_log_requires_change_directory(tmp_path):
+    with pytest.raises(ValueError):
+        log_progress(tmp_path / "nope", "build", "t", "m", "r", NOW)
+    (tmp_path / "plain").mkdir()
+    with pytest.raises(ValueError):
+        log_progress(tmp_path / "plain", "build", "t", "m", "r", NOW)
+    assert not (tmp_path / "plain" / "progress.md").exists()
+
+
+def test_read_progress_skips_malformed_lines(tmp_path):
+    d = new_change(tmp_path, "Mal", "team", NOW)
+    log_progress(d, "build", "t", "sonnet", "ok", NOW)
+    with (d / "progress.md").open("a", encoding="utf-8") as fh:
+        fh.write("garbage line\n- not | a | progress line\n")
+    assert [r["task"] for r in read_progress(d)] == ["t"]
+
+
+def test_missing_template_is_a_clear_error(tmp_path, monkeypatch):
+    from zavisha_core import changes
+
+    monkeypatch.setattr(changes, "_template_path", lambda: (_ for _ in ()).throw(FileNotFoundError("template")))
+    with pytest.raises(FileNotFoundError, match="template"):
+        new_change(tmp_path, "T", "team", NOW)
+    assert not (tmp_path / ".zavisha").exists()
+    with pytest.raises(FileNotFoundError):
+        new_change(tmp_path, "T", "team", NOW, template=tmp_path / "missing.md")
+    assert not (tmp_path / ".zavisha").exists()
+
+
+def test_cli_log_root_relative_and_dash_values(tmp_path):
+    r = _cli("new", "Dash", "--way", "team", "--root", str(tmp_path), cwd=tmp_path)
+    created = Path(r.stdout.strip())
+    rel = created.relative_to(tmp_path)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    r = _cli("log", str(rel), "--root", str(tmp_path), "--stage", "review", "--task=-x flag", "--model=none",
+             "--result=skipped", cwd=other)
+    assert r.returncode == 0, r.stderr
+    rows = read_progress(created)
+    assert rows[0]["task"] == "-x flag" and rows[0]["model"] == "none"
+    r = _cli("log", "nope", "--root", str(tmp_path), "--stage", "build", "--task=t", "--model=m", "--result=r",
+             cwd=other)
+    assert r.returncode == 2

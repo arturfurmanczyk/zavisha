@@ -22,6 +22,9 @@ _STAGE_TIER = {"explore": "explore", "specify": "specify", "plan": "specify", "b
                "review": "review_task"}
 _ESCALATE_AFTER = 3
 _WAY_BLOCK = re.compile(r"<!-- way:(\w+) -->\n(.*?)<!-- /way -->\n", re.DOTALL)
+_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+# every code point str.splitlines() splits on
+_LINE_BREAKS = re.compile("[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029|]")
 _PROGRESS_LINE = re.compile(
     r"^- (?P<time>.+?) \| stage: (?P<stage>.*?) \| task: (?P<task>.*?) \| model: (?P<model>.*?) "
     r"\| result: (?P<result>.*)$"
@@ -40,9 +43,7 @@ def _template_path() -> Path:
 
 def _render(template: str, values: dict[str, str], way: str) -> str:
     text = _WAY_BLOCK.sub(lambda m: m.group(2) if m.group(1) == way else "", template)
-    for key, value in values.items():
-        text = text.replace("{{" + key + "}}", value)
-    return text
+    return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
 
 
 def new_change(root: Path, title: str, way: str, now: datetime, template: Path | None = None) -> Path:
@@ -75,11 +76,14 @@ def new_change(root: Path, title: str, way: str, now: datetime, template: Path |
 
 
 def _one_line(value: str) -> str:
-    return value.replace("\r", " ").replace("\n", " ").replace("|", " ")
+    return _LINE_BREAKS.sub(" ", value)
 
 
 def log_progress(change_dir: Path, stage: str, task: str, model: str, result: str, now: datetime) -> None:
     """Append one line to progress.md; task and result are flattened to a single line."""
+    change_dir = Path(change_dir)
+    if not (change_dir / "change.md").is_file():
+        raise ValueError(f"'{change_dir}' is not a change directory (no change.md)")
     if stage not in STAGES:
         raise ValueError(f"unknown stage '{stage}'; expected one of {list(STAGES)}")
     line = (f"- {now.replace(microsecond=0).isoformat()} | stage: {stage} | task: {_one_line(task)} "
