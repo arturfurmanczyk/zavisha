@@ -18,6 +18,7 @@ from .results import CheckResult, CheckStatus
 
 MD_BEGIN, MD_END = "<!-- zavisha:begin -->", "<!-- zavisha:end -->"
 GI_BEGIN, GI_END = "# zavisha:begin", "# zavisha:end"
+BOM = "\ufeff"
 
 DENY_RULES = ["Bash(*approve.py*)", "PowerShell(*approve.py*)", "Read(raw/**)"]
 ASK_RULES = ["Bash(git push*)", "PowerShell(git push*)"]
@@ -115,33 +116,61 @@ def _is_managed(text: str) -> bool:
     return isinstance(meta, dict) and meta.get("zavisha-managed") is True
 
 
-def _new_or_skip(root: Path, rel: str, content: str) -> Change:
+def _locate(root: Path, rel: Path) -> tuple[Path, str | None]:
+    """Where to write rel: itself, or the real file behind a link (file or directory) inside the project."""
+    root_real = root.resolve()
+    real = (root / rel).resolve()
+    if real == root_real / rel:
+        return rel, None
+    try:
+        return real.relative_to(root_real), None
+    except ValueError:
+        return rel, (f"'{rel.as_posix()}' is a link to '{real.as_posix()}' outside the project; "
+                     "init does not write outside the project, update it by hand")
+
+
+def _planned(root: Path, rel: str, build: Callable[[Path], Change]) -> Change:
+    """Build a change for rel, following links to their real target inside the project."""
+    asked = Path(rel)
+    target, problem = _locate(root, asked)
+    if problem:
+        return Change(asked, "error", problem)
+    change = build(target)
+    if target != asked:
+        change.reason += f" (via link '{asked.as_posix()}')"
+    return change
+
+
+def _new_or_skip(root: Path, rel: Path, content: str) -> Change:
     if (root / rel).exists():
-        return Change(Path(rel), "skip", "already exists; init never overwrites it")
-    return Change(Path(rel), "create", "new file", content)
+        return Change(rel, "skip", "already exists; init never overwrites it")
+    return Change(rel, "create", "new file", content)
 
 
-def _upsert_change(root: Path, rel: str, block: str, begin: str, end: str) -> Change:
+def _upsert_change(root: Path, rel: Path, block: str, begin: str, end: str) -> Change:
     path = root / rel
     if not path.exists():
-        return Change(Path(rel), "create", "new file with the Zavisha block", upsert_block("", block, begin, end))
+        return Change(rel, "create", "new file with the Zavisha block", upsert_block("", block, begin, end))
     try:
         old = _read(path)
         new = upsert_block(old, block, begin, end)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
-        return Change(Path(rel), "error", f"cannot update: {exc}")
+        return Change(rel, "error", f"cannot update: {exc}")
     if new == old:
-        return Change(Path(rel), "skip", "Zavisha block is up to date")
-    return Change(Path(rel), "update", "add or refresh the Zavisha block; the rest is kept", new)
+        return Change(rel, "skip", "Zavisha block is up to date")
+    return Change(rel, "update", "add or refresh the Zavisha block; the rest is kept", new)
 
 
-def _settings_change(root: Path) -> Change:
-    rel = Path(".claude/settings.json")
+def _settings_change(root: Path, rel: Path) -> Change:
     path = root / rel
     existing: dict = {}
+    bom = ""
     if path.exists():
         try:
-            existing = json.loads(_read(path))
+            text = _read(path)
+            if text.startswith(BOM):  # common on Windows (Notepad, PowerShell 5); kept on write
+                bom, text = BOM, text[len(BOM):]
+            existing = json.loads(text)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             return Change(rel, "error", f"invalid JSON, fix it by hand first: {exc}")
         if not isinstance(existing, dict):
@@ -150,7 +179,7 @@ def _settings_change(root: Path) -> Change:
         merged = merge_settings(existing, DENY_RULES, ASK_RULES)
     except ValueError as exc:
         return Change(rel, "error", f"cannot merge permissions: {exc}")
-    content = json.dumps(merged, indent=2, ensure_ascii=False) + "\n"
+    content = bom + json.dumps(merged, indent=2, ensure_ascii=False) + "\n"
     if not path.exists():
         return Change(rel, "create", "permission rules for Zavisha", content)
     if merged == existing:
@@ -158,11 +187,7 @@ def _settings_change(root: Path) -> Change:
     return Change(rel, "update", "add missing permission rules; existing rules are kept", content)
 
 
-def _agent_change(root: Path, template: Path, tiers: dict[str, str]) -> Change:
-    rel = Path(".claude/agents") / template.name
-    if template.stem not in AGENT_TIERS:
-        raise ValueError(f"unknown agent template '{template.name}'")
-    content = render_agent(_read(template), tiers[AGENT_TIERS[template.stem]])
+def _agent_change(root: Path, rel: Path, content: str) -> Change:
     path = root / rel
     if not path.exists():
         return Change(rel, "create", "new Zavisha agent", content)
@@ -177,22 +202,36 @@ def _agent_change(root: Path, template: Path, tiers: dict[str, str]) -> Change:
     return Change(rel, "update", "refresh Zavisha-managed agent", content)
 
 
+def _agent_content(template: Path, tiers: dict[str, str]) -> str:
+    if template.stem not in AGENT_TIERS:
+        raise ValueError(f"unknown agent template '{template.name}'")
+    return render_agent(_read(template), tiers[AGENT_TIERS[template.stem]])
+
+
 def plan_init(root: Path, config: dict, templates_dir: Path) -> list[Change]:
-    """Plan every file init needs. Pure: reads the project, writes nothing. Raises ConfigError."""
+    """Plan every file init needs. Pure: reads the project, writes nothing. Raises ConfigError.
+
+    A planned path that is a link (or lies under a linked directory) is planned at its real
+    target when that is inside the project, so the link survives; a target outside is an error.
+    """
     validate_config(config)
     root, templates_dir = Path(root), Path(templates_dir)
-    changes = [
-        _new_or_skip(root, ".zavisha/config.yml", yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
-    ]
-    for name in KNOWLEDGE_FILES:
-        changes.append(_new_or_skip(root, f"knowledge/{name}.md", _read(templates_dir / "knowledge" / f"{name}.md")))
     project = templates_dir / "project"
-    changes.append(_upsert_change(root, "CLAUDE.md", _read(project / "claude-md-block.md"), MD_BEGIN, MD_END))
-    changes.append(_settings_change(root))
-    changes.append(_upsert_change(root, ".gitignore", _read(project / "gitignore-block.txt"), GI_BEGIN, GI_END))
+    config_text = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
+    md_block = _read(project / "claude-md-block.md")
+    gi_block = _read(project / "gitignore-block.txt")
+    changes = [_planned(root, ".zavisha/config.yml", lambda p: _new_or_skip(root, p, config_text))]
+    for name in KNOWLEDGE_FILES:
+        text = _read(templates_dir / "knowledge" / f"{name}.md")
+        changes.append(_planned(root, f"knowledge/{name}.md", lambda p, t=text: _new_or_skip(root, p, t)))
+    changes.append(_planned(root, "CLAUDE.md", lambda p: _upsert_change(root, p, md_block, MD_BEGIN, MD_END)))
+    changes.append(_planned(root, ".claude/settings.json", lambda p: _settings_change(root, p)))
+    changes.append(_planned(root, ".gitignore", lambda p: _upsert_change(root, p, gi_block, GI_BEGIN, GI_END)))
     tiers = {**DEFAULT_TIERS, **((config.get("models") or {}).get("tiers") or {})}
     for template in sorted((templates_dir / "agents").glob("*.md")):
-        changes.append(_agent_change(root, template, tiers))
+        content = _agent_content(template, tiers)
+        changes.append(_planned(root, f".claude/agents/{template.name}",
+                                lambda p, c=content: _agent_change(root, p, c)))
     return changes
 
 
@@ -237,7 +276,7 @@ def apply_changes(root: Path, changes: list[Change]) -> list[CheckResult]:
             for d in reversed(missing):
                 d.mkdir()
                 made_dirs.append(d)
-            if change.action == "create" and target.exists():
+            if change.action == "create" and (target.exists() or target.is_symlink()):
                 raise FileExistsError(f"{change.path.as_posix()} appeared after planning")
             fd, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".zavisha-tmp")
             tmp = Path(name)

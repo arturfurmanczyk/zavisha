@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from zavisha_core.profiles import profile_defaults
@@ -185,6 +186,94 @@ def test_apply_rolls_back_on_write_failure(tmp_path):
     assert any(r.status == CheckStatus.ERROR for r in results)
     assert _snapshot(tmp_path) == before
     assert _dirs(tmp_path) == dirs_before
+
+
+def _symlink(link: Path, target):
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlinks not permitted here: {exc}")
+
+
+def test_symlinked_claude_md_keeps_link_and_updates_target(tmp_path):
+    original = "# Agents\r\n\r\nShared rules for every agent.\r\n"
+    (tmp_path / "AGENTS.md").write_bytes(original.encode("utf-8"))
+    link = tmp_path / "CLAUDE.md"
+    _symlink(link, "AGENTS.md")
+    by = _by_path(plan_init(tmp_path, _config(), TEMPLATES))
+    assert "CLAUDE.md" not in by and by["AGENTS.md"].action == "update"
+    assert "via link 'CLAUDE.md'" in by["AGENTS.md"].reason
+    results = apply_changes(tmp_path, list(by.values()))
+    assert all(r.status != CheckStatus.ERROR for r in results), results
+    assert link.is_symlink()
+    text = (tmp_path / "AGENTS.md").read_bytes().decode("utf-8")
+    assert text.startswith(original) and "<!-- zavisha:begin -->" in text
+    assert all(c.action == "skip" for c in plan_init(tmp_path, _config(), TEMPLATES))
+
+
+def _junction(link: Path, target: Path):
+    if sys.platform != "win32":
+        pytest.skip("directory junctions are Windows-only; symlink tests cover other platforms")
+    proc = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+    if proc.returncode != 0:
+        pytest.skip("cannot create a junction here")
+
+
+def test_linked_directory_inside_project_keeps_link(tmp_path):
+    shared = tmp_path / "shared-claude"
+    shared.mkdir()
+    (shared / "settings.json").write_text(json.dumps({"env": {"A": "b"}}), encoding="utf-8")
+    _junction(tmp_path / ".claude", shared)
+    by = _by_path(plan_init(tmp_path, _config(), TEMPLATES))
+    assert by["shared-claude/settings.json"].action == "update"
+    assert by["shared-claude/agents/zavisha-implementer.md"].action == "create"
+    results = apply_changes(tmp_path, list(by.values()))
+    assert all(r.status != CheckStatus.ERROR for r in results), results
+    assert (tmp_path / ".claude").is_junction()
+    data = json.loads((shared / "settings.json").read_text(encoding="utf-8"))
+    assert data["env"] == {"A": "b"} and "Read(raw/**)" in data["permissions"]["deny"]
+    assert (shared / "agents" / "zavisha-implementer.md").is_file()
+
+
+def test_linked_directory_outside_project_is_error(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    project = tmp_path / "project"
+    project.mkdir()
+    _junction(project / ".claude", outside)
+    by = _by_path(plan_init(project, _config(), TEMPLATES))
+    assert by[".claude/settings.json"].action == "error"
+    assert "outside the project" in by[".claude/settings.json"].reason
+    assert [r.status for r in apply_changes(project, list(by.values()))] == [CheckStatus.ERROR] * 5
+    assert list(outside.iterdir()) == [] and list(p.name for p in project.iterdir()) == [".claude"]
+
+
+def test_symlink_outside_project_is_error(tmp_path):
+    outside = tmp_path / "elsewhere.gitignore"
+    outside.write_text("node_modules/\n", encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    _symlink(project / ".gitignore", outside)
+    by = _by_path(plan_init(project, _config(), TEMPLATES))
+    assert by[".gitignore"].action == "error" and "outside the project" in by[".gitignore"].reason
+    results = apply_changes(project, list(by.values()))
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert outside.read_text(encoding="utf-8") == "node_modules/\n"
+    assert (project / ".gitignore").is_symlink()
+
+
+def test_settings_json_with_bom_is_merged(tmp_path):
+    s = tmp_path / ".claude" / "settings.json"
+    s.parent.mkdir()
+    s.write_bytes(b"\xef\xbb\xbf" + json.dumps({"permissions": {"deny": ["Bash(rm -rf*)"]}}).encode("utf-8"))
+    by = _by_path(plan_init(tmp_path, _config(), TEMPLATES))
+    assert by[".claude/settings.json"].action == "update"
+    apply_changes(tmp_path, list(by.values()))
+    raw = s.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf") and not raw.startswith(b"\xef\xbb\xbf\xef\xbb\xbf")
+    deny = json.loads(raw[3:].decode("utf-8"))["permissions"]["deny"]
+    assert deny[0] == "Bash(rm -rf*)" and "Read(raw/**)" in deny
+    assert _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".claude/settings.json"].action == "skip"
 
 
 def test_apply_restores_files_when_replace_fails(tmp_path, monkeypatch):
