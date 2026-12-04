@@ -1,0 +1,79 @@
+from pathlib import Path
+
+import pytest
+
+from atelier_core.config import ConfigError, load_config
+
+
+def write(root: Path, text: str) -> None:
+    d = root / ".atelier"
+    d.mkdir()
+    (d / "config.yml").write_text(text, encoding="utf-8")
+
+
+def test_defaults_when_no_file(tmp_path):
+    c = load_config(tmp_path)
+    assert (c.language, c.publish_language, c.spec_engine, c.work_model) == ("en", "en", "openspec", "ai-native")
+    assert (c.question_mode, c.privacy_level, c.privacy_mode) == ("defaults", "rules", "ask")
+    assert (c.judge, c.gate_path_default, c.publish_target) == ("claude", "short", "none")
+    assert (c.models_local, c.sensitive_tasks, c.vtr) == (None, "cloud", False)
+
+
+def test_publish_language_defaults_to_language(tmp_path):
+    write(tmp_path, "language: pl\n")
+    c = load_config(tmp_path)
+    assert c.language == "pl" and c.publish_language == "pl"
+
+
+def test_nested_mapping(tmp_path):
+    write(tmp_path, "privacy: {level: full, mode: never, dictionary: [x]}\n"
+                    "gates: {judge_model: codex, path_default: full}\n"
+                    "publish: {target: clickup, field_map: {a: b}}\n"
+                    "models: {local: llama3, sensitive_tasks: local}\nvtr: true\n")
+    c = load_config(tmp_path)
+    assert (c.privacy_level, c.privacy_mode, c.judge, c.gate_path_default) == ("full", "never", "codex", "full")
+    assert (c.publish_target, c.models_local, c.sensitive_tasks, c.vtr) == ("clickup", "llama3", "local", True)
+
+
+def test_invalid_enum_raises(tmp_path):
+    write(tmp_path, "privacy: {level: max}\n")
+    with pytest.raises(ConfigError, match=r"privacy\.level"):
+        load_config(tmp_path)
+
+
+def test_unknown_key_raises(tmp_path):
+    write(tmp_path, "bogus: 1\n")
+    with pytest.raises(ConfigError, match="bogus"):
+        load_config(tmp_path)
+
+
+def test_unknown_nested_key_raises(tmp_path):
+    write(tmp_path, "privacy: {nope: 1}\n")
+    with pytest.raises(ConfigError, match="nope"):
+        load_config(tmp_path)
+
+
+def test_unknown_language_raises(tmp_path):
+    write(tmp_path, "language: xx\n")
+    with pytest.raises(ConfigError, match="language"):
+        load_config(tmp_path)
+
+
+def test_unknown_publish_language_raises(tmp_path):
+    write(tmp_path, "publish_language: xx\n")
+    with pytest.raises(ConfigError, match="publish_language"):
+        load_config(tmp_path)
+
+
+def test_invalid_yaml_raises(tmp_path):
+    write(tmp_path, "a: [\n")
+    with pytest.raises(ConfigError):
+        load_config(tmp_path)
+
+
+def test_custom_i18n_dir(tmp_path):
+    i18n = tmp_path / "i"
+    i18n.mkdir()
+    (i18n / "xx.yml").write_text("sections: {}\nterms: {}\n", encoding="utf-8")
+    write(tmp_path, "language: xx\n")
+    assert load_config(tmp_path, i18n_dir=i18n).language == "xx"

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "language": {"type": "string"},
+    "publish_language": {"type": "string"},
+    "spec_engine": {"enum": ["openspec", "speckit"]},
+    "work_model": {"enum": ["ai-native", "ai-first", "ai-assist"]},
+    "question_mode": {"enum": ["ask", "defaults"]},
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {"enum": ["off", "rules", "full"]},
+        "mode": {"enum": ["ask", "always", "never"]},
+        "dictionary": {}
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "judge_model": {"enum": ["claude", "codex", "ollama"]},
+        "path_default": {"enum": ["short", "full"]}
+      }
+    },
+    "publish": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {"enum": ["none", "clickup", "jira"]},
+        "field_map": {"type": "object"}
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local": {"type": ["string", "null"]},
+        "sensitive_tasks": {"enum": ["cloud", "local"]}
+      }
+    },
+    "vtr": {"type": "boolean"}
+  }
+}
