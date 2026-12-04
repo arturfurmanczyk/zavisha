@@ -220,13 +220,17 @@ def test_main_appends_hint_for_claude_project_dir(tmp_path, monkeypatch, capsys)
 
 # --- install.ps1 -Scope (stub claude that logs its arguments and working directory) ---
 
-def _stub_claude(tmp_path):
+def _stub_claude(tmp_path, installed_user_scope=False):
     log = tmp_path / "calls.log"
     stub = tmp_path / "bin"
     stub.mkdir()
-    body = (f'@echo off\r\necho %CD%^|%*>>"{log}"\r\n'
-            'echo %* | findstr /c:"--json" >nul && echo []\r\nexit /b 0\r\n')
-    (stub / "claude.cmd").write_bytes(body.encode("utf-8"))
+    lines = ["@echo off", f'echo %CD%^|%*>>"{log}"']
+    if installed_user_scope:
+        listing = json.dumps([{"id": f"{p}@zavisha", "scope": "user"} for p in PLUGINS])
+        (stub / "list.json").write_text(listing, encoding="utf-8")
+        lines.append('echo %* | findstr /c:"plugin list" >nul && (type "%~dp0list.json" & exit /b 0)')
+    lines += ['echo %* | findstr /c:"--json" >nul && echo []', "exit /b 0"]
+    (stub / "claude.cmd").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
     env = dict(os.environ, PATH=str(stub) + os.pathsep + os.environ["PATH"])
     return log, env
 
@@ -245,7 +249,7 @@ def test_install_scope_project_passes_flag(tmp_path):
     assert len(calls) == 5
     for p, line in zip(PLUGINS, calls):
         assert f"plugin install {p}@zavisha --scope project" in line
-        assert line.lower().startswith(str(proj).lower())
+        assert Path(line.split("|")[0]).resolve() == proj.resolve()
     marketplace = [l for l in log.read_text(encoding="utf-8").splitlines() if "marketplace add" in l]
     assert marketplace and not marketplace[0].lower().startswith(str(proj).lower())
 
@@ -274,3 +278,21 @@ def test_install_scope_requires_project_dir(tmp_path, scope):
 def test_install_dry_run_scope_local_prints_flag(tmp_path):
     out = _run("install.ps1", "-DryRun", "-Scope", "local", "-ProjectDir", str(tmp_path)).stdout
     assert out.count("--scope local") == 5
+
+
+@pytestmark_ps
+def test_install_project_scope_not_skipped_by_user_scope_install(tmp_path):
+    log, env = _stub_claude(tmp_path, installed_user_scope=True)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    _run("install.ps1", "-Scope", "project", "-ProjectDir", str(proj), env=env)
+    calls = _install_calls(log)
+    assert len(calls) == 5
+    assert all("--scope project" in line for line in calls)
+
+
+@pytestmark_ps
+def test_install_user_scope_skips_when_listed_at_user_scope(tmp_path):
+    log, env = _stub_claude(tmp_path, installed_user_scope=True)
+    _run("install.ps1", env=env)
+    assert _install_calls(log) == []

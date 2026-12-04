@@ -86,18 +86,26 @@ Both scripts are idempotent. Run them for each account that should have the plug
 
 ## Install scopes
 
-`scripts/install.ps1` takes `-Scope user|project|local` (default `user`):
+The native form, run in the project directory, one line per plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`):
 
 ```powershell
-scripts/install.ps1                                              # all your projects
-scripts/install.ps1 -Scope project -ProjectDir <project>        # this project, shared with the team
-scripts/install.ps1 -Scope local -ProjectDir <project>          # this project, only you
+claude plugin install zavisha@zavisha --scope project   # this project, shared with the team
+claude plugin install zavisha@zavisha --scope local     # this project, only you
+```
+
+Without `--scope` the install is for all your projects (`user`). The marketplace is added once at user level.
+
+Alternative from a Zavisha checkout: `scripts/install.ps1` takes `-Scope user|project|local` (default `user`):
+
+```powershell
+pwsh -File <path to Zavisha checkout>/scripts/install.ps1 -Scope project -ProjectDir <project>
 ```
 
 For `project` and `local`, `-ProjectDir` is required and must be an existing directory. The script runs
 `claude plugin install <plugin>@zavisha --scope <scope>` with that directory as the working directory.
-The marketplace is still added at user level. `-DryRun` and `-ConfigDir` work with every scope.
-`/zavisha:init` explains the choice and prints the command; it never runs it.
+It skips a plugin only when `claude plugin list` shows it in the same scope (for `project`/`local` without a
+scope field in the listing it never skips). `-DryRun` and `-ConfigDir` work with every scope.
+`/zavisha:init` explains the choice and prints the native commands; it never runs them.
 
 At `SessionStart` the plugin prints a one-line hint to run `/zavisha:init` when the project (from
 `CLAUDE_PROJECT_DIR`, else the current directory) is a git repository without `.zavisha/config.yml`.

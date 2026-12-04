@@ -71,11 +71,11 @@ try {
     Initialize-Claude
 
     $hasMarketplace = $false
-    $installedIds = @()
+    $installed = @()
     if (-not $DryRun) {
         $hasMarketplace = [bool](Get-ClaudeJsonList @('plugin', 'marketplace', 'list') | Where-Object { $_.name -eq $Marketplace })
         if ($Scope -ne 'user') { Push-Location -LiteralPath $ProjectDir }
-        try { $installedIds = @(Get-ClaudeJsonList @('plugin', 'list') | ForEach-Object { $_.id }) }
+        try { $installed = @(Get-ClaudeJsonList @('plugin', 'list')) }
         finally { if ($Scope -ne 'user') { Pop-Location } }
     }
 
@@ -91,7 +91,13 @@ try {
     }
     try {
         foreach ($p in $Plugins) {
-            if ($installedIds -contains "$p@$Marketplace") {
+            # Skip only an install that is already present in the requested scope. Without a scope field,
+            # trust the id for user scope and never skip for project/local (install is idempotent).
+            $already = @($installed | Where-Object {
+                $_.id -eq "$p@$Marketplace" -and
+                ($(if ($_.PSObject.Properties['scope']) { $_.scope -eq $Scope } else { $Scope -eq 'user' }))
+            }).Count -gt 0
+            if ($already) {
                 Write-Host "OK $p@$Marketplace already installed; skipping"
             } elseif ($Scope -eq 'user') {
                 Invoke-Claude @('plugin', 'install', "$p@$Marketplace")

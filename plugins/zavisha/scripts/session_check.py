@@ -87,7 +87,10 @@ def main() -> int:
     problem = guard_self_test(Path(__file__).resolve().parents[1])
     if problem:
         lines.append(problem)
-    hint = init_hint(Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()))
+    try:
+        hint = init_hint(Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()))
+    except OSError:
+        hint = None
     if hint:
         lines.append(hint)
     if lines:

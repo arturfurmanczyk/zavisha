@@ -26,26 +26,68 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
    - spec engine: `openspec`. `speckit` arrives in a later plan: if the report shows `.specify/`, propose
      leaving it untouched and postponing the choice;
    - judge model: `claude`; privacy: `level: rules`, `mode: ask`; publish target: `none`.
-3. **Ask at most 5 questions**, each with a default the user can accept. Always ask the content language first.
-   Offer only `en` or `pl`; if the user wants another language, say it is not available yet and use `en`.
-   Further questions (only when the profile's `question_mode` is `ask`, otherwise just show the defaults):
-   profile, privacy, judge model, publish target. Do not ask what the report already answers.
-4. **Explain the install scope** and give the ready command; run nothing here:
-   - all my projects: `scripts/install.ps1` (scope `user`, the default);
+3. **Ask at most 5 questions** (hard cap), each with a default the user can accept. Order:
+   1. content language, always, first: `en` (default) or `pl` only;
+   2. profile, only when the report does not make it obvious (personal project vs work in a company);
+   3. then let the profile's `question_mode` decide: `ask` (`ai-assist`) asks privacy, judge model and publish
+      target one by one; `defaults` (`ai-native`, `ai-first`) just shows those defaults for a yes/no.
+   If the user wants another language, say it is not available yet and ask them to confirm `en`; never
+   switch silently. Do not ask what the report already answers.
+4. **Explain the install scope** and give the ready command; run nothing here. Run in the project directory,
+   one line per plugin the user wants (`zavisha`, `analyst`, `architect`, `publish`, `privacy`):
+   - all my projects: `claude plugin install <plugin>@zavisha` (scope `user`, the default);
    - this project, for the whole team (committed in `.claude/settings.json`):
-     `scripts/install.ps1 -Scope project -ProjectDir "<project path>"`;
-   - this project, only me: `scripts/install.ps1 -Scope local -ProjectDir "<project path>"`.
+     `claude plugin install <plugin>@zavisha --scope project`;
+   - this project, only me: `claude plugin install <plugin>@zavisha --scope local`.
+   Alternative: `install.ps1 -Scope project|local -ProjectDir "<project path>"` from
+   `<path to Zavisha checkout>/scripts/`.
 5. **Branch, preview, apply.**
    - Ask the user to create the branch: `git switch -c zavisha/init` (the apply step refuses `main`/`master`,
      detached HEAD, non-git folders and any uncommitted or untracked file, and says why).
-   - Write the answers as YAML (same shape as `.zavisha/config.yml`, schema-validated) to a file **outside the
-     project**, for example in the system temp dir. A file inside the project would count as an untracked
-     file and block the apply.
-   - Preview: `init_apply.py --config <answers.yml>`. Show the table. Exit code 2 means the plan contains an
-     `error` change: show the error and stop; never run `--apply` in that case.
-   - After the user agrees, run the same command with `--apply`.
-6. **Optional knowledge recovery.** Offer to reconstruct what the project already knows as `draft` notes with
-   evidence (file paths, commit hashes). Only drafts: the human approves each one with `/zavisha:approve`.
+   - Write the answers as YAML (the nested shape of `.zavisha/config.yml`) to a file **outside the project**,
+     for example in the system temp dir. A file inside the project would count as an untracked file and block
+     the apply. The schema allows no unknown keys: any other key fails validation. Example (profile
+     `ai-native`; the profile keys come from the chosen profile, the rest from the interview):
+
+     ```yaml
+     language: en
+     work_model: ai-native
+     question_mode: defaults
+     spec_engine: openspec
+     privacy:
+       level: rules
+       mode: ask
+     gates:
+       judge_model: claude
+       path_default: short
+     publish:
+       target: none
+     models:
+       subagents: true
+       tiers:
+         explore: sonnet
+         specify: opus
+         build: sonnet
+         build_mechanical: haiku
+         review_task: sonnet
+         review_final: opus
+     ```
+
+     Allowed values: `work_model` ai-native|ai-first|ai-assist; `question_mode` ask|defaults;
+     `spec_engine` openspec|speckit; `privacy.level` off|rules|full; `privacy.mode` ask|always|never;
+     `gates.judge_model` claude|codex|ollama; `publish.target` none|clickup|jira. For `ai-assist` use
+     `question_mode: ask` and `models.subagents: false`.
+   - Preview: `init_apply.py --config <answers.yml>`. Show the table. Exit code 2 means either an `error`
+     change in the plan (show the error and stop) or an invalid answers file (the message names the bad
+     key: fix the answers and preview again). Never run `--apply` after exit 2.
+   - After the user agrees, run the same command with `--apply`. If it is refused by the preflight (on
+     `main`/`master`, uncommitted or untracked files, not a git repo) or fails for any other reason, relay the
+     reason and the fix to the user (create a branch, commit or stash) and stop. Never work around it
+     (no force, no `git stash` or commit by yourself, no moving the answers file into the project).
+   - Delete the temporary answers file afterwards.
+6. **Optional knowledge recovery.** Offer to reconstruct what the project already knows as `status: draft` notes
+   with evidence (file paths, commit hashes), using the existing knowledge templates; skip this if there is
+   no template for it. Only drafts: the human approves each one with `/zavisha:approve`.
 7. **Finish** by telling the user to review and commit the branch and open a PR for review.
    Never merge to `main`, and never set `status: approved`.
 
@@ -53,5 +95,5 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 
 - At most 5 questions; every question has a default; the language question is always asked.
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
-- Never write the answers file inside the project, and never run the install script yourself.
+- Never write the answers file inside the project, and never run the install commands yourself.
 - Never invent a language: only `en` and `pl`.
