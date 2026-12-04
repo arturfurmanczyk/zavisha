@@ -45,6 +45,50 @@ def test_guard_self_test_missing_lib(tmp_path):
     assert msg and "approval guard cannot run" in msg
 
 
+def _plugin_with_lib(tmp_path):
+    guard = tmp_path / "lib" / "atelier_core" / "guard.py"
+    guard.parent.mkdir(parents=True)
+    guard.write_text("", encoding="utf-8")
+    return tmp_path
+
+
+class _Proc:
+    def __init__(self, returncode, stderr=""):
+        self.returncode, self.stderr, self.stdout = returncode, stderr, ""
+
+
+def test_guard_self_test_passes_when_hook_blocks(tmp_path):
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        return _Proc(2)
+
+    assert session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, which=_which({"uv"})) is None
+    cmd, kw = calls[0]
+    assert cmd[:4] == ["uv", "run", "--script", str(tmp_path / "scripts" / "guard_hook.py")]
+    assert "approve.py" in kw["input"] and kw["timeout"] == 60
+
+
+def test_guard_self_test_warns_when_hook_does_not_block(tmp_path):
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: _Proc(0), which=_which({"uv"}))
+    assert msg and msg.startswith("WARNING: approval guard is NOT active")
+
+
+def test_guard_self_test_warns_on_run_error(tmp_path):
+    def boom(c, **k):
+        raise OSError("no network")
+
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=boom, which=_which({"uv"}))
+    assert msg and "NOT active" in msg and "no network" in msg
+
+
+def test_guard_self_test_warns_when_uv_missing(tmp_path):
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: _Proc(2), which=_which(set()))
+    assert msg and "NOT active" in msg and "uv" in msg
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
 def test_guard_self_test_ok_on_repo():
     assert session_check.guard_self_test(PLUGIN) is None
 

@@ -37,7 +37,7 @@ def put(root: Path, name: str, text: str) -> Path:
 def test_hooks_json_quotes_plugin_root():
     data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     entry = data["hooks"]["PreToolUse"][0]
-    assert entry["matcher"] == "Write|Edit|MultiEdit|NotebookEdit|Bash"
+    assert entry["matcher"] == "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell"
     command = entry["hooks"][0]["command"]
     assert entry["hooks"][0]["type"] == "command"
     assert '"${CLAUDE_PLUGIN_ROOT}/' in command
@@ -232,3 +232,14 @@ def test_curly_quoted_status_blocked(tmp_path):
     text = DRAFT.replace("status: draft", "status: \u201capproved\u201d")
     d = decide({"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "a.md"), "content": text}}, tmp_path)
     assert d.block
+
+
+def test_powershell_blocks_approve_and_core_approval(tmp_path):
+    for c in ("uv run --script approve.py x.md --by me", "python -m atelier_core.approval", "& .\\APPROVE.PY f"):
+        assert decide({"tool_name": "PowerShell", "tool_input": {"command": c}}, tmp_path).block, c
+    assert not decide({"tool_name": "PowerShell", "tool_input": {"command": "Get-ChildItem"}}, tmp_path).block
+
+
+def test_hooks_matcher_contains_powershell():
+    data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    assert "PowerShell" in data["hooks"]["PreToolUse"][0]["matcher"].split("|")

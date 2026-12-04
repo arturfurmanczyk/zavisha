@@ -10,7 +10,7 @@ Writes `card.md` and case skeletons only. Does not write the skill itself and do
 The plugin and skill name, and the owner's answers to the card questions.
 
 ## Output
-`evals/<plugin>/<skill>/card.md` from the template, plus four case skeletons (hard, valid, incomplete, injection) in the native `case.yaml` format.
+`plugins/<plugin>/evals/<skill>/card.md` from the template, plus four case skeletons (hard, valid, incomplete, injection) in the native `case.yaml` format.
 
 ## Forbidden errors
 - Skipping the try-without-a-skill step.

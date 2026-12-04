@@ -59,3 +59,27 @@ def test_check_detects_drift(tmp_path):
 def test_repo_is_in_sync():
     failed = [r for r in sync_core.check(REPO) if r.status is not CheckStatus.PASSED]
     assert failed == [], "run `uv run python scripts/sync_core.py`"
+
+
+def test_sync_refuses_missing_core_before_touching_plugins(tmp_path):
+    import shutil
+    import pytest
+    repo = make_repo(tmp_path)
+    sync_core.sync(repo)
+    vendored = repo / "plugins" / "alpha" / "lib" / "atelier_core" / "__init__.py"
+    shutil.rmtree(repo / "core" / "atelier_core")
+    with pytest.raises(SystemExit, match="core/atelier_core"):
+        sync_core.sync(repo)
+    assert vendored.read_bytes() == b"VALUE = 1\n"
+    with pytest.raises(SystemExit):
+        sync_core.check(repo)
+
+
+def test_sync_refuses_plugin_outside_repo(tmp_path):
+    import pytest
+    repo = make_repo(tmp_path / "repo", plugins=("alpha",))
+    manifest = repo / ".claude-plugin" / "marketplace.json"
+    manifest.write_text(json.dumps({"plugins": [{"name": "evil", "source": "../outside"}]}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="outside"):
+        sync_core.sync(repo)
+    assert not (tmp_path / "outside").exists()

@@ -38,12 +38,23 @@ def _dest_files(dest: Path) -> dict[str, Path]:
     }
 
 
+def _core_dir(repo_root: Path) -> Path:
+    core = Path(repo_root) / "core" / "atelier_core"
+    if not core.is_dir():
+        raise SystemExit(f"error: {core.as_posix()} is missing or not a directory; refusing to touch any plugin")
+    return core
+
+
 def _plugin_dirs(repo_root: Path) -> list[tuple[str, Path]]:
-    manifest = json.loads((repo_root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    return [
-        (entry["name"], (repo_root / entry["source"]).resolve())
-        for entry in manifest["plugins"]
-    ]
+    root = Path(repo_root).resolve()
+    manifest = json.loads((root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    dirs = []
+    for entry in manifest["plugins"]:
+        plugin = (root / entry["source"]).resolve()
+        if not plugin.is_relative_to(root):
+            raise SystemExit(f"error: plugin '{entry['name']}' source resolves outside the repo root: {plugin.as_posix()}")
+        dirs.append((entry["name"], plugin))
+    return dirs
 
 
 def _drift(src_files: dict[str, bytes], dest: Path) -> list[str]:
@@ -56,9 +67,10 @@ def _drift(src_files: dict[str, bytes], dest: Path) -> list[str]:
 def sync(repo_root: Path) -> list[Path]:
     """Copy core into each plugin; return absolute paths created, updated or removed."""
     repo_root = Path(repo_root)
-    src_files = _source_files(repo_root / "core" / "atelier_core")
+    src_files = _source_files(_core_dir(repo_root))
+    plugins = _plugin_dirs(repo_root)
     changed: list[Path] = []
-    for _name, plugin in _plugin_dirs(repo_root):
+    for _name, plugin in plugins:
         dest = plugin / "lib" / "atelier_core"
         existing = _dest_files(dest)
         for rel, data in src_files.items():
@@ -81,7 +93,7 @@ def sync(repo_root: Path) -> list[Path]:
 
 def check(repo_root: Path) -> list[CheckResult]:
     repo_root = Path(repo_root)
-    src_files = _source_files(repo_root / "core" / "atelier_core")
+    src_files = _source_files(_core_dir(repo_root))
     results: list[CheckResult] = []
     for name, plugin in _plugin_dirs(repo_root):
         diff = _drift(src_files, plugin / "lib" / "atelier_core")

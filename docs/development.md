@@ -50,21 +50,30 @@ claude plugin eval ./plugins/<plugin>
 
 Only a human approves an artifact (`status: approved`), through `/atelier:approve` (script `plugins/atelier/scripts/approve.py`).
 
-The `PreToolUse` guard (`guard_hook.py`) guarantees:
+The `PreToolUse` guard (`guard_hook.py`, matcher `Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell`) does the following:
 
-- it blocks the agent's `Write`, `Edit`, `MultiEdit` and `NotebookEdit` on Markdown files that are already approved;
-- it blocks content that sets status to approved;
-- it blocks `Bash` commands that invoke `approve.py` or `atelier_core.approval`.
+- it blocks agent edits (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) to any existing file whose frontmatter has `status: approved`, whatever the extension and whether the file is inside or outside the project;
+- it blocks new Markdown content that sets `status: approved`;
+- it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `atelier_core.approval`. This is a best-effort text match, not a guarantee.
+
+Approving is done only by the human, with the `!` prefix: bash mode runs outside the tool pipeline, so the guard never sees it.
+
+`approve.py` finds the project root from `CLAUDE_PROJECT_DIR` (if the artifact is inside it), else the nearest ancestor of the artifact that holds a `knowledge` directory, else the current directory. It appends a row to `knowledge/log.md` with the columns `Date | Action | File | By | Commit | Note`; `Commit` is the short git HEAD of the project (`-` outside a git repo). A log that still has the old five-column header keeps getting five-column rows.
 
 Limits, stated plainly:
 
-- It does not guarantee protection against arbitrary Bash file writes such as `sed`, `echo` or `mv`. A later gate check will detect approved files that changed without a version bump.
-- It fails open if `uv` or `lib` is missing, and a `SessionStart` warning says so.
+- Arbitrary shell writes (`sed`, `echo`, `mv`, `Set-Content`) and MCP file tools are not covered. A later gate check will detect approved files changed without a version bump.
+- It fails open if `uv` or `lib` is missing. At `SessionStart` the plugin runs the guard on a sample `approve.py` command and warns if it is not blocked ("approval guard is NOT active").
+
+## Updates
+
+- A marketplace added from a local path loads plugins in place at every session start. No version bump is needed locally; use `/reload-plugins` in a running session.
+- For a published (git) marketplace, bump the plugin `version` on every release. Installs are cached copies and update only when the version changes.
 
 ## Local install (both accounts)
 
 ```powershell
-scripts/install.ps1                          # current account
+pwsh -File scripts/install.ps1                          # current account
 scripts/install.ps1 -ConfigDir <other-dir>   # another Claude account
 scripts/install.ps1 -DryRun                  # print commands only
 scripts/update.ps1                           # update after pulling changes

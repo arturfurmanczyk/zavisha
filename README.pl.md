@@ -9,10 +9,12 @@ Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki 
 ## Szybki start (instalacja lokalna)
 
 ```powershell
-git clone <repo-url> atelier-sdd
+git clone <repo-url> atelier-sdd   # <repo-url> to adres Twojego klona
 cd atelier-sdd
-scripts/install.ps1
+pwsh -File scripts/install.ps1
 ```
+
+Jeśli polityka wykonywania PowerShella blokuje skrypt, uruchom go tak jak wyżej (`pwsh -File`) albo użyj `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
 Następnie otwórz projekt w Claude Code i uruchom polecenia `/atelier:...`. Na razie istnieją tylko `/atelier:approve` i `/atelier:skill-card`; kolejne pojawią się w następnych wersjach.
 

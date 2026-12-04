@@ -4,7 +4,9 @@ Silent when everything is fine. Always exits 0.
 """
 from __future__ import annotations
 
+import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Callable
@@ -33,10 +35,32 @@ def environment_warnings(which: Callable[[str], str | None]) -> list[str]:
     return lines
 
 
-def guard_self_test(plugin_root: Path) -> str | None:
-    if (Path(plugin_root) / "lib" / "atelier_core" / "guard.py").is_file():
-        return None
-    return GUARD_MISSING
+SELF_TEST_INPUT = json.dumps({
+    "tool_name": "Bash",
+    "tool_input": {"command": "uv run --script approve.py x.md --by test"},
+    "cwd": ".",
+})
+NOT_ACTIVE = "WARNING: approval guard is NOT active: {reason}."
+
+
+def guard_self_test(plugin_root: Path, run: Callable = subprocess.run,
+                    which: Callable[[str], str | None] = shutil.which) -> str | None:
+    """None if the guard hook demonstrably blocks an approve.py command, else a warning."""
+    plugin_root = Path(plugin_root)
+    if not (plugin_root / "lib" / "atelier_core" / "guard.py").is_file():
+        return GUARD_MISSING
+    if not which("uv"):
+        return NOT_ACTIVE.format(reason="'uv' not found on PATH, so the hook cannot start")
+    hook = plugin_root / "scripts" / "guard_hook.py"
+    try:
+        proc = run(["uv", "run", "--script", str(hook)], input=SELF_TEST_INPUT, capture_output=True,
+                   text=True, encoding="utf-8", timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return NOT_ACTIVE.format(reason=f"self-test could not run ({exc})")
+    if proc.returncode != 2:
+        detail = (proc.stderr or "").strip().splitlines()[-1:] or [""]
+        return NOT_ACTIVE.format(reason=f"self-test exit code {proc.returncode}, expected 2 {detail[0]}".strip())
+    return None
 
 
 def main() -> int:

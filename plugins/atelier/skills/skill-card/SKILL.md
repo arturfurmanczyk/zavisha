@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Skill card and eval cases
 
-Every skill the workshop ships has a card and eval cases. They live outside the plugin, so answers never ship with the skill:
+Every skill the workshop ships has a card and eval cases. They live inside the plugin but outside the skill folder (`skills/<skill>/`), so answers never sit in the skill itself:
 
 ```
 plugins/<plugin>/evals/<skill>/card.md

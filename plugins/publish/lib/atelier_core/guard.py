@@ -10,6 +10,7 @@ from .artifact import Artifact, parse_artifact, parse_text
 APPROVED_LINE_RE = re.compile(r"""^\s*status:\s*["'“”‘’]?approved["'“”‘’]?\s*$""", re.MULTILINE)
 BASH_MARKERS = ("approve.py", "atelier_core.approval", "from atelier_core import approval")
 MARKDOWN_SUFFIXES = (".md", ".markdown")
+SHELL_TOOLS = {"Bash", "PowerShell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 PATH_KEYS = ("file_path", "notebook_path")
 
@@ -119,7 +120,7 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     if not isinstance(tool_input, dict):
         return GuardDecision(False, "no tool_input; allowing")
 
-    if tool == "Bash":
+    if tool in SHELL_TOOLS:
         command = tool_input.get("command")
         lowered = command.lower() if isinstance(command, str) else ""
         if any(m in lowered for m in BASH_MARKERS):

@@ -56,7 +56,7 @@ Places where sources disagree with each other or with reality. Record both versi
 
 | ID | What differs | Version A | Version B | Status |
 |----|--------------|-----------|-----------|--------|
-| Q-1 | Example: refund window | 14 days (policy) | 30 days (practice) | open |
+| DISC-001 | Example: refund window | 14 days (policy) | 30 days (practice) | open |
 
 <!-- section: open-questions -->
 ## Open questions
@@ -65,7 +65,7 @@ Questions that block a confident answer. Resolve them or turn them into decision
 
 | ID | Question | Owner | Status |
 |----|----------|-------|--------|
-| Q-2 | Example: are gift orders a separate process? | TBD | open |
+| Q-1 | Example: are gift orders a separate process? | TBD | open |
 
 <!-- section: agent-rules -->
 ## Agent rules

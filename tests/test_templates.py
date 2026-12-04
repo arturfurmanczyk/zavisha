@@ -43,7 +43,7 @@ def test_every_section_has_heading_after_marker(name):
 
 def test_log_template_header_and_index_title():
     log = (TEMPLATES / "log.md").read_text(encoding="utf-8")
-    assert "| Date | Action | File | By | Note |" in log
+    assert "| Date | Action | File | By | Commit | Note |" in log
     assert (TEMPLATES / "index.md").read_text(encoding="utf-8").lstrip().startswith("# ")
 
 
@@ -58,5 +58,11 @@ def test_templates_use_lf_and_id_conventions():
         raw = p.read_bytes()
         assert b"\r" not in raw, p
         all_text += raw.decode("utf-8")
-    for prefix in ("TERM-", "RULE-", "PROC-", "ROLE-", "ADR-", "Q-", "A-"):
-        assert prefix in all_text, prefix
+    import re
+    for prefix in ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A"):
+        assert re.search(rf"^\| {prefix}-\d+ \|", all_text, re.MULTILINE), prefix
+    cells = lambda pre: re.findall(rf"^\| ({pre}-\d+) \| (.*)$", all_text, re.MULTILINE)
+    assert [c for c, _ in cells("A")] == ["A-1"]  # the one genuine assumption
+    assert "| ID | Assumption |" in all_text
+    questions = cells("Q")
+    assert questions and all("?" in rest for _, rest in questions)

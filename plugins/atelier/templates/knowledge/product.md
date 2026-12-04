@@ -26,7 +26,7 @@ List what matters most, in order. Give each a stable ID so specs can reference i
 
 | ID | Priority | Why it matters | Source |
 |----|----------|----------------|--------|
-| A-1 | Example: keep checkout under two steps | Drop-off data | ASSUMPTION |
+| PRI-001 | Example: keep checkout under two steps | Drop-off data | ASSUMPTION |
 
 <!-- section: not-the-product -->
 ## Not the product
@@ -43,6 +43,12 @@ Questions that block a confident answer. Resolve them or turn them into decision
 | ID | Question | Owner | Status |
 |----|----------|-------|--------|
 | Q-1 | Example: who approves pricing changes? | TBD | open |
+
+Assumptions you act on but have not verified (use the `A-` prefix, keep each until confirmed or dropped):
+
+| ID | Assumption | Basis | Status |
+|----|------------|-------|--------|
+| A-1 | Example: most customers check out on mobile | Team estimate | unverified |
 
 <!-- section: agent-rules -->
 ## Agent rules

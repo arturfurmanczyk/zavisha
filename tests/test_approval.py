@@ -54,8 +54,8 @@ def test_approve_sets_status_verified_and_logs(tmp_path):
     assert "Body text." in text
     log_text = log.read_text(encoding="utf-8")
     assert log_text.startswith("# Knowledge log")
-    assert "| Date | Action | File | By | Note |" in log_text
-    assert "| 2026-12-04 | approve | knowledge/product.md | Ann | looks right |" in log_text
+    assert "| Date | Action | File | By | Commit | Note |" in log_text
+    assert "| 2026-12-04 | approve | knowledge/product.md | Ann | - | looks right |" in log_text
 
 
 def test_approve_appends_to_existing_log(tmp_path):
@@ -131,7 +131,7 @@ def test_cli_approves_and_exit_code(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert "approval.approve" in proc.stdout
     assert parse_artifact(art).meta["status"] == "approved"
-    assert "| approve | knowledge/product.md | Ann | ok |" in (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
+    assert "| approve | knowledge/product.md | Ann | - | ok |" in (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
 
 
 def test_already_approved_refused_nothing_written(tmp_path):
@@ -164,3 +164,43 @@ def test_artifact_write_failure_reports_log_row(tmp_path, monkeypatch):
     results = approve(art, "Ann", "", NOW, log)
     assert results[0].check_id == "approval.write" and results[0].status is CheckStatus.ERROR
     assert "log row" in results[0].message
+
+
+def test_log_row_has_short_git_sha(tmp_path):
+    import shutil
+    if shutil.which("git") is None:
+        pytest.skip("git not available")
+    art, log = make(tmp_path)
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "--allow-empty", "-q", "-m", "x"], check=True)
+    sha = subprocess.run([*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    approve(art, "Ann", "n", NOW, log)
+    assert f"| Ann | {sha} | n |" in log.read_text(encoding="utf-8")
+
+
+def test_old_five_column_log_gets_five_column_row(tmp_path):
+    art, log = make(tmp_path)
+    old = "# Knowledge log\n\n| Date | Action | File | By | Note |\n|---|---|---|---|---|\n| old | x | y | z | w |\n"
+    log.write_text(old, encoding="utf-8")
+    approve(art, "Ann", "n", NOW, log)
+    text = log.read_text(encoding="utf-8")
+    assert text.startswith(old)
+    assert text.splitlines()[-1] == "| 2026-12-04 | approve | knowledge/product.md | Ann | n |"
+
+
+def test_cli_from_subfolder_logs_at_project_root(tmp_path):
+    art, _ = make(tmp_path)
+    (tmp_path / "src").mkdir()
+    script = REPO / "plugins" / "atelier" / "scripts" / "approve.py"
+    env = {"PYTHONPATH": str(REPO / "core"), "PATH": "", "SYSTEMROOT": "C:\\Windows"}
+    proc = subprocess.run(
+        [sys.executable, str(script), "../knowledge/product.md", "--by", "Ann"],
+        cwd=tmp_path / "src", env=env, capture_output=True, text=True, encoding="utf-8",
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    row = next(l for l in proc.stdout.splitlines() if "approval.approve" in l)
+    assert "\\" not in row
+    log = (tmp_path / "knowledge" / "log.md").read_text(encoding="utf-8")
+    assert "| approve | knowledge/product.md | Ann |" in log
+    assert not (tmp_path / "src" / "knowledge").exists()

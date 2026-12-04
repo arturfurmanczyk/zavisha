@@ -29,7 +29,7 @@ The systems that exist, what each is responsible for, and who owns it.
 
 | ID | System | Responsibility | Owner |
 |----|--------|----------------|-------|
-| A-1 | Example: storefront | Customer-facing web shop | TBD |
+| SYS-001 | Example: storefront | Customer-facing web shop | TBD |
 
 <!-- section: data-sources -->
 ## Data sources
@@ -38,7 +38,7 @@ Where facts come from. Say what an agent should do when a source is unavailable 
 
 | ID | Source | Holds | Freshness | When data is missing |
 |----|--------|-------|-----------|----------------------|
-| A-2 | Example: orders database | Orders and payments | Hourly | Ask the owner; do not infer values |
+| SRC-001 | Example: orders database | Orders and payments | Hourly | Ask the owner; do not infer values |
 
 <!-- section: agent-access -->
 ## Agent access
@@ -65,7 +65,7 @@ Questions that block a confident answer. Resolve them or turn them into decision
 
 | ID | Question | Owner | Status |
 |----|----------|-------|--------|
-| Q-1 | Example: which system is the source of truth for stock? | TBD | open |
+| Q-2 | Example: which system is the source of truth for stock? | TBD | open |
 
 <!-- section: agent-rules -->
 ## Agent rules

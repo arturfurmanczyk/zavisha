@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
-from atelier_core.paths import DEFAULT_I18N_DIR
+from .paths import DEFAULT_I18N_DIR
 
 _SCHEMA_PATH = Path(__file__).parent / "config_schema.json"
 
