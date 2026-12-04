@@ -26,13 +26,29 @@ def test_publish_language_defaults_to_language(tmp_path):
 
 
 def test_nested_mapping(tmp_path):
-    write(tmp_path, "privacy: {level: full, mode: never, dictionary: [x]}\n"
+    write(tmp_path, "privacy: {level: full, mode: never, dictionary: {persons: [x]}}\n"
                     "gates: {judge_model: codex, path_default: full}\n"
                     "publish: {target: clickup, field_map: {a: b}}\n"
                     "models: {local: llama3, sensitive_tasks: local}\nvtr: true\n")
     c = load_config(tmp_path)
     assert (c.privacy_level, c.privacy_mode, c.judge, c.gate_path_default) == ("full", "never", "codex", "full")
     assert (c.publish_target, c.models_local, c.sensitive_tasks, c.vtr) == ("clickup", "llama3", "local", True)
+
+
+def test_privacy_dictionary_defaults_and_values(tmp_path):
+    assert load_config(tmp_path).privacy_dictionary == {"allow_terms": [], "allow_persons": [], "persons": []}
+    write(tmp_path, "privacy: {dictionary: {persons: [Jan Kowalski], allow_terms: [Acme]}}\n")
+    c = load_config(tmp_path)
+    assert c.privacy_dictionary == {"allow_terms": ["Acme"], "allow_persons": [], "persons": ["Jan Kowalski"]}
+
+
+def test_privacy_dictionary_rejects_unknown_list_and_non_strings(tmp_path):
+    write(tmp_path, "privacy: {dictionary: {people: [x]}}\n")
+    with pytest.raises(ConfigError, match="people"):
+        load_config(tmp_path)
+    (tmp_path / ".zavisha" / "config.yml").write_text("privacy: {dictionary: {persons: [1]}}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"privacy\.dictionary\.persons"):
+        load_config(tmp_path)
 
 
 def test_invalid_enum_raises(tmp_path):

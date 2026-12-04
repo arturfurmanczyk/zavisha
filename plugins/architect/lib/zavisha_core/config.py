@@ -11,6 +11,7 @@ from .paths import DEFAULT_I18N_DIR
 from .profiles import DEFAULT_TIERS
 
 _SCHEMA_PATH = Path(__file__).parent / "config_schema.json"
+PRIVACY_DICTIONARY_KEYS = ("allow_terms", "allow_persons", "persons")
 
 
 class ConfigError(ValueError):
@@ -26,6 +27,9 @@ class WorkshopConfig:
     question_mode: str = "defaults"
     privacy_level: str = "rules"
     privacy_mode: str = "ask"
+    privacy_dictionary: dict[str, list[str]] = field(
+        default_factory=lambda: {k: [] for k in PRIVACY_DICTIONARY_KEYS}
+    )
     judge: str = "claude"
     gate_path_default: str = "short"
     publish_target: str = "none"
@@ -96,6 +100,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
     gates = data.get("gates") or {}
     publish = data.get("publish") or {}
     models = data.get("models") or {}
+    dictionary = privacy.get("dictionary") or {}
     d = WorkshopConfig()
     return WorkshopConfig(
         language=language,
@@ -105,6 +110,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         question_mode=data.get("question_mode", d.question_mode),
         privacy_level=privacy.get("level", d.privacy_level),
         privacy_mode=privacy.get("mode", d.privacy_mode),
+        privacy_dictionary={k: list(dictionary.get(k) or []) for k in PRIVACY_DICTIONARY_KEYS},
         judge=gates.get("judge_model", d.judge),
         gate_path_default=gates.get("path_default", d.gate_path_default),
         publish_target=publish.get("target", d.publish_target),

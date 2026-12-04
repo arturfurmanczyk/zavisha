@@ -75,6 +75,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 
      Allowed values: `work_model` ai-native|ai-first|ai-assist; `question_mode` ask|defaults;
      `spec_engine` openspec|speckit; `privacy.level` off|rules|full; `privacy.mode` ask|always|never;
+     optional `privacy.dictionary` with string lists `allow_terms`, `allow_persons`, `persons`;
      `gates.judge_model` claude|codex|ollama; `publish.target` none|clickup|jira. For `ai-assist` use
      `question_mode: ask` and `models.subagents: false`.
    - Preview: `init_apply.py --config <answers.yml>`. Show the table. Exit code 2 means either an `error`

@@ -22,7 +22,15 @@
       "properties": {
         "level": {"enum": ["off", "rules", "full"]},
         "mode": {"enum": ["ask", "always", "never"]},
-        "dictionary": {}
+        "dictionary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow_terms": {"type": "array", "items": {"type": "string"}},
+            "allow_persons": {"type": "array", "items": {"type": "string"}},
+            "persons": {"type": "array", "items": {"type": "string"}}
+          }
+        }
       }
     },
     "gates": {

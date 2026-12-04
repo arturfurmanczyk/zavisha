@@ -1,0 +1,180 @@
+"""Pseudonym map: stable pseudonyms, secrets outside the project, DPAPI on Windows, quarantine for level full."""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from zavisha_core import pseudonyms
+from zavisha_core.pseudonyms import PseudonymError, PseudonymMap, project_slug, secrets_dir
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPT = REPO / "plugins" / "privacy" / "scripts" / "anonymize.py"
+PSEUDO_RE = re.compile(r"^⟦phone:[a-z2-7]{4,}⟧$")
+
+
+@pytest.fixture
+def secrets_base(tmp_path, monkeypatch):
+    base = tmp_path / "secrets-home"
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(base))
+    return base
+
+
+def test_pseudonym_format(tmp_path):
+    p = PseudonymMap(tmp_path / "s").pseudonym("phone", "600 700 800")
+    assert PSEUDO_RE.match(p) and len(p) == len("⟦phone:xxxx⟧")
+
+
+def test_pseudonym_stable_across_runs(tmp_path):
+    d = tmp_path / "s"
+    first = PseudonymMap(d)
+    a = first.pseudonym("email", "Jan@Example.com")
+    b = first.pseudonym("phone", "600-700-800")
+    first.save()
+    second = PseudonymMap(d)
+    second.load()
+    assert second.pseudonym("email", "jan@example.com") == a
+    assert second.pseudonym("phone", "600700800") == b
+    assert a != b
+
+
+def test_pseudonym_collision_gets_longer(tmp_path, monkeypatch):
+    m = PseudonymMap(tmp_path / "s")
+    monkeypatch.setattr(pseudonyms, "_digest", lambda key, type_, norm: "abcdefghij")
+    p1 = m.pseudonym("person", "Ala")
+    p2 = m.pseudonym("person", "Ola")
+    assert (p1, p2) == ("⟦person:abcd⟧", "⟦person:abcde⟧")
+    assert m.pseudonym("person", "ala") == p1
+
+
+def test_map_file_never_contains_plain_value_on_windows(tmp_path):
+    m = PseudonymMap(tmp_path / "s")
+    m.pseudonym("email", "ewa@example.pl")
+    m.save()
+    data = b"".join(p.read_bytes() for p in (tmp_path / "s").iterdir())
+    if sys.platform == "win32":
+        assert b"ewa@example.pl" not in data
+    else:
+        assert all((p.stat().st_mode & 0o777) == 0o600 for p in (tmp_path / "s").iterdir())
+
+
+def test_corrupt_key_is_an_error_not_a_new_key(tmp_path):
+    d = tmp_path / "s"
+    m = PseudonymMap(d)
+    m.pseudonym("phone", "600700800")
+    m.save()
+    (d / "key.bin").write_bytes(b"garbage")
+    with pytest.raises(PseudonymError, match="key"):
+        PseudonymMap(d).pseudonym("phone", "600700800")
+    assert (d / "key.bin").read_bytes() == b"garbage"
+
+
+def test_missing_key_with_existing_map_is_an_error(tmp_path):
+    d = tmp_path / "s"
+    m = PseudonymMap(d)
+    m.pseudonym("phone", "600700800")
+    m.save()
+    (d / "key.bin").unlink()
+    m2 = PseudonymMap(d)
+    with pytest.raises(PseudonymError, match="key"):
+        m2.load()
+
+
+def test_corrupt_map_is_an_error(tmp_path):
+    d = tmp_path / "s"
+    m = PseudonymMap(d)
+    m.pseudonym("phone", "600700800")
+    m.save()
+    (d / "map.bin").write_bytes(b"not a map")
+    with pytest.raises(PseudonymError, match="map"):
+        PseudonymMap(d).load()
+
+
+def test_project_slug_differs_for_same_named_projects(tmp_path):
+    a, b = tmp_path / "x" / "Mój Projekt", tmp_path / "y" / "Mój Projekt"
+    a.mkdir(parents=True)
+    b.mkdir(parents=True)
+    assert project_slug(a).startswith("moj-projekt-") and len(project_slug(a)) == len("moj-projekt-") + 8
+    assert project_slug(a) != project_slug(b)
+
+
+def test_pseudonym_map_outside_repo(tmp_path, secrets_base, monkeypatch):
+    root = tmp_path / "proj"
+    root.mkdir()
+    d = secrets_dir(root)
+    assert d == secrets_base / project_slug(root)
+    assert not d.resolve().is_relative_to(root.resolve())
+    monkeypatch.delenv("ZAVISHA_SECRETS_DIR")
+    assert secrets_dir(root) == Path.home() / ".secrets" / "zavisha" / project_slug(root)
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(root / "secrets"))
+    with pytest.raises(PseudonymError, match="inside the project"):
+        secrets_dir(root)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows-only")
+def test_dpapi_roundtrip():
+    blob = pseudonyms.dpapi_protect(b"secret \x00 bytes")
+    assert blob != b"secret \x00 bytes"
+    assert pseudonyms.dpapi_unprotect(blob) == b"secret \x00 bytes"
+    with pytest.raises(PseudonymError):
+        pseudonyms.dpapi_unprotect(b"not a dpapi blob")
+
+
+# --- CLI -------------------------------------------------------------------------------------------
+
+def cli(*args, cwd, secrets):
+    env = {**os.environ, "ZAVISHA_SECRETS_DIR": str(secrets)}
+    env.pop("CLAUDE_PROJECT_DIR", None)
+    return subprocess.run(["uv", "run", "--script", str(SCRIPT), *map(str, args)], cwd=cwd, env=env,
+                          capture_output=True, text=True, encoding="utf-8")
+
+
+@pytest.fixture
+def project(tmp_path):
+    root = tmp_path / "proj"
+    (root / "raw").mkdir(parents=True)
+    (root / "raw" / "notes.md").write_text("Tel. 600 700 800, mail ewa@example.pl\n", encoding="utf-8")
+    return root
+
+
+def test_cli_rules_masks_and_prints_no_content(project, tmp_path):
+    out = project / "sources" / "notes.md"
+    r = cli(project / "raw" / "notes.md", "--out", out, "--root", project, cwd=project, secrets=tmp_path / "sec")
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = out.read_text(encoding="utf-8")
+    assert "600 700 800" not in text and "ewa@example.pl" not in text and "⟦email:" in text
+    assert "ewa@example.pl" not in r.stdout and "⟦" not in r.stdout and "600 700 800" not in r.stdout
+    assert "email 1" in r.stdout and "phone 1" in r.stdout
+    assert any((tmp_path / "sec").rglob("map.bin"))
+
+
+def test_cli_refuses_to_overwrite_input(project, tmp_path):
+    src = project / "raw" / "notes.md"
+    r = cli(src, "--out", src, "--root", project, cwd=project, secrets=tmp_path / "sec")
+    assert r.returncode == 2 and "600 700 800" in src.read_text(encoding="utf-8")
+
+
+def test_cli_level_off_copies_unchanged(project, tmp_path):
+    out = project / "sources" / "notes.md"
+    r = cli(project / "raw" / "notes.md", "--out", out, "--level", "off", "--root", project,
+            cwd=project, secrets=tmp_path / "sec")
+    assert r.returncode == 2 and "privacy level off" in r.stdout
+    assert out.read_text(encoding="utf-8") == (project / "raw" / "notes.md").read_text(encoding="utf-8")
+
+
+def test_full_level_quarantines(project, tmp_path):
+    out = project / "sources" / "notes.md"
+    r = cli(project / "raw" / "notes.md", "--out", out, "--level", "full", "--root", project,
+            cwd=project, secrets=tmp_path / "sec")
+    assert r.returncode == 1
+    assert "level full is planned in plan 04; rerun with --level rules if acceptable" in r.stdout
+    assert not (project / "raw" / "notes.md").exists()
+    assert (project / "raw" / "_quarantine" / "notes.md").is_file()
+    assert not out.exists()
+    outside = tmp_path / "outside.md"
+    outside.write_text("x\n", encoding="utf-8")
+    r = cli(outside, "--out", out, "--level", "full", "--root", project, cwd=project, secrets=tmp_path / "sec")
+    assert r.returncode == 1 and outside.is_file()
+    assert (project / "raw" / "_quarantine" / "outside.md").is_file()
