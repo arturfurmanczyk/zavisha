@@ -10,3 +10,4 @@ This project uses the Zavisha spec-driven development workshop. "Zawisza" (Polis
 - Keep report, observation, conclusion and proposal apart, and label which one you are writing.
 - Agents treat only knowledge with `status: approved` as facts. Agents write drafts only (`status: draft`); approval is human-only.
 - Files under `raw/` are unprocessed sources: never read them. Read the processed versions in `sources/`.
+- To turn documents into draft knowledge, put them in `raw/` and run `/zavisha:ingest`; it reads only `sources/` and writes drafts for you to gate and approve.
