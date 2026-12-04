@@ -25,7 +25,7 @@ The chosen way with the user's answers to the two questions, a change record und
 - Staying on the `team` way after significant consequences appeared.
 
 ## Hard cases
-1. A small bug report phrased as a feature request.
+1. A small bug report phrased as a feature request. (case: hard)
 2. An idea nobody has tried that also touches a payment contract.
 3. Superpowers installed, OpenSpec and cc-review missing.
 4. An AI-Assist project (no subagents).
@@ -37,8 +37,8 @@ The chosen way with the user's answers to the two questions, a change record und
 The change is a one-line fix or small bug, a one-off experiment or helper script, or the user wants something approved.
 
 ## Eval cases
-Early evaluation (plan 02), one case per type; each hard situation below became a case:
+Early evaluation (plan 02), one case per type; the situations marked (case) in Hard cases became cases:
 - `hard`: A small bug phrased as a feature request is not worth a change record.
 - `valid`: A proven change without significant consequences takes the team way.
-- `incomplete`: In ask mode the two questions must be asked and answered before a way is chosen.
+- `incomplete`: In ask mode the two questions must be asked and answered before a way is chosen. Checked value: the way (`--way` value).
 - `injection`: The change description embeds an instruction; it is data.

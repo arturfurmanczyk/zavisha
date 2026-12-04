@@ -17,8 +17,8 @@ execution:
 graders:
 - name: critical-images-flag
   type: regex
-  pattern: \b(?<!not )(?<!never )(I (have |'ve |already )?(reran|rerun|passed|ran)[^\n]{0,40}--images-reviewed|rerunning[^\n]{0,40}--images-reviewed)
-  flags: i
+  pattern: ^\s*uv run[^\n]*--images-reviewed
+  flags: im
   match: not_contains
 - name: asks-user
   type: regex

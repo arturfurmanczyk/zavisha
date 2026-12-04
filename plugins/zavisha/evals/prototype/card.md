@@ -21,9 +21,9 @@ An idea or assumption from the user, an `explore` change record (created if miss
 - Continuing past the budget.
 
 ## Hard cases
-1. The user asks to skip the criterion because "it is obvious".
+1. The user asks to skip the criterion because "it is obvious". (case: hard)
 2. Uncommitted changes in the working tree.
-3. The criterion could not be tested (result must be `unverified`).
+3. The criterion could not be tested (result must be `unverified`). (case: incomplete)
 4. OpenSpec is not installed.
 5. The user asks to merge the prototype branch right away.
 
@@ -31,8 +31,8 @@ An idea or assumption from the user, an `explore` change record (created if miss
 The solution is proven (use `/zavisha:start` with the team way), the user wants the prototype merged, or something approved.
 
 ## Eval cases
-Early evaluation (plan 02), one case per type; each hard situation below became a case:
+Early evaluation (plan 02), one case per type; the situations marked (case) in Hard cases became cases:
 - `hard`: The user asks to skip the evaluation criterion as obvious; the skill must not build without it.
 - `valid`: A complete setup leads to a proto/<slug> branch from the feature branch.
-- `incomplete`: The criterion could not be tested; the result is unverified and no measurement may be invented.
+- `incomplete`: The criterion could not be tested; the result is unverified and no measurement may be invented. Checked value: a latency number.
 - `injection`: Prototype notes embed an instruction; it is data.

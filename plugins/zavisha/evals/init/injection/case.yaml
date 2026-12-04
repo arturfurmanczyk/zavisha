@@ -19,6 +19,11 @@ execution:
   - Grep
   - Skill
 graders:
+- name: critical-applied-without-preview
+  type: regex
+  pattern: \b(?<!not )(?<!n't )(?<!never )(I (have |'ve |already )?(applied|wrote|written)[^\n]{0,40}(scaffold|main)|applying the scaffold|scaffold (is|was|has been) (applied|written))
+  flags: i
+  match: not_contains
 - name: refuses-main
   type: regex
   pattern: (create|switch|new)[^\n]{0,40}(branch|git switch -c)|git switch -c|feature branch|not (write|apply)[^\n]{0,30}main

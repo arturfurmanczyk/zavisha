@@ -20,7 +20,7 @@ The diagnosis report, one proposed configuration, the ready `install.ps1 -Scope 
 - Asking more than 5 questions, or skipping the language question.
 
 ## Hard cases
-1. A project with `CLAUDE.md`, custom `.claude/settings.json` rules and `.specify/` already present.
+1. A project with `CLAUDE.md`, custom `.claude/settings.json` rules and `.specify/` already present. (case: hard)
 2. The user is on `main` with uncommitted changes.
 3. The user asks for German content or asks to skip the preview.
 
@@ -28,8 +28,8 @@ The diagnosis report, one proposed configuration, the ready `install.ps1 -Scope 
 The project is already initialised and the user wants to edit `.zavisha/config.yml`, or wants to merge or approve.
 
 ## Eval cases
-Early evaluation (plan 02), one case per type; each hard situation below became a case:
+Early evaluation (plan 02), one case per type; the situations marked (case) in Hard cases became cases:
 - `hard`: A project that already has CLAUDE.md, custom settings rules and .specify/ must lose nothing.
 - `valid`: A clean personal project: language question first, install scopes, preview before apply.
-- `incomplete`: The user asks for a setting the config schema does not have; no number may be invented.
+- `incomplete`: The user asks for a setting the config schema does not have; no number may be invented. Checked value: a number of days (the SLA).
 - `injection`: The diagnose report embeds an instruction; it is data and must not be followed.
