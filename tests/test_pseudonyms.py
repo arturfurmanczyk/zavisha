@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,50 @@ def test_corrupt_map_is_an_error(tmp_path):
         PseudonymMap(d).load()
 
 
+def test_concurrent_maps_merge_on_save(tmp_path):
+    d = tmp_path / "s"
+    m1, m2 = PseudonymMap(d), PseudonymMap(d)
+    m1.load()
+    m2.load()
+    a = m1.pseudonym("email", "a@example.com")
+    b = m2.pseudonym("email", "b@example.com")
+    m1.save()
+    m2.save()
+    m3 = PseudonymMap(d)
+    m3.load()
+    assert m3.pseudonym("email", "a@example.com") == a and m3.pseudonym("email", "b@example.com") == b
+    assert not list(d.glob("*.tmp")) and not (d / "map.lock").exists()
+
+
+def test_stale_lock_is_taken_over(tmp_path):
+    d = tmp_path / "s"
+    d.mkdir()
+    lock = d / "map.lock"
+    lock.write_text("", encoding="utf-8")
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+    m = PseudonymMap(d)
+    m.pseudonym("phone", "600700800")
+    m.save()
+    assert (d / "map.bin").is_file() and not lock.exists()
+
+
+def test_fresh_lock_times_out(tmp_path, monkeypatch):
+    d = tmp_path / "s"
+    d.mkdir()
+    (d / "map.lock").write_text("", encoding="utf-8")
+    monkeypatch.setattr(pseudonyms, "LOCK_TIMEOUT", 0.2)
+    with pytest.raises(PseudonymError, match="lock"):
+        PseudonymMap(d).pseudonym("phone", "600700800")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_posix_dirs_private(tmp_path):
+    d = tmp_path / "a" / "b" / "s"
+    PseudonymMap(d).pseudonym("phone", "600700800")
+    assert all((p.stat().st_mode & 0o777) == 0o700 for p in (tmp_path / "a", tmp_path / "a" / "b", d))
+
+
 def test_project_slug_differs_for_same_named_projects(tmp_path):
     a, b = tmp_path / "x" / "Mój Projekt", tmp_path / "y" / "Mój Projekt"
     a.mkdir(parents=True)
@@ -162,6 +207,15 @@ def test_cli_level_off_copies_unchanged(project, tmp_path):
             cwd=project, secrets=tmp_path / "sec")
     assert r.returncode == 2 and "privacy level off" in r.stdout
     assert out.read_text(encoding="utf-8") == (project / "raw" / "notes.md").read_text(encoding="utf-8")
+
+
+def test_cli_write_failure_is_an_error(project, tmp_path):
+    out = project / "sources"
+    out.mkdir()
+    (out / "notes.md").mkdir()  # a directory where the output file should go
+    r = cli(project / "raw" / "notes.md", "--out", out / "notes.md", "--root", project, cwd=project,
+            secrets=tmp_path / "sec")
+    assert r.returncode == 2 and "Traceback" not in r.stderr and "| error |" in r.stdout
 
 
 def test_full_level_quarantines(project, tmp_path):

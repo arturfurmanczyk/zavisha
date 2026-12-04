@@ -114,8 +114,12 @@ def test_iban_with_spaces():
 
 
 def test_iban_invalid():
-    hits = run(f"Konto: {spaced(broken(iban_pl()))}")
+    hits = run(f"Konto: {spaced(broken(iban_pl('109000001234567890123456')))}")
     assert [(h.type, h.valid) for h in hits] == [("iban", False)]
+    # An invalid IBAN does not shadow a valid inner card group; the uncovered rest is still reported.
+    hits = run(f"Konto: {spaced(broken(iban_pl()))}")
+    assert ("card", True) in [(h.type, h.valid) for h in hits]
+    assert ("unknown", False) in [(h.type, h.valid) for h in hits]
 
 
 def test_card_valid_with_separators():
@@ -136,7 +140,8 @@ def test_phone_formats():
 
 
 def test_digits_inside_longer_runs_are_not_matched():
-    assert run("order 6007008001234567890123456") == []
+    hits = run("order 6007008001234567890123456")
+    assert [(h.type, h.valid, h.start) for h in hits] == [("unknown", False, 6)]
 
 
 def test_email_polish_chars():
@@ -146,7 +151,7 @@ def test_email_polish_chars():
 
 
 def test_persons_whole_word_case_and_diacritics():
-    hits = run("Spotkanie: Jan Wiśniewski, WISNIEWSKI i Wiśniewskiego.", persons=["Jan Wiśniewski", "Wiśniewski"])
+    hits = run("Spotkanie: Jan Wiśniewski, WISNIEWSKI i Wiśniewskiplus.", persons=["Jan Wiśniewski", "Wiśniewski"])
     assert [h.text for h in hits] == ["Jan Wiśniewski", "WISNIEWSKI"]
     assert types(hits) == ["person", "person"]
 
@@ -197,3 +202,110 @@ def test_anonymize_same_value_same_pseudonym(pmap):
     out, _ = anonymize_text("600 700 800 i +48 600-700-800", WorkshopConfig(), pmap)
     first, second = out.split(" i ")
     assert first == second
+
+
+# --- fix round 1 -----------------------------------------------------------------------------------
+
+def test_allow_terms_protect_only_whole_spans():
+    assert types(run("mail anna.nowak@example.pl", allow_terms=["Example"])) == ["email"]
+    assert types(run("mail anna.nowak@client.pl", allow_persons=["Nowak"])) == ["email"]
+    assert types(run("tel. +48 600 700 800", allow_terms=["48"])) == ["phone"]
+    assert run("tel. +48 600 700 800", allow_terms=["+48 600 700 800"]) == []
+
+
+@pytest.mark.parametrize("sep", ["\u00a0", "\u202f", "\u2013", "\t", "\u2011"])
+def test_unicode_separators(sep):
+    phone = sep.join(["600", "700", "800"])
+    c = sep.join(spaced(card()).split())
+    n = nip()
+    nip_text = sep.join([n[:3], n[3:6], n[6:8], n[8:]])
+    iban = sep.join(spaced(iban_pl()).split())
+    hits = run(f"a {phone} b {c} c {nip_text} d {iban} e")
+    assert [(h.type, h.valid) for h in hits] == [("phone", True), ("card", True), ("nip", True), ("iban", True)]
+
+
+def test_newline_is_not_a_separator():
+    assert run("600 700\n800 900 1") == []
+    assert run("600 700\r\n800") == []
+
+
+def test_account_number_without_country_code():
+    digits = iban_pl()[2:]
+    assert types(run(f"konto {digits}")) == ["iban"]
+    two_four = digits[:2] + " " + spaced(digits[2:])
+    hits = run(f"konto {two_four}.")
+    assert types(hits) == ["iban"] and hits[0].text == two_four
+
+
+def test_iban_lowercase_and_country_case_insensitive():
+    assert types(run(f"iban {iban_pl().lower()}")) == ["iban"]
+    assert types(run(f"iban pl{iban_pl()[2:]}")) == ["iban"]
+
+
+def test_unclassified_long_numbers_reported():
+    hits = run("ref 1234 5678 9012 and 12345678901234567890123")
+    assert [(h.type, h.valid) for h in hits] == [("unknown", False), ("unknown", False)]
+    assert run("ref 12345678") == []  # fewer than 9 digits
+
+
+def test_invalid_iban_does_not_shadow_valid_nip():
+    n = nip("526000124")
+    assert n == "5260001246"
+    hits = run(f"PL{n}")
+    assert [(h.type, h.valid, h.text) for h in hits] == [("nip", True, n)]
+
+
+def test_card_needs_real_grouping():
+    assert types(run("2024-01-15 2024-02-15"), valid=True) == []
+    assert "card" not in [h.type for h in run("2024-01-15 2024-02-15")]
+    c = card("37828224631000")  # 15 digits, 4-6-5
+    assert len(c) == 15
+    assert types(run(f"amex {c[:4]} {c[4:10]} {c[10:]}")) == ["card"]
+
+
+def test_pesel_then_phone_fully_masked(pmap):
+    text = f"{pesel()} 600 106 800"
+    out, results = anonymize_text(text, WorkshopConfig(), pmap)
+    assert not any(ch.isdigit() for ch in out.replace("⟦", "").split("⟧")[-1])
+    assert pesel() not in out and "600 106 800" not in out and "106" not in out
+    assert [r.status for r in results] == [CheckStatus.PASSED]
+
+
+def test_persons_declension():
+    persons = ["Anna Kowalska", "Wiśniewski", "Jan"]
+    text = "Pani Anny Kowalskiej, panu Wiśniewskiemu, z Wiśniewskim, Jana i Janowi."
+    hits = run(text, persons=persons)
+    assert [h.text for h in hits] == ["Anny Kowalskiej", "Wiśniewskiemu", "Wiśniewskim", "Jana", "Janowi"]
+    assert run("Kowalskiej i Kowalską", allow_persons=["Kowalska"], persons=["Kowalska"]) == []
+    assert run("ale Ala", persons=["Ala"])[0].text == "Ala"  # short stems keep the vowel
+
+
+def test_landline_and_country_code_forms():
+    text = "tel. 22 123 45 67, +48 22 123 45 67, (+48) 600 700 800, +48600700800, 48600700800"
+    hits = run(text)
+    assert [h.text for h in hits] == ["22 123 45 67", "+48 22 123 45 67", "(+48) 600 700 800", "+48600700800",
+                                      "48600700800"]
+    assert types(hits) == ["phone"] * 5
+
+
+def test_plus_addressed_email_with_subdomains():
+    hits = run("to: jan.k+faktury@mail.dzial.example.com.")
+    assert [h.text for h in hits] == ["jan.k+faktury@mail.dzial.example.com"]
+
+
+def test_crlf_kept_and_lines_not_joined(pmap):
+    out, results = anonymize_text("600 700 800\r\n600 700 801\r\n", WorkshopConfig(), pmap)
+    assert out.count("\r\n") == 2 and "600" not in out
+    assert [r.status for r in results] == [CheckStatus.PASSED]
+
+
+def test_country_code_forms_same_pseudonym(pmap):
+    out, _ = anonymize_text("(+48) 600 700 800|+48600700800|48600700800|600–700–800", WorkshopConfig(), pmap)
+    assert len(set(out.split("|"))) == 1
+
+
+def test_declined_names_share_one_pseudonym(pmap):
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["persons"].append("Anna Kowalska")
+    out, _ = anonymize_text("Anna Kowalska|Anny Kowalskiej|Annie Kowalskiej", cfg, pmap)
+    assert len(set(out.split("|"))) == 1 and out.startswith("⟦person:")

@@ -62,6 +62,13 @@ def run(src: Path, out: Path, level: str | None, root: Path) -> list[CheckResult
     if out == src:
         return _err("the output file must not be the input file", _show(src, root))
 
+    try:
+        return _apply(src, out, level, root, cfg)
+    except OSError as exc:
+        return _err(f"file operation failed: {exc.strerror or type(exc).__name__}", _show(out, root))
+
+
+def _apply(src: Path, out: Path, level: str, root: Path, cfg) -> list[CheckResult]:
     if level == "full":
         dest = _quarantine(src, root)
         return [CheckResult("privacy.level", CheckStatus.FAILED, FULL_MESSAGE, _show(dest, root))]
