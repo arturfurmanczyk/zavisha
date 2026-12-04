@@ -6,8 +6,10 @@ scenarios, validate a change and know which file carries the change's approval s
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import signal
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +18,58 @@ from typing import Callable, Protocol
 from .results import CheckResult, CheckStatus
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
+_DRAIN_TIMEOUT_S = 5
+
+
+class SpecReadError(ValueError):
+    """A spec file exists but cannot be read (I/O error or not UTF-8)."""
+
+    def __init__(self, path: Path, reason: str):
+        super().__init__(f"cannot read {path.as_posix()}: {reason}")
+        self.path = path
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_DRAIN_TIMEOUT_S)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
+def run_bounded(cmd: list[str], *, timeout: float, cwd: Path | None = None, env: dict[str, str] | None = None,
+                **_ignored) -> subprocess.CompletedProcess:
+    """Run `cmd` and return within roughly `timeout` seconds even if grandchildren hold its pipes.
+
+    The child gets its own process group/session. On timeout the whole tree is killed
+    (`taskkill /T /F` on Windows, `killpg` elsewhere), the pipes are drained for at most a few
+    seconds, and `subprocess.TimeoutExpired` is raised. Accepts and ignores `subprocess.run`-style
+    keyword arguments so it can stand in for it; output is always captured as UTF-8 text.
+    """
+    flags: dict = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+                   else {"start_new_session": True})
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **flags)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        try:
+            proc.communicate(timeout=_DRAIN_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            pass
+        raise subprocess.TimeoutExpired(cmd, timeout) from None
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
 def slugify(text: str) -> str:
@@ -50,14 +104,22 @@ class SpecEngine(Protocol):
     def changes(self, root: Path) -> list[str]: ...
 
     def requirements(self, root: Path, change: str | None) -> list[Requirement]:
-        """Requirements of `change`, or of the main specs when `change` is None."""
+        """Requirements of `change`, or of the main specs when `change` is None.
+
+        Raises ValueError for an invalid change id and SpecReadError for an unreadable spec file.
+        """
         ...
 
     def validate(self, root: Path, change: str, which: Callable[[str], str | None] = shutil.which,
-                 run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> list[CheckResult]: ...
+                 run: Callable[..., subprocess.CompletedProcess] = run_bounded) -> list[CheckResult]:
+        """Never raises for bad input: an invalid change or unreadable spec is an `error` result."""
+        ...
 
     def status_file(self, root: Path, change: str) -> Path:
-        """The file `/zavisha:approve` acts on for this change (may not exist yet)."""
+        """The file `/zavisha:approve` acts on for this change (may not exist yet).
+
+        Raises ValueError for an invalid change id (path traversal guard).
+        """
         ...
 
 

@@ -1,11 +1,16 @@
 """OpenSpec-specific behaviour not covered by the engine-neutral contract tests."""
 import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
 
+import pytest
+
+from zavisha_core.adapters import openspec as openspec_adapter
 from zavisha_core.adapters.openspec import OpenSpecEngine
 from zavisha_core.results import CheckStatus
-from zavisha_core.spec_engine import slugify
+from zavisha_core.spec_engine import run_bounded, slugify
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "openspec-project"
 CHANGE = "add-task-reminders"
@@ -77,6 +82,132 @@ def test_npx_fallback_pins_version():
     assert calls == [["/bin/npx", "--yes", "@fission-ai/openspec@2.3.0", "validate", CHANGE, "--strict",
                       "--no-interactive"]]
     assert [r.status for r in results if r.check_id == "spec.engine-validate"] == [CheckStatus.PASSED]
+
+
+def _change_with_spec(tmp_path, files: dict[str, bytes | str]) -> Path:
+    root = tmp_path / "project"
+    shutil.copytree(FIXTURE, root)
+    specs = root / "openspec" / "changes" / CHANGE / "specs"
+    shutil.rmtree(specs)
+    for rel, content in files.items():
+        path = specs / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, str):
+            content = content.encode("utf-8")
+        path.write_bytes(content)
+    return root
+
+
+REQ_A = """### Requirement: Alpha
+The system SHALL do alpha.
+
+#### Scenario: Alpha works
+- **GIVEN** a ready system
+- **WHEN** alpha is asked
+- **AND** the user is signed in
+- **THEN** alpha happens
+"""
+
+
+def test_crlf_spec(tmp_path):
+    text = "## ADDED Requirements\n\n" + REQ_A
+    root = _change_with_spec(tmp_path, {"cap/spec.md": text.replace("\n", "\r\n").encode("utf-8")})
+    [req] = OpenSpecEngine().requirements(root, CHANGE)
+    assert (req.name, req.line, req.normative) == ("Alpha", 3, True)
+    assert [(s.name, s.when, s.then) for s in req.scenarios] == [("Alpha works", True, True)]
+
+
+def test_modified_and_removed_renamed_deltas(tmp_path):
+    root = _change_with_spec(tmp_path, {
+        "cap/spec.md": "## MODIFIED Requirements\n\n" + REQ_A,
+        "other/spec.md": ("## REMOVED Requirements\n\n### Requirement: Old thing\n**Reason**: gone\n\n"
+                          "## RENAMED Requirements\n\n- FROM: `### Requirement: Old`\n- TO: `### Requirement: New`\n"),
+    })
+    assert [r.name for r in OpenSpecEngine().requirements(root, CHANGE)] == ["Alpha"]
+
+
+def test_removed_only_delta_has_no_requirements(tmp_path):
+    root = _change_with_spec(tmp_path, {
+        "cap/spec.md": "## REMOVED Requirements\n\n### Requirement: Old thing\n**Reason**: gone\n"})
+    engine = OpenSpecEngine()
+    assert engine.requirements(root, CHANGE) == []
+    results = engine.validate(root, CHANGE, which=lambda n: None, run=None)
+    assert {r.status for r in results if r.check_id != "spec.engine-validate"} == {CheckStatus.SKIPPED}
+
+
+def test_change_without_specs_dir(tmp_path):
+    root = _change_with_spec(tmp_path, {})
+    assert not (root / "openspec" / "changes" / CHANGE / "specs").exists()
+    assert OpenSpecEngine().requirements(root, CHANGE) == []
+
+
+def test_nested_capability_path(tmp_path):
+    root = _change_with_spec(tmp_path, {"identity/user-auth/spec.md": "## ADDED Requirements\n\n" + REQ_A})
+    [req] = OpenSpecEngine().requirements(root, CHANGE)
+    assert req.source.parent.name == "user-auth"
+
+
+def test_multi_paragraph_requirement_text(tmp_path):
+    text = ("## ADDED Requirements\n\n### Requirement: Beta\nThe system handles beta.\n\n"
+            "When beta is late, the system MUST log it.\n\n#### Scenario: Late\n- **WHEN** late\n- **THEN** logged\n")
+    root = _change_with_spec(tmp_path, {"cap/spec.md": text})
+    [req] = OpenSpecEngine().requirements(root, CHANGE)
+    assert req.normative
+
+
+def test_other_headings_end_requirement_text_and_scenario(tmp_path):
+    text = ("## ADDED Requirements\n\n### Requirement: Gamma\nThe system handles gamma.\n\n"
+            "#### Notes\nIt SHALL not count here.\n\n#### Scenario: One\n- **WHEN** x\n\n"
+            "#### Details\n- **THEN** not part of the scenario\n\n### Design\n#### Scenario: Orphan\n- **WHEN** y\n")
+    root = _change_with_spec(tmp_path, {"cap/spec.md": text})
+    [req] = OpenSpecEngine().requirements(root, CHANGE)
+    assert not req.normative
+    assert [(s.name, s.when, s.then) for s in req.scenarios] == [("One", True, False)]
+
+
+def test_fence_needs_matching_marker(tmp_path):
+    text = ("## ADDED Requirements\n\n````markdown\n```\n### Requirement: Fake\n~~~\n```\n````\n\n" + REQ_A)
+    root = _change_with_spec(tmp_path, {"cap/spec.md": text})
+    assert [r.name for r in OpenSpecEngine().requirements(root, CHANGE)] == ["Alpha"]
+
+
+def test_non_utf8_spec_is_error(tmp_path):
+    root = _change_with_spec(tmp_path, {"cap/spec.md": "## ADDED Requirements\n\n### Requirement: Zażółć\n"
+                                        .encode("cp1250")})
+    results = OpenSpecEngine().validate(root, CHANGE, which=lambda n: None, run=None)
+    [result] = results
+    assert (result.check_id, result.status) == ("spec.read", CheckStatus.ERROR)
+    assert result.location.endswith("cap/spec.md")
+
+
+SLEEPER = [sys.executable, "-c",
+           "import subprocess, sys, time\n"
+           "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], stdout=sys.stdout, stderr=sys.stderr)\n"
+           "print('started', flush=True)\n"
+           "time.sleep(30)\n"]
+
+
+def test_run_bounded_kills_process_tree_on_timeout():
+    start = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_bounded(SLEEPER, timeout=2)
+    assert time.monotonic() - start < 15
+
+
+def test_engine_timeout_with_real_tree_is_unverified(monkeypatch):
+    monkeypatch.setattr(openspec_adapter, "TIMEOUT_S", 2)
+    start = time.monotonic()
+    results = OpenSpecEngine().validate(FIXTURE, CHANGE, which=lambda n: f"/bin/{n}",
+                                        run=lambda cmd, **kw: run_bounded(SLEEPER, **kw))
+    assert time.monotonic() - start < 15
+    [result] = [r for r in results if r.check_id == "spec.engine-validate"]
+    assert result.status is CheckStatus.UNVERIFIED
+
+
+def test_run_bounded_returns_output():
+    proc = run_bounded([sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"],
+                       timeout=30)
+    assert (proc.returncode, proc.stdout.strip(), proc.stderr.strip()) == (3, "out", "err")
 
 
 def test_cli_launch_failure_is_unverified():

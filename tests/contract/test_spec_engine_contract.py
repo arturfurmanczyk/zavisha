@@ -180,6 +180,36 @@ def test_unknown_change_is_error(engine_case):
     assert [r.status for r in results] == [CheckStatus.ERROR]
 
 
+BAD_IDS = ["../../x", "a/b", "..", "-x", "a&b", "a\\b", "", "Upper", "a..b"]
+
+
+@pytest.mark.parametrize("bad", BAD_IDS)
+def test_invalid_change_id_rejected(engine_case, bad):
+    engine, case = engine_case
+    with pytest.raises(ValueError):
+        engine.status_file(case.fixture, bad)
+    with pytest.raises(ValueError):
+        engine.requirements(case.fixture, bad)
+    results = engine.validate(case.fixture, bad, which=_no_cli, run=_fail_run)
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+
+
+def test_changes_lists_only_valid_ids(engine_case, tmp_path):
+    engine, case = engine_case
+    root = _copy(case, tmp_path)
+    changes_dir = engine.status_file(root, case.change).parent.parent
+    for name in ("Bad Name", ".hidden", "-dash", "a&b"):
+        (changes_dir / name).mkdir()
+    assert engine.changes(root) == [case.change]
+
+
+def test_status_file_for_new_valid_id(engine_case):
+    engine, case = engine_case
+    path = engine.status_file(case.fixture, "not-created-yet")
+    assert not path.exists()
+    assert path.parent.parent == engine.status_file(case.fixture, case.change).parent.parent
+
+
 def test_status_file_exists_or_is_creatable(engine_case):
     engine, case = engine_case
     path = engine.status_file(case.fixture, case.change)
