@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -67,7 +68,7 @@ def test_guard_self_test_passes_when_hook_blocks(tmp_path):
     assert session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, which=_which({"uv"})) is None
     cmd, kw = calls[0]
     assert cmd[:4] == ["uv", "run", "--script", str(tmp_path / "scripts" / "guard_hook.py")]
-    assert "approve.py" in kw["input"] and kw["timeout"] == 60
+    assert "approve.py" in kw["input"] and kw["timeout"] == session_check.SELF_TEST_TIMEOUT == 20
 
 
 def test_guard_self_test_warns_when_hook_does_not_block(tmp_path):
@@ -172,3 +173,17 @@ def test_dry_run_never_invokes_claude(tmp_path, script):
     env = dict(os.environ, PATH=str(stub) + os.pathsep + os.environ["PATH"])
     _run(script, "-DryRun", env=env)
     assert not marker.exists()
+
+
+def test_guard_self_test_reports_timeout(tmp_path):
+    def run(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, which=_which({"uv"}))
+    assert msg and "timed out after 20 s" in msg
+
+
+def test_session_start_hook_timeout_exceeds_self_test_timeout():
+    data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    start = data["hooks"]["SessionStart"][0]["hooks"][0]
+    assert start["timeout"] >= session_check.SELF_TEST_TIMEOUT + 15

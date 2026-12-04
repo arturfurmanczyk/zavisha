@@ -41,6 +41,9 @@ SELF_TEST_INPUT = json.dumps({
     "cwd": ".",
 })
 NOT_ACTIVE = "WARNING: approval guard is NOT active: {reason}."
+# Must stay well below the SessionStart hook "timeout" in hooks/hooks.json,
+# so a slow first `uv` run produces a warning instead of being killed silently.
+SELF_TEST_TIMEOUT = 20
 
 
 def guard_self_test(plugin_root: Path, run: Callable = subprocess.run,
@@ -54,7 +57,10 @@ def guard_self_test(plugin_root: Path, run: Callable = subprocess.run,
     hook = plugin_root / "scripts" / "guard_hook.py"
     try:
         proc = run(["uv", "run", "--script", str(hook)], input=SELF_TEST_INPUT, capture_output=True,
-                   text=True, encoding="utf-8", timeout=60)
+                   text=True, encoding="utf-8", errors="replace", timeout=SELF_TEST_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return NOT_ACTIVE.format(reason=f"self-test timed out after {SELF_TEST_TIMEOUT} s "
+                                 "(first 'uv' run may still be installing dependencies; start a new session to recheck)")
     except (OSError, subprocess.SubprocessError) as exc:
         return NOT_ACTIVE.format(reason=f"self-test could not run ({exc})")
     if proc.returncode != 2:
