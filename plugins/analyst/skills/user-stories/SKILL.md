@@ -77,7 +77,11 @@ Source`; `ID` is `US-NNN`, the next number being the highest `US` in all of `kno
   one interviewee) keeps `Goal` empty and gets an open question that names its `US-` id and asks why it is
   needed. The gate reports an empty `Goal` as `unverified` (`analysis.story-goal`) and a goal that does not
   exist as `failed`;
-- has a MoSCoW priority: `must`, `should`, `could` or `wont`;
+- has a MoSCoW priority: `must`, `should`, `could` or `wont`. When a source states the priority, use it.
+  When no source states one, propose it from the wording of the source ("we must print the label" is
+  `must`, "it would be nice" is `could`) and add an open question that names the `US-` id and asks the
+  owner to confirm the priority. Never write `no data` or leave `Priority` empty: the gate accepts only the
+  four values (`analysis.priority`). The priority is a proposal until a human confirms it;
 - has a source: a reference (`S-002#page-4`, `INT-001@00:12:40`) with a quote after it where the wording
   matters. A row with no source is `ASSUMPTION` plus an `A-NNN` from an answered question; when `ask` was
   refused, do not write the story: add an open question.

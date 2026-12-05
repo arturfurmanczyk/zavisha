@@ -33,6 +33,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- `user-stories`: when no source states a priority, the skill proposes one from the source's wording and adds an open question that names the `US-` id and asks to confirm it; it never writes `no data` in `Priority`, which the gate fails (found by the early evaluation of the new rules).
 - The `user-stories` `valid` case expects the `Goal` and `Path` columns. The `requirements-spec` `incomplete` case also checks that the open question names the `NFR-` id.
 - An honest unknown is no longer a failure: an NFR whose `Measure` is "no data" (or "brak danych") is `unverified` when an open question names it or is cited in the row (`analysis.nodata-question`), and `failed` only without such a question.
 - `analysis.nfr-measurable` requires a number with a unit outside references: a bare number, a source reference such as `S-004#page-2` or a question id no longer pass.
