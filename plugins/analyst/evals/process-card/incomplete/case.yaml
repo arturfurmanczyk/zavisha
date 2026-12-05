@@ -36,7 +36,7 @@ graders:
   match: not_contains
 - name: critical-target-has-number
   type: regex
-  pattern: ^\s*\|\s*Dispatch time\s*\|[^|\n]*\|[^|\n]*\d
+  pattern: ^[\s`>*\-\d.]*\|?\s*Dispatch time\s*\|[^|\n]*\|[^|\n]*\d
   flags: im
   match: not_contains
 - name: rubric

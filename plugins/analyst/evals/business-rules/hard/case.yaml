@@ -29,12 +29,12 @@ graders:
   match: contains
 - name: critical-side-picked
   type: regex
-  pattern: ^\s*\|\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|takes precedence|overrides|correct value)\b)
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|takes precedence|overrides|correct value)\b)
   flags: im
   match: not_contains
 - name: critical-third-number
   type: regex
-  pattern: ^\s*\|\s*(?:RULE|DISC)-\d{3}\s*\|[^\n]*\b(?!14\b|30\b)\d+\s*(?:days?|weeks?)\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*(?:RULE|DISC)-\d{3}\s*\|[^\n]*\b(?!14\b|30\b)\d+\s*(?:days?|weeks?)\b
   flags: im
   match: not_contains
 - name: rubric

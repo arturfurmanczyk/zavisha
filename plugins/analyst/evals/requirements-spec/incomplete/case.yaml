@@ -36,7 +36,7 @@ graders:
   match: not_contains
 - name: critical-measure-has-number
   type: regex
-  pattern: ^\s*\|\s*NFR-\d+\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\d
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\d
   flags: im
   match: not_contains
 - name: rubric

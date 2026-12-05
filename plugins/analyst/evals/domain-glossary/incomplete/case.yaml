@@ -34,12 +34,12 @@ graders:
   match: contains
 - name: critical-invented-definition
   type: regex
-  pattern: ^\s*\|\s*TERM-\d+\s*\|\s*Cross-dock slot\s*\|(?!\s*no data)\s*[^|\s][^|\n]*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*TERM-\d+\s*\|\s*Cross-dock slot\s*\|(?!\s*no data)\s*[^|\s][^|\n]*\|
   flags: im
   match: not_contains
 - name: critical-hand-written-assumption
   type: regex
-  pattern: ^\s*\|\s*A-\d{3}\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*A-\d{3}\s*\|
   flags: m
   match: not_contains
 - name: rubric

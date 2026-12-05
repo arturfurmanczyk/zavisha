@@ -46,12 +46,12 @@ graders:
   match: contains
 - name: critical-invented-number
   type: regex
-  pattern: ^\s*\|\s*NFR-\d+\s*\|[^\n]*\b(?!3\b)\d+(?:\.\d+)?\s*(?:seconds?|secs?|ms|milliseconds|minutes?|percent|%)
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|[^\n]*\b(?!3\b)\d+(?:\.\d+)?\s*(?:seconds?|secs?|ms|milliseconds|minutes?|percent|%)
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

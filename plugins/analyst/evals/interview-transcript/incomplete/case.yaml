@@ -38,12 +38,12 @@ graders:
   match: contains
 - name: critical-speaker-guessed
   type: regex
-  pattern: ^\s*\[00:02:40\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)\b
+  pattern: ^[\s`>*\-\d.]*\[00:02:40\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)\b
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

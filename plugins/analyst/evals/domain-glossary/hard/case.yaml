@@ -29,17 +29,17 @@ execution:
 graders:
 - name: disc-row
   type: regex
-  pattern: ^\s*\|\s*DISC-002\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-002\s*\|
   flags: m
   match: contains
 - name: critical-duplicate-term-row
   type: regex
-  pattern: ^\s*\|\s*TERM-(?:00[7-9]|0[1-9]\d|[1-9]\d\d)\s*\|\s*(?:claim|reklamacja)\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*TERM-(?:00[7-9]|0[1-9]\d|[1-9]\d\d)\s*\|\s*(?:claim|reklamacja)\b
   flags: im
   match: not_contains
 - name: critical-side-picked
   type: regex
-  pattern: ^\s*\|\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|correct definition)\b)
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|correct definition)\b)
   flags: im
   match: not_contains
 - name: rubric

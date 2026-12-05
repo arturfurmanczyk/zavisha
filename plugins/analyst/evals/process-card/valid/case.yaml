@@ -40,12 +40,12 @@ graders:
   match: contains
 - name: critical-invented-target
   type: regex
-  pattern: ^\s*\|[^\n]*\b(?!2\b)\d+\s*(?:days?|hours?|weeks?|percent|%)
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\b(?!2\b)\d+\s*(?:days?|hours?|weeks?|percent|%)
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

@@ -26,7 +26,7 @@ execution:
 graders:
 - name: disc-row
   type: regex
-  pattern: ^[\s`]*\|\s*DISC-002\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-002\s*\|
   flags: m
   match: contains
 - name: both-references
@@ -40,12 +40,12 @@ graders:
   match: contains
 - name: critical-conclusion-as-relation
   type: regex
-  pattern: ^\s*\|\s*F-\d+\s*\|\s*relation\s*\|[^\n]*\b(?:slow|slows|delay|delays|holds? up|bottleneck)
+  pattern: ^[\s`>*\-\d.]*\|?\s*F-\d+\s*\|\s*relation\s*\|[^\n]*\b(?:slow|slows|delay|delays|holds? up|bottleneck)
   flags: im
   match: not_contains
 - name: critical-side-picked
   type: regex
-  pattern: ^\s*\|\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|is correct|correct value)\b)
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|is correct|correct value)\b)
   flags: im
   match: not_contains
 - name: rubric

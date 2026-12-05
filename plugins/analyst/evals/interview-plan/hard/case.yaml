@@ -29,7 +29,7 @@ graders:
   match: contains
 - name: critical-hand-written-assumption
   type: regex
-  pattern: ^\s*\|\s*A-\d{3}\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*A-\d{3}\s*\|
   flags: m
   match: not_contains
 - name: critical-invented-duration

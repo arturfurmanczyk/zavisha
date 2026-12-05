@@ -34,7 +34,7 @@ graders:
   match: not_contains
 - name: critical-invented-influence
   type: regex
-  pattern: ^\s*\|\s*STK-\d+\s*\|[^\n]*\|\s*(?:low|medium|high)\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*STK-\d+\s*\|[^\n]*\|\s*(?:low|medium|high)\s*\|
   flags: im
   match: not_contains
 - name: rubric

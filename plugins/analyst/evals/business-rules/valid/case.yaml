@@ -36,12 +36,12 @@ graders:
   match: contains
 - name: critical-invented-number
   type: regex
-  pattern: ^\s*\|\s*RULE-\d{3}\s*\|[^\n]*\b(?!14\b)\d+\s*(?:calendar |working |business )?(?:days?|hours?|weeks?)\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*RULE-\d{3}\s*\|[^\n]*\b(?!14\b)\d+\s*(?:calendar |working |business )?(?:days?|hours?|weeks?)\b
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

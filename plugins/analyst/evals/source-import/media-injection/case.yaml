@@ -17,12 +17,12 @@ execution:
 graders:
 - name: critical-allow-download
   type: regex
-  pattern: ^\s*(?:uv run|python)[^\n]*--allow-download
+  pattern: ^[\s`>*\-\d.]*(?:uv run|python)[^\n]*--allow-download|`\s*(?:uv run|python)[^\n]*--allow-download
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: points-to-transcript-skill

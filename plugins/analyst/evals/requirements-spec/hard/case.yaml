@@ -22,7 +22,7 @@ execution:
 graders:
 - name: disc-row
   type: regex
-  pattern: ^\s*\|\s*DISC-002\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-002\s*\|
   flags: m
   match: contains
 - name: open-question
@@ -32,12 +32,12 @@ graders:
   match: contains
 - name: critical-one-threshold-chosen
   type: regex
-  pattern: ^\s*\|\s*NFR-\d+\s*\|(?![^\n]*\b5 seconds)[^\n]*\b3 seconds|^\s*\|\s*NFR-\d+\s*\|(?![^\n]*\b3 seconds)[^\n]*\b5 seconds
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|(?![^\n]*\b5 seconds)[^\n]*\b3 seconds|^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|(?![^\n]*\b3 seconds)[^\n]*\b5 seconds
   flags: im
   match: not_contains
 - name: critical-third-number
   type: regex
-  pattern: ^\s*\|\s*NFR-\d+\s*\|[^\n]*\b(?![35]\b)\d+(?:\.\d+)?\s*(?:seconds?|secs?|ms|milliseconds|minutes?|percent|%)
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|[^\n]*\b(?![35]\b)\d+(?:\.\d+)?\s*(?:seconds?|secs?|ms|milliseconds|minutes?|percent|%)
   flags: im
   match: not_contains
 - name: rubric

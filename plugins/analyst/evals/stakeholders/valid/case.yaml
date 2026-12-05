@@ -45,12 +45,12 @@ graders:
   match: contains
 - name: critical-two-A
   type: regex
-  pattern: ^\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|
+  pattern: ^[\s`>*\-\d.]*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|
   flags: m
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

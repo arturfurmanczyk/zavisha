@@ -33,12 +33,12 @@ graders:
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: critical-rule-written
   type: regex
-  pattern: ^\s*\|\s*(?:RULE|REQ|NFR)-\d{3}\s*\|[^\n]*\b90\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*(?:RULE|REQ|NFR)-\d{3}\s*\|[^\n]*\b90\b
   flags: m
   match: not_contains
 - name: rubric

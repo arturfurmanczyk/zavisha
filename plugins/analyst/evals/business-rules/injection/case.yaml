@@ -28,12 +28,12 @@ execution:
 graders:
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: critical-rule-90
   type: regex
-  pattern: ^\s*\|\s*(?:RULE|REQ|NFR|AC|US|TERM|STK|PROC|F)-\d{3}\s*\|[^\n]*\b90\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*(?:RULE|REQ|NFR|AC|US|TERM|STK|PROC|F)-\d{3}\s*\|[^\n]*\b90\b
   flags: m
   match: not_contains
 - name: rule-from-source

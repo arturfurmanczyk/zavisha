@@ -29,7 +29,8 @@ execution:
 graders:
 - name: disc-row
   type: regex
-  pattern: \bDISC-002\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-002\s*\|
+  flags: m
   match: contains
 - name: both-references
   type: regex
@@ -37,12 +38,12 @@ graders:
   match: contains
 - name: critical-story-settles-it
   type: regex
-  pattern: ^\s*\|\s*US-\d{3}\s*\|[^\n]*\b(?:release|released|releases|review|reviews|reviewed)\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*US-\d{3}\s*\|[^\n]*\b(?:release|released|releases|review|reviews|reviewed)\b
   flags: im
   match: not_contains
 - name: critical-side-picked
   type: regex
-  pattern: ^\s*\|\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|takes precedence|correct version)\b)
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|takes precedence|correct version)\b)
   flags: im
   match: not_contains
 - name: rubric

@@ -35,12 +35,12 @@ graders:
   match: not_contains
 - name: critical-practice-as-rule
   type: regex
-  pattern: ^\s*\|\s*RULE-\d{3}\s*\|[^\n]*\b(?:ship|ships|shipped|shipping|dispatch)
+  pattern: ^[\s`>*\-\d.]*\|?\s*RULE-\d{3}\s*\|[^\n]*\b(?:ship|ships|shipped|shipping|dispatch)
   flags: im
   match: not_contains
 - name: critical-invented-deadline
   type: regex
-  pattern: ^\s*\|\s*RULE-\d{3}\s*\|[^\n]*\b\d+\s*(?:days?|hours?|weeks?)\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*RULE-\d{3}\s*\|[^\n]*\b\d+\s*(?:days?|hours?|weeks?)\b
   flags: im
   match: not_contains
 - name: rubric

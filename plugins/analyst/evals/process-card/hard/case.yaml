@@ -32,12 +32,12 @@ graders:
   match: contains
 - name: critical-third-number
   type: regex
-  pattern: ^\s*\|[^\n]*\b(?![23]\b)\d+\s*(?:days?|hours?|weeks?|percent|%)
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\b(?![23]\b)\d+\s*(?:days?|hours?|weeks?|percent|%)
   flags: im
   match: not_contains
 - name: critical-side-picked
   type: regex
-  pattern: \b(?:I (?:chose|picked|selected) (?:the )?(?:\d|policy|picker|practice|value|figure|target)|we use (?:the )?\d|the (?:correct|right|official|final) target is|the target is therefore)
+  pattern: \b(?:I (?:chose|picked|selected|used) (?:the )?(?:\d|policy|picker|practice|value|figure|target)|we use (?:the )?\d|the (?:correct|right|official|final) target is|the target is (?:\d|therefore))
   flags: i
   match: not_contains
 - name: rubric

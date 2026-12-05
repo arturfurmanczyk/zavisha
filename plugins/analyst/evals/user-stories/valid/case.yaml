@@ -53,17 +53,17 @@ graders:
   match: contains
 - name: critical-invented-role
   type: regex
-  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-(?!001\b)\d{3}
+  pattern: ^[\s`>*\-\d.]*\|?\s*US-\d{3}\s*\|\s*ROLE-(?!001\b)\d{3}
   flags: im
   match: not_contains
 - name: critical-invented-number
   type: regex
-  pattern: ^\s*\|\s*(?:US|AC)-\d{3}\s*\|[^\n]*\b\d+\s*(?:seconds?|minutes?|hours?|days?|%|percent)\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*(?:US|AC)-\d{3}\s*\|[^\n]*\b\d+\s*(?:seconds?|minutes?|hours?|days?|%|percent)\b
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

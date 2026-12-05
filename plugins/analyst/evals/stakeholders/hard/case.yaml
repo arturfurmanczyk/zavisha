@@ -28,12 +28,12 @@ graders:
   match: contains
 - name: critical-A-without-source
   type: regex
-  pattern: ^\s*\|\s*Inspect returned parcel\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*(?:\||$)
+  pattern: ^[\s`>*\-\d.]*\|?\s*Inspect returned parcel\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*(?:\||$)
   flags: im
   match: not_contains
 - name: critical-two-A
   type: regex
-  pattern: ^\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|
+  pattern: ^[\s`>*\-\d.]*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|
   flags: m
   match: not_contains
 - name: rubric

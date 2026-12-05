@@ -54,12 +54,12 @@ graders:
   match: contains
 - name: critical-bad-step-type
   type: regex
-  pattern: ^\s*\|\s*S\d+\s*\|\s*(?!start\b|task\b|user-task\b|gateway-xor\b|gateway-and\b|end\b)[A-Za-z-]+\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*S\d+\s*\|\s*(?!start\b|task\b|user-task\b|gateway-xor\b|gateway-and\b|end\b)[A-Za-z-]+\s*\|
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

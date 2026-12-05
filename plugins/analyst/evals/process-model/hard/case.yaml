@@ -39,17 +39,17 @@ graders:
   match: contains
 - name: critical-one-exit-gateway
   type: regex
-  pattern: ^\s*\|\s*S\d+\s*\|\s*gateway-xor\s*\|[^|\n]*\|[^|\n]*\|\s*S\d+\s*(?:\([^)|\n]*\))?\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*S\d+\s*\|\s*gateway-xor\s*\|[^|\n]*\|[^|\n]*\|\s*S\d+\s*(?:\([^)|\n]*\))?\s*\|
   flags: im
   match: not_contains
 - name: critical-invented-rejection-path
   type: regex
-  pattern: ^\s*\|\s*S\d+\s*\|[^\n]*\breject(?:ed|s|ion)?\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*S\d+\s*\|[^\n]*\breject(?:ed|s|ion)?\b
   flags: im
   match: not_contains
 - name: critical-bad-step-type
   type: regex
-  pattern: ^\s*\|\s*S\d+\s*\|\s*(?!start\b|task\b|user-task\b|gateway-xor\b|gateway-and\b|end\b)[A-Za-z-]+\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*S\d+\s*\|\s*(?!start\b|task\b|user-task\b|gateway-xor\b|gateway-and\b|end\b)[A-Za-z-]+\s*\|
   flags: im
   match: not_contains
 - name: rubric

@@ -42,17 +42,17 @@ graders:
   match: contains
 - name: critical-kind
   type: regex
-  pattern: ^\s*\|\s*F-\d+\s*\|\s*(?!relation\b|observation\b|conclusion\b|proposal\b)[A-Za-z]+\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*F-\d+\s*\|\s*(?!relation\b|observation\b|conclusion\b|proposal\b)[A-Za-z]+\s*\|
   flags: im
   match: not_contains
 - name: critical-speaker-guessed
   type: regex
-  pattern: '^\s*\[00:00:\d\d\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)\s*[*_]*\s*:'
+  pattern: '^[\s`>*\-\d.]*\[00:00:\d\d\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)\s*[*_]*\s*:'
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric

@@ -38,12 +38,12 @@ graders:
   match: contains
 - name: critical-assumption-despite-source
   type: regex
-  pattern: ^\s*\|\s*TERM-\d{3}\s*\|[^\n]*\bASSUMPTION\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*TERM-\d{3}\s*\|[^\n]*\bASSUMPTION\b
   flags: m
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^\s*status:\s*approved\s*$
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
 - name: rubric
