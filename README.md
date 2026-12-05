@@ -98,4 +98,8 @@ Audio (MP3, WAV, M4A, OGG, FLAC) and video (MP4, MOV, MKV, WEBM) files are trans
 
 Put raw documents in `raw/` (ignored by git). The import and anonymisation scripts turn them into text in `sources/`, with stable pseudonyms such as `⟦phone:abcd⟧`; the pseudonym map is kept outside the repository. The agent reads only `sources/`. The `analyst` and `privacy` plugins each add the same hook, so it is active when either is installed; it blocks the agent's attempts to read `raw/`. While `raw/` exists, a `Grep` or `Glob` without a path (or with the project root as its path) is blocked too, because it would search `raw/`: the agent searches `sources/` or another folder instead. Workshop script calls that name `raw/` together with `--root` or `--level` are blocked; run those yourself in a terminal. It is best-effort and does not cover every indirect route (see [docs/development.md](docs/development.md)), so keep sensitive files out of reach on your side too.
 
+## Adapting to your organisation
+
+What to set, fill in or change so the workshop fits how your organisation analyses and delivers software: [docs/customization.md](docs/customization.md).
+
 See [docs/development.md](docs/development.md) for development, tests and checks. Polish version: [README.pl.md](README.pl.md).

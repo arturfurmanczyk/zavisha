@@ -98,4 +98,8 @@ Pliki audio (MP3, WAV, M4A, OGG, FLAC) i wideo (MP4, MOV, MKV, WEBM) są zamieni
 
 Surowe dokumenty wkładasz do `raw/` (katalog ignorowany przez gita). Skrypty importu i anonimizacji zamieniają je w tekst w `sources/`, ze stałymi pseudonimami w rodzaju `⟦phone:abcd⟧`; mapa pseudonimów leży poza repozytorium. Agent czyta wyłącznie `sources/`. Pluginy `analyst` i `privacy` dodają ten sam hak, więc działa, gdy zainstalowany jest którykolwiek z nich; blokuje on próby odczytu `raw/` przez agenta. Dopóki istnieje `raw/`, blokowane jest też `Grep` lub `Glob` bez ścieżki (albo z katalogiem głównym projektu), bo przeszukałoby `raw/`: agent przeszukuje wtedy `sources/` albo inny katalog. Wywołania skryptów warsztatu, które wymieniają `raw/` razem z `--root` lub `--level`, są blokowane; uruchom je sam w terminalu. Hak działa „na ile się da” i nie obejmuje każdej drogi okrężnej (szczegóły w [docs/development.md](docs/development.md)), więc wrażliwe pliki trzymaj poza zasięgiem także po swojej stronie.
 
+## Dostosowanie do organizacji
+
+Co ustawić, wypełnić albo zmienić, żeby warsztat pasował do tego, jak wasza organizacja prowadzi analizę i wdraża oprogramowanie: [docs/customization.pl.md](docs/customization.pl.md).
+
 Szczegóły dla deweloperów, testy i kontrole: [docs/development.md](docs/development.md) (po angielsku). Wersja angielska: [README.md](README.md).

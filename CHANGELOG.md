@@ -20,6 +20,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `interview-plan` plans questions to the interviewee about quality requirements (the organisation's list and its owner, who maintains the system, applicable standards and laws, volumes and peaks), tied to a goal and outside the chain question budget.
 - `confirmation.py` (analyst) prints a confirmation sheet from an interview transcript: what was noted, what the interviewee is asked to confirm (conclusions and proposals) and what is still open, without the `Speaker` column. Stdout only.
 
+- Guide to adapting the workshop to an organisation: `docs/customization.md` (Polish: `docs/customization.pl.md`), linked from both READMEs.
+
 ### Changed
 
 - An honest unknown is no longer a failure: an NFR whose `Measure` is "no data" (or "brak danych") is `unverified` when an open question names it or is cited in the row (`analysis.nodata-question`), and `failed` only without such a question.
