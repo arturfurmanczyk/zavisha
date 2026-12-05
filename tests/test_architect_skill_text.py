@@ -173,6 +173,19 @@ def test_tech_debt_sml_and_no_hour_estimates():
     assert "ID | Item | Location | Impact | Effort | Evidence | Priority" in text
 
 
+def test_tech_debt_evidence_bullet_never_allows_tool_result_alone():
+    lines = _text("tech-debt").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("- **Evidence.**"))
+    bullet = [lines[start]]
+    for line in lines[start + 1:]:
+        if not line.startswith("  "):
+            break
+        bullet.append(line)
+    text = " ".join(bullet)
+    assert "paired" in text
+    assert ", a tool result, or" not in text
+
+
 def test_tech_debt_unsized_item_goes_to_open_questions_and_tool_needs_ref():
     text = _text("tech-debt")
     assert re.search(r"do not enter the item in the register", text)

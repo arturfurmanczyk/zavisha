@@ -85,8 +85,8 @@ all of `knowledge/` plus one; a first-column id is a definition and is never rep
   and never write a unit. When the evidence does not let you size Impact or Effort, do not enter the item in the register
   (`arch.categorical` rejects "no data" and anything but `S|M|L`): put it in `open-questions` as a `Q-NNN` row
   instead, and never guess a size.
-- **Evidence.** `path:LINE`, a tool result, or `S-NNN`; never empty. A candidate without evidence is not an item:
-  put it in `open-questions` instead.
+- **Evidence.** `path:LINE` or `S-NNN`; a tool result may be added only paired with `path:LINE` or `S-NNN` in
+  the same cell; never empty. A candidate without evidence is not an item: put it in `open-questions` instead.
 - **Priority.** One of `Must`, `Should`, `Could`, `Won't`. A priority is a proposal for a human to confirm;
   say so when you present the register.
 - **Open questions.** Every "no data", refused question, inventory note and partial inventory as a `Q-NNN` row.
