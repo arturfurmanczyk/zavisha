@@ -58,25 +58,38 @@ def _plugin_dirs(repo_root: Path) -> list[tuple[str, Path]]:
 
 
 KNOWLEDGE_TEMPLATES = ("index.md", "domain.md", "product.md")
+ARCHITECT_KNOWLEDGE_TEMPLATES = ("index.md", "architecture.md")
+
+
+def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]]]]:
+    """(check id, location, label, [(source, vendored copy)]) for every file group copied from a single source."""
+    root = Path(repo_root).resolve()
+    k_src = root / "plugins" / "zavisha" / "templates" / "knowledge"
+    rules_src = root / "plugins" / "analyst" / "references" / "standing-rules.md"
+    groups = []
+    for name, plugin in _plugin_dirs(root):
+        if name == "analyst":
+            groups.append(("sync.analyst.knowledge-templates", "plugins/analyst/templates/knowledge",
+                           "knowledge templates", [(k_src / f, plugin / "templates" / "knowledge" / f)
+                                                   for f in KNOWLEDGE_TEMPLATES]))
+        elif name == "architect":
+            groups.append(("sync.architect.knowledge-templates", "plugins/architect/templates/knowledge",
+                           "knowledge templates", [(k_src / f, plugin / "templates" / "knowledge" / f)
+                                                   for f in ARCHITECT_KNOWLEDGE_TEMPLATES]))
+            groups.append(("sync.architect.standing-rules", "plugins/architect/references",
+                           "standing rules", [(rules_src, plugin / "references" / "standing-rules.md")]))
+    return groups
 
 
 def _template_pairs(repo_root: Path) -> list[tuple[Path, Path]]:
-    """(source, vendored copy) for the knowledge templates the analyst plugin creates files from."""
-    root = Path(repo_root).resolve()
-    src_dir = root / "plugins" / "zavisha" / "templates" / "knowledge"
-    pairs = []
-    for name, plugin in _plugin_dirs(root):
-        if name != "analyst":
-            continue
-        for fname in KNOWLEDGE_TEMPLATES:
-            pairs.append((src_dir / fname, plugin / "templates" / "knowledge" / fname))
-    return pairs
+    """(source, vendored copy) for every file vendored besides core."""
+    return [pair for *_head, pairs in _groups(repo_root) for pair in pairs]
 
 
 def missing_template_sources(repo_root: Path) -> list[str]:
-    """Repo-relative paths of knowledge template sources that are missing (restore them; sync cannot)."""
+    """Repo-relative paths of vendored-file sources that are missing (restore them; sync cannot)."""
     root = Path(repo_root).resolve()
-    return sorted(src.relative_to(root).as_posix() for src, _dst in _template_pairs(root) if not src.is_file())
+    return sorted({src.relative_to(root).as_posix() for src, _dst in _template_pairs(root) if not src.is_file()})
 
 
 def _drift(src_files: dict[str, bytes], dest: Path) -> list[str]:
@@ -132,25 +145,23 @@ def check(repo_root: Path) -> list[CheckResult]:
                 f"vendored copy differs from core: {shown}; run scripts/sync_core.py", loc))
         else:
             results.append(CheckResult(f"sync.{name}", CheckStatus.PASSED, "vendored copy matches core", loc))
-    pairs = _template_pairs(repo_root)
-    if pairs:
-        missing = missing_template_sources(repo_root)
+    root = Path(repo_root).resolve()
+    for check_id, loc, label, pairs in _groups(root):
+        missing = sorted(src.relative_to(root).as_posix() for src, _dst in pairs if not src.is_file())
         stale = [dst.name for src, dst in pairs
                  if src.is_file() and (not dst.is_file() or dst.read_bytes() != src.read_bytes())]
-        loc = "plugins/analyst/templates/knowledge"
         if missing:
             results.append(CheckResult(
-                "sync.analyst.knowledge-templates", CheckStatus.FAILED,
-                f"source template missing: restore {', '.join(missing)} (the single source; the analyst copy "
-                "is vendored from it and sync_core.py cannot recreate it)", loc))
+                check_id, CheckStatus.FAILED,
+                f"source missing: restore {', '.join(missing)} (the single source; the vendored copy "
+                "is made from it and sync_core.py cannot recreate it)", loc))
         elif stale:
             results.append(CheckResult(
-                "sync.analyst.knowledge-templates", CheckStatus.FAILED,
-                f"vendored knowledge templates differ from plugins/zavisha: {', '.join(stale)}; "
+                check_id, CheckStatus.FAILED,
+                f"vendored {label} differ from their source: {', '.join(stale)}; "
                 "run scripts/sync_core.py", loc))
         else:
-            results.append(CheckResult("sync.analyst.knowledge-templates", CheckStatus.PASSED,
-                                       "knowledge templates match plugins/zavisha", loc))
+            results.append(CheckResult(check_id, CheckStatus.PASSED, f"{label} match their source", loc))
     return results
 
 

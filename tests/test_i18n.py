@@ -9,6 +9,7 @@ from zavisha_core.results import CheckStatus
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATES = REPO / "plugins" / "zavisha" / "templates" / "knowledge"
 ANALYSIS_TEMPLATES = REPO / "plugins" / "analyst" / "templates" / "analysis"
+ARCHITECTURE_TEMPLATES = REPO / "plugins" / "architect" / "templates" / "architecture"
 
 
 def make_dirs(tmp_path, pl_text="sections: {}\nterms: {}\n", template_extra=""):
@@ -65,7 +66,7 @@ def test_term_missing_raises(tmp_path):
 
 
 def test_lint_i18n_passes_on_repo():
-    results = lint_i18n([TEMPLATES, ANALYSIS_TEMPLATES], DEFAULT_I18N_DIR)
+    results = lint_i18n([TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES], DEFAULT_I18N_DIR)
     assert results
     assert all(r.status == CheckStatus.PASSED for r in results), [
         r for r in results if r.status != CheckStatus.PASSED
@@ -99,10 +100,20 @@ def test_lint_i18n_detects_stale_keys(tmp_path):
 
 
 def test_lint_i18n_covers_analysis_templates():
-    results = lint_i18n([TEMPLATES, ANALYSIS_TEMPLATES], DEFAULT_I18N_DIR)
+    results = lint_i18n([TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES], DEFAULT_I18N_DIR)
     assert all(r.status == CheckStatus.PASSED for r in results), [
         r for r in results if r.status != CheckStatus.PASSED]
     ids = {r.check_id for r in results}
     assert {"i18n.pl.stories", "i18n.pl.acceptance-criteria", "i18n.pl.term.as_a", "i18n.pl.term.then"} <= ids
     assert heading("stories", "pl", DEFAULT_I18N_DIR, [TEMPLATES, ANALYSIS_TEMPLATES]) == "Historyjki użytkownika"
     assert heading("stories", "en", DEFAULT_I18N_DIR, [TEMPLATES, ANALYSIS_TEMPLATES]) == "Stories"
+
+
+def test_lint_i18n_covers_architecture_templates():
+    dirs = [TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES]
+    results = lint_i18n(dirs, DEFAULT_I18N_DIR)
+    assert all(r.status == CheckStatus.PASSED for r in results), [
+        r for r in results if r.status != CheckStatus.PASSED]
+    assert {"i18n.pl.containers", "i18n.pl.options", "i18n.pl.register"} <= {r.check_id for r in results}
+    assert heading("options", "pl", DEFAULT_I18N_DIR, dirs) == "Warianty"
+    assert heading("options", "en", DEFAULT_I18N_DIR, dirs) == "Options"

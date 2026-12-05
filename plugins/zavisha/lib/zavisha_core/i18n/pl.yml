@@ -39,6 +39,25 @@ sections:
   constraints: Ograniczenia
   traceability: Śledzenie
   assumptions: Założenia
+  containers: Kontenery
+  components: Komponenty
+  quality-attributes: Atrybuty jakości
+  risks: Ryzyka
+  options: Warianty
+  decision: Decyzja
+  consequences: Konsekwencje
+  contract: Kontrakt
+  errors: Błędy
+  security: Bezpieczeństwo
+  change: Zmiana
+  affected-systems: Dotknięte systemy
+  affected-interfaces: Dotknięte interfejsy
+  data: Dane
+  tests: Testy
+  modules: Moduły
+  integrations: Integracje
+  data-stores: Magazyny danych
+  register: Rejestr
 terms:
   assumption: ZAŁOŻENIE
   open_question: OTWARTE PYTANIE

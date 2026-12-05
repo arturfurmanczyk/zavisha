@@ -138,3 +138,42 @@ def test_main_sync_reports_missing_source(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sync_core, "REPO", repo)
     assert sync_core.main([]) == 1
     assert "restore plugins/zavisha/templates/knowledge/index.md" in capsys.readouterr().err
+
+
+def test_architect_vendoring(tmp_path):
+    repo = make_repo(tmp_path, plugins=("analyst", "architect"))
+    k_src = repo / "plugins" / "zavisha" / "templates" / "knowledge"
+    k_src.mkdir(parents=True)
+    for n in ("index", "domain", "product", "architecture"):
+        (k_src / f"{n}.md").write_bytes(f"# {n}\n".encode())
+    rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
+    rules.parent.mkdir(parents=True)
+    rules.write_bytes(b"# rules\n")
+    sync_core.sync(repo)
+    arch = repo / "plugins" / "architect"
+    assert (arch / "lib" / "zavisha_core" / "__init__.py").read_bytes() == b"VALUE = 1\n"
+    for n in ("index", "architecture"):
+        assert (arch / "templates" / "knowledge" / f"{n}.md").read_bytes() == f"# {n}\n".encode()
+    assert not (arch / "templates" / "knowledge" / "domain.md").exists()
+    assert (arch / "references" / "standing-rules.md").read_bytes() == b"# rules\n"
+    assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
+    assert sync_core.sync(repo) == []
+    rules.write_bytes(b"# changed\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert failed == {"sync.architect.standing-rules"}
+
+
+def test_architect_vendoring_main_check_exit_code(tmp_path, monkeypatch):
+    repo = make_repo(tmp_path, plugins=("architect",))
+    k_src = repo / "plugins" / "zavisha" / "templates" / "knowledge"
+    k_src.mkdir(parents=True)
+    for n in ("index", "architecture"):
+        (k_src / f"{n}.md").write_bytes(b"x\n")
+    rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
+    rules.parent.mkdir(parents=True)
+    rules.write_bytes(b"r\n")
+    sync_core.sync(repo)
+    monkeypatch.setattr(sync_core, "REPO", repo)
+    assert sync_core.main(["--check"]) == 0
+    (k_src / "architecture.md").write_bytes(b"y\n")
+    assert sync_core.main(["--check"]) == 1
