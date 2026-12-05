@@ -34,6 +34,8 @@ ENGINE_TIMEOUT_S = 30
 NER_PROBE_TEXT = "Anna Kowalska works for Acme Ltd in Warsaw."
 CATALOG = Path(__file__).with_name("data") / "ollama_models.json"
 _VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
+_SPECKIT_LINE_RE = re.compile(r"\b(specify|cli)\b", re.IGNORECASE)
+_OPENSPEC_LINE_RE = re.compile(r"\bopenspec\b", re.IGNORECASE)
 
 SPECKIT_INSTALL = (f"uv tool install {_speckit.PACKAGE} --from "
                    f"git+https://github.com/github/spec-kit.git@{_speckit.PINNED_VERSION}")
@@ -139,9 +141,9 @@ def check_tools(ctx: _Context) -> list[CheckResult]:
 
 def _engine_version(engine: str, text: str):
     """The engine's own version: a line naming the engine or the CLI first, else the first x.y.z."""
-    keys = ("specify", "cli") if engine == "speckit" else ("openspec",)
+    named = _SPECKIT_LINE_RE if engine == "speckit" else _OPENSPEC_LINE_RE
     for line in text.splitlines():
-        if any(k in line.lower() for k in keys) and (m := _VERSION_RE.search(line)):
+        if named.search(line) and (m := _VERSION_RE.search(line)):
             return m
     return _VERSION_RE.search(text)
 
@@ -246,8 +248,6 @@ def check_ollama(ctx: _Context) -> list[CheckResult]:
     if isinstance(probe, OllamaError):
         hint = f"; run: {probe.hint}" if probe.hint else ""
         status = CheckStatus.FAILED if _ollama_needed(cfg) else CheckStatus.SKIPPED
-        if remote:
-            status = CheckStatus.UNVERIFIED
         return [_r(check_id, status, f"{warning}Ollama at {host} is not reachable: {probe}{hint}", host)]
     version, pulled = probe
     names = ", ".join(m["name"] for m in pulled) or "none"

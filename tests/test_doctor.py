@@ -333,7 +333,11 @@ def test_remote_http_warning_kept_when_unreachable(tmp_path):
 
     write_config(tmp_path, {"models": {"ollama_host": "http://10.0.0.5:11434"}})
     row = by_id(go(tmp_path, ollama=Down()), "doctor.ollama")
-    assert row.status is CheckStatus.UNVERIFIED and "unencrypted" in row.message and "not reachable" in row.message
+    assert row.status is CheckStatus.SKIPPED and "unencrypted" in row.message and "not reachable" in row.message
+    write_config(tmp_path, {"gates": {"judge_model": "ollama"}, "models": {
+        "local": "ollama:qwen3:8b", "ollama_host": "http://10.0.0.5:11434"}})
+    row = by_id(go(tmp_path, ollama=Down()), "doctor.ollama")
+    assert row.status is CheckStatus.FAILED and "unencrypted" in row.message and "not reachable" in row.message
 
 
 def test_one_failing_tool_check_is_isolated(tmp_path):
@@ -373,3 +377,29 @@ def test_config_passed_for_valid_and_skipped_when_absent(tmp_path):
     assert by_id(go(tmp_path), "doctor.config").status is CheckStatus.SKIPPED
     write_config(tmp_path, {"language": "en"})
     assert by_id(go(tmp_path), "doctor.config").status is CheckStatus.PASSED
+
+
+def test_sensitive_remote_http_host_is_never_contacted(tmp_path):
+    class Forbidden:
+        host = "http://10.0.0.5:11434"
+
+        def version(self):
+            raise AssertionError("the host must not be contacted")
+
+        def models(self):
+            raise AssertionError("the host must not be contacted")
+
+    write_config(tmp_path, {"models": {"ollama_host": "http://10.0.0.5:11434", "sensitive_tasks": "local"}})
+    row = by_id(go(tmp_path, ollama=Forbidden()), "doctor.ollama")
+    assert row.status is CheckStatus.ERROR
+
+
+def test_client_word_does_not_match_cli_keyword(tmp_path):
+    class Noisy(FakeRun):
+        def __call__(self, cmd, **kwargs):
+            if Path(cmd[0]).stem == "specify":
+                return subprocess.CompletedProcess(cmd, 0, "client 9.9.9\nSpecify CLI 1.4.8\n", "")
+            return super().__call__(cmd, **kwargs)
+
+    write_config(tmp_path, {"spec_engine": "speckit"})
+    assert by_id(go(tmp_path, run=Noisy()), "doctor.engine.version").status is CheckStatus.PASSED
