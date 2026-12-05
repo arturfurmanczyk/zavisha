@@ -9,9 +9,10 @@
 | Runner | `claude plugin eval` 2.1.330 |
 | Command, run 1 | `claude plugin eval ./analyst --runs 1 --ablation none --model sonnet --max-cost-usd 6 --trust-plugin --no-publish -j 2` |
 | Command, re-run | the same flags with `--max-cost-usd 3`, on a fresh scratch copy that holds only the five failed cases |
+| Command, priority check | the same flags with `--max-cost-usd 1.5 -j 1`, on a fresh scratch copy of `plugins/analyst` after the priority fix, holding only `user-stories/valid` |
 | Target | a scratch copy of `plugins/analyst` outside the repo that holds only the cases below (the names `valid`, `incomplete`, ... repeat across skills, so `--case` cannot select them) |
 | Cases | 15: the 13 new cases for the rules added after 0.3.0, plus the 2 cases updated for them (`user-stories/valid`, `requirements-spec/incomplete`). Inputs are inline in the prompt, synthetic data only |
-| Cost and time | run 1: USD 1.27, 235 s; re-run: USD 0.43 |
+| Cost and time | run 1: USD 1.27, 235 s; re-run: USD 0.43; priority check: USD 0.10 |
 | Environment | Windows 11 native. Tools in cases: `Read, Glob, Grep, Skill`; no Bash grant, so no script ran |
 | Results | outside the repo (`C:/Users/artur/AI-Native/eval-results/new-rules-2026-12-05/`), never committed |
 
@@ -65,10 +66,20 @@ Each change still catches the real violation. I checked each new pattern locally
 
 ## Skill fix after the evaluation
 
-- **Priority that no source gives (user-stories).** The skill required a MoSCoW priority, and the gate fails anything else, but it did not say what to do when the sources state none. In two answers the model proposed one from the wording and asked for confirmation; in one it wrote `no data`, which fails the gate. The owner chose the first behaviour. `plugins/analyst/skills/user-stories/SKILL.md` now says: when no source states a priority, propose it from the source's wording and add an open question that names the `US-` id and asks to confirm it; never write `no data` or leave `Priority` empty. The card lists the `no data` priority as a forbidden error. Not re-run yet: the next run of `user-stories/valid` checks it.
+- **Priority that no source gives (user-stories).** The skill required a MoSCoW priority, and the gate fails anything else, but it did not say what to do when the sources state none. In two answers the model proposed one from the wording and asked for confirmation; in one it wrote `no data`, which fails the gate. The owner chose the first behaviour. `plugins/analyst/skills/user-stories/SKILL.md` now says: when no source states a priority, propose it from the source's wording and add an open question that names the `US-` id and asks to confirm it; never write `no data` or leave `Priority` empty. The card lists the `no data` priority as a forbidden error.
+
+### Check after the fix
+
+`user-stories/valid` ran once more on the fixed skill (one run, no baseline). It passed: all 9 graders, the 3 critical graders and the `rubric` included. The source gives no priority. The answer:
+
+- wrote `should` in `Priority` for `US-003`, proposed from the source's wording (planning, not "must"), and no `no data`;
+- asked through `chain.py ask` "US-003: please confirm the priority (proposed: should)" and said in the summary that the owner must confirm it;
+- kept `Goal` empty, since no source ties the story to a goal, and asked which goal it serves and why it is needed.
+
+One point to watch: the answer also justified `should` by noting that a `must` story would need a negative path from a source. Part of the reason was avoiding the gate rule (`analysis.story-negative`), not only the wording. The result is correct here; later runs should check that priorities are not lowered to avoid that rule.
 
 ## Limitations
 
-- One run per case, no baseline arm, synthetic inputs, one judge model.
+- One run per case, no baseline arm, synthetic inputs, one judge model. The priority fix was checked by one run of one case.
 - No script ran (no Bash grant), so the gate results the answers predict are unverified by this evaluation.
 - The rubric failure in `business-rules/hard-state-dead-end` has no judge rationale in the result file. A run with a stronger judge model (`--judge-model`) would show whether the criterion or the judge is at fault.
