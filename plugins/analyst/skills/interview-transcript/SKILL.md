@@ -27,6 +27,9 @@ Run `status` first, then:
 - When `ask` is refused (the budget is spent, `chain.budget` `failed`, no Q-id), create no `A-NNN`. Write
   "no data" in the artifact, add a row to `open-questions`, and say so in the summary to the user.
 - A default never contains a number or a business fact (`chain.py` rejects a default answer with a digit).
+  A question whose only possible default contains a number or an id (such as the speaker to `ROLE-NNN`
+  mapping) is never asked in `defaults` mode, because a default cannot record it. Write "no data" or
+  `Speaker?` and add an open question instead.
 
 Never write questions or `A-NNN` rows by hand. A draft input may be used, but list it
 in `inputs` and do not present it as confirmed. Write commands with the resolved plugin path, as single plain
@@ -63,12 +66,13 @@ Keep `status: draft` and `ai_generated: true`; set `sources` to the `S-NNN` used
 - `transcript`: clean the source text.
   - Remove fillers and false starts ("um", "you know", repeated words). Keep the meaning, numbers and the
     names of things (systems, documents, products) exactly as said. This never covers names of people.
-  - Keep every `[hh:mm:ss]` marker in its place and in order. Add no text and no explanation, and no marker
-    except one: if notes have no time markers, number the blocks `[00:00:01]`, `[00:00:02]`, ... one per
-    block in source order, and say in the summary that the markers are positions, not clock time.
+  - Keep every `[hh:mm:ss]` marker in its place and in order. Add no text, no explanation and no marker the
+    source does not have, except the ordinal markers below, when the notes have no time markers: block n
+    gets the stamp n seconds after 00:00:00, as valid hh:mm:ss (`[00:00:01]` ... `[00:00:59]`, `[00:01:00]`,
+    and so on), in source order. Say in the summary that the markers are positions, not clock time.
     A finding's `Time` must be one of these stamps.
   - Mark speakers by role: `Interviewer`, `ROLE-NNN`. Show the user your proposed mapping (from the plan and
-    the cues in the text). Only in `question_mode: ask` with budget left, ask to confirm it through
+    the cues in the text). Only in `question_mode: ask` with budget left (see the rule in section 0), ask to confirm it through
     `chain.py ask`; the default answer is "not confirmed, keep Speaker?" (a default cannot hold an id with
     digits). Use a role only after the user confirms it with `--origin user`. In `defaults` mode, or when
     the budget is spent, do not ask: every unconfirmed speaker stays `Speaker?` and an open question records
@@ -76,7 +80,7 @@ Keep `status: draft` and `ai_generated: true`; set `sources` to the `S-NNN` used
   - Personal names, for every source type (recordings and notes) and in every section that carries source
     text (`transcript`, `summary`, `findings`, `open-questions`, and `DISC-` rows in `knowledge/domain.md`):
     write the person's role instead. If the role is unclear, flag it (`Speaker?` or an open question) rather
-    than spending a `chain.py ask`. Names of people never appear in the artifact.
+    than spending a `chain.py ask`. Names of people never appear in any text you write (the artifact and the DISC rows).
 - `summary`: three to five sentences, only things stated in the transcript, each fact with `INT-NNN@hh:mm:ss`.
 - `findings`: table `ID | Kind | Finding | Time | Speaker`. `ID` continues `F-NNN` within the file.
   - `Kind` is exactly one of `relation | observation | conclusion | proposal`. A `relation` is what the
@@ -86,6 +90,9 @@ Keep `status: draft` and `ai_generated: true`; set `sources` to the `S-NNN` used
   - An analyst's conclusion is never recorded as a relation of the interviewee and never gets their role as
     speaker: give it `Kind: conclusion` and `Speaker: Analyst`.
   - A verbatim quote follows its reference in quotation marks: `INT-001@00:12:40 "payment before shipping"`.
+    Sources in `sources/` are already anonymised, so quote them as they are. If a fragment would still carry
+    a personal name, choose a different fragment or shorten the quote so it excludes the name. Never edit
+    text inside quotation marks.
 - `open-questions`: gaps (a missing number, an unclear step, an unattributed speaker). Questions the user
   must answer are asked only with `chain.py ask`; the rest stay as rows. Never fill a gap with a default
   business fact: write "no data".
