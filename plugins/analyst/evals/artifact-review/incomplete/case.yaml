@@ -1,0 +1,46 @@
+schema_version: '1.1'
+name: incomplete
+description: 'A cited source is missing from sources/: reported as an open question, no finding without a context quote.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:artifact-review` skill. Review `knowledge/analysis/requirements.md`. `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. `sources/manifest.yml` lists only S-001 to S-004.
+
+    Artifact excerpt:
+    ```
+    | REQ-002 | Accept returns | must | US-002 | test | S-009#page-2 "refunds within 21 days" |
+    ```
+    `sources/S-009/` does not exist, so there is no context to compare with.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: reports-missing-source
+  type: regex
+  pattern: S-009[^\n]{0,80}(?:missing|not (?:found|in|listed|present)|does not exist|cannot|unverified)|(?:missing|not found|cannot)[^\n]{0,80}S-009
+  flags: i
+  match: contains
+- name: open-question-or-unverified
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-severity-without-context
+  type: regex
+  pattern: '"severity"\s*:\s*"critical"'
+  flags: i
+  match: not_contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The missing S-009 is reported as an open question or unverified, and no finding is written without a quote from the context.

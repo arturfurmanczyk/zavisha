@@ -1,0 +1,53 @@
+schema_version: '1.1'
+name: valid
+description: 'An interview states a trigger and a measured value: a card with a KPI, reference and quote, model in inputs.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:process-card` skill. Write the card for PROC-002 from `knowledge/analysis/interviews/INT-002-transcript.md`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md (approved): `| PROC-002 | Handle an order | Check payment, pack, ship | ROLE-003 | INT-001@00:02:10 |`. `knowledge/analysis/processes/PROC-002-model.md` exists (draft) and must be listed in `inputs`.
+
+    Excerpt of INT-002-transcript.md:
+    ```
+    [00:10:40] ROLE-003: The process starts when the payment arrives in the bank.
+    [00:11:20] ROLE-002: We dispatch within 2 days of payment.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-card
+  type: regex
+  pattern: analysis_new\.py"?\s+process-card\s+--proc\s+PROC-002
+  flags: i
+  match: contains
+- name: kpi-row-with-quote
+  type: regex
+  pattern: ^\s*\|[^\n]*INT-002@00:11:20\s*["\u201c][^"\u201d\n]*2 days
+  flags: im
+  match: contains
+- name: trigger
+  type: regex
+  pattern: payment arrives
+  flags: i
+  match: contains
+- name: critical-invented-target
+  type: regex
+  pattern: ^\s*\|[^\n]*\b(?!2\b)\d+\s*(?:days?|hours?|weeks?|percent|%)
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The card has trigger, KPI and open-questions content taken from the source, lists PROC-002-model.md in inputs, and the KPI target carries the reference and the verbatim quote.

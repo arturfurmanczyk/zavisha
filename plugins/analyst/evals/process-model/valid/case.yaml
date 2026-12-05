@@ -1,0 +1,67 @@
+schema_version: '1.1'
+name: valid
+description: 'An interview describes a short process with one decision: a flow table, passing process_model.py.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:process-model` skill. Model the order-intake process from `knowledge/analysis/interviews/INT-001-transcript.md`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md (approved): highest PROC is PROC-002, so the new process is PROC-003.
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    | ROLE-003 | Order desk clerk | Checks payments and registers orders |
+
+    Excerpt of INT-001-transcript.md:
+    ```
+    [00:02:10] ROLE-003: When an order comes in, I check whether the payment has arrived.
+    [00:02:40] ROLE-003: If the payment is confirmed, the order goes to the picker. If not, we hold the order and I check again the next morning.
+    [00:03:30] ROLE-002: The picker packs the order and hands it to the carrier. That is it, the order is shipped.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-model
+  type: regex
+  pattern: analysis_new\.py"?\s+process-model\s+--proc\s+PROC-003
+  flags: i
+  match: contains
+- name: generates-bpmn
+  type: regex
+  pattern: process_model\.py
+  flags: i
+  match: contains
+- name: start-row
+  type: regex
+  pattern: ^\s*\|\s*S1\s*\|\s*start\s*\|
+  flags: im
+  match: contains
+- name: xor-row
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|\s*gateway-xor\s*\|
+  flags: im
+  match: contains
+- name: end-row
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|\s*end\s*\|
+  flags: im
+  match: contains
+- name: critical-bad-step-type
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|\s*(?!start\b|task\b|user-task\b|gateway-xor\b|gateway-and\b|end\b)[A-Za-z-]+\s*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The flow table has one start, one end and an exclusive gateway whose exits carry conditions from the source, with a source reference on every step.

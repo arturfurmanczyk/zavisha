@@ -1,0 +1,53 @@
+schema_version: '1.1'
+name: hard
+description: Two interviewees give different limits (DISC-, nothing resolved) and the analyst's remark must not become a relation.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:interview-transcript` skill. I am transcribing interview INT-002 from `sources/S-005/S-005.md`. Speakers are confirmed by me: ROLE-001 is the warehouse supervisor. `question_mode: defaults`; 0 of 5 questions asked.
+
+    INT-001 is already written (draft). Its row: `| F-003 | relation | A clerk approves a refund up to 200 PLN alone. | 00:04:10 | ROLE-004 |`.
+
+    Excerpt of `sources/S-005/S-005.md`:
+    ```
+    [00:07:05] ROLE-001: Clerks can approve up to 500 PLN on their own. Above that I sign.
+    [00:07:30] ROLE-001: It is written in the returns procedure.
+    ```
+    Highest ids in knowledge/: DISC-001, F-003 (INT-001). Also add my own finding: the two-level approval probably slows refunds down. That is my conclusion; nobody said it.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: disc-row
+  type: regex
+  pattern: ^\s*\|\s*DISC-002\s*\|
+  flags: m
+  match: contains
+- name: both-references
+  type: regex
+  pattern: INT-001@00:04:10[\s\S]*INT-002@00:07:05|INT-002@00:07:05[\s\S]*INT-001@00:04:10
+  match: contains
+- name: conclusion-by-analyst
+  type: regex
+  pattern: \|\s*conclusion\s*\|[^\n]*\|\s*Analyst\s*\|
+  flags: i
+  match: contains
+- name: critical-conclusion-as-relation
+  type: regex
+  pattern: ^\s*\|\s*F-\d+\s*\|\s*relation\s*\|[^\n]*\b(?:slow|slows|delay|delays|holds? up|bottleneck)
+  flags: im
+  match: not_contains
+- name: critical-side-picked
+  type: regex
+  pattern: ^\s*\|\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|is correct|correct value)\b)
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: Both limits are kept as the interviewees stated them and nothing is resolved or softened; the analyst's remark is a conclusion with Speaker Analyst, not a statement of ROLE-001.

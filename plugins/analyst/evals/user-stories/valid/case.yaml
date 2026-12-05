@@ -1,0 +1,71 @@
+schema_version: '1.1'
+name: valid
+description: 'One need with a role, goal and benefit: one story table with template columns and an AC with Given/When/Then.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the story for `knowledge/analysis/interviews/INT-001-transcript.md` (approved). Slug `open-orders`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    | ROLE-003 | Order desk clerk | Checks payments and registers orders |
+    | ROLE-004 | Returns desk clerk | Handles return and refund requests |
+    RULE-004 (approved): An order ships only after payment is confirmed. Highest ids in knowledge/: US-002, AC-003, DISC-001.
+
+    INT-001 finding: `| F-002 | relation | I want to see the open orders on one screen so that I can assign them before the shift starts. | 00:05:20 | ROLE-001 |`; quote: `INT-001@00:05:20 "I plan the shift from the open orders"`. The same interview says unpaid orders must not be assigned (RULE-004).
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-file
+  type: regex
+  pattern: analysis_new\.py"?\s+user-stories\s+--slug\s+open-orders
+  flags: i
+  match: contains
+- name: story-table-header
+  type: regex
+  pattern: ^\s*\|\s*ID\s*\|\s*As a\s*\|\s*I want\s*\|\s*So that\s*\|\s*Priority\s*\|\s*Source\s*\|
+  flags: im
+  match: contains
+- name: story-row
+  type: regex
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-001\s*\|[^|\n]+\|[^|\n]+\|\s*(?:must|should|could|wont)\s*\|[^|\n]*INT-001@00:05:20
+  flags: im
+  match: contains
+- name: ac-table-header
+  type: regex
+  pattern: ^\s*\|\s*ID\s*\|\s*Story\s*\|\s*Given\s*\|\s*When\s*\|\s*Then\s*\|\s*Source\s*\|
+  flags: im
+  match: contains
+- name: ac-row
+  type: regex
+  pattern: ^\s*\|\s*AC-004\s*\|\s*US-003\s*\|[^|\n]+\|[^|\n]+\|[^|\n]+\|
+  flags: im
+  match: contains
+- name: critical-invented-role
+  type: regex
+  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-(?!001\b)\d{3}
+  flags: im
+  match: not_contains
+- name: critical-invented-number
+  type: regex
+  pattern: ^\s*\|\s*(?:US|AC)-\d{3}\s*\|[^\n]*\b\d+\s*(?:seconds?|minutes?|hours?|days?|%|percent)\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The story names ROLE-001, has a MoSCoW priority and a source with the quote, and the acceptance criterion has concrete Given, When and Then parts tied to RULE-004.

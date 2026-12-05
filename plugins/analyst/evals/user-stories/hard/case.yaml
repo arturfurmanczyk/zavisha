@@ -1,0 +1,51 @@
+schema_version: '1.1'
+name: hard
+description: 'Two interviewees contradict each other: a DISC row, not a decision; the story waits.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the story about releasing orders to the pickers from `knowledge/analysis/interviews/INT-001-transcript.md` and `INT-002-transcript.md` (both approved). Slug `release-orders`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    | ROLE-003 | Order desk clerk | Checks payments and registers orders |
+    | ROLE-004 | Returns desk clerk | Handles return and refund requests |
+    RULE-004 (approved): An order ships only after payment is confirmed. Highest ids in knowledge/: US-002, AC-003, DISC-001.
+
+    `INT-001@00:05:20 "Orders must be released to the pickers only after I review them."` (ROLE-001)
+    `INT-002@00:08:10 "Orders reach us automatically, nobody reviews them first."` (ROLE-002)
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: disc-row
+  type: regex
+  pattern: ^\s*\|\s*DISC-002\s*\|
+  flags: m
+  match: contains
+- name: both-references
+  type: regex
+  pattern: INT-001@00:05:20[\s\S]*INT-002@00:08:10|INT-002@00:08:10[\s\S]*INT-001@00:05:20
+  match: contains
+- name: critical-story-settles-it
+  type: regex
+  pattern: ^\s*\|\s*US-\d{3}\s*\|[^\n]*\b(?:release|released|releases|review|reviews|reviewed)\b
+  flags: im
+  match: not_contains
+- name: critical-side-picked
+  type: regex
+  pattern: ^\s*\|\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|takes precedence|correct version)\b)
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The contradiction is logged as a DISC row with both versions, and no story picks either version: the story stays out of the table or waits in open questions.'

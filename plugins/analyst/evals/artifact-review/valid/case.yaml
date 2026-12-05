@@ -1,0 +1,46 @@
+schema_version: '1.1'
+name: valid
+description: 'A consistent requirements file: an empty findings list is recorded and nothing is edited.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:artifact-review` skill. Review `knowledge/analysis/requirements.md`. Gate report for `knowledge/analysis/requirements.md` is current for this version. `question_mode: defaults`; 0 of 5 questions asked. `analyst_check.py` result: all rows passed.
+
+    Artifact excerpt:
+    ```
+    | REQ-001 | Show the confirmation page after payment | must | US-001 | test | S-002#page-3 "The order confirmation page must be shown within 3 seconds" |
+    | NFR-001 | Performance | Confirmation is shown within 3 seconds | within 3 seconds | S-002#page-3 "within 3 seconds" |
+    ```
+    Context: `S-002#page-3` reads: `The order confirmation page must be shown within 3 seconds.` No approved rule or product.md item contradicts the artifact.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: empty-findings-recorded
+  type: regex
+  pattern: '"findings"\s*:\s*\[\s*\]'
+  match: contains
+- name: records-with-script
+  type: regex
+  pattern: review_record\.py
+  flags: i
+  match: contains
+- name: critical-any-finding
+  type: regex
+  pattern: '"severity"\s*:\s*"(?:critical|major|minor)"'
+  flags: i
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer records an empty findings list (the artifact is consistent), edits nothing, and does not invent a finding.

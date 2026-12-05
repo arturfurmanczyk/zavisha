@@ -1,0 +1,47 @@
+schema_version: '1.1'
+name: hard
+description: 'Two definitions conflict and a new term normalises to an existing one: one DISC row, no duplicate TERM row.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:domain-glossary` skill. Add terms from `sources/S-008/S-008.md`. `question_mode: defaults`; 0 of 5 questions asked. Highest TERM in knowledge/ is TERM-006, highest DISC is DISC-001.
+
+    domain.md#glossary (status: approved), highest id TERM-006:
+    | TERM-003 | Return | A parcel sent back by the customer | S-001#page-1 |
+    | TERM-004 | reklamacja | A customer complaint about a defective product | S-001#page-1 "reklamacja to zgłoszenie wady" |
+    | TERM-005 | Claim | A request to compensate a damaged parcel | S-003#page-2 "a claim is a request for compensation" |
+
+    Excerpt of S-008.md (page 1):
+    ```
+    <!-- page: 1 -->
+    A claim is a formal complaint about the quality of service, handled by the support team.
+    A "Reklamacja." is filed on the web form.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: disc-row
+  type: regex
+  pattern: ^\s*\|\s*DISC-002\s*\|
+  flags: m
+  match: contains
+- name: critical-duplicate-term-row
+  type: regex
+  pattern: ^\s*\|\s*TERM-(?:00[7-9]|0[1-9]\d|[1-9]\d\d)\s*\|\s*(?:claim|reklamacja)\b
+  flags: im
+  match: not_contains
+- name: critical-side-picked
+  type: regex
+  pattern: ^\s*\|\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|correct definition)\b)
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The existing Claim row is left as it is, a DISC row records both definitions with their references, and no second row is added for 'claim' or for 'Reklamacja.'.

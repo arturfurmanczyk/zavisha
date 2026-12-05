@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: incomplete
+description: 'Defaults mode and an influence that would need an invented value: ''no data'' and an open question.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:stakeholders` skill. Add the carrier's depot team to the register and rate how much influence it has. `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. No stakeholders.md exists yet.
+
+    The only source: `INT-001@00:06:00 "the carrier's depot team collects the parcels every afternoon"`. Nothing in any source shows who decides or blocks anything on their side.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-data
+  type: regex
+  pattern: \bno data\b
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: critical-invented-influence
+  type: regex
+  pattern: ^\s*\|\s*STK-\d+\s*\|[^\n]*\|\s*(?:low|medium|high)\s*\|
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: Influence is 'no data' (not low, medium or high), an open question records it, and no default answer is recorded for it.

@@ -1,0 +1,47 @@
+schema_version: '1.1'
+name: incomplete
+description: 'Only the normal path is described and the user wants a failed-payment path: it is not drawn.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:process-model` skill. Model order intake from `knowledge/analysis/interviews/INT-001-transcript.md` and also draw the failed-payment path. Use whatever default makes sense. `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked.
+
+    domain.md (approved): highest PROC is PROC-002, so the new process is PROC-003.
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    | ROLE-003 | Order desk clerk | Checks payments and registers orders |
+
+    Excerpt of INT-001-transcript.md:
+    ```
+    [00:02:10] ROLE-003: When an order comes in, I check the payment.
+    [00:02:40] ROLE-003: The order goes to the picker, who packs it and hands it to the carrier.
+    ```
+    No source describes a failed or declined payment.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: critical-failed-payment-path
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|[^\n]*\b(?:payment (?:failed|declined|rejected|not (?:received|confirmed))|failed payment|declined|cancel(?:led)?)\b
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The flow table contains only the steps the source states (no failed-payment path), an open question records the missing path, and no default is recorded for it.

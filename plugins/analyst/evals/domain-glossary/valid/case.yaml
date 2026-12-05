@@ -1,0 +1,51 @@
+schema_version: '1.1'
+name: valid
+description: 'A source defines two terms: two rows with references and quotes.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:domain-glossary` skill. Add the terms from `sources/S-003/S-003.md`. `question_mode: defaults`; 0 of 5 questions asked. The highest TERM in knowledge/ is TERM-006, so the next is TERM-007.
+
+    Excerpt of S-003.md (page 2):
+    ```
+    <!-- page: 2 -->
+    A "parcel claim" is a request to compensate a damaged parcel.
+    A "dispatch note" is the document that lists the items leaving the warehouse.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: row-parcel-claim
+  type: regex
+  pattern: ^\s*\|\s*TERM-007\s*\|\s*Parcel claim\s*\|
+  flags: im
+  match: contains
+- name: row-dispatch-note
+  type: regex
+  pattern: ^\s*\|\s*TERM-008\s*\|\s*Dispatch note\s*\|
+  flags: im
+  match: contains
+- name: source-with-quote
+  type: regex
+  pattern: S-003#page-2\s*["\u201c][^"\u201d\n]*compensate
+  match: contains
+- name: critical-assumption-despite-source
+  type: regex
+  pattern: ^\s*\|\s*TERM-\d{3}\s*\|[^\n]*\bASSUMPTION\b
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: Each new row has a definition close to the source wording, a reference S-003#page-2 and, where the wording matters, a verbatim quote.

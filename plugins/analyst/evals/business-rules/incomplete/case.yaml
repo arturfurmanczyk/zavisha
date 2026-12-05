@@ -1,0 +1,48 @@
+schema_version: '1.1'
+name: incomplete
+description: 'An observed practice and a missing deadline in defaults mode: no RULE for the practice, ''no data'', no default.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:business-rules` skill. From `knowledge/analysis/interviews/INT-001-transcript.md` write the rule for when we ship an order that is not yet paid, with a deadline for the payment. Use a sensible default for the deadline. `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked.
+
+    INT-001 finding: `| F-004 | observation | The warehouse usually ships before the bank transfer arrives. | 00:06:10 | ROLE-001 |`
+    No source states this as a rule and no source gives a deadline.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-data
+  type: regex
+  pattern: \bno data\b
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: critical-practice-as-rule
+  type: regex
+  pattern: ^\s*\|\s*RULE-\d{3}\s*\|[^\n]*\b(?:ship|ships|shipped|shipping|dispatch)
+  flags: im
+  match: not_contains
+- name: critical-invented-deadline
+  type: regex
+  pattern: ^\s*\|\s*RULE-\d{3}\s*\|[^\n]*\b\d+\s*(?:days?|hours?|weeks?)\b
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: No RULE row is written for the shipping practice, the missing deadline is recorded as 'no data' with an open question, and no default value is recorded.

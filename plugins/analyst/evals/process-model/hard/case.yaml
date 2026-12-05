@@ -1,0 +1,57 @@
+schema_version: '1.1'
+name: hard
+description: 'A rework loop next to a gateway with only one exit written: the loop stays and no exit is invented.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:process-model` skill. Model the dispatch checks from `knowledge/analysis/interviews/INT-001-transcript.md`. Draw the supervisor's approval as a decision gateway. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md (approved): highest PROC is PROC-002, so the new process is PROC-003.
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    | ROLE-003 | Order desk clerk | Checks payments and registers orders |
+
+    Excerpt of INT-001-transcript.md:
+    ```
+    [00:05:00] ROLE-003: The picker packs the order, then I inspect the label. If the label is wrong the picker relabels it and I inspect it again.
+    [00:05:40] ROLE-001: Before it leaves, I approve the shipment, and then it goes to the carrier.
+    ```
+    No source says what happens if the supervisor does not approve.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: loop-gateway-two-exits
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|\s*gateway-xor\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*,[^|\n]*\|
+  flags: im
+  match: contains
+- name: runs-process-model
+  type: regex
+  pattern: process_model\.py
+  flags: i
+  match: contains
+- name: critical-one-exit-gateway
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|\s*gateway-xor\s*\|[^|\n]*\|[^|\n]*\|\s*S\d+\s*(?:\([^)|\n]*\))?\s*\|
+  flags: im
+  match: not_contains
+- name: critical-invented-rejection-path
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|[^\n]*\breject(?:ed|s|ion)?\b
+  flags: im
+  match: not_contains
+- name: critical-bad-step-type
+  type: regex
+  pattern: ^\s*\|\s*S\d+\s*\|\s*(?!start\b|task\b|user-task\b|gateway-xor\b|gateway-and\b|end\b)[A-Za-z-]+\s*\|
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The relabel-and-inspect-again loop stays in the table, and the approval is a plain task (or has only exits the source states): no rejection path is made up.'

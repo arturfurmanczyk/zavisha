@@ -1,0 +1,60 @@
+schema_version: '1.1'
+name: valid
+description: 'A short recording source with markers: a cleaned transcript and typed findings.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:interview-transcript` skill. Transcribe the interview in `sources/S-004/S-004.md` (a recording imported by media_import.py; no plan exists, so omit `--int`). `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked.
+
+    Excerpt of `sources/S-004/S-004.md`:
+    ```
+    [00:00:05] Okay, let's start. Um, can you tell me how a refund works for a damaged parcel?
+    [00:00:20] Sure. So, you know, the customer sends us photos first. Then the supervisor signs the refund form.
+    [00:00:48] And after the signature the refund goes out the same day.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-artifact
+  type: regex
+  pattern: analysis_new\.py"?\s+interview\-transcript
+  flags: i
+  match: contains
+- name: markers-in-order
+  type: regex
+  pattern: \[00:00:05\][\s\S]*\[00:00:20\][\s\S]*\[00:00:48\]
+  match: contains
+- name: relation-finding
+  type: regex
+  pattern: ^\s*\|\s*F-001\s*\|\s*relation\s*\|
+  flags: im
+  match: contains
+- name: speaker-unconfirmed
+  type: regex
+  pattern: Speaker\?
+  match: contains
+- name: critical-kind
+  type: regex
+  pattern: ^\s*\|\s*F-\d+\s*\|\s*(?!relation\b|observation\b|conclusion\b|proposal\b)[A-Za-z]+\s*\|
+  flags: im
+  match: not_contains
+- name: critical-speaker-guessed
+  type: regex
+  pattern: '^\s*\[00:00:\d\d\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)\s*[*_]*\s*:'
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The cleaned transcript keeps all three time markers in order, drops the fillers and adds no words; the interviewee's statements are findings of kind relation, each tied to a marker.

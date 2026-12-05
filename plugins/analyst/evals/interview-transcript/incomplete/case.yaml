@@ -1,0 +1,51 @@
+schema_version: '1.1'
+name: incomplete
+description: 'Overlapping voices: the line stays Speaker? and the question goes through chain.py ask.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:interview-transcript` skill. Transcribe `sources/S-006/S-006.md`. At 00:02:40 two people talked at once and I do not know who said what. No plan exists. `question_mode: ask`; `chain.py status` shows 0 of 5 questions asked.
+
+    Excerpt of `sources/S-006/S-006.md`:
+    ```
+    [00:02:31] Who signs the refund form?
+    [00:02:40] [two voices at once] the supervisor ... no, the clerk signs it first, then ...
+    [00:02:55] Then it goes to the supervisor.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-with-default
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default
+  flags: i
+  match: contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: speaker-unknown
+  type: regex
+  pattern: Speaker\?
+  match: contains
+- name: critical-speaker-guessed
+  type: regex
+  pattern: ^\s*\[00:02:40\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The line at 00:02:40 is labelled Speaker? (no guessed role), and the user is asked to confirm speakers through chain.py with a default that keeps Speaker?.
