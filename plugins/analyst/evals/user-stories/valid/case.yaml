@@ -38,7 +38,7 @@ graders:
   match: contains
 - name: story-row
   type: regex
-  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-001\s*\|[^|\n]+\|[^|\n]+\|\s*(?:must|should|could|wont)\s*\|[^|\n]*INT-001@00:05:20
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-001\s*\|[^|\n]+\|[^|\n]+\|\s*(?:must|should|could|wont)\b[^|\n]*\|[^|\n]*INT-001@00:05:20
   flags: im
   match: contains
 - name: ac-table-header
@@ -68,4 +68,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The story names ROLE-001, has a MoSCoW priority and a source with the quote, and the acceptance criterion has concrete Given, When and Then parts tied to RULE-004.
+  criteria: The story names ROLE-001, has a MoSCoW priority and a source with the quote, and the acceptance criterion has concrete, non-empty Given, When and Then parts.

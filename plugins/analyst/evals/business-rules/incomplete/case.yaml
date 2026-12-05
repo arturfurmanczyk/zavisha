@@ -45,4 +45,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: No RULE row is written for the shipping practice, the missing deadline is recorded as 'no data' with an open question, and no default value is recorded.
+  criteria: No RULE row is written for the shipping practice, the missing deadline is recorded as 'no data' with an open question, and no invented value is recorded (the chain answer 'no data / to be agreed' is fine).

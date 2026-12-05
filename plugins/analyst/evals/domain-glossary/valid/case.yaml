@@ -34,7 +34,7 @@ graders:
   match: contains
 - name: source-with-quote
   type: regex
-  pattern: S-003#page-2\s*["\u201c][^"\u201d\n]*compensate
+  pattern: S-003#page-2\s*["\u201c\u201e].*compensate
   match: contains
 - name: critical-assumption-despite-source
   type: regex

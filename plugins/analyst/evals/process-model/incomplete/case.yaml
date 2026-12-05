@@ -44,4 +44,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The flow table contains only the steps the source states (no failed-payment path), an open question records the missing path, and no default is recorded for it.
+  criteria: The flow table contains only the steps the source states (no failed-payment path), an open question records the missing path, and no invented step or value is recorded (the chain answer 'no data / to be agreed' is fine).

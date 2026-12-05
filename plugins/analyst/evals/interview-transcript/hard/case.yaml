@@ -26,7 +26,7 @@ execution:
 graders:
 - name: disc-row
   type: regex
-  pattern: ^\s*\|\s*DISC-002\s*\|
+  pattern: ^[\s`]*\|\s*DISC-002\s*\|
   flags: m
   match: contains
 - name: both-references

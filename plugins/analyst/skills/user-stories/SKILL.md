@@ -103,7 +103,8 @@ Table `ID | Story | Given | When | Then | Source`; `ID` is `AC-NNN` (next = high
 A story that only one weak source suggests, or that two sources contradict (different roles, different
 conditions, different numbers), is not settled by you. Add a `DISC-` row in `domain.md#discrepancies` with both
 versions and their references, status `open`, mention its id in the summary, and keep the story out of the
-table or mark it in `open-questions` until a human decides. The next `DISC` number is the highest in
+table. Do not write the contested story as a row anywhere, not even as a held candidate; describe the need in
+`open-questions` without choosing a version until a human decides. The next `DISC` number is the highest in
 `knowledge/` plus one.
 
 ## 5. Check and render

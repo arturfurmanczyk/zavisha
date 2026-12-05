@@ -76,7 +76,8 @@ Keep `status: draft` and `ai_generated: true`; set `sources` to the `S-NNN` used
     `chain.py ask`; the default answer is "not confirmed, keep Speaker?" (a default cannot hold an id with
     digits). Use a role only after the user confirms it with `--origin user`. In `defaults` mode, or when
     the budget is spent, do not ask: every unconfirmed speaker stays `Speaker?` and an open question records
-    the proposed mapping. Never guess to fill the gap.
+    the proposed mapping. `Interviewer` is a label like any other: until the user confirms it, even the
+    interviewer's questions are `Speaker?`. Never guess to fill the gap.
   - Personal names, for every source type (recordings and notes) and in every section that carries source
     text (`transcript`, `summary`, `findings`, `open-questions`, and `DISC-` rows in `knowledge/domain.md`):
     write the person's role instead. If the role is unclear, flag it (`Speaker?` or an open question) rather
