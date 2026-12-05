@@ -73,6 +73,12 @@ def _template_pairs(repo_root: Path) -> list[tuple[Path, Path]]:
     return pairs
 
 
+def missing_template_sources(repo_root: Path) -> list[str]:
+    """Repo-relative paths of knowledge template sources that are missing (restore them; sync cannot)."""
+    root = Path(repo_root).resolve()
+    return sorted(src.relative_to(root).as_posix() for src, _dst in _template_pairs(root) if not src.is_file())
+
+
 def _drift(src_files: dict[str, bytes], dest: Path) -> list[str]:
     existing = _dest_files(dest)
     diff = [rel for rel, data in src_files.items() if rel not in existing or existing[rel].read_bytes() != data]
@@ -128,10 +134,16 @@ def check(repo_root: Path) -> list[CheckResult]:
             results.append(CheckResult(f"sync.{name}", CheckStatus.PASSED, "vendored copy matches core", loc))
     pairs = _template_pairs(repo_root)
     if pairs:
-        stale = [dst.name if src.is_file() else f"{src.name} (source missing)" for src, dst in pairs
-                 if not src.is_file() or not dst.is_file() or dst.read_bytes() != src.read_bytes()]
+        missing = missing_template_sources(repo_root)
+        stale = [dst.name for src, dst in pairs
+                 if src.is_file() and (not dst.is_file() or dst.read_bytes() != src.read_bytes())]
         loc = "plugins/analyst/templates/knowledge"
-        if stale:
+        if missing:
+            results.append(CheckResult(
+                "sync.analyst.knowledge-templates", CheckStatus.FAILED,
+                f"source template missing: restore {', '.join(missing)} (the single source; the analyst copy "
+                "is vendored from it and sync_core.py cannot recreate it)", loc))
+        elif stale:
             results.append(CheckResult(
                 "sync.analyst.knowledge-templates", CheckStatus.FAILED,
                 f"vendored knowledge templates differ from plugins/zavisha: {', '.join(stale)}; "
@@ -150,7 +162,10 @@ def main(argv: list[str] | None = None) -> int:
         return exit_code(results)
     for path in sync(REPO):
         print(path.relative_to(REPO).as_posix())
-    return 0
+    missing = missing_template_sources(REPO)
+    for rel in missing:
+        print(f"error: source template missing: restore {rel} (sync cannot recreate it)", file=sys.stderr)
+    return 1 if missing else 0
 
 
 if __name__ == "__main__":

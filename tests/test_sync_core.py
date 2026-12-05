@@ -123,5 +123,18 @@ def test_missing_knowledge_template_source_fails_check(tmp_path):
     sync_core.sync(repo)
     (src / "product.md").unlink()
     results = sync_core.check(repo)
-    assert any(r.status is CheckStatus.FAILED and "product.md" in r.message for r in results)
+    failed = [r for r in results if r.status is CheckStatus.FAILED]
+    assert any("restore plugins/zavisha/templates/knowledge/product.md" in r.message for r in failed)
+    assert not any("run scripts/sync_core.py" in r.message for r in failed
+                   if r.check_id == "sync.analyst.knowledge-templates")
     sync_core.sync(repo)  # must not crash on a missing source
+    assert (repo / "plugins" / "analyst" / "templates" / "knowledge" / "product.md").is_file()
+    assert sync_core.missing_template_sources(repo) == ["plugins/zavisha/templates/knowledge/product.md"]
+
+
+def test_main_sync_reports_missing_source(tmp_path, monkeypatch, capsys):
+    repo = make_repo(tmp_path, plugins=("analyst",))
+    (repo / "plugins" / "zavisha" / "templates" / "knowledge").mkdir(parents=True)
+    monkeypatch.setattr(sync_core, "REPO", repo)
+    assert sync_core.main([]) == 1
+    assert "restore plugins/zavisha/templates/knowledge/index.md" in capsys.readouterr().err
