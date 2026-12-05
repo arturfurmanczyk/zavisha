@@ -7,7 +7,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugins" / "architect"
 SKILLS_DIR = PLUGIN / "skills"
-SKILLS = ["adr", "solution-concept"]
+SKILLS = ["adr", "solution-concept", "interface-spec", "impact-analysis"]
 
 
 def _text(name: str) -> str:
@@ -89,3 +89,32 @@ def test_solution_concept_c4_and_numbers_from_source():
     assert "C4Context" in text and "C4Container" in text and "flowchart" in text
     assert "only when the user asks" in text.lower()
     assert "no data" in text
+
+
+def test_interface_spec_no_invention_and_contract_check():
+    text = _text("interface-spec")
+    assert "arch.contract" in text
+    assert re.search(r"[Nn]ever invent a field", text)
+    assert re.search(r"[Nn]ever guess authentication", text)
+    assert "OpenAPI" in text and "AsyncAPI" in text
+    assert "path/to/file.ext:LINE" in text
+    assert "${VAR}" in text and "<placeholder>" in text
+    assert re.search(r"[Nn]ever generate client or server code", text)
+
+
+def test_impact_analysis_none_verified_and_kinds():
+    text = _text("impact-analysis")
+    assert "none-verified" in text
+    for kind in ("change", "read"):
+        assert f"`{kind}`" in text
+    assert "ID | System | Impact | Kind | Source" in text
+    assert "migrations" in text
+
+
+@pytest.mark.parametrize("name", SKILLS[2:])
+def test_defaults_never_number_or_id_and_assumption_needs_a_id(name):
+    text = _text(name)
+    assert "`chain.default-number`" in text
+    assert "`SYS-` or `IF-`" in text
+    assert "only with an `A-NNN`" in text
+    assert "arch.ref-defined" in text
