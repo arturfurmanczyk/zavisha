@@ -227,17 +227,9 @@ def b2_status(results: list[CheckResult]) -> str:
     return "skipped"
 
 
-def write_gate_report(root: Path, target: Path, results: list[CheckResult], findings: list[Finding],
-                      artifact_bytes: bytes | None = None, path_mode: str | None = None) -> Path:
-    """Write the gate report; `artifact_bytes` should be the bytes the judge was shown (default: re-read).
-
-    `path_mode` (`short` | `full`, the gate path that produced the report) is stored as `path`; a report
-    without it (older reports, a lone B2 run) has an unknown path.
-
-    Consumers (the approval step) must not read `open_critical: 0` as clean: it is clean only when
-    `b2_status` is `passed`; `unverified`, `skipped` and `not_run` mean B2 gave no verdict, and
-    `failed` with `open_critical: 0` still has open major findings.
-    """
+def build_gate_report(root: Path, target: Path, results: list[CheckResult], findings: list[Finding],
+                      artifact_bytes: bytes | None = None, path_mode: str | None = None) -> tuple[dict, Path]:
+    """The gate report dict for `target` and the file it is written to (nothing is written)."""
     root = Path(root).resolve()
     target = Path(target)
     target = (target if target.is_absolute() else root / target).resolve()
@@ -256,9 +248,23 @@ def write_gate_report(root: Path, target: Path, results: list[CheckResult], find
         "b2_status": b2_status(results),
         "open_critical": sum(1 for f in findings if f.severity == "critical"),
     }
-    out_dir = root / ".zavisha" / "gates"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / (rel.replace("/", "__") + ".json")
+    out = root / ".zavisha" / "gates" / (rel.replace("/", "__") + ".json")
+    return report, out
+
+
+def write_gate_report(root: Path, target: Path, results: list[CheckResult], findings: list[Finding],
+                      artifact_bytes: bytes | None = None, path_mode: str | None = None) -> Path:
+    """Write the gate report; `artifact_bytes` should be the bytes the judge was shown (default: re-read).
+
+    `path_mode` (`short` | `full`, the gate path that produced the report) is stored as `path`; a report
+    without it (older reports, a lone B2 run) has an unknown path.
+
+    Consumers (the approval step) must not read `open_critical: 0` as clean: it is clean only when
+    `b2_status` is `passed`; `unverified`, `skipped` and `not_run` mean B2 gave no verdict, and
+    `failed` with `open_critical: 0` still has open major findings.
+    """
+    report, out = build_gate_report(root, target, results, findings, artifact_bytes, path_mode)
+    out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")
     tmp.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, out)

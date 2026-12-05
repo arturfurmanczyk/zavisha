@@ -6,7 +6,8 @@
   uv run --script review_record.py TARGET --findings FILE [--root PATH]
 FILE is JSON: {"findings": [{"severity": "critical|major|minor", "message": ..., "quote": ..., "location": ...}]}.
 Works without the zavisha plugin: the report is written to .zavisha/gates/ (created when missing).
-Exit codes: 0 recorded, 1 a check failed, 2 unverified (for example no current gate report) or error.
+Exit codes: 0 recorded, 2 unverified (no current gate report) or error (unreadable findings file,
+missing target, target outside the root).
 """
 from __future__ import annotations
 

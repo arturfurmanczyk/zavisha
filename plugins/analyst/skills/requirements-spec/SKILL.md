@@ -6,7 +6,8 @@ description: Zavisha (Zawisza) workshop. Write the requirements specification wi
 # Write the requirements specification
 
 Result: a draft `knowledge/analysis/requirements.md` with scope, `REQ-` and `NFR-` requirements and a
-traceability matrix that passes `analyst_check.py`, every requirement tracing to a story and a source.
+traceability matrix, every requirement tracing to a story and a source. `analyst_check.py` passes except for
+`analysis.nfr-measurable` on rows whose threshold is still "no data".
 
 ## 0. Read the rules first
 
@@ -91,7 +92,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/analy
 ```
 
 Show the output unchanged and keep the statuses. Fix every `failed` (an unknown story, a missing priority or
-source, a quote that is not in the source) and run again. Report `unverified` as it is. Tell the user the file is
+source, a quote that is not in the source) and run again. One exception: `analysis.nfr-measurable` on a row whose
+`Measure` is "no data" stays `failed` until the threshold is known; never invent a number to clear it, and
+list the row in `open-questions`. Report `unverified` as it is. Tell the user the file is
 a draft that a human approves.
 
 ## 5. Hand over

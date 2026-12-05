@@ -57,8 +57,11 @@ MAJOR = Finding("major", "term differs from the glossary", "buyer", "requirement
 def test_record_merges_with_current_gate_report(tmp_path):
     art = project(tmp_path)
     b2_report(tmp_path, art, [Finding("minor", "b2 note", "q", "L1")])
+    before = report_of(tmp_path, art)
     path, results = review_b3.record(tmp_path, art, [CRIT], NOW)
     report = report_of(tmp_path, art)
+    for key in ("target", "date", "sha256", "path", "results", "b2_status"):
+        assert report[key] == before[key], key
     assert report["open_critical"] == 1
     assert [r["check_id"] for r in report["results"]] == ["b1.version-bump", "b2.review"]
     assert report["path"] == "full" and report["b2_status"] == "passed"

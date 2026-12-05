@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .chain import _atomic_write
-from .judge import SEVERITIES, Finding, write_gate_report
+from .judge import SEVERITIES, Finding, build_gate_report
 from .results import CheckResult, CheckStatus
 from .signals import record_gate_findings
 
@@ -81,9 +81,9 @@ def record(root: Path, target: Path, findings: list[Finding], now: datetime) -> 
     report = _read_report(report_path, sha)
     results: list[CheckResult] = []
     if report is None:
-        report_path = write_gate_report(root, target, [], findings, artifact_bytes=raw)
-        report = json.loads(report_path.read_bytes().decode("utf-8"))
+        report, report_path = build_gate_report(root, target, [], [], artifact_bytes=raw)
         report["findings"] = _tagged(findings)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
         results.append(CheckResult(
             "b3.no-current-gate", CheckStatus.UNVERIFIED,
             "no gate report for the current version of the file; the B3 findings were saved in a new report "
