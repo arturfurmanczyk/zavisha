@@ -274,9 +274,9 @@ def test_a_crashing_check_becomes_an_error_row(tmp_path, monkeypatch):
     assert by_id(results, "doctor.drift").status is CheckStatus.SKIPPED  # later checks ran
 
 
-def test_drift_is_skipped_until_upgrade_exists(tmp_path):
+def test_drift_is_skipped_without_config(tmp_path):
     row = by_id(go(tmp_path), "doctor.drift")
-    assert row.status is CheckStatus.SKIPPED and "/zavisha:upgrade" in row.message
+    assert row.status is CheckStatus.SKIPPED and "doctor.config" in row.message
 
 
 def test_nothing_is_installed_or_started(tmp_path):

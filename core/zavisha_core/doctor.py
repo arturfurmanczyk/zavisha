@@ -28,6 +28,7 @@ from .ner import NerUnavailable, SubprocessNer
 from .ollama import OllamaClient, OllamaError, is_local_host, parse_local_model
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
+from .upgrade import actionable, plan_upgrade
 
 TOOLS = ("git", "uv", "node", "npx", "claude", "gh", "jq", "specify", "openspec", "cc-review", "ollama")
 ENGINE_TIMEOUT_S = 30
@@ -62,8 +63,9 @@ class _Context:
     """Inputs of one doctor run plus values several checks share (computed at most once)."""
 
     def __init__(self, root: Path, which: Callable, run: Callable, ollama: OllamaClient | None,
-                 hw: Hardware | None) -> None:
+                 hw: Hardware | None, templates_dir: Path | None = None) -> None:
         self.root, self.which, self.run, self._ollama, self._hw = root, which, run, ollama, hw
+        self.templates_dir = templates_dir if templates_dir is not None else _templates_dir()
         self.cfg: WorkshopConfig | None = None
         self._cc: CheckResult | str | None = None
         self._probe: tuple[str, list[dict]] | OllamaError | None = None
@@ -90,6 +92,15 @@ class _Context:
 
     def hardware(self) -> Hardware:
         return self._hw if self._hw is not None else detect_hardware(self.run)
+
+
+def _templates_dir() -> Path | None:
+    """The zavisha plugin templates: next to the vendored lib/ (plugin) or in plugins/zavisha (repo checkout)."""
+    here = Path(__file__).resolve()
+    for candidate in (here.parents[2] / "templates", here.parents[2] / "plugins" / "zavisha" / "templates"):
+        if (candidate / "project").is_dir():
+            return candidate
+    return None
 
 
 # --- checks ---------------------------------------------------------------------------------------
@@ -299,8 +310,30 @@ def check_code_review(ctx: _Context) -> list[CheckResult]:
 
 
 def check_drift(ctx: _Context) -> list[CheckResult]:
-    """Seam for Task 14: replace the body with a `plan_upgrade` based comparison (failed: run /zavisha:upgrade)."""
-    return [_r("doctor.drift", CheckStatus.SKIPPED, "drift check arrives with /zavisha:upgrade")]
+    """Managed files that differ from the plugin templates (via `plan_upgrade`); the fix is /zavisha:upgrade."""
+    check_id = "doctor.drift"
+    if ctx.cfg is None or not (ctx.root / ".zavisha" / "config.yml").is_file():
+        return [_r(check_id, CheckStatus.SKIPPED, "no valid .zavisha/config.yml (see doctor.config); "
+                   "nothing to compare with the templates")]
+    if ctx.templates_dir is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "plugin templates not found next to this install; drift not checked")]
+    changes, notes = plan_upgrade(ctx.root, ctx.templates_dir)
+    problems = [r for r in notes if r.status is CheckStatus.ERROR]
+    problems += [_r("doctor.drift", CheckStatus.ERROR, f"{c.reason}", c.path.as_posix())
+                 for c in changes if c.action == "error"]
+    if problems:
+        return [_r(check_id, CheckStatus.ERROR, f"cannot compare with the templates: {problems[0].message}",
+                   problems[0].location)]
+    pending = actionable(changes)
+    if pending:
+        paths = ", ".join(c.path.as_posix() for c in pending)
+        rows = [_r(check_id, CheckStatus.FAILED,
+                   f"{len(pending)} managed file(s) differ from the plugin templates: {paths}; "
+                   "run /zavisha:upgrade", pending[0].path.as_posix())]
+    else:
+        rows = [_r(check_id, CheckStatus.PASSED, "managed files match the plugin templates")]
+    rows += [_r("doctor.drift.knowledge-section", r.status, r.message, r.location) for r in notes]
+    return rows
 
 
 CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
@@ -318,9 +351,10 @@ CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
 
 
 def run_doctor(root: Path, *, which: Callable = shutil.which, run: Callable = run_bounded,
-               ollama: OllamaClient | None = None, hw: Hardware | None = None) -> list[CheckResult]:
+               ollama: OllamaClient | None = None, hw: Hardware | None = None,
+               templates_dir: Path | None = None) -> list[CheckResult]:
     """All doctor checks for the project at `root`; read-only, never raises."""
-    ctx = _Context(Path(root), which, run, ollama, hw)
+    ctx = _Context(Path(root), which, run, ollama, hw, templates_dir)
     results: list[CheckResult] = []
     for check_id, check in CHECKS:
         try:
