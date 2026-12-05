@@ -43,6 +43,17 @@ class _Row:
 
 TableRow = _Row  # public name for callers that read table rows (gates)
 
+PLACEHOLDER_PREFIX = "Example:"
+
+
+def is_placeholder(row: _Row) -> bool:
+    """A template placeholder row: its name/description cell (the one after the ID) starts with
+    `Example:` (ignoring `*` and backtick emphasis). Such rows illustrate a table; they never stand for a
+    real role, term, rule or process."""
+    if len(row.cells) < 2:
+        return False
+    return re.sub(r"[*`]", "", row.cells[1]).strip().startswith(PLACEHOLDER_PREFIX)
+
 
 @dataclass
 class _Scan:

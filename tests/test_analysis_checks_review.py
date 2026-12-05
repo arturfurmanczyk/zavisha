@@ -16,7 +16,7 @@ def test_role_cells_with_emphasis_and_empty_role_names(tmp_path):
     domain = tmp_path / "knowledge" / "domain.md"
     domain.write_text(domain.read_text(encoding="utf-8").replace(
         ROLE_ROW, ROLE_ROW + "\n| ROLE-002 |  | nothing |", 1), encoding="utf-8")
-    path = _stories(tmp_path, ["| US-001 | **Example: support agent** | x | y | must | ASSUMPTION |",
+    path = _stories(tmp_path, ["| US-001 | **support agent** | x | y | must | ASSUMPTION |",
                                "| US-002 | `ROLE-001` | x | y | must | ASSUMPTION |",
                                "| US-003 |  | x | y | must | ASSUMPTION |"],
                     ["| AC-001 | US-001 US-002 US-003 | a | b | c | ASSUMPTION |"])

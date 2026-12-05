@@ -192,3 +192,34 @@ def test_scenarios_exit_code_only_for_requested_and_empty_story_warning(project)
     missing = subprocess.run([sys.executable, str(SCRIPT), "scenarios", str(project.with_name("none.md")),
                               "--ids", "US-001"], capture_output=True, text=True, encoding="utf-8")
     assert missing.returncode == 2
+
+
+def test_unknown_role_name_reported_like_the_gate(project):
+    _write(project, "| US-003 | Shift Manager | to print the board | it can be pinned | could | S-001#page-4 |\n"
+                    "| US-004 | warehouse clerk | to print the board | it can be pinned | could | S-001#page-4 |\n")
+    _, results = st.load_stories(project)
+    bad = [r for r in results if r.check_id == "stories.role" and r.status is CheckStatus.FAILED]
+    assert sorted(r.message.split(":", 1)[0] for r in bad) == ["US-002", "US-004"]
+    assert "warehouse clerk" in next(r.message for r in bad if r.message.startswith("US-004"))
+
+
+def test_placeholder_role_is_unknown(project):
+    """A template `Example:` role row never resolves: the story fails like an unknown role."""
+    (project.parents[2] / "domain.md").write_text(
+        DOMAIN.replace("| ROLE-001 | shift manager | Plans the shift |",
+                       "| ROLE-001 | Example: support agent | Decides on return requests |"),
+        encoding="utf-8", newline="\n")
+    stories, results = st.load_stories(project)
+    assert stories[0].role == "ROLE-001"
+    bad = [r for r in results if r.check_id == "stories.role" and r.status is CheckStatus.FAILED]
+    assert any(r.message.startswith("US-001") for r in bad)
+    assert "Example:" not in st.render(stories, "en", I18N)
+
+
+def test_undecodable_file_is_an_error(project):
+    project.write_bytes(b"\xff\xfe not utf-8 \xc3\x28")
+    stories, results = st.load_stories(project)
+    assert stories == [] and [r.status for r in results] == [CheckStatus.ERROR]
+    run = subprocess.run([sys.executable, str(SCRIPT), "render", str(project), "--root", str(project.parents[3])],
+                         capture_output=True, text=True, encoding="utf-8")
+    assert run.returncode == 2 and "stories.load" in run.stderr and "Traceback" not in run.stderr

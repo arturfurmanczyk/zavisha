@@ -46,8 +46,19 @@ def _add_role(root, name="kierownik zmiany", id_="ROLE-002"):
     domain.write_text(text.replace(ROLE_ROW, f"{ROLE_ROW}\n| {id_} | {name} | Prowadzi zmiane |", 1), encoding="utf-8")
 
 
-def _stories(root, stories, criteria, slug="s"):
+REAL_ROLE_ROW = "| ROLE-001 | support agent | Decides on return requests |"
+
+
+def _real_role(root):
+    """Turn the template's `Example:` role (a placeholder) into a real ROLE-001."""
+    domain = root / "knowledge" / "domain.md"
+    domain.write_text(domain.read_text(encoding="utf-8").replace(ROLE_ROW, REAL_ROLE_ROW, 1), encoding="utf-8")
+
+
+def _stories(root, stories, criteria, slug="s", real_role=True):
     path = _make(root, "user-stories", slug=slug)
+    if real_role:
+        _real_role(root)
     _replace_line(path, "| US-NNN", stories)
     _replace_line(path, "| AC-NNN", criteria)
     return path
@@ -68,6 +79,24 @@ def test_good_user_stories_pass(tmp_path):
     path = _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
     results = _run(path, tmp_path)
     assert not [r for r in results if r.status is not CheckStatus.PASSED], results
+
+
+def test_placeholder_role_is_not_a_role(tmp_path):
+    """The template's `ROLE-001 | Example: support agent` row is a placeholder: citing it fails."""
+    path = _stories(tmp_path, [GOOD_STORY, "| US-002 | Example: support agent | x | y | must | ASSUMPTION |"],
+                    ["| AC-001 | US-001 US-002 | a | b | c 1 | ASSUMPTION |"], real_role=False)
+    failed = [r for r in _run(path, tmp_path)
+              if r.check_id == "analysis.story-role" and r.status is CheckStatus.FAILED]
+    assert len(failed) == 2, failed
+
+
+def test_is_placeholder():
+    from zavisha_core.knowledge_checks import TableRow, is_placeholder
+    row = lambda *cells: TableRow(Path("x.md"), 1, list(cells), "roles", None)  # noqa: E731
+    assert is_placeholder(row("ROLE-001", "Example: support agent", "x"))
+    assert is_placeholder(row("ROLE-001", "**Example: support agent**", "x"))
+    assert not is_placeholder(row("ROLE-001", "support agent", "Example: decides"))
+    assert not is_placeholder(row("ROLE-001"))
 
 
 def test_story_role_polish_normalized(tmp_path):

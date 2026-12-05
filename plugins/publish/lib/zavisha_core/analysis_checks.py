@@ -15,7 +15,7 @@ from . import bpmn
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
 from .gates import _language, _terms_in
-from .knowledge_checks import collect_ids, normalize_term, table_rows
+from .knowledge_checks import collect_ids, is_placeholder, normalize_term, table_rows
 from .quotes import check_quotes, parse_time
 from .results import CheckResult, CheckStatus
 
@@ -107,11 +107,16 @@ def check_inputs(art: Artifact, root: Path) -> list[CheckResult]:
 
 # --- user-stories ------------------------------------------------------------------------------------
 
+def role_rows(domain: Path) -> list:
+    """Rows of the `roles` table of `domain` that define a real role (template `Example:` rows left out)."""
+    return [r for r in table_rows(domain, "roles") if not is_placeholder(r)]
+
+
 def _roles(root: Path) -> tuple[set[str], set[str]] | None:
     domain = root / "knowledge" / "domain.md"
     if not domain.is_file():
         return None
-    rows = table_rows(domain, "roles")
+    rows = role_rows(domain)
     names = {normalize_term(_plain(r.cells[1])) for r in rows if len(r.cells) > 1}
     return {_plain(r.cells[0]) for r in rows}, names - {""}
 

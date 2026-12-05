@@ -72,6 +72,13 @@ def test_linear_flow_renders(tmp_path):
 def test_lanes_from_roles(tmp_path):
     path = _model(tmp_path, LINEAR)
     domain = tmp_path / "knowledge" / "domain.md"
+    root_xml = lambda: ET.fromstring((path.parent / "PROC-001.bpmn").read_bytes())  # noqa: E731
+    assert not _failed(bpmn.render(path, tmp_path))
+    # the template's `Example:` role is a placeholder: its name is never used as a lane name
+    assert not any("Example:" in (lane.get("name") or "") for lane in root_xml().iter("{%s}lane" % NS["b"]))
+    text = domain.read_text(encoding="utf-8")
+    domain.write_text(text.replace("| ROLE-001 | Example: support agent |", "| ROLE-001 | support agent |", 1),
+                      encoding="utf-8")
     results = bpmn.render(path, tmp_path)
     assert not _failed(results), results
     root = ET.fromstring((path.parent / "PROC-001.bpmn").read_bytes())

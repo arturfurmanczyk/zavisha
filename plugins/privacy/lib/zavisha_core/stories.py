@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import i18n
-from .analysis_checks import _cell, _plain, _r as _result
-from .knowledge_checks import table_rows
+from .analysis_checks import _cell, _plain, _r as _result, role_rows
+from .knowledge_checks import normalize_term, table_rows
 from .results import CheckResult, CheckStatus
 
 _ROLE_ID_RE = re.compile(r"ROLE-\d+")
@@ -44,15 +44,23 @@ def _infer_root(path: Path) -> Path | None:
 def load_stories(path: Path, root: Path | None = None) -> tuple[list[Story], list[CheckResult]]:
     """Stories with their criteria. A `ROLE-NNN` in `As a` becomes the Role cell of the `roles` table of
     `<root>/knowledge/domain.md` (the root the gate uses; inferred from the file path when omitted); an
-    unknown id is kept and reported. An AC row citing no known story is reported as `stories.criterion-story`."""
+    unknown id or role name (template `Example:` rows are not roles) is kept and reported, as the gate
+    does. A file that is not UTF-8 is an `error` with no stories. An AC row citing no known story is
+    reported as `stories.criterion-story`."""
     path = Path(path)
+    try:
+        path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [], [_result("stories.load", CheckStatus.ERROR,
+                            f"cannot read the stories file as UTF-8 ({type(exc).__name__})", path)]
     results: list[CheckResult] = []
     root = Path(root) if root is not None else _infer_root(path)
     domain = root / "knowledge" / "domain.md" if root is not None else None
     if domain is not None and not domain.is_file():
         domain = None
-    roles = ({_plain(r.cells[0]): _plain(r.cells[1]) for r in table_rows(domain, "roles") if len(r.cells) > 1}
+    roles = ({_plain(r.cells[0]): _plain(r.cells[1]) for r in role_rows(domain) if len(r.cells) > 1}
              if domain else None)
+    names = {normalize_term(n) for n in roles.values()} - {""} if roles is not None else set()
     criteria_rows = table_rows(path, "acceptance-criteria")
     stories: list[Story] = []
     for row in table_rows(path, "stories"):
@@ -68,6 +76,13 @@ def load_stories(path: Path, root: Path | None = None) -> tuple[list[Story], lis
             else:
                 results.append(_result("stories.role", CheckStatus.FAILED,
                                        f"{sid}: {role} is not a role in knowledge/domain.md", f"{row.path}:{row.line}"))
+        elif roles is None:
+            results.append(_result("stories.role", CheckStatus.UNVERIFIED,
+                                   f"{sid}: {role or '(empty)'}: knowledge/domain.md not found; the role cannot be verified",
+                                   f"{row.path}:{row.line}"))
+        elif normalize_term(role) not in names:
+            results.append(_result("stories.role", CheckStatus.FAILED,
+                                   f"{sid}: role '{role}' is not a role in knowledge/domain.md", f"{row.path}:{row.line}"))
         story = Story(sid, role, _cell(row, "I want"), _cell(row, "So that"),
                       _cell(row, "Priority"), _cell(row, "Source"))
         for c in criteria_rows:

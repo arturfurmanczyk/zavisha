@@ -16,7 +16,7 @@ from pathlib import Path
 from .analysis_spec import _result
 from .artifact import Artifact, parse_artifact
 from .chain import _atomic_write
-from .knowledge_checks import table_rows
+from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 
 STEP_TYPES = ("start", "task", "user-task", "gateway-xor", "gateway-and", "end")
@@ -330,7 +330,7 @@ def lane_names(root: Path) -> dict[str, str]:
     if not domain.is_file():
         return {}
     return {_plain(r.cells[0]): _plain(r.cells[1]) for r in table_rows(domain, "roles")
-            if len(r.cells) > 1 and _ROLE_RE.fullmatch(_plain(r.cells[0])) and _plain(r.cells[1])}
+            if len(r.cells) > 1 and not is_placeholder(r) and _ROLE_RE.fullmatch(_plain(r.cells[0])) and _plain(r.cells[1])}
 
 
 def expected_xml(path: Path, root: Path, steps: list[Step], pid: str) -> str:
