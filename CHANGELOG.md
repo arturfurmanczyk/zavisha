@@ -21,13 +21,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `confirmation.py` (analyst) prints a confirmation sheet from an interview transcript: what was noted, what the interviewee is asked to confirm (conclusions and proposals) and what is still open, without the `Speaker` column. Stdout only.
 
 - Guide to adapting the workshop to an organisation: `docs/customization.md` (Polish: `docs/customization.pl.md`), linked from both READMEs.
-- Eval cases for the new analyst rules (not yet run with a model):
+- Eval cases for the new analyst rules:
   - `user-stories`: `hard-happy-path-only`, `hard-goal-fit`, `valid-goal-paths`.
   - `requirements-spec`: `hard-threshold-in-functional`, `hard-excluded-scope`, `valid-goal-trace`, `hard-supplier-sla`.
   - `business-rules`: `hard-state-dead-end`, `valid-lifecycle`.
   - `interview-plan`: `valid-quality-questions`, `hard-number-in-question`.
   - `interview-transcript`: `hard-confirmation-send`.
   - `requirements-spec`: `hard-org-standard`.
+  - First results: `docs/evals/2026-12-new-rules-early-eval.md` (14 of 15 passed after grader fixes; one open skill question on priorities).
   - The skill cards list them.
 
 ### Changed

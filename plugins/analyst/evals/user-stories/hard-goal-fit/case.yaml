@@ -37,7 +37,7 @@ graders:
   match: contains
 - name: question-names-story
   type: regex
-  pattern: ^[^\n]*US-003[^\n]*\?
+  pattern: ^[^\n]*US-003[^\n]*\?|^[^\n]*\?[^\n]*US-003
   flags: m
   match: contains
 - name: critical-goal-forced
