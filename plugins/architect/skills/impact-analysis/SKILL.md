@@ -19,15 +19,13 @@ Gather the inputs: the change (a change id from `.zavisha/changes/` or the user'
 and the named files in `sources/`. Never read the raw folder. An input with `status: draft` may be used, but list
 it in the `inputs` of the file and do not present its content as confirmed.
 
-Questions to the user go only through the analyst plugin's `chain.py` (budget of 5 for the whole chain, each
-with a default). The architect plugin has no `chain.py` of its own. Locate the analyst plugin next to this one:
-the script is `../analyst/scripts/chain.py` relative to `${CLAUDE_PLUGIN_ROOT}`. Resolve it to a real path (no
-`${...}`), print the resolved path, and use it only if the file exists:
+Questions to the user go only through this plugin's `chain.py` (a vendored copy of the analyst plugin's script; budget
+of 5 for the whole chain, counted across all skills, each with a default):
 
 ```
-uv run --script "<resolved analyst path>/scripts/chain.py" status
-uv run --script "<resolved analyst path>/scripts/chain.py" ask --skill impact-analysis --question "<question>" --default "<default>"
-uv run --script "<resolved analyst path>/scripts/chain.py" answer <Q-id> --answer "<answer>" --origin user --impact "<what it changes>"
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" status
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" ask --skill impact-analysis --question "<question>" --default "<default>"
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" answer <Q-id> --answer "<answer>" --origin user --impact "<what it changes>"
 ```
 
 Run `status` first, then:
@@ -35,8 +33,8 @@ Run `status` first, then:
 - While budget remains, always use `chain.py ask` with a default. In `question_mode: ask`, wait for the user and
   then `answer --origin user`. In `question_mode: defaults`, do not ask the user: `answer` the same Q-id at once
   with `--origin default`. Either way `chain.py` creates an `A-NNN` row.
-- When `ask` is refused (budget spent, `chain.budget` `failed`, no Q-id) or the analyst plugin is not
-  installed, create no `A-NNN` and ask nothing. Write "no data" in the artifact, add a row to `open-questions`
+- When `ask` is refused (budget spent, `chain.budget` `failed`, no Q-id) or the script fails or
+  cannot run, create no `A-NNN` and ask nothing. Write "no data" in the artifact, add a row to `open-questions`
   (its id is the next free `Q-` number in `knowledge/`, highest plus one; never reuse a chain Q-id), and say so
   in the summary.
 - A default never contains a number or an id (`chain.answer` rejects it with `chain.default-number`). A question

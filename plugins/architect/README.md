@@ -17,7 +17,7 @@ Version 0.4.0. Every skill writes a draft under `knowledge/architecture/`; a hum
 
 ## Chain
 
-as-is-architecture, tech-debt, solution-concept, adr, interface-spec, impact-analysis, then `/zavisha:gate` and `approve`. Each skill reads the previous drafts and approved knowledge only; a claim cites its source or is marked `ASSUMPTION`, and a number that no source gives is never invented. Questions go through the analyst plugin's `chain.py` (shared budget of 5, each with a default), so install `analyst` next to this plugin.
+as-is-architecture, tech-debt, solution-concept, adr, interface-spec, impact-analysis, then `/zavisha:gate` and `approve`. Each skill reads the previous drafts and approved knowledge only; a claim cites its source or is marked `ASSUMPTION`, and a number that no source gives is never invented. Questions go through the plugin's own copy of `chain.py` (shared budget of 5, each with a default); no other plugin is needed for it.
 
 ## Scripts
 

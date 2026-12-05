@@ -51,9 +51,11 @@ def test_skill_never_writes_approved(name):
 
 
 @pytest.mark.parametrize("name", SKILLS)
-def test_skill_handles_missing_analyst_plugin(name):
+def test_skill_uses_own_chain_script_and_fallback(name):
     text = _text(name)
-    assert "../analyst/scripts/chain.py" in text
+    assert "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" in text
+    assert "../analyst" not in text
+    assert "<resolved analyst path>" not in text
     assert "no data" in text
     assert "open-questions" in text
 

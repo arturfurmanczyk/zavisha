@@ -149,26 +149,43 @@ def test_architect_vendoring(tmp_path):
     rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
     rules.parent.mkdir(parents=True)
     rules.write_bytes(b"# rules\n")
+    chain_src = repo / "plugins" / "analyst" / "scripts" / "chain.py"
+    chain_src.parent.mkdir(parents=True)
+    chain_src.write_bytes(b"# chain\n")
+    asm = repo / "plugins" / "analyst" / "templates" / "analysis" / "assumptions.md"
+    asm.parent.mkdir(parents=True)
+    asm.write_bytes(b"# assumptions\n")
     sync_core.sync(repo)
     arch = repo / "plugins" / "architect"
     assert (arch / "lib" / "zavisha_core" / "__init__.py").read_bytes() == b"VALUE = 1\n"
     for n in ("index", "architecture"):
         assert (arch / "templates" / "knowledge" / f"{n}.md").read_bytes() == f"# {n}\n".encode()
-    assert not (arch / "templates" / "knowledge" / "domain.md").exists()
+    assert (arch / "templates" / "knowledge" / "domain.md").read_bytes() == b"# domain\n"
+    assert (arch / "scripts" / "chain.py").read_bytes() == b"# chain\n"
+    assert (arch / "templates" / "analysis" / "assumptions.md").read_bytes() == b"# assumptions\n"
     assert (arch / "references" / "standing-rules.md").read_bytes() == b"# rules\n"
     assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
     assert sync_core.sync(repo) == []
     rules.write_bytes(b"# changed\n")
     failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
     assert failed == {"sync.architect.standing-rules"}
+    chain_src.write_bytes(b"# chain v2\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert "sync.architect.chain" in failed
+    sync_core.sync(repo)
+    assert (arch / "scripts" / "chain.py").read_bytes() == b"# chain v2\n"
 
 
 def test_architect_vendoring_main_check_exit_code(tmp_path, monkeypatch):
     repo = make_repo(tmp_path, plugins=("architect",))
     k_src = repo / "plugins" / "zavisha" / "templates" / "knowledge"
     k_src.mkdir(parents=True)
-    for n in ("index", "architecture"):
+    for n in ("index", "domain", "architecture"):
         (k_src / f"{n}.md").write_bytes(b"x\n")
+    for rel in ("scripts/chain.py", "templates/analysis/assumptions.md"):
+        f = repo / "plugins" / "analyst" / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"c\n")
     rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
     rules.parent.mkdir(parents=True)
     rules.write_bytes(b"r\n")

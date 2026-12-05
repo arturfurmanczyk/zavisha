@@ -58,7 +58,7 @@ def _plugin_dirs(repo_root: Path) -> list[tuple[str, Path]]:
 
 
 KNOWLEDGE_TEMPLATES = ("index.md", "domain.md", "product.md")
-ARCHITECT_KNOWLEDGE_TEMPLATES = ("index.md", "architecture.md")
+ARCHITECT_KNOWLEDGE_TEMPLATES = ("index.md", "domain.md", "architecture.md")  # domain.md: chain.py creates it with the register
 
 
 def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]]]]:
@@ -66,6 +66,8 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
     root = Path(repo_root).resolve()
     k_src = root / "plugins" / "zavisha" / "templates" / "knowledge"
     rules_src = root / "plugins" / "analyst" / "references" / "standing-rules.md"
+    chain_src = root / "plugins" / "analyst" / "scripts" / "chain.py"
+    assumptions_src = root / "plugins" / "analyst" / "templates" / "analysis" / "assumptions.md"
     groups = []
     for name, plugin in _plugin_dirs(root):
         if name == "analyst":
@@ -78,6 +80,10 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
                                                    for f in ARCHITECT_KNOWLEDGE_TEMPLATES]))
             groups.append(("sync.architect.standing-rules", "plugins/architect/references",
                            "standing rules", [(rules_src, plugin / "references" / "standing-rules.md")]))
+            groups.append(("sync.architect.chain", "plugins/architect/scripts",
+                           "chain script and register template",
+                           [(chain_src, plugin / "scripts" / "chain.py"),
+                            (assumptions_src, plugin / "templates" / "analysis" / "assumptions.md")]))
     return groups
 
 
