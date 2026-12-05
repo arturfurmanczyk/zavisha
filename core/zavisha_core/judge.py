@@ -293,8 +293,11 @@ def build_gate_report(root: Path, target: Path, results: list[CheckResult], find
     return report, out
 
 
-def _b3_findings(report_path: Path, sha: str) -> list[dict]:
-    """B3 findings (`"gate": "b3"`) of the existing report at `report_path` when it is for the same bytes
+CARRIED_GATES = ("b3", "code")
+
+
+def _carried_findings(report_path: Path, sha: str) -> list[dict]:
+    """B3 and code-review findings (`"gate": "b3"` / `"code"`) of the existing report at `report_path` when it is for the same bytes
     (`sha256` equal to `sha`); a report for another version, or an unreadable one, carries nothing."""
     try:
         old = json.loads(report_path.read_bytes().decode("utf-8"))
@@ -302,7 +305,7 @@ def _b3_findings(report_path: Path, sha: str) -> list[dict]:
         return []
     if not isinstance(old, dict) or old.get("sha256") != sha or not isinstance(old.get("findings"), list):
         return []
-    return [f for f in old["findings"] if isinstance(f, dict) and f.get("gate") == "b3"]
+    return [f for f in old["findings"] if isinstance(f, dict) and f.get("gate") in CARRIED_GATES]
 
 
 def write_gate_report(root: Path, target: Path, results: list[CheckResult], findings: list[Finding],
@@ -312,15 +315,16 @@ def write_gate_report(root: Path, target: Path, results: list[CheckResult], find
     `path_mode` (`short` | `full`, the gate path that produced the report) is stored as `path`; a report
     without it (older reports, a lone B2 run) has an unknown path.
 
-    B3 findings (`"gate": "b3"`, written by `review_b3`) of an existing report for the same bytes are
-    carried over unchanged and counted in `open_critical`; for other bytes they are dropped.
+    B3 findings (`"gate": "b3"`, written by `review_b3`) and code-review findings (`"gate": "code"`,
+    written by `code_review`) of an existing report for the same bytes are carried over unchanged and
+    counted in `open_critical`; for other bytes they are dropped.
 
     Consumers (the approval step) must not read `open_critical: 0` as clean: it is clean only when
     `b2_status` is `passed`; `unverified`, `skipped` and `not_run` mean B2 gave no verdict, and
     `failed` with `open_critical: 0` still has open major findings.
     """
     report, out = build_gate_report(root, target, results, findings, artifact_bytes, path_mode)
-    carried = _b3_findings(out, report["sha256"])
+    carried = _carried_findings(out, report["sha256"])
     if carried:
         report["findings"] += carried
         report["open_critical"] += sum(1 for f in carried if f.get("severity") == "critical")

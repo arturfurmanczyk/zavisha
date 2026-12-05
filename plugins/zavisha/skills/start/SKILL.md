@@ -110,7 +110,7 @@ subagent (AI-Assist); `none` for a skipped stage.
   Superpowers owns tasks and the build. Never use Spec Kit and OpenSpec in one repo.
 - **plan** - invoke `superpowers:writing-plans` on the spec.
 - **build** - see section 6.
-- **review** - run the gate, then cc-review if installed (if not, say so and skip):
+- **review** - run the gate first, then the code review with cc-review (always in no-fix mode):
 
   ```
   uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/gate.py" run <file> --path <short|full>
@@ -119,8 +119,21 @@ subagent (AI-Assist); `none` for a skipped stage.
   `<file>` is the spec engine's status file for the change (OpenSpec:
   `openspec/changes/<id>/proposal.md`; Spec Kit: `specs/<id>/spec.md`), or the change's `.zavisha/changes/<dir>/change.md` when there is
   no spec engine (B1 checks a change record's frontmatter and version only). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
-  user says the change has extra agreements. Use `/zavisha:gate` for the interpretation. Fix rounds: after
-  each fix re-run the review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on
+  user says the change has extra agreements. Use `/zavisha:gate` for the interpretation.
+
+  Then, from the project root, the code review of the change (`--base` is the branch the change started from):
+
+  ```
+  uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/code_review.py" --profile quick --base <ref>
+  ```
+
+  Use `--profile thorough` before a release. cc-review is a third-party Claude Code plugin that this script
+  drives with `--no-fix`: it never edits code and never runs with a permission bypass. Its findings are saved
+  in `.zavisha/gates/code-review.json` as `gate: code` for the sha of the reviewed diff; a `critical` finding
+  blocks until it is resolved. When the table says `skipped` (cc-review, `jq`, `yq`, `bash` or `gh` is not
+  installed), say so plainly, relay the printed install commands for the user to run (never run them) and do
+  not pretend a review happened; `unverified` means no verdict, never "clean".
+  Fix rounds: after each fix re-run the gate and the code review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on
   the escalated model (section 5). If it still fails after round 3, stop: hand over to the human with a
   summary of the open findings and never keep looping. Then the human runs
   `/zavisha:approve`.

@@ -44,6 +44,14 @@ exist or says something else, a rule the artifact contradicts or silently drops.
 places verbatim with file and line, as an `unverified` row (`gate.b3`): your reading is a judgement, not a
 check. If you find nothing, say that you found nothing, not that the artifact is consistent.
 
+## Code review findings (`gate: code`)
+
+The code review stage (`/zavisha:start`, review) runs `code_review.py` (cc-review in no-fix mode) and saves
+its findings as `gate: code` in `.zavisha/gates/code-review.json` for the sha of the reviewed diff. Treat
+them like B3 findings: a `critical` one blocks until it is resolved, a report for another diff is stale, and a
+`skipped` or `unverified` code review is reported as such, never as clean. When the same report also holds
+`gate: code` findings for the same content, `gate.py` keeps them.
+
 ## 4. Summarise
 
 - Group findings by severity. A `critical` finding blocks: it must be addressed before `/zavisha:approve`

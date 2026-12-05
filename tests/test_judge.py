@@ -496,3 +496,39 @@ def test_report_sha_matches_bytes_sent_to_judge(tmp_path):
     import hashlib
     data = json.loads((root / ".zavisha" / "gates" / "spec.md.json").read_text(encoding="utf-8"))
     assert data["sha256"] == hashlib.sha256(judge.calls[0][0].encode("utf-8")).hexdigest()
+
+
+def _code_report(tmp_path, art, sha):
+    """A gate report for `art` that already holds a gate-code critical finding, forged for `sha`."""
+    results = [CheckResult("b1.x", CheckStatus.PASSED, "ok")]
+    out = write_gate_report(tmp_path, art, results, [])
+    report = json.loads(out.read_text(encoding="utf-8"))
+    report["sha256"] = sha
+    report["findings"] = [{"severity": "critical", "file": "a.py", "line": 3, "message": "injection",
+                           "gate": "code"}]
+    report["open_critical"] = 1
+    out.write_text(json.dumps(report), encoding="utf-8", newline="\n")
+    return out
+
+
+def test_code_findings_carried_for_same_sha(tmp_path):
+    art = tmp_path / "a.md"
+    art.write_text("one\n", encoding="utf-8", newline="\n")
+    import hashlib
+    out = _code_report(tmp_path, art, hashlib.sha256(art.read_bytes()).hexdigest())
+    write_gate_report(tmp_path, art, [CheckResult("b1.x", CheckStatus.PASSED, "ok")], [])
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert [f["gate"] for f in report["findings"]] == ["code"]
+    assert report["open_critical"] == 1
+
+
+def test_code_findings_dropped_for_new_sha(tmp_path):
+    art = tmp_path / "a.md"
+    art.write_text("one\n", encoding="utf-8", newline="\n")
+    import hashlib
+    out = _code_report(tmp_path, art, hashlib.sha256(art.read_bytes()).hexdigest())
+    art.write_text("two\n", encoding="utf-8", newline="\n")
+    write_gate_report(tmp_path, art, [CheckResult("b1.x", CheckStatus.PASSED, "ok")], [])
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["findings"] == []
+    assert report["open_critical"] == 0
