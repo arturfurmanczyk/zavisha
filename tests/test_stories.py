@@ -126,14 +126,69 @@ def _tree(root: Path) -> dict[str, bytes]:
 def test_cli_render_writes_nothing(project, tmp_path):
     root = project.parents[3]
     before = _tree(root)
-    run = subprocess.run([sys.executable, str(SCRIPT), "render", str(project), "--lang", "pl"],
+    run = subprocess.run([sys.executable, str(SCRIPT), "render", str(project), "--lang", "pl", "--root", str(root)],
                          capture_output=True, text=True, encoding="utf-8")
     assert "Jako shift manager chcę" in run.stdout
     assert run.returncode == 1  # ROLE-009 is unknown: reported, not fatal to the rendering
-    scen = subprocess.run([sys.executable, str(SCRIPT), "scenarios", str(project), "--ids", "US-001"],
+    scen = subprocess.run([sys.executable, str(SCRIPT), "scenarios", str(project), "--ids", "US-001", "--root", str(root)],
                           capture_output=True, text=True, encoding="utf-8")
     assert "#### Scenario: AC-001" in scen.stdout
-    bad = subprocess.run([sys.executable, str(SCRIPT), "scenarios", str(project), "--ids", "US-077"],
+    assert scen.returncode == 0  # ROLE-009 belongs to US-002, which was not requested
+    bad = subprocess.run([sys.executable, str(SCRIPT), "scenarios", str(project), "--ids", "US-077", "--root", str(root)],
                          capture_output=True, text=True, encoding="utf-8")
     assert bad.returncode == 2 and "US-077" in bad.stderr
     assert _tree(root) == before
+
+
+def _write(project, extra_story="", extra_ac=""):
+    marker = "\n<!-- section: acceptance-criteria -->"
+    text = STORIES.replace(marker, extra_story + marker)
+    project.write_text(text.rstrip("\n") + "\n" + extra_ac, encoding="utf-8", newline="\n")
+
+
+def test_pl_polish_sentence(project):
+    _write(project, "| US-003 | ROLE-001 | zatwierdzić grafik | zespół znał dyżury | should | S-001#page-4 |\n")
+    stories, _ = st.load_stories(project)
+    text = st.render([s for s in stories if s.id == "US-003"], "pl", I18N)
+    assert "Jako shift manager chcę zatwierdzić grafik, aby zespół znał dyżury." in text
+    (project.parents[2] / "domain.md").write_text(DOMAIN.replace("shift manager", "kierownik zmiany"),
+                                                  encoding="utf-8", newline="\n")
+    stories, _ = st.load_stories(project)
+    text = st.render([s for s in stories if s.id == "US-003"], "pl", I18N)
+    assert "Jako kierownik zmiany chcę zatwierdzić grafik, aby zespół znał dyżury." in text
+
+
+def test_scenarios_dedup_ids_and_shared_ac(project):
+    _write(project, "| US-003 | ROLE-001 | to print the board | it can be pinned | could | S-001#page-4 |\n",
+           "| AC-004 | US-001, US-003 | the board is open | the manager prints it | a printout is produced | S-001#page-4 |\n")
+    stories, _ = st.load_stories(project)
+    out = st.to_scenarios(stories, ["US-003", "US-001", "US-003", "US-001"])
+    assert out.count("#### Scenario: AC-004") == 1
+    assert out.count("#### Scenario: AC-001") == 1
+    assert out.index("AC-004") < out.index("AC-001")  # order of the first occurrence of each id is kept
+
+
+def test_orphan_criterion_reported(project):
+    _write(project, extra_ac="| AC-009 | US-099 | g | w | t | S-001#page-1 |\n")
+    _, results = st.load_stories(project)
+    orphan = [r for r in results if r.check_id == "stories.criterion-story"]
+    assert [r.status for r in orphan] == [CheckStatus.FAILED] and "AC-009" in orphan[0].message
+
+
+def test_scenarios_exit_code_only_for_requested_and_empty_story_warning(project):
+    _write(project, "| US-003 | ROLE-001 | to print the board | it can be pinned | could | S-001#page-4 |\n",
+           "| AC-009 | US-099 | g | w | t | S-001#page-1 |\n")
+    root = project.parents[3]
+
+    def run(ids):
+        return subprocess.run([sys.executable, str(SCRIPT), "scenarios", str(project), "--ids", ids,
+                               "--root", str(root)], capture_output=True, text=True, encoding="utf-8")
+
+    ok = run("US-001")  # orphan AC and the unknown role of US-002 do not concern US-001
+    assert ok.returncode == 0
+    empty = run("US-003")
+    assert empty.returncode == 0 and "US-003 has no acceptance criteria" in empty.stderr
+    assert run("US-002").returncode == 1  # its role is unknown
+    missing = subprocess.run([sys.executable, str(SCRIPT), "scenarios", str(project.with_name("none.md")),
+                              "--ids", "US-001"], capture_output=True, text=True, encoding="utf-8")
+    assert missing.returncode == 2

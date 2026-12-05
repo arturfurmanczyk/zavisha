@@ -112,6 +112,12 @@ table or mark it in `open-questions` until a human decides. The next `DISC` numb
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/analysis/user-stories/<slug>.md
 ```
 
+When you wrote a `DISC-` row, also check the knowledge layer:
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/domain.md
+```
+
 `analyst_check.py` already covers the knowledge-base lint for `knowledge/domain.md`; if the `/zavisha:knowledge-lint` skill is available, the user may also run it.
 
 Show the output unchanged and keep the statuses. Fix every `failed` (a role not in `domain.md`, a story without
@@ -126,9 +132,14 @@ A role id that is not in `domain.md` stays as the id in the view and is reported
 
 ## 6. Optional: input for specify
 
-In a project with `zavisha`, `stories.py scenarios knowledge/analysis/user-stories/<slug>.md --ids US-001,US-002`
-prints OpenSpec scenario blocks (`#### Scenario:` with GIVEN, WHEN, THEN) that the specify stage of
-`/zavisha:start` can use. This skill does not create a change by itself.
+In a project with `zavisha`, this prints OpenSpec scenario blocks (`#### Scenario:` with GIVEN, WHEN, THEN) that
+the specify stage of `/zavisha:start` can use:
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/stories.py" scenarios knowledge/analysis/user-stories/<slug>.md --ids US-001,US-002
+```
+
+ This skill does not create a change by itself.
 
 ## 7. Hand over
 

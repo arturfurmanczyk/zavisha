@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import i18n
+from .analysis_checks import _cell, _plain, _r as _result
 from .knowledge_checks import table_rows
 from .results import CheckResult, CheckStatus
 
@@ -34,53 +35,39 @@ class Story:
     criteria: list[Criterion] = field(default_factory=list)
 
 
-def _cell(row, name: str) -> str:
-    header = [h.strip().lower() for h in (row.header or [])]
-    key = name.lower()
-    if key in header and header.index(key) < len(row.cells):
-        return row.cells[header.index(key)].strip()
-    return ""
+def _infer_root(path: Path) -> Path | None:
+    """Project root from `<root>/knowledge/...`; None when the file is not under a knowledge/ folder."""
+    parts = Path(path).resolve().parents
+    return next((p.parent for p in parts if p.name == "knowledge"), None)
 
 
-def _plain(text: str) -> str:
-    return re.sub(r"[*`]", "", text).strip()
-
-
-def _find_domain(path: Path) -> Path | None:
-    for parent in Path(path).resolve().parents:
-        candidate = parent / "knowledge" / "domain.md"
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-def _result(check_id: str, status: CheckStatus, message: str, location: object = None) -> CheckResult:
-    return CheckResult(check_id, status, message, str(location) if location is not None else None)
-
-
-def load_stories(path: Path) -> tuple[list[Story], list[CheckResult]]:
+def load_stories(path: Path, root: Path | None = None) -> tuple[list[Story], list[CheckResult]]:
     """Stories with their criteria. A `ROLE-NNN` in `As a` becomes the Role cell of the `roles` table of
-    knowledge/domain.md (found above the file); an unknown id is kept and reported."""
+    `<root>/knowledge/domain.md` (the root the gate uses; inferred from the file path when omitted); an
+    unknown id is kept and reported. An AC row citing no known story is reported as `stories.criterion-story`."""
     path = Path(path)
     results: list[CheckResult] = []
-    domain = _find_domain(path)
+    root = Path(root) if root is not None else _infer_root(path)
+    domain = root / "knowledge" / "domain.md" if root is not None else None
+    if domain is not None and not domain.is_file():
+        domain = None
     roles = ({_plain(r.cells[0]): _plain(r.cells[1]) for r in table_rows(domain, "roles") if len(r.cells) > 1}
              if domain else None)
     criteria_rows = table_rows(path, "acceptance-criteria")
     stories: list[Story] = []
     for row in table_rows(path, "stories"):
+        sid = row.cells[0].strip()
         role = _plain(_cell(row, "As a"))
         if _ROLE_ID_RE.fullmatch(role):
             if roles is None:
                 results.append(_result("stories.role", CheckStatus.UNVERIFIED,
-                                       f"{role}: knowledge/domain.md not found; the role name cannot be resolved",
+                                       f"{sid}: {role}: knowledge/domain.md not found; the role name cannot be resolved",
                                        f"{row.path}:{row.line}"))
             elif role in roles:
                 role = roles[role]
             else:
                 results.append(_result("stories.role", CheckStatus.FAILED,
-                                       f"{role} is not a role in knowledge/domain.md", f"{row.path}:{row.line}"))
-        sid = row.cells[0].strip()
+                                       f"{sid}: {role} is not a role in knowledge/domain.md", f"{row.path}:{row.line}"))
         story = Story(sid, role, _cell(row, "I want"), _cell(row, "So that"),
                       _cell(row, "Priority"), _cell(row, "Source"))
         for c in criteria_rows:
@@ -88,6 +75,13 @@ def load_stories(path: Path) -> tuple[list[Story], list[CheckResult]]:
                 story.criteria.append(Criterion(c.cells[0].strip(), _cell(c, "Given"), _cell(c, "When"),
                                                 _cell(c, "Then"), _cell(c, "Source")))
         stories.append(story)
+    known = {s.id for s in stories}
+    for c in criteria_rows:
+        cited = re.findall(r"US-\d+", _cell(c, "Story"))
+        if not any(i in known for i in cited):
+            results.append(_result("stories.criterion-story", CheckStatus.FAILED,
+                                   f"{c.cells[0].strip()} cites no existing story ('{_cell(c, 'Story')}')",
+                                   f"{c.path}:{c.line}"))
     if not results:
         results.append(_result("stories.load", CheckStatus.PASSED, f"{len(stories)} stories read", path))
     return stories, results
@@ -132,8 +126,12 @@ def to_scenarios(stories: list[Story], ids: list[str]) -> str:
     if unknown:
         raise ValueError(f"unknown story id(s): {', '.join(unknown)}")
     blocks = []
-    for sid in ids:
+    seen: set[str] = set()
+    for sid in dict.fromkeys(ids):
         for c in by_id[sid].criteria:
+            if c.id in seen:
+                continue
+            seen.add(c.id)
             blocks.append("\n".join([f"#### Scenario: {c.id} {_short(c.then)}",
                                      f"- **GIVEN** {c.given}",
                                      f"- **WHEN** {c.when}",

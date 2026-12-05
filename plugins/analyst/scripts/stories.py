@@ -10,6 +10,7 @@ Exit codes: 0 all passed, 1 a check failed (for example an unknown role), 2 unve
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -26,9 +27,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     r = sub.add_parser("render", help="print the review view of the stories")
     r.add_argument("path")
+    r.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     r.add_argument("--lang", default="en", help="en (default) or a language with a dictionary, such as pl")
     s = sub.add_parser("scenarios", help="print OpenSpec scenario blocks for the criteria of the given stories")
     s.add_argument("path")
+    s.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     s.add_argument("--ids", required=True, help="comma-separated story ids, for example US-001,US-002")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -37,15 +40,25 @@ def main(argv: list[str] | None = None) -> int:
     if not path.is_file():
         sys.stderr.write(f"error: {path} not found\n")
         return 2
-    stories, results = load_stories(path)
+    root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
+    stories, results = load_stories(path, root)
     try:
         if args.command == "render":
             text = render(stories, args.lang, Path(zavisha_core.__file__).parent / "i18n")
         else:
-            text = to_scenarios(stories, [i.strip() for i in args.ids.split(",") if i.strip()])
+            ids = list(dict.fromkeys(i.strip() for i in args.ids.split(",") if i.strip()))
+            text = to_scenarios(stories, ids)
     except (KeyError, ValueError) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2
+    if args.command == "scenarios":
+        by_id = {x.id: x for x in stories}
+        for i in ids:
+            if not by_id[i].criteria:
+                sys.stderr.write(f"warning: {i} has no acceptance criteria"+chr(10))
+        # only results about the requested stories count (role problems are prefixed with the story id)
+        results = [x for x in results if not x.check_id.startswith("stories.")
+                   or x.check_id == "stories.load" or x.message.split(":", 1)[0] in ids]
     sys.stdout.write(text)
     problems = [x for x in results if x.status is not CheckStatus.PASSED]
     if problems:
