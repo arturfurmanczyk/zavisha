@@ -389,3 +389,17 @@ def test_symlink_to_secret_fails_without_reading(tmp_path, monkeypatch):
     results = _run(tmp_path, _debt(tmp_path, "src/settings.txt:1"))
     assert _failed(results, "arch.code-ref")
     assert ".env" not in opened
+
+
+def test_impact_interface_row_uses_imp_id_and_passes_id_unique(tmp_path):
+    from zavisha_core.knowledge_checks import lint_knowledge
+    (tmp_path / "knowledge").mkdir(exist_ok=True)
+    asis = tmp_path / "knowledge" / "defs.md"
+    asis.write_text("---\nlayer: architecture\n---\n\n<!-- section: integrations -->\n"
+                    "| ID | Integration | From | To | Protocol | Source |\n|----|----|----|----|----|----|\n"
+                    "| IF-001 | Orders feed | SYS-001 | SYS-001 | events | S-001 |\n", encoding="utf-8")
+    path = _impact(tmp_path, "SYS-001")
+    _sub(path, r"^\| IMP-NNN \| IF-NNN .*$", "| IMP-002 | IF-001 Orders feed | payload changes | ASSUMPTION A-001 |")
+    ids = [r for r in lint_knowledge(tmp_path, NOW) if r.check_id == "knowledge.id-unique"]
+    assert ids and all(r.status is CheckStatus.PASSED for r in ids)
+    assert _passed_only(_run(tmp_path, path), "arch.ref-defined")

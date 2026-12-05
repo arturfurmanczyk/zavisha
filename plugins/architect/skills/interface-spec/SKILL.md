@@ -63,8 +63,9 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
 
 ## 2. Fill the file
 
-- **Overview.** What the interface does, who calls whom and who owns each side. Name a `SYS-` or `IF-` only when it
-  is defined in `knowledge/`; otherwise write "no data" and an open question. Put every file you used in `inputs`
+- **Overview.** What the interface does, who calls whom and who owns each side. An interface's `IF-` id is defined by its row in the integrations
+  of `knowledge/architecture/as-is.md`; reference it when it exists, otherwise write "no data" plus an open
+  question and point to `/architect:as-is-architecture`. Name a `SYS-` only when it is defined in `knowledge/`; otherwise write "no data" and an open question. Put every file you used in `inputs`
   and `sources`.
 - **Choose the style.** OpenAPI for a synchronous API, AsyncAPI for events. If the sources do not say which one it
   is, ask through `chain.py ask` (default "no data / to be agreed").
@@ -75,9 +76,10 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
   source or from existing code (`path/to/file.ext:LINE`). Never invent one and never fill a gap with a typical
   value. A field the sources do not describe is left out of the contract and recorded as "no data" plus an open
   question. Put the source reference in a `description` or `x-source` entry of the contract.
-- **Errors.** Rows `Code | Meaning | Caller action | Source`. `Source` is `S-NNN`, a code reference, or
-  `ASSUMPTION` plus an `A-NNN` from an answered question. An error code that no source or code gives is not
-  written; it becomes an open question.
+- **Errors.** Rows `Code | Meaning | Caller action | Source`. `Source` is `S-NNN` or a code reference. An error
+  code that no source or code gives is not written at all; it becomes an open question. `ASSUMPTION` plus an
+  `A-NNN` from an answered question may describe behaviour (meaning, caller action) of a code that a source
+  gives, never a code itself.
 - **Security.** Authentication, authorisation and data protection come only from a source or code. When there is no
   information about authentication, ask through `chain.py ask` (default "no data / to be agreed") or write "no data"
   plus an open question; never guess a scheme. Name the variable that holds a secret (`${VAR}`), never its value.

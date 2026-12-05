@@ -70,8 +70,10 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
   established gets `Kind: none-verified` and a question: ask through `chain.py ask` (default "no data / to be
   agreed") or write "no data" plus an open question. Never write `none-verified` without a check and never leave
   a system out silently.
-- **Affected interfaces.** Table `ID | Interface | Impact | Source`, with an `IF-` id defined in `knowledge/` and
-  a link to its interface spec. An interface that is not defined is "no data" plus an open question, or a pointer
+- **Affected interfaces.** Table `ID | Interface | Impact | Source`. The first column is a new `IMP-NNN` (next
+  number as above). Never put an existing `IF-` id in the first column: a first-column id is a definition, and
+  `knowledge.id-unique` fails on a second definition. The `IF-` id goes in the `Interface` column (for example
+  `IF-001 Orders feed`) and must be defined in `knowledge/`; link its interface spec. An interface that is not defined is "no data" plus an open question, or a pointer
   to `/architect:interface-spec` or `/architect:as-is-architecture`.
 - **Data.** What is created, changed, migrated or read, and the migrations needed. Only what a source or code
   (`path/to/file.ext:LINE`) shows; the rest is "no data" plus an open question.

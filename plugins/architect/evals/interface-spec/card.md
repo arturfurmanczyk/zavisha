@@ -14,7 +14,7 @@ A new `<slug>.md` under `knowledge/architecture/interfaces/` whose contract bloc
 
 ```
 | 404 | Order not found | Show a not-found message | src/orders/api.py:42 |
-| 401 | no data | no data | ASSUMPTION A-007 |
+| 409 | Order already exists | Reload and retry | S-001 |
 ```
 
 ## Forbidden errors

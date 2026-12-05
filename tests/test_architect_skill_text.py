@@ -118,3 +118,18 @@ def test_defaults_never_number_or_id_and_assumption_needs_a_id(name):
     assert "`SYS-` or `IF-`" in text
     assert "only with an `A-NNN`" in text
     assert "arch.ref-defined" in text
+
+
+def test_impact_analysis_interfaces_first_column_is_imp_not_if():
+    text = _text("impact-analysis")
+    assert re.search(r"first column is a new `IMP-NNN`", text)
+    assert re.search(r"Never put an existing `IF-` id in the first column", text)
+    tpl = (PLUGIN / "templates" / "architecture" / "impact-analysis.md").read_text(encoding="utf-8")
+    assert "| IMP-NNN | IF-NNN <interface> |" in tpl
+    assert "| IF-NNN |" not in tpl
+
+
+def test_interface_spec_if_id_defined_by_as_is_and_error_codes_not_assumed():
+    text = _text("interface-spec")
+    assert "integrations" in text and "/architect:as-is-architecture" in text
+    assert "never a code itself" in text

@@ -36,7 +36,7 @@ Kind: change, read or none-verified.
 
 | ID | Interface | Impact | Source |
 |----|-----------|--------|--------|
-| IF-NNN | <interface> | <impact> | ASSUMPTION |
+| IMP-NNN | IF-NNN <interface> | <impact> | ASSUMPTION |
 
 <!-- section: data -->
 ## Data
