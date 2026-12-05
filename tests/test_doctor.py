@@ -1,0 +1,309 @@
+"""doctor: read-only health check. Every external effect is a fake: no real tool, Ollama, NER worker or claude."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from zavisha_core import doctor
+from zavisha_core.adapters import openspec, speckit
+from zavisha_core.hardware import Hardware
+from zavisha_core.ner import NerUnavailable
+from zavisha_core.ollama import OllamaError
+from zavisha_core.results import CheckStatus, exit_code
+
+SPEC = importlib.util.spec_from_file_location(
+    "doctor_cli", Path(__file__).resolve().parents[1] / "plugins/zavisha/scripts/doctor.py")
+doctor_cli = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(doctor_cli)
+
+ALL = {"git", "uv", "node", "npx", "claude", "gh", "jq", "yq", "bash", "specify", "openspec", "ollama"}
+HW = Hardware(32, None, None)
+GIB = 1024 ** 3
+
+
+def which_of(present):
+    return lambda name: f"/bin/{name}" if name in present else None
+
+
+class FakeRun:
+    """Answers `claude plugin list`, the engine version commands and nvidia-smi; records every command."""
+
+    def __init__(self, openspec_version="2.3.0", specify_version="1.4.8", plugins="cc-review 1.0 enabled"):
+        self.calls: list[list[str]] = []
+        self.versions = {"openspec": openspec_version, "specify": specify_version}
+        self.plugins = plugins
+
+    def __call__(self, cmd, **kwargs):
+        self.calls.append(list(cmd))
+        name = Path(cmd[0]).stem
+        if name == "claude":
+            return subprocess.CompletedProcess(cmd, 0, self.plugins, "")
+        if name in self.versions:
+            return subprocess.CompletedProcess(cmd, 0, f"{self.versions[name]}\n", "")
+        raise AssertionError(f"unexpected command {cmd}")
+
+
+class FakeOllama:
+    host = "http://localhost:11434"
+
+    def __init__(self, models=("qwen3:8b",)):
+        self._models = [{"name": m, "size": 5 * GIB} for m in models]
+
+    def version(self):
+        return "0.6.1"
+
+    def models(self):
+        return self._models
+
+
+class DownOllama:
+    host = "http://localhost:11434"
+
+    def version(self):
+        raise OllamaError("cannot reach Ollama", "ollama serve")
+
+    def models(self):
+        raise AssertionError("not reached")
+
+
+class NerOk:
+    def __init__(self, *args, **kwargs):
+        assert not kwargs.get("allow_download")
+
+    def __call__(self, text):
+        return []
+
+
+class NerMissing:
+    def __init__(self, *args, **kwargs):
+        assert not kwargs.get("allow_download")
+
+    def __call__(self, text):
+        raise NerUnavailable("GLiNER2 model 'x' is not downloaded", "rerun with --allow-ner-download", 1228)
+
+
+@pytest.fixture(autouse=True)
+def no_real_effects(monkeypatch):
+    monkeypatch.setattr(doctor, "whisper_engine_status", lambda: "ok")
+    monkeypatch.setattr(doctor, "SubprocessNer", NerOk)
+
+
+def write_config(root: Path, data: dict) -> None:
+    (root / ".zavisha").mkdir(exist_ok=True)
+    (root / ".zavisha" / "config.yml").write_text(yaml.safe_dump(data), encoding="utf-8")
+
+
+def by_id(results, check_id):
+    rows = [r for r in results if r.check_id == check_id]
+    assert len(rows) == 1, f"{check_id}: {[r.check_id for r in results]}"
+    return rows[0]
+
+
+def go(tmp_path, present=ALL, run=None, ollama=None, hw=HW):
+    return doctor.run_doctor(tmp_path, which=which_of(present), run=run or FakeRun(),
+                             ollama=ollama or FakeOllama(), hw=hw)
+
+
+def test_missing_required_tool_failed_with_hint(tmp_path):
+    results = go(tmp_path, present=ALL - {"uv"})
+    row = by_id(results, "doctor.tool.uv")
+    assert row.status is CheckStatus.FAILED and "docs.astral.sh/uv" in row.message and "run:" in row.message
+    assert by_id(results, "doctor.tool.git").status is CheckStatus.PASSED
+    assert exit_code(results) == 1
+
+
+def test_required_depends_on_engine(tmp_path):
+    results = go(tmp_path, present=ALL - {"npx", "specify"})
+    assert by_id(results, "doctor.tool.npx").status is CheckStatus.FAILED
+    assert by_id(results, "doctor.tool.specify").status is CheckStatus.SKIPPED
+    write_config(tmp_path, {"spec_engine": "speckit"})
+    results = go(tmp_path, present=ALL - {"npx", "specify"})
+    assert by_id(results, "doctor.tool.specify").status is CheckStatus.FAILED
+    assert "spec-kit.git@v1.4.8" in by_id(results, "doctor.tool.specify").message
+    assert by_id(results, "doctor.tool.npx").status is CheckStatus.SKIPPED
+
+
+def test_optional_tool_skipped(tmp_path):
+    results = go(tmp_path, present=ALL - {"gh", "ollama", "openspec"})
+    for name in ("gh", "ollama", "openspec"):
+        row = by_id(results, f"doctor.tool.{name}")
+        assert row.status is CheckStatus.SKIPPED and "optional" in row.message
+
+
+def test_cc_review_is_detected_through_the_plugin_list(tmp_path):
+    run = FakeRun(plugins="other-plugin 2.0")
+    results = go(tmp_path, run=run)
+    for check_id in ("doctor.tool.cc-review", "doctor.code-review"):
+        row = by_id(results, check_id)
+        assert row.status is CheckStatus.SKIPPED and "claude plugin install" in row.message
+    assert sum(1 for c in run.calls if c[1:] == ["plugin", "list"]) == 1
+    ok = go(tmp_path)
+    assert by_id(ok, "doctor.code-review").status is CheckStatus.PASSED
+    assert by_id(ok, "doctor.tool.cc-review").status is CheckStatus.PASSED
+    no_jq = go(tmp_path, present=ALL - {"jq"})
+    assert by_id(no_jq, "doctor.code-review").status is CheckStatus.SKIPPED
+    assert "jq" in by_id(no_jq, "doctor.code-review").message
+
+
+def test_engine_version_mismatch(tmp_path):
+    results = go(tmp_path, run=FakeRun(openspec_version="2.0.0"))
+    row = by_id(results, "doctor.engine.version")
+    assert row.status is CheckStatus.FAILED
+    assert f"npm install -g @fission-ai/openspec@{openspec.PINNED_VERSION}" in row.message
+    assert by_id(go(tmp_path), "doctor.engine.version").status is CheckStatus.PASSED
+    write_config(tmp_path, {"spec_engine": "speckit"})
+    row = by_id(go(tmp_path, run=FakeRun(specify_version="1.0.0")), "doctor.engine.version")
+    assert row.status is CheckStatus.FAILED and f"@{speckit.PINNED_VERSION}" in row.message
+    assert by_id(go(tmp_path), "doctor.engine.version").status is CheckStatus.PASSED
+
+
+def test_engine_version_not_installed_is_skipped(tmp_path):
+    row = by_id(go(tmp_path, present=ALL - {"openspec"}), "doctor.engine.version")
+    assert row.status is CheckStatus.SKIPPED and "npx" in row.message
+
+
+def test_engine_conflict_error(tmp_path):
+    (tmp_path / "openspec").mkdir()
+    (tmp_path / ".specify").mkdir()
+    (tmp_path / "openspec" / "keep.md").write_text("x", encoding="utf-8")
+    results = go(tmp_path)
+    row = by_id(results, "doctor.engine.conflict")
+    assert row.status is CheckStatus.ERROR
+    assert "openspec" in row.message and ".specify" in row.message
+    assert (tmp_path / "openspec" / "keep.md").exists() and (tmp_path / ".specify").is_dir()
+    assert exit_code(results) == 2
+    assert by_id(go(tmp_path / "nowhere"), "doctor.engine.conflict").status is CheckStatus.PASSED
+
+
+def test_ollama_down_reported_no_exception(tmp_path):
+    results = go(tmp_path, ollama=DownOllama())
+    row = by_id(results, "doctor.ollama")
+    assert row.status is CheckStatus.SKIPPED and "ollama serve" in row.message
+    write_config(tmp_path, {"gates": {"judge_model": "ollama"}, "models": {"local": "ollama:qwen3:8b"}})
+    results = go(tmp_path, ollama=DownOllama())
+    assert by_id(results, "doctor.ollama").status is CheckStatus.FAILED
+    judge = by_id(results, "doctor.judge")
+    assert judge.status is CheckStatus.FAILED and "ollama serve" in judge.message
+
+
+def test_ollama_reachable_lists_models_and_suggestion(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "ollama"}, "models": {"local": "ollama:qwen3:8b"}})
+    results = go(tmp_path)
+    row = by_id(results, "doctor.ollama")
+    assert row.status is CheckStatus.PASSED
+    assert "0.6.1" in row.message and "qwen3:8b" in row.message and "suggested model" in row.message
+    assert by_id(results, "doctor.judge").status is CheckStatus.PASSED
+    write_config(tmp_path, {"gates": {"judge_model": "ollama"}, "models": {"local": "ollama:llama3.2:3b"}})
+    judge = by_id(go(tmp_path), "doctor.judge")
+    assert judge.status is CheckStatus.FAILED and "ollama pull llama3.2:3b" in judge.message
+
+
+def test_remote_http_sensitive_error(tmp_path):
+    write_config(tmp_path, {"models": {"ollama_host": "http://10.0.0.5:11434", "sensitive_tasks": "local"}})
+    results = go(tmp_path)
+    row = by_id(results, "doctor.ollama")
+    assert row.status is CheckStatus.ERROR and "http://10.0.0.5:11434" in row.message
+    assert by_id(results, "doctor.judge").status is CheckStatus.FAILED  # claude judge with local-only data
+    assert exit_code(results) == 1
+
+
+def test_remote_http_warns_unverified(tmp_path):
+    write_config(tmp_path, {"models": {"ollama_host": "http://10.0.0.5:11434"}})
+    row = by_id(go(tmp_path), "doctor.ollama")
+    assert row.status is CheckStatus.UNVERIFIED and "unencrypted" in row.message
+    write_config(tmp_path, {"models": {"ollama_host": "https://ollama.example.com"}})
+    assert by_id(go(tmp_path), "doctor.ollama").status is CheckStatus.PASSED
+
+
+def test_judge_unavailable_reason_failed(tmp_path):
+    write_config(tmp_path, {"models": {"sensitive_tasks": "local"}})
+    row = by_id(go(tmp_path), "doctor.judge")
+    assert row.status is CheckStatus.FAILED and "gates.judge_model: ollama" in row.message
+
+
+def test_full_level_offline_check(tmp_path, monkeypatch):
+    write_config(tmp_path, {"privacy": {"level": "full"}})
+    monkeypatch.setattr(doctor, "SubprocessNer", NerMissing)
+    row = by_id(go(tmp_path), "doctor.privacy.full")
+    assert row.status is CheckStatus.FAILED
+    assert "--allow-ner-download" in row.message and "1228 MB" in row.message
+    monkeypatch.setattr(doctor, "SubprocessNer", NerOk)
+    assert by_id(go(tmp_path), "doctor.privacy.full").status is CheckStatus.PASSED
+
+
+def test_privacy_below_full_skips_the_worker(tmp_path, monkeypatch):
+    class Boom:
+        def __init__(self, *a, **k):
+            raise AssertionError("the worker must not start below level full")
+
+    monkeypatch.setattr(doctor, "SubprocessNer", Boom)
+    assert by_id(go(tmp_path), "doctor.privacy.full").status is CheckStatus.SKIPPED
+
+
+def test_whisper_states(tmp_path, monkeypatch):
+    for state, status in (("ok", CheckStatus.PASSED), ("not-installed", CheckStatus.SKIPPED),
+                          ("unloadable", CheckStatus.FAILED)):
+        monkeypatch.setattr(doctor, "whisper_engine_status", lambda s=state: s)
+        assert by_id(go(tmp_path), "doctor.media.whisper").status is status
+
+
+def test_invalid_config_error(tmp_path):
+    write_config(tmp_path, {"spec_engine": "nonsense"})
+    results = go(tmp_path)
+    row = by_id(results, "doctor.config")
+    assert row.status is CheckStatus.ERROR and "spec_engine" in row.message
+    assert by_id(results, "doctor.tool.git").status is CheckStatus.PASSED  # the other checks still ran
+    assert by_id(results, "doctor.engine.conflict").status is CheckStatus.PASSED
+    assert by_id(results, "doctor.judge").status is CheckStatus.SKIPPED
+    assert exit_code(results) == 2
+
+
+def test_a_crashing_check_becomes_an_error_row(tmp_path, monkeypatch):
+    def boom():
+        raise RuntimeError("kaput")
+
+    monkeypatch.setattr(doctor, "whisper_engine_status", boom)
+    results = go(tmp_path)
+    row = by_id(results, "doctor.media.whisper")
+    assert row.status is CheckStatus.ERROR and "kaput" in row.message
+    assert by_id(results, "doctor.drift").status is CheckStatus.SKIPPED  # later checks ran
+
+
+def test_drift_is_skipped_until_upgrade_exists(tmp_path):
+    row = by_id(go(tmp_path), "doctor.drift")
+    assert row.status is CheckStatus.SKIPPED and "/zavisha:upgrade" in row.message
+
+
+def test_nothing_is_installed_or_started(tmp_path):
+    run = FakeRun()
+    go(tmp_path, run=run, present=ALL - {"uv", "jq"})
+    for cmd in run.calls:
+        assert Path(cmd[0]).stem in ("claude", "openspec", "specify")
+        assert not {"install", "pull", "download"} & set(cmd)
+
+
+def test_json_output_shape(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(doctor_cli, "run_doctor", lambda root: go(root))
+    code = doctor_cli.main(["--root", str(tmp_path), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["exit_code"] == code
+    ids = [r["check_id"] for r in payload["results"]]
+    for expected in ("doctor.config", "doctor.tool.git", "doctor.tool.cc-review", "doctor.engine.version",
+                     "doctor.engine.conflict", "doctor.judge", "doctor.ollama", "doctor.privacy.full",
+                     "doctor.media.whisper", "doctor.code-review", "doctor.drift"):
+        assert expected in ids
+    assert set(payload["results"][0]) == {"check_id", "status", "message", "location"}
+    assert {r["status"] for r in payload["results"]} <= {s.value for s in CheckStatus}
+
+
+def test_table_output_and_exit_code(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(doctor_cli, "run_doctor", lambda root: go(root, present=ALL - {"git"}))
+    code = doctor_cli.main(["--root", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 1 and out.startswith("| check | status | message | location |")
+    assert "doctor.tool.git | failed" in out

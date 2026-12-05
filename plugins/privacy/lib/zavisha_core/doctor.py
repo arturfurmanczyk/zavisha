@@ -1,0 +1,316 @@
+"""Health check of a project's Zavisha setup (read-only).
+
+`run_doctor` returns one `CheckResult` per check and never raises: an exception inside a check becomes an
+`error` row for that check and the others still run. Every external effect goes through the injected
+`which` / `run` / `ollama` / `hw`. Nothing is installed, pulled, downloaded, deleted or written: a missing
+piece is a `failed` row that carries the command for the human, printed and never run. The NER worker is
+only probed offline (never `allow_download`).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Callable
+
+from .adapters import openspec as _openspec
+from .adapters import speckit as _speckit
+from .code_review import INSTALL_HINTS as _CR_HINTS
+from .code_review import check_prerequisites
+from .config import ConfigError, WorkshopConfig, load_config
+from .hardware import Hardware, detect_hardware, recommend_model
+from .judge import unavailable_reason
+from .media import whisper_engine_status
+from .ner import NerUnavailable, SubprocessNer
+from .ollama import OllamaClient, OllamaError, is_local_host, parse_local_model
+from .results import CheckResult, CheckStatus
+from .spec_engine import run_bounded
+
+TOOLS = ("git", "uv", "node", "npx", "claude", "gh", "jq", "specify", "openspec", "cc-review", "ollama")
+ENGINE_TIMEOUT_S = 30
+NER_PROBE_TEXT = "Anna Kowalska works for Acme Ltd in Warsaw."
+CATALOG = Path(__file__).with_name("data") / "ollama_models.json"
+_VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
+
+SPECKIT_INSTALL = (f"uv tool install {_speckit.PACKAGE} --from "
+                   f"git+https://github.com/github/spec-kit.git@{_speckit.PINNED_VERSION}")
+OPENSPEC_INSTALL = f"npm install -g {_openspec.PACKAGE}@{_openspec.PINNED_VERSION}"
+INSTALL_HINTS = {
+    "git": "install Git (https://git-scm.com/downloads)",
+    "uv": "install uv (https://docs.astral.sh/uv/getting-started/installation/)",
+    "node": "install Node.js LTS (https://nodejs.org/)",
+    "npx": "install Node.js LTS (https://nodejs.org/), it ships npx",
+    "claude": _CR_HINTS["claude"],
+    "gh": _CR_HINTS["gh"],
+    "jq": _CR_HINTS["jq"],
+    "specify": SPECKIT_INSTALL,
+    "openspec": OPENSPEC_INSTALL,
+    "ollama": "install Ollama (https://ollama.com/download), then `ollama serve`",
+}
+
+
+def _r(check_id: str, status: CheckStatus, message: str, location: str | None = None) -> CheckResult:
+    return CheckResult(check_id, status, message, location)
+
+
+class _Context:
+    """Inputs of one doctor run plus values several checks share (computed at most once)."""
+
+    def __init__(self, root: Path, which: Callable, run: Callable, ollama: OllamaClient | None,
+                 hw: Hardware | None) -> None:
+        self.root, self.which, self.run, self._ollama, self._hw = root, which, run, ollama, hw
+        self.cfg: WorkshopConfig | None = None
+        self._cc: CheckResult | str | None = None
+        self._probe: tuple[str, list[dict]] | OllamaError | None = None
+
+    def client(self) -> OllamaClient:
+        if self._ollama is None:
+            self._ollama = OllamaClient(self.cfg.ollama_host if self.cfg else WorkshopConfig().ollama_host)
+        return self._ollama
+
+    def cc_review(self) -> CheckResult | str:
+        if self._cc is None:
+            self._cc = check_prerequisites(self.root, which=self.which, run=self.run)
+        return self._cc
+
+    def probe(self) -> tuple[str, list[dict]] | OllamaError:
+        """(version, pulled models) of the Ollama server, or the OllamaError; asked once."""
+        if self._probe is None:
+            try:
+                client = self.client()
+                self._probe = (client.version(), client.models())
+            except OllamaError as exc:
+                self._probe = exc
+        return self._probe
+
+    def hardware(self) -> Hardware:
+        return self._hw if self._hw is not None else detect_hardware(self.run)
+
+
+# --- checks ---------------------------------------------------------------------------------------
+
+def check_config(ctx: _Context) -> list[CheckResult]:
+    path = ctx.root / ".zavisha" / "config.yml"
+    try:
+        ctx.cfg = load_config(ctx.root)
+    except ConfigError as exc:
+        return [_r("doctor.config", CheckStatus.ERROR, str(exc), path.as_posix())]
+    if not path.is_file():
+        return [_r("doctor.config", CheckStatus.SKIPPED,
+                   "no .zavisha/config.yml, defaults apply; run /zavisha:init to create it")]
+    return [_r("doctor.config", CheckStatus.PASSED, "configuration is valid", path.as_posix())]
+
+
+def _required_tools(cfg: WorkshopConfig | None) -> set[str]:
+    required = {"git", "uv"}
+    if cfg is not None:
+        required.add("npx" if cfg.spec_engine == "openspec" else "specify")
+    return required
+
+
+def check_tools(ctx: _Context) -> list[CheckResult]:
+    required = _required_tools(ctx.cfg)
+    out: list[CheckResult] = []
+    for name in TOOLS:
+        check_id = f"doctor.tool.{name}"
+        if name == "cc-review":
+            found = ctx.cc_review()
+            if isinstance(found, str):
+                out.append(_r(check_id, CheckStatus.PASSED, "cc-review plugin and its tools are available"))
+            else:
+                out.append(_r(check_id, found.status, found.message))
+            continue
+        path = ctx.which(name)
+        if path:
+            out.append(_r(check_id, CheckStatus.PASSED, f"found at {path}"))
+        elif name in required:
+            out.append(_r(check_id, CheckStatus.FAILED, f"{name} is required but not found; run: {INSTALL_HINTS[name]}"))
+        else:
+            out.append(_r(check_id, CheckStatus.SKIPPED, f"{name} not found (optional); to install: {INSTALL_HINTS[name]}"))
+    return out
+
+
+def check_engine_version(ctx: _Context) -> list[CheckResult]:
+    check_id = "doctor.engine.version"
+    if ctx.cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; the engine is unknown")]
+    if ctx.cfg.spec_engine == "speckit":
+        exe, args, pinned, fix = ctx.which("specify"), ["version"], _speckit.PINNED_VERSION, SPECKIT_INSTALL
+    else:
+        exe, args, pinned, fix = ctx.which("openspec"), ["--version"], _openspec.PINNED_VERSION, OPENSPEC_INSTALL
+    engine = ctx.cfg.spec_engine
+    if not exe:
+        note = " (npx runs the pinned version on demand)" if engine == "openspec" else ""
+        return [_r(check_id, CheckStatus.SKIPPED, f"{engine} is not on PATH, version not checked{note}")]
+    env = {**os.environ, "OPENSPEC_TELEMETRY": "0", "DO_NOT_TRACK": "1", "NO_COLOR": "1"}
+    try:
+        proc = ctx.run([exe, *args], cwd=ctx.root, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=ENGINE_TIMEOUT_S, env=env)
+    except subprocess.TimeoutExpired:
+        return [_r(check_id, CheckStatus.UNVERIFIED, f"`{engine} {args[0]}` timed out after {ENGINE_TIMEOUT_S} s")]
+    except OSError as exc:
+        return [_r(check_id, CheckStatus.UNVERIFIED, f"could not run `{engine} {args[0]}`: {exc}")]
+    if proc.returncode != 0:
+        return [_r(check_id, CheckStatus.UNVERIFIED, f"`{engine} {args[0]}` exited with code {proc.returncode}")]
+    match = _VERSION_RE.search((proc.stdout or "") + (proc.stderr or ""))
+    if not match:
+        return [_r(check_id, CheckStatus.UNVERIFIED, f"cannot read a version from the output of `{engine} {args[0]}`")]
+    if match.group(0) != pinned.lstrip("v"):
+        return [_r(check_id, CheckStatus.FAILED,
+                   f"{engine} is {match.group(0)} but this workshop is pinned to {pinned.lstrip('v')}; run: {fix}")]
+    return [_r(check_id, CheckStatus.PASSED, f"{engine} {match.group(0)} matches the pinned version")]
+
+
+def check_engine_conflict(ctx: _Context) -> list[CheckResult]:
+    both = [ctx.root / _openspec.ROOT_DIR, ctx.root / _speckit.ROOT_DIR]
+    if all(p.is_dir() for p in both):
+        paths = " and ".join(p.as_posix() for p in both)
+        return [_r("doctor.engine.conflict", CheckStatus.ERROR,
+                   f"OpenSpec and Spec Kit must never share one repo, but both exist: {paths}; "
+                   "keep one and remove the other yourself (doctor deletes nothing)", paths)]
+    return [_r("doctor.engine.conflict", CheckStatus.PASSED, "at most one spec engine directory is present")]
+
+
+def _ollama_needed(cfg: WorkshopConfig) -> bool:
+    return cfg.judge == "ollama" or cfg.sensitive_tasks == "local" or bool(cfg.models_local)
+
+
+def _remote_http(cfg: WorkshopConfig) -> bool:
+    return not is_local_host(cfg.ollama_host) and not cfg.ollama_host.lower().startswith("https://")
+
+
+def check_judge(ctx: _Context) -> list[CheckResult]:
+    check_id = "doctor.judge"
+    cfg = ctx.cfg
+    if cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; the judge is unknown")]
+    reason = unavailable_reason(cfg)
+    if reason:
+        return [_r(check_id, CheckStatus.FAILED, f"judge '{cfg.judge}' cannot run: {reason}")]
+    if cfg.judge == "claude":
+        if not ctx.which("claude"):
+            return [_r(check_id, CheckStatus.FAILED,
+                       f"judge 'claude' needs the claude CLI; run: {INSTALL_HINTS['claude']}")]
+        return [_r(check_id, CheckStatus.PASSED, "judge 'claude' is configured and the claude CLI is on PATH")]
+    model = parse_local_model(cfg.models_local) or ""
+    probe = ctx.probe()
+    if isinstance(probe, OllamaError):
+        hint = f"; run: {probe.hint}" if probe.hint else ""
+        return [_r(check_id, CheckStatus.FAILED, f"judge 'ollama' needs a reachable Ollama: {probe}{hint}")]
+    names = {m["name"] for m in probe[1]}
+    if model not in names and f"{model}:latest" not in names:
+        return [_r(check_id, CheckStatus.FAILED, f"judge model '{model}' is not pulled; run: ollama pull {model}")]
+    return [_r(check_id, CheckStatus.PASSED, f"judge 'ollama' with model '{model}' is reachable and pulled")]
+
+
+def _catalog() -> list[dict]:
+    return json.loads(CATALOG.read_text(encoding="utf-8"))
+
+
+def check_ollama(ctx: _Context) -> list[CheckResult]:
+    check_id = "doctor.ollama"
+    cfg = ctx.cfg
+    if cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; the Ollama settings are unknown")]
+    host = cfg.ollama_host
+    remote = _remote_http(cfg)
+    if remote and cfg.sensitive_tasks == "local":
+        return [_r(check_id, CheckStatus.ERROR,
+                   f"sensitive_tasks is local but models.ollama_host {host} is not local and not https://; "
+                   "sensitive data would travel unencrypted: use a local host or an https:// host", host)]
+    probe = ctx.probe()
+    if isinstance(probe, OllamaError):
+        hint = f"; run: {probe.hint}" if probe.hint else ""
+        status = CheckStatus.FAILED if _ollama_needed(cfg) else CheckStatus.SKIPPED
+        return [_r(check_id, status, f"Ollama at {host} is not reachable: {probe}{hint}", host)]
+    version, pulled = probe
+    names = ", ".join(m["name"] for m in pulled) or "none"
+    try:
+        catalog = _catalog()
+        model, why = recommend_model(ctx.hardware(), pulled, catalog)
+        suggestion = f"suggested model: {model} ({why})" if model else f"no model suggested: {why}"
+    except Exception as exc:  # noqa: BLE001 - the suggestion is a bonus; never fail the row for it
+        suggestion = f"no model suggestion ({type(exc).__name__}: {exc})"
+    message = f"Ollama {version} at {host}; pulled models: {names}; {suggestion}"
+    if remote:
+        return [_r(check_id, CheckStatus.UNVERIFIED,
+                   f"warning: {host} is not local and not https://, traffic is unencrypted; {message}", host)]
+    return [_r(check_id, CheckStatus.PASSED, message, host)]
+
+
+def check_privacy_full(ctx: _Context) -> list[CheckResult]:
+    check_id = "doctor.privacy.full"
+    cfg = ctx.cfg
+    if cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; the privacy level is unknown")]
+    if cfg.privacy_level != "full":
+        return [_r(check_id, CheckStatus.SKIPPED, f"privacy.level is '{cfg.privacy_level}'; the NER worker is only needed for 'full'")]
+    try:
+        SubprocessNer(run=ctx.run)(NER_PROBE_TEXT)  # offline: allow_download stays False
+    except NerUnavailable as exc:
+        hint = f" {exc.hint}." if exc.hint else ""
+        return [_r(check_id, CheckStatus.FAILED,
+                   f"the NER worker cannot run offline: {exc.reason}.{hint} Download size: about {exc.size_mb} MB "
+                   "(plus the package); nothing was downloaded")]
+    return [_r(check_id, CheckStatus.PASSED, "the NER worker runs offline (package and model are cached)")]
+
+
+def check_whisper(ctx: _Context) -> list[CheckResult]:
+    check_id = "doctor.media.whisper"
+    status = whisper_engine_status()
+    if status == "ok":
+        return [_r(check_id, CheckStatus.PASSED, "faster-whisper is installed and loads (model cache not checked)")]
+    if status == "unloadable":
+        return [_r(check_id, CheckStatus.FAILED,
+                   "faster-whisper is installed but a native library will not load (Windows Application Control "
+                   "or a missing library); downloading a model cannot fix this")]
+    return [_r(check_id, CheckStatus.SKIPPED,
+               "faster-whisper is not installed (optional, only for audio and video import); nothing was installed")]
+
+
+def check_code_review(ctx: _Context) -> list[CheckResult]:
+    found = ctx.cc_review()
+    if isinstance(found, str):
+        return [_r("doctor.code-review", CheckStatus.PASSED, "cc-review plugin, jq and the other tools it needs are available")]
+    return [_r("doctor.code-review", found.status, found.message)]
+
+
+def check_drift(ctx: _Context) -> list[CheckResult]:
+    """Seam for Task 14: replace the body with a `plan_upgrade` based comparison (failed: run /zavisha:upgrade)."""
+    return [_r("doctor.drift", CheckStatus.SKIPPED, "drift check arrives with /zavisha:upgrade")]
+
+
+CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
+    ("doctor.config", check_config),
+    ("doctor.tool", check_tools),
+    ("doctor.engine.version", check_engine_version),
+    ("doctor.engine.conflict", check_engine_conflict),
+    ("doctor.judge", check_judge),
+    ("doctor.ollama", check_ollama),
+    ("doctor.privacy.full", check_privacy_full),
+    ("doctor.media.whisper", check_whisper),
+    ("doctor.code-review", check_code_review),
+    ("doctor.drift", check_drift),
+)
+
+
+def run_doctor(root: Path, *, which: Callable = shutil.which, run: Callable = run_bounded,
+               ollama: OllamaClient | None = None, hw: Hardware | None = None) -> list[CheckResult]:
+    """All doctor checks for the project at `root`; read-only, never raises."""
+    ctx = _Context(Path(root), which, run, ollama, hw)
+    results: list[CheckResult] = []
+    for check_id, check in CHECKS:
+        try:
+            results += check(ctx)
+        except Exception as exc:  # noqa: BLE001 - doctor never raises; the check becomes an error row
+            results.append(_r(check_id, CheckStatus.ERROR, f"the check crashed: {type(exc).__name__}: {exc}"))
+    return results
+
+
+def to_payload(results: list[CheckResult], code: int) -> dict:
+    return {"exit_code": code,
+            "results": [{"check_id": r.check_id, "status": r.status.value, "message": r.message,
+                         "location": r.location} for r in results]}
