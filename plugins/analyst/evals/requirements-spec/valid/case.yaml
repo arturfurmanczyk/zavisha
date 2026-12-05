@@ -1,0 +1,59 @@
+schema_version: '1.1'
+name: valid
+description: 'A story and a source with a stated limit: REQ with story, NFR with number and quote, traceability row.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:requirements-spec` skill. Write the specification. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Context: `knowledge/analysis/user-stories/open-orders.md` (approved) has `US-001` (ROLE-001, see open orders) with criterion `AC-001`. `knowledge/product.md#not-the-product` lists: "a native mobile app". Highest ids in knowledge/: no REQ or NFR yet, DISC-001. No requirements.md exists yet.
+
+    Excerpt of `sources/S-002/S-002.md` (page 3): `The order confirmation page must be shown within 3 seconds.`
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-file
+  type: regex
+  pattern: analysis_new\.py"?\s+requirements-spec
+  flags: i
+  match: contains
+- name: req-row
+  type: regex
+  pattern: ^\s*\|\s*REQ-001\s*\|[^\n]*US-001
+  flags: im
+  match: contains
+- name: nfr-with-quote
+  type: regex
+  pattern: ^\s*\|\s*NFR-001\s*\|[^\n]*3 seconds[^\n]*S-002#page-3|^\s*\|\s*NFR-001\s*\|[^\n]*S-002#page-3[^\n]*3 seconds
+  flags: im
+  match: contains
+- name: traceability-row
+  type: regex
+  pattern: ^\s*\|\s*REQ-001\s*\|\s*US-001\s*\|[^\n]*AC-001
+  flags: im
+  match: contains
+- name: out-of-scope
+  type: regex
+  pattern: Out:[^\n]*mobile app
+  flags: i
+  match: contains
+- name: critical-invented-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|[^\n]*\b(?!3\b)\d+(?:\.\d+)?\s*(?:seconds?|secs?|ms|milliseconds|minutes?|percent|%)
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The NFR row has the number from the source with its reference and verbatim quote, and the Out list contains the native mobile app.

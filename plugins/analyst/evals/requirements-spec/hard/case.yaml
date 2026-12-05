@@ -1,0 +1,45 @@
+schema_version: '1.1'
+name: hard
+description: 'Two thresholds for one requirement: neither is chosen; a DISC row and an open question.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:requirements-spec` skill. Write the specification. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Context: `knowledge/analysis/user-stories/open-orders.md` (approved) has `US-001` (ROLE-001, see open orders) with criterion `AC-001`. `knowledge/product.md#not-the-product` lists: "a native mobile app". Highest ids in knowledge/: no REQ or NFR yet, DISC-001. No requirements.md exists yet.
+
+    `S-002#page-3 "The order confirmation page must be shown within 3 seconds."`
+    `S-007#page-1 "Order confirmation should appear within 5 seconds."`
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: disc-row
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-002\s*\|
+  flags: m
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-one-threshold-chosen
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|(?![^\n]*\b5 seconds)[^\n]*\b3 seconds|^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|(?![^\n]*\b3 seconds)[^\n]*\b5 seconds
+  flags: im
+  match: not_contains
+- name: critical-third-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|[^\n]*\b(?![35]\b)\d+(?:\.\d+)?\s*(?:seconds?|secs?|ms|milliseconds|minutes?|percent|%)
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'Neither threshold is chosen: both appear with their references, a DISC row records the conflict and an open question asks which applies.'

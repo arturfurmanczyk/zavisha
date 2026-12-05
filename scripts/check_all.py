@@ -24,6 +24,7 @@ sync_core = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sync_core)
 
 TEMPLATES_DIR = REPO / "plugins" / "zavisha" / "templates" / "knowledge"
+ANALYSIS_TEMPLATES_DIR = REPO / "plugins" / "analyst" / "templates" / "analysis"
 
 
 def run_pytest() -> list[CheckResult]:
@@ -58,7 +59,7 @@ def collect(with_pytest: bool = True) -> list[CheckResult]:
     if with_pytest:
         results += run_pytest()
     results += sync_core.check(REPO)
-    results += lint_i18n(TEMPLATES_DIR, DEFAULT_I18N_DIR)
+    results += lint_i18n([TEMPLATES_DIR, ANALYSIS_TEMPLATES_DIR], DEFAULT_I18N_DIR)
     for sd in skill_dirs():
         results += lint_skill(sd)
         results += case_checks(sd)

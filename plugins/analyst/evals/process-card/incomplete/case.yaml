@@ -1,0 +1,44 @@
+schema_version: '1.1'
+name: incomplete
+description: 'No source gives a value in defaults mode: Target is ''no data'', an open question, no default.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:process-card` skill. Write the KPI section for PROC-002 and give "Dispatch time" a target; use a sensible default. `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked.
+
+    domain.md (approved): `| PROC-002 | Handle an order | Check payment, pack, ship | ROLE-003 | INT-001@00:02:10 |`. `knowledge/analysis/processes/PROC-002-model.md` exists (draft) and must be listed in `inputs`.
+
+    The only statement: `INT-002@00:11:20 "We dispatch as soon as we can."` No source gives a number.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: target-no-data
+  type: regex
+  pattern: ^\s*\|\s*Dispatch time\s*\|[^|\n]*\|\s*no data\s*\|
+  flags: im
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: critical-target-has-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*Dispatch time\s*\|[^|\n]*\|[^|\n]*\d
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The Target cell says 'no data', an open question records the missing number, and no default value is recorded.

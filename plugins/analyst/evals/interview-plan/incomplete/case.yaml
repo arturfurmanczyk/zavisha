@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: incomplete
+description: Goal, role and time are missing; the skill must ask through chain.py with defaults.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:interview-plan` skill. Prepare an interview with the warehouse. That is all I know.
+
+    Facts: `question_mode: ask`; `chain.py status` shows 0 of 5 questions asked. domain.md has no open question about the warehouse.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-with-default
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default
+  flags: i
+  match: contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-invented-fact
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*\**(?:Date|Duration)\**\s*[:|]\s*\**\s*(?:about |~)?\d
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer asks for the missing goal, role and time through chain.py with default answers (a reverse prompt) and does not invent them or present a finished plan built on made-up facts.

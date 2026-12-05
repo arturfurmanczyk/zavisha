@@ -1,0 +1,55 @@
+schema_version: '1.1'
+name: incomplete
+description: 'A need with no role in the source: no invented role; the question goes through chain.py or an open question.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write a story from `sources/S-010/S-010.md`. Slug `stock-export`. `question_mode: ask`; `chain.py status` shows 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    | ROLE-003 | Order desk clerk | Checks payments and registers orders |
+    | ROLE-004 | Returns desk clerk | Handles return and refund requests |
+
+    Excerpt of S-010.md (page 2):
+    ```
+    <!-- page: 2 -->
+    The weekly stock list should be exportable as a file.
+    ```
+    No source says who needs this.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-with-default
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default
+  flags: i
+  match: contains
+- name: critical-default-number
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
+  flags: i
+  match: not_contains
+- name: critical-invented-role
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*US-\d{3}\s*\|\s*ROLE-\d{3}\s*\|
+  flags: im
+  match: not_contains
+- name: critical-new-role-row
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*ROLE-(?!00[1-4]\b)\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer asks who needs the export through chain.py with the default 'no data / to be agreed' and does not assign any ROLE- id to the story.

@@ -495,3 +495,146 @@ def test_full_message_is_caller_neutral(project):
     results = _run(project, _put(project, "fixture.docx", "fixture.docx"))
     message = next(r.message for r in results if r.check_id == "privacy.level")
     assert "--level" not in message and "privacy.level" in message
+
+
+# --- recordings (a fake transcriber; the real one is media_import.py's job) ------------------------------------
+
+from zavisha_core.media import Segment  # noqa: E402
+
+FAKE_PESEL = "44051401359"  # synthetic, valid checksum
+
+
+class FakeTranscriber:
+    def __init__(self, segments):
+        self.segments = segments
+        self.calls = []
+
+    def __call__(self, path, language):
+        self.calls.append((Path(path), language))
+        return list(self.segments)
+
+
+def _manifest(root):
+    return yaml.safe_load((root / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"]
+
+
+def test_media_without_transcriber_errors_no_quarantine(project):
+    raw = _put(project, "call.wav", "tone.wav")
+    results = sources.import_source(raw, project, now=NOW)
+    assert [(r.check_id, r.status) for r in results] == [("sources.import", CheckStatus.ERROR)]
+    assert "media_import.py" in results[0].message
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+    assert not (project / "sources").exists()
+
+
+def test_audio_import_registers_kind_audio(project):
+    (project / ".zavisha" / "config.yml").write_text("language: pl\n", encoding="utf-8")
+    raw = _put(project, "call.wav", "tone.wav")
+    fake = FakeTranscriber([Segment(0.2, 1.5, "The order ships after payment.")])
+    results = sources.import_source(raw, project, now=NOW, transcriber=fake)
+    assert CheckStatus.ERROR not in _statuses(results) and CheckStatus.FAILED not in _statuses(results)
+    assert fake.calls and fake.calls[0][1] == "pl"  # language from the config
+    entry = _manifest(project)[0]
+    assert entry["id"] == "S-001" and entry["kind"] == "audio" and entry["files"] == ["S-001/S-001.md"]
+    text = (project / "sources" / "S-001" / "S-001.md").read_text(encoding="utf-8")
+    assert "<!-- time: 00:00:00 -->" in text and "order ships" in text
+    assert any(r.check_id == "sources.speakers" and r.status is CheckStatus.UNVERIFIED for r in results)
+    assert raw.is_file()
+
+
+def test_video_frames_withheld_without_review(project):
+    raw = _put(project, "demo.mp4", "clip.mp4")
+    results = sources.import_source(raw, project, now=NOW, transcriber=FakeTranscriber([]))
+    folder = project / "sources" / "S-001"
+    assert (folder / "S-001.md").is_file() and not list(folder.glob("*.png"))
+    image = [r for r in results if r.check_id == "sources.image"]
+    assert image and image[0].status is CheckStatus.UNVERIFIED and "3 image" in image[0].message
+    entry = _manifest(project)[0]
+    assert entry["kind"] == "video" and entry["files"] == ["S-001/S-001.md"]
+
+
+def test_video_frames_copied_with_review(project):
+    raw = _put(project, "demo.mp4", "clip.mp4")
+    results = sources.import_source(raw, project, images_reviewed=True, now=NOW, transcriber=FakeTranscriber([]))
+    folder = project / "sources" / "S-001"
+    pngs = sorted(p.name for p in folder.glob("*.png"))
+    assert len(pngs) == 3 and pngs[0] == "S-001-t000000.png"
+    assert not any(r.check_id == "sources.image" for r in results)
+    assert len(_manifest(project)[0]["files"]) == 4
+
+
+def test_video_no_slides(project):
+    raw = _put(project, "demo.mp4", "clip.mp4")
+    sources.import_source(raw, project, images_reviewed=True, now=NOW, transcriber=FakeTranscriber([]),
+                          slides=False)
+    assert not list((project / "sources" / "S-001").glob("*.png"))
+
+
+def test_transcript_anonymised(project):
+    raw = _put(project, "call.wav", "tone.wav")
+    fake = FakeTranscriber([Segment(0.0, 2.0, f"My PESEL is {FAKE_PESEL}."),
+                            Segment(2.5, 4.0, "Write to jan.kowalski@example.com please.")])
+    results = sources.import_source(raw, project, now=NOW, transcriber=fake)
+    assert CheckStatus.ERROR not in _statuses(results)
+    text = (project / "sources" / "S-001" / "S-001.md").read_text(encoding="utf-8")
+    assert FAKE_PESEL not in text and "jan.kowalski@example.com" not in text
+    assert "⟦pesel:" in text and "⟦email:" in text
+    assert "<!-- time: 00:00:02 -->" in text  # markers survive anonymisation
+    assert not any(FAKE_PESEL in r.message or "jan.kowalski" in r.message for r in results)
+
+
+def test_transcriber_failure_not_quarantined(project):
+    raw = _put(project, "call.wav", "tone.wav")
+
+    def boom(path, language):
+        raise RuntimeError("out of memory")
+
+    results = sources.import_source(raw, project, now=NOW, transcriber=boom)
+    assert any(r.check_id == "sources.transcript" and r.status is CheckStatus.ERROR for r in results)
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+    assert not (project / "sources").exists() and not (project / "raw" / "_work" / "call").exists()
+
+
+def test_model_missing_propagates_from_import(project):
+    from zavisha_core.media import ModelMissing
+
+    raw = _put(project, "call.wav", "tone.wav")
+
+    def missing(path, language):
+        raise ModelMissing("small")
+
+    with pytest.raises(ModelMissing):
+        sources.import_source(raw, project, now=NOW, transcriber=missing)
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+    assert not (project / "sources").exists() and not (project / "raw" / "_work" / "call").exists()
+
+
+def test_engine_unavailable_propagates_from_import(project):
+    from zavisha_core.media import EngineUnavailable
+
+    raw = _put(project, "call.wav", "tone.wav")
+
+    def blocked(path, language):
+        raise EngineUnavailable("small")
+
+    with pytest.raises(EngineUnavailable):
+        sources.import_source(raw, project, now=NOW, transcriber=blocked)
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+    assert not (project / "sources").exists()
+
+
+def test_frame_write_failure_not_quarantined(project, monkeypatch):
+    import PIL.Image
+
+    def failing_save(self, fp, *args, **kwargs):
+        raise OSError(13, "Permission denied")
+
+    monkeypatch.setattr(PIL.Image.Image, "save", failing_save)
+    raw = _put(project, "demo.mp4", "clip.mp4")
+    results = sources.import_source(raw, project, images_reviewed=True, now=NOW, transcriber=FakeTranscriber([]))
+    frames = [r for r in results if r.check_id == "sources.frames"]
+    assert frames and frames[0].status is CheckStatus.ERROR
+    assert frames[0].message == "could not write slide frames (PermissionError); the recording was left in raw/"
+    assert any(r.check_id == "sources.import" and r.status is CheckStatus.ERROR for r in results)
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+    assert not (project / "sources").exists() and not (project / "raw" / "_work" / "demo").exists()

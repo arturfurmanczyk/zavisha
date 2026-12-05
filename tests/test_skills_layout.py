@@ -19,6 +19,16 @@ SKILLS = [
     "zavisha:approve",
     "zavisha:skill-card",
     "analyst:source-import",
+    "analyst:interview-plan",
+    "analyst:interview-transcript",
+    "analyst:stakeholders",
+    "analyst:domain-glossary",
+    "analyst:business-rules",
+    "analyst:process-model",
+    "analyst:process-card",
+    "analyst:user-stories",
+    "analyst:requirements-spec",
+    "analyst:artifact-review",
     "privacy:anonymize",
 ]
 

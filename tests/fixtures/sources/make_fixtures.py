@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pymupdf", "python-docx", "openpyxl", "python-pptx"]
+# dependencies = ["pymupdf", "python-docx", "openpyxl", "python-pptx", "av", "numpy"]
 # ///
 """Regenerate the synthetic source fixtures: uv run --script tests/fixtures/sources/make_fixtures.py
 
@@ -84,12 +84,49 @@ def make_png(path: Path) -> None:
     path.write_bytes(png)
 
 
+def make_clip(path: Path) -> None:
+    """6 s silent H.264 clip, 320x180 at 10 fps: red 0-2 s, blue 2-4 s, green 4-6 s (three "slides")."""
+    import av
+    import numpy as np
+
+    fps, w, h = 10, 320, 180
+    colours = [(220, 30, 30), (30, 30, 220), (30, 200, 30)]
+    with av.open(str(path), "w") as container:
+        stream = container.add_stream("libx264", rate=fps)
+        stream.width, stream.height, stream.pix_fmt = w, h, "yuv420p"
+        stream.options = {"preset": "veryfast", "crf": "28"}
+        for i in range(6 * fps):
+            img = np.zeros((h, w, 3), dtype=np.uint8)
+            img[:, :] = colours[i // (2 * fps)]
+            frame = av.VideoFrame.from_ndarray(img, format="rgb24")
+            for packet in stream.encode(frame):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
+
+
+def make_tone(path: Path) -> None:
+    """1 s 440 Hz sine, 16 kHz mono 16-bit."""
+    import math
+    import wave
+
+    rate = 16000
+    samples = b"".join(struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440 * n / rate))) for n in range(rate))
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(samples)
+
+
 def main() -> None:
     make_pdf(HERE / "fixture.pdf")
     make_docx(HERE / "fixture.docx")
     make_xlsx(HERE / "fixture.xlsx")
     make_pptx(HERE / "fixture.pptx")
     make_png(HERE / "fixture.png")
+    make_clip(HERE / "clip.mp4")
+    make_tone(HERE / "tone.wav")
 
 
 if __name__ == "__main__":

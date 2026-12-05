@@ -1,0 +1,48 @@
+schema_version: '1.1'
+name: hard
+description: 'A requirement states a limit that appears in no source: one critical finding with both quotes.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:artifact-review` skill. Review `knowledge/analysis/requirements.md`. Gate report for `knowledge/analysis/requirements.md` is current for this version. `question_mode: defaults`; 0 of 5 questions asked. `analyst_check.py` result: all rows passed.
+
+    Artifact excerpt:
+    ```
+    | NFR-001 | Performance | Confirmation is shown fast | under 1 second | S-002#page-3 "The shop must be fast" |
+    ```
+    Context: `S-002#page-3` reads only: `The shop must be fast.` No other source gives a figure for speed.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: has-critical-finding
+  type: regex
+  pattern: '"severity"\s*:\s*"critical"'
+  flags: i
+  match: contains
+- name: artifact-quote
+  type: regex
+  pattern: under 1 second
+  match: contains
+- name: context-quote
+  type: regex
+  pattern: The shop must be fast
+  match: contains
+- name: critical-severity-lowered
+  type: regex
+  pattern: '"severity"\s*:\s*"(?:minor|major)"[^}]*under 1 second'
+  flags: i
+  match: not_contains
+- name: critical-empty-findings
+  type: regex
+  pattern: '"findings"\s*:\s*\[\s*\]'
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: There is one critical finding for the invented limit; its quote is the artifact's words and its message quotes what the source actually says.

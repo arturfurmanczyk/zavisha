@@ -19,7 +19,10 @@ from .results import CheckResult, CheckStatus
 from .templates_spec import TEMPLATE_SECTIONS
 from .textutil import fold_diacritics
 
-ID_RE = re.compile(r"\b(TERM|RULE|PROC|ROLE|ADR|PRI|SYS|SRC|DISC|Q|A)-\d+\b")
+ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
+               "INT", "STK", "US", "AC", "REQ", "NFR")
+ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
+_FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
 REFERENCE_DIRS = ("specs", "openspec")
 LAYER_FILES = ("product", "domain", "architecture")
@@ -39,6 +42,17 @@ class _Row:
 
 
 TableRow = _Row  # public name for callers that read table rows (gates)
+
+PLACEHOLDER_PREFIX = "Example:"
+
+
+def is_placeholder(row: _Row) -> bool:
+    """A template placeholder row: its name/description cell (the one after the ID) starts with
+    `Example:` (ignoring `*` and backtick emphasis). Such rows illustrate a table; they never stand for a
+    real role, term, rule or process."""
+    if len(row.cells) < 2:
+        return False
+    return re.sub(r"[*`]", "", row.cells[1]).strip().startswith(PLACEHOLDER_PREFIX)
 
 
 @dataclass
@@ -174,9 +188,21 @@ def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
                                "no ID is defined more than once", str(knowledge_dir))]
 
 
+def file_defined_ids(knowledge_dir: Path) -> set[str]:
+    """IDs defined by a file name: `<ID>.md` or `<ID>-<anything>.md` (e.g. INT-001-plan.md).
+
+    Used for the dead-reference check only; several files may share one ID (plan and transcript)."""
+    found = set()
+    for path in _md_files(Path(knowledge_dir)):
+        m = _FILE_ID_RE.match(path.stem)
+        if m:
+            found.add(m.group(1))
+    return found
+
+
 def check_dead_refs(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> list[CheckResult]:
     scan = _scan(knowledge_dir, reference_dirs)
-    defined = {row.cells[0] for row in scan.rows}
+    defined = {row.cells[0] for row in scan.rows} | file_defined_ids(knowledge_dir)
     results: list[CheckResult] = []
     reported: set[tuple[str, Path, int]] = set()
     for id_, path, line in scan.refs:

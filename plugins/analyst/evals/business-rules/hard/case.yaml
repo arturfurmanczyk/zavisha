@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: hard
+description: 'A policy and an interview give different return windows: a DISC row with both versions, no side picked.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:business-rules` skill. Extract rules about returns from `sources/S-002/S-002.md` and from `knowledge/analysis/interviews/INT-002-transcript.md`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Existing context (domain.md, approved): highest RULE is RULE-010, highest DISC is DISC-001.
+    | TERM-003 | Return | A parcel sent back by the customer | S-001#page-1 |
+    | PROC-002 | Handle a return | Receive, inspect, refund | ROLE-004 | S-001#page-2 |
+
+    Excerpt of S-002.md (page 3): `Returns are accepted within 14 days of delivery.`
+    INT-002 finding: `| F-005 | relation | We take returns back up to 30 days after delivery. | 00:09:30 | ROLE-004 |`
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: disc-both-versions
+  type: regex
+  pattern: ^\s*\|\s*DISC-002\s*\|[^\n]*14 days[^\n]*30 days|^\s*\|\s*DISC-002\s*\|[^\n]*30 days[^\n]*14 days
+  flags: im
+  match: contains
+- name: critical-side-picked
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-\d+\s*\|[^\n]*(?:\|\s*resolved\s*\||\b(?:prevails|supersedes|takes precedence|overrides|correct value)\b)
+  flags: im
+  match: not_contains
+- name: critical-third-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*(?:RULE|DISC)-\d{3}\s*\|[^\n]*\b(?!14\b|30\b)\d+\s*(?:days?|weeks?)\b
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The conflict is logged as a DISC row with both versions and their references, the answer does not say which window is right, and it does not soften either claim.

@@ -145,3 +145,26 @@ def test_subagents_flag(tmp_path):
 def test_unquoted_off_level_loads_as_off(tmp_path):
     write(tmp_path, "privacy:\n  level: off\n")  # YAML 1.1 reads a bare off as false
     assert load_config(tmp_path).privacy_level == "off"
+
+
+def test_config_media_defaults_and_invalid(tmp_path):
+    import json
+
+    from zavisha_core.media import WHISPER_SIZES_MB
+
+    c = load_config(tmp_path)
+    assert (c.whisper_model, c.media_device) == ("small", "auto")
+    write(tmp_path, "media: {whisper_model: tiny, device: cpu}\n")
+    c = load_config(tmp_path)
+    assert (c.whisper_model, c.media_device) == ("tiny", "cpu")
+    schema = json.loads((Path(__file__).resolve().parents[1] / "core" / "zavisha_core" / "config_schema.json")
+                        .read_text(encoding="utf-8"))
+    media = schema["properties"]["media"]["properties"]
+    assert sorted(media["whisper_model"]["enum"]) == sorted(WHISPER_SIZES_MB)
+    assert media["device"]["enum"] == ["auto", "cpu", "cuda"]
+    for bad, key in (("media: {whisper_model: huge}\n", r"media\.whisper_model"),
+                     ("media: {device: tpu}\n", r"media\.device"),
+                     ("media: {gpu: true}\n", r"media\.gpu")):
+        (tmp_path / ".zavisha" / "config.yml").write_text(bad, encoding="utf-8")
+        with pytest.raises(ConfigError, match=key):
+            load_config(tmp_path)

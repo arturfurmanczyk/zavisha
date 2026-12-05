@@ -1,0 +1,41 @@
+schema_version: '1.1'
+name: hard
+description: 'No source names the accountable party: the activity stays out of the matrix and is an open question.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:stakeholders` skill. `knowledge/analysis/stakeholders.md` (draft) already has `STK-001` returns desk team and `STK-002` warehouse team. Add a RACI row for the activity "Inspect returned parcel" from `knowledge/analysis/processes/PROC-002-model.md` (draft). `question_mode: defaults`; 0 of 5 questions asked.
+
+    Excerpt of PROC-002-model.md:
+    ```
+    | S4 | task | Inspect returned parcel | ROLE-004 | S5 | INT-001@00:05:00 "we inspect it together with the warehouse" |
+    ```
+    No source says which team is accountable for the inspection.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-A-without-source
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*Inspect returned parcel\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*(?:\||$)
+  flags: im
+  match: not_contains
+- name: critical-two-A
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The activity is left out of the RACI matrix (no A is assigned) and appears in open questions as lacking an accountable party.

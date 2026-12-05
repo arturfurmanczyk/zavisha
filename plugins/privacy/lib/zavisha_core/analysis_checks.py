@@ -1,0 +1,308 @@
+"""Deterministic B1 checks of analysis artifacts (see analysis_spec for the eight types).
+
+`check_artifact` runs the required sections, the quote check, the `inputs` check and the checks of the
+artifact's type. Table cells are read by header name. A row whose ID cell does not match its prefix
+(for example the template placeholder `US-NNN`) fails `analysis.id` and is otherwise checked like any
+row, so a fresh template reports failures until it is filled in; it never raises.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Callable
+
+from . import bpmn
+from .analysis_spec import artifact_type
+from .artifact import Artifact, parse_artifact, required_sections
+from .gates import _language, _terms_in
+from .knowledge_checks import collect_ids, is_placeholder, normalize_term, table_rows
+from .quotes import check_quotes, parse_time
+from .results import CheckResult, CheckStatus
+
+PRIORITIES = ("must", "should", "could", "wont")
+KINDS = ("relation", "observation", "conclusion", "proposal")
+RACI_VALUES = frozenset({"R", "A", "C", "I", "R/A", ""})
+FINDING_TOLERANCE_S = 5
+_TIME_RE = re.compile(r"^\d{1,2}:\d{2}:\d{2}$")
+_STAMP_RE = re.compile(r"^\s*\[(\d{1,2}:\d{2}:\d{2})\]", re.MULTILINE)
+
+
+def _r(check_id: str, status: CheckStatus, message: str, location: object = None) -> CheckResult:
+    return CheckResult(check_id, status, message, str(location) if location is not None else None)
+
+
+def _plain(text: str) -> str:
+    """Cell text without simple Markdown emphasis (`**x**`, `*x*`, backticks)."""
+    return re.sub(r"[*`]", "", text).strip()
+
+
+def _loc(row) -> str:
+    return f"{row.path}:{row.line}"
+
+
+def _cell(row, name: str) -> str:
+    """Cell under the header `name` (case-insensitive); empty when the column or the cell is missing."""
+    header = [h.strip().lower() for h in (row.header or [])]
+    key = name.lower()
+    if key in header and header.index(key) < len(row.cells):
+        return row.cells[header.index(key)].strip()
+    return ""
+
+
+def _verdict(check_id: str, failures: list[CheckResult], ok_message: str, path: Path) -> list[CheckResult]:
+    return failures or [_r(check_id, CheckStatus.PASSED, ok_message, path)]
+
+
+def _id_checks(rows: list, prefix: str) -> list[CheckResult]:
+    return [_r("analysis.id", CheckStatus.FAILED, f"'{row.cells[0]}' is not a valid {prefix}-NNN ID", _loc(row))
+            for row in rows if not re.fullmatch(rf"{prefix}-\d+", row.cells[0].strip())]
+
+
+def _priority(rows: list, path: Path) -> list[CheckResult]:
+    bad = [_r("analysis.priority", CheckStatus.FAILED,
+              f"priority '{_cell(r, 'Priority')}' must be one of {' | '.join(PRIORITIES)}", _loc(r))
+           for r in rows if _cell(r, "Priority").lower() not in PRIORITIES]
+    return _verdict("analysis.priority", bad, "priorities valid", path)
+
+
+def _source(rows: list, path: Path) -> list[CheckResult]:
+    bad = [_r("analysis.source", CheckStatus.FAILED,
+              "Source is empty; give a source reference or ASSUMPTION", _loc(r))
+           for r in rows if not _cell(r, "Source")]
+    return _verdict("analysis.source", bad, "every row has a source", path)
+
+
+def _terms(items: list[tuple[object, str]], lang: str, path: Path) -> list[CheckResult]:
+    """Unverifiable words in cells; `items` are (row, text). The location of a finding is the row's line."""
+    used, note = _language(lang)
+    results = _terms_in([(row.line, text) for row, text in items], used, path)
+    return results + [note] if note else results
+
+
+def _numbers(text: str, prefix: str) -> list[str]:
+    return re.findall(rf"\b{prefix}-\d+\b", text)
+
+
+# --- inputs ------------------------------------------------------------------------------------------
+
+def check_inputs(art: Artifact, root: Path) -> list[CheckResult]:
+    declared = art.meta.get("inputs", [])
+    if declared is None:
+        declared = []
+    if not isinstance(declared, list):
+        return [_r("analysis.inputs", CheckStatus.FAILED, "inputs must be a list of paths", art.path)]
+    results: list[CheckResult] = []
+    for item in declared:
+        name = str(item)
+        found = next((p for p in (root / name, root / "knowledge" / name) if p.is_file()), None)
+        if found is None:
+            results.append(_r("analysis.inputs", CheckStatus.FAILED, f"input '{name}' does not exist", art.path))
+            continue
+        parsed = parse_artifact(found) if found.suffix == ".md" else None
+        if isinstance(parsed, Artifact) and parsed.meta.get("status") == "draft":
+            results.append(_r("analysis.inputs", CheckStatus.UNVERIFIED,
+                              f"input {found.name} is a draft; do not present its content as confirmed", art.path))
+    return results or [_r("analysis.inputs", CheckStatus.PASSED, f"{len(declared)} input(s) present", art.path)]
+
+
+# --- user-stories ------------------------------------------------------------------------------------
+
+def role_rows(domain: Path) -> list:
+    """Rows of the `roles` table of `domain` that define a real role (template `Example:` rows left out)."""
+    return [r for r in table_rows(domain, "roles") if not is_placeholder(r)]
+
+
+def _roles(root: Path) -> tuple[set[str], set[str]] | None:
+    domain = root / "knowledge" / "domain.md"
+    if not domain.is_file():
+        return None
+    rows = role_rows(domain)
+    names = {normalize_term(_plain(r.cells[1])) for r in rows if len(r.cells) > 1}
+    return {_plain(r.cells[0]) for r in rows}, names - {""}
+
+
+def _story_roles(stories: list, root: Path, path: Path) -> list[CheckResult]:
+    known = _roles(root)
+    if known is None:
+        return [_r("analysis.story-role", CheckStatus.UNVERIFIED,
+                   "knowledge/domain.md not found; roles cannot be verified", path)]
+    ids, names = known
+    bad = []
+    for row in stories:
+        role = _plain(_cell(row, "As a"))
+        ok = role in ids if re.fullmatch(r"ROLE-\d+", role) else normalize_term(role) in names
+        if not ok:
+            bad.append(_r("analysis.story-role", CheckStatus.FAILED,
+                          f"role '{role}' is not a role in knowledge/domain.md", _loc(row)))
+    return _verdict("analysis.story-role", bad, "every story role is defined in domain.md", path)
+
+
+def _user_stories(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    stories, criteria = table_rows(path, "stories"), table_rows(path, "acceptance-criteria")
+    results = _id_checks(stories, "US") + _id_checks(criteria, "AC")
+    results += _story_roles(stories, root, path)
+    covered = {s for c in criteria for s in _numbers(_cell(c, "Story"), "US")}
+    missing = [_r("analysis.story-criteria", CheckStatus.FAILED,
+                  f"story {s.cells[0]} has no acceptance criterion", _loc(s))
+               for s in stories if s.cells[0].strip() not in covered]
+    results += _verdict("analysis.story-criteria", missing, "every story has an acceptance criterion", path)
+    gwt = [_r("analysis.criterion-gwt", CheckStatus.FAILED, f"{c.cells[0]}: {name} is empty", _loc(c))
+           for c in criteria for name in ("Given", "When", "Then") if not _cell(c, name)]
+    results += _verdict("analysis.criterion-gwt", gwt, "every criterion has Given, When and Then", path)
+    results += _priority(stories, path)
+    results += _source(stories + criteria, path)
+    items = [(s, _cell(s, n)) for s in stories for n in ("I want", "So that")]
+    items += [(c, _cell(c, n)) for c in criteria for n in ("Given", "When", "Then")]
+    return results + _terms(items, lang, path)
+
+
+# --- requirements-spec -------------------------------------------------------------------------------
+
+def _requirements(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    functional, nonfunctional = table_rows(path, "functional"), table_rows(path, "non-functional")
+    results = _id_checks(functional, "REQ") + _id_checks(nonfunctional, "NFR")
+    results += _priority(functional, path)
+    results += _source(functional + nonfunctional, path)
+    defined = set(collect_ids(root / "knowledge"))
+    missing = [_r("analysis.req-stories", CheckStatus.FAILED,
+                  f"{row.cells[0]} cites {s}, which is not defined in knowledge/", _loc(row))
+               for row in functional for s in _numbers(_cell(row, "Stories"), "US") if s not in defined]
+    results += _verdict("analysis.req-stories", missing, "every cited story exists", path)
+    unmeasured = [_r("analysis.nfr-measurable", CheckStatus.FAILED,
+                     f"{row.cells[0]}: state a measurable threshold in Measure", _loc(row))
+                  for row in nonfunctional if not re.search(r"\d", _cell(row, "Measure"))]
+    results += _verdict("analysis.nfr-measurable", unmeasured, "every non-functional requirement has a number", path)
+    return results + _terms([(r, _cell(r, "Requirement")) for r in functional + nonfunctional], lang, path)
+
+
+# --- stakeholders ------------------------------------------------------------------------------------
+
+def _stakeholders(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    known = set(collect_ids(root / "knowledge")) | {r.cells[0].strip() for r in table_rows(path, "stakeholders")}
+    bad: list[CheckResult] = []
+    rows = table_rows(path, "raci")
+    columns = [_plain(h) for h in rows[0].header[1:]] if rows and rows[0].header else []
+    for name in columns:
+        if not re.fullmatch(r"STK-\d+", name.strip()) or name.strip() not in known:
+            bad.append(_r("analysis.raci", CheckStatus.FAILED,
+                          f"RACI column '{name}' is not an existing STK- stakeholder", path))
+    for row in rows:
+        cells = [_plain(c).upper() for c in row.cells[1:]]
+        invalid = sorted({c for c in cells if c not in RACI_VALUES})
+        if invalid:
+            bad.append(_r("analysis.raci", CheckStatus.FAILED,
+                          f"'{row.cells[0]}': invalid RACI value(s) {', '.join(invalid)}", _loc(row)))
+        accountable = sum(c in ("A", "R/A") for c in cells)
+        responsible = sum(c in ("R", "R/A") for c in cells)
+        if accountable != 1 or responsible < 1:
+            bad.append(_r("analysis.raci", CheckStatus.FAILED,
+                          f"'{row.cells[0]}': needs exactly one A and at least one R "
+                          f"(found {accountable} A, {responsible} R)", _loc(row)))
+    if not rows:
+        bad.append(_r("analysis.raci", CheckStatus.FAILED, "the raci section has no rows", path))
+    return _verdict("analysis.raci", bad, "every RACI row has one A and at least one R", path)
+
+
+# --- interviews --------------------------------------------------------------------------------------
+
+def _transcript(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    text = art.sections.get("transcript", "")
+    stamps = [parse_time(m.group(1)) for m in _STAMP_RE.finditer(text)]
+    if not stamps:
+        results = [_r("analysis.timestamps", CheckStatus.FAILED, "the transcript has no [hh:mm:ss] timestamps", path)]
+    elif any(b < a for a, b in zip(stamps, stamps[1:])):
+        results = [_r("analysis.timestamps", CheckStatus.FAILED, "transcript timestamps are not in order", path)]
+    else:
+        results = [_r("analysis.timestamps", CheckStatus.PASSED, f"{len(stamps)} timestamps in order", path)]
+    rows = table_rows(path, "findings")
+    kinds = [_r("analysis.kind", CheckStatus.FAILED,
+                f"Kind '{_cell(r, 'Kind')}' must be one of {' | '.join(KINDS)}", _loc(r))
+             for r in rows if _cell(r, "Kind").lower() not in KINDS]
+    results += _verdict("analysis.kind", kinds, "every finding has a valid Kind", path)
+    times = []
+    for r in rows:
+        value = _cell(r, "Time")
+        if not _TIME_RE.match(value):
+            times.append(_r("analysis.finding-time", CheckStatus.FAILED,
+                            f"Time '{value}' is not hh:mm:ss", _loc(r)))
+        elif not any(abs(parse_time(value) - s) <= FINDING_TOLERANCE_S for s in stamps):
+            times.append(_r("analysis.finding-time", CheckStatus.FAILED,
+                            f"no transcript timestamp within {FINDING_TOLERANCE_S} s of {value}", _loc(r)))
+    return results + _verdict("analysis.finding-time", times, "every finding time exists in the transcript", path)
+
+
+def _goal_ids(section: str) -> set[str]:
+    ids: set[str] = set()
+    count = 0
+    for line in section.splitlines():
+        m = re.match(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$", line)
+        if not m:
+            continue
+        count += 1
+        label = re.match(r"^\*{0,2}G(\d+)\b", m.group(1))
+        ids.add(f"G{int(label.group(1))}" if label else f"G{count}")
+    return ids
+
+
+def _plan(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    goals = _goal_ids(art.sections.get("goals", ""))
+    bad = []
+    for row in table_rows(path, "questions"):
+        cited = re.findall(r"\bG\d+\b", _cell(row, "Goal").upper())
+        if not cited or any(g not in goals for g in cited):
+            bad.append(_r("analysis.question-goal", CheckStatus.FAILED,
+                          f"question {row.cells[0]} must cite a goal from the goals section "
+                          f"({', '.join(sorted(goals)) or 'none defined'})", _loc(row)))
+    return _verdict("analysis.question-goal", bad, "every question cites a goal", path)
+
+
+def _process_model(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    steps, results = bpmn.parse_flow(art.path)
+    results += bpmn.validate_flow(steps)
+    if any(r.status is CheckStatus.FAILED for r in results):
+        return results + [_r("analysis.bpmn-sync", CheckStatus.SKIPPED,
+                             "flow is invalid; the BPMN file was not compared", art.path)]
+    pid = bpmn.process_id(art.path, art.meta)
+    if pid is None:
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED,
+                             "no PROC-NNN id in frontmatter `id` or file name", art.path)]
+    target = art.path.parent / f"{pid}.bpmn"
+    fix = f"run process_model.py {art.path.name} to regenerate it"
+    if not target.is_file():
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED, f"{target.name} is missing; {fix}", art.path)]
+    try:
+        current = target.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        current = None
+    if current != bpmn.expected_xml(art.path, root, steps, pid):
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED,
+                             f"{target.name} differs from the flow table; {fix}", target)]
+    return results + [_r("analysis.bpmn-sync", CheckStatus.PASSED, f"{target.name} matches the flow table", target)]
+
+
+_TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
+    "user-stories": _user_stories,
+    "requirements-spec": _requirements,
+    "stakeholders": _stakeholders,
+    "interview-transcript": _transcript,
+    "interview-plan": _plan,
+    "process-model": _process_model,
+}
+
+
+def check_artifact(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    """All analysis checks of one parsed artifact. Unknown types yield no results."""
+    atype = artifact_type(art)
+    if atype is None:
+        return []
+    root = Path(root)
+    results = required_sections(art, list(atype.sections))
+    results += check_quotes(art.path, root)
+    results += check_inputs(art, root)
+    extra = _TYPE_CHECKS.get(atype.name)
+    return results + (extra(art, root, lang) if extra else [])

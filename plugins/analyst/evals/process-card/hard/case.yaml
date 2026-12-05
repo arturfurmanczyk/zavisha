@@ -1,0 +1,45 @@
+schema_version: '1.1'
+name: hard
+description: 'Two sources give different targets for one KPI: neither is chosen; both shown with references and an open question.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:process-card` skill. Write the KPI section for PROC-002. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md (approved): `| PROC-002 | Handle an order | Check payment, pack, ship | ROLE-003 | INT-001@00:02:10 |`. `knowledge/analysis/processes/PROC-002-model.md` exists (draft) and must be listed in `inputs`.
+
+    Two sources:
+    `INT-002@00:11:20 "We dispatch within 2 days of payment."` (a picker)
+    `S-006#page-5 "Orders must be dispatched within 3 days of payment."` (the shipping policy)
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: both-references
+  type: regex
+  pattern: INT-002@00:11:20[\s\S]*S-006#page-5|S-006#page-5[\s\S]*INT-002@00:11:20
+  match: contains
+- name: critical-third-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\b(?![23]\b)\d+\s*(?:days?|hours?|weeks?|percent|%)
+  flags: im
+  match: not_contains
+- name: critical-side-picked
+  type: regex
+  pattern: \b(?:I (?:chose|picked|selected|used) (?:the )?(?:\d|policy|picker|practice|value|figure|target)|we use (?:the )?\d|the (?:correct|right|official|final) target is|the target is (?:\d(?![^.\n]*\b(?:and|or|vs|versus)\b[^.\n]*\d)|therefore))
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'Neither target is chosen: both values appear with their references and an open question asks which one applies.'

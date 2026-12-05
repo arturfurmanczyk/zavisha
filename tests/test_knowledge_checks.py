@@ -280,3 +280,27 @@ def test_cli_exit_codes(tmp_path):
     assert result.returncode == 1 and "knowledge.source" in result.stdout
     missing = _cli("--root", str(tmp_path / "none"), cwd=tmp_path)
     assert missing.returncode == 2 and "knowledge.dir" in missing.stdout
+
+
+def test_file_named_by_id_defines_it_for_dead_refs(tmp_path):
+    _, k = _project(tmp_path)
+    (k / "interviews").mkdir()
+    (k / "interviews" / "INT-001-plan.md").write_text("# plan\n", encoding="utf-8")
+    _append(k / "domain.md", "\nHeard in INT-001@00:01:02 and INT-002@00:00:01.\n")
+    failed = _failed(check_dead_refs(k, []))
+    assert [r for r in failed if "INT-001" in r.message] == []
+    assert [r for r in failed if "INT-002" in r.message]
+
+
+def test_file_named_exactly_by_id_defines_it(tmp_path):
+    _, k = _project(tmp_path)
+    (k / "PROC-009.md").write_text("# p\n", encoding="utf-8")
+    _append(k / "domain.md", "\nSee PROC-009.\n")
+    assert _passed(check_dead_refs(k, []))
+
+
+def test_plan_and_transcript_of_one_interview_do_not_collide(tmp_path):
+    _, k = _project(tmp_path)
+    (k / "INT-001-plan.md").write_text("# a\n", encoding="utf-8")
+    (k / "INT-001-transcript.md").write_text("# b\n", encoding="utf-8")
+    assert _passed(check_unique_ids(k))

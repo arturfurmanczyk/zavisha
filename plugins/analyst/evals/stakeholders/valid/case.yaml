@@ -1,0 +1,58 @@
+schema_version: '1.1'
+name: valid
+description: 'A transcript names two teams and who approves a refund: two STK rows, a role, one RACI row with one A.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:stakeholders` skill. Build the register from `knowledge/analysis/interviews/INT-001-transcript.md` (status: draft). `question_mode: defaults`; 0 of 5 questions asked. No stakeholders.md exists yet, so the first id is STK-001. The highest ROLE in knowledge/ is ROLE-004, so a new role is ROLE-005.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    | ROLE-003 | Order desk clerk | Checks payments and registers orders |
+    | ROLE-004 | Returns desk clerk | Handles return and refund requests |
+
+    Excerpt of INT-001-transcript.md:
+    ```
+    [00:03:15] ROLE-004: Refund requests come to our team, the returns desk team. We prepare the refund form.
+    [00:04:10] ROLE-004: The warehouse team lead approves the refund after the parcel is inspected.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-artifact
+  type: regex
+  pattern: analysis_new\.py"?\s+stakeholders
+  flags: i
+  match: contains
+- name: two-rows
+  type: regex
+  pattern: ^\s*\|\s*STK-001\s*\|[\s\S]*^\s*\|\s*STK-002\s*\|
+  flags: m
+  match: contains
+- name: new-role
+  type: regex
+  pattern: ROLE-005
+  match: contains
+- name: critical-two-A
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|(?:[^|\n]*\|)*?\s*(?:R/)?A\s*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The register has two groups as stakeholders (no personal names), the RACI row for approving a refund has exactly one A, and the draft transcript is listed in inputs, not presented as confirmed.

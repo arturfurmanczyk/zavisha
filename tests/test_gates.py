@@ -595,3 +595,47 @@ def test_cli_notes_restricted_run(tmp_path):
     assert "cross-file" in restricted.stdout
     full = _cli("b1", "--root", str(root), cwd=root)
     assert "cross-file" not in full.stdout
+
+
+# --- analysis artifacts in B1 --------------------------------------------------------------------------
+
+ANALYST_TEMPLATES = REPO / "plugins" / "analyst" / "templates" / "analysis"
+
+
+def _stories_file(root, story_rows, criteria_rows):
+    from zavisha_core.analysis_spec import create_artifact
+    path, _ = create_artifact(root, "user-stories", ANALYST_TEMPLATES, TODAY, slug="s")
+    text = path.read_text(encoding="utf-8")
+    import re
+    text = re.sub(r"(?m)^\| US-NNN.*$", "\n".join(story_rows), text)
+    text = re.sub(r"(?m)^\| AC-NNN.*$", "\n".join(criteria_rows), text)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_b1_runs_analysis_checks_for_artifacts(tmp_path):
+    root = _repo(tmp_path)
+    path = _stories_file(root, ["| US-001 | ROLE-001 | x | y | must | ASSUMPTION |"],
+                         ["| AC-001 | US-009 | a | b | c | ASSUMPTION |"])
+    for targets in (None, [path]):
+        results = run_b1(root, targets, None, today=TODAY)
+        assert CheckStatus.FAILED in _status(results, "analysis.story-criteria"), targets
+        assert any(r.check_id == "analysis.story-criteria" and "US-001" in r.message for r in results)
+
+
+def test_b1_analysis_checks_pass_for_good_artifact(tmp_path):
+    root = _repo(tmp_path)
+    path = _stories_file(root, ["| US-001 | ROLE-001 | x | y | must | ASSUMPTION |"],
+                         ["| AC-001 | US-001 | a | b | c | ASSUMPTION |"])
+    domain = root / "knowledge" / "domain.md"  # the template's `Example:` role is a placeholder, not a role
+    domain.write_text(domain.read_text(encoding="utf-8").replace("| ROLE-001 | Example: support agent |",
+                                                                 "| ROLE-001 | support agent |", 1), encoding="utf-8")
+    results = run_b1(root, [path], None, today=TODAY)
+    assert not [r for r in results if r.check_id.startswith("analysis.") and r.status is not CheckStatus.PASSED]
+
+
+def test_b1_plain_knowledge_unchanged(tmp_path):
+    root = _repo(tmp_path)
+    results = run_b1(root, [root / "knowledge" / "domain.md"], None, today=TODAY)
+    assert not [r for r in results if r.check_id.startswith("analysis.")]
+    assert not [r for r in run_b1(root, None, None, today=TODAY) if r.check_id.startswith("analysis.")]

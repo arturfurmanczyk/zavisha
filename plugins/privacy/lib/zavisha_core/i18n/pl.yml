@@ -14,8 +14,39 @@ sections:
   data-sources: Źródła danych
   agent-access: Dostęp agenta
   decisions: Decyzje
+  goals: Cele
+  participants: Uczestnicy
+  questions: Pytania
+  logistics: Logistyka
+  summary: Podsumowanie
+  transcript: Transkrypcja
+  findings: Ustalenia
+  stakeholders: Interesariusze
+  raci: RACI
+  flow: Przebieg
+  diagram: Diagram
+  overview: Przegląd
+  trigger: Wyzwalacz
+  inputs-outputs: Wejścia i wyjścia
+  exceptions: Wyjątki
+  kpis: Wskaźniki
+  context: Kontekst
+  stories: Historyjki użytkownika
+  acceptance-criteria: Kryteria akceptacji
+  scope: Zakres
+  functional: Wymagania funkcjonalne
+  non-functional: Wymagania pozafunkcjonalne
+  constraints: Ograniczenia
+  traceability: Śledzenie
+  assumptions: Założenia
 terms:
   assumption: ZAŁOŻENIE
   open_question: OTWARTE PYTANIE
   source: Źródło
   when_data_is_missing: Gdy brakuje danych
+  as_a: Jako
+  i_want: chcę
+  so_that: aby
+  given: Zakładając, że
+  when: Gdy
+  then: Wtedy

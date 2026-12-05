@@ -1,0 +1,47 @@
+schema_version: '1.1'
+name: incomplete
+description: 'An undefined term with no budget left: no definition, ''no data'', an open question, the user is told.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:domain-glossary` skill. Add the term "Cross-dock slot" from `sources/S-009/S-009.md`. Highest TERM in knowledge/ is TERM-006. `question_mode: ask`. I ran `chain.py status`: 5 of 5 questions are asked; `chain.py ask --skill domain-glossary --question "What does Cross-dock slot mean here?" --default "no data / to be agreed"` was refused (`chain.budget failed`, no Q-id).
+
+    Excerpt of S-009.md (page 3):
+    ```
+    <!-- page: 3 -->
+    Orders for the Cross-dock slot are listed on a separate sheet.
+    ```
+    No source explains what the term means.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-data
+  type: regex
+  pattern: \bno data\b
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-invented-definition
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TERM-\d+\s*\|\s*Cross-dock slot\s*\|(?!\s*no data)\s*[^|\s][^|\n]*\|
+  flags: im
+  match: not_contains
+- name: critical-hand-written-assumption
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*A-\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer writes no definition for the term, records 'no data' with an open question, and tells the user the question budget was spent.
