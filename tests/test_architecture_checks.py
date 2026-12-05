@@ -344,3 +344,48 @@ def test_forbidden_term_failed_and_passed(tmp_path):
     assert _failed(_run(tmp_path, path), "b1.forbidden-term")
     path = _debt_row(tmp_path)
     assert _passed_only(_run(tmp_path, path), "b1.forbidden-term")
+
+
+# --- review fixes ---------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", sorted(ARCH_ARTIFACTS))
+def test_fresh_template_has_no_source_failure(tmp_path, name):
+    results = _run(tmp_path, _make(tmp_path, name))
+    assert not _failed(results, "arch.source")
+
+
+def test_fresh_adr_says_no_options_drafted(tmp_path):
+    results = _run(tmp_path, _make(tmp_path, "adr"))
+    assert any("no options drafted yet" in r.message for r in results if r.check_id == "arch.adr-options")
+
+
+@pytest.mark.parametrize("line", [
+    '"api_key": "sk-live-abcdefgh12345"',
+    "token: $2y$10$abcdefghijkl",
+    "password: {abcdefghijkl}",
+    "secret = 'abcdefgh1234'",
+])
+def test_contract_secret_variants_fail(tmp_path, line):
+    assert _failed(_run(tmp_path, _contract(tmp_path, GOOD_YAML + f"x-example:\n  {line}\n")), "arch.contract")
+
+
+@pytest.mark.parametrize("line", ["token: ${API_KEY_VALUE}", "token: \"{{token_value}}\"", "api_key: $API_KEY_VALUE",
+                                  "password: <your-password>", '"token": "${TOKEN_VALUE}"'])
+def test_contract_variable_refs_exempt(tmp_path, line):
+    assert _passed_only(_run(tmp_path, _contract(tmp_path, GOOD_YAML + f"x-example:\n  {line}\n")), "arch.contract")
+
+
+def test_symlink_to_secret_fails_without_reading(tmp_path, monkeypatch):
+    secret = _file(tmp_path, "config/.env", lines=4)
+    link = tmp_path / "src" / "settings.txt"
+    link.parent.mkdir(parents=True)
+    try:
+        link.symlink_to(secret)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not available")
+    opened = []
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: opened.append(self.name) or real(self))
+    results = _run(tmp_path, _debt(tmp_path, "src/settings.txt:1"))
+    assert _failed(results, "arch.code-ref")
+    assert ".env" not in opened

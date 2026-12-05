@@ -23,7 +23,10 @@ from .tech_profiles import is_secret_path
 ADR_STATUSES = ("proposed", "accepted", "superseded", "deprecated")
 SIZES = ("S", "M", "L")
 PRIORITIES = ("must", "should", "could", "won't")
-SECRET_VALUE_RE = re.compile(r"(?i)(api[_-]?key|secret|password|token)\s*[:=]\s*\S{8,}")
+# Applied per line. Known limits: a Bearer header (`Authorization: Bearer abc...`) and a value on the
+# line after its key are not seen.
+SECRET_VALUE_RE = re.compile(r"""(?i)(api[_-]?key|secret|password|token)["']?\s*[:=]\s*["']?(?P<value>\S{8,})""")
+_VARIABLE_REF_RE = re.compile(r"\$\{[^}]+\}|\$[A-Z_][A-Z0-9_]*|<[^<>]*>|\{\{[^}]*\}\}")
 HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 _SOURCE_ID_RE = re.compile(r"\b(?:S|INT|ADR)-\d+\b")
 _ASSUMPTION_RE = re.compile(r"\bASSUMPTION\b")
@@ -37,12 +40,19 @@ _OPENAPI_RE = re.compile(r"^3\.[01](?:\.\d+)?$")
 _PLACEHOLDER_CELL_RE = re.compile(r"^<[^<>]*>$")
 
 
+def _unfilled(cell: str) -> bool:
+    """A name cell that is an `Example:` marker or still the template's `<...>` or `XXX-NNN` placeholder."""
+    text = re.sub(r"[*`]", "", cell).strip()
+    return (text.startswith("Example:") or bool(_PLACEHOLDER_CELL_RE.match(text))
+            or bool(re.fullmatch(r"[A-Z]+-NNN", text)))
+
+
 def _rows(art: Artifact, atype) -> list:
-    """Table rows of every section of the type, placeholders (`Example:`) left out."""
+    """Table rows of every section of the type, `Example:` and unfilled `<...>` template rows left out."""
     rows = []
     for section in atype.sections:
         for row in table_rows(art.path, section):
-            if is_placeholder(row) or (row.cells and re.sub(r"[*`]", "", row.cells[0]).strip().startswith("Example:")):
+            if is_placeholder(row) or any(_unfilled(c) for c in row.cells[:2]):
                 continue
             rows.append(row)
     return rows
@@ -95,6 +105,9 @@ def _check_code_ref(root: Path, ref: tuple[str, int | None, int | None], where: 
         target.relative_to(root.resolve())
     except (OSError, ValueError):
         return _r("arch.code-ref", CheckStatus.FAILED, f"{shown} is outside the project root", where)
+    if is_secret_path(target.relative_to(root.resolve()).as_posix()):
+        return _r("arch.code-ref", CheckStatus.FAILED,
+                  f"{shown} resolves to a secret file (link); it is not read, cite another source", where)
     if start is None:
         return None if target.is_dir() else _r("arch.code-ref", CheckStatus.FAILED,
                                                f"directory {shown} does not exist", where)
@@ -185,7 +198,8 @@ def _adr(art: Artifact, root: Path, rows: list) -> list[CheckResult]:
     bad: list[CheckResult] = []
     if len(options) < 2:
         bad.append(_r("arch.adr-options", CheckStatus.FAILED,
-                      f"an ADR needs at least 2 options, found {len(options)}", path))
+                      ("no options drafted yet; an ADR needs at least 2" if not options
+                       else f"an ADR needs at least 2 options, found {len(options)}"), path))
     for row in options:
         for name in ("Pros", "Cons"):
             value = _cell(row, name)
@@ -210,7 +224,7 @@ def _adr(art: Artifact, root: Path, rows: list) -> list[CheckResult]:
 
 def _secret_lines(text: str) -> list[int]:
     return [i for i, line in enumerate(text.splitlines(), start=1)
-            if any(not m.group(0).split(m.group(1), 1)[1].lstrip(" \t:=").startswith(("$", "<", "{"))
+            if any(not _VARIABLE_REF_RE.fullmatch(m["value"].rstrip("\"',"))
                    for m in SECRET_VALUE_RE.finditer(line))]
 
 
