@@ -28,6 +28,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
+from .analysis_checks import check_artifact
+from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, parse_text, required_sections, validate_metadata
 from .config import ConfigError, WorkshopConfig, load_config
 from .judge import (Finding, Judge, UnavailableJudge, findings_to_results, get_judge, unavailable_reason,
@@ -538,6 +540,14 @@ def _artifact_checks(ctx: _Baseline, path: Path, layer: bool, lenient: bool,
     return results + [ctx.check(path, lenient=lenient, change_dir=change_dir)]
 
 
+def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
+    """Analysis checks for a knowledge file whose `artifact` field names an analysis type; no results otherwise."""
+    art = parse_artifact(path)
+    if isinstance(art, CheckResult) or artifact_type(art) is None:
+        return []
+    return check_artifact(art, root, lang)
+
+
 def _record_checks(ctx: _Baseline, path: Path, lenient: bool) -> list[CheckResult]:
     """A change record (`.zavisha/changes/<dir>/change.md`): frontmatter fields and the version
     check only. It has no layer sections and no business rules to scan."""
@@ -554,6 +564,7 @@ def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckRe
             found = ctx.check(path, lenient=True)
             if found.status is not CheckStatus.SKIPPED and found not in results:
                 results.append(found)
+            results += _analysis_checks(scope.root, path, lang)
     for directory, change in scope.change_dirs.items():
         results += _spec_checks(scope, change, None, lang)
         status = scope.status_file(change)
@@ -600,6 +611,7 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
             if any(r.status is CheckStatus.ERROR for r in found):
                 continue
             results += _rule_terms(path, lang)
+            results += _analysis_checks(scope.root, path, lang)
         else:
             if path.name == "spec.md":
                 spec_sources.setdefault(change, set()).add(path)

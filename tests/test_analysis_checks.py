@@ -1,0 +1,283 @@
+import re
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from zavisha_core.analysis_checks import check_artifact
+from zavisha_core.analysis_spec import create_artifact
+from zavisha_core.artifact import parse_artifact
+from zavisha_core.results import CheckStatus
+
+REPO = Path(__file__).resolve().parents[1]
+TEMPLATES = REPO / "plugins" / "analyst" / "templates" / "analysis"
+NOW = date(2026, 3, 1)
+
+ROLE_ROW = "| ROLE-001 | Example: support agent | Decides on return requests |"
+
+
+def _make(root, type_name, **kw):
+    path, results = create_artifact(root, type_name, TEMPLATES, NOW, **kw)
+    assert not [r for r in results if r.status is CheckStatus.FAILED], results
+    return path
+
+
+def _replace_line(path, start, new_lines):
+    """Replace the (only) line starting with `start` by `new_lines` (a list of lines)."""
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(rf"(?m)^{re.escape(start)}.*$")
+    assert pattern.search(text), start
+    path.write_text(pattern.sub("\n".join(new_lines).replace("\\", "\\\\"), text, count=1), encoding="utf-8")
+
+
+def _statuses(results, check_id):
+    return [r.status for r in results if r.check_id == check_id]
+
+
+def _run(path, root, lang="en"):
+    art = parse_artifact(path)
+    assert not isinstance(art, type(None)) and hasattr(art, "meta"), art
+    return check_artifact(art, root, lang)
+
+
+def _add_role(root, name="kierownik zmiany", id_="ROLE-002"):
+    domain = root / "knowledge" / "domain.md"
+    text = domain.read_text(encoding="utf-8")
+    domain.write_text(text.replace(ROLE_ROW, f"{ROLE_ROW}\n| {id_} | {name} | Prowadzi zmiane |", 1), encoding="utf-8")
+
+
+def _stories(root, stories, criteria, slug="s"):
+    path = _make(root, "user-stories", slug=slug)
+    _replace_line(path, "| US-NNN", stories)
+    _replace_line(path, "| AC-NNN", criteria)
+    return path
+
+
+GOOD_STORY = "| US-001 | ROLE-001 | see orders | plan work | must | S-001#page-1 |"
+GOOD_AC = "| AC-001 | US-001 | an order exists | I open the list | it is shown within 2 s | ASSUMPTION |"
+
+
+def test_template_placeholder_row_does_not_crash(tmp_path):
+    path = _make(tmp_path, "user-stories")
+    results = _run(path, tmp_path)
+    assert CheckStatus.FAILED in _statuses(results, "analysis.id")
+    assert CheckStatus.FAILED in _statuses(results, "analysis.priority")
+
+
+def test_good_user_stories_pass(tmp_path):
+    path = _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
+    results = _run(path, tmp_path)
+    assert not [r for r in results if r.status is not CheckStatus.PASSED], results
+
+
+def test_story_role_polish_normalized(tmp_path):
+    _make(tmp_path, "user-stories", slug="warmup")  # creates domain.md
+    _add_role(tmp_path)
+    path = _stories(tmp_path, ["| US-001 | Kierownik zmiany | x | y | must | ASSUMPTION |",
+                               "| US-002 | Magazynier | x | y | must | ASSUMPTION |"],
+                    ["| AC-001 | US-001 | a | b | c 1 | ASSUMPTION |", "| AC-002 | US-002 | a | b | c 1 | ASSUMPTION |"])
+    results = [r for r in _run(path, tmp_path) if r.check_id == "analysis.story-role"]
+    failed = [r for r in results if r.status is CheckStatus.FAILED]
+    assert len(failed) == 1 and "Magazynier" in failed[0].message
+
+
+def test_story_role_unknown_role_id_fails(tmp_path):
+    path = _stories(tmp_path, ["| US-001 | ROLE-099 | x | y | must | ASSUMPTION |"], [GOOD_AC])
+    assert CheckStatus.FAILED in _statuses(_run(path, tmp_path), "analysis.story-role")
+
+
+def test_story_role_unverified_without_domain(tmp_path):
+    path = _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
+    (tmp_path / "knowledge" / "domain.md").unlink()
+    assert _statuses(_run(path, tmp_path), "analysis.story-role") == [CheckStatus.UNVERIFIED]
+
+
+def test_story_without_criterion_fails(tmp_path):
+    path = _stories(tmp_path, [GOOD_STORY, "| US-002 | ROLE-001 | x | y | must | ASSUMPTION |"], [GOOD_AC])
+    failed = [r for r in _run(path, tmp_path) if r.check_id == "analysis.story-criteria" and r.status is CheckStatus.FAILED]
+    assert len(failed) == 1 and "US-002" in failed[0].message
+
+
+@pytest.mark.parametrize("ac", [
+    "| AC-001 | US-001 |  | b | c | ASSUMPTION |",
+    "| AC-001 | US-001 | a |  | c | ASSUMPTION |",
+    "| AC-001 | US-001 | a | b |  | ASSUMPTION |",
+])
+def test_criterion_gwt_empty_fails(tmp_path, ac):
+    path = _stories(tmp_path, [GOOD_STORY], [ac])
+    assert CheckStatus.FAILED in _statuses(_run(path, tmp_path), "analysis.criterion-gwt")
+
+
+@pytest.mark.parametrize("value,ok", [("must", True), ("Should", True), ("wont", True), ("urgent", False), ("", False)])
+def test_priority(tmp_path, value, ok):
+    path = _stories(tmp_path, [f"| US-001 | ROLE-001 | x | y | {value} | ASSUMPTION |"], [GOOD_AC])
+    status = _statuses(_run(path, tmp_path), "analysis.priority")
+    assert (CheckStatus.FAILED not in status) is ok
+
+
+def test_source_empty_fails_in_story_and_criterion(tmp_path):
+    path = _stories(tmp_path, ["| US-001 | ROLE-001 | x | y | must |  |"],
+                    ["| AC-001 | US-001 | a | b | c |  |"])
+    assert _statuses(_run(path, tmp_path), "analysis.source").count(CheckStatus.FAILED) == 2
+
+
+def test_story_forbidden_term_pl(tmp_path):
+    path = _stories(tmp_path, [GOOD_STORY], ["| AC-001 | US-001 | a | b | Wtedy system działa szybko | ASSUMPTION |"])
+    failed = [r for r in _run(path, tmp_path, "pl") if r.status is CheckStatus.FAILED and "szybk" in r.message]
+    assert failed and ":" in (failed[0].location or "")
+
+
+def test_story_forbidden_term_en(tmp_path):
+    path = _stories(tmp_path, ["| US-001 | ROLE-001 | an intuitive screen | y | must | ASSUMPTION |"], [GOOD_AC])
+    assert [r for r in _run(path, tmp_path) if r.status is CheckStatus.FAILED and "intuitive" in r.message]
+
+
+# --- requirements ---------------------------------------------------------------------------------------
+
+def _requirements(root, functional, nonfunctional):
+    path = _make(root, "requirements-spec")
+    _replace_line(path, "| REQ-NNN | <requirement>", functional)
+    _replace_line(path, "| NFR-NNN", nonfunctional)
+    return path
+
+
+def test_requirements_pass_and_fail(tmp_path):
+    _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
+    path = _requirements(
+        tmp_path,
+        ["| REQ-001 | List orders | must | US-001 | test | S-001#page-1 |"],
+        ["| NFR-001 | performance | List loads | 95% of requests under 2 s | ASSUMPTION |"])
+    results = _run(path, tmp_path)
+    for check in ("analysis.priority", "analysis.source", "analysis.req-stories", "analysis.nfr-measurable"):
+        assert _statuses(results, check) == [CheckStatus.PASSED], check
+
+
+def test_requirements_failures(tmp_path):
+    path = _requirements(
+        tmp_path,
+        ["| REQ-001 | List orders quickly | soon | US-404 | test |  |"],
+        ["| NFR-001 | performance | List loads | no data | ASSUMPTION |"])
+    results = _run(path, tmp_path)
+    for check in ("analysis.priority", "analysis.source", "analysis.req-stories", "analysis.nfr-measurable"):
+        assert CheckStatus.FAILED in _statuses(results, check), check
+    nfr = [r for r in results if r.check_id == "analysis.nfr-measurable"]
+    assert "state a measurable threshold" in nfr[0].message
+    assert [r for r in results if r.status is CheckStatus.FAILED and "quickly" in r.message]
+
+
+# --- stakeholders ---------------------------------------------------------------------------------------
+
+def _stakeholders(root, raci_rows, header="| Activity | STK-001 | STK-002 |"):
+    path = _make(root, "stakeholders")
+    _replace_line(path, "| STK-NNN", ["| STK-001 | Ann | boss | pay | high | ASSUMPTION |",
+                                      "| STK-002 | Bob | clerk | work | low | ASSUMPTION |"])
+    _replace_line(path, "| Activity", [header])
+    _replace_line(path, "| <activity>", raci_rows)
+    return path
+
+
+@pytest.mark.parametrize("row,ok", [
+    ("| plan | R | A |", True),
+    ("| plan | R/A | I |", True),
+    ("| plan | R/A |  |", True),
+    ("| plan | A | C |", False),        # no R
+    ("| plan | R | R |", False),        # no A
+    ("| plan | R/A | A |", False),      # two A
+    ("| plan | R | X |", False),        # bad value
+])
+def test_raci_rows(tmp_path, row, ok):
+    path = _stakeholders(tmp_path, [row])
+    assert (CheckStatus.FAILED not in _statuses(_run(path, tmp_path), "analysis.raci")) is ok
+
+
+def test_raci_unknown_column_fails(tmp_path):
+    path = _stakeholders(tmp_path, ["| plan | R | A |"], header="| Activity | STK-001 | STK-009 |")
+    assert CheckStatus.FAILED in _statuses(_run(path, tmp_path), "analysis.raci")
+
+
+# --- interviews -----------------------------------------------------------------------------------------
+
+def _transcript(root, body, findings):
+    path = _make(root, "interview-transcript", int_id="INT-001")
+    _replace_line(path, "[00:00:00]", body)
+    _replace_line(path, "| F-NNN", findings)
+    return path
+
+
+def test_transcript_pass(tmp_path):
+    path = _transcript(tmp_path, ["[00:00:05] A: hello", "[00:01:10] B: orders ship after payment"],
+                       ["| F-001 | observation | ships after payment | 00:01:12 | B |"])
+    results = _run(path, tmp_path)
+    for check in ("analysis.timestamps", "analysis.kind", "analysis.finding-time"):
+        assert _statuses(results, check) == [CheckStatus.PASSED], check
+
+
+def test_transcript_timestamps_decreasing_fails(tmp_path):
+    path = _transcript(tmp_path, ["[00:02:00] A: x", "[00:01:00] B: y"],
+                       ["| F-001 | observation | x | 00:02:00 | A |"])
+    assert CheckStatus.FAILED in _statuses(_run(path, tmp_path), "analysis.timestamps")
+
+
+def test_transcript_bad_kind_and_time_fail(tmp_path):
+    path = _transcript(tmp_path, ["[00:00:05] A: hello"],
+                       ["| F-001 | opinion | x | 00:00:05 | A |", "| F-002 | observation | y | 00:09:00 | A |"])
+    results = _run(path, tmp_path)
+    assert CheckStatus.FAILED in _statuses(results, "analysis.kind")
+    assert _statuses(results, "analysis.finding-time") == [CheckStatus.FAILED]
+
+
+def test_finding_time_tolerance(tmp_path):
+    path = _transcript(tmp_path, ["[00:01:00] A: x"],
+                       ["| F-001 | observation | x | 00:01:05 | A |", "| F-002 | observation | x | 00:00:55 | A |"])
+    assert _statuses(_run(path, tmp_path), "analysis.finding-time") == [CheckStatus.PASSED]
+    text = path.read_text(encoding="utf-8").replace("00:01:05", "00:01:06")
+    path.write_text(text, encoding="utf-8")
+    assert CheckStatus.FAILED in _statuses(_run(path, tmp_path), "analysis.finding-time")
+
+
+def _plan(root, questions, goals=("- Learn the returns flow", "- Find the owner")):
+    path = _make(root, "interview-plan", int_id="INT-001")
+    _replace_line(path, "- <goal>", list(goals))
+    _replace_line(path, "| 1 | <question>", questions)
+    return path
+
+
+def test_plan_question_goal(tmp_path):
+    path = _plan(tmp_path, ["| 1 | How do returns start? | G1 | why |", "| 2 | Who decides? | G2 | |"])
+    assert _statuses(_run(path, tmp_path), "analysis.question-goal") == [CheckStatus.PASSED]
+
+
+@pytest.mark.parametrize("goal", ["G3", "", "returns"])
+def test_plan_question_goal_fails(tmp_path, goal):
+    path = _plan(tmp_path, [f"| 1 | How do returns start? | {goal} | why |"])
+    assert CheckStatus.FAILED in _statuses(_run(path, tmp_path), "analysis.question-goal")
+
+
+# --- inputs ---------------------------------------------------------------------------------------------
+
+def test_missing_input_fails(tmp_path):
+    path = _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
+    path.write_text(path.read_text(encoding="utf-8").replace("inputs: []", "inputs: [knowledge/nope.md]", 1), encoding="utf-8")
+    assert CheckStatus.FAILED in _statuses(_run(path, tmp_path), "analysis.inputs")
+
+
+def test_draft_input_unverified(tmp_path):
+    other = _make(tmp_path, "stakeholders")
+    path = _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "inputs: []", f"inputs: [knowledge/analysis/{other.name}]", 1), encoding="utf-8")
+    results = [r for r in _run(path, tmp_path) if r.check_id == "analysis.inputs"]
+    assert [r.status for r in results] == [CheckStatus.UNVERIFIED]
+    assert "stakeholders.md" in results[0].message
+
+
+def test_inputs_present_passes(tmp_path):
+    path = _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
+    assert _statuses(_run(path, tmp_path), "analysis.inputs") == [CheckStatus.PASSED]
+
+
+def test_process_artifacts_only_sections_and_inputs(tmp_path):
+    path = _make(tmp_path, "process-card", proc_id="PROC-001")
+    results = _run(path, tmp_path)
+    assert {r.check_id.split(".")[0] for r in results} <= {"section", "analysis"}
+    assert not [r for r in results if r.status is CheckStatus.FAILED]
