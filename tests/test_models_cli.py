@@ -45,3 +45,27 @@ def test_unreachable_does_not_crash(tmp_path):
     out, code = models_cli.run(args("detect", tmp_path), Down, HW)
     assert code == 2 and out["result"] == "unverified" and out["hint"] == "ollama serve"
     json.dumps(out)
+
+
+def test_local_session_prints_only(tmp_path):
+    (tmp_path / ".zavisha").mkdir()
+    cfgfile = tmp_path / ".zavisha" / "config.yml"
+    cfgfile.write_text("models:\n  local: ollama:qwen3:8b\n", encoding="utf-8")
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    out, code = models_cli.run(args("local-session", tmp_path), Fake, HW)
+    assert code == 0 and out["result"] == "passed" and out["model"] == "qwen3:8b"
+    assert "EXPERIMENTAL" in out["warning"] and "best effort" in out["warning"]
+    assert "ANTHROPIC_BASE_URL" in out["bash"] and "claude --model qwen3:8b" in out["bash"]
+    assert "ANTHROPIC_AUTH_TOKEN" in out["powershell"] and "'Process'" in out["powershell"]
+    assert "unverified" in out["compatibility"]
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before  # nothing written
+
+
+def test_local_session_refusals(tmp_path):
+    out, code = models_cli.run(args("local-session", tmp_path), Fake, HW)
+    assert code == 2 and out["result"] == "unverified" and "EXPERIMENTAL" in out["warning"]
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text(
+        "models:\n  local: ollama:qwen3:8b\n  ollama_host: http://ollama.example.org:11434\n", encoding="utf-8")
+    out, code = models_cli.run(args("local-session", tmp_path), Fake, HW)
+    assert code == 2 and out["result"] == "error"

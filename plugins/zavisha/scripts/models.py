@@ -2,15 +2,18 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
-"""Local model helper (read-only): uv run --script models.py {detect|recommend} [--root PATH] [--host URL] [--json]
+"""Local model helper (read-only): uv run --script models.py {detect|recommend|local-session} [--root PATH] [--host URL] [--json]
 
-Never installs, pulls or starts anything; failures print a command for the human to run.
+`local-session` only prints the command that starts Claude Code on the local Ollama model (it contacts nothing).
+Never installs, pulls or starts anything, never writes settings or system variables; failures print a command
+for the human to run.
 Exit codes: 0 ok, 1 failed, 2 unverified or error.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.hardware import detect_hardware, recommend_model  # noqa: E402
-from zavisha_core.ollama import OllamaClient, OllamaError  # noqa: E402
+from zavisha_core.ollama import OllamaClient, OllamaError, is_local_host, parse_local_model  # noqa: E402
 
 CATALOG = Path(__file__).resolve().parents[1] / "lib" / "zavisha_core" / "data" / "ollama_models.json"
 
@@ -32,11 +35,55 @@ def _emit(payload: dict, as_json: bool) -> None:
         sys.stdout.write(f"{key}: {value}\n")
 
 
+MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
+LOCAL_SESSION_WARNING = (
+    "EXPERIMENTAL: a whole Claude Code session on a local model. Compatibility of Ollama with the Anthropic "
+    "API is documented from Ollama v0.14.0 but is best effort and NOT verified on this machine (a Claude Code "
+    "update can break it). Expect weaker tool use and lower answer quality than Claude, and skills, hooks and "
+    "MCP tools may not work. For sensitive files prefer hybrid mode: the local-llm MCP server (skill local-mode)."
+)
+SESSION_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
+
+
+def local_session(args) -> tuple[dict, int]:
+    """Print (only) the commands that start Claude Code on the local model; nothing is written or run."""
+    try:
+        cfg = load_config(Path(args.root).resolve())
+        model = parse_local_model(cfg.models_local)
+    except ConfigError as exc:
+        return {"result": "error", "message": str(exc)}, 2
+    host = (args.host or cfg.ollama_host).rstrip("/")
+    if not is_local_host(host) and not host.lower().startswith("https://"):
+        return {"result": "error", "host": host,
+                "message": "the Ollama host is not local and not https://; a session would send everything unencrypted"}, 2
+    if not model:
+        return {"result": "unverified", "host": host, "warning": LOCAL_SESSION_WARNING,
+                "message": "models.local is not set; set it to ollama:<model> (see: models.py recommend)"}, 2
+    if not MODEL_RE.match(model):
+        return {"result": "error", "message": f"model name '{model}' has characters that are not safe in a command"}, 2
+    values = {"ANTHROPIC_BASE_URL": host, "ANTHROPIC_AUTH_TOKEN": "ollama", "ANTHROPIC_API_KEY": ""}
+    names = ", ".join(f"'{n}'" for n in SESSION_VARS)
+    ps_set = "; ".join(f"$env:{n} = '{values[n]}'" for n in SESSION_VARS)
+    powershell = (f"& {{ $old = @{{}}; foreach ($n in {names}) {{ $old[$n] = "
+                  f"[Environment]::GetEnvironmentVariable($n, 'Process') }}; try {{ {ps_set}; "
+                  f"claude --model {model} }} finally {{ foreach ($n in $old.Keys) "
+                  f"{{ [Environment]::SetEnvironmentVariable($n, $old[$n], 'Process') }} }} }}")
+    bash = (f"ANTHROPIC_BASE_URL={host} ANTHROPIC_AUTH_TOKEN=ollama ANTHROPIC_API_KEY= "
+            f"claude --model {model}")
+    return {"result": "passed", "host": host, "model": model, "warning": LOCAL_SESSION_WARNING,
+            "compatibility": "unverified here: documented from Ollama v0.14.0, best effort",
+            "scope": "variables apply to this one process only; nothing is saved or changed",
+            "powershell": powershell, "bash": bash,
+            "check": "uv run --script models.py detect"}, 0
+
+
 def run(args, client_factory=OllamaClient, hardware=detect_hardware) -> tuple[dict, int]:
     try:
         cfg = load_config(Path(args.root).resolve())
     except ConfigError as exc:
         return {"result": "error", "message": str(exc)}, 2
+    if args.command == "local-session":
+        return local_session(args)
     host = args.host or cfg.ollama_host
     hw = hardware()
     hw_info = {"ram_gb": hw.ram_gb, "vram_gb": hw.vram_gb, "gpu": hw.gpu}
@@ -60,7 +107,7 @@ def run(args, client_factory=OllamaClient, hardware=detect_hardware) -> tuple[di
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Detect Ollama and hardware, recommend a local model (read-only).")
-    parser.add_argument("command", choices=["detect", "recommend"])
+    parser.add_argument("command", choices=["detect", "recommend", "local-session"])
     parser.add_argument("--root", default=".")
     parser.add_argument("--host", default=None)
     parser.add_argument("--json", action="store_true")

@@ -1,0 +1,137 @@
+import json
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+from zavisha_core.local_llm import MCP_PROTOCOL_VERSION
+from zavisha_core.spec_engine import run_bounded
+
+REPO = Path(__file__).resolve().parents[1]
+SERVER = REPO / "plugins" / "zavisha" / "scripts" / "local_llm_mcp.py"
+LIB = REPO / "plugins" / "zavisha" / "lib"
+EMAIL = "anna.nowak@example.org"
+
+
+def pesel(base: str = "8507151234") -> str:
+    s = sum(int(d) * w for d, w in zip(base, (1, 3, 7, 9, 1, 3, 7, 9, 1, 3)))
+    return base + str((10 - s % 10) % 10)
+
+
+PESEL = pesel()
+
+
+@pytest.fixture
+def fake_ollama():
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _send(self, payload):
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            self._send({"version": "9.9.9"})
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self._send({"message": {"role": "assistant", "content": f"Reach {EMAIL}, PESEL {PESEL}."}})
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+def make_project(tmp_path, host):
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text(
+        f"models:\n  local: ollama:test-model\n  ollama_host: {host}\n", encoding="utf-8")
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources" / "a.md").write_text("A synthetic note.\n", encoding="utf-8")
+    return tmp_path
+
+
+def rpc(project, secrets, *messages):
+    import os
+    env = dict(os.environ, ZAVISHA_SECRETS_DIR=str(secrets), PYTHONPATH=str(LIB), PYTHONIOENCODING="utf-8",
+               NO_PROXY="127.0.0.1,localhost")
+    data = "".join(json.dumps(m) + "\n" for m in messages)
+    done = run_bounded([sys.executable, str(SERVER)], timeout=60, cwd=project, env=env, input=data)
+    return done
+
+
+def lines(done):
+    return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+
+
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}
+INITIALIZED = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+
+
+def test_initialize_and_list_tools(tmp_path, fake_ollama):
+    proj = make_project(_mk(tmp_path), fake_ollama)
+    done = rpc(proj, tmp_path / "sec", INIT, INITIALIZED,
+               {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+               {"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+    out = lines(done)
+    assert len(out) == 3  # the notification gets no answer
+    assert out[0]["result"]["protocolVersion"] == MCP_PROTOCOL_VERSION
+    assert out[0]["result"]["capabilities"] == {"tools": {}}
+    assert out[1] == {"jsonrpc": "2.0", "id": 2, "result": {}}
+    names = {t["name"] for t in out[2]["result"]["tools"]}
+    assert names == {"local_llm_run", "local_llm_status"}
+
+
+def _mk(tmp_path):
+    p = tmp_path / "proj"
+    p.mkdir()
+    return p
+
+
+def test_call_returns_masked_answer(tmp_path, fake_ollama):
+    proj = make_project(_mk(tmp_path), fake_ollama)
+    done = rpc(proj, tmp_path / "sec", INIT,
+               {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "local_llm_run", "arguments": {"task": "summarise", "paths": ["sources/a.md"]}}},
+               {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": {"name": "local_llm_run", "arguments": {"task": "x", "paths": ["../a.md"]}}},
+               {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                "params": {"name": "local_llm_status", "arguments": {}}})
+    out = {m["id"]: m for m in lines(done)}
+    result = out[2]["result"]
+    assert result["isError"] is False
+    payload = json.loads(result["content"][0]["text"])
+    assert payload["ok"] and payload["masked"] == 2
+    assert PESEL not in done.stdout and EMAIL not in done.stdout
+    assert out[3]["result"]["isError"] is True
+    status = json.loads(out[4]["result"]["content"][0]["text"])
+    assert status["reachable"] is True and status["version"] == "9.9.9" and status["model"] == "ollama:test-model"
+    log = (proj / ".zavisha" / "local-llm.log").read_text(encoding="utf-8")
+    assert PESEL not in log and EMAIL not in log
+
+
+def test_unknown_method_error(tmp_path, fake_ollama):
+    proj = make_project(_mk(tmp_path), fake_ollama)
+    done = rpc(proj, tmp_path / "sec", {"jsonrpc": "2.0", "id": 7, "method": "no/such"})
+    err = lines(done)[0]
+    assert err["id"] == 7 and err["error"]["code"] == -32601
+
+
+def test_stdout_only_jsonrpc(tmp_path, fake_ollama):
+    proj = make_project(_mk(tmp_path), fake_ollama)
+    done = rpc(proj, tmp_path / "sec", INIT, INITIALIZED, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    for line in done.stdout.splitlines():
+        msg = json.loads(line)
+        assert msg["jsonrpc"] == "2.0" and ("result" in msg or "error" in msg)
+    assert done.returncode == 0

@@ -1,0 +1,163 @@
+import json
+import os
+
+import pytest
+
+from zavisha_core.config import WorkshopConfig
+from zavisha_core.local_llm import ALLOWED_DIRS, MAX_INPUT_BYTES, resolve_input, run_local_task
+from zavisha_core.ollama import OllamaError
+
+
+def pesel(base: str = "8507151234") -> str:
+    s = sum(int(d) * w for d, w in zip(base, (1, 3, 7, 9, 1, 3, 7, 9, 1, 3)))
+    return base + str((10 - s % 10) % 10)
+
+
+PESEL = pesel()
+EMAIL = "jan.kowalski@example.com"
+
+
+class FakeClient:
+    def __init__(self, answer="", error=None):
+        self.answer, self.error, self.calls = answer, error, []
+
+    def chat(self, model, prompt, json_mode=False):
+        self.calls.append((model, prompt))
+        if self.error:
+            raise self.error
+        return self.answer
+
+
+@pytest.fixture(autouse=True)
+def secrets(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path.parent / (tmp_path.name + "-sec")))
+
+
+def project(tmp_path, local="ollama:qwen3:8b", sensitive="cloud", host=None, level=None):
+    (tmp_path / ".zavisha").mkdir(exist_ok=True)
+    lines = ["models:", f"  sensitive_tasks: {sensitive}"]
+    if local:
+        lines.append(f"  local: {local}")
+    if host:
+        lines.append(f"  ollama_host: {host}")
+    if level:
+        lines += ["privacy:", f"  level: {level}"]
+    (tmp_path / ".zavisha" / "config.yml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    src = tmp_path / ALLOWED_DIRS[0]
+    src.mkdir(exist_ok=True)
+    (src / "a.md").write_text("Customer note about the refund.\n", encoding="utf-8")
+    return tmp_path
+
+
+def cfg(sensitive="cloud"):
+    return WorkshopConfig(sensitive_tasks=sensitive)
+
+
+def test_resolve_rejects_traversal_absolute_symlink(tmp_path):
+    project(tmp_path)
+    (tmp_path / "outside.md").write_text("x", encoding="utf-8")
+    ok = resolve_input(tmp_path, "sources/a.md", cfg())
+    assert ok.name == "a.md"
+    for bad in ("../outside.md", "sources/../outside.md", str(tmp_path / "sources" / "a.md"),
+                "/etc/passwd", "C:\\Windows\\win.ini", "outside.md", "other/a.md", "", "sources/missing.md"):
+        with pytest.raises(ValueError):
+            resolve_input(tmp_path, bad, cfg())
+    with pytest.raises(ValueError, match="text file"):
+        (tmp_path / "sources" / "b.bin").write_bytes(b"x")
+        resolve_input(tmp_path, "sources/b.bin", cfg())
+    (tmp_path / "sources" / "big.txt").write_bytes(b"a" * (MAX_INPUT_BYTES + 1))
+    with pytest.raises(ValueError, match="larger"):
+        resolve_input(tmp_path, "sources/big.txt", cfg())
+    link = tmp_path / "sources" / "link.md"
+    try:
+        os.symlink(tmp_path / "outside.md", link)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not allowed on this system")
+    with pytest.raises(ValueError, match="outside|not under"):
+        resolve_input(tmp_path, "sources/link.md", cfg())
+
+
+def test_raw_only_in_local_mode(tmp_path):
+    project(tmp_path)
+    raw = tmp_path / ALLOWED_DIRS[2]
+    raw.mkdir()
+    (raw / "r.txt").write_text("unprocessed", encoding="utf-8")
+    rel = f"{ALLOWED_DIRS[2]}/r.txt"
+    with pytest.raises(ValueError, match="sensitive_tasks"):
+        resolve_input(tmp_path, rel, cfg("cloud"))
+    assert resolve_input(tmp_path, rel, cfg("local")).name == "r.txt"
+    # a link under an allowed folder that points into the unprocessed folder is judged by its target
+    link = tmp_path / "sources" / "via.txt"
+    try:
+        os.symlink(raw / "r.txt", link)
+    except (OSError, NotImplementedError):
+        return
+    with pytest.raises(ValueError, match="sensitive_tasks"):
+        resolve_input(tmp_path, "sources/via.txt", cfg("cloud"))
+
+
+def test_answer_is_masked(tmp_path):
+    project(tmp_path)
+    client = FakeClient(f"Contact {EMAIL}, PESEL {PESEL}.")
+    out = run_local_task(tmp_path, "summarise", ["sources/a.md"], client=client)
+    assert out["ok"] and out["error"] is None and out["model"] == "qwen3:8b"
+    assert PESEL not in out["answer"] and EMAIL not in out["answer"]
+    assert out["masked"] == 2
+    assert len(client.calls) == 1 and "Customer note" in client.calls[0][1]
+
+
+def test_remote_http_refused_nothing_sent(tmp_path):
+    project(tmp_path, host="http://ollama.example.org:11434")
+    client = FakeClient("x")
+    out = run_local_task(tmp_path, "summarise", ["sources/a.md"], client=client)
+    assert not out["ok"] and out["answer"] == "" and client.calls == []
+    project(tmp_path, host="https://ollama.example.org")
+    out = run_local_task(tmp_path, "summarise", ["sources/a.md"], client=FakeClient("fine"))
+    assert out["ok"]
+
+
+def test_missing_model_and_bad_input_send_nothing(tmp_path):
+    project(tmp_path, local=None)
+    client = FakeClient("x")
+    assert not run_local_task(tmp_path, "t", ["sources/a.md"], client=client)["ok"]
+    project(tmp_path)
+    assert not run_local_task(tmp_path, "t", ["../x.md"], client=client)["ok"]
+    assert client.calls == []
+
+
+def test_ollama_error_has_no_answer(tmp_path):
+    project(tmp_path)
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(error=OllamaError("down", "ollama serve")))
+    assert not out["ok"] and "ollama serve" in out["error"] and out["answer"] == ""
+
+
+def test_log_has_no_content(tmp_path):
+    project(tmp_path)
+    run_local_task(tmp_path, "summarise secretly", ["sources/a.md"], client=FakeClient(f"mail {EMAIL} PESEL {PESEL}"))
+    log = (tmp_path / ".zavisha" / "local-llm.log").read_text(encoding="utf-8")
+    row = json.loads(log.splitlines()[-1])
+    assert row["model"] == "qwen3:8b" and row["paths"] == ["sources/a.md"] and row["masked"] == 2
+    assert row["prompt_chars"] > 0 and row["answer_chars"] > 0 and "time" in row
+    for text in (EMAIL, PESEL, "Customer note", "summarise secretly", "mail "):
+        assert text not in log
+
+
+def test_full_without_ner_fails_closed(tmp_path):
+    project(tmp_path, level="full")
+    client = FakeClient("answer")
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=client)
+    assert not out["ok"] and out["answer"] == "" and client.calls == []
+    # with a NER the answer is masked by it as well
+    ner = lambda text: [("person", "Anna Nowak")]  # noqa: E731
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(f"Anna Nowak wrote {EMAIL}"), ner=ner)
+    assert out["ok"] and "Anna Nowak" not in out["answer"] and EMAIL not in out["answer"] and out["masked"] == 2
+
+
+def test_failing_ner_withholds_answer(tmp_path):
+    project(tmp_path, level="full")
+
+    def ner(text):
+        raise RuntimeError("model crashed")
+
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(f"mail {EMAIL}"), ner=ner)
+    assert not out["ok"] and out["answer"] == "" and EMAIL not in json.dumps(out)

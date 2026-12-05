@@ -19,6 +19,7 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 - Record a disagreement between sources as a `DISC-` row in `knowledge/domain.md`; do not pick a side.
 - Raw material stays in `raw/`. A recording never leaves the computer. A model is downloaded only with
   `--allow-download`, passed only after the user agreed to that model and its size.
+- With `models.sensitive_tasks: local`, content from sources marked as sensitive is processed through the `local_llm_run` tool (local-llm MCP server, skill `local-mode`), never by reading the files in the session. You work from its masked answer only.
 - Finding kinds (`Kind`): `relation`, `observation`, `conclusion`, `proposal`.
 
 ## Source references

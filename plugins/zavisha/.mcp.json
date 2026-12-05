@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "local-llm": {
+      "command": "uv",
+      "args": ["run", "--script", "${CLAUDE_PLUGIN_ROOT}/scripts/local_llm_mcp.py"],
+      "env": {}
+    }
+  }
+}
