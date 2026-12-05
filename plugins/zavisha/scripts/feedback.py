@@ -64,8 +64,8 @@ def _export(root: Path, args) -> list[CheckResult]:
         return [CheckResult("feedback.export", CheckStatus.ERROR, str(exc), ".zavisha/config.yml")]
     now = datetime.now().astimezone()
     path, results, exported = feedback.export_project(root, cfg, now)
-    if any(r.status is CheckStatus.ERROR for r in results):
-        return results
+    if any(r.status in (CheckStatus.ERROR, CheckStatus.FAILED) for r in results):
+        return results   # nothing was written (an error, or privacy level full without a usable local NER)
     print(path.read_text(encoding="utf-8"))
     if not args.send:
         print(f"Preview only. Nothing was sent. File: {path.relative_to(root).as_posix()}")

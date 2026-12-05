@@ -44,7 +44,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/feedback.py" export
 ```
 
 This writes `.zavisha/feedback/export-<date>.md` and prints it. Nothing is sent. The export holds only the
-records and the signal summary, anonymised at privacy level `rules` or higher even if the config says `off`.
+records and the signal summary, anonymised at privacy level `rules` or higher even if the config says `off`. At privacy level `full` the local
+NER masks them too (offline, it never downloads); if it cannot run, the export is `failed`, nothing is written and
+the row names the model size and the hint: relay it, never switch the level yourself.
 Show the user the whole preview and any `unverified` rows (for example a possible person left unmasked): those
 items stay in the text, so offer to fix the record or leave it out.
 

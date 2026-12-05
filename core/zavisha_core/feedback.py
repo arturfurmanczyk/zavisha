@@ -24,6 +24,7 @@ from typing import Callable
 import yaml
 
 from .anonymize import show
+from .ner import DEFAULT_MODEL_ID, NerUnavailable, SubprocessNer
 from .pii import anonymize_text
 from .pseudonyms import PseudonymError, PseudonymMap
 from .results import CheckResult, CheckStatus
@@ -188,8 +189,12 @@ def _fence(text: str) -> str:
     return "\n".join(f"    {line}" for line in text.splitlines()) if text else "    (empty)"
 
 
-def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[CheckResult], int]:
+def export_bundle(root: Path, cfg, pmap, now: datetime,
+                  ner_factory: Callable = SubprocessNer) -> tuple[Path, list[CheckResult], int]:
     """Write `.zavisha/feedback/export-<date>.md`: anonymised records plus the signal summary.
+
+    At privacy level full the local NER (offline, never a download) masks the texts as well; when it cannot run
+    nothing is written and the result is `failed` with the hint and the model size.
 
     Returns (path, results, number of records in the export)."""
     root = Path(root)
@@ -198,9 +203,10 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
     records, bad = _read_records(root)
     counts, malformed, signals_error = signal_counts(root)
     results: list[CheckResult] = []
+    ner = ner_factory(DEFAULT_MODEL_ID, False) if cfg.privacy_level == "full" else None
 
     def clean(text: object, where: str) -> str:
-        masked, found = anonymize_text(str(text), cfg, pmap)
+        masked, found = anonymize_text(str(text), cfg, pmap, ner)
         results.extend(dataclasses.replace(r, location=where) for r in found if r.status is not CheckStatus.PASSED)
         return masked
 
@@ -219,6 +225,11 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
         lines += ["## Signals", ""]
         lines += [f"- {kind}: {counts[kind]}" for kind in sorted(counts)] or ["- unreadable" if signals_error else "- none recorded"]
         lines += [""]
+    except NerUnavailable as exc:
+        return path, [CheckResult("feedback.export", CheckStatus.FAILED,
+                                  f"privacy level is full but local NER is unavailable: {exc.message()} "
+                                  f"(model size about {exc.size_mb} MB). Nothing was written; "
+                                  "only the user may choose level rules for this run instead")], 0
     except PseudonymError as exc:
         return path, [CheckResult("feedback.export", CheckStatus.ERROR, str(exc))], 0
 
@@ -237,12 +248,13 @@ def export_bundle(root: Path, cfg, pmap, now: datetime) -> tuple[Path, list[Chec
     return path, results, len(records)
 
 
-def export_project(root: Path, cfg, now: datetime) -> tuple[Path, list[CheckResult], int]:
+def export_project(root: Path, cfg, now: datetime,
+                   ner_factory: Callable = SubprocessNer) -> tuple[Path, list[CheckResult], int]:
     """`export_bundle` with the project's pseudonym map (loaded and saved around the run)."""
     try:
         pmap = PseudonymMap.for_project(Path(root))
         pmap.load()
-        path, results, count = export_bundle(root, cfg, pmap, now)
+        path, results, count = export_bundle(root, cfg, pmap, now, ner_factory)
         pmap.save()
         return path, results, count
     except PseudonymError as exc:

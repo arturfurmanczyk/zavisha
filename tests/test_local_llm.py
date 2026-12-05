@@ -257,3 +257,30 @@ def test_ner_answer_respects_allow_lists_and_offsets(tmp_path):
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(answer), ner=ner)
     assert out["ok"] and out["answer"].startswith("Anna Nowak, Example Corp and ⟦person:")
     assert out["answer"].endswith("again") and out["answer"].count("Anna Nowak") == 2 and out["masked"] == 1
+
+
+def test_full_level_has_no_probe_call_and_masks_task_first(tmp_path):
+    """The first real NER call (the task that is sent) is the availability check; there is no 'Probe.' call."""
+    project(tmp_path, level="full")
+    seen = []
+
+    def ner(text):
+        seen.append(text)
+        return []
+
+    out = run_local_task(tmp_path, "list the open points", ["sources/a.md"], client=FakeClient("fine"), ner=ner)
+    assert out["ok"]
+    assert seen == ["list the open points", "fine"]
+
+
+def test_full_level_unavailable_ner_sends_nothing(tmp_path):
+    from zavisha_core.ner import NerUnavailable
+
+    project(tmp_path, level="full")
+
+    def ner(text):
+        raise NerUnavailable("model is not downloaded", "ask the user")
+
+    client = FakeClient("x")
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=client, ner=ner)
+    assert not out["ok"] and client.calls == [] and "nothing was sent" in out["error"]

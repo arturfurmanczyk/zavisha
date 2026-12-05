@@ -351,10 +351,9 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
 
     ner = None
     if level == "full":
-        # One NER for the file name and the content. Masking the name below is also the availability check: it runs
-        # before any conversion or transcription, so an unavailable NER quarantines the source up front.
-        real = ner_factory(DEFAULT_MODEL_ID, allow_download)
-        ner = lambda text: real(text)  # noqa: E731
+        # Masking the file name is the first real NER call and so the availability check: it runs before any
+        # conversion or transcription, so an unavailable NER quarantines the source up front (no extra probe call).
+        ner = ner_factory(DEFAULT_MODEL_ID, allow_download)
 
     # A broken manifest or pseudonym map is the project's problem, not the source's: report, never quarantine.
     try:

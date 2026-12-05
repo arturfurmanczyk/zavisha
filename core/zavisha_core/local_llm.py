@@ -153,15 +153,8 @@ def run_local_task(root: Path, task: str, paths: list[str], client=None, ner: Ne
     if not is_local_host(host) and not host.lower().startswith("https://"):
         return _fail(model, "models.ollama_host is not local and not https://; nothing was sent")
     if cfg.privacy_level == "full" and ner is None:
-        # Fail closed: the default is the local GLiNER2 worker, never a download (allow_download=False). One probe
-        # call before anything is sent proves it can run; if it cannot, nothing goes to the model.
-        sub = SubprocessNer(DEFAULT_MODEL_ID, allow_download=False)
-        try:
-            sub("Probe.")
-        except NerUnavailable as exc:
-            return _fail(model, f"privacy level is full but local NER is unavailable: {exc.message()}; "
-                                "nothing was sent")
-        ner = sub
+        # Fail closed: the default is the local GLiNER2 worker, never a download (allow_download=False).
+        ner = SubprocessNer(DEFAULT_MODEL_ID, allow_download=False)
     if not isinstance(task, str) or not task.strip():
         return _fail(model, "task is empty")
     if len(paths) > MAX_PATHS:
@@ -174,11 +167,21 @@ def run_local_task(root: Path, task: str, paths: list[str], client=None, ner: Ne
         return _fail(model, str(exc))
     except (OSError, UnicodeDecodeError) as exc:
         return _fail(model, f"cannot read an input file as UTF-8 text: {type(exc).__name__}")
+    task = task.strip()
+    if ner is not None:
+        # The first real NER call (masking the task that is sent) doubles as the availability check: if the
+        # NER cannot run, nothing goes to the model. There is no throwaway probe call.
+        try:
+            task, _count, _notes = mask_answer(root, task, cfg, ner)
+        except Exception as exc:  # noqa: BLE001 - fail closed
+            detail = str(exc) if isinstance(exc, PseudonymError) else (
+                exc.message() if isinstance(exc, NerUnavailable) else type(exc).__name__)
+            return _fail(model, f"privacy level is full but local NER is unavailable: {detail}; nothing was sent")
     nonce = secrets.token_hex(8)
     while any(nonce in t for t in texts + [task]):  # pragma: no cover - 64-bit collision
         nonce = secrets.token_hex(8)
     blocks = "".join(f"<<<DATA {nonce} {p}>>>\n{t}\n<<<END DATA {nonce}>>>\n\n" for p, t in zip(paths, texts))
-    prompt = f"{_INSTRUCTIONS}\n\nTask: {task.strip()}\n\n{blocks}"
+    prompt = f"{_INSTRUCTIONS}\n\nTask: {task}\n\n{blocks}"
     try:
         answer = (client or OllamaClient(host)).chat(model, prompt)
     except OllamaError as exc:

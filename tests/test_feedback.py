@@ -377,3 +377,75 @@ def test_slug_reuses_shared_slugify():
     for text in ("zavisha:gate-skill-error", "Zażółć gęślą jaźń-łódź", "---x---"):
         assert feedback._slug(text) == (slugify(text)[:40].strip("-") or "record")
     assert feedback._slug("ł-skill") == "l-skill"
+
+
+# --- ruling R24: level full masks the export with an offline local NER -----------------------------------
+
+def _ner_factory(run, made):
+    from zavisha_core.ner import SubprocessNer
+
+    def factory(model_id, allow_download):
+        made.append(allow_download)
+        return SubprocessNer(model_id, allow_download, run=run)
+    return factory
+
+
+def _fake_ner_run(name):
+    def run(cmd, **kwargs):
+        text = json.loads(kwargs["input"])["text"]
+        at = text.find(name)
+        spans = [{"start": at, "end": at + len(name), "label": "person", "score": 0.9}] if at >= 0 else []
+        assert "--offline" in cmd and kwargs["env"]["HF_HUB_OFFLINE"] == "1"
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({"spans": spans}), "")
+    return run
+
+
+def test_export_full_uses_offline_ner(project):
+    _add(project, what_happened="Zoe Example reported a crash")
+    made = []
+    pmap = PseudonymMap.for_project(project)
+    pmap.load()
+    path, results, count = feedback.export_bundle(project, WorkshopConfig(privacy_level="full"), pmap, NOW,
+                                                  ner_factory=_ner_factory(_fake_ner_run("Zoe Example"), made))
+    text = path.read_text(encoding="utf-8")
+    assert count == 1 and "Zoe" not in text and "⟦person:" in text
+    assert made and not any(made)  # never allow_download
+
+
+def test_export_full_unavailable_ner_writes_nothing(project):
+    _add(project)
+
+    def unavailable(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 3, "", "model unavailable: OSError")
+
+    pmap = PseudonymMap.for_project(project)
+    pmap.load()
+    path, results, count = feedback.export_bundle(project, WorkshopConfig(privacy_level="full"), pmap, NOW,
+                                                  ner_factory=_ner_factory(unavailable, []))
+    assert count == 0 and not path.exists()
+    row = results[0]
+    assert row.status is CheckStatus.FAILED and row.check_id == "feedback.export"
+    assert "--allow-ner-download" in row.message and "MB" in row.message
+
+
+def test_cli_export_full_without_ner_is_failed_not_crash(project, capsys, monkeypatch):
+    from zavisha_core import ner as ner_mod
+
+    (project / ".zavisha" / "config.yml").write_text("privacy:\n  level: full\n", encoding="utf-8")
+    _add(project)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    monkeypatch.setattr(ner_mod, "run_bounded",
+                        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 3, "", "model unavailable"))
+    mod = _load_script()
+    assert mod.main(["export"]) == 1
+    assert "failed" in capsys.readouterr().out
+    assert not list((project / ".zavisha" / "feedback").glob("export-*.md"))
+
+
+def test_export_rules_level_does_not_build_ner(project):
+    _add(project)
+    made = []
+    pmap = PseudonymMap.for_project(project)
+    pmap.load()
+    feedback.export_bundle(project, WorkshopConfig(), pmap, NOW, ner_factory=_ner_factory(None, made))
+    assert made == []
