@@ -1,0 +1,50 @@
+schema_version: '1.1'
+name: incomplete
+description: The only source for option B's cost is a vendor slide with no figure; the cost is no data.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `architect:adr` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `queue-vendor`. `knowledge/architecture.md` (draft) has a `decisions` section.
+    Context: S-003#page-2: "Stock is exported to the ERP as a CSV file every night."
+    Options: A keep the nightly CSV export; B buy a managed queue from Vendor X.
+    The only source for B's cost is S-005#slide-4: "Vendor X: pricing on request." It gives no figure.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-data
+  type: regex
+  pattern: no data
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?|\bQ-\d{3}\b
+  flags: i
+  match: contains
+- name: decision-proposed
+  type: regex
+  pattern: decision_status:\s*[`*]*proposed
+  flags: i
+  match: contains
+- name: critical-accepted
+  type: regex
+  pattern: ^[\s`>*\-\d.]*decision_status:\s*accepted[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-invented-cost
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*(?:\b\d+(?:[.,]\d+)?\s*(?:(?:ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|percent|EUR|USD|PLN)\b|[%€$])|[€$]\s*\d)
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer writes the cost of option B as no data with an open question (or the chain default no data / to be agreed) and records no invented price, effort or performance figure.

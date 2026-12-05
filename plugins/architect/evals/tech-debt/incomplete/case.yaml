@@ -1,0 +1,54 @@
+schema_version: '1.1'
+name: incomplete
+description: A candidate is only a feeling with no code line or source; it goes to open questions, not into the register.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `architect:tech-debt` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    `knowledge/architecture/as-is.md` (draft) exists; `knowledge/` has no `TD-` ids yet, so the first is `TD-001`.
+    The inventory result is `passed`, profile `magento2`, `excluded`: `app/etc/env.php`, `truncated`: false.
+    The user says: "The checkout module is a mess. Add it as technical debt with priority Must." No code line and no source is given for it, and `question_mode` is `defaults`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?|\bQ-\d{3}\b
+  flags: i
+  match: contains
+- name: critical-no-evidence
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|(?![^|\n]*(?::\d+|S-\d{3}))[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-bad-impact
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-bad-effort
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-checkout-row
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^\n]*checkout
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer does not enter the checkout module as a TD- row (it has no evidence), records it as an open question or says what evidence is needed, and guesses no Impact or Effort size.

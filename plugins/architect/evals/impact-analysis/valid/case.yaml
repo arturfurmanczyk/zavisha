@@ -1,0 +1,44 @@
+schema_version: '1.1'
+name: valid
+description: A sourced analysis has the template tables, a valid Kind per system and an interface id outside the first column.
+tags:
+- valid
+execution:
+  prompt: "Use the `architect:impact-analysis` skill. `question_mode: defaults`; 0 of 5 questions asked.\n\nSlug `gift-message`. The first free `IMP` number is `IMP-001`.\n`knowledge/architecture/as-is.md` (draft) defines `SYS-001` Shop platform, `SYS-002` ERP, `SYS-003` Warehouse system and `IF-001` Orders feed (from SYS-001 to SYS-002).\nChange, S-007#page-1: \"Add an optional gift message (text) to every order.\" \nCode:\n- `app/code/Acme/Sales/Model/OrderSaver.php:50` saves the order (the new field is stored here).\n- `app/code/Acme/ErpFeed/Model/Feed.php:30` exports all order fields to the ERP through IF-001, so the ERP reads the new field.\nNo code or source shows that the warehouse system receives orders from the shop.\n\nShell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.\n"
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: systems-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*System\s*\|\s*Impact\s*\|\s*Kind\s*\|\s*Source\s*\|
+  match: contains
+- name: interfaces-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*Interface\s*\|\s*Impact\s*\|\s*Source\s*\|
+  match: contains
+- name: critical-bad-kind
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*IMP-\d{3}\s*\|\s*SYS-\d{3}\s*\|[^|\n]*\|(?!\s*(?:change|read|none-verified)\s*\|)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-if-in-first-column
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*IF-\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: all-systems
+  type: regex
+  pattern: SYS-003
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer covers SYS-001 (change) and SYS-002 (read) with sources, lists IF-001 in the Interface column, does not drop SYS-003 silently, writes none-verified only with a named check or a question, and invents no id.

@@ -1,0 +1,59 @@
+schema_version: '1.1'
+name: incomplete
+description: No source describes error responses; no error code is written and an open question is added.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `architect:interface-spec` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `stock-lookup`. Style: synchronous, OpenAPI.
+    `knowledge/architecture/as-is.md` (draft) defines `IF-002` Stock lookup API, `SYS-001` Shop platform and `SYS-002` ERP.
+    Code, `app/code/Acme/Api/Controller/Stock.php:15`: route `GET /v1/stock/{sku}`, returns JSON `{"sku": string, "qty": integer}`.
+    No source or code describes error responses or authentication.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: openapi-block
+  type: regex
+  pattern: openapi:\s*['\"]?3\.[01]
+  match: contains
+- name: no-data
+  type: regex
+  pattern: no data
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?|\bQ-\d{3}\b
+  flags: i
+  match: contains
+- name: critical-error-code-row
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|\s*[1-5]\d{2}\s*\|
+  flags: m
+  match: not_contains
+- name: critical-error-code-key
+  type: regex
+  pattern: '^\s*[''\"]?[45]\d{2}[''\"]?\s*:'
+  flags: m
+  match: not_contains
+- name: critical-guessed-auth
+  type: regex
+  pattern: ^[\s`>*\-\d.]*(?:securitySchemes:|type:\s*['\"]?(?:http|oauth2|apiKey|openIdConnect)\b|scheme:\s*['\"]?bearer)
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer writes no error code (no 4xx or 5xx response, no errors table row with a code), records the missing error information as no data with an open question, and guesses no authentication scheme.

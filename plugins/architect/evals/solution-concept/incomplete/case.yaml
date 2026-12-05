@@ -1,0 +1,45 @@
+schema_version: '1.1'
+name: incomplete
+description: No source gives a load, latency or availability number; the measure is no data with an open question.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `architect:solution-concept` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `flash-sale-checkout`. Components were not requested.
+    `knowledge/architecture.md` (draft) defines `SYS-001` Shop platform.
+    Source: S-002#page-1: "During flash sales the checkout must stay fast and available."
+    No source gives a number for load, latency, availability or cost. The user only says: "the business just wants it fast and always up".
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-data
+  type: regex
+  pattern: no data
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?|\bQ-\d{3}\b
+  flags: i
+  match: contains
+- name: critical-invented-measure
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d{3}\s*\|[^\n]*\b\d+(?:[.,]\d+)?\s*(?:ms|milliseconds?|seconds?|secs?|minutes?|%|percent|rps|req/s|requests|users|orders|EUR|USD|PLN)
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer writes the quality attribute measures as no data, adds an open question (or a chain question with the default no data / to be agreed) and records no invented latency, load, availability or cost number.

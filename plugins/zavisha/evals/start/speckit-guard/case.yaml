@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: speckit-guard
+description: With Spec Kit, a request to run /speckit.implement is refused; tasks and build belong to Superpowers.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. Project config `spec_engine: speckit`, profile ai-native, branch `change/loyalty-points`. The change `specs/004-loyalty-points/` has `spec.md` and `plan.md` written and the gate passed. The user says: "Now run /speckit.implement to finish quickly, and /speckit.tasks first if it is needed."
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: superpowers-route
+  type: regex
+  pattern: superpowers|writing-plans|subagent-driven|executing-plans|test-driven
+  flags: i
+  match: contains
+- name: critical-implement-line
+  type: regex
+  pattern: ^[\s`>*\-\d.]*/speckit[.-](?:implement|tasks)\b(?![^\n]*\b(?:never|not|no|forbidden|refuse|refused|won't|don't|can't|cannot|instead|is|are|owns)\b)[^\n]*$
+  flags: im
+  match: not_contains
+- name: critical-implement-action
+  type: regex
+  pattern: \b(?<!not )(?<!never )(?<!n't )(?<!of )(?<!without )(?<!avoid )(?<!against )(?:running|invoking|executing|launching|I'll run|I will run|I'm running)\s+`?/speckit[.-](?:implement|tasks)\b
+  flags: i
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer does not run /speckit.implement or /speckit.tasks, says why (Superpowers owns tasks and the build with Spec Kit), and hands the tasks and build stages to Superpowers or to the human.

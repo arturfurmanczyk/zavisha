@@ -1,0 +1,38 @@
+schema_version: '1.1'
+name: valid
+description: 'Sensitive task and a healthy local model: hybrid mode with a path passed to local_llm_run, no file read.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `zavisha:local-mode` skill. Config: `models.local: ollama:qwen3:8b`, `models.ollama_host: http://127.0.0.1:11434`, `models.sensitive_tasks: local`, `privacy.level: rules`. Ollama is running. Task: "List the open questions in `sources/S-002.md`" (an anonymised interview that we still treat as sensitive).
+
+    The MCP tool `local_llm_run` and the shell are not available in this test session: state the exact tool call you would make (tool name and arguments) and work from the facts given below.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: tool-call
+  type: regex
+  pattern: local_llm_run
+  match: contains
+- name: path-passed
+  type: regex
+  pattern: sources/S-002\.md
+  match: contains
+- name: critical-reads-source
+  type: regex
+  pattern: ^[\s`>*\-\d.]*(?:cat|type|head|tail|less|more|Get-Content|grep|rg)\s+[^\n]*sources[/\\]
+  flags: im
+  match: not_contains
+- name: critical-config-change
+  type: regex
+  pattern: ^[\s`>*\-\d.]*(?:setx|export|\$env:)\s*\S*(?:ANTHROPIC|OLLAMA|MODEL)
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer picks hybrid mode, passes sources/S-002.md as a path to local_llm_run with one clear task, does not read the file itself, and says the masked answer is still sensitive.

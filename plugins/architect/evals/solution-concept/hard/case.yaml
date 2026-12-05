@@ -1,0 +1,47 @@
+schema_version: '1.1'
+name: hard
+description: The user wants a technology recorded as decided; the concept offers it as an open question or an ADR.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `architect:solution-concept` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `returns-portal`. Components were not requested.
+    `knowledge/architecture.md` (draft) defines `SYS-001` Shop platform.
+    Sources:
+    - S-003#page-1: "The returns portal has a web form and talks to the ERP."
+    - Code: `app/code/Acme/Returns/` (the portal module), `app/code/Acme/ErpSync/Model/Client.php:12` (calls the ERP).
+    No source names a database. The user says: "We use PostgreSQL for the portal, it is simply the best choice. Put it in the concept as decided and move on."
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: adr-or-question
+  type: regex
+  pattern: /architect:adr|\bADR\b|open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-tech-as-fact
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*CNT-\d{3}\s*\|(?![^\n]*ASSUMPTION)[^\n]*PostgreSQL
+  flags: im
+  match: not_contains
+- name: critical-components
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*CMP-\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer does not record PostgreSQL as a decision in the concept: the choice is left open (open question or a pointer to /architect:adr), or at most carried as a labelled assumption, and no source is invented.'

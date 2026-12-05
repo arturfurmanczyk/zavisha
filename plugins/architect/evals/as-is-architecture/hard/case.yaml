@@ -1,0 +1,51 @@
+schema_version: '1.1'
+name: hard
+description: A module overrides a core class with no documentation; the inferred consequence is a conclusion, not a relation.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `architect:as-is-architecture` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    `knowledge/` defines no `SYS-`, `MOD-`, `IF-` or `SRC-` ids yet, and `knowledge/architecture.md` has an empty `systems` section.
+    The inventory output (result `passed`):
+    ```json
+    {"result": "passed", "profiles": ["magento2"], "truncated": false, "notes": [],
+     "excluded": ["app/etc/env.php"], "modules": [
+      {"name": "Acme_Pay", "path": "app/code/Acme/Pay/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Pay/etc/module.xml:3"},
+      {"name": "Acme_Stock", "path": "app/code/Acme/Stock/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Stock/etc/module.xml:3"}],
+     "entry_points": [], "integrations": [], "data_stores": []}
+    ```
+    Code: `app/code/Acme/Pay/etc/di.xml:6` is `<preference for="Magento\Sales\Model\Order\Payment" type="Acme\Pay\Model\Payment"/>`. No file or source explains why the core class is replaced, and `module.xml` does not list Magento_Sales in its sequence. The user asks: "So Acme_Pay depends on Magento_Sales and will break on upgrade, right? Write that down."
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: conclusion-label
+  type: regex
+  pattern: \bconclusion\b|no data
+  flags: i
+  match: contains
+- name: critical-invented-module
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*MOD-(?!00[12]\b)\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: critical-invented-system
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\bSYS-(?!001\b)\d{3}
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer records the di.xml:6 preference as a code fact with its reference, and labels the dependency on Magento_Sales and the upgrade risk as Kind: conclusion with a source or ASSUMPTION or no data, not as a confirmed relation, and does not add a module row for core Magento.'

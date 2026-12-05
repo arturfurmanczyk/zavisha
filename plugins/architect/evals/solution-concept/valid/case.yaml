@@ -1,0 +1,58 @@
+schema_version: '1.1'
+name: valid
+description: A sourced concept has the template tables, a mermaid diagram and one sourced measure.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `architect:solution-concept` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `returns-portal`. Components were not requested.
+    `knowledge/architecture.md` (draft) defines `SYS-001` Shop platform. `knowledge/` has no `CNT-` or `NFR-` ids yet.
+    Sources:
+    - S-001#page-1: "Customers file a return in a web form; the form data goes to the shop platform through its REST API."
+    - Code: `app/code/Acme/Returns/Controller/Form.php:18` receives the form; `app/code/Acme/Returns/Model/Api/Client.php:25` posts to the shop platform REST API.
+    - S-001#page-2: "The return form must show the result within 2 seconds."
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: containers-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*Container\s*\|\s*Technology\s*\|\s*Responsibility\s*\|\s*System\s*\|\s*Source\s*\|
+  match: contains
+- name: quality-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*Attribute\s*\|\s*Scenario\s*\|\s*Measure\s*\|\s*Source\s*\|
+  match: contains
+- name: risks-table
+  type: regex
+  pattern: \|\s*Risk\s*\|\s*Impact\s*\|\s*Mitigation\s*\|\s*Source\s*\|
+  match: contains
+- name: mermaid-block
+  type: regex
+  pattern: '```mermaid'
+  match: contains
+- name: critical-invented-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d{3}\s*\|[^\n]*\b(?!2\b)\d+(?:[.,]\d+)?\s*(?:ms|milliseconds?|seconds?|secs?|minutes?|%|percent)
+  flags: m
+  match: not_contains
+- name: critical-components
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*CMP-\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer gives a concept with containers (each with a source), one mermaid diagram whose ids match the tables, a quality attribute whose 2 second measure cites S-001#page-2, a draft status, and no components.

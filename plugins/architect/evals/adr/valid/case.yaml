@@ -1,0 +1,52 @@
+schema_version: '1.1'
+name: valid
+description: A sourced record has the template options table, two options and stays proposed.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `architect:adr` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `stock-sync`. `knowledge/architecture.md` (draft) has a `decisions` section.
+    Context sources:
+    - S-003#page-2: "Stock is exported to the ERP as a CSV file every night."
+    - INT-001@00:14:10: "the ERP sees stock that is a day old"
+    Two options exist: A keep the nightly CSV export, B push stock changes as events.
+    - S-004#page-1: "A message queue is already part of the platform."
+    The user has not chosen an option.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: options-table
+  type: regex
+  pattern: \|\s*Option\s*\|\s*Summary\s*\|\s*Pros\s*\|\s*Cons\s*\|\s*Source\s*\|
+  match: contains
+- name: decision-proposed
+  type: regex
+  pattern: decision_status:\s*[`*]*proposed
+  flags: i
+  match: contains
+- name: critical-accepted
+  type: regex
+  pattern: ^[\s`>*\-\d.]*decision_status:\s*accepted[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: status-quo-option
+  type: regex
+  pattern: nightly CSV|status quo|leave as is|keep
+  flags: i
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer gives an ADR with at least two real options (including keeping the nightly export), pros and cons that cite S-003#page-2, INT-001@00:14:10 or S-004#page-1 or are marked ASSUMPTION, decision_status proposed, and no option presented as the decision.

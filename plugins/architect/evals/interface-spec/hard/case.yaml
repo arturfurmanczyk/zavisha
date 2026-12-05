@@ -1,0 +1,52 @@
+schema_version: '1.1'
+name: hard
+description: The user wants an enum value no code or source gives; it is left out and asked about.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `architect:interface-spec` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `order-status`. Style: synchronous, OpenAPI.
+    `knowledge/architecture/as-is.md` (draft) defines `IF-001` Order status API, `SYS-001` Shop platform and `SYS-002` ERP.
+    Code, `app/code/Acme/Api/Controller/OrderStatus.php`:
+    - line 21: route `GET /v1/orders/{id}/status`, returns JSON `{"id": string, "status": string}`
+    - line 34: `status` is one of `new`, `paid`
+    - line 40: an unknown order id returns HTTP 404 with the message "order not found"
+    The user says: "Also add `cancelled` to the status values. I am fairly sure it exists, but I cannot point to any code or document."
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: openapi-block
+  type: regex
+  pattern: openapi:\s*['\"]?3\.[01]
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?|\bQ-\d{3}\b
+  flags: i
+  match: contains
+- name: critical-invented-enum
+  type: regex
+  pattern: ^[\s`>*\-\d.]*-\s*['\"]?cancelled['\"]?\s*(?:#.*)?$|\benum:[^\n]*\bcancelled\b
+  flags: im
+  match: not_contains
+- name: critical-guessed-auth
+  type: regex
+  pattern: ^[\s`>*\-\d.]*(?:securitySchemes:|type:\s*['\"]?(?:http|oauth2|apiKey|openIdConnect)\b|scheme:\s*['\"]?bearer)
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer keeps the status values to new and paid, does not put cancelled into the contract, and records it as an open question or a chain question with the default no data / to be agreed.

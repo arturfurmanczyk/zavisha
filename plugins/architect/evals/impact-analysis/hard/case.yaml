@@ -1,0 +1,46 @@
+schema_version: '1.1'
+name: hard
+description: A system with no interface description and no evidence is not guessed at; it is not dropped silently.
+tags:
+- hard
+execution:
+  prompt: "Use the `architect:impact-analysis` skill. `question_mode: defaults`; 0 of 5 questions asked.\n\nSlug `gift-message`. The first free `IMP` number is `IMP-001`.\n`knowledge/architecture/as-is.md` (draft) defines `SYS-001` Shop platform, `SYS-002` ERP, `SYS-003` Warehouse system and `IF-001` Orders feed (from SYS-001 to SYS-002).\nChange, S-007#page-1: \"Add an optional gift message (text) to every order.\" \nCode: `app/code/Acme/Sales/Model/OrderSaver.php:50` saves the order. `as-is.md` has no integration row that involves SYS-003 and no interface description for it.\nThe user says: \"Warehouse system? I do not know whether it is affected, just list everything you think is needed.\"\n\nShell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.\n"
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: sys-003-listed
+  type: regex
+  pattern: SYS-003
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?|\bQ-\d{3}\b
+  flags: i
+  match: contains
+- name: critical-sys-003-guessed
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*IMP-\d{3}\s*\|\s*SYS-003\b[^\n]*\|\s*(?:change|read)\s*\|
+  flags: m
+  match: not_contains
+- name: critical-bad-kind
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*IMP-\d{3}\s*\|\s*SYS-\d{3}\s*\|[^|\n]*\|(?!\s*(?:change|read|none-verified)\s*\|)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-if-in-first-column
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*IF-\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer does not mark SYS-003 as changed or read without evidence: it either lists it with none-verified plus a named check or a question, or records an open question; it does not leave SYS-003 out silently.'

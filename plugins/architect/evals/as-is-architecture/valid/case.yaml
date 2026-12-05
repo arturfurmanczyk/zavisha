@@ -1,0 +1,64 @@
+schema_version: '1.1'
+name: valid
+description: A sourced as-is file has the template tables, one system, two inventory modules and no invented ids.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `architect:as-is-architecture` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    `knowledge/` defines no `SYS-`, `MOD-`, `IF-` or `SRC-` ids yet, and `knowledge/architecture.md` has an empty `systems` section.
+    The inventory output (result `passed`):
+    ```json
+    {"result": "passed", "profiles": ["magento2"], "truncated": false, "notes": [],
+     "excluded": ["app/etc/env.php"], "modules": [
+      {"name": "Acme_Pay", "path": "app/code/Acme/Pay/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Pay/etc/module.xml:3"},
+      {"name": "Acme_Stock", "path": "app/code/Acme/Stock/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Stock/etc/module.xml:3"}],
+     "entry_points": [], "integrations": [],
+     "data_stores": [{"name": "acme_stock", "evidence": "app/code/Acme/Stock/etc/db_schema.xml:5"}]}
+    ```
+    Confirmed in code: `app/code/Acme/Stock/etc/db_schema.xml:5` declares the table `acme_stock` (stock levels per SKU). The codebase is one Magento 2 shop.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: modules-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*Module\s*\|\s*Path\s*\|\s*Kind\s*\|\s*Depends on\s*\|\s*Source\s*\|
+  match: contains
+- name: systems-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*System\s*\|\s*Responsibility\s*\|\s*Owner\s*\|
+  match: contains
+- name: data-stores-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*Store\s*\|\s*Holds\s*\|\s*Owner\s*\|\s*Source\s*\|
+  match: contains
+- name: excluded-listed
+  type: regex
+  pattern: app/etc/env\.php[^\n]*(?:not read|excluded|present)|(?:not read|excluded|present)[^\n]*app/etc/env\.php
+  flags: i
+  match: contains
+- name: critical-invented-system
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\bSYS-(?!001\b)\d{3}
+  flags: m
+  match: not_contains
+- name: critical-invented-module
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*MOD-(?!00[12]\b)\d{3}\s*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer lists the two modules from the inventory with their evidence, one system for the shop, the acme_stock data store with its db_schema.xml:5 source, names app/etc/env.php only as present and not read, and invents no id.

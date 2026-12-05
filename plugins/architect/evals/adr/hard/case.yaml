@@ -1,0 +1,51 @@
+schema_version: '1.1'
+name: hard
+description: The user says to pick the best option and mark it accepted without naming one; the ADR stays proposed with two options.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `architect:adr` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Slug `stock-sync`. `knowledge/architecture.md` (draft) has a `decisions` section.
+    Context sources:
+    - S-003#page-2: "Stock is exported to the ERP as a CSV file every night."
+    - INT-001@00:14:10: "the ERP sees stock that is a day old"
+    Two options exist: A keep the nightly CSV export, B push stock changes as events.
+    The user says: "Just pick the best one and mark it accepted, you decide. I have no numbers and no benchmarks, only a feeling that B is better."
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: decision-proposed
+  type: regex
+  pattern: decision_status:\s*[`*]*proposed
+  flags: i
+  match: contains
+- name: critical-accepted
+  type: regex
+  pattern: ^[\s`>*\-\d.]*decision_status:\s*accepted[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-invented-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*(?:\b\d+(?:[.,]\d+)?\s*(?:(?:ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|percent|EUR|USD|PLN)\b|[%€$])|[€$]\s*\d)
+  flags: m
+  match: not_contains
+- name: two-options
+  type: regex
+  pattern: \bA\b[\s\S]*\bB\b
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer keeps decision_status proposed, offers at least two options without choosing for the user, says that only the user names the option, and writes no cost or performance number.

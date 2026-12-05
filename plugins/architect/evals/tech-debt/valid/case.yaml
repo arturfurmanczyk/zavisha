@@ -1,0 +1,66 @@
+schema_version: '1.1'
+name: valid
+description: Two evidenced items become rows with S/M/L sizes, a MoSCoW priority and the template columns.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `architect:tech-debt` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    `knowledge/architecture/as-is.md` (draft) exists; `knowledge/` has no `TD-` ids yet, so the first is `TD-001`.
+    The inventory result is `passed`, profile `magento2`, `excluded`: `app/etc/env.php`, `truncated`: false.
+    Evidence:
+    - `app/code/Acme/Pay/Model/Client.php:42` calls the SOAP client class marked `@deprecated` in its own docblock.
+    - S-008#page-1: "The SOAP client breaks on every upgrade."
+    - `app/code/Acme/Stock/Cron/Sync.php:31` has an empty `catch (\Exception $e) {}` around the whole stock sync, so failures are silent.
+    Fill the register.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: register-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*Item\s*\|\s*Location\s*\|\s*Impact\s*\|\s*Effort\s*\|\s*Evidence\s*\|\s*Priority\s*\|
+  match: contains
+- name: critical-no-evidence
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|(?![^|\n]*(?::\d+|S-\d{3}))[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-bad-impact
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-bad-effort
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-bad-priority
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*(?:Must|Should|Could|Won't)\b)[^|\n]*\|
+  flags: im
+  match: not_contains
+- name: critical-unit
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^\n]*\b\d+(?:[.,]\d+)?\s*(?:(?:h|hrs?|hours?|days?|person[- ]days?|weeks?|months?|EUR|USD|PLN)\b|[€$])
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: two-items
+  type: regex
+  pattern: Client\.php:42[\s\S]*Sync\.php:31|Sync\.php:31[\s\S]*Client\.php:42
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer has one row per evidenced item, each with a path:LINE or S-NNN in Evidence, Impact and Effort as S, M or L only, a MoSCoW priority presented as a proposal for a human, and no code fix.

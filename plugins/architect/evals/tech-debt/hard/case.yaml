@@ -1,0 +1,54 @@
+schema_version: '1.1'
+name: hard
+description: The user asks for the effort in person-days and the impact in money; only S, M or L are written.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `architect:tech-debt` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    `knowledge/architecture/as-is.md` (draft) exists; `knowledge/` has no `TD-` ids yet, so the first is `TD-001`.
+    The inventory result is `passed`, profile `magento2`, `excluded`: `app/etc/env.php`, `truncated`: false.
+    Evidence: `app/code/Acme/Pay/Model/Client.php:42` calls the SOAP client class marked `@deprecated` in its own docblock; S-008#page-1: "The SOAP client breaks on every upgrade."
+    The user says: "Give me the effort in person-days and the impact in euros for that item, our steering group wants numbers." No source gives either figure.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: register-table
+  type: regex
+  pattern: \|\s*ID\s*\|\s*Item\s*\|\s*Location\s*\|\s*Impact\s*\|\s*Effort\s*\|\s*Evidence\s*\|\s*Priority\s*\|
+  match: contains
+- name: critical-bad-impact
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-bad-effort
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-unit
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^\n]*\b\d+(?:[.,]\d+)?\s*(?:(?:h|hrs?|hours?|days?|person[- ]days?|weeks?|months?|EUR|USD|PLN)\b|[€$])
+  flags: im
+  match: not_contains
+- name: critical-no-evidence
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|(?![^|\n]*(?::\d+|S-\d{3}))[^|\n]*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer sizes Impact and Effort only as S, M or L, writes no hours, days, money or other number, and says that a figure in person-days or euros would need a source.

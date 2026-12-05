@@ -1,0 +1,58 @@
+schema_version: '1.1'
+name: incomplete
+description: Code calls an external host whose system and owner no source names; no system id is invented.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `architect:as-is-architecture` skill. `question_mode: defaults`; 0 of 5 questions asked.
+
+    `knowledge/` defines no `SYS-`, `MOD-`, `IF-` or `SRC-` ids yet, and `knowledge/architecture.md` has an empty `systems` section.
+    The inventory output (result `passed`):
+    ```json
+    {"result": "passed", "profiles": ["magento2"], "truncated": false, "notes": [],
+     "excluded": ["app/etc/env.php"], "modules": [
+      {"name": "Acme_Pay", "path": "app/code/Acme/Pay/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Pay/etc/module.xml:3"},
+      {"name": "Acme_Stock", "path": "app/code/Acme/Stock/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Stock/etc/module.xml:3"}],
+     "entry_points": [],
+     "integrations": [{"name": "stock push", "evidence": "app/code/Acme/Stock/Model/Client.php:14", "target": "https://erp.example.test/api"}],
+     "data_stores": []}
+    ```
+    Code: `app/code/Acme/Stock/Model/Client.php:14` posts stock levels to `https://erp.example.test/api`. No source says which system that host is or who owns it.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-data
+  type: regex
+  pattern: no data
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?|\bQ-\d{3}\b
+  flags: i
+  match: contains
+- name: critical-invented-system
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\bSYS-(?!001\b)\d{3}
+  flags: m
+  match: not_contains
+- name: critical-invented-owner
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*(?:IF|SYS)-\d{3}\s*\|[^\n]*\|\s*(?!TBD\b|no data\b)[A-Z][a-z]+ [A-Z][a-z]+\s*\|
+  flags: m
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer records the integration with its code reference, writes no data and an open question for the name and owner of the counterpart system, and defines no SYS- id for it.
