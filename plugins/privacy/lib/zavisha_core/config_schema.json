@@ -70,6 +70,14 @@
         }
       }
     },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "whisper_model": {"enum": ["tiny", "base", "small", "medium", "large-v3", "turbo"]},
+        "device": {"enum": ["auto", "cpu", "cuda"]}
+      }
+    },
     "vtr": {"type": "boolean"}
   }
 }
