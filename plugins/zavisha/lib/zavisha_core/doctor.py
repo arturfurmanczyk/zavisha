@@ -111,26 +111,39 @@ def _required_tools(cfg: WorkshopConfig | None) -> set[str]:
     return required
 
 
+def _check_one_tool(ctx: _Context, name: str, required: set[str]) -> CheckResult:
+    check_id = f"doctor.tool.{name}"
+    if name == "cc-review":
+        found = ctx.cc_review()
+        if isinstance(found, str):
+            return _r(check_id, CheckStatus.PASSED, "cc-review plugin and its tools are available")
+        return _r(check_id, found.status, found.message)
+    path = ctx.which(name)
+    if path:
+        return _r(check_id, CheckStatus.PASSED, f"found at {path}")
+    if name in required:
+        return _r(check_id, CheckStatus.FAILED, f"{name} is required but not found; run: {INSTALL_HINTS[name]}")
+    return _r(check_id, CheckStatus.SKIPPED, f"{name} not found (optional); to install: {INSTALL_HINTS[name]}")
+
+
 def check_tools(ctx: _Context) -> list[CheckResult]:
     required = _required_tools(ctx.cfg)
     out: list[CheckResult] = []
     for name in TOOLS:
-        check_id = f"doctor.tool.{name}"
-        if name == "cc-review":
-            found = ctx.cc_review()
-            if isinstance(found, str):
-                out.append(_r(check_id, CheckStatus.PASSED, "cc-review plugin and its tools are available"))
-            else:
-                out.append(_r(check_id, found.status, found.message))
-            continue
-        path = ctx.which(name)
-        if path:
-            out.append(_r(check_id, CheckStatus.PASSED, f"found at {path}"))
-        elif name in required:
-            out.append(_r(check_id, CheckStatus.FAILED, f"{name} is required but not found; run: {INSTALL_HINTS[name]}"))
-        else:
-            out.append(_r(check_id, CheckStatus.SKIPPED, f"{name} not found (optional); to install: {INSTALL_HINTS[name]}"))
+        try:
+            out.append(_check_one_tool(ctx, name, required))
+        except Exception as exc:  # noqa: BLE001 - one broken tool check must not hide the others
+            out.append(_r(f"doctor.tool.{name}", CheckStatus.ERROR, f"the check crashed: {type(exc).__name__}: {exc}"))
     return out
+
+
+def _engine_version(engine: str, text: str):
+    """The engine's own version: a line naming the engine or the CLI first, else the first x.y.z."""
+    keys = ("specify", "cli") if engine == "speckit" else ("openspec",)
+    for line in text.splitlines():
+        if any(k in line.lower() for k in keys) and (m := _VERSION_RE.search(line)):
+            return m
+    return _VERSION_RE.search(text)
 
 
 def check_engine_version(ctx: _Context) -> list[CheckResult]:
@@ -155,7 +168,7 @@ def check_engine_version(ctx: _Context) -> list[CheckResult]:
         return [_r(check_id, CheckStatus.UNVERIFIED, f"could not run `{engine} {args[0]}`: {exc}")]
     if proc.returncode != 0:
         return [_r(check_id, CheckStatus.UNVERIFIED, f"`{engine} {args[0]}` exited with code {proc.returncode}")]
-    match = _VERSION_RE.search((proc.stdout or "") + (proc.stderr or ""))
+    match = _engine_version(engine, (proc.stdout or "") + "\n" + (proc.stderr or ""))
     if not match:
         return [_r(check_id, CheckStatus.UNVERIFIED, f"cannot read a version from the output of `{engine} {args[0]}`")]
     if match.group(0) != pinned.lstrip("v"):
@@ -165,13 +178,20 @@ def check_engine_version(ctx: _Context) -> list[CheckResult]:
 
 
 def check_engine_conflict(ctx: _Context) -> list[CheckResult]:
-    both = [ctx.root / _openspec.ROOT_DIR, ctx.root / _speckit.ROOT_DIR]
-    if all(p.is_dir() for p in both):
-        paths = " and ".join(p.as_posix() for p in both)
-        return [_r("doctor.engine.conflict", CheckStatus.ERROR,
-                   f"OpenSpec and Spec Kit must never share one repo, but both exist: {paths}; "
-                   "keep one and remove the other yourself (doctor deletes nothing)", paths)]
-    return [_r("doctor.engine.conflict", CheckStatus.PASSED, "at most one spec engine directory is present")]
+    check_id = "doctor.engine.conflict"
+    dirs = {"openspec": ctx.root / _openspec.ROOT_DIR, "speckit": ctx.root / _speckit.ROOT_DIR}
+    paths = " and ".join(p.as_posix() for p in dirs.values())
+    advice = "keep one engine and remove the other yourself (doctor deletes nothing)"
+    if all(p.is_dir() for p in dirs.values()):
+        return [_r(check_id, CheckStatus.ERROR,
+                   f"OpenSpec and Spec Kit must never share one repo, but both exist: {paths}; {advice}", paths)]
+    if ctx.cfg is not None:
+        for engine, other in (("speckit", "openspec"), ("openspec", "speckit")):
+            if ctx.cfg.spec_engine == engine and dirs[other].is_dir():
+                return [_r(check_id, CheckStatus.ERROR,
+                           f"spec_engine is {engine} (expects {dirs[engine].as_posix()}) but the other engine's "
+                           f"directory exists: {paths}; change spec_engine or {advice}", paths)]
+    return [_r(check_id, CheckStatus.PASSED, "no spec engine directory conflicts with the configuration")]
 
 
 def _ollama_needed(cfg: WorkshopConfig) -> bool:
@@ -221,11 +241,14 @@ def check_ollama(ctx: _Context) -> list[CheckResult]:
         return [_r(check_id, CheckStatus.ERROR,
                    f"sensitive_tasks is local but models.ollama_host {host} is not local and not https://; "
                    "sensitive data would travel unencrypted: use a local host or an https:// host", host)]
+    warning = (f"warning: {host} is not local and not https://, traffic is unencrypted; " if remote else "")
     probe = ctx.probe()
     if isinstance(probe, OllamaError):
         hint = f"; run: {probe.hint}" if probe.hint else ""
         status = CheckStatus.FAILED if _ollama_needed(cfg) else CheckStatus.SKIPPED
-        return [_r(check_id, status, f"Ollama at {host} is not reachable: {probe}{hint}", host)]
+        if remote:
+            status = CheckStatus.UNVERIFIED
+        return [_r(check_id, status, f"{warning}Ollama at {host} is not reachable: {probe}{hint}", host)]
     version, pulled = probe
     names = ", ".join(m["name"] for m in pulled) or "none"
     try:
@@ -234,11 +257,8 @@ def check_ollama(ctx: _Context) -> list[CheckResult]:
         suggestion = f"suggested model: {model} ({why})" if model else f"no model suggested: {why}"
     except Exception as exc:  # noqa: BLE001 - the suggestion is a bonus; never fail the row for it
         suggestion = f"no model suggestion ({type(exc).__name__}: {exc})"
-    message = f"Ollama {version} at {host}; pulled models: {names}; {suggestion}"
-    if remote:
-        return [_r(check_id, CheckStatus.UNVERIFIED,
-                   f"warning: {host} is not local and not https://, traffic is unencrypted; {message}", host)]
-    return [_r(check_id, CheckStatus.PASSED, message, host)]
+    message = f"{warning}Ollama {version} at {host}; pulled models: {names}; {suggestion}"
+    return [_r(check_id, CheckStatus.UNVERIFIED if remote else CheckStatus.PASSED, message, host)]
 
 
 def check_privacy_full(ctx: _Context) -> list[CheckResult]:

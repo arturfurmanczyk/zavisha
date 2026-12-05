@@ -307,3 +307,69 @@ def test_table_output_and_exit_code(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert code == 1 and out.startswith("| check | status | message | location |")
     assert "doctor.tool.git | failed" in out
+
+
+def test_engine_mismatch_with_config_error(tmp_path):
+    (tmp_path / "openspec").mkdir()
+    write_config(tmp_path, {"spec_engine": "speckit"})
+    row = by_id(go(tmp_path), "doctor.engine.conflict")
+    assert row.status is CheckStatus.ERROR and "openspec" in row.message and ".specify" in row.message
+    assert (tmp_path / "openspec").is_dir()
+    other = tmp_path / "other"
+    (other / ".specify").mkdir(parents=True)
+    write_config(other, {"spec_engine": "openspec"})
+    row = by_id(go(other), "doctor.engine.conflict")
+    assert row.status is CheckStatus.ERROR and "openspec" in row.message and ".specify" in row.message
+    assert (other / ".specify").is_dir()
+    ok = tmp_path / "ok"
+    (ok / ".specify").mkdir(parents=True)
+    write_config(ok, {"spec_engine": "speckit"})
+    assert by_id(go(ok), "doctor.engine.conflict").status is CheckStatus.PASSED
+
+
+def test_remote_http_warning_kept_when_unreachable(tmp_path):
+    class Down(DownOllama):
+        host = "http://10.0.0.5:11434"
+
+    write_config(tmp_path, {"models": {"ollama_host": "http://10.0.0.5:11434"}})
+    row = by_id(go(tmp_path, ollama=Down()), "doctor.ollama")
+    assert row.status is CheckStatus.UNVERIFIED and "unencrypted" in row.message and "not reachable" in row.message
+
+
+def test_one_failing_tool_check_is_isolated(tmp_path):
+    def which(name):
+        if name == "gh":
+            raise RuntimeError("which broke")
+        return f"/bin/{name}"
+
+    results = doctor.run_doctor(tmp_path, which=which, run=FakeRun(), ollama=FakeOllama(), hw=HW)
+    assert by_id(results, "doctor.tool.gh").status is CheckStatus.ERROR
+    assert by_id(results, "doctor.tool.git").status is CheckStatus.PASSED
+    assert by_id(results, "doctor.tool.ollama").status is CheckStatus.PASSED
+
+
+def test_cc_review_crash_only_hits_its_rows(tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("plugin list broke")
+
+    monkeypatch.setattr(doctor, "check_prerequisites", boom)
+    results = go(tmp_path)
+    assert by_id(results, "doctor.tool.cc-review").status is CheckStatus.ERROR
+    assert by_id(results, "doctor.tool.claude").status is CheckStatus.PASSED
+
+
+def test_specify_version_from_multi_version_output(tmp_path):
+    class Multi(FakeRun):
+        def __call__(self, cmd, **kwargs):
+            if Path(cmd[0]).stem == "specify":
+                return subprocess.CompletedProcess(cmd, 0, "Python 3.12.4\nSpecify CLI Version 1.4.8\n", "")
+            return super().__call__(cmd, **kwargs)
+
+    write_config(tmp_path, {"spec_engine": "speckit"})
+    assert by_id(go(tmp_path, run=Multi()), "doctor.engine.version").status is CheckStatus.PASSED
+
+
+def test_config_passed_for_valid_and_skipped_when_absent(tmp_path):
+    assert by_id(go(tmp_path), "doctor.config").status is CheckStatus.SKIPPED
+    write_config(tmp_path, {"language": "en"})
+    assert by_id(go(tmp_path), "doctor.config").status is CheckStatus.PASSED
