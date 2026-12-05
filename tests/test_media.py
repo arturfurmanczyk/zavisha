@@ -289,3 +289,55 @@ def test_pyav_load_failure_is_engine_not_corruption(monkeypatch, tmp_path):
     with pytest.raises(media.EngineUnavailable):
         media.convert_media(FIX / "tone.wav", tmp_path, "S-011", FakeTranscriber(SEGMENTS), None)
     assert not list(tmp_path.glob("S-011*"))
+
+
+def test_whisper_engine_status_other_exception(monkeypatch):
+    _block_import(monkeypatch, ("faster_whisper",), RuntimeError("broken install"))
+    monkeypatch.setattr(media.importlib.util, "find_spec", lambda name: object())
+    assert media.whisper_engine_status() == "unloadable"
+    with pytest.raises(media.EngineUnavailable):
+        media.WhisperTranscriber("tiny")(FIX / "tone.wav", None)
+
+
+def test_iter_slides_is_a_generator():
+    import types
+
+    gen = media.iter_slides(FIX / "clip.mp4")
+    assert isinstance(gen, types.GeneratorType)
+    assert [round(t) for t, _ in gen] == [round(t) for t, _ in media.detect_slides(FIX / "clip.mp4")]
+
+
+def test_frame_write_failure_is_not_corruption(monkeypatch, tmp_path):
+    import PIL.Image
+
+    saved = []
+    real_save = PIL.Image.Image.save
+
+    def failing_save(self, fp, *args, **kwargs):
+        if saved:  # the first frame is written, the second hits a full disk
+            raise OSError(28, "No space left on device")
+        saved.append(fp)
+        return real_save(self, fp, *args, **kwargs)
+
+    monkeypatch.setattr(PIL.Image.Image, "save", failing_save)
+    written, results = media.convert_media(FIX / "clip.mp4", tmp_path, "S-012", FakeTranscriber([]), None)
+    assert written == [] and not list(tmp_path.glob("S-012*"))
+    assert [(r.check_id, r.status) for r in results] == [("sources.frames", CheckStatus.ERROR)]
+    assert results[0].message == "could not write slide frames (OSError); the recording was left in raw/"
+
+
+@pytest.mark.parametrize("exc,check_id", [(MemoryError(), "sources.frames"), ("ffmpeg", "sources.convert")])
+def test_frame_decode_failures_classified(monkeypatch, tmp_path, exc, check_id):
+    import av
+
+    if exc == "ffmpeg":
+        exc = av.error.InvalidDataError(1094995529, "Invalid data")
+
+    def broken(video, *args, **kwargs):
+        yield 0.0, __import__("PIL.Image", fromlist=["Image"]).new("RGB", (8, 8))
+        raise exc
+
+    monkeypatch.setattr(media, "iter_slides", broken)
+    written, results = media.convert_media(FIX / "clip.mp4", tmp_path, "S-013", FakeTranscriber([]), None)
+    assert written == [] and not list(tmp_path.glob("S-013*"))
+    assert [(r.check_id, r.status) for r in results] == [(check_id, CheckStatus.ERROR)]

@@ -621,3 +621,20 @@ def test_engine_unavailable_propagates_from_import(project):
         sources.import_source(raw, project, now=NOW, transcriber=blocked)
     assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
     assert not (project / "sources").exists()
+
+
+def test_frame_write_failure_not_quarantined(project, monkeypatch):
+    import PIL.Image
+
+    def failing_save(self, fp, *args, **kwargs):
+        raise OSError(13, "Permission denied")
+
+    monkeypatch.setattr(PIL.Image.Image, "save", failing_save)
+    raw = _put(project, "demo.mp4", "clip.mp4")
+    results = sources.import_source(raw, project, images_reviewed=True, now=NOW, transcriber=FakeTranscriber([]))
+    frames = [r for r in results if r.check_id == "sources.frames"]
+    assert frames and frames[0].status is CheckStatus.ERROR
+    assert frames[0].message == "could not write slide frames (PermissionError); the recording was left in raw/"
+    assert any(r.check_id == "sources.import" and r.status is CheckStatus.ERROR for r in results)
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+    assert not (project / "sources").exists() and not (project / "raw" / "_work" / "demo").exists()

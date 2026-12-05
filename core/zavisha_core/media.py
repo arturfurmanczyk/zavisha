@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib.util
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Iterator, Protocol
 from urllib.parse import quote
 
 from .results import CheckResult, CheckStatus
@@ -72,7 +72,7 @@ def whisper_engine_status() -> str:
         import faster_whisper  # noqa: F401  (imports ctranslate2)
     except ModuleNotFoundError:
         return "not-installed"
-    except (ImportError, OSError):
+    except Exception:  # a blocked/missing native library, or a broken install: never a traceback
         return "unloadable"
     return "ok"
 
@@ -114,7 +114,7 @@ class WhisperTranscriber:
             from faster_whisper import WhisperModel
         except ModuleNotFoundError:
             raise ModelMissing(self.model, package_missing=True) from None
-        except (ImportError, OSError):
+        except Exception:  # a blocked/missing native library, or a broken install
             raise EngineUnavailable(self.model) from None
         if not self.allow_download and not self.available():
             raise ModelMissing(self.model)
@@ -131,9 +131,10 @@ def format_ts(seconds: float) -> str:
     return f"{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
 
 
-def detect_slides(video: Path, threshold: float = 0.12, sample_every: float = 1.0,
-                  min_gap: float = 2.0) -> list[tuple[float, "PIL.Image.Image"]]:
-    """Frames at scene changes: one decoded frame every `sample_every` s, compared as 64x36 greyscale.
+def iter_slides(video: Path, threshold: float = 0.12, sample_every: float = 1.0,
+                min_gap: float = 2.0) -> Iterator[tuple[float, "PIL.Image.Image"]]:
+    """Yield frames at scene changes as they are found (only the last kept frame stays in memory): one decoded
+    frame every `sample_every` s, compared as 64x36 greyscale.
 
     The difference is the mean absolute pixel difference / 255 against the last kept frame. The first frame is
     always kept; a later one is kept when the difference exceeds `threshold` and `min_gap` s have passed.
@@ -141,8 +142,8 @@ def detect_slides(video: Path, threshold: float = 0.12, sample_every: float = 1.
     import av
     import numpy as np
 
-    kept: list[tuple[float, "PIL.Image.Image"]] = []
     last: "np.ndarray | None" = None
+    last_t = 0.0
     next_sample = 0.0
     with av.open(str(video)) as container:
         stream = container.streams.video[0]
@@ -159,14 +160,15 @@ def detect_slides(video: Path, threshold: float = 0.12, sample_every: float = 1.
             next_sample = t + sample_every
             image = frame.to_image()
             small = np.asarray(image.convert("L").resize((64, 36)), dtype=np.float32)
-            if last is None:
-                kept.append((t, image))
-                last = small
-                continue
-            if float(np.abs(small - last).mean()) / 255.0 > threshold and t - kept[-1][0] >= min_gap:
-                kept.append((t, image))
-                last = small
-    return kept
+            if last is None or (float(np.abs(small - last).mean()) / 255.0 > threshold and t - last_t >= min_gap):
+                last, last_t = small, t
+                yield t, image
+
+
+def detect_slides(video: Path, threshold: float = 0.12, sample_every: float = 1.0,
+                  min_gap: float = 2.0) -> list[tuple[float, "PIL.Image.Image"]]:
+    """All frames from `iter_slides` as a list (keeps every image in memory; `convert_media` streams instead)."""
+    return list(iter_slides(video, threshold, sample_every, min_gap))
 
 
 def _frame_block(t: float, file: str) -> str:
@@ -212,7 +214,10 @@ def _probe(path: Path) -> tuple[bool, bool]:
 
 def _cleanup(paths: list[Path]) -> None:
     for p in paths:
-        p.unlink(missing_ok=True)
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:  # a locked file: the caller's work-folder cleanup gets another try
+            pass
 
 
 def _unsupported(path: Path) -> CheckResult:
@@ -255,6 +260,8 @@ def convert_media(path: Path, out_dir: Path, stem: str, transcriber: Transcriber
       no audio or video stream); quarantining it is appropriate.
     - `error` under `sources.transcript`, empty list: the file is readable but the transcriber failed (GPU/memory,
       a failed download, a bug); the recording is fine and must NOT be quarantined.
+    - `error` under `sources.frames`, empty list: slide frames could not be written or held (full disk, locked
+      folder, out of memory) after a readable decode; the recording is fine and must NOT be quarantined.
     - `ModelMissing` (and its subclass `EngineUnavailable`, a native library that will not load) is not handled
       here: it propagates (no files are left behind).
     A recording without an audio stream is not transcribed: `unverified` "no speech recognised", frames are kept.
@@ -288,17 +295,40 @@ def convert_media(path: Path, out_dir: Path, stem: str, transcriber: Transcriber
 
     written: list[Path] = []
     frames: list[tuple[float, str]] = []
+
+    def frames_failed(exc: BaseException) -> tuple[list[Path], list[CheckResult]]:
+        _cleanup(written)
+        return [], [_res(CheckStatus.ERROR, "sources.frames",
+                         f"could not write slide frames ({type(exc).__name__}); the recording was left in raw/",
+                         path.name)]
+
     if slides and has_video and suffix in VIDEO:
+        import av
+
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
-            for t, image in detect_slides(path):
-                png = out_dir / f"{stem}-t{int(t):06d}.png"
+        except OSError as exc:
+            return frames_failed(exc)
+        found = iter_slides(path)
+        while True:
+            try:  # decoding: only FFmpeg errors mean the file itself is bad
+                item = next(found, None)
+            except av.error.FFmpegError as exc:
+                _cleanup(written)
+                return unreadable(exc)
+            except Exception as exc:  # MemoryError and anything else is not the file's fault
+                return frames_failed(exc)
+            if item is None:
+                break
+            t, image = item
+            png = out_dir / f"{stem}-t{int(t):06d}.png"
+            try:  # saved as soon as kept, so no frame waits in memory
                 image.save(png, format="PNG")
-                written.append(png)
-                frames.append((t, quote(png.name)))
-        except Exception as exc:
-            _cleanup(written)
-            return unreadable(exc)
+            except Exception as exc:  # full disk, locked folder, out of memory
+                written.append(png)  # a partial file, if any, is removed with the rest
+                return frames_failed(exc)
+            written.append(png)
+            frames.append((t, quote(png.name)))
     out_dir.mkdir(parents=True, exist_ok=True)
     md = out_dir / f"{stem}.md"
     md.write_text(transcript_markdown(segments, frames), encoding="utf-8", newline="\n")

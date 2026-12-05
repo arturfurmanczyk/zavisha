@@ -12,6 +12,7 @@ from zavisha_core.results import CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
 FIX = REPO / "tests" / "fixtures" / "sources"
+REAL_ENGINE_STATUS = media.whisper_engine_status  # captured before any fixture fakes it
 SCRIPT = REPO / "plugins" / "analyst" / "scripts" / "media_import.py"
 MISSING = ("Whisper model 'small' (about 485 MB) is not downloaded. With the user's consent, rerun with "
            "--allow-download.")
@@ -172,7 +173,7 @@ def test_broken_file_quarantined_before_model_check(project, whisper, name, data
     results = _load_script().run(raw, project)
     assert _by_id(results, "sources.convert")[0].status is CheckStatus.ERROR
     assert not _by_id(results, "media.model") and not _by_id(results, "media.engine")
-    assert whisper.inits == [] or whisper.calls == []
+    assert whisper.calls == [] and whisper.inits == [("small", "auto", False)]
     assert not raw.exists() and (project / "raw" / "_quarantine" / name).is_file()
     assert not (project / "sources").exists()
 
@@ -230,15 +231,58 @@ def test_privacy_never_reads_nothing(project, whisper):
     assert raw.is_file() and not (project / "sources").exists()
 
 
-def test_cli_flags_and_output_has_no_transcript(project, whisper, monkeypatch, capsys):
+def test_cli_output_has_no_transcript(project, whisper, monkeypatch, capsys):
     whisper.segments = [Segment(0.0, 1.0, "SECRET-TRANSCRIPT-LINE")]
-    raw = _put(project, "demo.mp4", "clip.mp4")
+    raw = _put(project, "call.wav", "tone.wav")  # has audio: the transcriber really runs
     monkeypatch.chdir(project)
-    code = _load_script().main(["raw/demo.mp4", "--no-slides", "--images-reviewed"])
+    code = _load_script().main(["raw/call.wav"])
     out = capsys.readouterr().out
+    assert whisper.calls, "the transcriber must have run for this assertion to mean anything"
+    assert "SECRET-TRANSCRIPT-LINE" in (project / "sources" / "S-001" / "S-001.md").read_text(encoding="utf-8")
     assert out.startswith("| check | status | message | location |")
     assert "SECRET-TRANSCRIPT-LINE" not in out
     assert code == 2  # sources.speakers is always unverified
+    assert raw.is_file()
+
+
+def test_cli_no_slides_flag(project, whisper, monkeypatch, capsys):
+    raw = _put(project, "demo.mp4", "clip.mp4")
+    monkeypatch.chdir(project)
+    code = _load_script().main(["raw/demo.mp4", "--no-slides", "--images-reviewed"])
+    capsys.readouterr()
+    assert code == 2
     entry = yaml.safe_load((project / "sources" / "manifest.yml").read_text(encoding="utf-8"))["sources"][0]
     assert entry["kind"] == "video" and entry["files"] == ["S-001/S-001.md"]  # --no-slides: no frames
     assert raw.is_file()
+
+
+def test_level_full_rejected_before_model_check(project, whisper):
+    (project / ".zavisha" / "config.yml").write_text('privacy:\n  level: "full"\n', encoding="utf-8")
+    whisper.available = False
+    raw = _put(project, "call.wav", "tone.wav")
+    results = _load_script().run(raw, project)
+    assert not _by_id(results, "media.model") and not _by_id(results, "media.engine")
+    assert _by_id(results, "privacy.level")[0].status is CheckStatus.FAILED
+    assert whisper.calls == []
+    assert not raw.exists() and (project / "raw" / "_quarantine" / "call.wav").is_file()
+
+
+def test_engine_import_runtime_error_unverified(project, whisper, monkeypatch):
+    """Any exception while importing faster-whisper is an engine problem, never a traceback."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "faster_whisper" or name.startswith("faster_whisper."):
+            raise RuntimeError("broken install")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(media, "whisper_engine_status", REAL_ENGINE_STATUS)
+    monkeypatch.setattr(media.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    whisper.available = False
+    raw = _put(project, "call.wav", "tone.wav")
+    results = _load_script().run(raw, project)
+    assert [(r.check_id, r.status) for r in results] == [("media.engine", CheckStatus.UNVERIFIED)]
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()

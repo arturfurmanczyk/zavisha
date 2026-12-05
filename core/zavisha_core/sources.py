@@ -325,7 +325,8 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
     `convert_media` with the config language; slide frames are images and follow the same review rule. A
     recording without a `transcriber` is an `error` and stays in the raw folder (media_import.py brings the
     transcriber). Two failures leave the recording in place instead of quarantining it: a transcriber error on a
-    readable file (`sources.transcript` `error`) and `ModelMissing`, which propagates to the caller.
+    readable file (`sources.transcript` `error`), slide frames that could not be written (`sources.frames`
+    `error`: full disk, locked folder, out of memory) and `ModelMissing`, which propagates to the caller.
     """
     root, raw = Path(root).resolve(), Path(raw).resolve()
     try:
@@ -363,8 +364,8 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
         else:
             outputs, results = convert(raw, work, stem)
         errors = [r for r in results if r.status is CheckStatus.ERROR]
-        if errors and all(r.check_id == "sources.transcript" for r in errors):
-            # the recording is readable and the transcriber failed: keep it where it is for a rerun
+        if errors and all(r.check_id in ("sources.transcript", "sources.frames") for r in errors):
+            # the recording is readable; transcription or writing frames failed: keep it in place for a rerun
             return results + [_res(CheckStatus.ERROR, "sources.import",
                                    "nothing was written to sources/; the recording was left in raw/",
                                    show(raw, root))]

@@ -73,9 +73,11 @@ def run(raw: Path, root: Path, allow_download: bool = False, slides: bool = True
                             show(raw, root))]
     transcriber = WhisperTranscriber(cfg.whisper_model, cfg.media_device, allow_download)
     try:
-        # 1. The file first, without any model: a corrupt or unsupported recording goes on to import_source,
-        #    which quarantines it, so nobody is asked to download a model for a broken file.
-        if media.probe_media(raw) is None and not transcriber.available():
+        # 1. What would be rejected anyway goes straight to import_source, which quarantines it, so nobody is
+        #    asked to download a model for nothing: privacy level full (not available yet), then the file itself
+        #    probed without any model (corrupt or unsupported recording).
+        if (cfg.privacy_level != "full" and media.probe_media(raw) is None
+                and not transcriber.available()):
             # 2. available() is False for a missing model and for an engine that cannot load: tell them apart
             status = media.whisper_engine_status()
             if status == "not-installed":

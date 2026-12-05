@@ -110,6 +110,9 @@ quarantined before any model question. Show the result table as it is:
 - `sources.image` `unverified`: slide frames were withheld for review; see step 3.
 - `sources.transcript` `error` with `sources.import` `error`: the recording is readable but transcription failed
   (memory, GPU, a failed download). The file stays in `raw/` and nothing reached `sources/`; relay the message.
+- `sources.frames` `error` with `sources.import` `error`: slide frames could not be written (full disk, locked
+  folder, out of memory). The recording is fine and stays in `raw/`; nothing reached `sources/`. Relay the
+  message; the user can free space or close the folder and rerun, or rerun with `--no-slides`.
 - `sources.convert` `error` with `sources.quarantine`: a corrupt recording or an unsupported container; the file
   moved to `raw/_quarantine/`. Relay the message and stop.
 
