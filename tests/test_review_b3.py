@@ -142,3 +142,59 @@ def test_works_without_zavisha_config(tmp_path):
     assert report_of(tmp_path, art)["findings"][0]["gate"] == "b3"
     signals = (tmp_path / ".zavisha" / "feedback" / "signals.jsonl").read_text(encoding="utf-8")
     assert '"gate-finding"' in signals
+
+
+# --- the gate keeps B3 findings for the same bytes ---------------------------------------------------
+
+def _gate(root: Path, art: Path) -> None:
+    from zavisha_core import gates
+    gates.run_gate(root, art, "short")
+
+
+def _assert_blocked_with_b3(root: Path, art: Path) -> None:
+    report = report_of(root, art)
+    assert report["open_critical"] == 1
+    b3 = [f for f in report["findings"] if f.get("gate") == "b3"]
+    assert b3 == [{"severity": "critical", "message": CRIT.message, "quote": CRIT.quote,
+                   "location": CRIT.location, "gate": "b3"}]
+    assert any(r["check_id"].startswith("b1.") for r in report["results"])  # the gate rows are fresh
+    log = root / "knowledge" / "log.md"
+    results = approval.approve(art, "Ann", "ok", datetime(2026, 12, 4, 11, 0), log)
+    blocked = next(r for r in results if r.check_id == "approval.gate-critical")
+    assert blocked.status is CheckStatus.FAILED
+    assert "status: draft" in art.read_text(encoding="utf-8")
+    assert not any(r.check_id == "approval.approve" and r.status is CheckStatus.PASSED for r in results)
+
+
+def test_gate_after_b3_keeps_b3_findings(tmp_path):
+    art = project(tmp_path)
+    review_b3.record(tmp_path, art, [CRIT], NOW)
+    _gate(tmp_path, art)
+    _assert_blocked_with_b3(tmp_path, art)
+
+
+def test_gate_b3_gate_keeps_b3_findings(tmp_path):
+    art = project(tmp_path)
+    _gate(tmp_path, art)
+    review_b3.record(tmp_path, art, [CRIT], NOW)
+    _gate(tmp_path, art)
+    _assert_blocked_with_b3(tmp_path, art)
+
+
+def test_gate_drops_b3_findings_of_older_bytes(tmp_path):
+    art = project(tmp_path)
+    review_b3.record(tmp_path, art, [CRIT], NOW)
+    art.write_text(ART + "\nMore.\n", encoding="utf-8", newline="\n")
+    _gate(tmp_path, art)
+    report = report_of(tmp_path, art)
+    assert not any(f.get("gate") == "b3" for f in report["findings"])
+    assert report["open_critical"] == 0
+
+
+def test_gate_script_b2_keeps_b3_findings(tmp_path):
+    """`gate.py b2` writes the report through the same writer, so B3 findings survive it too."""
+    art = project(tmp_path)
+    review_b3.record(tmp_path, art, [CRIT], NOW)
+    write_gate_report(tmp_path, art, [CheckResult("b2.judge", CheckStatus.UNVERIFIED, "no judge")], [])
+    report = report_of(tmp_path, art)
+    assert report["open_critical"] == 1 and report["findings"][0]["gate"] == "b3"
