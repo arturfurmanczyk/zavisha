@@ -6,8 +6,8 @@
 plus the vendored zavisha_core, which needs pyyaml and jsonschema for config).
 
 Runs a task on the local Ollama model over project files and returns ONLY a masked answer, so the cloud
-session never reads sensitive files itself. The project root is the current directory of the process
-(Claude Code starts the server in the project). Only JSON-RPC responses go to stdout; logs go to stderr.
+session never reads sensitive files itself. The project root is `$CLAUDE_PROJECT_DIR`, falling back to the
+current directory of the process. Only JSON-RPC responses go to stdout; logs go to stderr.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.local_llm import MCP_PROTOCOL_VERSION, run_local_task  # noqa: E402
-from zavisha_core.ollama import OllamaClient, OllamaError, is_local_host  # noqa: E402
+from zavisha_core.ollama import OllamaClient, OllamaError, is_unencrypted_remote  # noqa: E402
 
 SERVER_NAME = "local-llm"
 SERVER_VERSION = "0.1.0"
@@ -49,6 +49,11 @@ TOOLS = [
 ]
 
 
+def _root() -> Path:
+    """`$CLAUDE_PROJECT_DIR`, else the current directory."""
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+
+
 def log(message: str) -> None:
     sys.stderr.write(f"[{SERVER_NAME}] {message}\n")
     sys.stderr.flush()
@@ -62,19 +67,19 @@ def tool_run(args: dict) -> dict:
     task, paths = args.get("task"), args.get("paths")
     if not isinstance(task, str) or not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
         return _text_result({"ok": False, "error": "task must be a string and paths a list of strings"}, True)
-    result = run_local_task(Path(os.getcwd()), task, paths)
+    result = run_local_task(_root(), task, paths)
     return _text_result(result, not result["ok"])
 
 
 def tool_status(_args: dict) -> dict:
-    root = Path(os.getcwd())
+    root = _root()
     try:
         cfg = load_config(root)
     except ConfigError as exc:
         return _text_result({"ok": False, "error": f"config error: {exc}"}, True)
     info = {"host": cfg.ollama_host, "model": cfg.models_local, "sensitive_tasks": cfg.sensitive_tasks,
             "reachable": False, "version": None}
-    if not is_local_host(cfg.ollama_host) and not cfg.ollama_host.lower().startswith("https://"):
+    if is_unencrypted_remote(cfg.ollama_host):
         info.update(ok=False, error="host is not local and not https://; not contacted")
         return _text_result(info, True)
     try:

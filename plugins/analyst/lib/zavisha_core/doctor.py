@@ -25,7 +25,7 @@ from .hardware import Hardware, detect_hardware, recommend_model
 from .judge import unavailable_reason
 from .media import whisper_engine_status
 from .ner import NerUnavailable, SubprocessNer
-from .ollama import OllamaClient, OllamaError, is_local_host, parse_local_model
+from .ollama import OllamaClient, OllamaError, is_unencrypted_remote, parse_local_model
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 from .upgrade import actionable, plan_upgrade
@@ -221,7 +221,7 @@ def _ollama_needed(cfg: WorkshopConfig) -> bool:
 
 
 def _remote_http(cfg: WorkshopConfig) -> bool:
-    return not is_local_host(cfg.ollama_host) and not cfg.ollama_host.lower().startswith("https://")
+    return is_unencrypted_remote(cfg.ollama_host)
 
 
 def check_judge(ctx: _Context) -> list[CheckResult]:

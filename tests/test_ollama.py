@@ -118,3 +118,28 @@ def test_local_host_opener_ignores_proxy_env(monkeypatch):
     assert _proxies(_opener_for("http://localhost:11434/api/chat")) == []  # no proxy handler is installed
     (remote,) = _proxies(_opener_for("http://10.0.0.5:11434/api/chat"))
     assert "http" in remote.proxies
+
+
+def test_is_unencrypted_remote():
+    from zavisha_core.ollama import is_unencrypted_remote
+
+    assert not is_unencrypted_remote("http://localhost:11434")
+    assert not is_unencrypted_remote("http://[::1]:11434")
+    assert not is_unencrypted_remote("https://ollama.example.org")
+    assert not is_unencrypted_remote("HTTPS://ollama.example.org")
+    assert is_unencrypted_remote("http://ollama.example.org:11434")
+    assert is_unencrypted_remote("http://10.0.0.5:11434")
+    assert is_unencrypted_remote("")
+
+
+def test_timeout_and_non_json_carry_a_ready_hint():
+    def slow(*a):
+        raise socket.timeout("timed out")
+
+    def html(*a):
+        raise json.JSONDecodeError("bad", "<html>", 0)
+
+    for http in (slow, html):
+        with pytest.raises(OllamaError) as exc:
+            OllamaClient("http://localhost:11434", http=http).version()
+        assert "ollama ps" in exc.value.hint and "longer timeout" in exc.value.hint

@@ -86,3 +86,45 @@ def test_local_session_rejects_injection_hosts(tmp_path):
     out, code = models_cli.run(args("local-session", tmp_path), Fake, HW)
     assert code == 0 and "ANTHROPIC_BASE_URL=https://ollama.example.org:8443/base " in out["bash"]
     assert "'https://ollama.example.org:8443/base'" in out["powershell"]
+
+
+class Forbidden(Fake):
+    def __init__(self, host):
+        raise AssertionError("the host must not be contacted")
+
+
+def _remote_config(tmp_path, sensitive):
+    (tmp_path / ".zavisha").mkdir(exist_ok=True)
+    (tmp_path / ".zavisha" / "config.yml").write_text(
+        f"models:\n  sensitive_tasks: {sensitive}\n  ollama_host: http://ollama.example.org:11434\n", encoding="utf-8")
+
+
+def test_detect_and_recommend_do_not_contact_unencrypted_remote_when_sensitive_local(tmp_path):
+    _remote_config(tmp_path, "local")
+    for cmd in ("detect", "recommend"):
+        out, code = models_cli.run(args(cmd, tmp_path), Forbidden, HW)
+        assert code == 2 and out["result"] == "error" and "not contacted" in out["message"]
+    out, code = models_cli.run(Namespace(command="detect", root=str(tmp_path), host="http://10.0.0.5:11434", json=True),
+                               Forbidden, HW)
+    assert code == 2 and out["result"] == "error"
+
+
+def test_detect_contacts_remote_http_when_not_sensitive(tmp_path):
+    _remote_config(tmp_path, "cloud")
+    out, code = models_cli.run(args("detect", tmp_path), Fake, HW)
+    assert code == 0 and out["host"] == "http://ollama.example.org:11434"
+
+
+def test_host_re_rejects_trailing_newline():
+    assert models_cli.HOST_RE.match("http://localhost:11434")
+    assert not models_cli.HOST_RE.match("http://localhost:11434\n")
+
+
+def test_root_defaults_to_project_dir_then_cwd(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(models_cli, "run", lambda a, *rest, **kw: (seen.append(a.root), ({"result": "passed"}, 0))[1])
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    assert models_cli.main(["detect"]) == 0
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR")
+    assert models_cli.main(["detect"]) == 0
+    assert seen == [str(tmp_path), __import__("os").getcwd()]

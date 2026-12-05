@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Callable, Literal, Protocol
 
 from .config import ConfigError, WorkshopConfig
-from .ollama import OllamaClient, OllamaError, is_local_host, parse_local_model
+from .ollama import OllamaClient, OllamaError, is_unencrypted_remote, parse_local_model
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 
@@ -223,8 +223,7 @@ def unavailable_reason(cfg: WorkshopConfig) -> str | None:
             return str(exc)
         if not model:
             return "set models.local: ollama:<model>"
-        if (cfg.sensitive_tasks == "local" and not is_local_host(cfg.ollama_host)
-                and not cfg.ollama_host.lower().startswith("https://")):
+        if cfg.sensitive_tasks == "local" and is_unencrypted_remote(cfg.ollama_host):
             return "sensitive data would travel unencrypted: use a local host or an https:// models.ollama_host"
         return None
     if cfg.judge == "codex":

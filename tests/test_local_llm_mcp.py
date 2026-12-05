@@ -65,11 +65,14 @@ def rpc(project, secrets, *messages):
     return run_input(project, secrets, "".join(json.dumps(m) + "\n" for m in messages))
 
 
-def run_input(project, secrets, data):
+def run_input(project, secrets, data, cwd=None, project_dir=None):
     import os
     env = dict(os.environ, ZAVISHA_SECRETS_DIR=str(secrets), PYTHONPATH=str(LIB), PYTHONIOENCODING="utf-8",
                NO_PROXY="127.0.0.1,localhost")
-    done = run_bounded([sys.executable, str(SERVER)], timeout=60, cwd=project, env=env, input=data)
+    env.pop("CLAUDE_PROJECT_DIR", None)
+    if project_dir is not None:
+        env["CLAUDE_PROJECT_DIR"] = str(project_dir)
+    done = run_bounded([sys.executable, str(SERVER)], timeout=60, cwd=cwd or project, env=env, input=data)
     return done
 
 
@@ -179,3 +182,15 @@ def test_stdout_only_jsonrpc(tmp_path, monkeypatch, capsys):
     assert "LEAK-TO-STDOUT" not in stream and "LEAK-TO-STDOUT" in err_buf.getvalue()
     for line in stream.splitlines():
         assert json.loads(line)["jsonrpc"] == "2.0"
+
+
+def test_root_comes_from_claude_project_dir(tmp_path, fake_ollama):
+    proj = make_project(_mk(tmp_path), fake_ollama)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    data = "".join(json.dumps(m) + "\n" for m in (
+        INIT, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+               "params": {"name": "local_llm_status", "arguments": {}}}))
+    done = run_input(proj, tmp_path / "sec", data, cwd=elsewhere, project_dir=proj)
+    status = json.loads({m["id"]: m for m in lines(done)}[4]["result"]["content"][0]["text"])
+    assert status["model"] == "ollama:test-model" and status["reachable"] is True

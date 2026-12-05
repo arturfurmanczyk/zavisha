@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
 import sys
@@ -22,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.hardware import detect_hardware, recommend_model  # noqa: E402
-from zavisha_core.ollama import OllamaClient, OllamaError, is_local_host, parse_local_model  # noqa: E402
+from zavisha_core.ollama import OllamaClient, OllamaError, is_unencrypted_remote, parse_local_model  # noqa: E402
 
 CATALOG = Path(__file__).resolve().parents[1] / "lib" / "zavisha_core" / "data" / "ollama_models.json"
 
@@ -36,7 +37,7 @@ def _emit(payload: dict, as_json: bool) -> None:
         sys.stdout.write(f"{key}: {value}\n")
 
 
-HOST_RE = re.compile(r"^https?://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$")
+HOST_RE = re.compile(r"^https?://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?\Z")
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*\Z")
 LOCAL_SESSION_WARNING = (
     "EXPERIMENTAL: a whole Claude Code session on a local model. Compatibility of Ollama with the Anthropic "
@@ -58,7 +59,7 @@ def local_session(args) -> tuple[dict, int]:
     if not HOST_RE.match(host):
         return {"result": "error", "message": "the Ollama host is not a plain http(s) URL (letters, digits, '.', '-', "
                                               "optional port and plain path); refusing to print a command with it"}, 2
-    if not is_local_host(host) and not host.lower().startswith("https://"):
+    if is_unencrypted_remote(host):
         return {"result": "error", "host": host,
                 "message": "the Ollama host is not local and not https://; a session would send everything unencrypted"}, 2
     if not model:
@@ -91,6 +92,10 @@ def run(args, client_factory=OllamaClient, hardware=detect_hardware) -> tuple[di
     if args.command == "local-session":
         return local_session(args)
     host = args.host or cfg.ollama_host
+    if cfg.sensitive_tasks == "local" and is_unencrypted_remote(host):   # same rule as doctor.ollama
+        return {"result": "error", "host": host,
+                "message": f"sensitive_tasks is local but the Ollama host {host} is not local and not https://; "
+                           "not contacted (sensitive data would travel unencrypted): use a local host or an https:// host"}, 2
     hw = hardware()
     hw_info = {"ram_gb": hw.ram_gb, "vram_gb": hw.vram_gb, "gpu": hw.gpu}
     client = client_factory(host)
@@ -114,10 +119,11 @@ def run(args, client_factory=OllamaClient, hardware=detect_hardware) -> tuple[di
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Detect Ollama and hardware, recommend a local model (read-only).")
     parser.add_argument("command", choices=["detect", "recommend", "local-session"])
-    parser.add_argument("--root", default=".")
+    parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     parser.add_argument("--host", default=None)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    args.root = args.root or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     payload, code = run(args)
     _emit(payload, args.json)
     return code

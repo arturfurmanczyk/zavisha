@@ -18,6 +18,7 @@ from .config import ConfigError
 
 LOCAL_PREFIX = "ollama:"
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+TIMEOUT_HINT = "ollama ps, then retry; a larger model may need a longer timeout"
 
 
 class OllamaError(Exception):
@@ -41,6 +42,11 @@ def is_local_host(url: str) -> bool:
     except ValueError:
         return False
     return host in _LOCAL_HOSTS
+
+
+def is_unencrypted_remote(host: str) -> bool:
+    """True for a host that is neither local nor https:// (a prompt or a probe would travel unencrypted)."""
+    return not is_local_host(host) and not str(host).strip().lower().startswith("https://")
 
 
 class _HttpStatusError(Exception):
@@ -105,11 +111,11 @@ class OllamaClient:
                 raise OllamaError(f"model '{model}' is not available locally", f"ollama pull {model}") from exc
             raise OllamaError(f"Ollama answered HTTP {exc.status} for {path}", "") from exc
         except (TimeoutError, socket.timeout) as exc:
-            raise OllamaError(f"Ollama did not answer {path} within {self.timeout:g}s", "") from exc
+            raise OllamaError(f"Ollama did not answer {path} within {self.timeout:g}s", TIMEOUT_HINT) from exc
         except (ConnectionError, urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             raise OllamaError(f"cannot reach Ollama at {_safe_host(self.host)}: {exc}", "ollama serve") from exc
         except ValueError as exc:  # json.JSONDecodeError
-            raise OllamaError(f"Ollama returned a response that is not JSON for {path}", "") from exc
+            raise OllamaError(f"Ollama returned a response that is not JSON for {path}", TIMEOUT_HINT) from exc
         if not isinstance(result, dict):
             raise OllamaError(f"Ollama returned unexpected JSON for {path}", "")
         return result

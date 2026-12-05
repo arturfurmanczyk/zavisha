@@ -17,7 +17,7 @@ from typing import Callable
 
 from .config import ConfigError, WorkshopConfig, load_config
 from .ner import DEFAULT_MODEL_ID, NerUnavailable, Span, SubprocessNer
-from .ollama import OllamaClient, OllamaError, is_local_host, parse_local_model
+from .ollama import OllamaClient, OllamaError, is_unencrypted_remote, parse_local_model
 from .pseudonyms import PseudonymError, PseudonymMap
 from .results import CheckStatus
 
@@ -150,7 +150,7 @@ def run_local_task(root: Path, task: str, paths: list[str], client=None, ner: Ne
     if not model:
         return _fail("", "set models.local: ollama:<model> in .zavisha/config.yml; nothing was sent")
     host = cfg.ollama_host
-    if not is_local_host(host) and not host.lower().startswith("https://"):
+    if is_unencrypted_remote(host):
         return _fail(model, "models.ollama_host is not local and not https://; nothing was sent")
     if cfg.privacy_level == "full" and ner is None:
         # Fail closed: the default is the local GLiNER2 worker, never a download (allow_download=False).
