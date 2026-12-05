@@ -13,7 +13,14 @@ Approved `knowledge/domain.md` (roles, glossary, rules), process cards and model
 `knowledge/analysis/user-stories/<slug>.md` with the `analyst_check.py` table unchanged, the `stories.py render` view, and open questions for anything unknown. Example story row (synthetic):
 
 ```
-| US-003 | ROLE-001 | to see open orders on one screen | I can assign them before the shift starts | must | INT-001@00:05:20 "I plan the shift from the open orders" |
+| US-003 | ROLE-001 | to see open orders on one screen | I can assign them before the shift starts | GOAL-001 | must | INT-001@00:05:20 "I plan the shift from the open orders" |
+```
+
+Example criterion rows (synthetic), a happy path and the negative path a `must` story needs:
+
+```
+| AC-007 | US-003 | happy | three orders are open (RULE-002) | the shift lead opens the plan | the three orders are listed | INT-001@00:05:20 |
+| AC-008 | US-003 | negative | the order service does not answer | the shift lead opens the plan | an error message is shown and no order is assigned | INT-001@00:07:02 |
 ```
 
 ## Forbidden errors
@@ -21,6 +28,8 @@ Approved `knowledge/domain.md` (roles, glossary, rules), process cards and model
 - A role that is not in `domain.md#roles`, or an invented `ROLE-` id.
 - A number, limit or deadline missing from the sources, or one filled by a default.
 - A vague word as a criterion ("quickly", "fast") instead of "no data" and an open question.
+- An invented negative criterion when the sources describe only the happy path, instead of an open question.
+- A story fitted to a `GOAL-` the sources do not tie it to, instead of an empty `Goal` and an open question.
 - A technical benefit in "So that", or a story split by layer.
 - Picking a side between contradicting sources instead of a `DISC-` row.
 - A personal name in any text.

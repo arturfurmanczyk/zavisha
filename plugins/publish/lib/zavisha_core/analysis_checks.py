@@ -150,11 +150,99 @@ def _user_stories(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     gwt = [_r("analysis.criterion-gwt", CheckStatus.FAILED, f"{c.cells[0]}: {name} is empty", _loc(c))
            for c in criteria for name in ("Given", "When", "Then") if not _cell(c, name)]
     results += _verdict("analysis.criterion-gwt", gwt, "every criterion has Given, When and Then", path)
+    results += _path_checks(stories, criteria, path)
+    results += _goal_checks(stories, root, path, "analysis.story-goal", empty_is_open=True)
     results += _priority(stories, path)
     results += _source(stories + criteria, path)
     items = [(s, _cell(s, n)) for s in stories for n in ("I want", "So that")]
     items += [(c, _cell(c, n)) for c in criteria for n in ("Given", "When", "Then")]
     return results + _terms(items, lang, path)
+
+
+CRITERION_PATHS = ("happy", "alternative", "negative")
+
+
+def _has_column(rows: list, column: str) -> bool:
+    return any(column in [h.strip().lower() for h in (r.header or [])] for r in rows)
+
+
+def _path_checks(stories: list, criteria: list, path: Path) -> list[CheckResult]:
+    """Path of each criterion (happy, alternative, negative) and a negative path for every must story.
+
+    A must story without a negative criterion is `unverified` when an open question names the story (the
+    honest unknown), `failed` otherwise. There is no N/A: the third state is the question. The `Path`
+    column arrived after 0.3.0; a table without it gets `skipped`.
+    """
+    if criteria and not _has_column(criteria, "path"):
+        note = "the acceptance-criteria table has no 'Path' column (template before 0.3.1)"
+        return [_r("analysis.criterion-path", CheckStatus.SKIPPED, note, path),
+                _r("analysis.story-negative", CheckStatus.SKIPPED, note, path)]
+    bad = [_r("analysis.criterion-path", CheckStatus.FAILED,
+              f"{c.cells[0]}: Path '{_cell(c, 'Path')}' must be one of {' | '.join(CRITERION_PATHS)}", _loc(c))
+           for c in criteria if _plain(_cell(c, "Path")).lower() not in CRITERION_PATHS]
+    results = _verdict("analysis.criterion-path", bad, "every criterion has a valid Path", path)
+    negative = {s for c in criteria if _plain(_cell(c, "Path")).lower() == "negative"
+                for s in _numbers(_cell(c, "Story"), "US")}
+    questions = [" ".join(r.cells[1:]) for r in table_rows(path, "open-questions")]
+    found = []
+    for s in stories:
+        sid = s.cells[0].strip()
+        if _cell(s, "Priority").lower() != "must" or sid in negative:
+            continue
+        asking = [q for q in questions if re.search(rf"\b{re.escape(sid)}\b", q)]
+        if asking:
+            found.append(_r("analysis.story-negative", CheckStatus.UNVERIFIED,
+                            f"{sid}: negative path not described yet, an open question names the story; "
+                            "a human confirms what happens when it fails", _loc(s)))
+        else:
+            found.append(_r("analysis.story-negative", CheckStatus.FAILED,
+                            f"{sid}: a must story needs a negative criterion, or an open question that names "
+                            f"{sid} and asks what happens when it fails", _loc(s)))
+    return results + _verdict("analysis.story-negative", found, "every must story has a negative path", path)
+
+
+_GOAL_RE = re.compile(r"\bGOAL-\d+\b")
+
+
+def _goal_checks(rows: list, root: Path, path: Path, check_id: str, empty_is_open: bool) -> list[CheckResult]:
+    """Cited GOAL-NNN ids are real goals of knowledge/product.md (the template's `Example:` row is not). An
+    empty Goal cell is `unverified` when `empty_is_open`, else left to other checks. A table without the
+    `Goal` column gets `skipped`."""
+    if rows and not _has_column(rows, "goal"):
+        return [_r(check_id, CheckStatus.SKIPPED, "the table has no 'Goal' column (template before 0.3.1)", path)]
+    product = root / "knowledge" / "product.md"
+    defined = ({r.cells[0].strip() for r in table_rows(product, "goals") if not is_placeholder(r)}
+               if product.is_file() else set())
+    found = []
+    for row in rows:
+        cell = _cell(row, "Goal")
+        cited = _GOAL_RE.findall(cell)
+        missing = [g for g in cited if g not in defined]
+        if missing:
+            found.append(_r(check_id, CheckStatus.FAILED,
+                            f"{row.cells[0]} cites {', '.join(missing)}, which is not a goal in knowledge/ "
+                            "(product.md, goals)", _loc(row)))
+        elif cell and not cited and cell.lower() not in ("no data", "brak danych"):
+            found.append(_r(check_id, CheckStatus.FAILED,
+                            f"{row.cells[0]}: Goal must be a GOAL-NNN id or empty", _loc(row)))
+        elif empty_is_open and not cited:
+            found.append(_r(check_id, CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]}: no business goal cited; link a GOAL-NNN or ask why the story is "
+                            "needed", _loc(row)))
+    return _verdict(check_id, found, "every cited goal exists", path)
+
+
+def _orphans(functional: list, path: Path) -> list[CheckResult]:
+    """A functional requirement with neither a story nor a goal traces to nothing (`failed`). Before 0.3.1
+    the table had no `Goal` column and a source alone was enough, so such tables get `skipped`."""
+    if functional and not _has_column(functional, "goal"):
+        return [_r("analysis.req-orphan", CheckStatus.SKIPPED,
+                   "the functional table has no 'Goal' column (template before 0.3.1)", path)]
+    bad = [_r("analysis.req-orphan", CheckStatus.FAILED,
+              f"{r.cells[0]} traces to no story and no goal; cite a US-NNN or a GOAL-NNN", _loc(r))
+           for r in functional
+           if not _numbers(_cell(r, "Stories"), "US") and not _GOAL_RE.search(_cell(r, "Goal"))]
+    return _verdict("analysis.req-orphan", bad, "every requirement traces to a story or a goal", path)
 
 
 # --- requirements-spec -------------------------------------------------------------------------------
@@ -170,6 +258,8 @@ def _requirements(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
                   f"{row.cells[0]} cites {s}, which is not defined in knowledge/", _loc(row))
                for row in functional for s in _numbers(_cell(row, "Stories"), "US") if s not in defined]
     results += _verdict("analysis.req-stories", missing, "every cited story exists", path)
+    results += _orphans(functional, path)
+    results += _goal_checks(functional, root, path, "analysis.req-goal", empty_is_open=False)
     results += _nfr_checks(nonfunctional, root, path)
     return results + _terms([(r, _cell(r, "Requirement")) for r in functional + nonfunctional], lang, path)
 
@@ -244,9 +334,9 @@ def _nfr_checks(rows: list, root: Path, path: Path) -> list[CheckResult]:
                                f"{nid}: category '{cat}' is not a quality characteristic of ISO/IEC 25010; "
                                "use one or write 'other: <name>'", _loc(row)))
     def has(column: str) -> bool:
-        return any(column in [h.strip().lower() for h in (r.header or [])] for r in rows)
+        return _has_column(rows, column)
 
-    results = _verdict("analysis.nfr-measurable", unmeasured, "every stated threshold is a number with a unit", path)
+    results =_verdict("analysis.nfr-measurable", unmeasured, "every stated threshold is a number with a unit", path)
     if nodata:
         results += nodata
     for check_id, found, column in (("analysis.nfr-applies", applies, "applies to"),

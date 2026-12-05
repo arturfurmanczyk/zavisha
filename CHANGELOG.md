@@ -6,9 +6,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
-- Gate check by seeded defects (`python -m zavisha_core.eval.gate_mutations --templates plugins/analyst/templates`): plants one known defect at a time in a clean reference specification and reports which defect classes gate B1 catches, plus the alarms on the clean input. First results: `docs/evals/2026-12-gate-mutations.md`.
+- Gate check by seeded defects (`python -m zavisha_core.eval.gate_mutations --templates plugins/analyst/templates`): plants one known defect at a time in a clean reference specification and reports which defect classes gate B1 catches, plus the alarms on the clean input. Results: `docs/evals/2026-12-gate-mutations.md` (18 defect classes, 17 caught).
 - Non-functional requirements get two columns, `Applies to` (existing `REQ-`, `US-`, `PROC-` ids or `system`) and `Verification` (`test`, `measurement`, `audit`, `review`, `external`), with checks `analysis.nfr-applies` and `analysis.nfr-verification`. Specifications written with the 0.3.0 template, without these columns, get `skipped`.
 - `analysis.nfr-category`: the category is a quality characteristic of ISO/IEC 25010 (English or Polish name) or `other: <name>`; anything else is `unverified`.
+- Acceptance criteria get a `Path` column (`happy`, `alternative`, `negative`; `analysis.criterion-path`). A `must` story needs a negative criterion, or an open question that names it (`unverified`); without either it fails (`analysis.story-negative`). `stories.py render` shows the path.
+- Business goals with IDs: an optional `goals` section in `product.md` (`GOAL-NNN`, change, current value, target, date, measure, source) and a `Goal` column in stories and functional requirements. `analysis.story-goal` (a cited goal exists; an empty cell is `unverified`), `analysis.req-goal`, `analysis.req-orphan` (a requirement with neither a story nor a goal fails) and, in the knowledge lint, `knowledge.goal-unused` (`unverified`). New ID prefix `GOAL`.
+- Tables written with the 0.3.0 templates, without the new columns, get `skipped` for these checks; `goals` is not a required section.
 
 ### Changed
 

@@ -22,6 +22,7 @@ class Criterion:
     when: str
     then: str
     source: str
+    path: str = ""
 
 
 @dataclass
@@ -88,7 +89,8 @@ def load_stories(path: Path, root: Path | None = None) -> tuple[list[Story], lis
         for c in criteria_rows:
             if sid in re.findall(r"US-\d+", _cell(c, "Story")):
                 story.criteria.append(Criterion(c.cells[0].strip(), _cell(c, "Given"), _cell(c, "When"),
-                                                _cell(c, "Then"), _cell(c, "Source")))
+                                                _cell(c, "Then"), _cell(c, "Source"),
+                                                _plain(_cell(c, "Path")).lower()))
         stories.append(story)
     known = {s.id for s in stories}
     for c in criteria_rows:
@@ -118,7 +120,7 @@ def render(stories: list[Story], lang: str, i18n_dir: Path) -> str:
         if s.criteria:
             lines.append("")
         for c in s.criteria:
-            lines += [f"- {c.id}",
+            lines += [f"- {c.id}" + (f" ({c.path})" if c.path else ""),
                       f"  - {t['given']} {c.given}",
                       f"  - {t['when']} {c.when}",
                       f"  - {t['then']} {c.then}"]

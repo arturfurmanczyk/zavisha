@@ -26,9 +26,9 @@ What is in and out of scope.
 <!-- section: functional -->
 ## Functional requirements
 
-| ID | Requirement | Priority | Stories | Verification | Source |
-|----|-------------|----------|---------|--------------|--------|
-| REQ-NNN | <requirement> | <must, should or could> | US-NNN | <test, review or demo> | ASSUMPTION |
+| ID | Requirement | Priority | Stories | Goal | Verification | Source |
+|----|-------------|----------|---------|------|--------------|--------|
+| REQ-NNN | <requirement> | <must, should or could> | US-NNN | <GOAL-NNN; required when Stories is empty> | <test, review or demo> | ASSUMPTION |
 
 <!-- section: non-functional -->
 ## Non-functional requirements
@@ -47,7 +47,7 @@ Fixed conditions: law, budget, systems, dates.
 <!-- section: traceability -->
 ## Traceability
 
-Every requirement traces to a story or a source.
+Every requirement traces to a story or a goal, and to a source.
 
 | Requirement | Stories | Sources |
 |-------------|---------|---------|

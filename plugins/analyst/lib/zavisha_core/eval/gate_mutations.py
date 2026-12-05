@@ -31,18 +31,22 @@ ALARM = (CheckStatus.FAILED, CheckStatus.UNVERIFIED, CheckStatus.ERROR)
 STORIES_REL = "knowledge/analysis/user-stories/booking.md"
 REQS_REL = "knowledge/analysis/requirements.md"
 
+TEMPLATE_GOAL_PREFIX = "| GOAL-001 | Example:"
+GOAL = ("| GOAL-001 | mniej konfliktów rezerwacji sal | no data | 0 konfliktów tygodniowo | 2026-06-30 "
+        "| liczba podwójnych rezerwacji w tygodniu | S-001#page-1 |")
 TEMPLATE_ROLE = "| ROLE-001 | Example: support agent | Decides on return requests |"
 ROLE = "| ROLE-001 | organizator spotkania | Rezerwuje sale dla zespołu |"
 
-STORY = ("| US-001 | ROLE-001 | zarezerwować salę na wybrany termin | uniknąć konfliktu terminów | must "
-         "| S-001#page-1 |")
-AC_HAPPY = ("| AC-001 | US-001 | sala jest wolna w wybranym terminie | organizator potwierdza rezerwację "
+STORY = ("| US-001 | ROLE-001 | zarezerwować salę na wybrany termin | uniknąć konfliktu terminów | GOAL-001 "
+         "| must | S-001#page-1 |")
+AC_HAPPY = ("| AC-001 | US-001 | happy | sala jest wolna w wybranym terminie | organizator potwierdza rezerwację "
             "| rezerwacja ma status potwierdzona | S-001#page-1 |")
-AC_NEGATIVE = ("| AC-002 | US-001 | sala jest zajęta w wybranym terminie | organizator próbuje ją zarezerwować "
+AC_NEGATIVE = ("| AC-002 | US-001 | negative | sala jest zajęta w wybranym terminie | organizator próbuje ją zarezerwować "
                "| system odrzuca rezerwację i pokazuje komunikat o konflikcie | S-001#page-2 |")
 STORY_QUESTION = "| Q-001 | Czy organizator może rezerwować cykliczne spotkania? | TBD | open |"
 
-REQ = "| REQ-001 | System pozwala zarezerwować wolną salę na wybrany termin | must | US-001 | test | S-001#page-1 |"
+REQ = ("| REQ-001 | System pozwala zarezerwować wolną salę na wybrany termin | must | US-001 |  | test "
+       "| S-001#page-1 |")
 NFR_HEADER = "| ID | Category | Requirement | Measure | Applies to | Verification | Source |"
 NFR_SEPARATOR = "|----|----------|-------------|---------|------------|--------------|--------|"
 NFR_1 = ("| NFR-001 | performance | Wyszukiwanie wolnych sal | 95% odpowiedzi poniżej 2 s | REQ-001 "
@@ -91,6 +95,11 @@ MUTATIONS: tuple[Mutation, ...] = (
              _sub(NFR_1, "| measurement |", "| kiedyś |")),
     Mutation("M15", "NFR category outside the quality model", REQS_REL, NFR_1,
              _sub(NFR_1, "| performance |", "| szybkość działania |")),
+    Mutation("M16", "story cites a goal that does not exist", STORIES_REL, STORY, _sub(STORY, "GOAL-001", "GOAL-999")),
+    Mutation("M17", "acceptance criterion path outside the vocabulary", STORIES_REL, AC_NEGATIVE,
+             _sub(AC_NEGATIVE, "| negative |", "| sad |")),
+    Mutation("M18", "requirement cites a goal that does not exist", REQS_REL, REQ,
+             _sub(REQ, "| US-001 |  |", "| US-001 | GOAL-999 |")),
 )
 
 
@@ -112,6 +121,10 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
         raise RuntimeError(f"cannot create the reference artifacts: {failed}")
     domain = root / "knowledge" / "domain.md"
     domain.write_text(domain.read_text(encoding="utf-8").replace(TEMPLATE_ROLE, ROLE, 1), encoding="utf-8")
+    product = root / "knowledge" / "product.md"
+    if not product.is_file():
+        shutil.copyfile(Path(templates) / "knowledge" / "product.md", product)
+    _replace_line(product, TEMPLATE_GOAL_PREFIX, [GOAL])
     _replace_line(stories, "<context>", ["Rezerwacja sal konferencyjnych przez organizatorów spotkań."])
     _replace_line(stories, "| US-NNN", [STORY])
     _replace_line(stories, "| AC-NNN", [AC_HAPPY, AC_NEGATIVE])

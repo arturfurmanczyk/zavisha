@@ -64,9 +64,12 @@ Edit tool. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sour
 
 - `scope`: lines `In:` and `Out:`. `Out` includes every item of `knowledge/product.md#not-the-product`, each
   with its reference, and nothing is added to `In` that no story or source supports.
-- `functional`: the table `ID | Requirement | Priority | Stories | Verification | Source`. `ID` is `REQ-NNN`;
-  `Priority` is `must`, `should` or `could`; `Stories` lists the `US-` ids the requirement serves (every id must
-  exist in `knowledge/`); `Verification` is `test`, `review` or `demo`; `Source` is a reference
+- `functional`: the table `ID | Requirement | Priority | Stories | Goal | Verification | Source`. `ID` is
+  `REQ-NNN`; `Priority` is `must`, `should` or `could`; `Stories` lists the `US-` ids the requirement serves
+  (every id must exist in `knowledge/`); `Goal` cites a `GOAL-NNN` from `knowledge/product.md#goals` when no
+  story covers the requirement (for example a legal duty). A requirement with neither a story nor a goal traces
+  to nothing and fails (`analysis.req-orphan`): find its story or goal, or move it to `open-questions`. A goal
+  that does not exist fails (`analysis.req-goal`). `Verification` is `test`, `review` or `demo`; `Source` is a reference
   (`S-002#page-4`, `INT-001@00:12:40`), with a verbatim quote in quotation marks where the wording matters. A
   requirement with no source is `ASSUMPTION` plus an `A-NNN` from an answered question; when `ask` was refused,
   do not write the requirement: add an open question.

@@ -28,6 +28,16 @@ List what matters most, in order. Give each a stable ID so specs can reference i
 |----|----------|----------------|--------|
 | PRI-001 | Example: keep checkout under two steps | Drop-off data | ASSUMPTION |
 
+<!-- section: goals -->
+## Goals
+
+Business goals the change must reach, each with a stable ID that stories and requirements cite. State the
+change, not the solution. Write `no data` where a value is unknown and add an open question.
+
+| ID | Change | Current | Target | By when | Measure | Source |
+|----|--------|---------|--------|---------|---------|--------|
+| GOAL-001 | Example: fewer abandoned orders | 38% (S-001#page-2) | 25% | 2026-12-31 | share of carts abandoned at payment | ASSUMPTION |
+
 <!-- section: not-the-product -->
 ## Not the product
 

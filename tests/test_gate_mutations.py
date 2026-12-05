@@ -24,6 +24,11 @@ def test_every_mutation_applies_and_known_classes_are_caught():
     assert "analysis.nfr-applies" in caught["M13"]
     assert "analysis.nfr-verification" in caught["M14"]
     assert "analysis.nfr-category" in caught["M15"]
+    assert "analysis.story-negative" in caught["M07"]
+    assert "analysis.req-orphan" in caught["M08"]
+    assert "analysis.story-goal" in caught["M16"]
+    assert "analysis.criterion-path" in caught["M17"]
+    assert "analysis.req-goal" in caught["M18"]
     assert all(r.status is not CheckStatus.FAILED for r in clean_alarms)
 
 
@@ -33,3 +38,26 @@ def test_report_lists_every_mutation():
     for m in gm.MUTATIONS:
         assert f"| {m.id} |" in text
     assert text.startswith("Detected: ")
+
+
+def test_goal_use_in_knowledge_lint(tmp_path):
+    from zavisha_core.knowledge_checks import check_goal_use
+    kdir = tmp_path / "knowledge"
+    kdir.mkdir()
+    (kdir / "product.md").write_text(
+        "<!-- section: goals -->\n## Goals\n\n| ID | Change | Source |\n|----|--------|--------|\n"
+        "| GOAL-001 | fewer conflicts | S-001 |\n| GOAL-002 | Example: placeholder | S-001 |\n"
+        "| GOAL-003 | shorter queue | S-001 |\n", encoding="utf-8")
+    (kdir / "stories.md").write_text("| US-001 | x | GOAL-001 |\n", encoding="utf-8")
+    results = check_goal_use(kdir)
+    assert [(r.status, "GOAL-003" in r.message) for r in results] == [(CheckStatus.UNVERIFIED, True)]
+    (kdir / "product.md").unlink()
+    assert [r.status for r in check_goal_use(kdir)] == [CheckStatus.SKIPPED]
+
+
+def test_render_shows_criterion_path(tmp_path):
+    from zavisha_core.stories import Criterion, Story, render
+    story = Story("US-001", "organizer", "book a room", "avoid conflicts", "must", "S-001",
+                  [Criterion("AC-002", "room taken", "I book", "booking refused", "S-001", "negative")])
+    i18n_dir = TEMPLATES.parents[2] / "core" / "zavisha_core" / "i18n"
+    assert "- AC-002 (negative)" in render([story], "en", i18n_dir)

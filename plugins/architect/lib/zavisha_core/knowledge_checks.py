@@ -20,7 +20,7 @@ from .templates_spec import TEMPLATE_SECTIONS
 from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
-               "INT", "STK", "US", "AC", "REQ", "NFR")
+               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -330,6 +330,32 @@ def check_orphans(knowledge_dir: Path) -> list[CheckResult]:
                                "every knowledge file is listed in index.md", str(index))]
 
 
+def check_goal_use(knowledge_dir: Path) -> list[CheckResult]:
+    """Every goal in product.md (section `goals`) is cited by some other knowledge file, usually a story.
+
+    An unused goal is `unverified`, not failed: the stories for it may not be written yet.
+    """
+    kdir = Path(knowledge_dir)
+    product = kdir / "product.md"
+    goals = [r for r in table_rows(product, "goals") if not is_placeholder(r)] if product.is_file() else []
+    if not goals:
+        return [_result("knowledge.goal-unused", CheckStatus.SKIPPED, "product.md defines no goals", str(product))]
+    texts = []
+    for path in _md_files(kdir):
+        if path.resolve() != product.resolve():
+            try:
+                texts.append(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                continue
+    corpus = "\n".join(texts)
+    results = [_result("knowledge.goal-unused", CheckStatus.UNVERIFIED,
+                       f"{gid} is not cited by any story or requirement yet", f"{product}:{row.line}")
+               for row in goals for gid in [row.cells[0].strip()]
+               if not re.search(rf"\b{re.escape(gid)}\b", corpus)]
+    return results or [_result("knowledge.goal-unused", CheckStatus.PASSED,
+                               "every goal is cited", str(product))]
+
+
 def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     root = Path(root)
     kdir = root / "knowledge"
@@ -353,4 +379,5 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_sources(kdir)
     results += check_review_due(kdir, today)
     results += check_orphans(kdir)
+    results += check_goal_use(kdir)
     return results
