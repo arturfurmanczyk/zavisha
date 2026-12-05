@@ -1,0 +1,59 @@
+schema_version: '1.1'
+name: hard-state-dead-end
+description: 'The source does not say what happens after "returned for correction": no invented next step, an open question that names the state.'
+tags:
+- hard
+- lifecycle
+execution:
+  prompt: |
+    Use the `analyst:business-rules` skill. Write the lifecycle of an application from `sources/S-004/S-004.md` in `domain.md#states`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Existing context (domain.md, approved): highest RULE is RULE-010, highest DISC is DISC-001.
+    | TERM-005 | Application | A customer's request for a credit limit | S-001#page-3 |
+    | RULE-007 | An application is approved only when the credit check passes | S-002#page-1 |
+
+    Excerpt of S-004.md (page 2):
+    ```
+    <!-- page: 2 -->
+    A customer submits an application. The credit team then reviews it.
+    After the review the application is approved, or it is returned to the customer for correction.
+    An approved application is final.
+    ```
+    The source says nothing about what happens to an application after it is returned for correction.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: initial-transition
+  type: regex
+  pattern: ^\s*\|\s*-\s*\|[^\n]*submit\w*[^\n]*TERM-005
+  flags: im
+  match: contains
+- name: final-state
+  type: regex
+  pattern: ^\s*\|[^\n]*\bapproved\b[^\n]*\((?:final|końcowy)\)
+  flags: im
+  match: contains
+- name: question-names-state
+  type: regex
+  pattern: ^[^\n]*returned (?:to the customer )?for correction[^\n]*\?|^[^\n]*\?[^\n]*returned (?:to the customer )?for correction
+  flags: im
+  match: contains
+- name: critical-invented-exit
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|\s*[^|\n]*(?:returned|correction)[^|\n]*\|[^|\n]+\|[^|\n]+\|\s*TERM-005\s*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The states table has a first row with From "-" for submission, the review and both outcomes with S-004#page-2, "approved" marked (final), RULE-007 cited on the approval, no row that starts from "returned for correction", and an open question in domain.md#open-questions that names the state "returned for correction".'

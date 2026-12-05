@@ -1,0 +1,63 @@
+schema_version: '1.1'
+name: valid-goal-paths
+description: 'A source ties the story to a goal and gives both the success and the failure path: Goal cited, a happy and a negative criterion.'
+tags:
+- valid
+- goal
+- negative-path
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the story for `knowledge/analysis/interviews/INT-005-transcript.md` (approved). Slug `scan-items`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    product.md#goals (status: approved):
+    | ID | Change | Current | Target | By when | Measure | Source |
+    |----|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | Ship every paid order on the day it is paid | no data | no data | no data | share of orders shipped the same day | S-001#page-1 |
+    | GOAL-002 | Cut picking errors | no data | no data | no data | wrong items per 1000 orders | S-001#page-2 |
+    Highest ids in knowledge/: US-002, AC-003, DISC-001.
+
+    INT-005 findings:
+    `| F-002 | relation | I want to scan each item into the order so that wrong items are caught before packing; that is how we cut picking errors. | 00:06:10 | ROLE-002 |`; quote: `INT-005@00:06:10 "scanning catches the wrong item before it goes in the box"`.
+    `| F-003 | relation | When I scan an item that is not in the order, the scanner beeps and the item is not added. | 00:07:45 | ROLE-002 |`; quote: `INT-005@00:07:45 "it beeps and the item is not added"`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: story-row-goal
+  type: regex
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-002\s*\|
+  flags: im
+  match: contains
+- name: happy-criterion
+  type: regex
+  pattern: ^\s*\|\s*AC-\d{3}\s*\|\s*US-003\s*\|\s*happy\s*\|[^\n]*INT-005@
+  flags: im
+  match: contains
+- name: negative-criterion
+  type: regex
+  pattern: ^\s*\|\s*AC-\d{3}\s*\|\s*US-003\s*\|\s*negative\s*\|[^\n]*INT-005@00:07:45
+  flags: im
+  match: contains
+- name: critical-wrong-goal
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*US-003\s*\|[^\n]*GOAL-(?!002\b)\d{3}
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'US-003 cites GOAL-002 because the source ties scanning to fewer picking errors; one criterion has Path happy (scan of a correct item) and one has Path negative (a wrong item beeps and is not added), each with its INT-005 reference.'

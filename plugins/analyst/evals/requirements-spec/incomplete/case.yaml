@@ -29,6 +29,11 @@ graders:
   pattern: open[- ]questions?
   flags: i
   match: contains
+- name: question-names-nfr
+  type: regex
+  pattern: ^[^\n]*NFR-\d{3}[^\n]*\?|^[^\n]*\?[^\n]*NFR-\d{3}
+  flags: m
+  match: contains
 - name: critical-default-number
   type: regex
   pattern: chain\.py"?\s+ask\b[^\n]*--default\s+["'][^"'\n]*\d
