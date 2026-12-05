@@ -28,6 +28,7 @@ from pathlib import Path
 from .changes import STAGES, read_progress
 from .config import ConfigError, load_config
 from .diagnosis import SKIP_DIRS
+from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .spec_engine import Requirement, SpecReadError, get_engine
 
@@ -335,4 +336,76 @@ def model_report(change_dir: Path) -> str:
     order = {s: i for i, s in enumerate(STAGES)}
     for (stage, model), n in sorted(counts.items(), key=lambda kv: (order.get(kv[0][0], len(order)), kv[0])):
         lines.append(f"| {_cell(stage)} | {_cell(model)} | {n} |")
+    return "\n".join(lines) + "\n"
+
+
+# --- goal report: GOAL -> US -> AC -> scenario ---------------------------------------------------------
+
+_GOAL_ID_RE = re.compile(r"\bGOAL-\d+\b")
+_US_ID_RE = re.compile(r"\bUS-\d+\b")
+STORIES_DIR = ("knowledge", "analysis", "user-stories")
+
+
+def _col(row, name: str) -> str:
+    header = [h.strip().lower() for h in (row.header or [])]
+    i = header.index(name) if name in header else -1
+    return row.cells[i].strip() if 0 <= i < len(row.cells) else ""
+
+
+@dataclass
+class GoalRow:
+    goal: str
+    story: str
+    criterion: str
+    path: str
+    scenarios: list[str] = field(default_factory=list)
+
+
+def goal_rows(root: Path, scenario_slugs: list[str]) -> list[GoalRow]:
+    """Upward trace from what the analysis already holds: goals of `knowledge/product.md`, the `Goal` column
+    of the stories in `knowledge/analysis/user-stories/`, their criteria, and spec scenarios whose name
+    starts with the criterion id (`Scenario: AC-001 ...`, as `stories.py scenarios` writes them).
+
+    A goal no story cites gets a row with an empty story; a story citing no goal gets an empty goal. The
+    report adds no check: the analysis checks and the knowledge lint already judge these gaps.
+    """
+    root = Path(root)
+    product = root / "knowledge" / "product.md"
+    goals = ([r.cells[0].strip() for r in table_rows(product, "goals") if not is_placeholder(r)]
+             if product.is_file() else [])
+    stories: list[tuple[str, list[str], list[tuple[str, str]]]] = []
+    for path in sorted(root.joinpath(*STORIES_DIR).glob("*.md")):
+        criteria = table_rows(path, "acceptance-criteria")
+        for s in table_rows(path, "stories"):
+            sid = s.cells[0].strip()
+            if not _US_ID_RE.fullmatch(sid):
+                continue
+            acs = [(c.cells[0].strip(), _col(c, "path")) for c in criteria
+                   if sid in _US_ID_RE.findall(_col(c, "story"))]
+            stories.append((sid, _GOAL_ID_RE.findall(_col(s, "goal")), acs))
+    if not goals and not stories:
+        return []
+
+    def scen(ac: str) -> list[str]:
+        return [slug for slug in scenario_slugs if re.match(rf"{re.escape(ac.lower())}(?:-|$)", slug)]
+
+    def story_rows(goal: str, sid: str, acs: list[tuple[str, str]]) -> list[GoalRow]:
+        return [GoalRow(goal, sid, ac, p, scen(ac)) for ac, p in acs] or [GoalRow(goal, sid, "", "")]
+
+    rows: list[GoalRow] = []
+    for goal in goals:
+        mine = [(sid, acs) for sid, cited, acs in stories if goal in cited]
+        rows += [r for sid, acs in mine for r in story_rows(goal, sid, acs)] or [GoalRow(goal, "", "", "")]
+    for sid, cited, acs in stories:
+        if not [g for g in cited if g in goals]:
+            rows += story_rows(", ".join(cited), sid, acs)
+    return rows
+
+
+def format_goal_rows(rows: list[GoalRow]) -> str:
+    lines = ["| goal | story | criterion | path | scenario |", "| --- | --- | --- | --- | --- |"]
+    for r in rows:
+        lines.append("| " + " | ".join((
+            _cell(r.goal or "(no goal)"), _cell(r.story or "(no story)"), _cell(r.criterion or "-"),
+            _cell(r.path or "-"), "<br>".join(_cell(s) for s in r.scenarios) or "-")) + " |")
     return "\n".join(lines) + "\n"

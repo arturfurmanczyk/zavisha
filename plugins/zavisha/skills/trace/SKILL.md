@@ -56,6 +56,12 @@ Show the matrix and the check table as they are and keep the statuses.
 - `trace.duplicate-scenario` `failed`: two scenarios share a slug, so tags are ambiguous; one must be renamed.
 - `unverified` (`trace.engine`): no spec engine project, or unknown change; say why, never read it as clean.
 
+When `knowledge/` holds goals (`product.md#goals`) or user stories, a second table follows the matrix:
+goal, story, criterion, path and the scenarios whose name starts with the criterion id (`Scenario: AC-001
+...`, as `stories.py scenarios` writes them). `(no story)` marks a goal no story serves yet; `(no goal)` marks
+a story that cites no goal. The table adds no check: report it as it is and point to the gaps; the analysis
+checks and the knowledge lint judge them.
+
 ## 2. Model report
 
 ```

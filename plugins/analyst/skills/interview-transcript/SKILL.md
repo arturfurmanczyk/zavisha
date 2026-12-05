@@ -115,6 +115,19 @@ Show the table unchanged and keep the statuses. Fix every `failed` (timestamps o
 the four, a finding time that is not in the transcript) and run again. Report `unverified` as it is. Tell the
 user the file is a draft that a human approves.
 
+## 6. Confirmation sheet for the interviewee
+
+Print the sheet the interviewee can confirm (stdout only; it writes and sends nothing, `--lang pl` gives the
+Polish form):
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/confirmation.py" knowledge/analysis/interviews/INT-NNN-transcript.md
+```
+
+It lists the `relation` and `observation` findings as what was noted, the `conclusion` and `proposal` findings
+for the interviewee to confirm, and the open questions and open `DISC-` rows that cite the interview. It leaves
+out the `Speaker` column. Show it to the user as it is; whether and how it is sent is the user's decision.
+
 ## Hard rules
 
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.

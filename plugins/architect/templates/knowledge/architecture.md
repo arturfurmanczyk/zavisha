@@ -16,11 +16,14 @@ Status: draft. Agents write drafts only; a human approves. Mark anything unverif
 <!-- section: standards -->
 ## Standards
 
-Conventions every change must follow: naming, testing, security, review.
+Conventions every change must follow: naming, testing, security, review. `Quality` names the quality
+characteristic of ISO/IEC 25010 a standard serves (performance efficiency, compatibility, interaction
+capability, reliability, security, maintainability, flexibility, safety, or `other: <name>`); leave it empty for
+a convention that is not about quality. Requirements cite these rows instead of repeating them.
 
-| ID | Standard | Applies to | Source |
-|----|----------|------------|--------|
-| RULE-101 | Example: all secrets come from environment variables | all services | ASSUMPTION |
+| ID | Standard | Quality | Applies to | Source |
+|----|----------|---------|------------|--------|
+| RULE-101 | Example: all secrets come from environment variables | security | all services | ASSUMPTION |
 
 <!-- section: systems -->
 ## Systems

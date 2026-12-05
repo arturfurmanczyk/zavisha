@@ -15,6 +15,7 @@ sections:
   agent-access: Dostęp agenta
   decisions: Decyzje
   goals: Cele
+  states: Stany
   participants: Uczestnicy
   questions: Pytania
   logistics: Logistyka
@@ -69,3 +70,9 @@ terms:
   given: Zakładając, że
   when: Gdy
   then: Wtedy
+  confirm_title: Arkusz do potwierdzenia
+  confirm_intro: Prosimy o przeczytanie poniższych punktów i poprawienie wszystkiego, co zrozumieliśmy źle.
+  confirm_noted: Co zanotowaliśmy
+  confirm_check: Prosimy o potwierdzenie
+  confirm_open: Do wyjaśnienia
+  confirm_none: brak

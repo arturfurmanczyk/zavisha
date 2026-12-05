@@ -59,7 +59,8 @@ Compare the artifact with the approved `knowledge/` and with the sources it cite
   concept in `product.md`;
 - every number, limit, date and name of a system against the source that is cited for it;
 - every requirement, criterion or claim against a source: does the source say it?
-- scope against `product.md#not-the-product`.
+- scope against `product.md#not-the-product`: a story or requirement about an excluded item is a
+  `critical` finding that cites the `OUT-` id.
 
 ## 3. Write the findings
 

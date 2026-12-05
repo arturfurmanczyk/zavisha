@@ -25,16 +25,16 @@ Which part of the product these stories cover and why.
 <!-- section: stories -->
 ## Stories
 
-| ID | As a | I want | So that | Priority | Source |
-|----|------|--------|---------|----------|--------|
-| US-NNN | <role> | <capability> | <benefit> | <must, should or could> | ASSUMPTION |
+| ID | As a | I want | So that | Goal | Priority | Source |
+|----|------|--------|---------|------|----------|--------|
+| US-NNN | <role> | <capability> | <benefit> | <GOAL-NNN from product.md, or empty with an open question> | <must, should or could> | ASSUMPTION |
 
 <!-- section: acceptance-criteria -->
 ## Acceptance criteria
 
-| ID | Story | Given | When | Then | Source |
-|----|-------|-------|------|------|--------|
-| AC-NNN | US-NNN | <context> | <action> | <outcome> | ASSUMPTION |
+| ID | Story | Path | Given | When | Then | Source |
+|----|-------|------|-------|------|------|--------|
+| AC-NNN | US-NNN | <happy, alternative or negative> | <context> | <action> | <outcome> | ASSUMPTION |
 
 <!-- section: open-questions -->
 ## Open questions

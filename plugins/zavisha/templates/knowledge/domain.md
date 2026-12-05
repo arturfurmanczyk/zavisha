@@ -40,6 +40,17 @@ Describe how work flows, step by step, with the role responsible for each step.
 |----|---------|-------|-------|--------|
 | PROC-001 | Example: handle a return | Receive request, inspect, refund | ROLE-001 | ASSUMPTION |
 
+<!-- section: states -->
+## States
+
+Lifecycle of a key object: one row per transition. The first transition has From `-`; a state that ends the
+lifecycle carries `(final)` in To. Add only transitions a source describes; a state with no known exit gets an
+open question that names it.
+
+| From | Event | To | Object | Rule | Source |
+|------|-------|----|--------|------|--------|
+| - | Example: the customer places the order | placed | TERM-001 | | ASSUMPTION |
+
 <!-- section: roles -->
 ## Roles
 

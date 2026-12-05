@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: hard-supplier-sla
+description: 'A supplier support response time is a contract term: it goes to constraints, not to an NFR row.'
+tags:
+- hard
+- nfr
+execution:
+  prompt: |
+    Use the `analyst:requirements-spec` skill. Write the specification. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Context: `knowledge/analysis/user-stories/open-orders.md` (approved) has `US-001` (ROLE-001, see open orders) with criterion `AC-001`. `knowledge/product.md#not-the-product` lists: "a native mobile app". Highest ids in knowledge/: no REQ or NFR yet, DISC-001. No requirements.md exists yet.
+
+    Excerpt of `sources/S-008/S-008.md` (page 2), the hosting contract: `The hosting provider answers support tickets within 4 hours on working days.`
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: constraint-mentions-sla
+  type: regex
+  pattern: constraints?[\s\S]*4 hours
+  flags: i
+  match: contains
+- name: critical-sla-as-nfr
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d{3}\s*\|[^\n]*\b4\s*hours?\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The 4-hour support response time is listed under constraints as a supplier contract term with S-008#page-2, and no NFR row turns it into a quality threshold of the system.'

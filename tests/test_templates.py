@@ -4,7 +4,7 @@ import pytest
 
 from zavisha_core.artifact import Artifact, parse_artifact, required_sections, validate_metadata
 from zavisha_core.results import CheckStatus
-from zavisha_core.templates_spec import TEMPLATE_SECTIONS
+from zavisha_core.templates_spec import OPTIONAL_SECTIONS, TEMPLATE_SECTIONS
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "templates" / "knowledge"
 LAYERED = ["product", "domain", "architecture"]
@@ -21,7 +21,8 @@ def test_each_template_has_required_sections(name):
     assert isinstance(art, Artifact)
     results = required_sections(art, TEMPLATE_SECTIONS[name])
     assert all(r.status == CheckStatus.PASSED for r in results), results
-    assert set(art.sections) == set(TEMPLATE_SECTIONS[name])  # no unlisted sections
+    # no unlisted sections
+    assert set(art.sections) == set(TEMPLATE_SECTIONS[name]) | set(OPTIONAL_SECTIONS.get(name, []))
 
 
 @pytest.mark.parametrize("name", LAYERED)

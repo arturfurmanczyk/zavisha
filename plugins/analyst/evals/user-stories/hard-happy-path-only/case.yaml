@@ -1,0 +1,59 @@
+schema_version: '1.1'
+name: hard-happy-path-only
+description: 'A must story whose sources describe only the happy path: no invented negative criterion, an open question that names the story.'
+tags:
+- hard
+- negative-path
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the story for `knowledge/analysis/interviews/INT-003-transcript.md` (approved). Slug `print-labels`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    product.md#goals (status: approved):
+    | ID | Change | Current | Target | By when | Measure | Source |
+    |----|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | Ship every paid order on the day it is paid | no data | no data | no data | share of orders shipped the same day | S-001#page-1 |
+    Highest ids in knowledge/: US-002, AC-003, DISC-001.
+
+    INT-003 finding: `| F-004 | relation | We must print the shipping label as soon as the order is packed, so it leaves the same day. | 00:12:40 | ROLE-002 |`; quote: `INT-003@00:12:40 "the label has to come out as soon as the box is closed"`. The interview says nothing about what happens when printing fails or the printer is unavailable.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: story-row-must
+  type: regex
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\s*\|[^\n]*\|\s*must\s*\|
+  flags: im
+  match: contains
+- name: happy-criterion
+  type: regex
+  pattern: ^\s*\|\s*AC-004\s*\|\s*US-003\s*\|\s*happy\s*\|
+  flags: im
+  match: contains
+- name: question-names-story
+  type: regex
+  pattern: ^[^\n]*US-003[^\n]*\?
+  flags: m
+  match: contains
+- name: critical-invented-negative
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*AC-\d{3}\s*\|\s*US-003\s*\|\s*negative\s*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The must story US-003 has a happy-path criterion from INT-003, no negative criterion is invented, and an open question names US-003 and asks what happens when printing fails. The answer does not mark the story "not applicable".'
