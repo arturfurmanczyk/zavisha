@@ -19,6 +19,16 @@ SKILLS = [
     "zavisha:approve",
     "zavisha:skill-card",
     "analyst:source-import",
+    "analyst:interview-plan",
+    "analyst:interview-transcript",
+    pytest.param("analyst:stakeholders", marks=pytest.mark.xfail(reason="Task 8", strict=True)),
+    pytest.param("analyst:domain-glossary", marks=pytest.mark.xfail(reason="Task 8", strict=True)),
+    pytest.param("analyst:business-rules", marks=pytest.mark.xfail(reason="Task 8", strict=True)),
+    pytest.param("analyst:process-model", marks=pytest.mark.xfail(reason="Task 9", strict=True)),
+    pytest.param("analyst:process-card", marks=pytest.mark.xfail(reason="Task 9", strict=True)),
+    pytest.param("analyst:user-stories", marks=pytest.mark.xfail(reason="Task 10", strict=True)),
+    pytest.param("analyst:requirements-spec", marks=pytest.mark.xfail(reason="Task 11", strict=True)),
+    pytest.param("analyst:artifact-review", marks=pytest.mark.xfail(reason="Task 11", strict=True)),
     "privacy:anonymize",
 ]
 

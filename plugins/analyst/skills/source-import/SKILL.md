@@ -1,6 +1,6 @@
 ---
 name: source-import
-description: Zavisha (Zawisza) workshop. Import a raw PDF, Word, Excel, PowerPoint or image file from the project's raw/ folder into sources/ as anonymised Markdown with page, sheet or slide markers, and record it in sources/manifest.yml with an id such as S-001. Use when the user runs /analyst:source-import, drops a document into raw/, or wants a source readable for analysis. Do not use to read, quote or summarise anything in raw/, to import plain text files (use /privacy:anonymize), to pass --images-reviewed without the user's explicit confirmation, or to OCR scans.
+description: Zavisha (Zawisza) workshop. Import a raw PDF, Word, Excel, PowerPoint or image file from the project's raw/ folder into sources/ as anonymised Markdown with page, sheet or slide markers, and record it in sources/manifest.yml with an id such as S-001 (import źródła, dokument do analizy, anonimizacja). Use when the user runs /analyst:source-import, drops a document into raw/, or wants a source readable for analysis. Do not use to read, quote or summarise anything in raw/, to import plain text files (use /privacy:anonymize), to pass --images-reviewed without the user's explicit confirmation, or to OCR scans.
 ---
 
 # Import a source
