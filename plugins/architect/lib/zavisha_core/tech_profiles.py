@@ -77,12 +77,32 @@ class Inventory:
         return asdict(self)
 
 
+def _is_link_or_junction(path: Path) -> bool:
+    """Symlink, or a Windows junction / other reparse point (os.path.islink misses junctions)."""
+    if os.path.islink(path):
+        return True
+    try:
+        attrs = os.lstat(path).st_file_attributes  # Windows only
+    except (OSError, AttributeError):
+        return False
+    return bool(attrs & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def _inside_junction(root: Path, rel: str) -> bool:
+    cur = Path(root)
+    for part in rel.replace("\\", "/").split("/")[:-1]:
+        cur = cur / part
+        if _is_link_or_junction(cur):
+            return True
+    return False
+
+
 def _read(root: Path, rel: str) -> str | None:
     """The single read helper: never opens a secret path or a symlink."""
     if is_secret_path(rel):
         return None
     path = Path(root) / rel
-    if os.path.islink(path):
+    if _is_link_or_junction(path) or _inside_junction(Path(root), rel):
         return None
     try:
         return path.read_text(encoding="utf-8", errors="replace")
@@ -102,7 +122,8 @@ def _walk(root: Path, max_files: int) -> tuple[list[str], list[str], bool]:
         reldir = os.path.relpath(dirpath, root).replace("\\", "/")
         reldir = "" if reldir == "." else reldir
         dirnames[:] = sorted(d for d in dirnames if d not in skip_names
-                             and (f"{reldir}/{d}" if reldir else d) not in skip_paths)
+                             and (f"{reldir}/{d}" if reldir else d) not in skip_paths
+                             and not _is_link_or_junction(Path(dirpath) / d))
         for name in sorted(filenames):
             visited += 1
             if visited > max_files:
@@ -146,14 +167,19 @@ def _xml(root: Path, rel: str, notes: list[str]) -> tuple[ET.Element | None, str
         return None, text
 
 
-def _line_of(text: str, needle: str) -> int:
-    idx = text.find(needle)
-    return text.count("\n", 0, idx) + 1 if idx >= 0 else 1
+def _blank_xml_comments(text: str) -> str:
+    return re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
 
 
-def _evidence(rel: str, text: str | None, needle: str | None) -> str:
-    if text and needle:
-        return f"{rel}:{_line_of(text, needle)}"
+def _line_of(text: str, pattern: str, start: int = 0) -> int:
+    """1-based line of the first regex match at or after offset `start` (1 when not found)."""
+    m = re.compile(pattern, re.M).search(text, start)
+    return text.count("\n", 0, m.start()) + 1 if m else 1
+
+
+def _evidence(rel: str, text: str | None, pattern: str | None, start: int = 0) -> str:
+    if text and pattern:
+        return f"{rel}:{_line_of(text, pattern, start)}"
     return rel
 
 
@@ -209,7 +235,7 @@ def _magento(root: Path, files: list[str], inv: Inventory) -> None:
                 continue
             seq = [m.get("name") for m in mod.findall("./sequence/module") if m.get("name")]
             inv.modules.append(Module(mod.get("name"), "/".join(parts[:4]), "magento-module", seq,
-                                      _evidence(rel, text, "<module")))
+                                      _evidence(rel, _blank_xml_comments(text), r"<module\b")))
         elif len(parts) == 6 and parts[:2] == ["app", "code"] and parts[4] == "etc":
             fname = parts[5]
             if fname == "webapi.xml":
@@ -245,8 +271,11 @@ def _python(root: Path, files: list[str], inv: Inventory) -> None:
                 continue
             text = _read(root, rel)
             project = data.get("project") or {}
+            sec = re.search(r"^\s*\[project\.scripts\]", text or "", re.M)
             for name, target in (project.get("scripts") or {}).items():
-                inv.entry_points.append(f"{name} = {target} ({_evidence(rel, text, str(name))})")
+                key = re.escape(str(name))
+                ev = _evidence(rel, text, r"^\s*[\"']?" + key + r"[\"']?\s*=", sec.end() if sec else 0)
+                inv.entry_points.append(f"{name} = {target} ({ev})")
             for dep in project.get("dependencies") or []:
                 m = re.match(r"[A-Za-z0-9_.-]+", str(dep))
                 if m and _PY_INTEGRATIONS.match(m.group(0)):
@@ -307,11 +336,13 @@ def _jsts(root: Path, files: list[str], inv: Inventory) -> None:
         prefix = f"{pdir}/" if pdir else ""
         for key in ("main", "bin", "exports"):
             for target in _flatten_strings(d.get(key)):
-                inv.entry_points.append(f"{prefix}{target.removeprefix('./')} ({_evidence(rel, text, f'"{key}"')})")
+                needle = '"' + key + r'"\s*:'
+                shown = target.removeprefix("./")
+                inv.entry_points.append(f"{prefix}{shown} ({_evidence(rel, text, needle)})")
         if not is_root and d.get("name") and any(fnmatchcase(pdir, p) for p in pats):
             inv.modules.append(Module(d["name"], pdir, "js-workspace",
                                       sorted(n for n in deps if n in ws_names and n != d["name"]),
-                                      _evidence(rel, text, '"name"')))
+                                      _evidence(rel, text, r'"name"\s*:')))
 
 
 def inventory(root: Path, max_files: int = 20000) -> Inventory:

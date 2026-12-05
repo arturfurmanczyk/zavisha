@@ -169,3 +169,99 @@ def test_cli_no_profile(tmp_path):
     md = subprocess.run([sys.executable, str(SCRIPT), "--root", str(tmp_path)], capture_output=True, text=True,
                         encoding="utf-8")
     assert md.returncode == 0 and "unverified" in md.stdout
+
+
+# --- secret guard, links and junctions, evidence anchoring -------------------------------------------------
+import builtins
+import os
+
+
+def _spy_opens(monkeypatch):
+    opened: list[str] = []
+    real_open, real_text, real_bytes = builtins.open, Path.read_text, Path.read_bytes
+
+    def s_open(f, *a, **k):
+        opened.append(str(f))
+        return real_open(f, *a, **k)
+
+    def s_text(self, *a, **k):
+        opened.append(str(self))
+        return real_text(self, *a, **k)
+
+    def s_bytes(self, *a, **k):
+        opened.append(str(self))
+        return real_bytes(self, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", s_open)
+    monkeypatch.setattr(Path, "read_text", s_text)
+    monkeypatch.setattr(Path, "read_bytes", s_bytes)
+    return opened
+
+
+def test_read_refuses_secret_paths(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("SYNTHETIC-SECRET-123", encoding="utf-8")
+    (tmp_path / "app" / "etc").mkdir(parents=True)
+    (tmp_path / "app" / "etc" / "env.php").write_text("SYNTHETIC-SECRET-123", encoding="utf-8")
+    (tmp_path / "ok.txt").write_text("fine", encoding="utf-8")
+    opened = _spy_opens(monkeypatch)
+    assert tech_profiles._read(tmp_path, ".env") is None
+    assert tech_profiles._read(tmp_path, "app/etc/env.php") is None
+    assert tech_profiles._read(tmp_path, "app" + chr(92) + "etc" + chr(92) + "env.php") is None
+    assert not opened
+    assert tech_profiles._read(tmp_path, "ok.txt") == "fine"
+    assert opened
+
+
+def test_read_refuses_symlinks(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("OUTSIDE", encoding="utf-8")
+    (root / ".env").write_text("SYNTHETIC-SECRET-123", encoding="utf-8")
+    try:
+        os.symlink(outside, root / "link.txt")
+        os.symlink(root / ".env", root / "innocent.txt")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not permitted")
+    opened = _spy_opens(monkeypatch)
+    assert tech_profiles._read(root, "link.txt") is None
+    assert tech_profiles._read(root, "innocent.txt") is None
+    assert not opened
+
+
+def test_junction_is_pruned_and_not_read(tmp_path):
+    if os.name != "nt":
+        pytest.skip("junctions are Windows-only")
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "package.json").write_text('{"name": "escaped", "dependencies": {"axios": "1"}}', encoding="utf-8")
+    (outside / "secret.txt").write_text("OUTSIDE", encoding="utf-8")
+    (root / "package.json").write_text('{"name": "app"}', encoding="utf-8")
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(root / "jn"), str(outside)], capture_output=True)
+    if made.returncode != 0:
+        pytest.skip("cannot create a junction")
+    assert tech_profiles._read(root, "jn/secret.txt") is None
+    inv = inventory(root)
+    assert inv.integrations == []
+    assert not any("escaped" in m.name for m in inv.modules)
+    files, _, _ = tech_profiles._walk(root, 100)
+    assert not any(f.startswith("jn/") for f in files)
+
+
+def test_python_script_named_like_project_gets_script_line(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "shop"\n\n[project.scripts]\nshop = "shop.cli:main"\n', encoding="utf-8")
+    inv = inventory(tmp_path)
+    assert inv.entry_points == ["shop = shop.cli:main (pyproject.toml:5)"]
+
+
+def test_magento_evidence_skips_comments(tmp_path):
+    d = tmp_path / "app" / "code" / "A" / "B" / "etc"
+    d.mkdir(parents=True)
+    (d / "module.xml").write_text('<config>\n<!-- <module name="old"/> -->\n<module name="A_B"/>\n</config>',
+                                  encoding="utf-8")
+    (tmp_path / "app" / "etc").mkdir()
+    (tmp_path / "app" / "etc" / "di.xml").write_text("<config/>", encoding="utf-8")
+    assert inventory(tmp_path).modules[0].evidence == "app/code/A/B/etc/module.xml:3"
