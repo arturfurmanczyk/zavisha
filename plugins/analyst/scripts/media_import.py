@@ -11,12 +11,13 @@ plus slide frames at scene changes for video (withheld until the human confirms 
 anonymises the text by `privacy.level` and records it in sources/manifest.yml. The recording never leaves the
 computer. The Whisper model is downloaded only with --allow-download, which is passed only after the user agreed
 to that model and its size; without it a missing model is `unverified` and the file stays in raw/.
-Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Prints only check results, never the
+At level full the same flag lets the local NER model (GLiNER2) download; if NER is unavailable the recording is
+quarantined. Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Prints only check results, never the
 transcript. The file is probed first, without a model: a corrupt or unsupported recording is moved to
 raw/_quarantine/ before any model question. A native library that will not load (blocked by Windows Application
 Control or missing) is `media.engine` `unverified`; faster-whisper or PyAV not installed is `media.package`
 `error`; in both cases the file stays in raw/ and no download is suggested.
-Exit codes: 0 ok, 1 failed (level full), 2 unverified or error (a recording always has `sources.speakers`
+Exit codes: 0 ok, 1 failed (level full: NER unavailable), 2 unverified or error (a recording always has `sources.speakers`
 `unverified`: speakers are not separated).
 """
 from __future__ import annotations
@@ -74,10 +75,9 @@ def run(raw: Path, root: Path, allow_download: bool = False, slides: bool = True
     transcriber = WhisperTranscriber(cfg.whisper_model, cfg.media_device, allow_download)
     try:
         # 1. What would be rejected anyway goes straight to import_source, which quarantines it, so nobody is
-        #    asked to download a model for nothing: privacy level full (not available yet), then the file itself
-        #    probed without any model (corrupt or unsupported recording).
-        if (cfg.privacy_level != "full" and media.probe_media(raw) is None
-                and not transcriber.available()):
+        #    asked to download a model for nothing: the file itself probed without any model (corrupt or
+        #    unsupported recording).
+        if media.probe_media(raw) is None and not transcriber.available():
             # 2. available() is False for a missing model and for an engine that cannot load: tell them apart
             status = media.whisper_engine_status()
             if status == "not-installed":
@@ -86,7 +86,8 @@ def run(raw: Path, root: Path, allow_download: bool = False, slides: bool = True
                 raise EngineUnavailable(cfg.whisper_model)
             if not allow_download:
                 raise ModelMissing(cfg.whisper_model)
-        return import_source(raw, root, images_reviewed, transcriber=transcriber, slides=slides)
+        return import_source(raw, root, images_reviewed, transcriber=transcriber, slides=slides,
+                             allow_download=allow_download)
     except ModelMissing as exc:  # includes EngineUnavailable; nothing quarantined, nothing downloaded
         return _environment(exc, raw, root)
 
@@ -95,7 +96,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Transcribe and anonymise a raw recording into sources/.")
     parser.add_argument("raw_file")
     parser.add_argument("--allow-download", action="store_true",
-                        help="the user agreed to download the configured Whisper model (size shown first)")
+                        help="the user agreed to download the configured Whisper model and, at level full, the local NER "
+                             "model (names and sizes shown first)")
     parser.add_argument("--no-slides", action="store_true", help="do not extract slide frames from video")
     parser.add_argument("--images-reviewed", action="store_true",
                         help="the human confirmed that the frames contain no sensitive data")

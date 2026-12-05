@@ -53,6 +53,14 @@ def _put(root, name, source=None, data=None):
     return dest
 
 
+def _ner_unavailable(model_id, allow_download=False):
+    from zavisha_core.ner import NerUnavailable, download_hint
+
+    def ner(text):
+        raise NerUnavailable("GLiNER2 model is not downloaded", download_hint(model_id))
+    return ner
+
+
 def _run(root, raw, *extra):
     return _load_script().run(raw, root, images_reviewed="--images-reviewed" in extra)
 
@@ -243,12 +251,13 @@ def test_import_level_off_copies_unchanged(project):
 
 
 def test_import_level_full_quarantines(project):
+    """Level full with NER unavailable: quarantine and fail (NER itself is faked, never started)."""
     _level(project, "full")
     raw = _put(project, "fixture.docx", "fixture.docx")
-    results = _run(project, raw)
+    results = sources.import_source(raw, project, ner_factory=_ner_unavailable)
     assert any(r.status is CheckStatus.FAILED for r in results)
     assert not raw.exists() and (project / "raw" / "_quarantine" / "fixture.docx").is_file()
-    assert not (project / "sources").exists()
+    assert not [p for p in (project / "sources").rglob("*") if p.is_file()]
 
 
 def test_images_need_review_flag(project):
@@ -492,9 +501,10 @@ def test_convert_stem_override(tmp_path):
 
 def test_full_message_is_caller_neutral(project):
     _level(project, "full")
-    results = _run(project, _put(project, "fixture.docx", "fixture.docx"))
+    results = sources.import_source(_put(project, "fixture.docx", "fixture.docx"), project,
+                                    ner_factory=_ner_unavailable)
     message = next(r.message for r in results if r.check_id == "privacy.level")
-    assert "--level" not in message and "privacy.level" in message
+    assert "--level" not in message and "--allow-download" in message
 
 
 # --- recordings (a fake transcriber; the real one is media_import.py's job) ------------------------------------

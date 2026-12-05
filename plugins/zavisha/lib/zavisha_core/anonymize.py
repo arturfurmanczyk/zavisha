@@ -5,11 +5,11 @@ import shutil
 from pathlib import Path
 
 from .config import ConfigError, load_config
+from .ner import DEFAULT_MODEL_ID, GLINER2_MODEL_SIZE_MB as NER_SIZE_MB, NerUnavailable, SubprocessNer
 from .pii import anonymize_text
 from .pseudonyms import PseudonymError, PseudonymMap
 from .results import CheckResult, CheckStatus
 
-FULL_MESSAGE = "level full is planned in plan 04; set privacy.level to rules in .zavisha/config.yml if acceptable"
 LEVEL_STRENGTH = {"off": 0, "rules": 1, "full": 2}
 NEVER_MESSAGE = ("privacy.mode is never in .zavisha/config.yml: sources are not imported or anonymised by the "
                  "workshop; nothing was read")
@@ -27,10 +27,12 @@ def weaker_level(asked: str | None, configured: str) -> str | None:
             "Change privacy.level in .zavisha/config.yml if the project really needs it")
 
 
-def run(src: Path, out: Path, level: str | None, root: Path) -> list[CheckResult]:
+def run(src: Path, out: Path, level: str | None, root: Path, allow_download: bool = False,
+        ner_factory=SubprocessNer) -> list[CheckResult]:
     """Anonymise one file at `level` (default: the project's privacy.level), never weaker than that level.
 
-    `privacy.mode: never` is an error before the file is touched."""
+    `privacy.mode: never` is an error before the file is touched. Level full needs the local NER model;
+    `allow_download` is passed only after the user agreed to the model name and size."""
     root = Path(root).resolve()
     try:
         cfg = load_config(root)
@@ -48,7 +50,7 @@ def run(src: Path, out: Path, level: str | None, root: Path) -> list[CheckResult
     if out == src:
         return error("the output file must not be the input file", show(src, root))
     try:
-        return apply_level(src, out, level, root, cfg)
+        return apply_level(src, out, level, root, cfg, allow_download, ner_factory)
     except OSError as exc:
         return error(f"file operation failed: {exc.strerror or type(exc).__name__}", show(out, root))
 
@@ -97,11 +99,10 @@ def mask_text(text: str, root: Path, cfg) -> str:
     return masked
 
 
-def apply_level(src: Path, out: Path, level: str, root: Path, cfg) -> list[CheckResult]:
-    """Write the anonymised `src` to `out`. Level full quarantines `src` and fails; off copies unchanged."""
-    if level == "full":
-        dest = quarantine_file(src, root)
-        return [CheckResult("privacy.level", CheckStatus.FAILED, FULL_MESSAGE, show(dest, root))]
+def apply_level(src: Path, out: Path, level: str, root: Path, cfg, allow_download: bool = False,
+                ner_factory=SubprocessNer) -> list[CheckResult]:
+    """Write the anonymised `src` to `out`. Level off copies unchanged; level full adds local NER to the rules
+    and, when NER is unavailable, quarantines `src` and fails (never a silent fall back to rules)."""
     if level == "off":
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, out)
@@ -115,10 +116,28 @@ def apply_level(src: Path, out: Path, level: str, root: Path, cfg) -> list[Check
     try:
         pmap = PseudonymMap.for_project(root)
         pmap.load()
-        masked, results = anonymize_text(text, cfg, pmap)
+        if level == "full":
+            try:
+                masked, results = anonymize_text(text, cfg, pmap, ner_factory(DEFAULT_MODEL_ID, allow_download))
+            except NerUnavailable as exc:
+                return _ner_failed(src, root, exc.message(), exc.size_mb)
+            except Exception as exc:  # noqa: BLE001 - fail closed: no NER result, no output
+                return _ner_failed(src, root, f"the NER step failed ({type(exc).__name__}); nothing was written",
+                                   NER_SIZE_MB)
+        else:
+            masked, results = anonymize_text(text, cfg, pmap)
         pmap.save()
     except PseudonymError as exc:
         return error(str(exc))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(masked, encoding="utf-8", newline="")
     return [CheckResult(r.check_id, r.status, r.message, r.location or show(out, root)) for r in results]
+
+
+def _ner_failed(src: Path, root: Path, message: str, size_mb: int) -> list[CheckResult]:
+    dest = quarantine_file(src, root)
+    return [CheckResult("privacy.level", CheckStatus.FAILED,
+                        f"level full needs local NER, which is unavailable: {message} (model size about {size_mb} MB). "
+                        "The source was quarantined and nothing was written; only the user may choose level rules "
+                        "for this run instead",
+                        show(dest, root))]

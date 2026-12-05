@@ -171,11 +171,25 @@ def test_log_has_no_content(tmp_path):
         assert text not in log
 
 
-def test_full_without_ner_fails_closed(tmp_path):
+def test_full_without_ner_fails_closed(tmp_path, monkeypatch):
+    """No NER given: the default is the local GLiNER2 worker. Faked here as unavailable, it fails closed."""
+    import subprocess
+    from zavisha_core import ner as ner_mod
+
     project(tmp_path, level="full")
+    runs = []
+
+    def unavailable_run(cmd, **kwargs):
+        runs.append((cmd, kwargs["env"]))
+        return subprocess.CompletedProcess(cmd, 3, "", "model unavailable: OSError")
+
+    monkeypatch.setattr(ner_mod, "run_bounded", unavailable_run)
     client = FakeClient("answer")
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=client)
-    assert not out["ok"] and out["answer"] == "" and client.calls == []
+    assert not out["ok"] and out["answer"] == "" and client.calls == []  # nothing was sent
+    assert "unavailable" in out["error"] and "--allow-download" in out["error"]
+    assert runs and "--offline" in runs[0][0] and runs[0][1]["HF_HUB_OFFLINE"] == "1"  # never downloads
+    # with a NER the answer is masked by it as well
     # with a NER the answer is masked by it as well
     ner = lambda text: [("person", "Anna Nowak")]  # noqa: E731
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(f"Anna Nowak wrote {EMAIL}"), ner=ner)
@@ -213,3 +227,21 @@ def test_unverified_notes_have_no_offsets(tmp_path):
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(f"number {wrong} here"))
     assert out["ok"] and out["unverified"]
     assert all("offset" not in n and wrong not in n for n in out["unverified"])
+
+
+def test_full_default_ner_masks_answer(tmp_path, monkeypatch):
+    """The default NER (fake run, no real worker) masks what the rules cannot know."""
+    import subprocess
+    from zavisha_core import ner as ner_mod
+
+    project(tmp_path, level="full")
+
+    def fake_run(cmd, **kwargs):
+        text = json.loads(kwargs["input"])["text"]
+        at = text.find("Zoe Example")
+        spans = [{"start": at, "end": at + 11, "label": "person", "score": 0.9}] if at >= 0 else []
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({"spans": spans}), "")
+
+    monkeypatch.setattr(ner_mod, "run_bounded", fake_run)
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient("Zoe Example wrote"))
+    assert out["ok"] and "Zoe" not in out["answer"] and "⟦person:" in out["answer"]

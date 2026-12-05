@@ -256,15 +256,14 @@ def test_cli_no_slides_flag(project, whisper, monkeypatch, capsys):
     assert raw.is_file()
 
 
-def test_level_full_rejected_before_model_check(project, whisper):
+def test_level_full_asks_for_the_whisper_model_first(project, whisper):
+    """Level full no longer short-circuits: a missing Whisper model is reported before any NER question."""
     (project / ".zavisha" / "config.yml").write_text('privacy:\n  level: "full"\n', encoding="utf-8")
     whisper.available = False
     raw = _put(project, "call.wav", "tone.wav")
     results = _load_script().run(raw, project)
-    assert not _by_id(results, "media.model") and not _by_id(results, "media.engine")
-    assert _by_id(results, "privacy.level")[0].status is CheckStatus.FAILED
-    assert whisper.calls == []
-    assert not raw.exists() and (project / "raw" / "_quarantine" / "call.wav").is_file()
+    assert _by_id(results, "media.model") and not _by_id(results, "privacy.level")
+    assert raw.is_file() and whisper.calls == []
 
 
 def test_engine_import_runtime_error_unverified(project, whisper, monkeypatch):

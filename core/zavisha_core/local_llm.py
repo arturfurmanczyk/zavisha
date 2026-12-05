@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from .config import ConfigError, WorkshopConfig, load_config
+from .ner import DEFAULT_MODEL_ID, NerUnavailable, SubprocessNer
 from .ollama import OllamaClient, OllamaError, is_local_host, parse_local_model
 from .pii import detect
 from .pseudonyms import PseudonymError, PseudonymMap
@@ -151,7 +152,15 @@ def run_local_task(root: Path, task: str, paths: list[str], client=None, ner: Ne
     if not is_local_host(host) and not host.lower().startswith("https://"):
         return _fail(model, "models.ollama_host is not local and not https://; nothing was sent")
     if cfg.privacy_level == "full" and ner is None:
-        return _fail(model, "privacy level is full but no NER is available to mask the answer; nothing was sent")
+        # Fail closed: the default is the local GLiNER2 worker, never a download (allow_download=False). One probe
+        # call before anything is sent proves it can run; if it cannot, nothing goes to the model.
+        sub = SubprocessNer(DEFAULT_MODEL_ID, allow_download=False)
+        try:
+            sub("Probe.")
+        except NerUnavailable as exc:
+            return _fail(model, f"privacy level is full but local NER is unavailable: {exc.message()}; "
+                                "nothing was sent")
+        ner = lambda text: [(s.label, text[s.start:s.end]) for s in sub(text)]  # noqa: E731
     if not isinstance(task, str) or not task.strip():
         return _fail(model, "task is empty")
     if len(paths) > MAX_PATHS:
@@ -181,7 +190,8 @@ def run_local_task(root: Path, task: str, paths: list[str], client=None, ner: Ne
         masked_text, count, notes = mask_answer(root, answer, cfg, ner)
     except Exception as exc:  # noqa: BLE001 - fail closed: an unmaskable answer is never returned
         _log(root, model, paths, len(prompt), len(answer), 0, False)
-        detail = str(exc) if isinstance(exc, PseudonymError) else type(exc).__name__
+        detail = str(exc) if isinstance(exc, PseudonymError) else (
+            exc.message() if isinstance(exc, NerUnavailable) else type(exc).__name__)
         return _fail(model, f"the answer could not be masked and was withheld: {detail}")
     _log(root, model, paths, len(prompt), len(masked_text), count, True)
     return {"ok": True, "answer": masked_text, "masked": count, "model": model, "error": None, "unverified": notes}

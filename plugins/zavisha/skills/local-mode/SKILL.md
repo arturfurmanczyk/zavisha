@@ -34,7 +34,10 @@ Rules:
   user and do not repeat that text elsewhere.
 - `ok: false` / `isError: true` is a real failure: say what the message says (for example `ollama serve`, or
   `ollama pull <model>`) and stop. Never retry the task by reading the files yourself or on a cloud model.
-- At `privacy.level: full` the tool refuses until a NER model is available; report it, do not work around it.
+- At `privacy.level: full` the tool uses the local GLiNER2 NER (offline, never a download) and refuses, sending
+  nothing, while it is unavailable; report the reason and do not work around it. Downloading the model is the
+  user's decision (see `/privacy:anonymize`); the tool has no download option. Quality on Polish text is
+  unverified; the regex rules stay in force.
 - Call `local_llm_status` to see the host, model, `sensitive_tasks`, reachability and Ollama version.
 - The tool writes `.zavisha/local-llm.log` (time, model, paths, lengths, masked count - never content).
 

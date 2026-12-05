@@ -557,3 +557,83 @@ def test_square_bracket_area_code_still_masked(pmap, text, phone):
     assert [(h.type, h.valid, h.text) for h in run(text)] == [("phone", True, phone)]
     out, results = anonymize_text(text, WorkshopConfig(), pmap)
     assert phone not in out and not [r for r in results if r.status is CheckStatus.UNVERIFIED]
+
+
+# --- NER spans (a fake NER; the real model is never loaded here) ---------------------------------------------
+
+from zavisha_core.ner import Span  # noqa: E402
+
+
+def fake_ner(text, *surfaces):
+    """A NER that marks every occurrence of the given (surface, label) pairs."""
+    def ner(_text):
+        spans = []
+        for surface, label in surfaces:
+            at = text.find(surface)
+            while at != -1:
+                spans.append(Span(at, at + len(surface), label, 0.9))
+                at = text.find(surface, at + 1)
+        return spans
+    return ner
+
+
+def test_ner_spans_pseudonymised(pmap):
+    text = "Zoe Example met Example Corp at 5 Sample Street, Testville."
+    ner = fake_ner(text, ("Zoe Example", "person"), ("Example Corp", "org"), ("5 Sample Street, Testville", "address"))
+    out, results = anonymize_text(text, WorkshopConfig(), pmap, ner=ner)
+    assert "Zoe" not in out and "Example Corp" not in out and "Sample Street" not in out
+    assert "⟦person:" in out and "⟦org:" in out and "⟦address:" in out
+    assert [r.check_id for r in results] == ["privacy.anonymize", "privacy.ner"]
+    assert "org 1" in results[0].message and "Polish" in results[1].message and "NER masked 3" in results[1].message
+    again, _ = anonymize_text(text, WorkshopConfig(), pmap, ner=ner)
+    assert again == out  # stable pseudonyms
+
+
+def test_rule_wins_on_overlap(pmap):
+    num = pesel()
+    text = f"Contact Zoe Example zoe@example.com PESEL {num}"
+    # the NER wrongly labels e-mail and number as part of a person / address span
+    ner = fake_ner(text, ("Zoe Example zoe@example.com", "person"), (f"PESEL {num}", "address"))
+    out, _ = anonymize_text(text, WorkshopConfig(), pmap, ner=ner)
+    assert "⟦email:" in out and "⟦pesel:" in out  # the rules masked the identifiers
+    assert "zoe@example.com" not in out and num not in out and "Zoe Example" not in out  # no fragment left
+    assert out.count("⟦pesel:") == 1 and out.count("⟦email:") == 1 and "⟦person:" in out
+    assert "⟦address:" in out  # the label word left over after the rule hit
+
+
+def test_allow_terms_only_orgs(pmap):
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["allow_terms"].append("Example Corp")
+    text = "Example Corp and Person Example"
+    ner = fake_ner(text, ("Example Corp", "org"), ("Person Example", "person"))
+    out, _ = anonymize_text(text, cfg, pmap, ner=ner)
+    assert out.startswith("Example Corp and ⟦person:")
+    text2 = "Example Corp"  # the same text labelled as a person is not freed by allow_terms
+    out2, _ = anonymize_text(text2, cfg, pmap, ner=fake_ner(text2, ("Example Corp", "person")))
+    assert out2.startswith("⟦person:")
+
+
+def test_allow_persons_only_persons(pmap):
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["allow_persons"].append("Zoe Example")
+    text = "Zoe Example"
+    out, _ = anonymize_text(text, cfg, pmap, ner=fake_ner(text, ("Zoe Example", "person")))
+    assert out == "Zoe Example"
+    out2, _ = anonymize_text(text, cfg, pmap, ner=fake_ner(text, ("Zoe Example", "org")))
+    assert out2.startswith("⟦org:")
+
+
+def test_no_ner_unchanged(pmap):
+    text = f"Zoe Example, {pesel()}, jan@example.com"
+    plain = anonymize_text(text, WorkshopConfig(), pmap)
+    none = anonymize_text(text, WorkshopConfig(), pmap, ner=None)
+    assert plain[0] == none[0] and [r.check_id for r in none[1]] == ["privacy.anonymize"]
+    assert "Zoe Example" in plain[0]  # rules alone do not know this name
+
+
+def test_ner_bad_spans_ignored(pmap):
+    text = "Zoe Example"
+    spans = [Span(-1, 3, "person", 1.0), Span(0, 99, "person", 1.0), Span(3, 3, "person", 1.0),
+             Span(0, 3, "email", 1.0)]
+    out, _ = anonymize_text(text, WorkshopConfig(), pmap, ner=lambda t: spans)
+    assert out == text

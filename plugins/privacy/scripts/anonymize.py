@@ -2,14 +2,14 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
-"""Anonymise a text file: uv run --script anonymize.py IN --out OUT [--level off|rules|full] [--root PATH]
+"""Anonymise a text file: uv run --script anonymize.py IN --out OUT [--level off|rules|full] [--root PATH] [--allow-download]
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. The level defaults to
 `privacy.level` from .zavisha/config.yml; a weaker --level (off < rules < full) is refused, and
 `privacy.mode: never` refuses before the file is read. The pseudonym map lives outside the project
 ($ZAVISHA_SECRETS_DIR or ~/.secrets/zavisha/<project-slug>/). Prints only counts per type and check
 results, never file content or pseudonyms.
-Exit codes: 0 ok, 1 failed (level full), 2 unverified or error.
+Exit codes: 0 ok, 1 failed (level full: local NER unavailable), 2 unverified or error.
 """
 from __future__ import annotations
 
@@ -31,9 +31,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--level", choices=("off", "rules", "full"), default=None,
                         help="default: privacy.level from the project config; never weaker than it")
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
+    parser.add_argument("--allow-download", action="store_true",
+                        help="level full: the user agreed to download the local NER model (name and size shown first)")
     args = parser.parse_args(argv)
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    results = run(Path(args.input), Path(args.out), args.level, root)
+    results = run(Path(args.input), Path(args.out), args.level, root, args.allow_download)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
     return exit_code(results)

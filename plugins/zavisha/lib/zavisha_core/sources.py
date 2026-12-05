@@ -17,10 +17,11 @@ from urllib.parse import quote
 
 import yaml
 
-from .anonymize import (FULL_MESSAGE, apply_level, mask_text, never_result, quarantine_file, show,
+from .anonymize import (apply_level, mask_text, never_result, quarantine_file, show,
                         unique_destination)
 from .config import ConfigError, load_config
 from .media import AUDIO, MEDIA, VIDEO, ModelMissing, Transcriber, convert_media
+from .ner import SubprocessNer
 from .pseudonyms import PseudonymError
 from .results import CheckResult, CheckStatus
 
@@ -311,13 +312,15 @@ MEDIA_NEEDS_SCRIPT = "audio and video are imported with media_import.py"
 
 
 def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: datetime | None = None,
-                  transcriber: Transcriber | None = None, slides: bool = True) -> list[CheckResult]:
+                  transcriber: Transcriber | None = None, slides: bool = True, allow_download: bool = False,
+                  ner_factory=SubprocessNer) -> list[CheckResult]:
     """Convert `raw` into sources/, anonymise the text by the project's privacy level and register it.
 
     Level off copies unchanged under the raw file name. Level rules anonymises with the vendored detector and
     names everything by source id (sources/S-NNN/S-NNN.md, S-NNN-pN.png), and the manifest keeps the original
-    file name pseudonymised, so no file name carries a person's name. Level full is not available yet: the source
-    is quarantined and the run fails (same as anonymize). Images and PDF page renders may show sensitive data
+    file name pseudonymised, so no file name carries a person's name. Level full adds local NER (GLiNER2) to the
+    rules; when NER is unavailable the source is quarantined and the run fails (same as anonymize), and
+    `allow_download` lets NER download its model (only after the user agreed to the name and size). Images and PDF page renders may show sensitive data
     that no text rule can mask: with a level other than off they are copied only when the human confirmed with
     `images_reviewed`. Any failed step quarantines the original and leaves sources/ without a partial entry.
 
@@ -343,9 +346,6 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
         return [_res(CheckStatus.ERROR, "sources.import",
                      f"{MEDIA_NEEDS_SCRIPT}; the file was left in raw/", show(raw, root))]
     level = cfg.privacy_level
-    if level == "full":
-        return _reject(raw, root, None, [_res(CheckStatus.FAILED, "privacy.level", FULL_MESSAGE, show(raw, root))],
-                       "privacy level full is not available yet")
 
     # A broken manifest or pseudonym map is the project's problem, not the source's: report, never quarantine.
     try:
@@ -378,7 +378,7 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
         for item in outputs:
             dest = target / item.name
             if item.suffix.lower() == ".md":
-                step = apply_level(item, dest, level, root, cfg)
+                step = apply_level(item, dest, level, root, cfg, allow_download, ner_factory)
                 results += step
                 if any(r.status in (CheckStatus.ERROR, CheckStatus.FAILED) for r in step):
                     return _reject(raw, root, target, results, "anonymisation failed")

@@ -262,20 +262,43 @@ def test_cli_write_failure_is_an_error(project, tmp_path):
     assert r.returncode == 2 and "Traceback" not in r.stderr and "| error |" in r.stdout
 
 
-def test_full_level_quarantines(project, tmp_path):
+def _ner_unavailable(model_id, allow_download=False):
+    from zavisha_core.ner import NerUnavailable, download_hint
+
+    def ner(text):
+        raise NerUnavailable("GLiNER2 model is not downloaded", download_hint(model_id))
+    return ner
+
+
+def test_full_level_quarantines(project, tmp_path, monkeypatch):
+    """In process with a NER that is unavailable: the CLI would start the real worker, which tests never do."""
+    from zavisha_core import anonymize
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
     out = project / "sources" / "notes.md"
-    r = cli(project / "raw" / "notes.md", "--out", out, "--level", "full", "--root", project,
-            cwd=project, secrets=tmp_path / "sec")
-    assert r.returncode == 1
-    assert "level full is planned in plan 04; set privacy.level to rules in .zavisha/config.yml if acceptable" in r.stdout
+    results = anonymize.run(project / "raw" / "notes.md", out, "full", project, ner_factory=_ner_unavailable)
+    assert [r.status.value for r in results] == ["failed"] and "--allow-download" in results[0].message
     assert not (project / "raw" / "notes.md").exists()
     assert (project / "raw" / "_quarantine" / "notes.md").is_file()
     assert not out.exists()
     outside = tmp_path / "outside.md"
     outside.write_text("x\n", encoding="utf-8")
-    r = cli(outside, "--out", out, "--level", "full", "--root", project, cwd=project, secrets=tmp_path / "sec")
-    assert r.returncode == 1 and outside.is_file()
+    results = anonymize.run(outside, out, "full", project, ner_factory=_ner_unavailable)
+    assert results[0].status.value == "failed" and outside.is_file()
     assert (project / "raw" / "_quarantine" / "outside.md").is_file()
+
+
+def test_cli_allow_download_flag_reaches_run(project, tmp_path, monkeypatch):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "plugins" / "privacy" / "scripts" / "anonymize.py"
+    spec = importlib.util.spec_from_file_location("privacy_anonymize_script", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    seen = []
+    monkeypatch.setattr(mod, "run", lambda *a, **k: seen.append(a) or [])
+    mod.main([str(project / "raw" / "notes.md"), "--out", str(tmp_path / "o.md"), "--root", str(project)])
+    mod.main([str(project / "raw" / "notes.md"), "--out", str(tmp_path / "o.md"), "--root", str(project),
+              "--allow-download"])
+    assert [a[4] for a in seen] == [False, True]
 
 
 def test_stale_lock_takeover_leaves_no_lock_files(tmp_path):
@@ -307,3 +330,12 @@ def test_fresh_lock_renamed_by_mistake_is_given_back(tmp_path):
 def test_phone_forms_share_one_pseudonym(tmp_path, forms):
     m = PseudonymMap(tmp_path / "s")
     assert len({m.pseudonym("phone", f) for f in forms}) == 1
+
+
+def test_org_and_address_pseudonyms(tmp_path):
+    from zavisha_core.pseudonyms import PseudonymMap, normalize
+    pmap = PseudonymMap(tmp_path / "s")
+    org = pmap.pseudonym("org", "Example Corp")
+    assert org.startswith("⟦org:") and pmap.pseudonym("org", "example  corp") == org
+    assert pmap.pseudonym("address", "5 Sample Street").startswith("⟦address:")
+    assert normalize("org", "Zażółć Corp") == "zazolc corp"

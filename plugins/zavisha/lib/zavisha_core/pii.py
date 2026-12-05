@@ -15,11 +15,12 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from typing import Callable
 
 from .results import CheckResult, CheckStatus
 from .textutil import fold_diacritics
 
-TYPES = ("pesel", "nip", "regon", "iban", "card", "email", "phone", "person")
+TYPES = ("pesel", "nip", "regon", "iban", "card", "email", "phone", "person", "org", "address")
 UNKNOWN = "unknown"
 # Lower index wins an overlap; REGON-14 and REGON-9 rank differently around NIP.
 _PRIORITY = ("email", "iban", "card", "pesel", "regon14", "nip", "regon9", "phone", "person")
@@ -370,10 +371,63 @@ def _listed_name(found: str, persons: list[str]) -> str:
     return best[2] if best else found
 
 
-def anonymize_text(text: str, cfg, pmap) -> tuple[str, list[CheckResult]]:
-    """Replace valid hits with pseudonyms; report invalid checksums and unclassified numbers as `unverified`."""
+NER_TYPES = ("person", "org", "address")
+
+
+def _ner_allowed(label: str, surface: str, allow_terms: list[str], allow_persons: list[str]) -> bool:
+    """`allow_terms` frees only organisations and `allow_persons` only persons (whole span, diacritics folded)."""
+    folded = _fold("".join(c for c in surface if c not in IGNORABLE)).strip()
+    if label == "org":
+        return any(rx.fullmatch(folded) for rx in (_term_re(t) for t in allow_terms) if rx)
+    if label == "person":
+        return any(m.regex.fullmatch(folded) for m in (_name_matcher(p) for p in allow_persons) if m)
+    return False
+
+
+def _free_parts(start: int, end: int, blockers: list[Hit]) -> list[tuple[int, int]]:
+    """The parts of [start, end) that no rule hit covers."""
+    parts, cursor = [], start
+    for b in sorted((h for h in blockers if h.start < end and start < h.end), key=lambda h: h.start):
+        if b.start > cursor:
+            parts.append((cursor, b.start))
+        cursor = max(cursor, b.end)
+    if cursor < end:
+        parts.append((cursor, end))
+    return parts
+
+
+def merge_ner(text: str, hits: list[Hit], spans, allow_terms: list[str], allow_persons: list[str]) -> list[Hit]:
+    """Rule hits plus NER hits (valid, masked). A rule hit always wins an overlap: the NER span keeps only the
+    parts no rule hit covers. `spans` hold `start`, `end`, `label` (person, org, address) on the whole text."""
+    taken: list[Hit] = []  # accepted NER hits
+    for sp in sorted(spans, key=lambda s: (s.start, -(s.end - s.start))):
+        if sp.label not in NER_TYPES or not 0 <= sp.start < sp.end <= len(text):
+            continue
+        if _ner_allowed(sp.label, text[sp.start:sp.end], allow_terms, allow_persons):
+            continue
+        for a, b in _free_parts(sp.start, sp.end, hits):
+            while a < b and text[a].isspace():
+                a += 1
+            while b > a and text[b - 1].isspace():
+                b -= 1
+            candidate = Hit(sp.label, a, b, text[a:b], True)
+            if a < b and not any(_overlaps(candidate, t) for t in taken):
+                taken.append(candidate)
+    return sorted(list(hits) + taken, key=lambda h: h.start)
+
+
+def anonymize_text(text: str, cfg, pmap, ner: Callable | None = None) -> tuple[str, list[CheckResult]]:
+    """Replace valid hits with pseudonyms; report invalid checksums and unclassified numbers as `unverified`.
+
+    With `ner` (`text -> spans`) its person, org and address spans are masked as well; rule hits win overlaps
+    and the rules run exactly as without `ner`. A `NerUnavailable` from `ner` propagates (nothing is returned)."""
     d = cfg.privacy_dictionary
     hits = detect(text, d.get("allow_terms", []), d.get("allow_persons", []), d.get("persons", []))
+    ner_hits: list[Hit] = []
+    if ner is not None:
+        merged = merge_ner(text, hits, ner(text), d.get("allow_terms", []), d.get("allow_persons", []))
+        ner_hits = [h for h in merged if not any(h is r for r in hits)]
+        hits = merged
     out = text
     for h in sorted((h for h in hits if h.valid), key=lambda h: h.start, reverse=True):
         value = _listed_name(h.text, d.get("persons", [])) if h.type == "person" else h.text
@@ -381,6 +435,12 @@ def anonymize_text(text: str, cfg, pmap) -> tuple[str, list[CheckResult]]:
     counts = Counter(h.type for h in hits if h.valid)
     summary = ", ".join(f"{t} {counts[t]}" for t in TYPES if counts[t]) or "nothing found"
     results = [CheckResult("privacy.anonymize", CheckStatus.PASSED, f"masked {sum(counts.values())}: {summary}")]
+    if ner is not None:
+        by_type = Counter(h.type for h in ner_hits)
+        detail = ", ".join(f"{t} {by_type[t]}" for t in NER_TYPES if by_type[t]) or "nothing found"
+        results.append(CheckResult("privacy.ner", CheckStatus.PASSED,
+                                   f"NER masked {len(ner_hits)}: {detail}; quality on Polish is unverified and "
+                                   "regex rules stay in force"))
     possible: dict[str, list[int]] = {}  # one row per word form, never the form itself
     for h in hits:
         if not h.valid and h.type == "person":
