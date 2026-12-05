@@ -18,7 +18,7 @@ Plugins `zavisha`, `analyst` and `privacy` move to 0.3.0 (changes in gates, the 
 
 ### Changed
 
-- Gate B1 checks the analysis artifacts (frontmatter per type, required sections, source references, stories and acceptance criteria), and `analyst_check.py` also runs the knowledge lint on layer files.
+- Gate B1 checks the analysis artifacts (generic frontmatter, the required sections of each type, a non-empty source cell on stories, criteria, `REQ` and `NFR` rows, stories linked to acceptance criteria), and `analyst_check.py` also runs the knowledge lint on layer files.
 - `ID_RE` knows the six new prefixes, so IDs in analysis artifacts take part in the cross-file checks.
 - The raw sources guard also admits the workshop's `media_import.py` as a script call; the rest of its rules are unchanged.
 - Configuration: a new `media` section (`whisper_model`, `device`) in `.zavisha/config.yml` and its schema.

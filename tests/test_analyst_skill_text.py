@@ -67,3 +67,26 @@ def test_description_prefix_and_negative(name):
     desc = _description(_text(name))
     assert desc.startswith("Zavisha (Zawisza) workshop.")
     assert "Do not use" in desc
+
+
+PLACEHOLDER_LINE = ("Rows whose text starts with `Example:` are template placeholders: replace them with real rows, "
+                    "never cite them.")
+
+
+@pytest.mark.parametrize("name", ["stakeholders", "domain-glossary", "business-rules", "process-model",
+                                  "user-stories"])
+def test_skill_names_example_rows_as_placeholders(name):
+    assert PLACEHOLDER_LINE in _text(name)
+
+
+@pytest.mark.parametrize("name", [n for n in CHAIN_SKILLS if n != "artifact-review"])
+def test_open_question_rows_take_the_next_free_q_id(name):
+    text = _text(name)
+    assert "next free `Q-` number in `knowledge/`" in text and "never reuse a chain Q-id" in text
+
+
+def test_user_stories_stops_without_a_real_role():
+    text = _text("user-stories")
+    stop = text.index("holds no real role")
+    assert stop < text.index("analysis_new.py")
+    assert "create no file" in text[stop:stop + 300] and "/analyst:stakeholders" in text[stop:stop + 300]

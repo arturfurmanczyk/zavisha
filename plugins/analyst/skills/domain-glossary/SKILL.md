@@ -28,7 +28,7 @@ Run `status` first, then:
   and then `answer --origin user`. In `question_mode: defaults`, do not ask the user: `answer` the same Q-id at
   once with `--origin default`. Either way `chain.py` creates an `A-NNN` row.
 - When `ask` is refused (the budget is spent, `chain.budget` `failed`, no Q-id), create no `A-NNN`. Write
-  "no data" in the artifact, add a row to `open-questions`, and say so in the summary to the user.
+  "no data" in the artifact, add a row to `open-questions` (its id is the next free `Q-` number in `knowledge/`, highest plus one; never reuse a chain Q-id), and say so in the summary to the user.
 - A default never contains a number or an id (`chain.answer` rejects it with `chain.default-number`). A question
   whose only possible default contains a number or an id (such as which `TERM-NNN` a synonym belongs to) is
   never asked in `defaults` mode. Write "no data" and add an open question instead.
@@ -84,6 +84,7 @@ and run again. Report `unverified` as it is. Tell the user the rows are drafts t
 
 ## Hard rules
 
+- Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never define a term from your own knowledge; no definition in the sources means a question.
 - Never add a term whose normalised form already exists, and never split a synonym into its own row.

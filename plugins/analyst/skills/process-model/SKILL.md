@@ -29,7 +29,7 @@ Run `status` first, then:
   and then `answer --origin user`. In `question_mode: defaults`, do not ask the user: `answer` the same Q-id at
   once with `--origin default`. Either way `chain.py` creates an `A-NNN` row.
 - When `ask` is refused (the budget is spent, `chain.budget` `failed`, no Q-id), create no `A-NNN`. Write
-  "no data" in the artifact, add a row to `open-questions`, and say so in the summary to the user.
+  "no data" in the artifact, add a row to `open-questions` (its id is the next free `Q-` number in `knowledge/`, highest plus one; never reuse a chain Q-id), and say so in the summary to the user.
 - A default never contains a number or an id (`chain.answer` rejects it with `chain.default-number`). A question
   whose only possible default contains a number or an id (for example which `ROLE-` performs a step) is never
   asked in `defaults` mode: write "no data" and add an open question. Record such a value only with
@@ -132,6 +132,7 @@ opens in bpmn.io or Camunda Modeler, and that the files are drafts that a human 
 
 ## Hard rules
 
+- Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never edit the `.bpmn` file or the generated `diagram` section by hand; change the table and run `process_model.py`.
 - Never draw a step, a condition or an exception path that no source states.

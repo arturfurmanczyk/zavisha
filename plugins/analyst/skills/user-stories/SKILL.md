@@ -29,7 +29,7 @@ Run `status` first, then:
   and then `answer --origin user`. In `question_mode: defaults`, do not ask the user: `answer` the same Q-id at
   once with `--origin default`. Either way `chain.py` creates an `A-NNN` row.
 - When `ask` is refused (the budget is spent, `chain.budget` `failed`, no Q-id), create no `A-NNN`. Write
-  "no data" in the artifact, add a row to `open-questions`, and say so in the summary to the user.
+  "no data" in the artifact, add a row to `open-questions` (its id is the next free `Q-` number in `knowledge/`, highest plus one; never reuse a chain Q-id), and say so in the summary to the user.
 - A default never contains a number or an id (`chain.answer` rejects it with `chain.default-number`). A question
   whose only possible default contains a number or an id (for example a limit in a criterion, or which `ROLE-`
   owns a story) is never asked in `defaults` mode: write "no data" and add an open question. Record such a
@@ -52,6 +52,10 @@ need with no role in `domain.md#roles` is not given an invented `ROLE-` id: add 
 `/analyst:stakeholders` or add an open question.
 
 ## 2. Create the file and write the stories
+
+First check `knowledge/domain.md#roles`. If it holds no real role (only rows whose Role starts with `Example:`,
+or none), stop here: create no file, write no story, and tell the user to add the roles with
+`/analyst:stakeholders` first, then run `/analyst:user-stories` again.
 
 Create the file (never overwrites; it is listed in `knowledge/index.md`):
 
@@ -149,6 +153,7 @@ Tell the user the file is a draft. The next steps are `/analyst:artifact-review`
 
 ## Hard rules
 
+- Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never write a number, limit or deadline that no source gives, and never fill one with a default.
 - Never invent a role: a story uses an existing `ROLE-` or waits as an open question.

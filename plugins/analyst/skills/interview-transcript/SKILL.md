@@ -25,7 +25,7 @@ Run `status` first, then:
   and then `answer --origin user`. In `question_mode: defaults`, do not ask the user: `answer` the same Q-id at
   once with `--origin default`. Either way `chain.py` creates an `A-NNN` row.
 - When `ask` is refused (the budget is spent, `chain.budget` `failed`, no Q-id), create no `A-NNN`. Write
-  "no data" in the artifact, add a row to `open-questions`, and say so in the summary to the user.
+  "no data" in the artifact, add a row to `open-questions` (its id is the next free `Q-` number in `knowledge/`, highest plus one; never reuse a chain Q-id), and say so in the summary to the user.
 - A default never contains a number or a business fact (`chain.py` rejects a default answer with a digit).
   A question whose only possible default contains a number or an id (such as the speaker to `ROLE-NNN`
   mapping) is never asked in `defaults` mode, because a default cannot record it. Write "no data" or
