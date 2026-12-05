@@ -30,6 +30,9 @@ def test_every_mutation_applies_and_known_classes_are_caught():
     assert "analysis.criterion-path" in caught["M17"]
     assert "analysis.req-goal" in caught["M18"]
     assert "analysis.req-threshold" in caught["M09"]
+    assert "domain.state-exit" in caught["M19"]
+    assert "domain.state-term" in caught["M20"]
+    assert "knowledge.exclusion-source" in caught["M21"]
     assert all(r.status is not CheckStatus.FAILED for r in clean_alarms)
 
 

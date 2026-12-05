@@ -20,7 +20,7 @@ from .templates_spec import TEMPLATE_SECTIONS
 from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
-               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL")
+               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -356,6 +356,29 @@ def check_goal_use(knowledge_dir: Path) -> list[CheckResult]:
                                "every goal is cited", str(product))]
 
 
+def check_exclusions(knowledge_dir: Path) -> list[CheckResult]:
+    """Every scope exclusion (`OUT-NNN` in product.md, section `not-the-product`) names who decided it and a
+    source. A section still written as a bullet list (template before 0.3.1) is `skipped`."""
+    product = Path(knowledge_dir) / "product.md"
+    rows = [r for r in table_rows(product, "not-the-product") if not is_placeholder(r)] if product.is_file() else []
+    rows = [r for r in rows if re.fullmatch(r"OUT-\d+", r.cells[0].strip())]
+    if not rows:
+        return [_result("knowledge.exclusion-source", CheckStatus.SKIPPED,
+                        "product.md has no OUT- exclusions (a list or an empty section)", str(product))]
+    bad = []
+    for row in rows:
+        header = [h.strip().lower() for h in (row.header or [])]
+        missing = [name for name in ("decided by", "source")
+                   if name not in header or header.index(name) >= len(row.cells)
+                   or not row.cells[header.index(name)].strip()]
+        if missing:
+            bad.append(_result("knowledge.exclusion-source", CheckStatus.FAILED,
+                               f"{row.cells[0].strip()}: {' and '.join(missing)} is empty; an exclusion needs "
+                               "who decided it and a source", f"{product}:{row.line}"))
+    return bad or [_result("knowledge.exclusion-source", CheckStatus.PASSED,
+                           "every exclusion names who decided it and a source", str(product))]
+
+
 def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     root = Path(root)
     kdir = root / "knowledge"
@@ -380,4 +403,7 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_review_due(kdir, today)
     results += check_orphans(kdir)
     results += check_goal_use(kdir)
+    results += check_exclusions(kdir)
+    from .states import check_states  # states imports this module
+    results += check_states(kdir / "domain.md")
     return results

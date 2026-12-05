@@ -22,7 +22,9 @@ from pathlib import Path
 from ..analysis_checks import check_artifact
 from ..analysis_spec import create_artifact
 from ..artifact import parse_artifact
+from ..knowledge_checks import check_exclusions
 from ..results import CheckResult, CheckStatus
+from ..states import check_states
 
 NOW = date(2026, 3, 1)
 LANG = "pl"
@@ -30,10 +32,20 @@ ALARM = (CheckStatus.FAILED, CheckStatus.UNVERIFIED, CheckStatus.ERROR)
 
 STORIES_REL = "knowledge/analysis/user-stories/booking.md"
 REQS_REL = "knowledge/analysis/requirements.md"
+DOMAIN_REL = "knowledge/domain.md"
+PRODUCT_REL = "knowledge/product.md"
 
 TEMPLATE_GOAL_PREFIX = "| GOAL-001 | Example:"
 GOAL = ("| GOAL-001 | mniej konfliktów rezerwacji sal | no data | 0 konfliktów tygodniowo | 2026-06-30 "
         "| liczba podwójnych rezerwacji w tygodniu | S-001#page-1 |")
+TEMPLATE_TERM_PREFIX = "| TERM-001 | Example:"
+TERM = "| TERM-001 | rezerwacja | Zajęcie sali na wybrany termin | S-001#page-1 |"
+TEMPLATE_STATE_PREFIX = "| - | Example:"
+STATE_1 = "| - | organizator składa rezerwację | złożona | TERM-001 | | S-001#page-1 |"
+STATE_2 = "| złożona | sala jest wolna | potwierdzona (final) | TERM-001 | | S-001#page-1 |"
+STATE_3 = "| złożona | sala jest zajęta | odrzucona (final) | TERM-001 | | S-001#page-2 |"
+TEMPLATE_OUT_PREFIX = "| OUT-001 | Example:"
+OUT = "| OUT-001 | rezerwacje cykliczne | ROLE-001 | 2026-02-01 | S-001#page-1 |"
 TEMPLATE_ROLE = "| ROLE-001 | Example: support agent | Decides on return requests |"
 ROLE = "| ROLE-001 | organizator spotkania | Rezerwuje sale dla zespołu |"
 
@@ -100,6 +112,10 @@ MUTATIONS: tuple[Mutation, ...] = (
              _sub(AC_NEGATIVE, "| negative |", "| sad |")),
     Mutation("M18", "requirement cites a goal that does not exist", REQS_REL, REQ,
              _sub(REQ, "| US-001 |  |", "| US-001 | GOAL-999 |")),
+    Mutation("M19", "object state with no exit (dead end)", DOMAIN_REL, STATE_3,
+             _sub(STATE_3, "odrzucona (final)", "odrzucona")),
+    Mutation("M20", "lifecycle object not in the glossary", DOMAIN_REL, STATE_2, _sub(STATE_2, "TERM-001", "TERM-999")),
+    Mutation("M21", "scope exclusion without a source", PRODUCT_REL, OUT, _sub(OUT, "| S-001#page-1 |", "|  |")),
 )
 
 
@@ -125,6 +141,9 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     if not product.is_file():
         shutil.copyfile(Path(templates) / "knowledge" / "product.md", product)
     _replace_line(product, TEMPLATE_GOAL_PREFIX, [GOAL])
+    _replace_line(product, TEMPLATE_OUT_PREFIX, [OUT])
+    _replace_line(domain, TEMPLATE_TERM_PREFIX, [TERM])
+    _replace_line(domain, TEMPLATE_STATE_PREFIX, [STATE_1, STATE_2, STATE_3])
     _replace_line(stories, "<context>", ["Rezerwacja sal konferencyjnych przez organizatorów spotkań."])
     _replace_line(stories, "| US-NNN", [STORY])
     _replace_line(stories, "| AC-NNN", [AC_HAPPY, AC_NEGATIVE])
@@ -142,10 +161,13 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
 
 
 def _check(paths: list[Path], root: Path) -> list[CheckResult]:
+    """Analysis checks of the artifacts plus the knowledge checks of the lifecycle and the exclusions."""
     results: list[CheckResult] = []
     for path in paths:
         art = parse_artifact(path)
         results += check_artifact(art, root, LANG)
+    results += check_states(root / DOMAIN_REL)
+    results += check_exclusions(root / "knowledge")
     return results
 
 
@@ -185,7 +207,7 @@ def run(templates: Path) -> tuple[list[CheckResult], list[Outcome]]:
 
 def report(clean_alarms: list[CheckResult], outcomes: list[Outcome]) -> str:
     found = sum(o.detected for o in outcomes)
-    lines = [f"Detected: {found} of {len(outcomes)} seeded defects (gate B1, analysis checks).", "",
+    lines = [f"Detected: {found} of {len(outcomes)} seeded defects (gate B1, analysis and knowledge checks).", "",
              "| Mutation | Defect | Detected | Caught by |", "| --- | --- | --- | --- |"]
     for o in outcomes:
         lines.append(f"| {o.mutation.id} | {o.mutation.defect} | {'yes' if o.detected else 'no'} "

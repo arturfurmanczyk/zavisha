@@ -63,7 +63,9 @@ Edit tool. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sour
 ## 3. Fill the sections
 
 - `scope`: lines `In:` and `Out:`. `Out` includes every item of `knowledge/product.md#not-the-product`, each
-  with its reference, and nothing is added to `In` that no story or source supports.
+  with its `OUT-` id (for example `- Out: recurring bookings (OUT-001)`), or its reference when the section is
+  still a list, and nothing is added to `In` that no story or source supports. A requirement that touches an
+  excluded item is not written: name the `OUT-` id in `open-questions`.
 - `functional`: the table `ID | Requirement | Priority | Stories | Goal | Verification | Source`. `ID` is
   `REQ-NNN`; `Priority` is `must`, `should` or `could`; `Stories` lists the `US-` ids the requirement serves
   (every id must exist in `knowledge/`); `Goal` cites a `GOAL-NNN` from `knowledge/product.md#goals` when no

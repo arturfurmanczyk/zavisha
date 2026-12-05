@@ -41,9 +41,12 @@ change, not the solution. Write `no data` where a value is unknown and add an op
 <!-- section: not-the-product -->
 ## Not the product
 
-State explicitly what is out of scope, so agents do not invent features in these areas.
+State explicitly what is out of scope, so agents do not invent features in these areas. Give each exclusion
+an ID, the role that decided it and a source, so specs and reviews can cite it.
 
-- Example: no in-house payment processing.
+| ID | Excluded | Decided by | Date | Source |
+|----|----------|------------|------|--------|
+| OUT-001 | Example: in-house payment processing | ROLE-001 | 2026-01-01 | ASSUMPTION |
 
 <!-- section: open-questions -->
 ## Open questions

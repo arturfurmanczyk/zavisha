@@ -12,5 +12,5 @@ TEMPLATE_SECTIONS: dict[str, list[str]] = {
 }
 
 # Sections a template carries but older knowledge files may lack: not required, so files written before the
-# section existed keep passing. `goals` arrived after 0.3.0.
-OPTIONAL_SECTIONS: dict[str, list[str]] = {"product": ["goals"]}
+# section existed keep passing. `goals` and `states` arrived after 0.3.0.
+OPTIONAL_SECTIONS: dict[str, list[str]] = {"product": ["goals"], "domain": ["states"]}
