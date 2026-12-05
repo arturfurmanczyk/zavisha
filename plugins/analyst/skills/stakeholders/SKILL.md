@@ -91,17 +91,16 @@ what you used.
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/analysis/stakeholders.md
 ```
 
-If the `zavisha` plugin is installed, also run its lint (the script is `plugins/zavisha/scripts/knowledge_lint.py`
-in the plugin; use the path where the plugin lives, with `--root` set to the project root):
+After writing `ROLE-` rows, also check `domain.md`:
 
 ```
-uv run --script "<zavisha plugin path>/scripts/knowledge_lint.py" --root .
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/domain.md
 ```
 
-When that script is not present, do not look for it elsewhere: say in the summary that the lint was skipped.
+For `knowledge/domain.md` this runs the knowledge-base lint (duplicate ids and terms, dead references, sources). `analyst_check.py` already covers the knowledge-base lint for `knowledge/domain.md`; if the `/zavisha:knowledge-lint` skill is available, the user may also run it.
 
 Show the tables unchanged and keep the statuses. Fix every `failed` (a RACI row with two `A`, a column that is
-not an existing `STK-`, a duplicate role) and run again. Report `unverified` as it is. Tell the user the file is
+not an existing `STK-`) and run again. No check reports a duplicate role, so compare the new `ROLE-` rows with the existing ones by hand (normalised forms) before you finish. Report `unverified` as it is. Tell the user the file is
 a draft that a human approves.
 
 ## Hard rules

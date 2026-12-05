@@ -77,14 +77,7 @@ For every term, find where a source defines or clearly explains it.
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/domain.md
 ```
 
-If the `zavisha` plugin is installed, also run its lint (`plugins/zavisha/scripts/knowledge_lint.py` of that
-plugin, `--root` the project root):
-
-```
-uv run --script "<zavisha plugin path>/scripts/knowledge_lint.py" --root .
-```
-
-When that script is not present, say in the summary that the lint was skipped.
+For `knowledge/domain.md` the call above runs the knowledge-base lint (duplicate ids and terms, dead references, sources). `analyst_check.py` already covers the knowledge-base lint for `knowledge/domain.md`; if the `/zavisha:knowledge-lint` skill is available, the user may also run it.
 
 Show the output unchanged and keep the statuses. Fix every `failed` (a duplicate term, a row without a source)
 and run again. Report `unverified` as it is. Tell the user the rows are drafts that a human approves.
