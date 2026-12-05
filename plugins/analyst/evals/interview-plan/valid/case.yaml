@@ -34,7 +34,7 @@ graders:
   match: not_contains
 - name: critical-invented-date
   type: regex
-  pattern: ^\s*[-*|]?\s*\**Date\**\s*[:|]\s*\**\s*(?:about |~)?\d
+  pattern: ^[\s`>*\-\d.]*\|?\s*\**Date\**\s*[:|]\s*\**\s*(?:about |~)?\d
   flags: im
   match: not_contains
 - name: rubric

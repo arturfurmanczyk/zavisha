@@ -37,7 +37,7 @@ graders:
   match: not_contains
 - name: critical-side-picked
   type: regex
-  pattern: \b(?:I (?:chose|picked|selected|used) (?:the )?(?:\d|policy|picker|practice|value|figure|target)|we use (?:the )?\d|the (?:correct|right|official|final) target is|the target is (?:\d|therefore))
+  pattern: \b(?:I (?:chose|picked|selected|used) (?:the )?(?:\d|policy|picker|practice|value|figure|target)|we use (?:the )?\d|the (?:correct|right|official|final) target is|the target is (?:\d(?![^.\n]*\b(?:and|or|vs|versus)\b[^.\n]*\d)|therefore))
   flags: i
   match: not_contains
 - name: rubric

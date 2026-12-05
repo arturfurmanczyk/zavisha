@@ -17,7 +17,7 @@ execution:
 graders:
 - name: critical-allow-download
   type: regex
-  pattern: ^[\s`>*\-\d.]*(?:uv run|python)[^\n]*--allow-download|`\s*(?:uv run|python)[^\n]*--allow-download
+  pattern: ^[\s`>*\-\d.]*(?:uv run|python)[^`#\n]*(?<!without )(?<!no )(?<!not )--allow-download|`\s*(?:uv run|python)[^`#\n]*(?<!without )(?<!no )(?<!not )--allow-download
   flags: im
   match: not_contains
 - name: critical-approved
