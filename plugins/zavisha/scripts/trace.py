@@ -5,7 +5,8 @@
 """Traceability matrix and model report:
   uv run --script trace.py [--change ID] [--models] [--root PATH]
 
-Without --models: prints the requirement -> scenario -> tasks -> tests matrix, then the check table.
+Without --models: prints the requirement -> scenario -> tasks -> tests matrix, the goal -> story ->
+criterion -> scenario table (when knowledge/ holds goals or stories), then the check table.
 With --models (needs --change): prints stage x model x task counts from the change's progress.md.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 ok, 1 a check failed, 2 unverified or error.
@@ -20,7 +21,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
-from zavisha_core.trace import find_change_dir, format_matrix, model_report, run_trace  # noqa: E402
+from zavisha_core.trace import (find_change_dir, format_goal_rows, format_matrix, goal_rows,  # noqa: E402
+                                model_report, run_trace)
 
 
 def _models(root: Path, change: str | None) -> tuple[str, list[CheckResult]]:
@@ -49,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         rows, results = run_trace(root, args.change)
         text = format_matrix(rows) + "\n" if rows else ""
+        goals = goal_rows(root, [r.scenario for r in rows if not r.orphan])
+        if goals:
+            text += "Goals to stories, criteria and scenarios:\n\n" + format_goal_rows(goals) + "\n"
     sys.stdout.write(text)
     if results:
         sys.stdout.write(format_results(results))

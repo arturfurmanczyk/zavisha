@@ -245,6 +245,30 @@ def _orphans(functional: list, path: Path) -> list[CheckResult]:
     return _verdict("analysis.req-orphan", bad, "every requirement traces to a story or a goal", path)
 
 
+# A number with a unit of time, a share or a volume ("2 s", "99.9%", "500 users", "10 req/s", "5 MB") in a
+# functional requirement usually is a quality threshold that belongs in the NFR table. Units are English and
+# Polish; the stems cover inflected Polish forms (sekund, sekundy, minut, godziny, użytkowników).
+_THRESHOLD_RE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:%|(?:ms|s|sek\w*|seconds?|sekund\w*|min\w*|h|hours?|godz\w*|"
+    r"users?|użytkownik\w*|requests?|zapyta\w*|req/s|rps|tps|transakcj\w*|transactions?|"
+    r"[kmgt]b|[kmgt]b/s)(?![\w/]))", re.IGNORECASE)
+
+
+def _req_thresholds(functional: list, path: Path) -> list[CheckResult]:
+    """A functional requirement with a quality threshold and no NFR- reference is `unverified`: a hint for
+    a human, since a number with a unit may also be a business rule (a refund within 14 days)."""
+    found = []
+    for row in functional:
+        text = _REF_RE.sub(" ", _cell(row, "Requirement"))
+        match = _THRESHOLD_RE.search(text)
+        if match and not _numbers(" ".join(row.cells), "NFR"):
+            found.append(_r("analysis.req-threshold", CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]}: '{match.group(0)}' looks like a quality threshold in a functional "
+                            "requirement; move it to an NFR row (and cite that NFR- id here) or confirm it is a "
+                            "business rule", _loc(row)))
+    return _verdict("analysis.req-threshold", found, "no quality threshold in functional requirements", path)
+
+
 # --- requirements-spec -------------------------------------------------------------------------------
 
 def _requirements(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
@@ -259,6 +283,7 @@ def _requirements(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
                for row in functional for s in _numbers(_cell(row, "Stories"), "US") if s not in defined]
     results += _verdict("analysis.req-stories", missing, "every cited story exists", path)
     results += _orphans(functional, path)
+    results += _req_thresholds(functional, path)
     results += _goal_checks(functional, root, path, "analysis.req-goal", empty_is_open=False)
     results += _nfr_checks(nonfunctional, root, path)
     return results + _terms([(r, _cell(r, "Requirement")) for r in functional + nonfunctional], lang, path)

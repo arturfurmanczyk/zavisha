@@ -294,6 +294,28 @@ def test_req_goal_must_exist(tmp_path):
     assert _statuses(results, "analysis.req-goal") == [CheckStatus.FAILED]
 
 
+@pytest.mark.parametrize("text,status", [
+    ("List orders", CheckStatus.PASSED),
+    ("List orders within 2 s", CheckStatus.UNVERIFIED),
+    ("Serve 500 users at once", CheckStatus.UNVERIFIED),
+    ("Pokaz liste w czasie ponizej 3 sekund", CheckStatus.UNVERIFIED),
+    ("Refund the payment within 14 days", CheckStatus.PASSED),
+])
+def test_req_threshold(tmp_path, text, status):
+    _stories(tmp_path, [NEW_STORY], [NEW_AC, NEW_AC_NEG])
+    _goal(tmp_path)
+    path = _requirements(tmp_path, [f"| REQ-001 | {text} | must | US-001 |  | test | S-001#page-1 |"], [NFR_GOOD])
+    assert _statuses(_run(path, tmp_path), "analysis.req-threshold") == [status]
+
+
+def test_req_threshold_with_nfr_reference_passes(tmp_path):
+    _stories(tmp_path, [NEW_STORY], [NEW_AC, NEW_AC_NEG])
+    _goal(tmp_path)
+    path = _requirements(tmp_path, ["| REQ-001 | List orders within 2 s (NFR-001) | must | US-001 |  | test "
+                                    "| S-001#page-1 |"], [NFR_GOOD])
+    assert _statuses(_run(path, tmp_path), "analysis.req-threshold") == [CheckStatus.PASSED]
+
+
 def test_old_functional_table_skips_orphan(tmp_path):
     _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
     path = _requirements(tmp_path, ["| REQ-001 | List orders | must |  | test | S-001#page-1 |"], [NFR_GOOD])

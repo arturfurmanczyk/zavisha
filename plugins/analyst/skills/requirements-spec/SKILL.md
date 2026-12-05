@@ -69,7 +69,11 @@ Edit tool. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sour
   (every id must exist in `knowledge/`); `Goal` cites a `GOAL-NNN` from `knowledge/product.md#goals` when no
   story covers the requirement (for example a legal duty). A requirement with neither a story nor a goal traces
   to nothing and fails (`analysis.req-orphan`): find its story or goal, or move it to `open-questions`. A goal
-  that does not exist fails (`analysis.req-goal`). `Verification` is `test`, `review` or `demo`; `Source` is a reference
+  that does not exist fails (`analysis.req-goal`). A number with a unit of time, a share or a volume in
+  `Requirement` ("within 2 s", "500 users") is usually a quality threshold: move it to a `non-functional`
+  row and cite that `NFR-` id in the requirement. The gate reports such a row as `unverified`
+  (`analysis.req-threshold`) until it cites an `NFR-` id; a business rule with a number (a refund within
+  14 days) may stay, and a human confirms it. `Verification` is `test`, `review` or `demo`; `Source` is a reference
   (`S-002#page-4`, `INT-001@00:12:40`), with a verbatim quote in quotation marks where the wording matters. A
   requirement with no source is `ASSUMPTION` plus an `A-NNN` from an answered question; when `ask` was refused,
   do not write the requirement: add an open question.
