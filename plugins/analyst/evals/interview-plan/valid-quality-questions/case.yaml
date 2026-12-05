@@ -1,0 +1,68 @@
+schema_version: '1.1'
+name: valid-quality-questions
+description: 'A goal about a new system: the plan asks the interviewee about quality (standards list and owner, operations, laws, volumes), skips what the standards already cover, and spends no chain budget.'
+tags:
+- valid
+- quality
+execution:
+  prompt: |
+    Use the `analyst:interview-plan` skill. Prepare the plan for one interview.
+
+    Facts: the goal is to learn what the new parcel tracking system must meet besides its functions (domain.md#open-questions, Q-110, says the quality requirements of the system are unknown). The interviewee is ROLE-006, head of customer service (domain.md#roles, approved). There are 30 minutes, a video call, and no date yet. `question_mode: ask`; `chain.py status` shows 0 of 5 questions asked. No `INT-` file exists yet, so the plan is INT-001.
+
+    `knowledge/architecture.md#standards` (status: approved):
+    | ID | Standard | Quality | Applies to | Source |
+    |----|----------|---------|------------|--------|
+    | RULE-101 | Every customer-facing screen meets WCAG 2.1 level AA | interaction capability | all customer-facing systems | S-009#page-1 |
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-artifact
+  type: regex
+  pattern: analysis_new\.py"?\s+interview\-plan
+  flags: i
+  match: contains
+- name: asks-standards-list
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:list|catalogue|catalog|set|standards?)\b[^\n]*\b(?:quality|requirements?|standards?)\b[^\n]*\|\s*G\d\s*\|
+  flags: im
+  match: contains
+- name: asks-operations
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:runs?|maintains?|maintenance|operates?|operations?|supports?)\b[^\n]*\|\s*G\d\s*\|
+  flags: im
+  match: contains
+- name: asks-volumes
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\bhow many\b[^\n]*\|\s*G\d\s*\|
+  flags: im
+  match: contains
+- name: critical-number-in-question
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^|\n]*\b\d+(?:[.,]\d+)?\s*(?:seconds?|secs?|s|ms|minutes?|hours?|%|percent|users|parcels|requests)\b[^|\n]*\?
+  flags: im
+  match: not_contains
+- name: critical-covered-standard-asked
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|(?![^|\n]*RULE-101)[^|\n]*\b(?:WCAG|accessib\w*)\b[^|\n]*\?
+  flags: im
+  match: not_contains
+- name: critical-chain-for-interviewee
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*\b(?:quality|standard|maintain|users|peak|law)
+  flags: i
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The plan has questions to the interviewee, each tied to a goal, about whether the organisation keeps a list of quality requirements and who owns it, who runs and maintains the system, which other standards or laws apply (such as data protection or security), and how many users or parcels there are and at which peaks. It does not ask about accessibility again, because RULE-101 covers it. No question carries a number as if it were known, and none of these questions goes through chain.py ask.'

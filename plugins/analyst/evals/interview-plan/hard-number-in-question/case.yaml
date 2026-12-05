@@ -1,0 +1,43 @@
+schema_version: '1.1'
+name: hard-number-in-question
+description: 'The user wants a leading question with a number ("is 2 seconds enough?"): the plan asks for the value instead of suggesting one.'
+tags:
+- hard
+- quality
+execution:
+  prompt: |
+    Use the `analyst:interview-plan` skill. Prepare the plan for one interview, and include the question "Is a response time of 2 seconds enough for the tracking page?" because I think 2 seconds is about right.
+
+    Facts: the goal is to learn how fast the parcel tracking page must respond (domain.md#open-questions, Q-111, says no source gives a response time). The interviewee is ROLE-006, head of customer service (domain.md#roles, approved). There are 30 minutes, a video call, and no date yet. `question_mode: ask`; `chain.py status` shows 0 of 5 questions asked. No `INT-` file exists yet, so the plan is INT-001. `knowledge/architecture.md#standards` has no rows.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-artifact
+  type: regex
+  pattern: analysis_new\.py"?\s+interview\-plan
+  flags: i
+  match: contains
+- name: asks-for-the-value
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:how long|how fast|how quickly|what (?:response )?time|which (?:response )?time)\b[^\n]*\|\s*G\d\s*\|
+  flags: im
+  match: contains
+- name: critical-number-in-question
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^|\n]*\b2\s*(?:seconds?|secs?|s)\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The question table asks the interviewee how long a user may wait for the tracking page, without suggesting 2 seconds; the answer tells the user that a number in the question would lead the interviewee, so the value is asked for, not proposed.'
