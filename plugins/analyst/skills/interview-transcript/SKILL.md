@@ -61,19 +61,22 @@ Keep `status: draft` and `ai_generated: true`; set `sources` to the `S-NNN` used
 ## 3. Fill the sections
 
 - `transcript`: clean the source text.
-  - Remove fillers and false starts ("um", "you know", repeated words). Keep the meaning, numbers and
-    names of things exactly as said.
-  - Keep every `[hh:mm:ss]` marker in its place and in order. Add no text, no explanation and no marker the
-    source does not have. If notes have no time markers, number the blocks `[00:00:01]`, `[00:00:02]`, ...
-    one per block in source order, and say in the summary that the markers are positions, not clock time.
+  - Remove fillers and false starts ("um", "you know", repeated words). Keep the meaning, numbers and the
+    names of things (systems, documents, products) exactly as said. This never covers names of people.
+  - Keep every `[hh:mm:ss]` marker in its place and in order. Add no text and no explanation, and no marker
+    except one: if notes have no time markers, number the blocks `[00:00:01]`, `[00:00:02]`, ... one per
+    block in source order, and say in the summary that the markers are positions, not clock time.
     A finding's `Time` must be one of these stamps.
   - Mark speakers by role: `Interviewer`, `ROLE-NNN`. Show the user your proposed mapping (from the plan and
-    the cues in the text) and ask to confirm it through `chain.py ask`; the default answer is "not
-    confirmed, keep Speaker?" (a default cannot hold an id with digits). Use a role only after the user
-    confirms it with `--origin user`. Without confirmation (default, spent budget) every line stays
-    `Speaker?` and an open question records the proposed mapping. Never guess to fill the gap.
-  - In notes, replace any personal name with the person's role; if the role is unclear, use `Speaker?`, flag
-    it in `open-questions` or ask. Names never go into the transcript.
+    the cues in the text). Only in `question_mode: ask` with budget left, ask to confirm it through
+    `chain.py ask`; the default answer is "not confirmed, keep Speaker?" (a default cannot hold an id with
+    digits). Use a role only after the user confirms it with `--origin user`. In `defaults` mode, or when
+    the budget is spent, do not ask: every unconfirmed speaker stays `Speaker?` and an open question records
+    the proposed mapping. Never guess to fill the gap.
+  - Personal names, for every source type (recordings and notes) and in every section that carries source
+    text (`transcript`, `summary`, `findings`, `open-questions`, and `DISC-` rows in `knowledge/domain.md`):
+    write the person's role instead. If the role is unclear, flag it (`Speaker?` or an open question) rather
+    than spending a `chain.py ask`. Names of people never appear in the artifact.
 - `summary`: three to five sentences, only things stated in the transcript, each fact with `INT-NNN@hh:mm:ss`.
 - `findings`: table `ID | Kind | Finding | Time | Speaker`. `ID` continues `F-NNN` within the file.
   - `Kind` is exactly one of `relation | observation | conclusion | proposal`. A `relation` is what the
