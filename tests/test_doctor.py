@@ -380,18 +380,26 @@ def test_config_passed_for_valid_and_skipped_when_absent(tmp_path):
 
 
 def test_sensitive_remote_http_host_is_never_contacted(tmp_path):
-    class Forbidden:
+    class Recording:
         host = "http://10.0.0.5:11434"
 
+        def __init__(self):
+            self.calls = []
+
         def version(self):
-            raise AssertionError("the host must not be contacted")
+            self.calls.append("version")
+            return "0.6.1"
 
         def models(self):
-            raise AssertionError("the host must not be contacted")
+            self.calls.append("models")
+            return []
 
     write_config(tmp_path, {"models": {"ollama_host": "http://10.0.0.5:11434", "sensitive_tasks": "local"}})
-    row = by_id(go(tmp_path, ollama=Forbidden()), "doctor.ollama")
+    client = Recording()
+    row = by_id(go(tmp_path, ollama=client), "doctor.ollama")
     assert row.status is CheckStatus.ERROR
+    assert "sensitive_tasks" in row.message and "crashed" not in row.message
+    assert client.calls == []
 
 
 def test_client_word_does_not_match_cli_keyword(tmp_path):
