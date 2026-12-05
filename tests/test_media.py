@@ -1,0 +1,197 @@
+"""Local transcription core and slide frames (synthetic fixtures; a fake Transcriber, never a real model)."""
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+from zavisha_core import media
+from zavisha_core.media import Segment
+from zavisha_core.results import CheckStatus
+
+REPO = Path(__file__).resolve().parents[1]
+FIX = REPO / "tests" / "fixtures" / "sources"
+NOTE = "Speakers are not separated; label them with /analyst:interview-transcript."
+
+
+class FakeTranscriber:
+    def __init__(self, segments):
+        self.segments = segments
+        self.calls = []
+
+    def __call__(self, path, language):
+        self.calls.append((Path(path), language))
+        return list(self.segments)
+
+
+SEGMENTS = [Segment(0.5, 1.8, "Opening words."), Segment(2.4, 3.9, "Second scene talk."),
+            Segment(4.2, 5.5, "Closing remarks.")]
+
+
+def _by_id(results, check_id):
+    return [r for r in results if r.check_id == check_id]
+
+
+def test_constants():
+    assert media.MEDIA == media.AUDIO | media.VIDEO
+    assert ".wav" in media.AUDIO and ".mp4" in media.VIDEO
+    assert media.WHISPER_SIZES_MB["tiny"] == 75 and media.WHISPER_SIZES_MB["large-v3"] == 3100
+
+
+def test_format_ts():
+    assert media.format_ts(0) == "00:00:00"
+    assert media.format_ts(59.9) == "00:00:59"
+    assert media.format_ts(3725.2) == "01:02:05"
+
+
+def test_detect_slides_three_scenes():
+    frames = media.detect_slides(FIX / "clip.mp4")
+    times = [t for t, _ in frames]
+    assert len(times) == 3
+    for got, want in zip(times, [0, 2, 4]):
+        assert abs(got - want) <= 1.0
+    assert all(img.size == (320, 180) for _, img in frames)
+
+
+def test_transcript_markdown_time_markers():
+    md = media.transcript_markdown(SEGMENTS, [])
+    assert md.splitlines()[0] == NOTE
+    assert "<!-- time: 00:00:02 -->\n[00:00:02] Second scene talk." in md
+    assert md.count("<!-- time: ") == 3
+
+
+def test_transcript_markdown_without_note():
+    assert NOTE not in media.transcript_markdown(SEGMENTS, [], speakers_note=False)
+
+
+def test_frames_inserted_before_matching_segment():
+    md = media.transcript_markdown(SEGMENTS, [(0.0, "x-t000000.png"), (2.0, "x-t000002.png"), (9.0, "x-t000009.png")])
+    first = md.index("<!-- frame: 00:00:00 -->")
+    assert first < md.index("[00:00:00] Opening words.")
+    second = md.index("<!-- frame: 00:00:02 -->\n![frame 00:00:02](x-t000002.png)")
+    assert md.index("[00:00:00] Opening words.") < second < md.index("[00:00:02] Second scene talk.")
+    # a frame after the last segment still appears, at the end
+    assert md.index("[00:00:04] Closing remarks.") < md.index("<!-- frame: 00:00:09 -->")
+
+
+def test_convert_audio_with_fake_transcriber(tmp_path):
+    fake = FakeTranscriber(SEGMENTS[:1])
+    written, results = media.convert_media(FIX / "tone.wav", tmp_path, "S-001", fake, "pl")
+    assert [p.name for p in written] == ["S-001.md"]
+    assert fake.calls == [(FIX / "tone.wav", "pl")]
+    text = written[0].read_text(encoding="utf-8")
+    assert "[00:00:00] Opening words." in text and "<!-- frame:" not in text
+    assert CheckStatus.ERROR not in {r.status for r in results}
+    assert _by_id(results, "sources.transcript")[0].status == CheckStatus.PASSED
+
+
+def test_convert_video_writes_frames(tmp_path):
+    written, results = media.convert_media(FIX / "clip.mp4", tmp_path, "S-002", FakeTranscriber(SEGMENTS), None)
+    names = [p.name for p in written]
+    assert names[0] == "S-002.md"
+    pngs = names[1:]
+    assert len(pngs) == 3 and all(n.startswith("S-002-t") and n.endswith(".png") for n in pngs)
+    assert pngs[0] == "S-002-t000000.png"
+    assert all(len(n) == len("S-002-t000000.png") for n in pngs)
+    assert all((tmp_path / n).is_file() for n in pngs)
+    text = written[0].read_text(encoding="utf-8")
+    assert text.count("<!-- frame: ") == 3 and "![frame 00:00:00](S-002-t000000.png)" in text
+    assert CheckStatus.ERROR not in {r.status for r in results}
+
+
+def test_no_slides_flag(tmp_path):
+    written, _ = media.convert_media(FIX / "clip.mp4", tmp_path, "S-003", FakeTranscriber(SEGMENTS), None,
+                                     slides=False)
+    assert [p.name for p in written] == ["S-003.md"]
+    assert not list(tmp_path.glob("*.png"))
+    assert "<!-- frame:" not in written[0].read_text(encoding="utf-8")
+
+
+def test_empty_transcript_unverified(tmp_path):
+    written, results = media.convert_media(FIX / "clip.mp4", tmp_path, "S-004", FakeTranscriber([]), None)
+    transcript = _by_id(results, "sources.transcript")
+    assert transcript and transcript[0].status == CheckStatus.UNVERIFIED
+    assert "no speech recognised" in transcript[0].message
+    text = written[0].read_text(encoding="utf-8")
+    assert NOTE in text and text.count("<!-- frame: ") == 3 and "<!-- time:" not in text
+    assert len(written) == 4
+
+
+def test_corrupt_media_error(tmp_path):
+    bad = tmp_path / "broken.mp4"
+    bad.write_bytes(bytes(range(256)) * 64)
+    out = tmp_path / "out"
+    fake = FakeTranscriber(SEGMENTS)
+    written, results = media.convert_media(bad, out, "S-005", fake, None)
+    assert written == []
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert not out.exists() or not list(out.iterdir())
+
+
+def test_unsupported_suffix_error(tmp_path):
+    clip = tmp_path / "clip.avi"
+    clip.write_bytes(b"RIFF0000AVI ")
+    written, results = media.convert_media(clip, tmp_path / "out", "S-006", FakeTranscriber(SEGMENTS), None)
+    assert written == [] and [r.status for r in results] == [CheckStatus.ERROR]
+
+
+def test_speakers_always_unverified(tmp_path):
+    for src, segs in [(FIX / "tone.wav", SEGMENTS), (FIX / "clip.mp4", [])]:
+        _, results = media.convert_media(src, tmp_path / src.stem, "S-007", FakeTranscriber(segs), None)
+        speakers = _by_id(results, "sources.speakers")
+        assert len(speakers) == 1 and speakers[0].status == CheckStatus.UNVERIFIED
+        assert "/analyst:interview-transcript" in speakers[0].message
+
+
+def test_model_missing_propagates(tmp_path):
+    def missing(path, language):
+        raise media.ModelMissing("small")
+
+    with pytest.raises(media.ModelMissing) as info:
+        media.convert_media(FIX / "tone.wav", tmp_path, "S-008", missing, None)
+    assert info.value.model == "small"
+    assert not list(tmp_path.glob("S-008*"))
+
+
+def test_whisper_missing_module(monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "faster_whisper" or name.startswith("faster_whisper."):
+            raise ImportError("No module named 'faster_whisper'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    assert media.WhisperTranscriber("tiny").available() is False
+    with pytest.raises(media.ModelMissing):
+        media.WhisperTranscriber("tiny")(FIX / "tone.wav", None)
+
+
+def test_core_imports_without_media_libraries():
+    import ast
+
+    tree = ast.parse((REPO / "core" / "zavisha_core" / "media.py").read_text(encoding="utf-8"))
+    names = set()
+    for node in tree.body:  # module level only; function-level imports are the point
+        if isinstance(node, ast.Import):
+            names |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split(".")[0])
+    assert not names & {"av", "numpy", "PIL", "faster_whisper"}
+
+
+def _tiny_cached() -> bool:
+    if importlib.util.find_spec("faster_whisper") is None:
+        return False
+    try:
+        return media.WhisperTranscriber("tiny").available()
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _tiny_cached(), reason="faster_whisper or the cached 'tiny' model is not available")
+def test_real_whisper(tmp_path):
+    segments = media.WhisperTranscriber("tiny", device="cpu")(FIX / "tone.wav", "en")
+    assert isinstance(segments, list)
+    assert all(isinstance(s, Segment) for s in segments)
