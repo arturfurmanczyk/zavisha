@@ -6,8 +6,8 @@ description: Zavisha (Zawisza) workshop. Write the requirements specification wi
 # Write the requirements specification
 
 Result: a draft `knowledge/analysis/requirements.md` with scope, `REQ-` and `NFR-` requirements and a
-traceability matrix, every requirement tracing to a story and a source. `analyst_check.py` passes except for
-`analysis.nfr-measurable` on rows whose threshold is still "no data".
+traceability matrix, every requirement tracing to a story and a source. `analyst_check.py` passes; a row whose
+threshold is still "no data" is reported `unverified` (`analysis.nodata-question`) while its open question waits.
 
 ## 0. Read the rules first
 
@@ -70,12 +70,25 @@ Edit tool. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sour
   (`S-002#page-4`, `INT-001@00:12:40`), with a verbatim quote in quotation marks where the wording matters. A
   requirement with no source is `ASSUMPTION` plus an `A-NNN` from an answered question; when `ask` was refused,
   do not write the requirement: add an open question.
-- `non-functional`: the table `ID | Category | Requirement | Measure | Source`. `ID` is `NFR-NNN`. `Measure`
-  holds a measurable threshold that a source gives, with the reference and the verbatim quote
-  (`S-004@00:03:12 "refund within 14 days"`). When no source gives the number, `Measure` is "no data" and a
-  row goes to `open-questions`; never write an invented number and never fill one with a default. Record a value
-  the user confirmed only with `--origin user`. The gate flags a row without a number (`analysis.nfr-measurable`):
-  that is expected for "no data" and stays visible until a human provides the value.
+- `non-functional`: the table `ID | Category | Requirement | Measure | Applies to | Verification | Source`.
+  `ID` is `NFR-NNN`.
+  - `Category` is a quality characteristic of ISO/IEC 25010: performance efficiency, compatibility, interaction
+    capability (usability), reliability, security, maintainability, flexibility (portability) or safety, in the
+    content language; anything else is `other: <name>`. A functional need is not an NFR: it goes to `functional`.
+  - `Measure` holds a threshold that a source gives: a number with a unit (`95% of requests under 2 s`), with the
+    reference and the verbatim quote (`S-004@00:03:12 "refund within 14 days"`). A reference alone or a bare
+    number is not a measure (`analysis.nfr-measurable`). When no source gives the number, `Measure` is "no data"
+    and a row goes to `open-questions` whose question names the `NFR-` id; keep the `Measure` cell exactly "no
+    data". The gate then
+    reports `unverified` (`analysis.nodata-question`) until a human provides the value; without the question it
+    is `failed`. Never write an invented number and never fill one with a default. Record a value the user
+    confirmed only with `--origin user`.
+  - `Applies to` names what the threshold is for: existing `REQ-`, `US-` or `PROC-` ids, or `system`.
+  - `Verification` is `test`, `measurement`, `audit`, `review` or `external` (checked outside this change, for
+    example by an operations team).
+  - A service-level agreement with a supplier (for example a support response time) is a contract, not an NFR:
+    list it under `constraints`. A quality requirement the organisation keeps for every system is cited from
+    `knowledge/architecture.md#standards` in `Source`, not rewritten.
 - `constraints`: law, budget, systems and dates, each with a source. A constraint no source states is not listed.
 - `traceability`: the matrix `Requirement | Stories | Sources`, one row per `REQ-` and `NFR-`. In `Stories` give
   the `US-` ids; in `Sources` give the `AC-` ids of the criteria that verify it and the source reference, so the
@@ -92,9 +105,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/analy
 ```
 
 Show the output unchanged and keep the statuses. Fix every `failed` (an unknown story, a missing priority or
-source, a quote that is not in the source) and run again. One exception: `analysis.nfr-measurable` on a row whose
-`Measure` is "no data" stays `failed` until the threshold is known; never invent a number to clear it, and
-list the row in `open-questions`. Report `unverified` as it is. Tell the user the file is
+source, a quote that is not in the source) and run again. A row whose `Measure` is "no data" stays `unverified`
+(`analysis.nodata-question`) until the threshold is known; never invent a number to clear it. Report
+`unverified` as it is. Tell the user the file is
 a draft that a human approves.
 
 ## 5. Hand over

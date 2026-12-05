@@ -176,7 +176,7 @@ def test_requirements_pass_and_fail(tmp_path):
     path = _requirements(
         tmp_path,
         ["| REQ-001 | List orders | must | US-001 | test | S-001#page-1 |"],
-        ["| NFR-001 | performance | List loads | 95% of requests under 2 s | ASSUMPTION |"])
+        ["| NFR-001 | performance | List loads | 95% of requests under 2 s | REQ-001 | measurement | ASSUMPTION |"])
     results = _run(path, tmp_path)
     for check in ("analysis.priority", "analysis.source", "analysis.req-stories", "analysis.nfr-measurable"):
         assert _statuses(results, check) == [CheckStatus.PASSED], check
@@ -186,13 +186,120 @@ def test_requirements_failures(tmp_path):
     path = _requirements(
         tmp_path,
         ["| REQ-001 | List orders quickly | soon | US-404 | test |  |"],
-        ["| NFR-001 | performance | List loads | no data | ASSUMPTION |"])
+        ["| NFR-001 | performance | List loads | as fast as possible | REQ-001 | measurement | ASSUMPTION |"])
     results = _run(path, tmp_path)
     for check in ("analysis.priority", "analysis.source", "analysis.req-stories", "analysis.nfr-measurable"):
         assert CheckStatus.FAILED in _statuses(results, check), check
     nfr = [r for r in results if r.check_id == "analysis.nfr-measurable"]
     assert "state a measurable threshold" in nfr[0].message
     assert [r for r in results if r.status is CheckStatus.FAILED and "quickly" in r.message]
+
+
+# --- non-functional requirements: measure, honest "no data", scope, verification, category ----------------
+
+def _nfr(root, rows, questions=None):
+    """A requirements spec with one valid REQ-001 and the given NFR rows (full template columns)."""
+    _stories(root, [GOOD_STORY], [GOOD_AC])
+    path = _requirements(root, ["| REQ-001 | List orders | must | US-001 | test | S-001#page-1 |"], rows)
+    if questions is not None:
+        _replace_line(path, "| Q-NNN", questions)
+    return path
+
+
+NFR_GOOD = "| NFR-001 | performance | List loads | 95% of requests under 2 s | REQ-001 | measurement | S-001#page-2 |"
+
+
+def test_nfr_full_row_passes(tmp_path):
+    path = _nfr(tmp_path, [NFR_GOOD], ["| Q-001 | Who owns backups? | TBD | open |"])
+    results = _run(path, tmp_path)
+    for check in ("analysis.nfr-measurable", "analysis.nfr-applies", "analysis.nfr-verification",
+                  "analysis.nfr-category", "analysis.source"):
+        assert _statuses(results, check) == [CheckStatus.PASSED], (check, results)
+
+
+@pytest.mark.parametrize("measure", ["95", "see S-001#page-3", "version 2", "Q-004"])
+def test_nfr_measure_needs_number_with_unit_outside_references(tmp_path, measure):
+    row = f"| NFR-001 | performance | List loads | {measure} | REQ-001 | measurement | S-001#page-2 |"
+    results = _run(_nfr(tmp_path, [row]), tmp_path)
+    assert _statuses(results, "analysis.nfr-measurable") == [CheckStatus.FAILED], measure
+
+
+@pytest.mark.parametrize("measure", ["99.9 % per month", "p95 < 300 ms", "1000 concurrent users",
+                                     'S-004@00:03:12 "within 14 days"', "1000 użytkowników"])
+def test_nfr_measure_accepts_numbers_with_units(tmp_path, measure):
+    row = f"| NFR-001 | performance | List loads | {measure} | REQ-001 | measurement | S-001#page-2 |"
+    results = _run(_nfr(tmp_path, [row]), tmp_path)
+    assert _statuses(results, "analysis.nfr-measurable") == [CheckStatus.PASSED], measure
+
+
+@pytest.mark.parametrize("nodata", ["no data", "No data", "brak danych"])
+def test_nfr_no_data_with_open_question_is_unverified(tmp_path, nodata):
+    row = f"| NFR-001 | reliability | Booking is available | {nodata} | system | measurement | S-001#page-2 |"
+    path = _nfr(tmp_path, [row], ["| Q-001 | What availability does NFR-001 need? | TBD | open |"])
+    results = _run(path, tmp_path)
+    assert _statuses(results, "analysis.nodata-question") == [CheckStatus.UNVERIFIED]
+    assert CheckStatus.FAILED not in _statuses(results, "analysis.nfr-measurable")
+
+
+def test_nfr_no_data_citing_question_in_row_is_unverified(tmp_path):
+    row = "| NFR-001 | reliability | Booking is available | no data (Q-001) | system | measurement | S-001#page-2 |"
+    path = _nfr(tmp_path, [row], ["| Q-001 | What availability is needed? | TBD | open |"])
+    assert _statuses(_run(path, tmp_path), "analysis.nodata-question") == [CheckStatus.UNVERIFIED]
+
+
+def test_nfr_no_data_without_question_fails(tmp_path):
+    row = "| NFR-001 | reliability | Booking is available | no data | system | measurement | S-001#page-2 |"
+    path = _nfr(tmp_path, [row], ["| Q-001 | Who owns backups? | TBD | open |"])
+    failed = [r for r in _run(path, tmp_path) if r.check_id == "analysis.nodata-question"]
+    assert [r.status for r in failed] == [CheckStatus.FAILED]
+    assert "open question" in failed[0].message
+
+
+def test_nfr_no_data_citing_missing_question_fails(tmp_path):
+    row = "| NFR-001 | reliability | Booking is available | no data (Q-404) | system | measurement | S-001#page-2 |"
+    path = _nfr(tmp_path, [row], ["| Q-001 | Who owns backups? | TBD | open |"])
+    assert _statuses(_run(path, tmp_path), "analysis.nodata-question") == [CheckStatus.FAILED]
+
+
+@pytest.mark.parametrize("applies, status", [
+    ("REQ-001", CheckStatus.PASSED), ("system", CheckStatus.PASSED), ("US-001, REQ-001", CheckStatus.PASSED),
+    ("REQ-999", CheckStatus.FAILED), ("", CheckStatus.FAILED), ("the list", CheckStatus.FAILED)])
+def test_nfr_applies_to(tmp_path, applies, status):
+    row = f"| NFR-001 | performance | List loads | 95% under 2 s | {applies} | measurement | S-001#page-2 |"
+    assert status in _statuses(_run(_nfr(tmp_path, [row]), tmp_path), "analysis.nfr-applies")
+
+
+@pytest.mark.parametrize("verification, status", [
+    ("measurement", CheckStatus.PASSED), ("Audit", CheckStatus.PASSED), ("external", CheckStatus.PASSED),
+    ("someday", CheckStatus.FAILED), ("", CheckStatus.FAILED)])
+def test_nfr_verification(tmp_path, verification, status):
+    row = f"| NFR-001 | performance | List loads | 95% under 2 s | REQ-001 | {verification} | S-001#page-2 |"
+    assert status in _statuses(_run(_nfr(tmp_path, [row]), tmp_path), "analysis.nfr-verification")
+
+
+@pytest.mark.parametrize("category, status", [
+    ("performance efficiency", CheckStatus.PASSED), ("Security", CheckStatus.PASSED),
+    ("interaction capability", CheckStatus.PASSED), ("usability", CheckStatus.PASSED),
+    ("wydajność", CheckStatus.PASSED), ("niezawodność", CheckStatus.PASSED),
+    ("other: legal", CheckStatus.PASSED), ("speed", CheckStatus.UNVERIFIED), ("other:", CheckStatus.UNVERIFIED)])
+def test_nfr_category(tmp_path, category, status):
+    row = f"| NFR-001 | {category} | List loads | 95% under 2 s | REQ-001 | measurement | S-001#page-2 |"
+    assert _statuses(_run(_nfr(tmp_path, [row]), tmp_path), "analysis.nfr-category") == [status], category
+
+
+def test_nfr_old_table_without_new_columns_is_skipped(tmp_path):
+    """A spec written with the 0.3.0 template (no Applies to / Verification) keeps working."""
+    _stories(tmp_path, [GOOD_STORY], [GOOD_AC])
+    path = _make(tmp_path, "requirements-spec")
+    _replace_line(path, "| REQ-NNN | <requirement>", ["| REQ-001 | List orders | must | US-001 | test | S-001#page-1 |"])
+    _replace_line(path, "| ID | Category |", ["| ID | Category | Requirement | Measure | Source |"])
+    _replace_line(path, "|----|----------|-------------|", ["|----|----------|-------------|---------|--------|"])
+    _replace_line(path, "| NFR-NNN", ["| NFR-001 | performance | List loads | 95% under 2 s | S-001#page-2 |"])
+    results = _run(path, tmp_path)
+    assert _statuses(results, "analysis.nfr-applies") == [CheckStatus.SKIPPED]
+    assert _statuses(results, "analysis.nfr-verification") == [CheckStatus.SKIPPED]
+    assert _statuses(results, "analysis.nfr-measurable") == [CheckStatus.PASSED]
+    assert _statuses(results, "analysis.source") == [CheckStatus.PASSED]
 
 
 # --- stakeholders ---------------------------------------------------------------------------------------

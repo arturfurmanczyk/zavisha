@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [Unreleased]
+
+### Added
+
+- Gate check by seeded defects (`python -m zavisha_core.eval.gate_mutations --templates plugins/analyst/templates`): plants one known defect at a time in a clean reference specification and reports which defect classes gate B1 catches, plus the alarms on the clean input. First results: `docs/evals/2026-12-gate-mutations.md`.
+- Non-functional requirements get two columns, `Applies to` (existing `REQ-`, `US-`, `PROC-` ids or `system`) and `Verification` (`test`, `measurement`, `audit`, `review`, `external`), with checks `analysis.nfr-applies` and `analysis.nfr-verification`. Specifications written with the 0.3.0 template, without these columns, get `skipped`.
+- `analysis.nfr-category`: the category is a quality characteristic of ISO/IEC 25010 (English or Polish name) or `other: <name>`; anything else is `unverified`.
+
+### Changed
+
+- An honest unknown is no longer a failure: an NFR whose `Measure` is "no data" (or "brak danych") is `unverified` when an open question names it or is cited in the row (`analysis.nodata-question`), and `failed` only without such a question.
+- `analysis.nfr-measurable` requires a number with a unit outside references: a bare number, a source reference such as `S-004#page-2` or a question id no longer pass.
+
 ## [0.3.0]
 
 Plugins `zavisha`, `analyst` and `privacy` move to 0.3.0 (changes in gates, the raw guard and the shared library). `architect` and `publish` stay at 0.1.0.

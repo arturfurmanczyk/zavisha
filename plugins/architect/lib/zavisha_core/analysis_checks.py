@@ -170,11 +170,94 @@ def _requirements(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
                   f"{row.cells[0]} cites {s}, which is not defined in knowledge/", _loc(row))
                for row in functional for s in _numbers(_cell(row, "Stories"), "US") if s not in defined]
     results += _verdict("analysis.req-stories", missing, "every cited story exists", path)
-    unmeasured = [_r("analysis.nfr-measurable", CheckStatus.FAILED,
-                     f"{row.cells[0]}: state a measurable threshold in Measure", _loc(row))
-                  for row in nonfunctional if not re.search(r"\d", _cell(row, "Measure"))]
-    results += _verdict("analysis.nfr-measurable", unmeasured, "every non-functional requirement has a number", path)
+    results += _nfr_checks(nonfunctional, root, path)
     return results + _terms([(r, _cell(r, "Requirement")) for r in functional + nonfunctional], lang, path)
+
+
+# Quality characteristics of ISO/IEC 25010:2023 (plus the 2011 names usability and portability), English and
+# Polish; "functional suitability" is left out on purpose: a functional need belongs in the REQ table.
+# Anything else is written as `other: <name>`.
+NFR_CATEGORIES = frozenset({
+    "performance", "performance efficiency", "compatibility", "interaction capability", "usability",
+    "reliability", "security", "maintainability", "flexibility", "portability", "safety",
+    "wydajność", "kompatybilność", "zdolność interakcji", "użyteczność", "niezawodność", "bezpieczeństwo",
+    "utrzymywalność", "elastyczność", "przenośność", "bezpieczeństwo użytkowania",
+})
+NFR_VERIFICATION = frozenset({"test", "measurement", "audit", "review", "external"})
+_NO_DATA_RE = re.compile(r"^\s*(no data|brak danych)\b", re.IGNORECASE)
+# A reference (S-004#page-2, INT-001@00:12:40, Q-004, REQ-001) is not a threshold: drop it before looking
+# for a number followed by a unit (a percent sign or a word: s, ms, users, użytkowników, days).
+_REF_RE = re.compile(r"\b[A-Z]{1,6}-\d+(?:[#@][^\s|\"„”]*)?")
+_MEASURE_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|[^\W\d_]+)")
+_APPLIES_RE = re.compile(r"^(?:REQ|US|PROC)-\d+$")
+
+
+def _measurable(measure: str) -> bool:
+    return bool(_MEASURE_RE.search(_REF_RE.sub(" ", measure)))
+
+
+def _nfr_checks(rows: list, root: Path, path: Path) -> list[CheckResult]:
+    """Measure, honest "no data", scope (Applies to), verification method and quality category of NFR rows.
+
+    `Applies to` and `Verification` arrived after 0.3.0: a table without the column gets `skipped`, so
+    specifications written with the old template keep passing.
+    """
+    defined = set(collect_ids(root / "knowledge"))
+    questions = {r.cells[0].strip(): " ".join(r.cells[1:]) for r in table_rows(path, "open-questions")}
+    unmeasured, nodata, applies, verification, category = [], [], [], [], []
+    for row in rows:
+        nid, measure = row.cells[0].strip(), _cell(row, "Measure")
+        if _NO_DATA_RE.match(measure):
+            cited = _numbers(" ".join(row.cells), "Q")
+            asking = [q for q, text in questions.items() if re.search(rf"\b{re.escape(nid)}\b", text)]
+            missing = [q for q in cited if q not in questions and q not in defined]
+            if missing:
+                nodata.append(_r("analysis.nodata-question", CheckStatus.FAILED,
+                                 f"{nid}: cites {', '.join(missing)}, which is not an open question", _loc(row)))
+            elif cited or asking:
+                nodata.append(_r("analysis.nodata-question", CheckStatus.UNVERIFIED,
+                                 f"{nid}: threshold unknown, open question {', '.join(cited or asking)}; "
+                                 "a human provides the value", _loc(row)))
+            else:
+                nodata.append(_r("analysis.nodata-question", CheckStatus.FAILED,
+                                 f"{nid}: 'no data' needs an open question that names {nid} or is cited in "
+                                 "the row", _loc(row)))
+        elif not _measurable(measure):
+            unmeasured.append(_r("analysis.nfr-measurable", CheckStatus.FAILED,
+                                 f"{nid}: state a measurable threshold in Measure (a number with a unit, "
+                                 "outside references), or 'no data' with an open question", _loc(row)))
+        header = [h.strip().lower() for h in (row.header or [])]
+        if "applies to" in header:
+            ids = [t.strip() for t in re.split(r"[,;\s]+", _cell(row, "Applies to")) if t.strip()]
+            bad = [t for t in ids if t.lower() != "system" and (not _APPLIES_RE.match(t) or t not in defined)]
+            if not ids or bad:
+                applies.append(_r("analysis.nfr-applies", CheckStatus.FAILED,
+                                  f"{nid}: Applies to must name existing REQ-, US- or PROC- ids or 'system'"
+                                  + (f" (not found: {', '.join(bad)})" if bad else ""), _loc(row)))
+        if "verification" in header and _cell(row, "Verification").lower() not in NFR_VERIFICATION:
+            verification.append(_r("analysis.nfr-verification", CheckStatus.FAILED,
+                                   f"{nid}: Verification must be one of {', '.join(sorted(NFR_VERIFICATION))}",
+                                   _loc(row)))
+        cat = _plain(_cell(row, "Category")).lower()
+        if cat not in NFR_CATEGORIES and not re.fullmatch(r"other:\s*\S.*", cat):
+            category.append(_r("analysis.nfr-category", CheckStatus.UNVERIFIED,
+                               f"{nid}: category '{cat}' is not a quality characteristic of ISO/IEC 25010; "
+                               "use one or write 'other: <name>'", _loc(row)))
+    def has(column: str) -> bool:
+        return any(column in [h.strip().lower() for h in (r.header or [])] for r in rows)
+
+    results = _verdict("analysis.nfr-measurable", unmeasured, "every stated threshold is a number with a unit", path)
+    if nodata:
+        results += nodata
+    for check_id, found, column in (("analysis.nfr-applies", applies, "applies to"),
+                                    ("analysis.nfr-verification", verification, "verification")):
+        if rows and not has(column):
+            results.append(_r(check_id, CheckStatus.SKIPPED,
+                              f"the non-functional table has no '{column}' column (template before 0.3.1)", path))
+        else:
+            results += _verdict(check_id, found, f"every non-functional requirement has '{column}'", path)
+    return results + _verdict("analysis.nfr-category", category, "every category is a known quality characteristic",
+                              path)
 
 
 # --- stakeholders ------------------------------------------------------------------------------------

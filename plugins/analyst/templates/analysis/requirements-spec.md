@@ -33,9 +33,9 @@ What is in and out of scope.
 <!-- section: non-functional -->
 ## Non-functional requirements
 
-| ID | Category | Requirement | Measure | Source |
-|----|----------|-------------|---------|--------|
-| NFR-NNN | <category> | <requirement> | no data | ASSUMPTION |
+| ID | Category | Requirement | Measure | Applies to | Verification | Source |
+|----|----------|-------------|---------|------------|--------------|--------|
+| NFR-NNN | <category> | <requirement> | no data | <REQ-, US- or PROC- id, or system> | <test, measurement, audit, review or external> | ASSUMPTION |
 
 <!-- section: constraints -->
 ## Constraints
