@@ -187,9 +187,8 @@ def test_full_without_ner_fails_closed(tmp_path, monkeypatch):
     client = FakeClient("answer")
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=client)
     assert not out["ok"] and out["answer"] == "" and client.calls == []  # nothing was sent
-    assert "unavailable" in out["error"] and "--allow-download" in out["error"]
+    assert "unavailable" in out["error"] and "--allow-ner-download" in out["error"]
     assert runs and "--offline" in runs[0][0] and runs[0][1]["HF_HUB_OFFLINE"] == "1"  # never downloads
-    # with a NER the answer is masked by it as well
     # with a NER the answer is masked by it as well
     ner = lambda text: [("person", "Anna Nowak")]  # noqa: E731
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(f"Anna Nowak wrote {EMAIL}"), ner=ner)
@@ -245,3 +244,16 @@ def test_full_default_ner_masks_answer(tmp_path, monkeypatch):
     monkeypatch.setattr(ner_mod, "run_bounded", fake_run)
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient("Zoe Example wrote"))
     assert out["ok"] and "Zoe" not in out["answer"] and "⟦person:" in out["answer"]
+
+
+def test_ner_answer_respects_allow_lists_and_offsets(tmp_path):
+    project(tmp_path, level="full")
+    cfgfile = tmp_path / ".zavisha" / "config.yml"
+    cfgfile.write_text(cfgfile.read_text(encoding="utf-8") +
+                       "  dictionary:\n    allow_persons: [Anna Nowak]\n    allow_terms: [Example Corp]\n",
+                       encoding="utf-8")
+    ner = lambda text: [("person", "Anna Nowak"), ("org", "Example Corp"), ("person", "Zoe Example")]  # noqa: E731
+    answer = "Anna Nowak, Example Corp and Zoe Example; Anna Nowak again"
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(answer), ner=ner)
+    assert out["ok"] and out["answer"].startswith("Anna Nowak, Example Corp and ⟦person:")
+    assert out["answer"].endswith("again") and out["answer"].count("Anna Nowak") == 2 and out["masked"] == 1

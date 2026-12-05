@@ -4,7 +4,7 @@ The model runs only on this machine. `uv run --no-project --with "gliner2[local]
 `ner_worker.py`, the text goes in through stdin and the spans come back as JSON on stdout. Without
 `allow_download` the call is offline (`uv --offline`, `HF_HUB_OFFLINE=1`): a missing package or model means
 `NerUnavailable`, never a silent download and never a silent fallback to rules. The user agrees to a
-download once, after being told the model name and size (the skills pass `--allow-download` only then).
+download once, after being told the model name and size (the skills pass `--allow-ner-download` only then).
 
 Quality notes that the messages repeat on purpose: the model card lists en, fr, es, de, it, pt, nl, not Polish,
 so quality on Polish text is unverified, and recall for organisations is unverified too. Regex rules stay in
@@ -28,6 +28,7 @@ THRESHOLD = 0.5
 # model label -> pseudonym type. The card lists 42 labels incl. person and address; `organization` was not
 # confirmed on the card, so org recall is unverified.
 NER_LABELS = {"person": "person", "organization": "org", "address": "address"}
+DOWNLOAD_TIMEOUT = 3600  # a first run downloads the model and torch
 WORKER = Path(__file__).with_name("ner_worker.py")
 
 POLISH_NOTE = ("quality on Polish text is unverified (the model card lists en, fr, es, de, it, pt, nl) and "
@@ -57,7 +58,7 @@ class NerUnavailable(Exception):
 
 
 def download_hint(model_id: str = DEFAULT_MODEL_ID) -> str:
-    return (f"With the user's consent after they have seen the model name and size, rerun with --allow-download: "
+    return (f"With the user's consent after they have seen the model name and size, rerun with --allow-ner-download: "
             f"it downloads GLiNER2 model '{model_id}' (about {GLINER2_MODEL_SIZE_MB} MB) and the package "
             f"gliner2[local]=={GLINER2_VERSION} with torch and its dependencies on top (several hundred MB or "
             f"more). Note: {POLISH_NOTE}")
@@ -75,8 +76,9 @@ class SubprocessNer:
     """Callable `text -> list[Span]` that runs the GLiNER2 worker in a bounded subprocess."""
 
     def __init__(self, model_id: str = DEFAULT_MODEL_ID, allow_download: bool = False,
-                 run: Callable | None = None, timeout: float = 600):
-        self.model_id, self.allow_download, self.timeout = model_id, allow_download, timeout
+                 run: Callable | None = None, timeout: float | None = None):
+        self.model_id, self.allow_download = model_id, allow_download
+        self.timeout = timeout if timeout is not None else (DOWNLOAD_TIMEOUT if allow_download else 600)
         self._run = run
 
     def command(self) -> list[str]:
@@ -106,7 +108,7 @@ class SubprocessNer:
                                  "Retry; the first run of a large model can be slow. Nothing was written") from None
         except OSError as exc:
             raise NerUnavailable(f"the NER worker could not be started ({type(exc).__name__}); is uv installed?",
-                                 "Install uv (the user does it), then retry. " + download_hint(self.model_id)) from None
+                                 "Install uv (the user does it), then retry") from None
         stderr = (proc.stderr or "").lower()
         if any(marker in stderr for marker in _DLL_MARKERS):
             raise NerUnavailable("a native library of the NER model could not be loaded", APP_CONTROL_HINT)

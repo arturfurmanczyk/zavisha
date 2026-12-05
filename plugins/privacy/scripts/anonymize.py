@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
-"""Anonymise a text file: uv run --script anonymize.py IN --out OUT [--level off|rules|full] [--root PATH] [--allow-download]
+"""Anonymise a text file: uv run --script anonymize.py IN --out OUT [--level off|rules|full] [--root PATH] [--allow-ner-download]
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. The level defaults to
 `privacy.level` from .zavisha/config.yml; a weaker --level (off < rules < full) is refused, and
@@ -31,11 +31,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--level", choices=("off", "rules", "full"), default=None,
                         help="default: privacy.level from the project config; never weaker than it")
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
-    parser.add_argument("--allow-download", action="store_true",
+    parser.add_argument("--allow-ner-download", action="store_true",
                         help="level full: the user agreed to download the local NER model (name and size shown first)")
     args = parser.parse_args(argv)
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    results = run(Path(args.input), Path(args.out), args.level, root, args.allow_download)
+    results = run(Path(args.input), Path(args.out), args.level, root, args.allow_ner_download)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
     return exit_code(results)

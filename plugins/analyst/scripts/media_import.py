@@ -3,7 +3,7 @@
 # dependencies = ["pyyaml>=6", "jsonschema>=4", "faster-whisper>=1.1", "av", "numpy", "pillow"]
 # ///
 """Import a recording as an anonymised transcript:
-uv run --script media_import.py RAW_FILE [--allow-download] [--no-slides] [--images-reviewed] [--root PATH]
+uv run --script media_import.py RAW_FILE [--allow-download] [--allow-ner-download] [--no-slides] [--images-reviewed] [--root PATH]
 
 Transcribes an audio or video file from raw/ on this computer with faster-whisper (`media.whisper_model`,
 `media.device` from .zavisha/config.yml) into sources/<id>/ as Markdown with `<!-- time: hh:mm:ss -->` markers,
@@ -11,8 +11,8 @@ plus slide frames at scene changes for video (withheld until the human confirms 
 anonymises the text by `privacy.level` and records it in sources/manifest.yml. The recording never leaves the
 computer. The Whisper model is downloaded only with --allow-download, which is passed only after the user agreed
 to that model and its size; without it a missing model is `unverified` and the file stays in raw/.
-At level full the same flag lets the local NER model (GLiNER2) download; if NER is unavailable the recording is
-quarantined. Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Prints only check results, never the
+At level full the local NER model (GLiNER2) has its own flag, --allow-ner-download; --allow-download never
+covers it. NER availability is checked before transcribing; if it is unavailable the recording is quarantined. Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Prints only check results, never the
 transcript. The file is probed first, without a model: a corrupt or unsupported recording is moved to
 raw/_quarantine/ before any model question. A native library that will not load (blocked by Windows Application
 Control or missing) is `media.engine` `unverified`; faster-whisper or PyAV not installed is `media.package`
@@ -58,7 +58,7 @@ def _environment(exc: ModelMissing, raw: Path, root: Path) -> list[CheckResult]:
 
 
 def run(raw: Path, root: Path, allow_download: bool = False, slides: bool = True,
-        images_reviewed: bool = False) -> list[CheckResult]:
+        images_reviewed: bool = False, allow_ner_download: bool = False) -> list[CheckResult]:
     root, raw = Path(root).resolve(), Path(raw).resolve()
     try:
         cfg = load_config(root)
@@ -87,7 +87,7 @@ def run(raw: Path, root: Path, allow_download: bool = False, slides: bool = True
             if not allow_download:
                 raise ModelMissing(cfg.whisper_model)
         return import_source(raw, root, images_reviewed, transcriber=transcriber, slides=slides,
-                             allow_download=allow_download)
+                             allow_download=allow_ner_download)
     except ModelMissing as exc:  # includes EngineUnavailable; nothing quarantined, nothing downloaded
         return _environment(exc, raw, root)
 
@@ -96,15 +96,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Transcribe and anonymise a raw recording into sources/.")
     parser.add_argument("raw_file")
     parser.add_argument("--allow-download", action="store_true",
-                        help="the user agreed to download the configured Whisper model and, at level full, the local NER "
-                             "model (names and sizes shown first)")
+                        help="the user agreed to download the configured Whisper model (size shown first); "
+                             "never covers the NER model")
+    parser.add_argument("--allow-ner-download", action="store_true",
+                        help="level full: the user agreed to download the local NER model (name and size shown first)")
     parser.add_argument("--no-slides", action="store_true", help="do not extract slide frames from video")
     parser.add_argument("--images-reviewed", action="store_true",
                         help="the human confirmed that the frames contain no sensitive data")
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    results = run(Path(args.raw_file), root, args.allow_download, not args.no_slides, args.images_reviewed)
+    results = run(Path(args.raw_file), root, args.allow_download, not args.no_slides, args.images_reviewed,
+                  args.allow_ner_download)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
     return exit_code(results)

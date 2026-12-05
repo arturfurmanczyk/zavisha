@@ -276,7 +276,7 @@ def test_full_level_quarantines(project, tmp_path, monkeypatch):
     monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
     out = project / "sources" / "notes.md"
     results = anonymize.run(project / "raw" / "notes.md", out, "full", project, ner_factory=_ner_unavailable)
-    assert [r.status.value for r in results] == ["failed"] and "--allow-download" in results[0].message
+    assert [r.status.value for r in results] == ["failed"] and "--allow-ner-download" in results[0].message
     assert not (project / "raw" / "notes.md").exists()
     assert (project / "raw" / "_quarantine" / "notes.md").is_file()
     assert not out.exists()
@@ -287,7 +287,24 @@ def test_full_level_quarantines(project, tmp_path, monkeypatch):
     assert (project / "raw" / "_quarantine" / "outside.md").is_file()
 
 
-def test_cli_allow_download_flag_reaches_run(project, tmp_path, monkeypatch):
+def test_cli_full_exit_code_is_1(project, tmp_path, monkeypatch):
+    """The script's exit code for an unavailable NER at level full is 1 (NER faked in process)."""
+    import importlib.util
+    from zavisha_core import anonymize
+    monkeypatch.setenv("ZAVISHA_SECRETS_DIR", str(tmp_path / "sec"))
+    script = Path(__file__).resolve().parents[1] / "plugins" / "privacy" / "scripts" / "anonymize.py"
+    spec = importlib.util.spec_from_file_location("privacy_anonymize_script2", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "run", lambda src, out, level, root, allow=False: anonymize.run(
+        src, out, level, root, allow, ner_factory=_ner_unavailable))
+    code = mod.main([str(project / "raw" / "notes.md"), "--out", str(project / "sources" / "notes.md"),
+                     "--level", "full", "--root", str(project)])
+    assert code == 1
+    assert (project / "raw" / "_quarantine" / "notes.md").is_file()
+
+
+def test_cli_allow_ner_download_flag_reaches_run(project, tmp_path, monkeypatch):
     import importlib.util
     script = Path(__file__).resolve().parents[1] / "plugins" / "privacy" / "scripts" / "anonymize.py"
     spec = importlib.util.spec_from_file_location("privacy_anonymize_script", script)
@@ -297,7 +314,7 @@ def test_cli_allow_download_flag_reaches_run(project, tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "run", lambda *a, **k: seen.append(a) or [])
     mod.main([str(project / "raw" / "notes.md"), "--out", str(tmp_path / "o.md"), "--root", str(project)])
     mod.main([str(project / "raw" / "notes.md"), "--out", str(tmp_path / "o.md"), "--root", str(project),
-              "--allow-download"])
+              "--allow-ner-download"])
     assert [a[4] for a in seen] == [False, True]
 
 

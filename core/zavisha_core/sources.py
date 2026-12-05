@@ -17,11 +17,11 @@ from urllib.parse import quote
 
 import yaml
 
-from .anonymize import (apply_level, mask_text, never_result, quarantine_file, show,
+from .anonymize import (apply_level, mask_text, ner_failed_message, never_result, quarantine_file, show,
                         unique_destination)
 from .config import ConfigError, load_config
 from .media import AUDIO, MEDIA, VIDEO, ModelMissing, Transcriber, convert_media
-from .ner import SubprocessNer
+from .ner import DEFAULT_MODEL_ID, NerUnavailable, SubprocessNer
 from .pseudonyms import PseudonymError
 from .results import CheckResult, CheckStatus
 
@@ -319,8 +319,10 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
     Level off copies unchanged under the raw file name. Level rules anonymises with the vendored detector and
     names everything by source id (sources/S-NNN/S-NNN.md, S-NNN-pN.png), and the manifest keeps the original
     file name pseudonymised, so no file name carries a person's name. Level full adds local NER (GLiNER2) to the
-    rules; when NER is unavailable the source is quarantined and the run fails (same as anonymize), and
-    `allow_download` lets NER download its model (only after the user agreed to the name and size). Images and PDF page renders may show sensitive data
+    rules, also on the original file name kept in the manifest; when NER is unavailable the original is
+    quarantined (checked before any conversion) and the run fails, and the converted copy is deleted, not
+    quarantined. `allow_download` lets NER download its model (only after the user agreed to the name and size);
+    it is about NER only, the Whisper model has its own consent. Images and PDF page renders may show sensitive data
     that no text rule can mask: with a level other than off they are copied only when the human confirmed with
     `images_reviewed`. Any failed step quarantines the original and leaves sources/ without a partial entry.
 
@@ -347,10 +349,21 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
                      f"{MEDIA_NEEDS_SCRIPT}; the file was left in raw/", show(raw, root))]
     level = cfg.privacy_level
 
+    ner = None
+    if level == "full":
+        # One NER for the file name and the content. Masking the name below is also the availability check: it runs
+        # before any conversion or transcription, so an unavailable NER quarantines the source up front.
+        real = ner_factory(DEFAULT_MODEL_ID, allow_download)
+        ner = lambda text: real(text)  # noqa: E731
+
     # A broken manifest or pseudonym map is the project's problem, not the source's: report, never quarantine.
     try:
         source_id = next_id(root)  # reserved now so file names are known; recorded in the manifest last
-        original_name = raw.name if level == "off" else mask_text(raw.name, root, cfg)
+        original_name = raw.name if level == "off" else mask_text(raw.name, root, cfg, ner)
+    except NerUnavailable as exc:
+        return _reject(raw, root, None, [_res(CheckStatus.FAILED, "privacy.level",
+                                              ner_failed_message(exc.message(), exc.size_mb), show(raw, root))],
+                       "local NER is unavailable")
     except (SourceError, PseudonymError, OSError) as exc:
         reason = str(exc) if not isinstance(exc, OSError) else f"cannot read project files ({type(exc).__name__})"
         return [_res(CheckStatus.ERROR, "sources.import", f"{reason}; the source was left in raw/", show(raw, root))]
@@ -378,7 +391,7 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
         for item in outputs:
             dest = target / item.name
             if item.suffix.lower() == ".md":
-                step = apply_level(item, dest, level, root, cfg, allow_download, ner_factory)
+                step = apply_level(item, dest, level, root, cfg, allow_download, ner_factory, quarantine=False)
                 results += step
                 if any(r.status in (CheckStatus.ERROR, CheckStatus.FAILED) for r in step):
                     return _reject(raw, root, target, results, "anonymisation failed")

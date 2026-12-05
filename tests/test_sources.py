@@ -504,7 +504,7 @@ def test_full_message_is_caller_neutral(project):
     results = sources.import_source(_put(project, "fixture.docx", "fixture.docx"), project,
                                     ner_factory=_ner_unavailable)
     message = next(r.message for r in results if r.check_id == "privacy.level")
-    assert "--level" not in message and "--allow-download" in message
+    assert "--level" not in message and "--allow-ner-download" in message
 
 
 # --- recordings (a fake transcriber; the real one is media_import.py's job) ------------------------------------

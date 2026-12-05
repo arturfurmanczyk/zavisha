@@ -40,8 +40,8 @@ read; a `media.package`, `sources.transcript` or `sources.frames` error keeps th
 
 At `privacy.level` `full` the import also runs local NER (GLiNER2). If it is unavailable the source is
 quarantined and `/analyst:source-import` reports why. Relay that and let that skill ask: the model name and size
-(about 1228 MB, plus torch) go to the user, and `--allow-download` is passed only after their clear yes for that
-model; you never pass it yourself and never lower the level yourself. A blocked native library (Windows
+(about 1228 MB, plus torch) go to the user, and `--allow-ner-download` (GLiNER2 only; `--allow-download` is the Whisper flag and never covers it) is
+passed only after their clear yes for that model; you never pass either yourself and never lower the level yourself. A blocked native library (Windows
 Application Control) is the user's decision (allow it, or run in WSL); never work around it. Say honestly that
 quality on Polish text is unverified and organisation recall is unverified, and that the regex rules stay in
 force. When the user wants to go on without NER, ask whether to use `rules` this time; only they can lower

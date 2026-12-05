@@ -637,3 +637,48 @@ def test_ner_bad_spans_ignored(pmap):
              Span(0, 3, "email", 1.0)]
     out, _ = anonymize_text(text, WorkshopConfig(), pmap, ner=lambda t: spans)
     assert out == text
+
+
+def test_ner_masks_over_possible_person(pmap):
+    """A possible person (valid=False, nothing masked by the rules) does not block the NER span."""
+    cfg = WorkshopConfig()
+    cfg.privacy_dictionary["persons"].append("Jan Kowalski")
+    text = "Spotkanie: Jan przyszedl pozniej."
+    at = text.index("Jan")
+    assert [(h.type, h.valid) for h in detect(text, [], [], ["Jan Kowalski"])] == [("person", False)]
+    out, results = anonymize_text(text, cfg, pmap, ner=lambda t: [Span(at, at + 3, "person", 0.9)])
+    assert out.startswith("Spotkanie: ⟦person:") and "Jan" not in out
+    assert "privacy.possible-person" not in [r.check_id for r in results]  # it is masked now, nothing to check
+
+
+def test_ner_masks_over_wrong_checksum_number(pmap):
+    bad = broken(pesel())
+    text = f"Jan Nowak {bad} mieszka tu"
+    ner = lambda t: [Span(0, len("Jan Nowak ") + len(bad), "person", 0.9)]  # noqa: E731
+    out, results = anonymize_text(text, WorkshopConfig(), pmap, ner=ner)
+    assert bad not in out and "Jan" not in out and out.endswith(" mieszka tu")
+    assert "privacy.checksum" not in [r.check_id for r in results]  # covered by the NER span, masked
+
+
+def test_ner_partly_covered_invalid_hit_stays_reported(pmap):
+    bad = broken(pesel())
+    text = f"Anna {bad}"
+    out, results = anonymize_text(text, WorkshopConfig(), pmap, ner=lambda t: [Span(0, 8, "person", 0.9)])
+    assert "privacy.checksum" in [r.check_id for r in results]  # only part of the number was covered
+
+
+def test_ner_overlapping_spans_of_two_labels_leave_nothing_in_clear(pmap):
+    text = "Jan Kowalski ul. Kowalskiego 5 Warszawa"
+    spans = [Span(0, 12, "person", 0.9), Span(4, len(text), "address", 0.6)]
+    out, _ = anonymize_text(text, WorkshopConfig(), pmap, ner=lambda t: spans)
+    assert out.count("⟦person:") == 1 and out.count("⟦address:") == 1
+    import re
+    rest = re.sub(r"⟦[a-z]+:[a-z2-7]+⟧", "", out)  # what is left outside the pseudonyms
+    assert rest.strip() == ""
+
+
+def test_ner_span_trimmed_around_valid_rule_hit(pmap):
+    text = "Contact Zoe Example zoe@example.com done"
+    ner = fake_ner(text, ("Zoe Example zoe@example.com", "person"))
+    out, _ = anonymize_text(text, WorkshopConfig(), pmap, ner=ner)
+    assert "Zoe" not in out and "zoe@example.com" not in out and "⟦email:" in out and "⟦person:" in out

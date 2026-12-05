@@ -29,7 +29,12 @@ def factory_with(spans_for=lambda text: [], seen=None):
 
 
 def zoe_ner(text):
-    return [Span(0, 11, "person", 0.9), Span(text.index("Example Corp"), text.index("Example Corp") + 12, "org", 0.8)]
+    spans = []
+    for surface, label in (("Zoe Example", "person"), ("Example Corp", "org")):
+        at = text.find(surface)
+        if at >= 0:
+            spans.append(Span(at, at + len(surface), label, 0.9))
+    return spans
 
 
 def unavailable_factory(model_id, allow_download=False):
@@ -62,7 +67,7 @@ def test_full_unavailable_quarantines_and_fails(project):
     out = project / "sources" / "notes.md"
     results = anonymize.run(project / "raw" / "notes.md", out, None, project, ner_factory=unavailable_factory)
     assert [r.status for r in results] == [CheckStatus.FAILED] and results[0].check_id == "privacy.level"
-    assert "--allow-download" in results[0].message and str(GLINER2_MODEL_SIZE_MB) in results[0].message
+    assert "--allow-ner-download" in results[0].message and str(GLINER2_MODEL_SIZE_MB) in results[0].message
     assert "Polish" in results[0].message
     assert not out.exists() and not (project / "sources").exists()
     assert not (project / "raw" / "notes.md").exists()
@@ -99,7 +104,7 @@ def test_default_factory_is_the_subprocess_ner(project, monkeypatch):
 
     monkeypatch.setattr(ner_mod, "run_bounded", fake_run)
     results = anonymize.run(project / "raw" / "notes.md", project / "sources" / "notes.md", None, project)
-    assert results[0].status is CheckStatus.FAILED and "--allow-download" in results[0].message
+    assert results[0].status is CheckStatus.FAILED and "--allow-ner-download" in results[0].message
     assert calls and "--offline" in calls[0][0] and calls[0][1]["HF_HUB_OFFLINE"] == "1"
 
 
@@ -124,6 +129,63 @@ def test_import_source_full_with_fake_ner(project):
 def test_import_source_full_unavailable_quarantines(project):
     raw = _docx(project)
     results = sources.import_source(raw, project, ner_factory=unavailable_factory)
-    assert any(r.status is CheckStatus.FAILED and "--allow-download" in r.message for r in results)
+    assert any(r.status is CheckStatus.FAILED and "--allow-ner-download" in r.message for r in results)
     assert not raw.exists() and (project / "raw" / "_quarantine" / "case.docx").is_file()
     assert not [p for p in (project / "sources").rglob("*") if p.is_file()]  # nothing written to sources/
+
+
+def test_pseudonym_error_is_reported_like_at_rules(project, monkeypatch):
+    from zavisha_core.pseudonyms import PseudonymError, PseudonymMap
+
+    def broken_map(self, type_, value):
+        raise PseudonymError("the pseudonym key is damaged")
+
+    monkeypatch.setattr(PseudonymMap, "pseudonym", broken_map)
+    src = project / "raw" / "notes.md"
+    results = anonymize.run(src, project / "sources" / "notes.md", None, project, ner_factory=factory_with(zoe_ner))
+    assert [(r.check_id, r.status) for r in results] == [("privacy.anonymize", CheckStatus.ERROR)]
+    assert "damaged" in results[0].message and src.is_file()  # not quarantined: it is the project's problem
+
+
+def test_original_name_is_masked_with_the_ner(project):
+    import yaml
+
+    raw = _docx(project, name="Notatka Zoe Example.docx")
+    sources.import_source(raw, project, ner_factory=factory_with(name_ner))
+    manifest = (project / "sources" / "manifest.yml").read_text(encoding="utf-8")
+    assert "Zoe Example" not in manifest and "Notatka" in manifest and "⟦person:" in manifest
+    entry = yaml.safe_load(manifest)["sources"][0]
+    assert "Zoe" not in entry["original_name"]
+
+
+def test_original_name_unavailable_ner_quarantines_up_front(project):
+    raw = _docx(project, name="Notatka Zoe Example.docx")
+    results = sources.import_source(raw, project, ner_factory=unavailable_factory)
+    assert any(r.check_id == "privacy.level" and r.status is CheckStatus.FAILED for r in results)
+    assert not raw.exists() and (project / "raw" / "_quarantine" / "Notatka Zoe Example.docx").is_file()
+    assert not (project / "sources" / "manifest.yml").exists()
+    assert not [p for p in (project / "raw" / "_work").rglob("*") if p.is_file()]
+
+
+def test_failed_import_leaves_only_the_original_in_quarantine(project):
+    """NER dies after the name check (content step): the derived Markdown is deleted, not quarantined."""
+    calls = []
+
+    def flaky(model_id, allow_download=False):
+        def ner(text):
+            calls.append(text)
+            if len(calls) > 1:
+                raise NerUnavailable("went away", download_hint(model_id))
+            return []
+        return ner
+
+    raw = _docx(project)
+    results = sources.import_source(raw, project, ner_factory=flaky)
+    assert any(r.status is CheckStatus.FAILED for r in results)
+    assert sorted(p.name for p in (project / "raw" / "_quarantine").iterdir() if p.name != "README.md") == ["case.docx"]
+    assert not [p for p in (project / "raw" / "_work").rglob("*") if p.is_file()]
+
+
+def name_ner(text):
+    at = text.find("Zoe Example")
+    return [Span(at, at + 11, "person", 0.9)] if at >= 0 else []

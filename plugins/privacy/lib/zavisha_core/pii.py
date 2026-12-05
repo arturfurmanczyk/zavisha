@@ -397,23 +397,28 @@ def _free_parts(start: int, end: int, blockers: list[Hit]) -> list[tuple[int, in
 
 
 def merge_ner(text: str, hits: list[Hit], spans, allow_terms: list[str], allow_persons: list[str]) -> list[Hit]:
-    """Rule hits plus NER hits (valid, masked). A rule hit always wins an overlap: the NER span keeps only the
-    parts no rule hit covers. `spans` hold `start`, `end`, `label` (person, org, address) on the whole text."""
+    """Rule hits plus NER hits (valid, masked). A valid rule hit always wins an overlap: an NER span keeps only
+    the parts it does not cover. Rule hits that mask nothing (`valid=False`: possible persons, wrong checksums,
+    unclassified numbers) do not block NER; one that an NER hit covers entirely is dropped, as it is masked now.
+    Overlapping NER spans: the better-scored span keeps the overlap and the other keeps only its uncovered
+    parts, so no character of any span stays in clear text. `spans` hold `start`, `end`, `label` (person, org,
+    address) and `score` on the whole text."""
+    blockers = [h for h in hits if h.valid]
     taken: list[Hit] = []  # accepted NER hits
-    for sp in sorted(spans, key=lambda s: (s.start, -(s.end - s.start))):
+    for sp in sorted(spans, key=lambda s: (-getattr(s, "score", 0.0), -(s.end - s.start), s.start)):
         if sp.label not in NER_TYPES or not 0 <= sp.start < sp.end <= len(text):
             continue
         if _ner_allowed(sp.label, text[sp.start:sp.end], allow_terms, allow_persons):
             continue
-        for a, b in _free_parts(sp.start, sp.end, hits):
+        for a, b in _free_parts(sp.start, sp.end, blockers + taken):
             while a < b and text[a].isspace():
                 a += 1
             while b > a and text[b - 1].isspace():
                 b -= 1
-            candidate = Hit(sp.label, a, b, text[a:b], True)
-            if a < b and not any(_overlaps(candidate, t) for t in taken):
-                taken.append(candidate)
-    return sorted(list(hits) + taken, key=lambda h: h.start)
+            if a < b:
+                taken.append(Hit(sp.label, a, b, text[a:b], True))
+    kept = [h for h in hits if h.valid or not any(t.start <= h.start and h.end <= t.end for t in taken)]
+    return sorted(kept + taken, key=lambda h: h.start)
 
 
 def anonymize_text(text: str, cfg, pmap, ner: Callable | None = None) -> tuple[str, list[CheckResult]]:
@@ -426,7 +431,7 @@ def anonymize_text(text: str, cfg, pmap, ner: Callable | None = None) -> tuple[s
     ner_hits: list[Hit] = []
     if ner is not None:
         merged = merge_ner(text, hits, ner(text), d.get("allow_terms", []), d.get("allow_persons", []))
-        ner_hits = [h for h in merged if not any(h is r for r in hits)]
+        ner_hits = [h for h in merged if h.type in NER_TYPES and h.valid and not any(h is r for r in hits)]
         hits = merged
     out = text
     for h in sorted((h for h in hits if h.valid), key=lambda h: h.start, reverse=True):

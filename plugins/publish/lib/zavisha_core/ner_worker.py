@@ -7,6 +7,7 @@ Exit codes: 0 ok, 3 model could not be loaded, 4 gliner2/torch could not be impo
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sys
@@ -62,8 +63,8 @@ def _entities(result, chunk: str, base: int, threshold: float):
 
 
 def merge_spans(spans: list[tuple[int, int, str, float]]) -> list[tuple[int, int, str, float]]:
-    """Union of overlapping spans of one label (best score kept), then the better-scored span of two
-    overlapping spans of different labels."""
+    """Union of overlapping spans of one label (best score kept); where spans of different labels overlap the
+    better-scored one keeps the overlap and the other keeps only its uncovered parts."""
     merged: list[list] = []
     for a, b, label, score in sorted(spans, key=lambda s: (s[2], s[0], s[1])):
         last = merged[-1] if merged else None
@@ -72,9 +73,17 @@ def merge_spans(spans: list[tuple[int, int, str, float]]) -> list[tuple[int, int
         else:
             merged.append([a, b, label, score])
     kept: list[list] = []
-    for span in sorted(merged, key=lambda s: (-s[3], -(s[1] - s[0]), s[0])):
-        if not any(span[0] < k[1] and k[0] < span[1] for k in kept):
-            kept.append(span)
+    for a, b, label, score in sorted(merged, key=lambda s: (-s[3], -(s[1] - s[0]), s[0])):
+        # the lower-scored span keeps the parts the better spans do not cover: nothing is left in clear text
+        cursor = a
+        for k in sorted(kept, key=lambda k: k[0]):
+            if k[1] <= cursor or k[0] >= b:
+                continue
+            if k[0] > cursor:
+                kept.append([cursor, k[0], label, score])
+            cursor = max(cursor, k[1])
+        if cursor < b:
+            kept.append([cursor, b, label, score])
     return [tuple(s) for s in sorted(kept)]
 
 
@@ -97,18 +106,22 @@ def main() -> int:
     except (ValueError, KeyError, TypeError):
         sys.stderr.write("bad worker input\n")
         return 1
+    # Libraries may print progress to stdout: stdout carries only the JSON, anything else goes to stderr.
     try:
-        from gliner2 import GLiNER2
+        with contextlib.redirect_stdout(sys.stderr):
+            from gliner2 import GLiNER2
     except Exception as exc:  # ImportError, or an OS error while loading a native library
         sys.stderr.write(f"gliner2 not importable: {type(exc).__name__}: {exc}\n")
         return 4
     try:
-        model = GLiNER2.from_pretrained(model_id)
+        with contextlib.redirect_stdout(sys.stderr):
+            model = GLiNER2.from_pretrained(model_id)
     except Exception as exc:  # no network and no cached model, or a library that cannot load
         sys.stderr.write(f"model unavailable: {type(exc).__name__}: {exc}\n")
         return 3
     try:
-        spans = extract_spans(model, text, labels, threshold)
+        with contextlib.redirect_stdout(sys.stderr):
+            spans = extract_spans(model, text, labels, threshold)
     except Exception as exc:  # the message may quote the text: print the type only
         sys.stderr.write(f"extraction failed: {type(exc).__name__}\n")
         return 1

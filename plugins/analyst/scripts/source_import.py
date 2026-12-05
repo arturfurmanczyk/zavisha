@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4", "pymupdf", "python-docx", "openpyxl", "python-pptx"]
 # ///
-"""Import a raw source as anonymised Markdown: uv run --script source_import.py RAW_FILE [--root PATH] [--images-reviewed] [--allow-download]
+"""Import a raw source as anonymised Markdown: uv run --script source_import.py RAW_FILE [--root PATH] [--images-reviewed] [--allow-ner-download]
 
 Converts a PDF, DOCX, XLSX, PPTX or image from raw/ into sources/<name>/ (Markdown, with page, sheet or slide
 markers), anonymises the text by `privacy.level` from .zavisha/config.yml and records it in sources/manifest.yml.
@@ -23,8 +23,8 @@ from zavisha_core.results import CheckResult, exit_code, format_results  # noqa:
 from zavisha_core.sources import import_source  # noqa: E402
 
 
-def run(raw: Path, root: Path, images_reviewed: bool = False, allow_download: bool = False) -> list[CheckResult]:
-    return import_source(raw, root, images_reviewed, allow_download=allow_download)
+def run(raw: Path, root: Path, images_reviewed: bool = False, allow_ner_download: bool = False) -> list[CheckResult]:
+    return import_source(raw, root, images_reviewed, allow_download=allow_ner_download)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,11 +33,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     parser.add_argument("--images-reviewed", action="store_true",
                         help="the human confirmed that the images contain no sensitive data")
-    parser.add_argument("--allow-download", action="store_true",
+    parser.add_argument("--allow-ner-download", action="store_true",
                         help="level full: the user agreed to download the local NER model (name and size shown first)")
     args = parser.parse_args(argv)
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    results = run(Path(args.raw_file), root, args.images_reviewed, args.allow_download)
+    results = run(Path(args.raw_file), root, args.images_reviewed, args.allow_ner_download)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(format_results(results))
     return exit_code(results)

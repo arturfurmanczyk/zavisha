@@ -285,3 +285,64 @@ def test_engine_import_runtime_error_unverified(project, whisper, monkeypatch):
     results = _load_script().run(raw, project)
     assert [(r.check_id, r.status) for r in results] == [("media.engine", CheckStatus.UNVERIFIED)]
     assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+
+
+# --- level full: the NER has its own consent flag ---------------------------------------------------------------
+
+def _full(project):
+    (project / ".zavisha" / "config.yml").write_text('privacy:\n  level: "full"\n', encoding="utf-8")
+
+
+def _fake_ner_run(monkeypatch, code=3, stderr="model unavailable: OSError"):
+    import subprocess
+
+    from zavisha_core import ner as ner_mod
+
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs["env"]))
+        return subprocess.CompletedProcess(cmd, code, "", stderr)
+
+    monkeypatch.setattr(ner_mod, "run_bounded", fake_run)
+    return calls
+
+
+def test_ner_flag_is_passed_through_and_whisper_flag_is_not(project, whisper, monkeypatch):
+    mod = _load_script()
+    seen = []
+    monkeypatch.setattr(mod, "import_source", lambda *a, **k: seen.append(k["allow_download"]) or [])
+    raw = _put(project, "call.wav", "tone.wav")
+    mod.run(raw, project)
+    mod.run(raw, project, allow_download=True)  # Whisper consent alone
+    mod.run(raw, project, allow_ner_download=True)
+    assert seen == [False, False, True]
+
+
+def test_whisper_flag_alone_does_not_enable_the_ner_download(project, whisper, monkeypatch):
+    _full(project)
+    calls = _fake_ner_run(monkeypatch)
+    raw = _put(project, "call.wav", "tone.wav")
+    results = _load_script().run(raw, project, allow_download=True)
+    assert calls and "--offline" in calls[0][0] and calls[0][1]["HF_HUB_OFFLINE"] == "1"
+    assert _by_id(results, "privacy.level")[0].status is CheckStatus.FAILED
+    assert "--allow-ner-download" in _by_id(results, "privacy.level")[0].message
+
+
+def test_ner_flag_enables_the_ner_download(project, whisper, monkeypatch):
+    _full(project)
+    calls = _fake_ner_run(monkeypatch)
+    raw = _put(project, "call.wav", "tone.wav")
+    _load_script().run(raw, project, allow_ner_download=True)
+    assert calls and "--offline" not in calls[0][0] and "HF_HUB_OFFLINE" not in calls[0][1]
+
+
+def test_level_full_whisper_available_ner_unavailable_quarantines(project, whisper, monkeypatch):
+    _full(project)
+    _fake_ner_run(monkeypatch)
+    raw = _put(project, "call.wav", "tone.wav")
+    results = _load_script().run(raw, project)
+    assert _by_id(results, "privacy.level")[0].status is CheckStatus.FAILED
+    assert whisper.calls == []  # NER availability was checked before transcribing
+    assert not raw.exists() and (project / "raw" / "_quarantine" / "call.wav").is_file()
+    assert not [p for p in (project / "sources").rglob("*") if p.is_file()] if (project / "sources").exists() else True

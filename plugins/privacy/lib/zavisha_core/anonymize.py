@@ -90,19 +90,23 @@ def quarantine_file(src: Path, root: Path) -> Path:
     return dest
 
 
-def mask_text(text: str, root: Path, cfg) -> str:
-    """Pseudonymise a short string (a file name) with the project's map; findings are not reported."""
+def mask_text(text: str, root: Path, cfg, ner=None) -> str:
+    """Pseudonymise a short string (a file name) with the project's map; findings are not reported.
+
+    With `ner` (level full) the NER masks it too; `NerUnavailable` propagates."""
     pmap = PseudonymMap.for_project(root)
     pmap.load()
-    masked, _ = anonymize_text(text, cfg, pmap)
+    masked, _ = anonymize_text(text, cfg, pmap, ner)
     pmap.save()
     return masked
 
 
 def apply_level(src: Path, out: Path, level: str, root: Path, cfg, allow_download: bool = False,
-                ner_factory=SubprocessNer) -> list[CheckResult]:
+                ner_factory=SubprocessNer, quarantine: bool = True) -> list[CheckResult]:
     """Write the anonymised `src` to `out`. Level off copies unchanged; level full adds local NER to the rules
-    and, when NER is unavailable, quarantines `src` and fails (never a silent fall back to rules)."""
+    and, when NER is unavailable, fails and (with `quarantine`) moves `src` to the quarantine, never falling
+    back to rules. `allow_download` lets NER download its model (after the user agreed to name and size);
+    a caller that owns a derived copy of the source passes `quarantine=False` and deletes the copy itself."""
     if level == "off":
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, out)
@@ -120,10 +124,12 @@ def apply_level(src: Path, out: Path, level: str, root: Path, cfg, allow_downloa
             try:
                 masked, results = anonymize_text(text, cfg, pmap, ner_factory(DEFAULT_MODEL_ID, allow_download))
             except NerUnavailable as exc:
-                return _ner_failed(src, root, exc.message(), exc.size_mb)
+                return ner_failed(src, root, exc.message(), exc.size_mb, quarantine)
+            except PseudonymError:
+                raise  # a key or map problem, reported like at rules
             except Exception as exc:  # noqa: BLE001 - fail closed: no NER result, no output
-                return _ner_failed(src, root, f"the NER step failed ({type(exc).__name__}); nothing was written",
-                                   NER_SIZE_MB)
+                return ner_failed(src, root, f"the NER step failed ({type(exc).__name__}); nothing was written",
+                                  NER_SIZE_MB, quarantine)
         else:
             masked, results = anonymize_text(text, cfg, pmap)
         pmap.save()
@@ -134,10 +140,11 @@ def apply_level(src: Path, out: Path, level: str, root: Path, cfg, allow_downloa
     return [CheckResult(r.check_id, r.status, r.message, r.location or show(out, root)) for r in results]
 
 
-def _ner_failed(src: Path, root: Path, message: str, size_mb: int) -> list[CheckResult]:
-    dest = quarantine_file(src, root)
-    return [CheckResult("privacy.level", CheckStatus.FAILED,
-                        f"level full needs local NER, which is unavailable: {message} (model size about {size_mb} MB). "
-                        "The source was quarantined and nothing was written; only the user may choose level rules "
-                        "for this run instead",
-                        show(dest, root))]
+def ner_failed_message(message: str, size_mb: int) -> str:
+    return (f"level full needs local NER, which is unavailable: {message} (model size about {size_mb} MB). "
+            "Nothing was written; only the user may choose level rules for this run instead")
+
+
+def ner_failed(src: Path, root: Path, message: str, size_mb: int, quarantine: bool = True) -> list[CheckResult]:
+    location = show(quarantine_file(src, root), root) if quarantine else show(src, root)
+    return [CheckResult("privacy.level", CheckStatus.FAILED, ner_failed_message(message, size_mb), location)]
