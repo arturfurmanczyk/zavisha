@@ -88,7 +88,7 @@ Skille `analyst` tworzą łańcuch; każdy krok czyta szkice poprzednich i zapis
 12. `/zavisha:gate`: kontrole deterministyczne.
 13. `approve`: wyłącznie Ty.
 
-Każde twierdzenie wskazuje źródło (`S-004#page-2`, a dla nagrania `S-004@00:03:12`, z krótkim cytatem). Wiersz bez źródła ma oznaczenie `ASSUMPTION`. Cały łańcuch zadaje najwyżej 5 pytań, każde z odpowiedzią domyślną; przy `question_mode: defaults` nie pyta wcale, a każda przyjęta odpowiedź trafia do `knowledge/analysis/assumptions.md`. Skille zapisują wyłącznie szkice i za fakt uznają tylko pliki ze `status: approved`.
+Każde twierdzenie wskazuje źródło (`S-004#page-2`, a dla nagrania `S-004@00:03:12`, z krótkim cytatem). Wiersz bez źródła ma oznaczenie `ASSUMPTION`. Cały łańcuch zadaje najwyżej 5 pytań, każde z odpowiedzią domyślną; przy `question_mode: defaults` nie pyta wcale, a każda przyjęta odpowiedź trafia do `knowledge/analysis/assumptions.md`. Skille zapisują wyłącznie szkice i za fakt uznają tylko pliki ze `status: approved`. Nowy łańcuch ze świeżym limitem 5 pytań (na przykład dla nowego tematu) zaczynasz poleceniem `chain.py new` z folderu `scripts/` pluginu analyst (`uv run --script <plugin analyst>/scripts/chain.py new`), uruchomionym w katalogu projektu.
 
 ### Nagrania
 

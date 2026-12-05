@@ -44,3 +44,5 @@ Reverse prompt: instead of asking open questions one by one, state your default 
   default without asking.
 - Each accepted answer becomes an `A-NNN` row in `knowledge/analysis/assumptions.md` with its origin and impact.
 - Questions are recorded and counted only by `chain.py`; never write them by hand.
+- A new chain (a fresh budget of 5) starts only when the user asks for one: `chain.py new`. Never start one
+  yourself to get around a spent budget.

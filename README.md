@@ -88,7 +88,7 @@ The `analyst` skills form a chain; each step reads the drafts of the previous on
 12. `/zavisha:gate`: the deterministic checks.
 13. `approve`: only you.
 
-Every claim cites its source (`S-004#page-2`, or `S-004@00:03:12` for a recording, with a short quote). A row without a source is marked `ASSUMPTION`. The whole chain asks at most 5 questions, each with a default; with `question_mode: defaults` it asks none, and every accepted answer is recorded in `knowledge/analysis/assumptions.md`. The skills write drafts only and treat only `status: approved` files as fact.
+Every claim cites its source (`S-004#page-2`, or `S-004@00:03:12` for a recording, with a short quote). A row without a source is marked `ASSUMPTION`. The whole chain asks at most 5 questions, each with a default; with `question_mode: defaults` it asks none, and every accepted answer is recorded in `knowledge/analysis/assumptions.md`. The skills write drafts only and treat only `status: approved` files as fact. To start a new chain with a fresh budget of 5 questions (for example for a new topic), run `chain.py new` from the analyst plugin's `scripts/` folder (`uv run --script <analyst plugin>/scripts/chain.py new`) in the project root.
 
 ### Recordings
 

@@ -101,8 +101,9 @@ quarantined before any model question. Show the result table as it is:
 - `media.package` `error`: faster-whisper or PyAV is not installed because the script was not run through
   `uv run --script`. Rerun it that way with the resolved path. The file stays in `raw/`, and
   `--allow-download` does not help here.
-- `sources.import` `passed`: the transcript is in `sources/S-NNN/S-NNN.md` with `<!-- time: hh:mm:ss -->`
-  markers; cite it as `S-NNN@hh:mm:ss`.
+- `sources.import` `passed`: the transcript is in `sources/S-NNN/S-NNN.md` (at level `off`: in a folder named
+  after the raw file) with `<!-- time: hh:mm:ss -->` markers; cite it as `S-NNN@hh:mm:ss`, with the id from
+  `sources/manifest.yml`.
 - `sources.speakers` `unverified` (always): speakers are not separated. Tell the user; they label speakers with
   `/analyst:interview-transcript`.
 - `sources.transcript` `unverified` "no speech recognised": the files were still imported (for a video, the

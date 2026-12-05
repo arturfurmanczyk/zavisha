@@ -34,7 +34,8 @@ For each file, invoke `/analyst:source-import` with the Skill tool (skill `analy
 file, passing the file's name under `raw/`. Let that skill run its own command and follow its rules; do not
 copy its command or call its script yourself. Keep the statuses in its result table as shown
 (`passed`, `unverified`, `failed`, `error`) and do not chain several files into one call. On `error`, stop for
-that file and relay the message; the original moved to `raw/_quarantine/`, which you must not read. Respect `privacy.mode`: `never` means do not import,
+that file and relay the message. Most errors move the original to `raw/_quarantine/`, which you must not
+read; a `media.package`, `sources.transcript` or `sources.frames` error keeps the file where it was in `raw/`. Respect `privacy.mode`: `never` means do not import,
 `ask` means ask once before the first import.
 
 Images: with any `privacy.level` other than `off` no image reaches `sources/`. Never pass `--images-reviewed`
@@ -47,7 +48,8 @@ You run no shell command on `raw/` yourself: only the `source-import` skill does
 
 Read only `sources/`. `sources/manifest.yml` maps each id to `original_name` (pseudonymised), kind and files.
 Folder and file names are `sources/S-NNN/S-NNN.md` at `privacy.level` `rules` or `full`, and the raw file stem
-at level `off`. Use the actual folder name in citations.
+at level `off`. Cite a source by its `S-NNN` id from `sources/manifest.yml` (`S-NNN#page-N`,
+`S-NNN@hh:mm:ss`), never by the folder name.
 
 When you search, name `sources/` or `knowledge/` explicitly. While `raw/` exists, never Grep or Glob from the
 project root, and never Read, Grep or Glob inside `raw/`.
