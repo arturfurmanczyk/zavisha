@@ -28,10 +28,18 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" ask --skill interview-p
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" answer <Q-id> --answer "<answer>" --origin user --impact "<what it changes>"
 ```
 
-Run `status` first. If the budget is spent, or `question_mode` is `defaults`, do not ask: record the default
-through `chain.py answer ... --origin default` and carry on. Never write questions or `A-NNN` rows by hand.
-A default is allowed for the duration and the channel; for an unknown business fact write "no data" and add it
-to open questions.
+Run `status` first, then:
+
+- While budget remains, always use `chain.py ask` with a default. In `question_mode: ask`, wait for the user
+  and then `answer --origin user`. In `question_mode: defaults`, do not ask the user: `answer` the same Q-id at
+  once with `--origin default`. Either way `chain.py` creates an `A-NNN` row.
+- When `ask` is refused (the budget is spent, `chain.budget` `failed`, no Q-id), create no `A-NNN`. Write
+  "no data" in the artifact, add a row to `open-questions`, and say so in your summary to the user.
+- A default never contains a number or a business fact (`chain.py` rejects a default answer with a digit).
+  For the duration use the default "no data / to be agreed"; record a number only with `--origin user`
+  after the user confirms it. The same holds for the date and any limit.
+
+Never write questions or `A-NNN` rows by hand.
 
 Write the script commands with the resolved plugin path (no `${...}`), as single plain commands from the
 project root.
@@ -60,7 +68,7 @@ and `sources` to what you used.
   - Order: warm-up, current process, exceptions and problems, rules and numbers, wrap-up
     ("Who else should I talk to?").
   - Fit the count to the time: about four questions per 30 minutes.
-- `logistics`: date, channel, duration, and the recording line: recording needs the interviewee's consent
+- `logistics`: date, channel, duration (a confirmed figure or "no data / to be agreed"), and the recording line: recording needs the interviewee's consent
   (ask at the start, note the answer); the recording stays on this computer in `raw/` and is never uploaded.
   If there is no consent, plan for notes only.
 - `open-questions`: what the plan cannot settle (for example an unknown date). Put there only what is really open.

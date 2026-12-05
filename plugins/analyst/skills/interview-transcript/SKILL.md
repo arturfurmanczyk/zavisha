@@ -19,8 +19,16 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" ask --skill interview-t
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/chain.py" answer <Q-id> --answer "<answer>" --origin user --impact "<what it changes>"
 ```
 
-Run `status` first. If the budget is spent or `question_mode` is `defaults`, do not ask; record the default
-with `--origin default`. Never write questions or `A-NNN` rows by hand. A draft input may be used, but list it
+Run `status` first, then:
+
+- While budget remains, always use `chain.py ask` with a default. In `question_mode: ask`, wait for the user
+  and then `answer --origin user`. In `question_mode: defaults`, do not ask the user: `answer` the same Q-id at
+  once with `--origin default`. Either way `chain.py` creates an `A-NNN` row.
+- When `ask` is refused (the budget is spent, `chain.budget` `failed`, no Q-id), create no `A-NNN`. Write
+  "no data" in the artifact, add a row to `open-questions`, and say so in the summary to the user.
+- A default never contains a number or a business fact (`chain.py` rejects a default answer with a digit).
+
+Never write questions or `A-NNN` rows by hand. A draft input may be used, but list it
 in `inputs` and do not present it as confirmed. Write commands with the resolved plugin path, as single plain
 commands from the project root.
 
@@ -56,11 +64,16 @@ Keep `status: draft` and `ai_generated: true`; set `sources` to the `S-NNN` used
   - Remove fillers and false starts ("um", "you know", repeated words). Keep the meaning, numbers and
     names of things exactly as said.
   - Keep every `[hh:mm:ss]` marker in its place and in order. Add no text, no explanation and no marker the
-    source does not have. If notes have no time markers, number the blocks with `[00:00:00]`-style ordinals
-    in source order and say in the summary that the markers are positions, not clock time.
-  - Mark speakers by role: `Interviewer`, `ROLE-NNN`. Propose the mapping from the interview plan and the
-    cues in the text, then confirm it with the user through `chain.py ask`, with your proposal as the default.
-    A line you cannot attribute stays `Speaker?`; never guess to fill the gap.
+    source does not have. If notes have no time markers, number the blocks `[00:00:01]`, `[00:00:02]`, ...
+    one per block in source order, and say in the summary that the markers are positions, not clock time.
+    A finding's `Time` must be one of these stamps.
+  - Mark speakers by role: `Interviewer`, `ROLE-NNN`. Show the user your proposed mapping (from the plan and
+    the cues in the text) and ask to confirm it through `chain.py ask`; the default answer is "not
+    confirmed, keep Speaker?" (a default cannot hold an id with digits). Use a role only after the user
+    confirms it with `--origin user`. Without confirmation (default, spent budget) every line stays
+    `Speaker?` and an open question records the proposed mapping. Never guess to fill the gap.
+  - In notes, replace any personal name with the person's role; if the role is unclear, use `Speaker?`, flag
+    it in `open-questions` or ask. Names never go into the transcript.
 - `summary`: three to five sentences, only things stated in the transcript, each fact with `INT-NNN@hh:mm:ss`.
 - `findings`: table `ID | Kind | Finding | Time | Speaker`. `ID` continues `F-NNN` within the file.
   - `Kind` is exactly one of `relation | observation | conclusion | proposal`. A `relation` is what the

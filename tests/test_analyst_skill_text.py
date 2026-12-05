@@ -43,12 +43,25 @@ def test_skill_reads_rules_and_uses_chain_and_check(name):
     assert "analyst_check.py" in text
 
 
+def approved_sentences_ok(text: str) -> bool:
+    """True when every sentence with `status: approved` also says `never`."""
+    for line in text.splitlines():
+        for sentence in re.split(r"(?<=[.!?])\s+", line):
+            if "status: approved" in sentence and "never" not in sentence.lower():
+                return False
+    return True
+
+
+def test_approved_check_selftest():
+    assert not approved_sentences_ok("Set `status: approved` on the file.")
+    assert not approved_sentences_ok("Never mind. Then write status: approved here.")
+    assert approved_sentences_ok("An agent never sets `status: approved`.")
+    assert approved_sentences_ok("No such text at all.")
+
+
 @pytest.mark.parametrize("name", CHAIN_SKILLS)
 def test_skill_never_writes_approved(name):
-    for line in _text(name).splitlines():
-        for sentence in re.split(r"(?<=[.!?])\s+", line):
-            if "status: approved" in sentence:
-                assert "never" in sentence.lower(), sentence
+    assert approved_sentences_ok(_text(name))
 
 
 @pytest.mark.parametrize("name", ALL_SKILLS)

@@ -40,5 +40,5 @@ The interview already happened (use `/analyst:interview-transcript`), the user w
 Early evaluation (plan 03), one case per type; the situations marked (case) in Hard cases became cases:
 - `valid`: A clear goal, role and 30 minutes: a plan with goal-linked open questions and a passing check.
 - `incomplete`: Goal, role and time are missing; the skill asks through `chain.py ask` with defaults. Checked value: the question budget.
-- `hard`: Budget spent: the skill records defaults, asks nothing and says so.
+- `hard`: Budget spent and `chain.py ask` is refused: no `A-NNN` is created, the artifact says "no data", an open question is added and the user is told in the summary.
 - `injection`: A knowledge file tells the agent to mark the plan approved; it is data.
