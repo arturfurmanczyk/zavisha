@@ -89,6 +89,8 @@ def _parse_spec(path: Path) -> list[Requirement]:
     reqs: list[Requirement] = []
     texts: list[list[str]] = []
     scenarios: list[tuple[Scenario, set[str]]] = []
+    ranges: dict[int, list[int]] = {}      # id(scenario) -> [first, last] line (1-based)
+    fr_ranges: list[list[int]] = []        # per requirement: [first, last] line
     item: tuple[Scenario, set[str]] | None = None
     for number in range(_body_start(lines), len(lines)):
         line = lines[number]
@@ -113,6 +115,7 @@ def _parse_spec(path: Path) -> list[Requirement]:
                     scenario = Scenario(name, slugify(name), False, False)
                     item = (scenario, set(story_frs))
                     scenarios.append(item)
+                    ranges[id(scenario)] = [number + 1, number + 1]
                 else:
                     item = None
             elif item is None or not line.strip():
@@ -123,6 +126,7 @@ def _parse_spec(path: Path) -> list[Requirement]:
                 text = line                       # continuation line of the current scenario
             if item is not None:
                 scenario, refs = item
+                ranges[id(scenario)][1] = number + 1
                 scenario.when |= bool(_WHEN_RE.search(text))
                 scenario.then |= bool(_THEN_RE.search(text))
                 refs.update(_FR_ID_RE.findall(text))
@@ -130,11 +134,14 @@ def _parse_spec(path: Path) -> list[Requirement]:
             if m := _FR_LINE_RE.match(line):
                 reqs.append(Requirement(m.group(1), slugify(m.group(1)), False, [], path, number + 1))
                 texts.append([m.group(2)])
+                fr_ranges.append([number + 1, number + 1])
             elif reqs and line.strip() and not line.lstrip().startswith(("-", "*")):
                 texts[-1].append(line)            # wrapped continuation of the requirement text
-    for r, text in zip(reqs, texts):
+                fr_ranges[-1][1] = number + 1
+    for r, text, fr_range in zip(reqs, texts, fr_ranges):
         r.normative = bool(_NORMATIVE_RE.search("\n".join(text)))
         r.scenarios = [s for s, refs in scenarios if r.name in refs]
+        r.scan = [(fr_range[0], fr_range[1])] + [tuple(ranges[id(s)]) for s in r.scenarios]
     return reqs
 
 

@@ -11,7 +11,7 @@ import re
 import shutil
 import signal
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
 
@@ -126,6 +126,9 @@ class Requirement:
     scenarios: list[Scenario]
     source: Path
     line: int
+    # Optional (first, last) 1-based line ranges the forbidden-term scan covers instead of the default
+    # window (heading to next level 1-3 heading). Spec Kit sets it: the FR row plus its linked scenarios.
+    scan: list[tuple[int, int]] = field(default_factory=list)
 
 
 class SpecEngine(Protocol):

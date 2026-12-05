@@ -174,3 +174,33 @@ def test_gate_scope_uses_specs_dir():
     assert scope.is_candidate(SPEC_REL)
     assert not scope.is_candidate("specs/001-task-reminders/plan.md")
     assert list(scope.change_dirs.values()) == [CHANGE]
+
+
+def _term_hits(root: Path):
+    from zavisha_core.gates import run_b1
+    (root / ".zavisha").mkdir(exist_ok=True)
+    (root / ".zavisha" / "config.yml").write_text("spec_engine: speckit\n", encoding="utf-8")
+    return [r for r in run_b1(root, [root / SPEC_REL], None)
+            if r.check_id == "b1.forbidden-term" and r.status is CheckStatus.FAILED]
+
+
+def test_forbidden_term_in_non_last_fr_reported_once(tmp_path):
+    text = _spec(fr_lines="- **FR-001**: System MUST send one reminder as fast as possible.\n"
+                          "- **FR-002**: System MUST log it.")
+    root = _project(tmp_path, text)
+    hits = _term_hits(root)
+    line = text.splitlines().index("- **FR-001**: System MUST send one reminder as fast as possible.") + 1
+    assert [h.location for h in hits] == [f"{root.resolve() / SPEC_REL}:{line}"] or \
+        [h.location.rsplit(":", 1)[1] for h in hits] == [str(line)]
+
+
+def test_forbidden_term_in_linked_scenario_reported_once(tmp_path):
+    text = _spec().replace("one reminder is sent", "one reminder is sent as fast as possible")
+    root = _project(tmp_path, text)
+    line = next(i for i, x in enumerate(text.splitlines(), 1) if "as fast as possible" in x)
+    assert [h.location.rsplit(":", 1)[1] for h in _term_hits(root)] == [str(line)]
+
+
+def test_forbidden_term_outside_fr_and_scenarios_not_scanned(tmp_path):
+    root = _project(tmp_path, _spec(extra="\n### Key Entities\n\n- **Task**: handled as fast as possible.\n"))
+    assert _term_hits(root) == []

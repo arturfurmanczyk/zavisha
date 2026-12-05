@@ -488,6 +488,11 @@ def _rule_terms(target: Path, lang: str) -> list[CheckResult]:
 def _requirement_items(req: Requirement, lines: list[str]) -> tuple[list[tuple[int, str]], bool]:
     """The requirement heading and the lines under it (text and scenarios) up to the next heading of
     level 1-3, as (line number, text) outside fenced code, and whether a fence was left unclosed."""
+    if req.scan:    # the engine named the exact ranges (fenced lines were already left out by its parser)
+        found: list[tuple[int, str]] = []
+        for first, last in req.scan:
+            found += _numbered_lines("\n".join(lines[first - 1:last]), first)[0]
+        return found, False
     body: list[str] = []
     fence = FenceTracker()
     for index, line in enumerate(lines[req.line - 1:]):
@@ -517,7 +522,8 @@ def _spec_checks(scope: _Scope, change: str, sources: set[Path] | None, lang: st
             results.append(_result("spec.read", CheckStatus.ERROR, f"cannot read spec: {exc}", str(req.source)))
             continue
         found, open_fence = _requirement_items(req, lines)
-        items.setdefault(req.source, []).extend(found)
+        seen = items.setdefault(req.source, [])
+        seen.extend(item for item in found if item not in seen)   # scenarios may be linked to several FRs
         if open_fence:
             unclosed.add(req.source)
     for path, found in items.items():
