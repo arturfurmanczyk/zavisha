@@ -35,11 +35,13 @@ Run `status` first, then:
   (its id is the next free `Q-` number in `knowledge/`, highest plus one; never reuse a chain Q-id), and say so
   in the summary.
 - A default never contains a number or an id (`chain.answer` rejects it with `chain.default-number`). A question
-  whose answer is a number or an id is therefore never asked in `defaults` mode: write "no data" and add an open
+  whose answer is a number or an id (a size in hours, a limit, which `SYS-` or `IF-` is meant) is therefore never asked in `defaults` mode: write "no data" and add an open
   question. Record such a value only with `--origin user`, after the user confirms it.
 - A default is never a finding. When the code and the sources do not say, the default is "no data / to be agreed".
 - `ASSUMPTION` is written only with an `A-NNN` from an answered question. Without one, write "no data" and an
   open question instead.
+- A `SYS-`, `CNT-` or `IF-` id is cited only when it is defined in `knowledge/` (`arch.ref-defined` fails on an
+  undefined id). When it is not defined, write "no data" plus an open question.
 
 Never write questions or `A-NNN` rows by hand. Write commands as single plain commands from the project root.
 
@@ -111,6 +113,8 @@ an id, so never repeat an existing id in a first column, and take the next numbe
   holds one is named as "present, not read" and the connection details are "no data" plus an open question.
 - **Risks.** Rows `Risk | Impact | Mitigation | Source`, each with `path:LINE`, `S-NNN`, or `ASSUMPTION` plus an
   `A-NNN`. A performance, cost or SLA number only when a source gives it, with a quote; otherwise "no data".
+- **Unknowns.** An unknown is written as plain `no data (Q-NNN)` and is never tagged `ASSUMPTION`; `ASSUMPTION`
+  is only for an assumption the user actually answered, with its `A-NNN`.
 - **Open questions.** Every "no data", every refused question, every inventory note about skipped files and a
   `truncated` inventory as a `Q-NNN` row.
 

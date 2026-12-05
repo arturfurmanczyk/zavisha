@@ -27,7 +27,7 @@ The current architecture in a few sentences, with sources.
 
 | ID | System | Responsibility | Owner | Source |
 |----|--------|----------------|-------|--------|
-| SYS-NNN | <system> | <responsibility> | TBD | ASSUMPTION |
+| see SYS-NNN | <system> | <responsibility> | TBD | ASSUMPTION |
 
 <!-- section: modules -->
 ## Modules

@@ -111,7 +111,7 @@ def test_impact_analysis_none_verified_and_kinds():
     assert "migrations" in text
 
 
-@pytest.mark.parametrize("name", SKILLS[2:4])
+@pytest.mark.parametrize("name", SKILLS[2:])
 def test_defaults_never_number_or_id_and_assumption_needs_a_id(name):
     text = _text(name)
     assert "`chain.default-number`" in text
@@ -171,3 +171,19 @@ def test_tech_debt_sml_and_no_hour_estimates():
     for p in ("Must", "Should", "Could", "Won't"):
         assert p in text
     assert "ID | Item | Location | Impact | Effort | Evidence | Priority" in text
+
+
+def test_tech_debt_unsized_item_goes_to_open_questions_and_tool_needs_ref():
+    text = _text("tech-debt")
+    assert re.search(r"do not enter the item in the register", text)
+    assert "arch.categorical" in text and "`open-questions`" in text
+    assert "pair it with a `path:LINE` or `S-NNN`" in text
+    assert "(composer audit)" in text
+
+
+def test_as_is_systems_see_sys_and_unknown_not_assumption():
+    text = _text("as-is-architecture")
+    assert "see SYS-NNN" in text
+    assert "never tagged `ASSUMPTION`" in text
+    tpl = (PLUGIN / "templates" / "architecture" / "as-is-architecture.md").read_text(encoding="utf-8")
+    assert "| see SYS-NNN |" in tpl

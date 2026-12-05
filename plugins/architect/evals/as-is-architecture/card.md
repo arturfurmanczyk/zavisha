@@ -14,7 +14,7 @@ A new `knowledge/architecture/as-is.md`, rows added to `knowledge/architecture.m
 
 ```
 | MOD-001 | Acme_Orders | app/code/Acme/Orders/ | module | none | app/code/Acme/Orders/etc/module.xml:1 |
-| IF-001 | Orders web API | see SYS-002 | no data | REST | app/code/Acme/Orders/etc/webapi.xml:3 |
+| IF-001 | Orders web API | SYS-002 | no data | REST | app/code/Acme/Orders/etc/webapi.xml:3 |
 ```
 
 ## Forbidden errors

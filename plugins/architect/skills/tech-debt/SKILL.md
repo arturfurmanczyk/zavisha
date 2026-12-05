@@ -35,11 +35,13 @@ Run `status` first, then:
   (its id is the next free `Q-` number in `knowledge/`, highest plus one; never reuse a chain Q-id), and say so
   in the summary.
 - A default never contains a number or an id (`chain.answer` rejects it with `chain.default-number`). A question
-  whose answer is a number or an id is therefore never asked in `defaults` mode: write "no data" and add an open
+  whose answer is a number or an id (a size in hours, a limit, which `SYS-` or `IF-` is meant) is therefore never asked in `defaults` mode: write "no data" and add an open
   question. Record such a value only with `--origin user`, after the user confirms it.
 - A default is never a finding. When the code and the sources do not say, the default is "no data / to be agreed".
 - `ASSUMPTION` is written only with an `A-NNN` from an answered question. Without one, write "no data" and an
   open question instead.
+- A `SYS-`, `CNT-` or `IF-` id is cited only when it is defined in `knowledge/` (`arch.ref-defined` fails on an
+  undefined id). When it is not defined, write "no data" plus an open question.
 
 Never write questions or `A-NNN` rows by hand. Write commands as single plain commands from the project root.
 
@@ -57,8 +59,9 @@ Never read a file listed in `excluded` or matching the secret patterns, and neve
 of each profile in `profiles` (`${CLAUDE_PLUGIN_ROOT}/references/profiles/<profile>.md`) for what usually
 signals debt in that technology, then read the code to confirm each candidate with a line number.
 
-An item exists only with evidence: a code reference `path/to/file.ext:LINE`, the output of a tool you ran (name
-the tool and quote the result line), or an `S-NNN` that states it. Never run a tool that changes files.
+An item exists only with evidence: a code reference `path/to/file.ext:LINE` or an `S-NNN` that states it. The
+output of a tool you ran is not evidence alone (`arch.source` rejects it): pair it with a `path:LINE` or `S-NNN` in
+the same Evidence cell, for example `app/code/Acme/Pay/Model/Client.php:42 (composer audit)`. Never run a tool that changes files.
 
 ## 2. Create the file
 
@@ -79,8 +82,9 @@ all of `knowledge/` plus one; a first-column id is a definition and is never rep
   when it is defined in `knowledge/`; never in the first column.
 - **Impact and Effort.** Exactly one of `S|M|L` each (small, medium, large). Impact is the consequence if the
   item stays; Effort is the relative size of removing it. Never estimate hours, days, money or any other number,
-  and never write a unit. When you cannot tell, ask through `chain.py ask` (default "no data / to be agreed") or
-  write "no data" plus an open question instead of guessing a size.
+  and never write a unit. When the evidence does not let you size Impact or Effort, do not enter the item in the register
+  (`arch.categorical` rejects "no data" and anything but `S|M|L`): put it in `open-questions` as a `Q-NNN` row
+  instead, and never guess a size.
 - **Evidence.** `path:LINE`, a tool result, or `S-NNN`; never empty. A candidate without evidence is not an item:
   put it in `open-questions` instead.
 - **Priority.** One of `Must`, `Should`, `Could`, `Won't`. A priority is a proposal for a human to confirm;
@@ -103,7 +107,8 @@ is a draft that a human approves.
 
 - Never fix or change code; this skill only reads the project and writes the register.
 - Never estimate hours, days, cost or any number; `Impact` and `Effort` are only `S|M|L`.
-- Never list an item without evidence (`path:LINE`, a tool result or `S-NNN`).
+- Never list an item without evidence (`path:LINE` or `S-NNN`, a tool result only together with one of them).
+- Never enter an item whose Impact or Effort cannot be sized from evidence; it goes to `open-questions`.
 - Never read or print a file that holds secrets or is listed in `excluded`.
 - Never present a `truncated` or `unverified` inventory as complete.
 - Never set `status: approved`; only a human approves.
