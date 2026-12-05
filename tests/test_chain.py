@@ -2,6 +2,8 @@ import importlib.util
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from zavisha_core import chain
 from zavisha_core.knowledge_checks import table_rows
 from zavisha_core.results import CheckStatus
@@ -76,10 +78,10 @@ def test_answer_creates_assumption_with_origin(tmp_path):
     q = table_rows(_reg(tmp_path), "questions")[0]
     assert q.cells[5] == "answered"
     a = table_rows(_reg(tmp_path), "assumptions")[0]
-    assert a.cells == ["A-001", "Poland only", "user", "scope of rollout", "CH-001", "unverified"]
+    assert a.cells == ["A-001", "Poland only", "user (Q-102)", "scope of rollout", "CH-001", "unverified"]
     qid2, _ = _ask(tmp_path)
     aid2, _ = chain.answer(tmp_path, qid2, "Weekly", "default", "report cadence", NOW)
-    assert table_rows(_reg(tmp_path), "assumptions")[1].cells[2] == "default (question_mode: defaults)"
+    assert table_rows(_reg(tmp_path), "assumptions")[1].cells[2] == "default (question_mode: defaults; Q-103)"
     assert aid2 == "A-002"
     # an answered question cannot be answered twice
     assert chain.answer(tmp_path, qid, "x", "user", "y", NOW)[1].status is CheckStatus.FAILED
@@ -132,6 +134,93 @@ def test_status_change_touches_only_one_cell(tmp_path):
     old, new = before.splitlines(), after.splitlines()
     changed = [(o, n) for o, n in zip(old, new) if o != n]
     assert any(n == o.replace("| open |", "| answered |") for o, n in changed)
-    assert "| A-001 | A | user | B | CH-001 | unverified |" in new
+    assert "| A-001 | A | user (Q-102) | B | CH-001 | unverified |" in new
     assert "| A-NNN | <assumption> | Q-NNN | <what changes if wrong> | CH-001 | unverified |" not in new
     assert len(new) == len(old)  # placeholder row replaced by the real one; all else untouched
+
+
+def _register_text(tmp_path):
+    return _reg(tmp_path).read_text(encoding="utf-8")
+
+
+def _put(tmp_path, text):
+    _reg(tmp_path).write_bytes(text.encode("utf-8"))
+
+
+def test_malformed_row_is_an_error_not_skipped(tmp_path, capsys):
+    _ask(tmp_path)
+    bad = _register_text(tmp_path).replace("| Q-102 |", "| Q-102 | extra |", 1)  # 7 cells
+    _put(tmp_path, bad)
+    before = _reg(tmp_path).read_bytes()
+    qid, res = _ask(tmp_path)
+    assert qid is None and res.status is CheckStatus.ERROR and res.check_id == "chain.register"
+    assert "line" in res.message
+    assert chain.answer(tmp_path, "Q-102", "x", "user", "y", NOW)[1].status is CheckStatus.ERROR
+    with pytest.raises(chain.RegisterError):
+        chain.asked(tmp_path)
+    assert _cli().main(["--root", str(tmp_path), "status"]) == 2
+    assert _reg(tmp_path).read_bytes() == before
+    # a row whose first cell is not an id is malformed too
+    _put(tmp_path, _register_text(tmp_path).replace("extra |", "", 1).replace("| Q-102 |", "| junk |", 1))
+    assert _ask(tmp_path)[1].status is CheckStatus.ERROR
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("value", ["", "CH-1", "CH-0001x", "chain-001", "TBD"])
+def test_malformed_chain_is_an_error(tmp_path, value):
+    chain.current_chain(tmp_path)
+    _put(tmp_path, _register_text(tmp_path).replace("chain: CH-001", f"chain: {value}", 1))
+    before = _reg(tmp_path).read_bytes()
+    with pytest.raises(chain.RegisterError):
+        chain.current_chain(tmp_path)
+    with pytest.raises(chain.RegisterError):
+        chain.new_chain(tmp_path, NOW)
+    assert _ask(tmp_path)[1].status is CheckStatus.ERROR
+    assert _reg(tmp_path).read_bytes() == before
+
+
+def test_missing_chain_key_is_an_error(tmp_path):
+    chain.current_chain(tmp_path)
+    _put(tmp_path, _register_text(tmp_path).replace("chain: CH-001\n", "", 1))
+    with pytest.raises(chain.RegisterError):
+        chain.current_chain(tmp_path)
+
+
+def test_failed_answers_leave_file_identical(tmp_path):
+    qid, _ = _ask(tmp_path)
+    chain.answer(tmp_path, qid, "done", "user", "i", NOW)
+    before = _reg(tmp_path).read_bytes()
+    for args in ((qid, "again", "user"), ("Q-999", "x", "user"), (qid, "7", "default")):
+        aid, res = chain.answer(tmp_path, args[0], args[1], args[2], "i", NOW)
+        assert aid == "" and res.status is CheckStatus.FAILED
+        assert _reg(tmp_path).read_bytes() == before
+
+
+def test_append_leaves_rest_byte_identical(tmp_path):
+    _ask(tmp_path)
+    before = _reg(tmp_path).read_bytes()
+    _ask(tmp_path, q="Second?")
+    after = _reg(tmp_path).read_bytes()
+    row = b"| Q-103 | Second? | Poland | s1 | CH-001 | open |" + bytes([10])
+    assert after.count(row) == 1
+    assert after.replace(row, b"", 1) == before
+
+
+def test_placeholder_removal_only_literal_nnn(tmp_path):
+    _ask(tmp_path)
+    assert "| Q-NNN | <question>" not in _register_text(tmp_path)
+    assert "| A-NNN | <assumption>" in _register_text(tmp_path)  # other table untouched until its first row
+
+
+def test_cli_commands(tmp_path, capsys):
+    cli = _cli()
+    root = ["--root", str(tmp_path)]
+    assert cli.main(root + ["status"]) == 0
+    assert capsys.readouterr().out.startswith("CH-001 asked 0/5")
+    assert cli.main(["ask", "--skill", "s", "--question", "Q?", "--default", "D", *root]) == 0
+    out = capsys.readouterr().out
+    assert "CH-001 asked 1/5" in out and "Q-102" in out
+    assert cli.main(root + ["answer", "Q-102", "--answer", "Yes", "--origin", "user", "--impact", "I"]) == 0
+    assert "A-001" in capsys.readouterr().out
+    assert cli.main(root + ["new"]) == 0
+    assert capsys.readouterr().out.startswith("CH-002 asked 0/5")
