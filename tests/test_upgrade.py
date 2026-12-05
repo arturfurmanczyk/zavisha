@@ -12,7 +12,7 @@ import pytest
 
 from zavisha_core import doctor, scaffold
 from zavisha_core.profiles import profile_defaults
-from zavisha_core.results import CheckStatus
+from zavisha_core.results import CheckStatus, exit_code
 from zavisha_core.scaffold import apply_changes, plan_init
 from zavisha_core.upgrade import plan_upgrade, render_diff
 
@@ -70,7 +70,8 @@ def test_preview_writes_nothing(project, capsys):
     diff = render_diff(project, changes)
     assert "-OLD BLOCK TEXT" in diff and "--- a/CLAUDE.md" in diff and "+++ b/CLAUDE.md" in diff
     assert upgrade_cli.main(["--root", str(project)]) == 0
-    assert "OLD BLOCK TEXT" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "OLD BLOCK TEXT" in out and "No changes" not in out
     assert _snapshot(project) == before
 
 
@@ -126,7 +127,9 @@ def test_apply_refuses_on_main(project, capsys):
     _commit_on(project, "main")
     before = _snapshot(project)
     assert upgrade_cli.main(["--root", str(project), "--apply"]) == 1
-    assert "main" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "main" in out and "git switch -c zavisha/upgrade" in out and "zavisha/init" not in out
+    assert "upgrade.preflight.branch" in out and "init." not in out
     assert _snapshot(project) == before
 
 
@@ -152,7 +155,8 @@ def test_apply_all_or_nothing(project, monkeypatch, capsys):
     monkeypatch.setattr(scaffold.os, "replace", flaky)
     code = upgrade_cli.main(["--root", str(project), "--apply"])
     assert code == 2 and len(calls) >= 2
-    assert "rolled back" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "rolled back" in out and "upgrade.write" in out and "init." not in out
     assert _snapshot(project) == before
     assert not list(project.rglob("*.zavisha-tmp"))
 
@@ -162,7 +166,9 @@ def test_no_config_error(tmp_path, capsys):
     assert changes == [] and len(notes) == 1
     assert notes[0].status is CheckStatus.ERROR and "run /zavisha:init first" in notes[0].message
     assert upgrade_cli.main(["--root", str(tmp_path)]) == 2
-    assert "run /zavisha:init first" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "run /zavisha:init first" in out and "No changes" not in out
+    assert notes[0].location == ".zavisha/config.yml" and str(tmp_path) not in out
 
 
 def test_invalid_config_is_an_error_not_a_crash(tmp_path):
@@ -176,10 +182,11 @@ def _boom_run(*args, **kwargs):
     raise AssertionError("no command may run")
 
 
-def _drift_rows(root, monkeypatch):
-    for name in ("check_tools", "check_ollama", "check_code_review", "check_whisper"):
-        monkeypatch.setattr(doctor, name, lambda ctx: [])
-    results = doctor.run_doctor(root, which=lambda n: None, run=_boom_run, templates_dir=TEMPLATES)
+def _drift_rows(root, monkeypatch, templates=TEMPLATES):
+    """Only the config and drift checks run, so no real Ollama, Whisper or tool is touched."""
+    only = tuple((i, f) for i, f in doctor.CHECKS if i in ("doctor.config", "doctor.drift"))
+    monkeypatch.setattr(doctor, "CHECKS", only)
+    results = doctor.run_doctor(root, which=lambda n: None, run=_boom_run, templates_dir=templates)
     return [r for r in results if r.check_id == "doctor.drift"]
 
 
@@ -207,3 +214,152 @@ def test_doctor_drift_never_raises(project, monkeypatch):
     monkeypatch.setattr(doctor, "plan_upgrade", boom)
     rows = _drift_rows(project, monkeypatch)
     assert rows[0].status is CheckStatus.ERROR and "kaput" in rows[0].message
+
+
+def _current(root: Path) -> None:
+    """Bring the project's managed files up to date (core only, no git)."""
+    changes, _ = plan_upgrade(root, TEMPLATES)
+    assert all(r.status is CheckStatus.PASSED for r in apply_changes(root, changes))
+
+
+def _junction(link: Path, target: Path) -> None:
+    try:
+        import _winapi
+    except ImportError:
+        pytest.skip("junctions exist on Windows only")
+    _winapi.CreateJunction(str(target), str(link))
+
+
+def _stale_reviewer(root: Path) -> None:
+    path = root / ".claude" / "agents" / "zavisha-task-reviewer.md"
+    path.write_text(path.read_text(encoding="utf-8").replace("model: sonnet", "model: haiku"), encoding="utf-8")
+
+
+def test_junctioned_agents_dir_is_still_managed(project):
+    _stale_reviewer(project)
+    (project / "tools").mkdir()
+    os.replace(project / ".claude" / "agents", project / "tools" / "agents")
+    _junction(project / ".claude" / "agents", project / "tools" / "agents")
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    agent = [c for c in changes if c.path.name == "zavisha-task-reviewer.md"]
+    assert len(agent) == 1 and agent[0].action == "update" and agent[0].path.parts[0] == "tools"
+    assert "via link" in agent[0].reason
+    assert "model: sonnet" in render_diff(project, changes)
+    rows = _drift_rows_plain(project)
+    assert rows[0].status is CheckStatus.FAILED
+    assert all(r.status is CheckStatus.PASSED for r in apply_changes(project, changes))
+    assert "model: sonnet" in (project / "tools" / "agents" / "zavisha-task-reviewer.md").read_text(encoding="utf-8")
+    assert (project / ".claude" / "agents").exists()  # the link survives
+
+
+def _drift_rows_plain(root):
+    return [r for r in (doctor.check_drift(_ctx(root)))]
+
+
+def _ctx(root):
+    ctx = doctor._Context(Path(root), lambda n: None, _boom_run, None, None, TEMPLATES)
+    doctor.check_config(ctx)
+    return ctx
+
+
+def test_symlinked_claude_md_is_still_managed(project):
+    (project / "docs").mkdir()
+    os.replace(project / "CLAUDE.md", project / "docs" / "CLAUDE.md")
+    try:
+        (project / "CLAUDE.md").symlink_to(Path("docs") / "CLAUDE.md")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not allowed here")
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    by = _by_path(changes)
+    assert by["docs/CLAUDE.md"].action == "update" and "via link 'CLAUDE.md'" in by["docs/CLAUDE.md"].reason
+    assert _drift_rows_plain(project)[0].status is CheckStatus.FAILED
+    assert all(r.status is CheckStatus.PASSED for r in apply_changes(project, changes))
+    assert (project / "CLAUDE.md").is_symlink()
+    assert "OLD BLOCK TEXT" not in (project / "docs" / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_link_outside_project_is_an_error_and_not_written(project, tmp_path, capsys):
+    outside = tmp_path / "outside"
+    shutil_target = project / ".claude" / "agents"
+    os.replace(shutil_target, outside)
+    _junction(project / ".claude" / "agents", outside)
+    outside_before = _snapshot(outside)
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    errors = [c for c in changes if c.action == "error"]
+    assert errors and all(c.path.as_posix().startswith(".claude/agents/") for c in errors)
+    assert "outside the project" in errors[0].reason
+    assert upgrade_cli.main(["--root", str(project)]) == 2
+    out = capsys.readouterr().out
+    assert "No changes" not in out and str(project) not in out
+    assert upgrade_cli.main(["--root", str(project), "--apply"]) == 2
+    assert _snapshot(outside) == outside_before
+    assert _drift_rows_plain(project)[0].status is CheckStatus.ERROR
+
+
+def test_crlf_files_keep_their_line_endings(project):
+    for name in ("CLAUDE.md", ".gitignore"):
+        path = project / name
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
+        path.write_bytes(text.encode("utf-8"))
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    assert {"CLAUDE.md", ".gitignore"} <= {c.path.as_posix() for c in changes if c.action == "update"}
+    assert all(r.status is CheckStatus.PASSED for r in apply_changes(project, changes))
+    for name in ("CLAUDE.md", ".gitignore"):
+        raw = (project / name).read_bytes()
+        assert raw.count(b"\r\n") == raw.count(b"\n") > 0, name
+    assert (project / "CLAUDE.md").read_bytes().startswith(USER_TEXT.replace("\n", "\r\n").encode())
+    assert plan_upgrade(project, TEMPLATES)[0] == []
+
+
+def test_settings_with_other_formatting_keeps_user_keys(project):
+    path = project / ".claude" / "settings.json"
+    path.write_text('{\n    "zeta": 1,\n    "permissions": {"deny": ["Bash(rm -rf*)"], "allow": ["Bash(ls)"]},\n'
+                    '    "env": {"KEEP": "1"}\n}\n', encoding="utf-8")
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    change = _by_path(changes)[".claude/settings.json"]
+    new = json.loads(change.content)
+    assert new["zeta"] == 1 and new["env"] == {"KEEP": "1"} and new["permissions"]["allow"] == ["Bash(ls)"]
+    assert new["permissions"]["deny"][0] == "Bash(rm -rf*)" and len(new["permissions"]["deny"]) > 1
+    assert list(new)[:3] == ["zeta", "permissions", "env"]  # key order is kept
+    assert change.content.startswith('{\n  "zeta"')  # the file is re-indented to 2 spaces
+    assert "Bash(rm -rf*)" in render_diff(project, changes)
+    assert all(r.status is CheckStatus.PASSED for r in apply_changes(project, changes))
+    assert json.loads(path.read_text(encoding="utf-8")) == new
+
+
+def test_apply_with_nothing_to_do_needs_no_git(project, capsys):
+    _current(project)  # not a git repository
+    before = _snapshot(project)
+    assert upgrade_cli.main(["--root", str(project), "--apply"]) == 0
+    assert "Nothing to apply" in capsys.readouterr().out
+    assert upgrade_cli.main(["--root", str(project)]) == 0
+    assert "No changes" in capsys.readouterr().out
+    assert _snapshot(project) == before
+
+
+def test_doctor_drift_skipped_when_templates_are_missing(project, monkeypatch, tmp_path):
+    rows = _drift_rows(project, monkeypatch, templates=tmp_path / "missing")
+    assert rows[0].status is CheckStatus.SKIPPED and "templates" in rows[0].message
+    monkeypatch.setattr(doctor, "_templates_dir", lambda: None)
+    assert _drift_rows(project, monkeypatch, templates=None)[0].status is CheckStatus.SKIPPED
+
+
+def test_missing_knowledge_section_does_not_gate_doctor(project, monkeypatch):
+    _current(project)
+    domain = project / "knowledge" / "domain.md"
+    domain.write_text(domain.read_text(encoding="utf-8").replace("<!-- section: roles -->", ""), encoding="utf-8")
+    rows = _drift_rows(project, monkeypatch)
+    assert len(rows) == 1 and rows[0].status is CheckStatus.PASSED
+    assert "1 suggested knowledge section" in rows[0].message
+    assert exit_code(rows) == 0
+
+
+def test_plan_upgrade_never_raises(project, monkeypatch):
+    import zavisha_core.upgrade as up
+
+    def boom(*a, **k):
+        raise RuntimeError("kaput")
+
+    monkeypatch.setattr(up, "plan_init", boom)
+    changes, notes = plan_upgrade(project, TEMPLATES)
+    assert changes == [] and notes[0].status is CheckStatus.ERROR and "kaput" in notes[0].message

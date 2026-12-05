@@ -354,19 +354,22 @@ def _git(root: Path, run: Callable, *args: str):
         return None
 
 
-def preflight(root: Path, run: Callable = subprocess.run) -> list[CheckResult]:
-    """Refuse to write outside git, on main/master, on a detached HEAD or with uncommitted changes."""
+def preflight(root: Path, run: Callable = subprocess.run, *, command: str = "init",
+              branch_hint: str = BRANCH_HINT) -> list[CheckResult]:
+    """Refuse to write outside git, on main/master, on a detached HEAD or with uncommitted changes.
+
+    `command` and `branch_hint` only change the wording of the refusals (default: init)."""
     inside = _git(root, run, "rev-parse", "--is-inside-work-tree")
     if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
         return [CheckResult("init.preflight.git", CheckStatus.FAILED,
-                            f"not a git repository: run `git init`, commit your files, then `{BRANCH_HINT}`")]
+                            f"not a git repository: run `git init`, commit your files, then `{branch_hint}`")]
     results = []
     head = _git(root, run, "symbolic-ref", "--short", "HEAD")
     branch = head.stdout.strip() if head is not None and head.returncode == 0 else None
     if branch in (None, "main", "master"):
         where = f"on '{branch}'" if branch else "on a detached HEAD"
         results.append(CheckResult("init.preflight.branch", CheckStatus.FAILED,
-                                   f"init never writes {where}; create a branch first: `{BRANCH_HINT}`"))
+                                   f"{command} never writes {where}; create a branch first: `{branch_hint}`"))
     else:
         results.append(CheckResult("init.preflight.branch", CheckStatus.PASSED, f"branch '{branch}'"))
     status = _git(root, run, "status", "--porcelain")

@@ -20,7 +20,14 @@ from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_res
 from zavisha_core.scaffold import apply_changes, preflight  # noqa: E402
 from zavisha_core.upgrade import actionable, plan_upgrade, render_diff  # noqa: E402
 
+BRANCH_HINT = "git switch -c zavisha/upgrade"
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
+
+
+def _relabel(results):
+    """scaffold rows are named init.*; this command's rows say upgrade.*."""
+    return [CheckResult(r.check_id.replace("init.", "upgrade.", 1), r.status, r.message, r.location)
+            for r in results]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,7 +46,10 @@ def main(argv: list[str] | None = None) -> int:
                                              if c.action == "skip" else CheckStatus.ERROR,
                                              c.reason, c.path.as_posix())]
         diff = render_diff(root, changes)
-        sys.stdout.write(diff if diff else "No changes: managed files match the templates.\n")
+        if diff:
+            sys.stdout.write(diff)
+        elif not blocked:
+            sys.stdout.write("No changes: managed files match the templates.\n")
         if notes:
             sys.stdout.write("\n" + format_results(notes))
         return 2 if blocked else 0
@@ -53,11 +63,11 @@ def main(argv: list[str] | None = None) -> int:
         if notes:
             sys.stdout.write("\n" + format_results(notes))
         return 0
-    checks = preflight(root)
+    checks = _relabel(preflight(root, command="upgrade", branch_hint=BRANCH_HINT))
     if exit_code(checks) != 0:
         sys.stdout.write(format_results(checks))
         return exit_code(checks)
-    results = checks + apply_changes(root, changes)
+    results = checks + _relabel(apply_changes(root, changes))
     sys.stdout.write(format_results(results))
     if notes:
         sys.stdout.write("\n" + format_results(notes))

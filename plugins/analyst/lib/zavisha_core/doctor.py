@@ -315,7 +315,7 @@ def check_drift(ctx: _Context) -> list[CheckResult]:
     if ctx.cfg is None or not (ctx.root / ".zavisha" / "config.yml").is_file():
         return [_r(check_id, CheckStatus.SKIPPED, "no valid .zavisha/config.yml (see doctor.config); "
                    "nothing to compare with the templates")]
-    if ctx.templates_dir is None:
+    if ctx.templates_dir is None or not (ctx.templates_dir / "project").is_dir():
         return [_r(check_id, CheckStatus.SKIPPED, "plugin templates not found next to this install; drift not checked")]
     changes, notes = plan_upgrade(ctx.root, ctx.templates_dir)
     problems = [r for r in notes if r.status is CheckStatus.ERROR]
@@ -325,15 +325,14 @@ def check_drift(ctx: _Context) -> list[CheckResult]:
         return [_r(check_id, CheckStatus.ERROR, f"cannot compare with the templates: {problems[0].message}",
                    problems[0].location)]
     pending = actionable(changes)
+    sections = sum(1 for r in notes if r.check_id == "upgrade.knowledge-section")
+    extra = f"; {sections} suggested knowledge section(s), see the /zavisha:upgrade preview" if sections else ""
     if pending:
         paths = ", ".join(c.path.as_posix() for c in pending)
-        rows = [_r(check_id, CheckStatus.FAILED,
+        return [_r(check_id, CheckStatus.FAILED,
                    f"{len(pending)} managed file(s) differ from the plugin templates: {paths}; "
-                   "run /zavisha:upgrade", pending[0].path.as_posix())]
-    else:
-        rows = [_r(check_id, CheckStatus.PASSED, "managed files match the plugin templates")]
-    rows += [_r("doctor.drift.knowledge-section", r.status, r.message, r.location) for r in notes]
-    return rows
+                   f"run /zavisha:upgrade{extra}", pending[0].path.as_posix())]
+    return [_r(check_id, CheckStatus.PASSED, f"managed files match the plugin templates{extra}")]
 
 
 CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (

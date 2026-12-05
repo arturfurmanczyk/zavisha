@@ -8,6 +8,7 @@ only reported as a suggestion. Applying goes through `scaffold.apply_changes` (a
 from __future__ import annotations
 
 import difflib
+import re
 from pathlib import Path
 
 import yaml
@@ -21,10 +22,20 @@ from .templates_spec import TEMPLATE_SECTIONS
 MANAGED_FILES = ("CLAUDE.md", ".claude/settings.json", ".gitignore")
 AGENT_PREFIX = ".claude/agents/zavisha-"
 LAYER_FILES = ("product", "domain", "architecture")
+CONFIG_REL = ".zavisha/config.yml"  # locations in rows are relative to the project
 
 
 def _no_config(message: str, location: str | None = None) -> tuple[list[Change], list[CheckResult]]:
     return [], [CheckResult("upgrade.config", CheckStatus.ERROR, message, location)]
+
+
+_VIA_LINK = re.compile(r" \(via link '(.+)'\)$")
+
+
+def _requested_path(change: Change) -> str:
+    """The path plan_init was asked for: a link is resolved in change.path, but the reason names the asked path."""
+    m = _VIA_LINK.search(change.reason)
+    return m.group(1) if m else change.path.as_posix()
 
 
 def _is_managed_path(rel: str) -> bool:
@@ -68,32 +79,37 @@ def _section_suggestions(root: Path, templates_dir: Path) -> list[CheckResult]:
 
 def plan_upgrade(root: Path, templates_dir: Path) -> tuple[list[Change], list[CheckResult]]:
     """Changes that bring managed files up to the templates, plus notes. Pure: writes nothing, never raises."""
-    root, templates_dir = Path(root), Path(templates_dir)
+    try:
+        return _plan_upgrade(Path(root), Path(templates_dir))
+    except Exception as exc:  # noqa: BLE001 - the promise is: never raises
+        return _no_config(f"cannot plan the upgrade: {type(exc).__name__}: {exc}")
+
+
+def _plan_upgrade(root: Path, templates_dir: Path) -> tuple[list[Change], list[CheckResult]]:
     path = root / ".zavisha" / "config.yml"
     if not path.is_file():
-        return _no_config("no .zavisha/config.yml; run /zavisha:init first", path.as_posix())
+        return _no_config("no .zavisha/config.yml; run /zavisha:init first", CONFIG_REL)
     try:
         config = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
-        return _no_config(f"cannot read .zavisha/config.yml: {exc}", path.as_posix())
+        return _no_config(f"cannot read .zavisha/config.yml: {exc}", CONFIG_REL)
     if config is None:
         config = {}
-    if isinstance(config, dict) and isinstance(config.get("privacy"), dict) \
-            and config["privacy"].get("level") is False:
+    if isinstance(config, dict) and isinstance(config.get("privacy"), dict)             and config["privacy"].get("level") is False:
         config["privacy"]["level"] = "off"  # YAML 1.1 reads a bare off as false
     try:
         planned = plan_init(root, config, templates_dir)
         notes = _section_suggestions(root, templates_dir)
     except (ConfigError, OSError, UnicodeDecodeError, ValueError) as exc:
-        return _no_config(f"cannot plan the upgrade: {exc}", path.as_posix())
+        return _no_config(f"cannot plan the upgrade: {exc}", CONFIG_REL)
     changes: list[Change] = []
     for change in planned:
-        rel = change.path.as_posix()
-        if not _is_managed_path(rel):
+        asked = _requested_path(change)  # decide on the requested path, not the one behind a link
+        if not _is_managed_path(asked):
             continue  # config.yml and knowledge/ are never touched
         if change.action in ("create", "update", "error"):
             changes.append(change)
-        elif change.action == "skip" and rel.startswith(AGENT_PREFIX) and "user-owned" in change.reason:
+        elif change.action == "skip" and asked.startswith(AGENT_PREFIX) and "user-owned" in change.reason:
             changes.append(change)  # shown with its reason, never written
     return changes, notes
 
