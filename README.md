@@ -2,11 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: early preview (0.2.0, first evals only)
+## Status: early preview (0.3.0, first evals only)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza; slash commands use `/zavisha:…`.
 
-Version 0.2.0 is the core MVP: project setup, the three ways of working, gates, traceability, a knowledge base fed from documents, anonymisation and feedback. The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.3.0 adds the analyst plugin's discovery chain to the core MVP (project setup, the three ways of working, gates, traceability, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md) and [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install (local)
 
@@ -58,10 +58,41 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Check the knowledge base for gaps and contradictions | `/zavisha:knowledge-lint` |
 | Report a problem with the workshop | `/zavisha:feedback` |
 | Write the card and eval cases for a skill | `/zavisha:skill-card` |
-| Import a PDF, Word, Excel, PowerPoint or image file | `/analyst:source-import` |
+| Import a PDF, Word, Excel, PowerPoint, image, audio or video file | `/analyst:source-import` |
+| Plan interviews, or turn an interview into a transcript with findings | `/analyst:interview-plan`, `/analyst:interview-transcript` |
+| List stakeholders and their roles | `/analyst:stakeholders` |
+| Build the glossary and the business rules | `/analyst:domain-glossary`, `/analyst:business-rules` |
+| Model a process (with a BPMN file) and describe it | `/analyst:process-model`, `/analyst:process-card` |
+| Write user stories with acceptance criteria | `/analyst:user-stories` |
+| Collect functional and non-functional requirements | `/analyst:requirements-spec` |
+| Review an analysis artifact against approved knowledge | `/analyst:artifact-review` |
 | Anonymise a text file from `raw/` | `/privacy:anonymize` |
 
 `/zavisha:feedback` keeps records locally. Sending (the feedback script's `export --send` step, which the skill runs for you) creates a public GitHub issue on `furmanczyk/zavisha`, under your own GitHub account, and runs only after you say an explicit yes; you can also paste the previewed export into an issue yourself, or not send it.
+
+## Discovery chain
+
+The `analyst` skills form a chain; each step reads the drafts of the previous ones and writes a new draft under `knowledge/` (the analysis artifacts under `knowledge/analysis/`):
+
+1. `/analyst:source-import`: documents and recordings you put in the raw folder become text in `sources/`.
+2. `/analyst:interview-plan`: goals, participants and questions for an interview.
+3. `/analyst:interview-transcript`: a transcript with findings, from a source.
+4. `/analyst:stakeholders`: people and roles, with a RACI.
+5. `/analyst:domain-glossary`: `TERM-` entries in `knowledge/domain.md`.
+6. `/analyst:business-rules`: `RULE-` entries in `knowledge/domain.md`.
+7. `/analyst:process-model`: the flow, with a BPMN file.
+8. `/analyst:process-card`: trigger, inputs and outputs, exceptions, KPIs.
+9. `/analyst:user-stories`: stories with acceptance criteria.
+10. `/analyst:requirements-spec`: functional and non-functional requirements.
+11. `/analyst:artifact-review`: a recorded comparison with approved knowledge (B3).
+12. `/zavisha:gate`: the deterministic checks.
+13. `approve`: only you.
+
+Every claim cites its source (`S-004#page-2`, or `S-004@00:03:12` for a recording, with a short quote). A row without a source is marked `ASSUMPTION`. The whole chain asks at most 5 questions, each with a default; with `question_mode: defaults` it asks none, and every accepted answer is recorded in `knowledge/analysis/assumptions.md`. The skills write drafts only and treat only `status: approved` files as fact.
+
+### Recordings
+
+Audio (MP3, WAV, M4A, OGG, FLAC) and video (MP4, MOV, MKV, WEBM) files are transcribed on your computer with Whisper (faster-whisper); the recording never leaves it. The model is downloaded only after you agree to a named model and size, once. There is no separation of speakers: you label them in `/analyst:interview-transcript`. Slide frames taken from a video are images and need your confirmation like any image. On some Windows machines application control blocks the speech library; the import then reports `unverified` and leaves the file where it was, and WSL or Linux is the fallback.
 
 ## Privacy of sources
 

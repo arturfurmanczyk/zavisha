@@ -2,6 +2,29 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.3.0]
+
+Plugins `zavisha`, `analyst` and `privacy` move to 0.3.0 (changes in gates, the raw guard and the shared library). `architect` and `publish` stay at 0.1.0.
+
+### Added
+
+- `analyst` skills for the discovery chain: `/analyst:interview-plan`, `/analyst:interview-transcript`, `/analyst:stakeholders`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:process-model`, `/analyst:process-card`, `/analyst:user-stories`, `/analyst:requirements-spec` and `/analyst:artifact-review`. Each starts from the standing rules, writes drafts only and reads only approved knowledge as fact.
+- Analysis artifacts: a registry of eight types (interview plan and transcript, stakeholders, process model and card, user stories, requirements specification, assumptions) created from templates under `knowledge/analysis/`, with new ID prefixes `INT`, `STK`, `US`, `AC`, `REQ` and `NFR` and source references with a verbatim quote (`S-004@00:03:12 "..."`).
+- `media_import.py` (`/analyst:source-import`, step for recordings): audio (MP3, WAV, M4A, OGG, FLAC) and video (MP4, MOV, MKV, WEBM) are transcribed locally with faster-whisper, with `hh:mm:ss` markers and slide frames from video. The model is downloaded only with `--allow-download`, after the user agreed to a named model and size. There is no speaker separation yet; speakers are labelled in `/analyst:interview-transcript`.
+- BPMN: `process_model.py` writes and checks a `PROC-NNN.bpmn` file next to the process model.
+- Question budget for the chain: at most 5 questions per chain, each with a default, counted by `chain.py`; accepted answers are recorded in `assumptions.md` (`question_mode: ask | defaults`).
+- Gate B3 for analysis artifacts (`review_record.py`): a recorded comparison with the approved glossary and rules.
+- Early eval cases for the analyst skills (`docs/evals/2026-12-plan03-early-eval.md`).
+
+### Changed
+
+- Gate B1 checks the analysis artifacts (frontmatter per type, required sections, source references, stories and acceptance criteria), and `analyst_check.py` also runs the knowledge lint on layer files.
+- `ID_RE` knows the six new prefixes, so IDs in analysis artifacts take part in the cross-file checks.
+- The raw sources guard also admits the workshop's `media_import.py` as a script call; the rest of its rules are unchanged.
+- Configuration: a new `media` section (`whisper_model`, `device`) in `.zavisha/config.yml` and its schema.
+- `/zavisha:ingest` lists the audio and video formats.
+- Knowledge templates are vendored from `plugins/zavisha` into `plugins/analyst/templates/knowledge`; `sync_core.py` keeps them in step.
+
 ## [0.2.0]
 
 Plugins `zavisha`, `analyst` and `privacy` move to 0.2.0. `architect` and `publish` stay at 0.1.0.

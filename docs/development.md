@@ -47,7 +47,7 @@ claude plugin eval ./plugins/<plugin>
 - A skill with no cases yet is reported as `skipped` by the full check, not passed.
 - A skill with `disable-model-invocation: true` (for example `feedback`) cannot be called through the Skill tool: start its case prompts with the slash form (`/zavisha:feedback ...`).
 - `--case` matches the case name only, and names repeat across skills; to re-run one case, point the runner at a scratch copy of the plugin that holds only that case.
-- First results: `docs/evals/2026-12-plan02-early-eval.md`.
+- First results: `docs/evals/2026-12-plan02-early-eval.md` and `docs/evals/2026-12-plan03-early-eval.md` (analyst skills).
 
 ## Spec engines
 
@@ -95,6 +95,36 @@ Limits, stated plainly:
 - Arbitrary shell writes (`sed`, `echo`, `mv`, `Set-Content`) and MCP file tools are not covered. A later gate check will detect approved files changed without a version bump.
 - It fails open if `uv` or `lib` is missing. At `SessionStart` the plugin runs the guard on a sample `approve.py` command and warns if it is not blocked ("approval guard is NOT active").
 
+## Analysis artifacts
+
+`zavisha_core.analysis_spec.ARTIFACTS` is the registry of the eight analysis artifact types. Each entry names the layer, the path pattern under `knowledge/`, the required sections and the ID prefix that names the file:
+
+| `artifact:` | File | Layer |
+| --- | --- | --- |
+| `interview-plan` | `knowledge/analysis/interviews/INT-NNN-plan.md` | `domain` |
+| `interview-transcript` | `knowledge/analysis/interviews/INT-NNN-transcript.md` | `domain` |
+| `stakeholders` | `knowledge/analysis/stakeholders.md` | `domain` |
+| `process-model` | `knowledge/analysis/processes/PROC-NNN-model.md` and `PROC-NNN.bpmn` | `domain` |
+| `process-card` | `knowledge/analysis/processes/PROC-NNN-card.md` | `domain` |
+| `user-stories` | `knowledge/analysis/user-stories/<slug>.md` | `product` |
+| `requirements-spec` | `knowledge/analysis/requirements.md` | `product` |
+| `assumptions` | `knowledge/analysis/assumptions.md` | `product` |
+
+Glossary (`TERM-`), rules (`RULE-`), roles (`ROLE-`), process definition rows (`PROC-`) and discrepancies (`DISC-`) stay as sections of `knowledge/domain.md`. `analysis_new.py` creates a file from the template in `plugins/analyst/templates/analysis/` and appends it to `knowledge/index.md`. New IDs (`INT`, `STK`, `US`, `AC`, `REQ`, `NFR`) take the largest number found anywhere in `knowledge/` plus one.
+
+B1 checks for these artifacts (`analysis_checks.py`, called from `gates.run_b1` and `analyst_check.py`): the frontmatter and required sections, a source reference on every finding row (`S-NNN#page-N`, `S-NNN@hh:mm:ss`, `INT-NNN@hh:mm:ss`, or `ASSUMPTION` with an `A-NNN`), user stories linked to acceptance criteria, and the BPMN file in step with the process model. Quotes (`quotes.py`): a verbatim quote follows the reference in straight or Polish quotation marks, and the check compares it with the cited source text. `analyst_check.py` also runs the knowledge lint on layer files such as `knowledge/domain.md`. The question budget (`chain.QUESTION_BUDGET`, 5) is kept by `chain.py`, the only writer of the chain's questions in `assumptions.md`.
+
+The knowledge templates the analyst skills create files from are vendored from `plugins/zavisha/templates/knowledge/` into `plugins/analyst/templates/knowledge/`; `scripts/sync_core.py` copies and checks them together with the shared library.
+
+## Media import
+
+`plugins/analyst/scripts/media_import.py` transcribes a recording from the raw folder on this computer. It is a PEP 723 script, run with `uv run --script`, whose dependencies (`faster-whisper`, `av`, `numpy`, `pillow`) resolve into an isolated environment; the plugin's `lib` stays dependency-light. Formats: audio `.mp3 .wav .m4a .ogg .flac`, video `.mp4 .mov .mkv .webm` (`zavisha_core.media`). Configuration is the `media` section of `.zavisha/config.yml` (`whisper_model`, default `small`; `device`: `auto`, `cpu`, `cuda`), validated by `config_schema.json`.
+
+- Model cache: the Hugging Face cache of the user. A missing model is `unverified` (`media.model`); the script downloads one only with `--allow-download`, which the skill passes after the user agreed to that model and size. Tests never download a model.
+- A corrupt or unsupported recording is quarantined before any model question. If the speech library cannot load (for example blocked by Windows application control), the result is `media.engine` `unverified` and the file stays where it was; the fallback is WSL or Linux.
+- No speaker separation: the result always carries `sources.speakers` `unverified`. Slide frames from video follow the image rule (`--images-reviewed`).
+- Smoke test: in a throwaway repository, import a short recording with `uv run --script plugins/analyst/scripts/media_import.py <file>`, with a small model already in the cache, and check `sources/manifest.yml` and the `hh:mm:ss` markers in the transcript. Where the engine cannot load, the real engine stays `unverified`; the unit tests use a fake engine.
+
 ## Raw sources guard
 
 The `privacy` and `analyst` plugins both register the same `PreToolUse` hook (`raw_guard_hook.py`, identical copies in each plugin's `scripts/`, rule R40; when both are installed it runs twice, which is harmless; matcher `Read|Grep|Glob|NotebookRead|Bash|PowerShell`, logic in `zavisha_core.raw_guard.decide_raw`) that stops the agent from reading unprocessed sources. The agent reads `sources/` only; `raw/` is for the workshop scripts.
@@ -113,8 +143,8 @@ Limits: this is a text match and best-effort, not a guarantee. It does not cover
 
 - The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
 - Record every release in `CHANGELOG.md` under a `## [x.y.z]` heading, with `Added`, `Changed`, `Fixed` and `Removed` subsections in the Keep a Changelog style.
-- Current release: 0.2.0 for `zavisha`, `analyst` and `privacy`; `architect` and `publish` are still 0.1.0.
-- Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. Check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
+- Current release: 0.3.0 for `zavisha`, `analyst` and `privacy`; `architect` and `publish` are still 0.1.0.
+- Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules` and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
 
 ## Updates
 

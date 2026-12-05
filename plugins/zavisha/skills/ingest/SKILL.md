@@ -23,9 +23,10 @@ You propose and write drafts; a human gates and approves. All commands run from 
 
 ## 1. Get the files into `raw/`
 
-Ask the user to put the files in `raw/` (PDF, DOCX, XLSX, PPTX, PNG, JPG, JPEG, WEBP; plain text goes through
-`/privacy:anonymize`) and to tell you the file names. Never open them, and do not list or search the folder: work
-from the names the user gives you.
+Ask the user to put the files in `raw/` (PDF, DOCX, XLSX, PPTX, PNG, JPG, JPEG, WEBP; audio MP3, WAV, M4A, OGG,
+FLAC; video MP4, MOV, MKV, WEBM; plain text goes through `/privacy:anonymize`) and to tell you the file names.
+Never open them, and do not list or search the folder: work from the names the user gives you. A recording is
+transcribed on this computer by `/analyst:source-import`, which asks before it downloads a model.
 
 ## 2. Import each file
 

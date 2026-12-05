@@ -1,5 +1,5 @@
 # analyst
 
-Business-analysis skills: sources import, discovery, glossary, business rules, user stories.
+Business-analysis skills: sources import (documents and recordings), discovery chain (interviews, stakeholders, glossary, business rules, processes with BPMN, user stories, requirements) and artifact review.
 
-Status: under construction
+Status: early preview (0.3.0). The order of the chain is in the repository README (section "Discovery chain"); development notes are in `docs/development.md`.
