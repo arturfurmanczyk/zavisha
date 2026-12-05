@@ -66,6 +66,9 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     results = run(root, [Path(p) for p in args.paths])
     sys.stdout.reconfigure(encoding="utf-8")
+    if not results:
+        print("No analysis artifacts found under knowledge/analysis/.")
+        return 0
     sys.stdout.write(format_results(results))
     return exit_code(results)
 

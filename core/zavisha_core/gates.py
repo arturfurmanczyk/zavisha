@@ -28,7 +28,6 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
-from .analysis_checks import check_artifact
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, parse_text, required_sections, validate_metadata
 from .config import ConfigError, WorkshopConfig, load_config
@@ -542,6 +541,7 @@ def _artifact_checks(ctx: _Baseline, path: Path, layer: bool, lenient: bool,
 
 def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
     """Analysis checks for a knowledge file whose `artifact` field names an analysis type; no results otherwise."""
+    from .analysis_checks import check_artifact  # imported late: analysis_checks uses this module's term helper
     art = parse_artifact(path)
     if isinstance(art, CheckResult) or artifact_type(art) is None:
         return []

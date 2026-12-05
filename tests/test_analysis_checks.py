@@ -124,7 +124,8 @@ def test_source_empty_fails_in_story_and_criterion(tmp_path):
 def test_story_forbidden_term_pl(tmp_path):
     path = _stories(tmp_path, [GOOD_STORY], ["| AC-001 | US-001 | a | b | Wtedy system działa szybko | ASSUMPTION |"])
     failed = [r for r in _run(path, tmp_path, "pl") if r.status is CheckStatus.FAILED and "szybk" in r.message]
-    assert failed and ":" in (failed[0].location or "")
+    line = next(i for i, t in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if t.startswith("| AC-001"))
+    assert failed and failed[0].location == f"{path}:{line}"
 
 
 def test_story_forbidden_term_en(tmp_path):
@@ -281,3 +282,4 @@ def test_process_artifacts_only_sections_and_inputs(tmp_path):
     results = _run(path, tmp_path)
     assert {r.check_id.split(".")[0] for r in results} <= {"section", "analysis"}
     assert not [r for r in results if r.status is CheckStatus.FAILED]
+

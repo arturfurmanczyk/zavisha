@@ -13,6 +13,7 @@ from typing import Callable
 
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
+from .gates import _language, _terms_in
 from .knowledge_checks import collect_ids, normalize_term, table_rows
 from .quotes import check_quotes, parse_time
 from .results import CheckResult, CheckStatus
@@ -27,6 +28,11 @@ _STAMP_RE = re.compile(r"^\s*\[(\d{1,2}:\d{2}:\d{2})\]", re.MULTILINE)
 
 def _r(check_id: str, status: CheckStatus, message: str, location: object = None) -> CheckResult:
     return CheckResult(check_id, status, message, str(location) if location is not None else None)
+
+
+def _plain(text: str) -> str:
+    """Cell text without simple Markdown emphasis (`**x**`, `*x*`, backticks)."""
+    return re.sub(r"[*`]", "", text).strip()
 
 
 def _loc(row) -> str:
@@ -66,18 +72,10 @@ def _source(rows: list, path: Path) -> list[CheckResult]:
 
 
 def _terms(items: list[tuple[object, str]], lang: str, path: Path) -> list[CheckResult]:
-    """Unverifiable words in cells; `items` are (row, text). Only findings (and notes) are returned."""
-    from .gates import check_forbidden_terms  # gates imports this module; keep the import lazy
-    text = "\n".join(t.replace("\n", " ") for _, t in items)
-    out: list[CheckResult] = []
-    for res in check_forbidden_terms(text, lang, path):
-        if res.status is CheckStatus.PASSED:
-            continue
-        number = res.location.rsplit(":", 1)[-1] if res.location and ":" in res.location else ""
-        if number.isdigit() and 1 <= int(number) <= len(items):
-            res = _r(res.check_id, res.status, res.message, _loc(items[int(number) - 1][0]))
-        out.append(res)
-    return out or [_r("b1.forbidden-term", CheckStatus.PASSED, "no unverifiable terms", path)]
+    """Unverifiable words in cells; `items` are (row, text). The location of a finding is the row's line."""
+    used, note = _language(lang)
+    results = _terms_in([(row.line, text) for row, text in items], used, path)
+    return results + [note] if note else results
 
 
 def _numbers(text: str, prefix: str) -> list[str]:
@@ -113,7 +111,8 @@ def _roles(root: Path) -> tuple[set[str], set[str]] | None:
     if not domain.is_file():
         return None
     rows = table_rows(domain, "roles")
-    return ({r.cells[0].strip() for r in rows}, {normalize_term(r.cells[1]) for r in rows if len(r.cells) > 1})
+    names = {normalize_term(_plain(r.cells[1])) for r in rows if len(r.cells) > 1}
+    return {_plain(r.cells[0]) for r in rows}, names - {""}
 
 
 def _story_roles(stories: list, root: Path, path: Path) -> list[CheckResult]:
@@ -124,7 +123,7 @@ def _story_roles(stories: list, root: Path, path: Path) -> list[CheckResult]:
     ids, names = known
     bad = []
     for row in stories:
-        role = _cell(row, "As a")
+        role = _plain(_cell(row, "As a"))
         ok = role in ids if re.fullmatch(r"ROLE-\d+", role) else normalize_term(role) in names
         if not ok:
             bad.append(_r("analysis.story-role", CheckStatus.FAILED,
@@ -179,13 +178,13 @@ def _stakeholders(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     known = set(collect_ids(root / "knowledge")) | {r.cells[0].strip() for r in table_rows(path, "stakeholders")}
     bad: list[CheckResult] = []
     rows = table_rows(path, "raci")
-    columns = list(rows[0].header[1:]) if rows and rows[0].header else []
+    columns = [_plain(h) for h in rows[0].header[1:]] if rows and rows[0].header else []
     for name in columns:
         if not re.fullmatch(r"STK-\d+", name.strip()) or name.strip() not in known:
             bad.append(_r("analysis.raci", CheckStatus.FAILED,
                           f"RACI column '{name}' is not an existing STK- stakeholder", path))
     for row in rows:
-        cells = [c.strip().upper() for c in row.cells[1:]]
+        cells = [_plain(c).upper() for c in row.cells[1:]]
         invalid = sorted({c for c in cells if c not in RACI_VALUES})
         if invalid:
             bad.append(_r("analysis.raci", CheckStatus.FAILED,

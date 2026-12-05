@@ -137,3 +137,4 @@ def test_interview_reference(tmp_path):
 def test_frontmatter_and_fences_are_not_scanned(tmp_path):
     body = '```\nS-099 "fenced"\n```'
     assert "no quoted" in _check(tmp_path, body)[0].message
+

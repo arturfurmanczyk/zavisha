@@ -29,8 +29,11 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 | Recording | `S-NNN@hh:mm:ss` | `S-004@00:03:12` |
 | Interview | `INT-NNN@hh:mm:ss` | `INT-001@00:12:40` |
 
+In `#sheet-<name>` write `_` or `-` for a space: `S-001#sheet-Price_list_2024` matches the sheet `Price list 2024`.
+Do not end a page, sheet or slide name with a full stop.
+
 A verbatim quote follows the reference, in straight or Polish quotation marks:
-`S-004@00:03:12 "payment before shipping"`. A row without a source has the value `ASSUMPTION` and a reference `A-NNN`.
+`S-004@00:03:12 "payment before shipping"` (a `:` or `,` may sit between the reference and the quote). A row without a source has the value `ASSUMPTION` and a reference `A-NNN`.
 
 ## Protocol
 
