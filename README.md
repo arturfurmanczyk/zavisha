@@ -2,11 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: early preview (0.3.0, first evals only)
+## Status: early preview (0.4.0, first evals only)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza; slash commands use `/zavisha:…`.
 
-Version 0.3.0 adds the analyst plugin's discovery chain to the core MVP (project setup, the three ways of working, gates, traceability, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md) and [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.4.0 adds the architect plugin (the architecture chain), a Spec Kit adapter next to OpenSpec, working with local models (Ollama), privacy level `full` with local NER, a code review stage, and the `doctor` and `upgrade` commands to the core MVP (project setup, the three ways of working, gates, traceability, the analyst discovery chain, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md) and [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install (local)
 
@@ -67,6 +67,12 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Collect functional and non-functional requirements | `/analyst:requirements-spec` |
 | Review an analysis artifact against approved knowledge | `/analyst:artifact-review` |
 | Anonymise a text file from `raw/` | `/privacy:anonymize` |
+| Check the health of the setup (tools, engine, judge, Ollama, drift) | `/zavisha:doctor` |
+| Preview and apply newer workshop templates in a project | `/zavisha:upgrade` |
+| Keep sensitive material on this computer (local judge, hybrid, local session) | `/zavisha:local-mode` |
+| Describe the current architecture and its tech debt | `/architect:as-is-architecture`, `/architect:tech-debt` |
+| Draft a solution concept, record a decision, specify an interface | `/architect:solution-concept`, `/architect:adr`, `/architect:interface-spec` |
+| Find what a change touches | `/architect:impact-analysis` |
 
 `/zavisha:feedback` keeps records locally. Sending (the feedback script's `export --send` step, which the skill runs for you) creates a public GitHub issue on `furmanczyk/zavisha`, under your own GitHub account, and runs only after you say an explicit yes; you can also paste the previewed export into an issue yourself, or not send it.
 
@@ -93,6 +99,37 @@ Every claim cites its source (`S-004#page-2`, or `S-004@00:03:12` for a recordin
 ### Recordings
 
 Audio (MP3, WAV, M4A, OGG, FLAC) and video (MP4, MOV, MKV, WEBM) files are transcribed on your computer with Whisper (faster-whisper); the recording never leaves it. The model is downloaded only after you agree to a named model and size, once. There is no separation of speakers: you label them in `/analyst:interview-transcript`. Slide frames taken from a video are images and need your confirmation like any image. On some Windows machines application control blocks the speech library; the import then reports `unverified` and leaves the file where it was, and WSL or Linux is the fallback.
+
+## Choosing a spec engine
+
+The engine that holds the specifications of a change is set by `spec_engine` in `.zavisha/config.yml`: OpenSpec (`openspec`, the default) or Spec Kit (`speckit`). `/zavisha:init` offers Spec Kit when the project already has a `.specify/` folder and no `openspec/`; when both exist it asks which to use. A repository uses one of them, never both: `doctor` reports a repository that holds both trees. The adapters are pinned to OpenSpec 2.3.0 and Spec Kit `v1.4.8`. Zavisha does not install either tool; when one is missing, the specify stage ends with a note, and `/zavisha:doctor` prints the install command for you to run. Spec Kit has no spec validator in its CLI, so Zavisha's own structural checks are the only verdict, and it links every functional requirement (`FR-NNN`) to a scenario itself. Zavisha never runs the task and implement commands of either engine (`/speckit.tasks`, `/speckit.implement`, `/opsx:apply`); implementation goes through Superpowers.
+
+## Architecture chain
+
+The `architect` skills write drafts under `knowledge/architecture/` and read approved knowledge as fact. They share the analyst chain's question budget (5 questions, each with a default).
+
+1. `/architect:as-is-architecture`: systems, modules, integrations and data stores of the existing solution (`as_is_inventory.py` lists what is in the repository).
+2. `/architect:tech-debt`: a register of debt items with impact, effort, priority and a code reference as evidence.
+3. `/architect:solution-concept`: context, containers, components, a diagram, quality attributes and risks.
+4. `/architect:adr`: one decision with options and consequences (`ADR-NNN`).
+5. `/architect:interface-spec`: the contract of an interface, errors and security.
+6. `/architect:impact-analysis`: what a change touches, data and migrations, and the tests to run.
+7. `/zavisha:gate`: the deterministic checks (`architect_check.py` runs the same ones on architecture files).
+8. `approve`: only you.
+
+A claim cites its source or is marked as an assumption; a number (a latency, a cost, an SLA) that no source gives is never invented.
+
+## Working locally
+
+Some material must not leave your computer. Three ways to handle it, from the mildest to the most experimental (run `/zavisha:local-mode` to choose):
+
+1. Local judge: set `gates.judge_model: ollama` and `models.local: ollama:<model>`. The model review (B2) of the gate runs on your Ollama. If the configuration cannot work (no model, a remote `http://` host for sensitive data), no judge is called and the result is `unverified`, never `passed`.
+2. Hybrid mode (the default for sensitive files): the `local-llm` MCP tool processes the files on the local model and Claude sees only a masked answer, with pseudonyms in place of identifiers.
+3. A whole Claude Code session on a local model: experimental. Ollama's Anthropic-compatible API is best effort and not verified on every machine, tool use and answer quality are weaker than with Claude, and skills, hooks and MCP tools may not work. `models.py local-session` only prints the start command; you run it in a new terminal.
+
+`models.py recommend` proposes a model for your hardware (the largest pulled model that fits in memory, else the largest suitable one from a catalogue, marked as not pulled). Zavisha never runs `ollama pull` or installs anything: it prints the command and you decide.
+
+Privacy level `full` adds local named-entity recognition (GLiNER2, `fastino/gliner2-privacy-filter-PII-multi`, about 1228 MB plus torch and its dependencies) to the regex rules, for names, organisations and addresses. The first run needs a download that you agree to once, after seeing the model name and size; it is a separate consent from the Whisper model for recordings. Quality on Polish text is unverified (the model card does not list Polish), and the regex rules always win on overlap. When the model is not available, the level `full` fails with the reason; it never falls back to rules silently.
 
 ## Privacy of sources
 

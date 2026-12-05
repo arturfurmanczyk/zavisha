@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.4.0]
+
+Plugins `zavisha`, `analyst`, `privacy` and `architect` move to 0.4.0; `publish` stays at 0.1.0. The entries that were under [Unreleased] (analyst and guide work merged from main) are part of this release.
+
 ### Added
 
 - Gate check by seeded defects (`python -m zavisha_core.eval.gate_mutations --templates plugins/analyst/templates`): plants one known defect at a time in a clean reference specification and reports which defect classes gate B1 catches, plus the alarms on the clean input. Results: `docs/evals/2026-12-gate-mutations.md` (21 defect classes, all caught).
@@ -31,12 +35,27 @@ All notable changes to this project are recorded here. The format follows [Keep 
   - First results: `docs/evals/2026-12-new-rules-early-eval.md` (14 of 15 passed after grader fixes; one open skill question on priorities).
   - The skill cards list them.
 
+- `architect` plugin, no longer under construction: skills `/architect:as-is-architecture`, `/architect:tech-debt`, `/architect:solution-concept`, `/architect:adr`, `/architect:interface-spec` and `/architect:impact-analysis`, scripts `architecture_new.py`, `architect_check.py` and `as_is_inventory.py`, templates in `plugins/architect/templates/architecture/`. Drafts only, written under `knowledge/architecture/`.
+- Spec Kit adapter (`core/zavisha_core/adapters/speckit.py`), `spec_engine: speckit`, pinned to `github/spec-kit` `v1.4.8`. Zavisha links functional requirements to scenarios itself (`spec.requirement-has-scenario`); the CLI has no validator, so `spec.engine-validate` is `skipped`. OpenSpec and Spec Kit are never used together in one repository.
+- Gate judge `ollama` (`gates.judge_model: ollama`, `models.local: ollama:<model>`): an unusable configuration calls no judge and the result is `unverified`. Local Ollama is reached without a proxy.
+- `local-llm` MCP server and the `/zavisha:local-mode` skill: three ways to keep sensitive material on this computer (local judge, hybrid mode, a whole session on a local model; the last is experimental). `models.py detect|recommend|local-session` detects the hardware, proposes a model from a catalogue and prints the start command for a local session; it installs and pulls nothing.
+- Privacy level `full`: local NER with GLiNER2 `fastino/gliner2-privacy-filter-PII-multi` (1228 MB, plus torch and its dependencies), run in an isolated worker, offline unless the user agrees to a download with the separate flag `--allow-ner-download` (`--allow-download` stays for Whisper in `media_import.py`). Quality on Polish text is unverified, and the regex rules always win on overlap.
+- Code review stage (`code_review.py`): runs the third-party Claude Code plugin cc-review with `--no-fix` and a read-only tool allowlist. It reports `skipped` when `jq`, `yq` or the plugin is missing. Code findings are written to `.zavisha/gates/code-review.json` and block through the exit code and the `start` skill, not through `/zavisha:approve`.
+- `/zavisha:doctor` (`doctor.py`): a read-only health check of tools, the spec engine pin, the judge, Ollama, privacy level `full`, Whisper, code review and drift; every failed row carries the command for the human.
+- `/zavisha:upgrade` (`upgrade.py`): previews as a diff how the workshop-managed files would change to match the newer templates and writes only with `--apply`, on a feature branch, all or nothing. `doctor` reports the same drift.
+- Early evaluation of the plan 04 skills: `docs/evals/2026-12-plan04-early-eval.md`.
+
 ### Changed
 
 - `user-stories`: when no source states a priority, the skill proposes one from the source's wording and adds an open question that names the `US-` id and asks to confirm it; it never writes `no data` in `Priority`, which the gate fails (found by the early evaluation of the new rules).
 - The `user-stories` `valid` case expects the `Goal` and `Path` columns. The `requirements-spec` `incomplete` case also checks that the open question names the `NFR-` id.
 - An honest unknown is no longer a failure: an NFR whose `Measure` is "no data" (or "brak danych") is `unverified` when an open question names it or is cited in the row (`analysis.nodata-question`), and `failed` only without such a question.
 - `analysis.nfr-measurable` requires a number with a unit outside references: a bare number, a source reference such as `S-004#page-2` or a question id no longer pass.
+
+- Judge routing (`judge.py`): the judge is chosen from `gates.judge_model` (`claude`, `codex`, `ollama`) and `models.sensitive_tasks`; a configuration that cannot work means no judge is called and the result is `unverified`, never `passed`.
+- `anonymize_text` takes an optional NER detector. At level `full` the file is anonymised with it, and when the local model is unavailable the result is `failed` with the reason (the file is quarantined), never a silent fallback to rules.
+- `ID_RE` knows six new prefixes (`CNT`, `CMP`, `IF`, `IMP`, `TD`, `MOD`), so IDs in architecture artifacts take part in the cross-file checks.
+- Configuration schema: `models.ollama_host` (default `http://localhost:11434`), `models.local` and `models.sensitive_tasks`, and `gates.judge_model` accepts `ollama`.
 
 ## [0.3.0]
 

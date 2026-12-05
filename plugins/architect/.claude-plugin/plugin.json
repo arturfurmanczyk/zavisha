@@ -1,6 +1,6 @@
 {
   "name": "architect",
-  "version": "0.1.0",
-  "description": "Architecture skills: as-is architecture, decisions (ADR), integration and data-source analysis.",
+  "version": "0.4.0",
+  "description": "Architecture skills: as-is architecture, tech debt, solution concept, decisions (ADR), interface specifications and impact analysis.",
   "license": "MIT"
 }

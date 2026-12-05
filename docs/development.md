@@ -9,6 +9,7 @@ Zavisha is a spec-driven development workshop distributed as a Claude Code plugi
 | `.claude-plugin/marketplace.json` | Marketplace manifest listing every plugin |
 | `core/zavisha_core/` | Shared Python package (single source of truth) |
 | `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy` |
+| `plugins/architect/templates/architecture/` | Architecture artifact templates |
 | `plugins/<p>/skills/<skill>/SKILL.md` | Skills |
 | `plugins/<p>/evals/<skill>/` | `card.md` and eval cases (`<case>/case.yaml`) |
 | `plugins/<p>/lib/zavisha_core/` | Vendored copy of `core/` (generated) |
@@ -47,7 +48,7 @@ claude plugin eval ./plugins/<plugin>
 - A skill with no cases yet is reported as `skipped` by the full check, not passed.
 - A skill with `disable-model-invocation: true` (for example `feedback`) cannot be called through the Skill tool: start its case prompts with the slash form (`/zavisha:feedback ...`).
 - `--case` matches the case name only, and names repeat across skills; to re-run one case, point the runner at a scratch copy of the plugin that holds only that case.
-- First results: `docs/evals/2026-12-plan02-early-eval.md` and `docs/evals/2026-12-plan03-early-eval.md` (analyst skills), and `docs/evals/2026-12-new-rules-early-eval.md` (cases for the analyst rules added after 0.3.0).
+- First results: `docs/evals/2026-12-plan02-early-eval.md` and `docs/evals/2026-12-plan03-early-eval.md` (analyst skills), `docs/evals/2026-12-plan04-early-eval.md` (architect, Spec Kit, local mode, privacy `full`, doctor and upgrade skills), and `docs/evals/2026-12-new-rules-early-eval.md` (cases for the analyst rules added after 0.3.0).
 
 ## Spec engines
 
@@ -60,6 +61,46 @@ Change ids must match `^[a-z0-9][a-z0-9._-]*$`, contain no `..`, and resolve ins
 Status file: OpenSpec 2.3.0 `validate --strict` accepts YAML frontmatter in `proposal.md`, so `/zavisha:approve` acts on `openspec/changes/<id>/proposal.md`. No separate status file is used. Check this again when you raise the pinned version.
 
 Spec Kit adapter (`core/zavisha_core/adapters/speckit.py`) is pinned to `github/spec-kit` `v1.4.8` (`PINNED_VERSION` keeps the git tag's leading `v`; strip it before comparing with the bare number `specify version` prints). Layout: `.specify/` and `specs/<NNN-slug>/spec.md` (`plan.md` and `tasks.md` optional). A change is a directory in `specs/` matching `^\d{3}-[a-z0-9][a-z0-9-]*$`, guarded like OpenSpec ids (`fullmatch`, no `..`, inside `specs/`). A requirement is a `- **FR-NNN**: ...` row of "Functional Requirements"; a scenario is a numbered item with `**Given**`, `**When**` or `**Then**` under "User Scenarios & Testing". Spec Kit does not tie them together, so Zavisha does: a scenario belongs to `FR-NNN` when its own line or its user story heading (`### User Story N - ... (Priority: Pn) (FR-001, FR-002)`) names that id. The `specify` stage of `/zavisha:start` writes the heading links; an FR with no linked scenario is `spec.requirement-has-scenario` `failed`. The CLI has no spec validator, so `spec.engine-validate` is `skipped` with the structural checks as the only verdict. `status_file` is `specs/<id>/spec.md`; YAML frontmatter there is skipped by the parser. `requirements(root, None)` returns the requirements of every feature. Fenced code blocks are ignored. Zavisha never runs `/speckit.tasks` or `/speckit.implement`.
+
+## Architecture artifacts
+
+`zavisha_core.architecture_spec.ARCH_ARTIFACTS` is the registry of the six architect artifact types, the analogue of the analysis registry. Layer `architecture`; every file is created by `plugins/architect/scripts/architecture_new.py` from a template in `plugins/architect/templates/architecture/` and appended to `knowledge/index.md`.
+
+| `artifact:` | File under `knowledge/` | ID prefix |
+| --- | --- | --- |
+| `as-is-architecture` | `architecture/as-is.md` | `SYS`, `MOD`, `IF` |
+| `tech-debt` | `architecture/tech-debt.md` | `TD` |
+| `solution-concept` | `architecture/concepts/<slug>.md` | `CNT`, `CMP`, `SYS` |
+| `adr` | `architecture/decisions/ADR-NNN-<slug>.md` | `ADR` |
+| `interface-spec` | `architecture/interfaces/<slug>.md` | `IF` (defined in `as-is.md`) |
+| `impact-analysis` | `architecture/impact/<slug>.md` | `IMP` (cites `SYS`, `IF`) |
+
+Checks (`architecture_checks.py`, called from `gates.run_b1` and `architect_check.py`; ids `arch.sections`, `arch.source`, `arch.ref-defined`, `arch.code-ref`, `arch.categorical`, `arch.contract`, `arch.adr-options`, `arch.diagram`) cover the required sections of the type, source references (`S-`, `INT-`, `ADR-` ids or `ASSUMPTION`), that a referenced architecture id is defined, a code reference as evidence, categorical cells, the interface contract, at least the options of an ADR, and exactly one Mermaid block in the diagram section. `ID_RE` knows the new prefixes (`CNT`, `CMP`, `IF`, `IMP`, `TD`, `MOD`), so they take part in the cross-file checks. `as_is_inventory.py` is a read-only scan of the repository for the as-is skill; it never reads files that match the secret patterns. The architect skills ask questions only through the analyst plugin's `chain.py` (shared budget of 5), found next to the architect plugin.
+
+## Spec Kit adapter
+
+`core/zavisha_core/adapters/speckit.py` implements `SpecEngine` for Spec Kit, pinned to `github/spec-kit` `v1.4.8` (see the Spec engines section for the layout and the guards). The point that needs care is the link between a functional requirement and a scenario. Spec Kit writes `- **FR-NNN**: ...` rows and numbered Given/When/Then scenarios but does not tie them together, so the adapter reads the tie from the text: a scenario belongs to `FR-NNN` when its own line or the heading of its user story names the id (`### User Story 1 - ... (Priority: P1) (FR-001, FR-002)`). The `specify` stage of `/zavisha:start` writes those headings. A requirement with no linked scenario is `spec.requirement-has-scenario` `failed`; the trace table maps FR to scenario the same way it maps an OpenSpec requirement to a scenario. Tests use the fixture project `tests/fixtures/speckit-project/` and the shared contract test `tests/contract/test_spec_engine_contract.py`; they never call the real `specify` CLI. Spec Kit and OpenSpec never share a repository (`doctor.engine.conflict` reports it), and the task and implement commands of both are never run.
+
+## Models layer
+
+- Client: `core/zavisha_core/ollama.py` is a standard-library HTTP client (`/api/version`, `/api/tags`, `/api/chat`). `_urllib_json` is the only function that touches the network, and everything else takes an injectable `http` callable, so tests pass a fake. For a local host (`localhost`, `127.0.0.1`, `::1`) the connection is made without a proxy (a system proxy variable must not capture a call to the local server). Every failure becomes an `OllamaError` with a `hint`: the command a human runs; the code never runs `ollama` itself.
+- Judge: `judge.py` routes by `gates.judge_model` (`claude`, `codex`, `ollama`) and `models.sensitive_tasks`; `unavailable_reason` returns the reason a configuration cannot work, and then no judge is called and the result is `unverified`. A remote `http://` host is refused for sensitive data.
+- Hardware and models: `hardware.py` detects memory and GPU and `recommend_model` picks from the pulled models, else from `data/ollama_models.json` (sizes are estimates for Q4). `plugins/zavisha/scripts/models.py detect|recommend|local-session` is read-only; `local-session` prints the start command with the experimental warning and contacts nothing.
+- MCP server: `plugins/zavisha/scripts/local_llm_mcp.py` is the stdio server `local-llm` declared in `plugins/zavisha/.mcp.json` (tools `local_llm_run` and `local_llm_status`; protocol revision `MCP_PROTOCOL_VERSION`). It runs a task on the local model over files in `sources/` and `knowledge/` (and the raw folder only when `models.sensitive_tasks: local`), passes the answer through `anonymize_text` (with NER at level `full`) and returns only the masked answer; any doubt fails closed. It logs metadata only, in `.zavisha/local-llm.log`.
+- Tests use a fake Ollama (`tests/test_ollama.py`, `tests/test_local_llm.py`, `tests/test_local_llm_mcp.py`, `tests/test_doctor.py`): no test contacts a real model server or pulls anything. A real smoke test needs a running Ollama and an already pulled model.
+- `doctor.py` (read-only, `core/zavisha_core/doctor.py`) and `upgrade.py` share the template comparison: `doctor.drift` reports what `upgrade.py` would change, and `upgrade.py` without `--apply` prints a diff and writes nothing; `--apply` needs a feature branch and a clean tree and writes everything or nothing.
+
+## Code review stage
+
+`core/zavisha_core/code_review.py` runs the third-party Claude Code plugin cc-review (pinned in `docs/research/2026-12-plan04-dependencies.md`) headlessly through `claude -p` with `--no-fix`, no permission bypass, read-only git tools and a `Write` limited to one report file in a temporary directory. Zavisha never installs it. When `jq`, `yq` or the plugin is missing the stage is `skipped` with the missing tool named; a non-zero exit, a timeout or an unreadable report is `unverified`, never "no findings". Findings go to `.zavisha/gates/code-review.json`. They block through the exit code of `code_review.py` and the `start` skill, not through `/zavisha:approve`, because code is not an approvable knowledge artifact.
+
+## Privacy level full
+
+- Worker: `core/zavisha_core/ner.py` starts `ner_worker.py` in a subprocess with `uv run --no-project --with "gliner2[local]==2.2.0" python ...`. The text goes in through stdin and spans (person, organisation, address) come back as JSON on stdout. Model: `fastino/gliner2-privacy-filter-PII-multi`, about 1228 MB (`GLINER2_MODEL_SIZE_MB`), plus torch and its dependencies.
+- Offline by default: without the flag the call runs as `uv --offline` with `HF_HUB_OFFLINE=1`. A missing package or model is `NerUnavailable` (the import result is `failed` with the model name, the size and the file quarantined), never a silent download and never a silent fallback to rules.
+- Consent: `--allow-ner-download` (on `anonymize.py`, `source_import.py` and `media_import.py`) is the only way to download, and a skill passes it only after the user agreed to the model name and size. It is separate from `--allow-download`, which belongs to the Whisper model in `media_import.py` and never downloads GLiNER2. The `local-llm` tool has no download option.
+- Overlap: regex rules always win over NER spans. The model card lists en, fr, es, de, it, pt, nl, not Polish, so quality on Polish text and organisation recall are unverified (messages repeat this).
+- Tests: `tests/conftest.py` has an autouse guard that fails a test which tries to start the real worker; tests pass a fake `run` or `ner_factory`. The real-model test (`tests/test_ner.py`) is opt-in: set `ZAVISHA_TEST_GLINER` (any non-empty value) on a machine where the model is already downloaded or you accept the download. It is skipped otherwise.
 
 ## Gate B1
 
@@ -145,8 +186,8 @@ Limits: this is a text match and best-effort, not a guarantee. It does not cover
 
 - The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
 - Record every release in `CHANGELOG.md` under a `## [x.y.z]` heading, with `Added`, `Changed`, `Fixed` and `Removed` subsections in the Keep a Changelog style.
-- Current release: 0.3.0 for `zavisha`, `analyst` and `privacy`; `architect` and `publish` are still 0.1.0.
-- Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:stakeholders` (so that `domain.md#roles` holds a real role) and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, the stories file under `knowledge/analysis/user-stories/` has at least one `US-` row, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
+- Current release: 0.4.0 for `zavisha`, `analyst`, `privacy` and `architect`; `publish` is still 0.1.0.
+- Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:stakeholders` (so that `domain.md#roles` holds a real role) and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, the stories file under `knowledge/analysis/user-stories/` has at least one `US-` row, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the 0.4.0 smoke, in a throwaway repository on a new branch, run `/zavisha:init` with `spec_engine: speckit` and `/zavisha:start` to the specify stage with Spec Kit not installed (the stage ends with a note), then `doctor.py` (no `error`; optional tools missing are `skipped`; the Spec Kit install command is printed), then edit the Zavisha block of `CLAUDE.md` by hand and run `upgrade.py` without `--apply` (it prints a diff and writes nothing: compare checksums before and after). Never pass a download flag in a smoke run. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
 
 ## Updates
 
