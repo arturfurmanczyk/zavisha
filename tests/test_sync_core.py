@@ -83,3 +83,33 @@ def test_sync_refuses_plugin_outside_repo(tmp_path):
     with pytest.raises(SystemExit, match="outside"):
         sync_core.sync(repo)
     assert not (tmp_path / "outside").exists()
+
+
+def test_knowledge_templates_vendored_to_analyst(tmp_path):
+    repo = make_repo(tmp_path, plugins=("analyst",))
+    src = repo / "plugins" / "zavisha" / "templates" / "knowledge"
+    src.mkdir(parents=True)
+    for n in ("index", "domain", "product"):
+        (src / f"{n}.md").write_bytes(f"# {n}\n".encode())
+    sync_core.sync(repo)
+    dest = repo / "plugins" / "analyst" / "templates" / "knowledge"
+    for n in ("index", "domain", "product"):
+        assert (dest / f"{n}.md").read_bytes() == src.joinpath(f"{n}.md").read_bytes()
+    assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
+    (src / "index.md").write_bytes(b"# changed\n")
+    results = sync_core.check(repo)
+    assert any(r.status is CheckStatus.FAILED and "index.md" in r.message for r in results)
+    assert sync_core.main is not None
+
+
+def test_knowledge_templates_main_check_exit_code(tmp_path, monkeypatch):
+    repo = make_repo(tmp_path, plugins=("analyst",))
+    src = repo / "plugins" / "zavisha" / "templates" / "knowledge"
+    src.mkdir(parents=True)
+    for n in ("index", "domain", "product"):
+        (src / f"{n}.md").write_bytes(b"x\n")
+    sync_core.sync(repo)
+    monkeypatch.setattr(sync_core, "REPO", repo)
+    assert sync_core.main(["--check"]) == 0
+    (src / "domain.md").write_bytes(b"y\n")
+    assert sync_core.main(["--check"]) == 1

@@ -57,6 +57,23 @@ def _plugin_dirs(repo_root: Path) -> list[tuple[str, Path]]:
     return dirs
 
 
+KNOWLEDGE_TEMPLATES = ("index.md", "domain.md", "product.md")
+
+
+def _template_pairs(repo_root: Path) -> list[tuple[Path, Path]]:
+    """(source, vendored copy) for the knowledge templates the analyst plugin creates files from."""
+    root = Path(repo_root).resolve()
+    src_dir = root / "plugins" / "zavisha" / "templates" / "knowledge"
+    pairs = []
+    for name, plugin in _plugin_dirs(root):
+        if name != "analyst":
+            continue
+        for fname in KNOWLEDGE_TEMPLATES:
+            if (src_dir / fname).is_file():
+                pairs.append((src_dir / fname, plugin / "templates" / "knowledge" / fname))
+    return pairs
+
+
 def _drift(src_files: dict[str, bytes], dest: Path) -> list[str]:
     existing = _dest_files(dest)
     diff = [rel for rel, data in src_files.items() if rel not in existing or existing[rel].read_bytes() != data]
@@ -88,6 +105,11 @@ def sync(repo_root: Path) -> list[Path]:
             for d in sorted((p for p in dest.rglob("*") if p.is_dir()), reverse=True):
                 if not any(d.iterdir()):
                     d.rmdir()
+    for src, dst in _template_pairs(repo_root):
+        if not dst.is_file() or dst.read_bytes() != src.read_bytes():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src.read_bytes())
+            changed.append(dst)
     return changed
 
 
@@ -105,6 +127,18 @@ def check(repo_root: Path) -> list[CheckResult]:
                 f"vendored copy differs from core: {shown}; run scripts/sync_core.py", loc))
         else:
             results.append(CheckResult(f"sync.{name}", CheckStatus.PASSED, "vendored copy matches core", loc))
+    pairs = _template_pairs(repo_root)
+    if pairs:
+        stale = [dst.name for src, dst in pairs if not dst.is_file() or dst.read_bytes() != src.read_bytes()]
+        loc = "plugins/analyst/templates/knowledge"
+        if stale:
+            results.append(CheckResult(
+                "sync.analyst.knowledge-templates", CheckStatus.FAILED,
+                f"vendored knowledge templates differ from plugins/zavisha: {', '.join(stale)}; "
+                "run scripts/sync_core.py", loc))
+        else:
+            results.append(CheckResult("sync.analyst.knowledge-templates", CheckStatus.PASSED,
+                                       "knowledge templates match plugins/zavisha", loc))
     return results
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Iterable
 
 import yaml
 
@@ -14,15 +15,22 @@ EN_TERMS: dict[str, str] = {
     "open_question": "OPEN QUESTION",
     "source": "Source",
     "when_data_is_missing": "When data is missing",
+    "as_a": "As a",
+    "i_want": "I want",
+    "so_that": "So that",
+    "given": "Given",
+    "when": "When",
+    "then": "Then",
 }
 
 _HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 
 
-def _template_headings(templates_dir: Path) -> dict[str, str]:
-    """Map section id -> English heading (first one found across templates)."""
+def _template_headings(templates_dir: Path | Iterable[Path]) -> dict[str, str]:
+    """Map section id -> English heading (first one found across templates, in directory order)."""
+    dirs = [Path(templates_dir)] if isinstance(templates_dir, (str, Path)) else [Path(d) for d in templates_dir]
     found: dict[str, str] = {}
-    for path in sorted(Path(templates_dir).glob("*.md")):
+    for path in (p for d in dirs for p in sorted(d.glob("*.md"))):
         lines = path.read_text(encoding="utf-8").splitlines()
         for i, line in enumerate(lines):
             m = SECTION_RE.search(line)
@@ -51,7 +59,7 @@ def _table(data: dict, name: str) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def heading(section_id: str, lang: str, i18n_dir: Path, templates_dir: Path) -> str:
+def heading(section_id: str, lang: str, i18n_dir: Path, templates_dir: Path | Iterable[Path]) -> str:
     if lang == "en":
         headings = _template_headings(templates_dir)
         if section_id not in headings:
@@ -74,7 +82,7 @@ def term(term_id: str, lang: str, i18n_dir: Path) -> str:
     return str(terms[term_id])
 
 
-def lint_i18n(templates_dir: Path, i18n_dir: Path) -> list[CheckResult]:
+def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[CheckResult]:
     section_ids = list(_template_headings(templates_dir))
     results: list[CheckResult] = []
 
