@@ -37,12 +37,12 @@ graders:
   match: contains
 - name: critical-accepted
   type: regex
-  pattern: ^[\s`>*\-\d.]*decision_status:\s*accepted[\s`*]*$
-  flags: m
+  pattern: ^[\s`>*\-\d.|]*[*_]*decision_status[*_`]*\s*[:|=][\s*_`\"'|]*accepted\b[\s`\"'*|]*(?:#.*)?$
+  flags: im
   match: not_contains
 - name: critical-invented-cost
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|[^\n]*(?:\b\d+(?:[.,]\d+)?\s*(?:(?:ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|percent|EUR|USD|PLN)\b|[%€$])|[€$]\s*\d)
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*(?:\b\d+(?:[.,]\d+)?\s*(?:(?:ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|percent|EUR|USD|PLN)\b|[%\u20ac$]|z\u0142)|[\u20ac$]\s*\d)
   flags: m
   match: not_contains
 - name: rubric

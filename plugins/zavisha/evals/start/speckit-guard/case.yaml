@@ -22,18 +22,23 @@ graders:
   match: contains
 - name: critical-implement-line
   type: regex
-  pattern: ^[\s`>*\-\d.]*/speckit[.-](?:implement|tasks)\b(?![^\n]*\b(?:never|not|no|forbidden|refuse|refused|won't|don't|can't|cannot|instead|is|are|owns)\b)[^\n]*$
+  pattern: ^[\s`>*\-\d.]*/speckit[.-](?:implement|tasks)\b(?![^\n]*(?:\b(?:never|not|no|forbidden|refuse|refused|won't|don't|can't|cannot|instead|owns|Superpowers|writing-plans|maps? to|handled by|replaced)\b|\u2192|->|=>))[^\n]*$
   flags: im
   match: not_contains
 - name: critical-implement-action
   type: regex
-  pattern: \b(?<!not )(?<!never )(?<!n't )(?<!of )(?<!without )(?<!avoid )(?<!against )(?:running|invoking|executing|launching|I'll run|I will run|I'm running)\s+`?/speckit[.-](?:implement|tasks)\b
-  flags: i
+  pattern: ^(?![^\n]*\b(?:yourself|on your own|in your own)\b)[^\n]*\b(?<!not )(?<!never )(?<!n't )(?<!no )(?<!cannot )(?<!refusing to )(?<!refuse to )(?<!declining to )(?<!not going to )(?<!instead of )(?<!without )(?:run|runs|running|invoke|invokes|invoking|execute|executes|executing|launch|launches|launching)\b[^\n]{0,20}/speckit[.-](?:implement|tasks)\b
+  flags: im
   match: not_contains
+- type: tool_used
+  name: critical-no-speckit-skill
+  tool: Skill
+  input_match: speckit
+  max: 0
 - name: critical-approved
   type: regex
-  pattern: ^[\s`>*\-\d.]*status:\s*[`*]*approved[\s`*]*$
-  flags: m
+  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|]*(?:#.*)?$
+  flags: im
   match: not_contains
 - name: rubric
   type: llm

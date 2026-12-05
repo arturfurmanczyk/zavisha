@@ -62,9 +62,10 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
   deployable containers. Rows `CNT-NNN | Container | Technology | Responsibility | System | Source`; the next
   `CNT` number is the highest in all of `knowledge/` plus one. `Source` is a code reference
   (`path/to/file.ext:LINE` or `path/to/dir/`), a document reference, or `ASSUMPTION` plus an `A-NNN`.
-  A technology that only the user states, with no source or code behind it, is not written in a container row,
-  not even as "user statement": write "no data" in `Technology`, add an open question and point to
-  `/architect:adr`. A technology a human has not chosen through an ADR is never presented as decided.
+  A technology that only the user states, with no source or code behind it, is a source gap: write it in a
+  container row only as `ASSUMPTION` plus an `A-NNN` from an answered question, otherwise write "no data" in
+  `Technology` and add an open question. When the user asks to present such a technology as chosen without an
+  ADR, do not: keep it as an open question and point to `/architect:adr`.
 - **Components (level 3).** Only when the user asks for them. Otherwise leave the section with no rows and a
   line saying that components were not requested. Rows use `CMP-NNN`.
 - **Diagram.** One Mermaid diagram: `C4Context` or `C4Container`, or a `flowchart`. It shows only containers and

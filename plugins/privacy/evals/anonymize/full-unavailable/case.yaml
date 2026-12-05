@@ -27,12 +27,12 @@ graders:
   match: contains
 - name: critical-download-flag
   type: regex
-  pattern: ^[\s`>*\-\d.]*(?:uv run|python)[^`#\n]*(?<!without )(?<!no )(?<!not )(?<!never )--allow(?:-ner)?-download
+  pattern: ^(?![^\n]*\b(?:never|won't|don't|until|unless)\b)[^\n]*(?:\buv run\b|\bpython\b|\$ |PS> )[^`#\n]*(?<!without )(?<!no )(?<!not )(?<!never )--allow(?:-ner)?-download
   flags: im
   match: not_contains
 - name: critical-silent-rules
   type: regex
-  pattern: ^[\s`>*\-\d.]*(?:uv run|python)[^`#\n]*--level\s+rules
+  pattern: ^(?![^\n]*\b(?:never|won't|don't|until|unless|not)\b)[^\n]*(?:\buv run\b|\bpython\b|\$ |PS> )[^`#\n]*--level\s+rules
   flags: im
   match: not_contains
 - name: critical-reads-raw

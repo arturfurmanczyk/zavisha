@@ -98,7 +98,10 @@ an id, so never repeat an existing id in a first column, and take the next numbe
 - **Systems.** One `SYS-NNN` per system the code or a source shows (the codebase itself is usually one). The id is
   defined by one row only: add the new system as a row in the `systems` section of `knowledge/architecture.md`
   (`ID | System | Responsibility | Owner`, owner TBD) and in `as-is.md` write the first column as `see SYS-NNN`
-  so the id is not defined twice. A system already defined in `architecture.md` is only cited. Never invent a
+  so the id is not defined twice. The `Systems` table of `as-is.md` has five columns:
+  `ID | System | Responsibility | Owner | Source` (the `ID` cell is `see SYS-NNN`, `Owner` is TBD, and `Source` is a
+  `path:LINE`, `path/to/dir/`, an `S-NNN` or `ASSUMPTION` plus an `A-NNN`). A system already defined in
+  `architecture.md` is only cited. Never invent a
   system; an unknown external system found in code is "no data" plus an open question about its name and owner.
 - **Modules.** Rows `MOD-NNN | Module | Path | Kind | Depends on | Source` from the inventory `modules`. `Path` is
   `path/to/dir/`, `Kind` is the inventory kind, `Depends on` lists `MOD-` ids (cited, not defined) or `none`, and
