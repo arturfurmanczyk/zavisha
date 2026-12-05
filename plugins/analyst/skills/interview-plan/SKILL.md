@@ -12,7 +12,8 @@ is built from gaps in what is already known, not from a generic questionnaire.
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/standing-rules.md` before anything else and follow it for the whole run:
 drafts only, source references or `ASSUMPTION` plus `A-NNN`, defaults never replace unknown facts, and
-questions only through `chain.py`. Read `knowledge/domain.md`, `knowledge/index.md` and, if present,
+questions only through `chain.py`. Read `knowledge/domain.md`, `knowledge/architecture.md#standards`,
+`knowledge/index.md` and, if present,
 `knowledge/analysis/stakeholders.md` and `knowledge/analysis/assumptions.md`. An input with `status: draft`
 may be used, but list it in `inputs` and do not present its content as confirmed.
 
@@ -68,6 +69,13 @@ and `sources` to what you used.
   - Order: warm-up, current process, exceptions and problems, rules and numbers, wrap-up
     ("Who else should I talk to?").
   - Fit the count to the time: about four questions per 30 minutes.
+  - Quality requirements: when a goal concerns a system or its requirements, plan questions to the
+    interviewee about quality, each tied to that goal: does the organisation keep a list of quality
+    requirements or standards, and who owns it; who runs and maintains the system; which standards or laws
+    apply (accessibility, data protection, security); how many users, records or transactions there are, and
+    at which peaks. Leave out what `architecture.md#standards` already covers. These are questions to the
+    interviewee in the plan, not questions to the user, so they do not use the chain budget. Never put a number
+    in a question as if it were known ("Is 2 seconds enough?"); ask for it ("How long may a user wait?").
 - `logistics`: date, channel, duration (a confirmed figure or "no data / to be agreed"), and the recording line: recording needs the interviewee's consent
   (ask at the start, note the answer); the recording stays on this computer in `raw/` and is never uploaded.
   If there is no consent, plan for notes only.

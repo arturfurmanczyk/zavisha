@@ -406,4 +406,6 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_exclusions(kdir)
     from .states import check_states  # states imports this module
     results += check_states(kdir / "domain.md")
+    from .standards import check_standards_coverage
+    results += check_standards_coverage(kdir / "architecture.md")
     return results

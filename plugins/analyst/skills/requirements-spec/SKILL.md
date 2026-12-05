@@ -97,7 +97,9 @@ Edit tool. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sour
     example by an operations team).
   - A service-level agreement with a supplier (for example a support response time) is a contract, not an NFR:
     list it under `constraints`. A quality requirement the organisation keeps for every system is cited from
-    `knowledge/architecture.md#standards` in `Source`, not rewritten.
+    `knowledge/architecture.md#standards` in `Source` (its `RULE-` id), not rewritten. Which quality
+    characteristics no standard covers is reported once, by the knowledge lint (`knowledge.standards-coverage`,
+    `unverified`), not asked again in every specification.
 - `constraints`: law, budget, systems and dates, each with a source. A constraint no source states is not listed.
 - `traceability`: the matrix `Requirement | Stories | Sources`, one row per `REQ-` and `NFR-`. In `Stories` give
   the `US-` ids; in `Sources` give the `AC-` ids of the criteria that verify it and the source reference, so the
