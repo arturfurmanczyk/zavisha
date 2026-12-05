@@ -8,7 +8,7 @@ quote. Imported sources live at `sources/S-NNN/*.md` with `<!-- page: N -->`, `<
 References without a quote are not counted.
 
 Conventions: an optional `:` or `,` may sit between the reference and the quote; a trailing `.` is not part of
-a page/sheet/slide name; `\|` in a quote (an escaped table pipe) means `|`; `…` and `...` compare equal.
+a page/sheet/slide name; a backslash before a pipe in a quote (an escaped table pipe) means a plain `|`; `…` and `...` compare equal.
 In a sheet reference `-` and `_` stand for a space, so `S-001#sheet-Price_list_2024` finds
 `<!-- sheet: Price list 2024 -->`. `S-NNN` is resolved through `sources/manifest.yml` (the entry's `files`),
 falling back to `sources/S-NNN/*.md` when the manifest is missing, unreadable or has no such entry.
