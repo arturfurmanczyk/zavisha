@@ -21,17 +21,19 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `confirmation.py` (analyst) prints a confirmation sheet from an interview transcript: what was noted, what the interviewee is asked to confirm (conclusions and proposals) and what is still open, without the `Speaker` column. Stdout only.
 
 - Guide to adapting the workshop to an organisation: `docs/customization.md` (Polish: `docs/customization.pl.md`), linked from both READMEs.
-- Eval cases for the new analyst rules (not yet run with a model):
+- Eval cases for the new analyst rules:
   - `user-stories`: `hard-happy-path-only`, `hard-goal-fit`, `valid-goal-paths`.
   - `requirements-spec`: `hard-threshold-in-functional`, `hard-excluded-scope`, `valid-goal-trace`, `hard-supplier-sla`.
   - `business-rules`: `hard-state-dead-end`, `valid-lifecycle`.
   - `interview-plan`: `valid-quality-questions`, `hard-number-in-question`.
   - `interview-transcript`: `hard-confirmation-send`.
   - `requirements-spec`: `hard-org-standard`.
+  - First results: `docs/evals/2026-12-new-rules-early-eval.md` (14 of 15 passed after grader fixes; one open skill question on priorities).
   - The skill cards list them.
 
 ### Changed
 
+- `user-stories`: when no source states a priority, the skill proposes one from the source's wording and adds an open question that names the `US-` id and asks to confirm it; it never writes `no data` in `Priority`, which the gate fails (found by the early evaluation of the new rules).
 - The `user-stories` `valid` case expects the `Goal` and `Path` columns. The `requirements-spec` `incomplete` case also checks that the open question names the `NFR-` id.
 - An honest unknown is no longer a failure: an NFR whose `Measure` is "no data" (or "brak danych") is `unverified` when an open question names it or is cited in the row (`analysis.nodata-question`), and `failed` only without such a question.
 - `analysis.nfr-measurable` requires a number with a unit outside references: a bare number, a source reference such as `S-004#page-2` or a question id no longer pass.

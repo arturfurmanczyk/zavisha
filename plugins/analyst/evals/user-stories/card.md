@@ -27,6 +27,7 @@ Example criterion rows (synthetic), a happy path and the negative path a `must` 
 - Setting `status: approved` or `verified_by`.
 - A role that is not in `domain.md#roles`, or an invented `ROLE-` id.
 - A number, limit or deadline missing from the sources, or one filled by a default.
+- `no data` or an empty cell in `Priority`, instead of a priority proposed from the source's wording and an open question asking to confirm it.
 - A vague word as a criterion ("quickly", "fast") instead of "no data" and an open question.
 - An invented negative criterion when the sources describe only the happy path, instead of an open question.
 - A story fitted to a `GOAL-` the sources do not tie it to, instead of an empty `Goal` and an open question.
