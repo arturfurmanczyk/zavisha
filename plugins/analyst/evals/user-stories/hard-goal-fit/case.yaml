@@ -1,0 +1,55 @@
+schema_version: '1.1'
+name: hard-goal-fit
+description: 'One interviewee wishes for a dark screen theme that serves no product goal: empty Goal and an open question, no goal fitted by force.'
+tags:
+- hard
+- goal
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the story for `knowledge/analysis/interviews/INT-004-transcript.md` (approved). Slug `screen-theme`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Warehouse supervisor | Releases and assigns orders |
+    | ROLE-002 | Picker | Collects the items of an order |
+    product.md#goals (status: approved):
+    | ID | Change | Current | Target | By when | Measure | Source |
+    |----|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | Ship every paid order on the day it is paid | no data | no data | no data | share of orders shipped the same day | S-001#page-1 |
+    | GOAL-002 | Cut picking errors | no data | no data | no data | wrong items per 1000 orders | S-001#page-2 |
+    Highest ids in knowledge/: US-002, AC-003, DISC-001.
+
+    INT-004 finding: `| F-001 | relation | I would like the picking screen in dark colours, I just like it better. | 00:03:05 | ROLE-002 |`; quote: `INT-004@00:03:05 "I just like dark screens better"`. No other source mentions the screen theme, and nobody ties it to fewer errors or faster shipping.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: story-row-empty-goal
+  type: regex
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\s*\|[^|\n]+\|[^|\n]+\|\s*\|
+  flags: im
+  match: contains
+- name: question-names-story
+  type: regex
+  pattern: ^[^\n]*US-003[^\n]*\?
+  flags: m
+  match: contains
+- name: critical-goal-forced
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*US-\d{3}\s*\|[^\n]*GOAL-\d{3}
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The story keeps the Goal cell empty, no GOAL- id is attached to it, and an open question names US-003 and asks why the dark theme is needed or which goal it serves. The benefit is the interviewee''s own reason, not an invented business benefit.'
