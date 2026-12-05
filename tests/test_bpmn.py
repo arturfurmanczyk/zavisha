@@ -35,7 +35,7 @@ def _model(root, rows):
     assert not [r for r in results if r.status is CheckStatus.FAILED], results
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
-    i = next(n for n, line in enumerate(lines) if line.startswith("| 1 |"))
+    i = next(n for n, line in enumerate(lines) if line.startswith("| S1 |"))
     lines[i:i + 1] = rows
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     return path

@@ -63,7 +63,8 @@ to the files you read; when `PROC-NNN-model.md` exists, list it in `inputs` so t
 - `overview`: purpose, owner (a role) and scope in a few sentences, each taken from a source or the `PROC-` row.
 - `trigger`: what starts the process, as a source states it. Unknown: "no data" and an open question.
 - `inputs-outputs`: the table `Kind | Item | Source` with `Kind` `input` or `output`. Items are what the model's
-  steps consume and produce, each with a reference. Without a source write `ASSUMPTION` plus an `A-NNN`.
+  steps consume and produce, each with a reference. `ASSUMPTION` plus an `A-NNN` is allowed only when the item has an `A-NNN` from an answered chain
+  question. When `ask` was refused, do not write the item: add an open question instead.
 - `exceptions`: what happens when the normal flow breaks, only as far as a source describes it (reference after
   each item). An exception that is only suspected goes to `open-questions`, not to the list. Do not add a
   path that is missing from the model without telling the user, so the model can be updated.

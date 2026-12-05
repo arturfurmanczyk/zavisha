@@ -18,11 +18,11 @@ Status: draft. Agents write drafts only; a human approves. Mark anything unverif
 <!-- section: flow -->
 ## Flow
 
-Steps in order. Type: start, task, gateway, end. Next lists step numbers.
+Steps in order. Step: a unique id (S1, S2, ...). Type: start, task, user-task, gateway-xor, gateway-and, end. Lane: the role (ROLE id). Next: the ids of the following steps, comma-separated; each exit of a gateway-xor carries its condition, for example `S4 (approved), S2 (rework)`. Replace the sample row.
 
 | Step | Type | Name | Lane | Next | Source |
 |------|------|------|------|------|--------|
-| 1 | start | <name> | <role> | 2 | ASSUMPTION |
+| S1 | start | <name> | <role> | S2 | ASSUMPTION |
 
 <!-- section: diagram -->
 ## Diagram

@@ -58,7 +58,8 @@ suspected, do not draw it: add an open question and, while budget remains, ask t
 1. If the process has no row in `domain.md#processes`, add `PROC-NNN | Process | Steps | Roles | Source`: the
    next number is the highest `PROC` in all of `knowledge/` plus one, `Steps` is a short list of the main steps,
    `Roles` lists existing `ROLE-` ids (add a missing role through `/analyst:stakeholders`, never invent an id)
-   and `Source` is a reference, or `ASSUMPTION` plus an `A-NNN` from `chain.py`.
+   and `Source` is a reference, or `ASSUMPTION` plus an `A-NNN` only when an answered chain question gave one
+   (when `ask` was refused, do not write the row: add an open question).
 2. Create the file with that id (never overwrites; it is listed in `knowledge/index.md`):
 
 ```
@@ -70,12 +71,12 @@ If the model already exists, continue it with the Edit tool. Keep `status: draft
 
 ## 3. Fill the flow table
 
-Columns: `Step | Type | Name | Lane | Next | Source`. The template shows a sample row; replace it.
+Columns: `Step | Type | Name | Lane | Next | Source`. Replace the sample row of the template.
 
 - `Step`: a unique id, `S1`, `S2`, and so on. Never reuse an id.
 - `Type`: exactly one of `start`, `task`, `user-task`, `gateway-xor`, `gateway-and`, `end`. Use `user-task` for
   a step a person does in a system, `gateway-xor` for a decision (one exit is taken), `gateway-and` for work
-  that runs in parallel. The template text lists only some types; this list is the valid one.
+  that runs in parallel.
 - `Name`: a short verb phrase (a decision as a question). No personal names.
 - `Lane`: the role that performs the step, as `ROLE-NNN` from `domain.md#roles` (the generated diagram shows the
   role name). A name is accepted, but prefer an existing `ROLE-`.
@@ -83,8 +84,9 @@ Columns: `Step | Type | Name | Lane | Next | Source`. The template shows a sampl
   condition in parentheses: `S4 (approved), S2 (rework)`. A condition is taken from the source, in its words.
   Exactly one `start` step; every `end` step has an empty `Next`; every other step has at least one.
 - `Source`: a reference for every step (`S-002#page-4`, `INT-001@00:12:40`) with a quote after it where the
-  wording matters. A step without a source is `ASSUMPTION` plus an `A-NNN` from `chain.py`. A condition or exit
-  path no source states is not written.
+  wording matters. `ASSUMPTION` plus an `A-NNN` is allowed only when the step has an `A-NNN` from an answered
+  chain question. When `ask` was refused, do not draw the step: add an open question instead. A condition or
+  exit path no source states is not written.
 
 Rework loops (an XOR gateway whose exit leads back to an earlier step) are allowed and checked as valid. Do not
 remove a loop that a source describes.
