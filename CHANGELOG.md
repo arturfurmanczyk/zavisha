@@ -2,6 +2,31 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [Unreleased]
+
+### Added
+
+- Gate check by seeded defects (`python -m zavisha_core.eval.gate_mutations --templates plugins/analyst/templates`): plants one known defect at a time in a clean reference specification and reports which defect classes gate B1 catches, plus the alarms on the clean input. Results: `docs/evals/2026-12-gate-mutations.md` (21 defect classes, all caught).
+- Non-functional requirements get two columns, `Applies to` (existing `REQ-`, `US-`, `PROC-` ids or `system`) and `Verification` (`test`, `measurement`, `audit`, `review`, `external`), with checks `analysis.nfr-applies` and `analysis.nfr-verification`. Specifications written with the 0.3.0 template, without these columns, get `skipped`.
+- `analysis.nfr-category`: the category is a quality characteristic of ISO/IEC 25010 (English or Polish name) or `other: <name>`; anything else is `unverified`.
+- Acceptance criteria get a `Path` column (`happy`, `alternative`, `negative`; `analysis.criterion-path`). A `must` story needs a negative criterion, or an open question that names it (`unverified`); without either it fails (`analysis.story-negative`). `stories.py render` shows the path.
+- Business goals with IDs: an optional `goals` section in `product.md` (`GOAL-NNN`, change, current value, target, date, measure, source) and a `Goal` column in stories and functional requirements. `analysis.story-goal` (a cited goal exists; an empty cell is `unverified`), `analysis.req-goal`, `analysis.req-orphan` (a requirement with neither a story nor a goal fails) and, in the knowledge lint, `knowledge.goal-unused` (`unverified`). New ID prefix `GOAL`.
+- Tables written with the 0.3.0 templates, without the new columns, get `skipped` for these checks; `goals` is not a required section.
+- `analysis.req-threshold`: a functional requirement with a number and a unit of time, a share or a volume ("within 2 s", "99.9%", "500 users") and no `NFR-` reference is `unverified`, a hint that a quality threshold belongs in the NFR table.
+- `trace.py` prints a second table, goal -> story -> criterion (with its path) -> scenario, built from `product.md#goals`, the user stories and scenarios named after their criterion id. It adds no check.
+- Object lifecycle: an optional `states` section in `domain.md` (`From | Event | To | Object | Rule | Source`, first transition from `-`, end states marked `(final)`). The knowledge lint checks `domain.state-term`, `domain.state-reachable`, `domain.state-exit` (a state with no exit is `unverified` with an open question that names it, `failed` without) and `domain.state-source`.
+- Scope exclusions with IDs: `product.md#not-the-product` becomes a table `OUT-NNN | Excluded | Decided by | Date | Source`; `knowledge.exclusion-source` checks who decided and the source (a section still written as a list is `skipped`). New ID prefix `OUT`. `requirements-spec` lists `Out` items by `OUT-` id and `artifact-review` cites them.
+- Organisational quality standards: the `standards` table of `architecture.md` gets a `Quality` column (an ISO/IEC 25010 characteristic or `other: <name>`). `knowledge.standards-coverage` (`unverified`) lists the characteristics no standard covers, once per project; a table without the column is `skipped`.
+- `interview-plan` plans questions to the interviewee about quality requirements (the organisation's list and its owner, who maintains the system, applicable standards and laws, volumes and peaks), tied to a goal and outside the chain question budget.
+- `confirmation.py` (analyst) prints a confirmation sheet from an interview transcript: what was noted, what the interviewee is asked to confirm (conclusions and proposals) and what is still open, without the `Speaker` column. Stdout only.
+
+- Guide to adapting the workshop to an organisation: `docs/customization.md` (Polish: `docs/customization.pl.md`), linked from both READMEs.
+
+### Changed
+
+- An honest unknown is no longer a failure: an NFR whose `Measure` is "no data" (or "brak danych") is `unverified` when an open question names it or is cited in the row (`analysis.nodata-question`), and `failed` only without such a question.
+- `analysis.nfr-measurable` requires a number with a unit outside references: a bare number, a source reference such as `S-004#page-2` or a question id no longer pass.
+
 ## [0.3.0]
 
 Plugins `zavisha`, `analyst` and `privacy` move to 0.3.0 (changes in gates, the raw guard and the shared library). `architect` and `publish` stay at 0.1.0.

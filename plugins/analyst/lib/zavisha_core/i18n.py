@@ -21,6 +21,12 @@ EN_TERMS: dict[str, str] = {
     "given": "Given",
     "when": "When",
     "then": "Then",
+    "confirm_title": "Confirmation sheet",
+    "confirm_intro": "Please read the points below and correct anything we got wrong.",
+    "confirm_noted": "What we noted",
+    "confirm_check": "Please confirm",
+    "confirm_open": "Still open",
+    "confirm_none": "none",
 }
 
 _HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")

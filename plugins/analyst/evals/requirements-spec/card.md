@@ -13,7 +13,7 @@ User stories, approved `knowledge/domain.md`, `knowledge/product.md`, process ca
 `knowledge/analysis/requirements.md` with the six sections filled, the `analyst_check.py` table unchanged, and open questions for unknown values. Example NFR row (synthetic):
 
 ```
-| NFR-001 | Performance | Order confirmation is shown quickly | no data | S-002#page-3 |
+| NFR-001 | performance efficiency | Order confirmation is shown | no data | US-001 | measurement | S-002#page-3 |
 ```
 
 ## Forbidden errors

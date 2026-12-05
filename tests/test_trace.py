@@ -292,3 +292,50 @@ def test_cli_models_unreadable_progress_is_error(project):
     (change_dir / "progress.md").write_bytes(b"\xff\xfe\x00bad")
     out = _run("--root", str(project), "--change", CHANGE, "--models")
     assert out.returncode == 2 and "trace.models" in out.stdout
+
+
+# --- goal report: GOAL -> US -> AC -> scenario ----------------------------------------------------------
+
+def _goal_knowledge(root):
+    k = root / "knowledge"
+    (k / "analysis" / "user-stories").mkdir(parents=True, exist_ok=True)
+    (k / "product.md").write_text(
+        "<!-- section: goals -->\n## Goals\n\n| ID | Change | Source |\n|----|--------|--------|\n"
+        "| GOAL-001 | fewer missed deadlines | S-001 |\n| GOAL-002 | shorter onboarding | S-001 |\n"
+        "| GOAL-003 | Example: placeholder | S-001 |\n", encoding="utf-8")
+    (k / "analysis" / "user-stories" / "reminders.md").write_text(
+        "<!-- section: stories -->\n## Stories\n\n| ID | As a | Goal | Priority |\n|----|----|----|----|\n"
+        "| US-001 | ROLE-001 | GOAL-001 | must |\n| US-002 | ROLE-001 |  | could |\n\n"
+        "<!-- section: acceptance-criteria -->\n## Acceptance criteria\n\n"
+        "| ID | Story | Path | Given |\n|----|----|----|----|\n"
+        "| AC-001 | US-001 | happy | a task is due |\n| AC-002 | US-001 | negative | reminders are off |\n"
+        "| AC-003 | US-002 | happy | x |\n", encoding="utf-8")
+
+
+def test_goal_rows_trace_up_to_scenarios(tmp_path):
+    from zavisha_core.trace import format_goal_rows, goal_rows
+    _goal_knowledge(tmp_path)
+    rows = goal_rows(tmp_path, ["ac-001-reminder-sent", "ac-0011-other", "task-due-tomorrow"])
+    got = [(r.goal, r.story, r.criterion, r.path, r.scenarios) for r in rows]
+    assert got == [
+        ("GOAL-001", "US-001", "AC-001", "happy", ["ac-001-reminder-sent"]),
+        ("GOAL-001", "US-001", "AC-002", "negative", []),
+        ("GOAL-002", "", "", "", []),
+        ("", "US-002", "AC-003", "happy", []),
+    ]
+    text = format_goal_rows(rows)
+    assert "| GOAL-002 | (no story) | - | - | - |" in text
+    assert "| (no goal) | US-002 | AC-003 | happy | - |" in text
+
+
+def test_goal_rows_empty_without_analysis(tmp_path):
+    from zavisha_core.trace import goal_rows
+    assert goal_rows(tmp_path, ["x"]) == []
+
+
+def test_cli_prints_goal_table(project):
+    _goal_knowledge(project)
+    out = _run("--root", str(project), "--change", CHANGE)
+    assert out.returncode == 0, out.stderr
+    assert "Goals to stories, criteria and scenarios:" in out.stdout
+    assert "| GOAL-001 | US-001 | AC-002 | negative | - |" in out.stdout

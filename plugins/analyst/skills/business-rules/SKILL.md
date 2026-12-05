@@ -80,6 +80,21 @@ all of `knowledge/` plus one.
   only one is written, the other is stated in the `DISC-` row. The next `DISC` number is the highest in
   `knowledge/` plus one.
 
+### Lifecycle of a key object (optional)
+
+When the sources describe the statuses of a key object (an application, an order, a booking), write them in
+`domain.md#states`, one row per transition: `From | Event | To | Object | Rule | Source`.
+
+- `Object` is the `TERM-` id of the object in the glossary; add the term first if it is missing.
+- The first transition has `From` = `-`. A state the sources call the end carries `(final)` in `To`.
+- `Rule` cites the `RULE-` that allows the transition, when there is one; `Source` is a reference.
+- Write only transitions a source describes. When a source does not say what happens after a state (for
+  example after "returned for correction"), do not invent the next step: add an open question in
+  `domain.md#open-questions` that names the state. The lint reports the state as `unverified` until a human
+  answers, and as `failed` without the question (`domain.state-exit`). It also checks that every state can be
+  reached from the first one (`domain.state-reachable`), that the object is a glossary term
+  (`domain.state-term`) and that every transition has a source (`domain.state-source`).
+
 ## 3. Check
 
 ```
@@ -89,7 +104,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/domai
 For `knowledge/domain.md` the call above runs the knowledge-base lint (duplicate ids and terms, dead references, sources). `analyst_check.py` already covers the knowledge-base lint for `knowledge/domain.md`; if the `/zavisha:knowledge-lint` skill is available, the user may also run it.
 
 Show the output unchanged and keep the statuses. Fix every `failed` (a dead `TERM-`, a row without a source, a
-duplicate id) and run again. Report `unverified` as it is. Tell the user the rows are drafts that a human
+duplicate id, a lifecycle state with no exit and no question, a state that cannot be reached) and run again. Report `unverified` as it is. Tell the user the rows are drafts that a human
 approves.
 
 ## Hard rules

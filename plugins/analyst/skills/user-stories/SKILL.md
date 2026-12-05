@@ -11,7 +11,8 @@ Result: a draft `knowledge/analysis/user-stories/<slug>.md` with `US-` stories a
 ## 0. Read the rules first
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/standing-rules.md` before anything else and follow it for the whole run.
-Read the approved `knowledge/domain.md` (roles, glossary, rules), `knowledge/index.md`, the process cards and
+Read the approved `knowledge/domain.md` (roles, glossary, rules), the goals in `knowledge/product.md#goals`,
+`knowledge/index.md`, the process cards and
 models (`knowledge/analysis/processes/`), the findings of the interview transcripts
 (`knowledge/analysis/interviews/`) and `knowledge/analysis/assumptions.md`. An input with `status: draft` may be
 used, but list it in the `inputs` of the artifact you write and do not present its content as confirmed.
@@ -64,13 +65,18 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analysis_new.py" user-stories --s
 ```
 
 If it already exists, continue it with the Edit tool. Keep `status: draft` and `ai_generated: true`; set
-`inputs` and `sources` to what you used. Story table columns: `ID | As a | I want | So that | Priority |
+`inputs` and `sources` to what you used. Story table columns: `ID | As a | I want | So that | Goal | Priority |
 Source`; `ID` is `US-NNN`, the next number being the highest `US` in all of `knowledge/` plus one. Each story:
 
 - has one goal ("I want" holds one capability, not "and" between two);
 - names a role as `ROLE-NNN` from `domain.md#roles`;
 - gives a business benefit in "So that", not a technical one ("so that the order ships the same day", not "so
   that the table is updated");
+- cites in `Goal` the `GOAL-NNN` from `product.md#goals` that the story serves, when a source ties it to that
+  goal. Never fit a story to a goal by force: a story that serves no goal in the sources (for example a wish of
+  one interviewee) keeps `Goal` empty and gets an open question that names its `US-` id and asks why it is
+  needed. The gate reports an empty `Goal` as `unverified` (`analysis.story-goal`) and a goal that does not
+  exist as `failed`;
 - has a MoSCoW priority: `must`, `should`, `could` or `wont`;
 - has a source: a reference (`S-002#page-4`, `INT-001@00:12:40`) with a quote after it where the wording
   matters. A row with no source is `ASSUMPTION` plus an `A-NNN` from an answered question; when `ask` was
@@ -90,9 +96,16 @@ A request from a client that holds two goals becomes two stories, each with its 
 
 ## 3. Write the acceptance criteria
 
-Table `ID | Story | Given | When | Then | Source`; `ID` is `AC-NNN` (next = highest `AC` in `knowledge/` plus one).
+Table `ID | Story | Path | Given | When | Then | Source`; `ID` is `AC-NNN` (next = highest `AC` in `knowledge/`
+plus one).
 
 - Every story has at least one criterion; `Story` holds its `US-` id.
+- `Path` says which path the criterion checks: `happy` (the main path succeeds), `alternative` (another way to
+  succeed) or `negative` (the path fails or is refused: an error, a rule broken, a missing permission).
+- Every `must` story has at least one `negative` criterion taken from a source. When the sources describe only
+  the happy path, do not invent a failure: add an open question that names the `US-` id and asks what happens
+  when it fails. The gate reports that story as `unverified` until a human answers, and as `failed` without the
+  question (`analysis.story-negative`). There is no "not applicable": the third state is the question.
 - Each criterion is measurable: a state, an event or a value that a test can observe. The gate rejects vague
   words (for example "fast", "easy", "intuitive", and in Polish "szybki", "łatwy", "intuicyjny"). If a source
   says only "quickly", it is not a criterion: write "no data" and add an open question about the threshold.
@@ -126,7 +139,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/domai
 `analyst_check.py` already covers the knowledge-base lint for `knowledge/domain.md`; if the `/zavisha:knowledge-lint` skill is available, the user may also run it.
 
 Show the output unchanged and keep the statuses. Fix every `failed` (a role not in `domain.md`, a story without
-a criterion, an empty Given/When/Then, a vague word) and run again. Report `unverified` as it is. Then produce
+a criterion, an empty Given/When/Then, a `Path` outside the three values, a `must` story with no negative path and
+no question, a goal that does not exist, a vague word) and run again. Report `unverified` as it is. Then produce
 the view for a human to review (stdout only; it writes nothing, `--lang pl` gives the Polish form):
 
 ```
@@ -157,6 +171,7 @@ Tell the user the file is a draft. The next steps are `/analyst:artifact-review`
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never write a number, limit or deadline that no source gives, and never fill one with a default.
 - Never invent a role: a story uses an existing `ROLE-` or waits as an open question.
+- Never invent a negative path or tie a story to a goal the sources do not support; ask instead.
 - Never settle a contradiction between sources; log it as `DISC-`.
 - Never split a story by technical layer; split by process step or rule.
 - Never write a personal name; use roles, and quote sources as they are.
