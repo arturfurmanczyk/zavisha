@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
+from . import bpmn
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
 from .gates import _language, _terms_in
@@ -255,12 +256,37 @@ def _plan(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     return _verdict("analysis.question-goal", bad, "every question cites a goal", path)
 
 
+def _process_model(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    steps, results = bpmn.parse_flow(art.path)
+    results += bpmn.validate_flow(steps)
+    if any(r.status is CheckStatus.FAILED for r in results):
+        return results + [_r("analysis.bpmn-sync", CheckStatus.SKIPPED,
+                             "flow is invalid; the BPMN file was not compared", art.path)]
+    pid = bpmn.process_id(art.path, art.meta)
+    if pid is None:
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED,
+                             "no PROC-NNN id in frontmatter `id` or file name", art.path)]
+    target = art.path.parent / f"{pid}.bpmn"
+    fix = f"run process_model.py {art.path.name} to regenerate it"
+    if not target.is_file():
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED, f"{target.name} is missing; {fix}", art.path)]
+    try:
+        current = target.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        current = None
+    if current != bpmn.expected_xml(art.path, root, steps, pid):
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED,
+                             f"{target.name} differs from the flow table; {fix}", target)]
+    return results + [_r("analysis.bpmn-sync", CheckStatus.PASSED, f"{target.name} matches the flow table", target)]
+
+
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "user-stories": _user_stories,
     "requirements-spec": _requirements,
     "stakeholders": _stakeholders,
     "interview-transcript": _transcript,
     "interview-plan": _plan,
+    "process-model": _process_model,
 }
 
 
