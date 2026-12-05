@@ -6,6 +6,7 @@ run (this module never runs or installs anything).
 """
 from __future__ import annotations
 
+import http.client
 import json
 import socket
 import urllib.error
@@ -49,13 +50,31 @@ class _HttpStatusError(Exception):
         self.body = body
 
 
+def _opener_for(url: str):
+    """Local hosts bypass any HTTP(S)_PROXY / system proxy: a prompt must never leave the machine."""
+    if is_local_host(url):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener()
+
+
+def _safe_host(host: str) -> str:
+    """The host without userinfo (user:pass@), for messages."""
+    try:
+        parts = urlparse(host)
+        if parts.username is not None or parts.password is not None:
+            return parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
+    except ValueError:
+        pass
+    return host
+
+
 def _urllib_json(method: str, url: str, body: dict | None, timeout: float) -> dict:
     """The only network access. Raises ConnectionError, TimeoutError, ValueError (not JSON) or
     _HttpStatusError; returns the decoded JSON object."""
     data = None if body is None else json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - scheme validated by config
+        with _opener_for(url).open(req, timeout=timeout) as resp:  # noqa: S310 - scheme validated by config
             raw = resp.read().decode("utf-8", errors="replace")
             status = resp.status
     except urllib.error.HTTPError as exc:
@@ -87,8 +106,8 @@ class OllamaClient:
             raise OllamaError(f"Ollama answered HTTP {exc.status} for {path}", "") from exc
         except (TimeoutError, socket.timeout) as exc:
             raise OllamaError(f"Ollama did not answer {path} within {self.timeout:g}s", "") from exc
-        except (ConnectionError, urllib.error.URLError, OSError) as exc:
-            raise OllamaError(f"cannot reach Ollama at {self.host}: {exc}", "ollama serve") from exc
+        except (ConnectionError, urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+            raise OllamaError(f"cannot reach Ollama at {_safe_host(self.host)}: {exc}", "ollama serve") from exc
         except ValueError as exc:  # json.JSONDecodeError
             raise OllamaError(f"Ollama returned a response that is not JSON for {path}", "") from exc
         if not isinstance(result, dict):

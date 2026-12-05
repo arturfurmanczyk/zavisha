@@ -709,9 +709,9 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
     try:
         cfg = load_config(root)
         results: list[CheckResult] = []
-    except ConfigError as exc:
-        cfg = WorkshopConfig()
-        results = [_result("b2.config", CheckStatus.UNVERIFIED, f"config unusable ({exc}); using defaults")]
+    except ConfigError as exc:  # fail closed (R11): the config may say sensitive_tasks: local; call no judge
+        return [_result("b2.config", CheckStatus.UNVERIFIED,
+                        f"config unusable, no judge was called: fix .zavisha/config.yml ({exc})")]
     unavailable = unavailable_reason(cfg)
     if unavailable:  # R41: never fall back to a cloud judge silently, not even an injected one
         return results + [UnavailableJudge(unavailable).review("", "", "")]

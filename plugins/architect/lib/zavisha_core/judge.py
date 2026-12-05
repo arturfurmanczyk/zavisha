@@ -205,6 +205,8 @@ class OllamaJudge:
             text = self.client.chat(self.model, prompt, json_mode=True)
         except OllamaError as exc:
             return _unverified(f"{exc}" + (f"; run: {exc.hint}" if exc.hint else ""))
+        except Exception as exc:  # noqa: BLE001 - never a traceback from a judge; the verdict is unverified
+            return _unverified(f"local judge failed unexpectedly: {type(exc).__name__}: {exc}")
         return parse_model_text(text, nonce)
 
 

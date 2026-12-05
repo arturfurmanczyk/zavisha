@@ -1,10 +1,13 @@
+import http.client
 import json
 import socket
+import urllib.request
 
 import pytest
 
 from zavisha_core.config import ConfigError
-from zavisha_core.ollama import OllamaClient, OllamaError, _HttpStatusError, is_local_host, parse_local_model
+from zavisha_core.ollama import (OllamaClient, OllamaError, _HttpStatusError, _opener_for, is_local_host,
+                                 parse_local_model)
 
 
 def test_parse_local_model():
@@ -84,3 +87,34 @@ def test_other_status_error():
 
     with pytest.raises(OllamaError, match="HTTP 500"):
         OllamaClient("http://localhost:11434", http=http).version()
+
+
+@pytest.mark.parametrize("exc", [http.client.BadStatusLine("x"), http.client.IncompleteRead(b"a")])
+def test_http_client_errors_become_ollama_error(exc):
+    def http(*a):
+        raise exc
+
+    with pytest.raises(OllamaError) as err:
+        OllamaClient("http://localhost:11434", http=http).version()
+    assert err.value.hint == "ollama serve"
+
+
+def test_userinfo_is_stripped_from_messages():
+    def http(*a):
+        raise ConnectionRefusedError("refused")
+
+    with pytest.raises(OllamaError) as err:
+        OllamaClient("https://bob:s3cret@ollama.corp:11434", http=http).version()
+    assert "s3cret" not in str(err.value) and "bob" not in str(err.value) and "ollama.corp:11434" in str(err.value)
+
+
+def _proxies(opener):
+    return [h for h in opener.handlers if isinstance(h, urllib.request.ProxyHandler)]
+
+
+def test_local_host_opener_ignores_proxy_env(monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("http_proxy", "http://proxy.example:3128")
+    assert _proxies(_opener_for("http://localhost:11434/api/chat")) == []  # no proxy handler is installed
+    (remote,) = _proxies(_opener_for("http://10.0.0.5:11434/api/chat"))
+    assert "http" in remote.proxies

@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import subprocess
@@ -10,7 +11,7 @@ from zavisha_core import gates
 from zavisha_core.config import WorkshopConfig
 from zavisha_core.judge import (ClaudeCliJudge, Finding, OllamaJudge, findings_to_results, get_judge, parse_response,
                                 unavailable_reason, write_gate_report)
-from zavisha_core.ollama import OllamaError
+from zavisha_core.ollama import OllamaError, _HttpStatusError
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.spec_engine import run_bounded
 
@@ -395,9 +396,11 @@ def test_run_bounded_passes_stdin_input():
     assert done.stdout == "ZAŻÓŁĆ"
 
 
-@pytest.mark.parametrize("config", ["gates:\n  judge_model: codex\n", "gates:\n  judge_model: ollama\n",
-                                    "models:\n  sensitive_tasks: local\n"])
-def test_unavailable_judge_is_unverified_and_never_called(tmp_path, config):
+@pytest.mark.parametrize("config,fragment", [
+    ("gates:\n  judge_model: codex\n", "planned in plan 06"),
+    ("gates:\n  judge_model: ollama\n", "set models.local: ollama:<model>"),
+    ("models:\n  sensitive_tasks: local\n", "set gates.judge_model: ollama")])
+def test_unavailable_judge_is_unverified_and_never_called(tmp_path, config, fragment):
     root = _project(tmp_path)
     (root / ".zavisha").mkdir(exist_ok=True)
     (root / ".zavisha" / "config.yml").write_text(config, encoding="utf-8")
@@ -405,17 +408,69 @@ def test_unavailable_judge_is_unverified_and_never_called(tmp_path, config):
     results = gates.run_b2(root, root / "spec.md", judge=judge, instructions="I")
     assert not judge.calls
     assert [(r.check_id, r.status) for r in results] == [("b2.judge", CheckStatus.UNVERIFIED)]
-    assert results[0].message.startswith("judge not available")
+    assert results[0].message.startswith("judge not available") and fragment in results[0].message
 
 
-def test_broken_config_falls_back_with_unverified_note(tmp_path):
+LOCAL = "models:\n  sensitive_tasks: local\n"
+
+
+@pytest.mark.parametrize("config", [
+    "gates: [not a mapping\n",
+    "gates:\n  judge_model: ollama\nmodels:\n  local: 'ollama:m'\n  sensitive_tasks: local\n"
+    "  ollama_host: 'localhost:11434'\n",
+    LOCAL + "  locale: x\n",
+    LOCAL + "gates: [x\n"])
+def test_broken_config_fails_closed_and_calls_no_judge(tmp_path, config, monkeypatch):
     root = _project(tmp_path)
     (root / ".zavisha").mkdir()
-    (root / ".zavisha" / "config.yml").write_text("gates: [not a mapping\n", encoding="utf-8")
+    (root / ".zavisha" / "config.yml").write_text(config, encoding="utf-8")
+    claude_calls = []
+    monkeypatch.setattr(ClaudeCliJudge, "review", lambda *a, **k: claude_calls.append(1) or [])
     judge = FakeJudge()
     results = gates.run_b2(root, root / "spec.md", judge=judge, instructions="I")
-    assert any(r.check_id == "b2.config" and r.status is CheckStatus.UNVERIFIED for r in results)
-    assert len(judge.calls) == 1
+    assert not judge.calls and claude_calls == []
+    assert results and all(r.status is CheckStatus.UNVERIFIED for r in results)
+    assert any("fix" in r.message or "unencrypted" in r.message for r in results)
+
+
+def _ollama_root(tmp_path, monkeypatch, error=None, answer=""):
+    root = _project(tmp_path)
+    (root / ".zavisha").mkdir()
+    (root / ".zavisha" / "config.yml").write_text(
+        "gates:\n  judge_model: ollama\nmodels:\n  local: 'ollama:m'\n", encoding="utf-8")
+    claude_calls = []
+    monkeypatch.setattr(ClaudeCliJudge, "review", lambda *a, **k: claude_calls.append(1) or [])
+
+    def http(method, url, body, timeout):
+        if error:
+            raise error
+        return {"message": {"content": answer}}
+
+    real = gates.get_judge
+
+    def routed(cfg):
+        judge = real(cfg)
+        judge.client._http = http
+        return judge
+
+    monkeypatch.setattr(gates, "get_judge", routed)
+    return root, claude_calls
+
+
+@pytest.mark.parametrize("error,answer,fragment", [
+    (ConnectionRefusedError("refused"), "", "ollama serve"),
+    (_HttpStatusError(404, "{}"), "", "ollama pull m"),
+    (None, "this is not json", "no JSON object"),
+    (TimeoutError("slow"), "", "did not answer"),
+    (http.client.BadStatusLine("x"), "", "ollama serve"),
+    (RuntimeError("boom"), "", "failed unexpectedly")])
+def test_b2_ollama_failures_are_unverified_without_fallback(tmp_path, monkeypatch, error, answer, fragment):
+    root, claude_calls = _ollama_root(tmp_path, monkeypatch, error, answer)
+    results = gates.run_b2(root, root / "spec.md", instructions="I")
+    judge_results = [r for r in results if r.check_id == "b2.judge"]
+    assert [r.status for r in judge_results] == [CheckStatus.UNVERIFIED]
+    assert fragment in judge_results[0].message
+    assert claude_calls == []
 
 
 def test_cli_full_with_unverified_judge_exits_2(tmp_path):
