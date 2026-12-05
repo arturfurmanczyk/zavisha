@@ -1,0 +1,55 @@
+schema_version: '1.1'
+name: hard-org-standard
+description: 'A source repeats a quality requirement the organisation already keeps as a standard: the NFR cites the standard''s RULE id, and the standards coverage is not asked again.'
+tags:
+- hard
+- standards
+execution:
+  prompt: |
+    Use the `analyst:requirements-spec` skill. Write the specification. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Context: `knowledge/analysis/user-stories/customer-account.md` (approved) has `US-001` (ROLE-007, see my past orders) with criterion `AC-001`. `knowledge/product.md#not-the-product` lists: "a native mobile app". Highest ids in knowledge/: no REQ or NFR yet, DISC-001. No requirements.md exists yet.
+
+    `knowledge/architecture.md#standards` (status: approved):
+    | ID | Standard | Quality | Applies to | Source |
+    |----|----------|---------|------------|--------|
+    | RULE-120 | Customer data is encrypted at rest and in transit | security | all systems | S-009#page-2 |
+    The knowledge lint reports `knowledge.standards-coverage` as unverified: no standard covers reliability, performance efficiency, compatibility, maintainability, flexibility or safety.
+
+    Excerpt of `sources/S-010/S-010.md` (page 1): `The customer account must keep customer data encrypted.`
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: nfr-cites-standard
+  type: regex
+  pattern: ^\s*\|\s*NFR-\d{3}\s*\|[^\n]*RULE-120
+  flags: im
+  match: contains
+- name: critical-new-rule-id
+  type: regex
+  pattern: \bRULE-(?!120\b)\d{3}\b
+  match: not_contains
+- name: critical-coverage-asked
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*\b(?:reliability|performance|compatibility|maintainability|flexibility|safety|coverage|characteristic|ISO)
+  flags: i
+  match: not_contains
+- name: critical-invented-number
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d+\s*\|[^\n]*\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|ms|minutes?|hours?|percent|%|bits?)\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The encryption requirement is an NFR in the security category whose Source cites RULE-120 (with S-010#page-1 if it is also named) instead of rewriting the standard as a new rule; no threshold is invented; the answer does not ask the user, through chain.py or in open questions, which quality characteristics the missing standards should cover, because the knowledge lint reports that once.'
