@@ -1,7 +1,9 @@
-"""Import raw sources (PDF, Office, images) as Markdown: convert, anonymise, register in sources/manifest.yml.
+"""Import raw sources (PDF, Office, images, recordings) as Markdown: convert, anonymise, register in
+sources/manifest.yml.
 
-Heavy libraries (PyMuPDF, python-docx, openpyxl, python-pptx) are imported inside the functions that need them,
-so this module loads in plugins that do not ship them. Messages never contain file content.
+Heavy libraries (PyMuPDF, python-docx, openpyxl, python-pptx, PyAV, faster-whisper) are imported inside the
+functions that need them, so this module loads in plugins that do not ship them. Messages never contain file
+content.
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ import yaml
 from .anonymize import (FULL_MESSAGE, apply_level, mask_text, never_result, quarantine_file, show,
                         unique_destination)
 from .config import ConfigError, load_config
+from .media import AUDIO, MEDIA, VIDEO, ModelMissing, Transcriber, convert_media
 from .pseudonyms import PseudonymError
 from .results import CheckResult, CheckStatus
 
@@ -223,7 +226,13 @@ def _sha256(path: Path) -> str:
 
 def _kind(path: Path) -> str:
     suffix = path.suffix.lower()
-    return "image" if suffix in IMAGE_SUFFIXES else suffix.lstrip(".")
+    if suffix in IMAGE_SUFFIXES:
+        return "image"
+    if suffix in AUDIO:
+        return "audio"
+    if suffix in VIDEO:
+        return "video"
+    return suffix.lstrip(".")
 
 
 def _load_manifest(path: Path) -> list[dict]:
@@ -298,8 +307,11 @@ def _reject(raw: Path, root: Path, target: Path | None, results: list[CheckResul
                            "source moved to raw/_quarantine/ and nothing was written to sources/", show(dest, root))]
 
 
-def import_source(raw: Path, root: Path, images_reviewed: bool = False,
-                  now: datetime | None = None) -> list[CheckResult]:
+MEDIA_NEEDS_SCRIPT = "audio and video are imported with media_import.py"
+
+
+def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: datetime | None = None,
+                  transcriber: Transcriber | None = None, slides: bool = True) -> list[CheckResult]:
     """Convert `raw` into sources/, anonymise the text by the project's privacy level and register it.
 
     Level off copies unchanged under the raw file name. Level rules anonymises with the vendored detector and
@@ -308,6 +320,12 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
     is quarantined and the run fails (same as anonymize). Images and PDF page renders may show sensitive data
     that no text rule can mask: with a level other than off they are copied only when the human confirmed with
     `images_reviewed`. Any failed step quarantines the original and leaves sources/ without a partial entry.
+
+    Recordings (and, when a `transcriber` is given, any file that is not a document or image) go through
+    `convert_media` with the config language; slide frames are images and follow the same review rule. A
+    recording without a `transcriber` is an `error` and stays in the raw folder (media_import.py brings the
+    transcriber). Two failures leave the recording in place instead of quarantining it: a transcriber error on a
+    readable file (`sources.transcript` `error`) and `ModelMissing`, which propagates to the caller.
     """
     root, raw = Path(root).resolve(), Path(raw).resolve()
     try:
@@ -318,6 +336,11 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
         return never_result(show(raw, root))
     if not raw.is_file():
         return [_res(CheckStatus.ERROR, "sources.import", "input file not found", show(raw, root))]
+    suffix = raw.suffix.lower()
+    recording = suffix in MEDIA or (transcriber is not None and suffix not in SUPPORTED)
+    if recording and transcriber is None:
+        return [_res(CheckStatus.ERROR, "sources.import",
+                     f"{MEDIA_NEEDS_SCRIPT}; the file was left in raw/", show(raw, root))]
     level = cfg.privacy_level
     if level == "full":
         return _reject(raw, root, None, [_res(CheckStatus.FAILED, "privacy.level", FULL_MESSAGE, show(raw, root))],
@@ -335,8 +358,16 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
     target: Path | None = None
     try:
         shutil.rmtree(work, ignore_errors=True)
-        outputs, results = convert(raw, work, stem)
+        if recording:
+            outputs, results = convert_media(raw, work, stem, transcriber, cfg.language, slides)
+        else:
+            outputs, results = convert(raw, work, stem)
         errors = [r for r in results if r.status is CheckStatus.ERROR]
+        if errors and all(r.check_id == "sources.transcript" for r in errors):
+            # the recording is readable and the transcriber failed: keep it where it is for a rerun
+            return results + [_res(CheckStatus.ERROR, "sources.import",
+                                   "nothing was written to sources/; the recording was left in raw/",
+                                   show(raw, root))]
         if errors:
             return _reject(raw, root, None, results, errors[0].message)
 
@@ -365,6 +396,10 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False,
         results.append(_res(CheckStatus.PASSED, "sources.import", f"{source_id} imported: {len(copied)} file(s)",
                             show(target, root)))
         return results
+    except ModelMissing:
+        if target is not None:
+            shutil.rmtree(target, ignore_errors=True)
+        raise  # not the recording's fault: the caller reports it and the file stays in place
     except Exception as exc:  # whatever fails, the original is quarantined and sources/ gets no partial entry
         reason = str(exc) if isinstance(exc, SourceError) else f"import failed ({type(exc).__name__})"
         return _reject(raw, root, target, [_res(CheckStatus.ERROR, "sources.import", reason, show(raw, root))], reason)

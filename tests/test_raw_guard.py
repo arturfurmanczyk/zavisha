@@ -232,3 +232,19 @@ def test_hook_cli_exit_codes(tmp_path):
     for bad in (b"", b"not json", b"[1]"):
         proc = run_hook(bad, tmp_path)
         assert proc.returncode == 0 and proc.stderr
+
+
+def test_guard_allows_media_import(tmp_path):
+    for c in (
+        "uv run --script C:/p/plugins/analyst/scripts/media_import.py raw/a.mp4 --allow-download",
+        'uv run --script "C:/p/plugins/analyst/scripts/media_import.py" raw/a.mp4 --no-slides --images-reviewed',
+        "python x/scripts/media_import.py raw\\a.wav",
+    ):
+        assert not call(tmp_path, "Bash", command=c).block, c
+    assert call(tmp_path, "Bash", command="cat raw/a.mp4").block
+    for c in ("media_import.py raw/a.mp4 --root x",
+              "uv run --script x/scripts/media_import.py raw/a.mp4 --root x",
+              "uv run --script x/scripts/media_import.py raw/a.mp4 --allow-download --root=C:/tmp/fake"):
+        d = call(tmp_path, "Bash", command=c)
+        assert d.block, c
+        assert "--root" in d.reason, c

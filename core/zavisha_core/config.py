@@ -38,6 +38,8 @@ class WorkshopConfig:
     vtr: bool = False
     model_tiers: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_TIERS))
     subagents: bool = True
+    whisper_model: str = "small"
+    media_device: str = "auto"
 
 
 def _dotted(path) -> str:
@@ -109,6 +111,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
     gates = data.get("gates") or {}
     publish = data.get("publish") or {}
     models = data.get("models") or {}
+    media = data.get("media") or {}
     dictionary = privacy.get("dictionary") or {}
     d = WorkshopConfig()
     return WorkshopConfig(
@@ -128,4 +131,6 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         vtr=data.get("vtr", d.vtr),
         model_tiers={**DEFAULT_TIERS, **(models.get("tiers") or {})},
         subagents=models.get("subagents", d.subagents),
+        whisper_model=media.get("whisper_model", d.whisper_model),
+        media_device=media.get("device", d.media_device),
     )
