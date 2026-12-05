@@ -168,3 +168,12 @@ def test_config_media_defaults_and_invalid(tmp_path):
         (tmp_path / ".zavisha" / "config.yml").write_text(bad, encoding="utf-8")
         with pytest.raises(ConfigError, match=key):
             load_config(tmp_path)
+
+
+def test_config_ollama_host_validation(tmp_path):
+    assert load_config(tmp_path).ollama_host == "http://localhost:11434"
+    write(tmp_path, "models:\n  ollama_host: http://10.0.0.5:11434\n")
+    assert load_config(tmp_path).ollama_host == "http://10.0.0.5:11434"
+    (tmp_path / ".zavisha" / "config.yml").write_text("models:\n  ollama_host: ftp://x\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="ollama_host"):
+        load_config(tmp_path)
