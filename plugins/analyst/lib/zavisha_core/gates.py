@@ -548,12 +548,18 @@ def _artifact_checks(ctx: _Baseline, path: Path, layer: bool, lenient: bool,
 
 
 def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
-    """Analysis checks for a knowledge file whose `artifact` field names an analysis type; no results otherwise."""
+    """Analysis or architect checks for a knowledge file whose `artifact` field names such a type; no results otherwise."""
     from .analysis_checks import check_artifact  # imported late: analysis_checks uses this module's term helper
+    from .architecture_checks import check_arch_artifact  # same reason
+    from .architecture_spec import architecture_type
     art = parse_artifact(path)
-    if isinstance(art, CheckResult) or artifact_type(art) is None:
+    if isinstance(art, CheckResult):
         return []
-    return check_artifact(art, root, lang)
+    if artifact_type(art) is not None:
+        return check_artifact(art, root, lang)
+    if architecture_type(art) is not None:
+        return check_arch_artifact(art, root, lang)
+    return []
 
 
 def _record_checks(ctx: _Baseline, path: Path, lenient: bool) -> list[CheckResult]:

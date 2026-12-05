@@ -639,3 +639,29 @@ def test_b1_plain_knowledge_unchanged(tmp_path):
     results = run_b1(root, [root / "knowledge" / "domain.md"], None, today=TODAY)
     assert not [r for r in results if r.check_id.startswith("analysis.")]
     assert not [r for r in run_b1(root, None, None, today=TODAY) if r.check_id.startswith("analysis.")]
+
+
+# --- architect artifacts in B1 -------------------------------------------------------------------------
+
+ARCHITECT_TEMPLATES = REPO / "plugins" / "architect" / "templates" / "architecture"
+
+
+def test_gate_runs_arch_checks(tmp_path):
+    from zavisha_core.architecture_spec import create_arch_artifact
+    root = _repo(tmp_path)
+    path, _ = create_arch_artifact(root, "adr", ARCHITECT_TEMPLATES, TODAY, slug="queue")
+    import re
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^\| <option> .*$", "| Queue | async | decoupled | harder to debug | ASSUMPTION A-001 |", text)
+    path.write_text(text, encoding="utf-8")
+    for targets in (None, [path]):
+        results = run_b1(root, targets, None, today=TODAY)
+        assert CheckStatus.FAILED in _status(results, "arch.adr-options"), targets
+    assert exit_code(run_b1(root, [path], None, today=TODAY)) == 1
+    text = path.read_text(encoding="utf-8").replace(
+        "| Queue | async | decoupled | harder to debug | ASSUMPTION A-001 |",
+        "| Queue | async | decoupled | harder to debug | ASSUMPTION A-001 |\n"
+        "| Cron | polling | cheap | latency | ASSUMPTION A-001 |")
+    path.write_text(text, encoding="utf-8")
+    results = run_b1(root, [path], None, today=TODAY)
+    assert _status(results, "arch.adr-options") == [CheckStatus.PASSED]

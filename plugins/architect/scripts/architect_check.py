@@ -1,0 +1,89 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pyyaml>=6", "jsonschema>=4"]
+# ///
+"""Check architect artifacts: uv run --script architect_check.py [PATHS...] [--root PATH]
+
+Runs the deterministic architecture checks (sections, sources, references, code references and the
+checks of each artifact type) without the zavisha plugin. Without PATHS it checks every artifact under
+knowledge/architecture/. A named knowledge layer file (knowledge/architecture.md, which has no `artifact:`
+field) runs the knowledge-base lint (`lint_knowledge`) instead, once per invocation.
+Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
+Exit codes: 0 all passed, 1 a check failed, 2 unverified or error.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+PLUGIN = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLUGIN / "lib"))
+
+from zavisha_core.architecture_checks import check_arch_artifact  # noqa: E402
+from zavisha_core.architecture_spec import architecture_type  # noqa: E402
+from zavisha_core.artifact import parse_artifact  # noqa: E402
+from zavisha_core.config import ConfigError, load_config  # noqa: E402
+from zavisha_core.knowledge_checks import LAYER_FILES, lint_knowledge  # noqa: E402
+from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
+
+
+def _language(root: Path) -> str:
+    try:
+        return load_config(root).language
+    except ConfigError:
+        return "en"
+
+
+def run(root: Path, paths: list[Path] | None = None) -> list[CheckResult]:
+    root = Path(root)
+    explicit = bool(paths)
+    if not paths:
+        base = root / "knowledge" / "architecture"
+        paths = sorted(base.rglob("*.md")) if base.is_dir() else []
+    lang = _language(root)
+    results: list[CheckResult] = []
+    linted = False
+    for path in paths:
+        path = Path(path)
+        if not path.is_file():
+            results.append(CheckResult("architecture.file", CheckStatus.ERROR, "file not found", str(path)))
+            continue
+        art = parse_artifact(path)
+        if (explicit and path.stem in LAYER_FILES and path.suffix == ".md"
+                and path.resolve().parent == (root / "knowledge").resolve()
+                and not isinstance(art, CheckResult) and architecture_type(art) is None
+                and not art.meta.get("artifact")):
+            if not linted:
+                results += lint_knowledge(root, date.today())
+                linted = True
+        elif isinstance(art, CheckResult):
+            results.append(art)
+        elif architecture_type(art) is None:
+            if explicit:
+                results.append(CheckResult("architecture.type", CheckStatus.ERROR,
+                                           "not an architect artifact (no known `artifact:` field)", str(path)))
+        else:
+            results += check_arch_artifact(art, root, lang)
+    return results
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check architect artifacts.")
+    parser.add_argument("paths", nargs="*", help="artifact files (default: all under knowledge/architecture/)")
+    parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
+    args = parser.parse_args(argv)
+    root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
+    results = run(root, [Path(p) for p in args.paths])
+    sys.stdout.reconfigure(encoding="utf-8")
+    if not results:
+        print("No architect artifacts found under knowledge/architecture/.")
+        return 0
+    sys.stdout.write(format_results(results))
+    return exit_code(results)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
