@@ -7,6 +7,7 @@ module loads in plugins that do not ship them. Messages never contain transcript
 """
 from __future__ import annotations
 
+import importlib.util
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -49,6 +50,33 @@ class ModelMissing(Exception):
         super().__init__(message or default)
 
 
+ENGINE_MESSAGE = ("{library} could not load its native library (blocked by Windows Application Control or missing). "
+                  "The recording stayed in raw/. Options: allow the library, or run the import under WSL/Linux.")
+
+
+class EngineUnavailable(ModelMissing):
+    """A native library (faster-whisper/ctranslate2, or PyAV) is installed but will not load: blocked by a policy
+    such as Windows Application Control, or a DLL is missing. Downloading a model cannot fix it. The message is
+    fixed English text; the OS error text is never included (it can be garbled and is not actionable)."""
+
+    def __init__(self, model: str = "", library: str = "faster-whisper") -> None:
+        self.library = library
+        super().__init__(model, ENGINE_MESSAGE.format(library=library))
+
+
+def whisper_engine_status() -> str:
+    """`ok`, `not-installed` (faster-whisper or a dependency is absent) or `unloadable` (a native library failed)."""
+    if importlib.util.find_spec("faster_whisper") is None:
+        return "not-installed"
+    try:
+        import faster_whisper  # noqa: F401  (imports ctranslate2)
+    except ModuleNotFoundError:
+        return "not-installed"
+    except (ImportError, OSError):
+        return "unloadable"
+    return "ok"
+
+
 class WhisperTranscriber:
     """faster-whisper on the local machine. Never downloads unless `allow_download` is True."""
 
@@ -61,7 +89,7 @@ class WhisperTranscriber:
         """True when faster-whisper is installed and the model is in the local cache (checked offline)."""
         try:
             from faster_whisper.utils import download_model
-        except ImportError:
+        except Exception:  # not installed, or a native library will not load: never an exception here
             return False
         try:
             download_model(self.model, local_files_only=True)
@@ -84,8 +112,10 @@ class WhisperTranscriber:
     def __call__(self, path: Path, language: str | None) -> list[Segment]:
         try:
             from faster_whisper import WhisperModel
-        except ImportError:
+        except ModuleNotFoundError:
             raise ModelMissing(self.model, package_missing=True) from None
+        except (ImportError, OSError):
+            raise EngineUnavailable(self.model) from None
         if not self.allow_download and not self.available():
             raise ModelMissing(self.model)
         whisper = WhisperModel(self.model, device=self.device,
@@ -164,8 +194,14 @@ def _res(status: CheckStatus, check_id: str, message: str, location: str | None 
 
 
 def _probe(path: Path) -> tuple[bool, bool]:
-    """Open the file with PyAV; return (has_audio, has_video). Raises on a corrupt/unsupported file."""
-    import av
+    """Open the file with PyAV; return (has_audio, has_video). Raises on a corrupt/unsupported file, and
+    `EngineUnavailable` when PyAV itself will not load (that is not the file's fault)."""
+    try:
+        import av
+    except ModuleNotFoundError:  # PyAV not installed: an environment problem, never the file's fault
+        raise ModelMissing("", "PyAV is not installed", package_missing=True) from None
+    except (ImportError, OSError):
+        raise EngineUnavailable(library="PyAV") from None
 
     with av.open(str(path)) as container:
         has_audio, has_video = bool(container.streams.audio), bool(container.streams.video)
@@ -179,6 +215,37 @@ def _cleanup(paths: list[Path]) -> None:
         p.unlink(missing_ok=True)
 
 
+def _unsupported(path: Path) -> CheckResult:
+    suffix = path.suffix.lower()
+    return _res(CheckStatus.ERROR, "sources.convert",
+                f"unsupported recording format {suffix or '(no extension)'}; supported: {', '.join(sorted(MEDIA))}",
+                path.name)
+
+
+def _unreadable(path: Path, exc: Exception) -> CheckResult:
+    return _res(CheckStatus.ERROR, "sources.convert",
+                f"cannot read the recording ({type(exc).__name__}): corrupted or not a valid {path.suffix.lower()[1:]}",
+                path.name)
+
+
+def probe_media(path: Path) -> CheckResult | None:
+    """Check, without any model, that `path` is a supported, readable recording. None when it is; otherwise the
+    `sources.convert` `error` that `convert_media` would give (quarantine is appropriate). Raises
+    `EngineUnavailable` when PyAV will not load."""
+    path = Path(path)
+    if path.suffix.lower() not in MEDIA:
+        return _unsupported(path)
+    if not path.is_file():
+        return _res(CheckStatus.ERROR, "sources.convert", "file not found", path.name)
+    try:
+        _probe(path)
+    except ModelMissing:
+        raise
+    except Exception as exc:  # PyAV/codec errors are many and varied; none may escape as a traceback
+        return _unreadable(path, exc)
+    return None
+
+
 def convert_media(path: Path, out_dir: Path, stem: str, transcriber: Transcriber, language: str | None,
                   slides: bool = True) -> tuple[list[Path], list[CheckResult]]:
     """Transcribe a recording into `out_dir/<stem>.md` (plus `<stem>-tSSSSSS.png` slide frames for video).
@@ -188,25 +255,23 @@ def convert_media(path: Path, out_dir: Path, stem: str, transcriber: Transcriber
       no audio or video stream); quarantining it is appropriate.
     - `error` under `sources.transcript`, empty list: the file is readable but the transcriber failed (GPU/memory,
       a failed download, a bug); the recording is fine and must NOT be quarantined.
-    - `ModelMissing` is not handled here: it propagates (no files are left behind).
+    - `ModelMissing` (and its subclass `EngineUnavailable`, a native library that will not load) is not handled
+      here: it propagates (no files are left behind).
     A recording without an audio stream is not transcribed: `unverified` "no speech recognised", frames are kept.
     """
     path, out_dir = Path(path), Path(out_dir)
     suffix = path.suffix.lower()
-    if suffix not in MEDIA:
-        return [], [_res(CheckStatus.ERROR, "sources.convert",
-                         f"unsupported recording format {suffix or '(no extension)'}; supported: "
-                         f"{', '.join(sorted(MEDIA))}", path.name)]
-    if not path.is_file():
-        return [], [_res(CheckStatus.ERROR, "sources.convert", "file not found", path.name)]
+    problem = probe_media(path)
+    if problem is not None:
+        return [], [problem]
 
     def unreadable(exc: Exception) -> tuple[list[Path], list[CheckResult]]:
-        return [], [_res(CheckStatus.ERROR, "sources.convert",
-                         f"cannot read the recording ({type(exc).__name__}): corrupted or not a valid "
-                         f"{suffix[1:]}", path.name)]
+        return [], [_unreadable(path, exc)]
 
     try:
         has_audio, has_video = _probe(path)
+    except ModelMissing:
+        raise
     except Exception as exc:  # PyAV/codec errors are many and varied; none may escape as a traceback
         return unreadable(exc)
 

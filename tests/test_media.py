@@ -186,7 +186,7 @@ def test_whisper_missing_module(monkeypatch):
 
     def fake_import(name, *args, **kwargs):
         if name == "faster_whisper" or name.startswith("faster_whisper."):
-            raise ImportError("No module named 'faster_whisper'")
+            raise ModuleNotFoundError("No module named 'faster_whisper'")  # what Python raises
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
@@ -228,3 +228,64 @@ def test_real_whisper(tmp_path):
     segments = media.WhisperTranscriber("tiny", device="cpu")(FIX / "tone.wav", "en")
     assert isinstance(segments, list)
     assert all(isinstance(s, Segment) for s in segments)
+
+
+def _block_import(monkeypatch, prefixes, exc):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if any(name == p or name.startswith(p + ".") for p in prefixes):
+            raise exc
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+
+@pytest.mark.parametrize("exc", [ImportError("DLL load failed while importing _ext: blocked"),
+                                 OSError("[WinError 4551] blocked by policy")])
+def test_whisper_native_load_failure(monkeypatch, exc):
+    _block_import(monkeypatch, ("faster_whisper", "ctranslate2"), exc)
+    monkeypatch.setattr(media.importlib.util, "find_spec", lambda name: object())
+    transcriber = media.WhisperTranscriber("tiny")
+    assert transcriber.available() is False  # no exception
+    with pytest.raises(media.EngineUnavailable) as info:
+        transcriber(FIX / "tone.wav", None)
+    assert isinstance(info.value, media.ModelMissing) and info.value.model == "tiny"
+    assert not info.value.package_missing
+    assert "DLL" not in str(info.value) and "WinError" not in str(info.value)
+    assert media.whisper_engine_status() == "unloadable"
+
+
+def test_whisper_engine_status_not_installed(monkeypatch):
+    monkeypatch.setattr(media.importlib.util, "find_spec", lambda name: None)
+    assert media.whisper_engine_status() == "not-installed"
+    _block_import(monkeypatch, ("faster_whisper",), ModuleNotFoundError("No module named 'ctranslate2'"))
+    monkeypatch.setattr(media.importlib.util, "find_spec", lambda name: object())
+    assert media.whisper_engine_status() == "not-installed"  # a missing dependency is "not installed" too
+
+
+def test_probe_media():
+    assert media.probe_media(FIX / "tone.wav") is None
+    assert media.probe_media(FIX / "clip.mp4") is None
+
+
+def test_probe_media_broken(tmp_path):
+    bad = tmp_path / "broken.mp4"
+    bad.write_bytes(bytes(range(256)) * 64)
+    avi = tmp_path / "clip.avi"
+    avi.write_bytes(b"RIFF0000AVI ")
+    for path in (bad, avi, tmp_path / "missing.wav"):
+        err = media.probe_media(path)
+        assert err is not None and err.status is CheckStatus.ERROR and err.check_id == "sources.convert"
+
+
+def test_pyav_load_failure_is_engine_not_corruption(monkeypatch, tmp_path):
+    _block_import(monkeypatch, ("av",), OSError("DLL blocked"))
+    with pytest.raises(media.EngineUnavailable) as info:
+        media.probe_media(FIX / "tone.wav")
+    assert info.value.library == "PyAV"
+    with pytest.raises(media.EngineUnavailable):
+        media.convert_media(FIX / "tone.wav", tmp_path, "S-011", FakeTranscriber(SEGMENTS), None)
+    assert not list(tmp_path.glob("S-011*"))

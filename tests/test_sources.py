@@ -607,3 +607,17 @@ def test_model_missing_propagates_from_import(project):
         sources.import_source(raw, project, now=NOW, transcriber=missing)
     assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
     assert not (project / "sources").exists() and not (project / "raw" / "_work" / "call").exists()
+
+
+def test_engine_unavailable_propagates_from_import(project):
+    from zavisha_core.media import EngineUnavailable
+
+    raw = _put(project, "call.wav", "tone.wav")
+
+    def blocked(path, language):
+        raise EngineUnavailable("small")
+
+    with pytest.raises(EngineUnavailable):
+        sources.import_source(raw, project, now=NOW, transcriber=blocked)
+    assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
+    assert not (project / "sources").exists()
