@@ -26,7 +26,7 @@ SKILLS = [
     "analyst:business-rules",
     "analyst:process-model",
     "analyst:process-card",
-    pytest.param("analyst:user-stories", marks=pytest.mark.xfail(reason="Task 10", strict=True)),
+    "analyst:user-stories",
     pytest.param("analyst:requirements-spec", marks=pytest.mark.xfail(reason="Task 11", strict=True)),
     pytest.param("analyst:artifact-review", marks=pytest.mark.xfail(reason="Task 11", strict=True)),
     "privacy:anonymize",

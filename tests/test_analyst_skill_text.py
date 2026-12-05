@@ -8,13 +8,12 @@ REPO = Path(__file__).resolve().parents[1]
 SKILLS_DIR = REPO / "plugins" / "analyst" / "skills"
 
 _LATER = {
-    "user-stories": "Task 10",
     "requirements-spec": "Task 11",
     "artifact-review": "Task 11",
 }
 # source-import predates the chain: it only imports files and neither asks questions nor writes artifacts.
 CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "domain-glossary", "business-rules",
-                "process-model", "process-card"] + [
+                "process-model", "process-card", "user-stories"] + [
     pytest.param(n, marks=pytest.mark.xfail(reason=t, strict=True)) for n, t in _LATER.items()
 ]
 ALL_SKILLS = ["source-import"] + CHAIN_SKILLS
