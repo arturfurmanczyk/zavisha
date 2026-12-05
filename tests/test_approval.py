@@ -300,8 +300,14 @@ def test_approve_report_without_path_field_but_clean_is_gate_missing(tmp_path):
     assert by_id(results, "approval.gate") is None
 
 
-def test_approve_after_speckit_gate_run_is_gate_missing(tmp_path):
+def test_approve_after_unknown_engine_gate_run_is_gate_missing(tmp_path, monkeypatch):
+    import zavisha_core.gates as gates
     from zavisha_core.gates import run_gate
+
+    def unknown(name):
+        raise ValueError(f"unknown spec engine: {name!r}")
+
+    monkeypatch.setattr(gates, "get_engine", unknown)
     art, log = make(tmp_path)
     (tmp_path / ".zavisha").mkdir()
     (tmp_path / ".zavisha" / "config.yml").write_text("spec_engine: speckit\n", encoding="utf-8")

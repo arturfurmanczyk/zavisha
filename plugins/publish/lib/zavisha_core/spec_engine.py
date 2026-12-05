@@ -1,6 +1,6 @@
 """Spec engine abstraction: the stage contract every engine adapter fulfils.
 
-An engine (OpenSpec now, Spec Kit planned in plan 04) owns the on-disk format of specs and
+An engine (OpenSpec or Spec Kit) owns the on-disk format of specs and
 changes. Zavisha only needs to detect it, list changes, read requirements with their
 scenarios, validate a change and know which file carries the change's approval status.
 """
@@ -192,5 +192,6 @@ def get_engine(name: str) -> SpecEngine:
         from .adapters.openspec import OpenSpecEngine
         return OpenSpecEngine()
     if name == "speckit":
-        raise NotImplementedError("spec engine 'speckit' is planned in plan 04")
+        from .adapters.speckit import SpecKitEngine
+        return SpecKitEngine()
     raise ValueError(f"unknown spec engine: {name!r} (expected 'openspec' or 'speckit')")

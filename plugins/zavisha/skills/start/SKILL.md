@@ -68,7 +68,7 @@ line: it decides how the build stage runs (section 6).
 ## 3. Check what is installed
 
 The stages use other plugins. Before each stage, check that the skill or tool exists in this session:
-Superpowers (`superpowers:*` skills), OpenSpec (its commands and the `openspec` tool) and cc-review.
+Superpowers (`superpowers:*` skills), the spec engine (OpenSpec: its commands and the `openspec` tool; Spec Kit: its `/speckit.*` commands) and cc-review.
 When one is missing, skip its stage with a clear note to the user ("Superpowers is not installed, so I
 skipped brainstorming; install it or do this stage by hand") and log it as skipped (`--model=none
 --result=skipped`). Never fake a stage and never write its output yourself as if the tool had run.
@@ -97,6 +97,13 @@ subagent (AI-Assist); `none` for a skipped stage.
   frontmatter). Without it `/zavisha:approve` cannot approve the change. Never `/opsx:apply` and never
   `/opsx:archive` (archiving promotes delta specs into the approved specs: a human decision). Anything not
   in the sources is an open question, not a requirement.
+  With `spec_engine: speckit` the change is the feature directory `specs/<NNN-slug>/` and its status file is
+  `specs/<id>/spec.md` (put the frontmatter at the very top of it, the same way; Spec Kit has no spec
+  validator, so it does not mind). Drive this stage with `/speckit.specify`, then `/speckit.clarify` and
+  `/speckit.plan`. Spec Kit does not link a scenario to a requirement, so add the requirement ids to the
+  heading of every user story, for example `### User Story 1 - Remind (Priority: P1) (FR-001, FR-002)`; a
+  requirement without a linked scenario fails the gate. Never `/speckit.tasks` and never
+  `/speckit.implement`: Superpowers owns tasks and the build. Never use Spec Kit and OpenSpec in one repo.
 - **plan** - invoke `superpowers:writing-plans` on the spec.
 - **build** - see section 6.
 - **review** - run the gate, then cc-review if installed (if not, say so and skip):
@@ -106,7 +113,7 @@ subagent (AI-Assist); `none` for a skipped stage.
   ```
 
   `<file>` is the spec engine's status file for the change (OpenSpec:
-  `openspec/changes/<id>/proposal.md`), or the change's `.zavisha/changes/<dir>/change.md` when there is
+  `openspec/changes/<id>/proposal.md`; Spec Kit: `specs/<id>/spec.md`), or the change's `.zavisha/changes/<dir>/change.md` when there is
   no spec engine (B1 checks a change record's frontmatter and version only). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
   user says the change has extra agreements. Use `/zavisha:gate` for the interpretation. Fix rounds: after
   each fix re-run the review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on

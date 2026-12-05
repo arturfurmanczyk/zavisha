@@ -1,11 +1,12 @@
 """Stage contract every spec engine adapter must satisfy.
 
 Each engine registers a fixture project with one change that holds exactly two requirements,
-each with one WHEN/THEN scenario. No test touches the network: `which` and `run` are injected.
+each with one WHEN/THEN (Given/When/Then for Spec Kit) scenario. No test touches the network: `which` and `run` are injected.
 """
 import shutil
 import subprocess
 from dataclasses import dataclass
+from typing import Callable
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,16 @@ class EngineCase:
     fixture: Path
     change: str
     spec_file: str  # relative to the fixture root; holds both requirements of `change`
+    new_id: str     # a valid change id that does not exist in the fixture
+    drop_last_scenario: Callable[[str], str]   # spec text without its second scenario
+    drop_first_then: Callable[[str], str]      # spec text where the first scenario lacks its THEN
+    weaken_first: Callable[[str], str]         # spec text where the first requirement loses SHALL/MUST
+    has_cli: bool = True                       # False: the engine has no spec validator (check is skipped)
+
+
+def _lines_without(text: str, pick) -> str:
+    lines = text.splitlines(keepends=True)
+    return "".join(line for i, line in enumerate(lines) if i != pick(lines))
 
 
 CASES = {
@@ -28,9 +39,24 @@ CASES = {
         fixture=FIXTURES / "openspec-project",
         change="add-task-reminders",
         spec_file="openspec/changes/add-task-reminders/specs/task-reminders/spec.md",
+        new_id="not-created-yet",
+        drop_last_scenario=lambda t: t[:t.rindex("#### Scenario:")],
+        drop_first_then=lambda t: _lines_without(t, lambda ls: next(i for i, x in enumerate(ls) if "THEN" in x)),
+        weaken_first=lambda t: t.replace("SHALL", "will", 1),
+    ),
+    "speckit": EngineCase(
+        fixture=FIXTURES / "speckit-project",
+        change="001-task-reminders",
+        spec_file="specs/001-task-reminders/spec.md",
+        new_id="002-not-created-yet",
+        drop_last_scenario=lambda t: _lines_without(
+            t, lambda ls: max(i for i, x in enumerate(ls) if x.startswith("1. **Given**"))),
+        drop_first_then=lambda t: t.replace(", **Then**", "", 1),
+        weaken_first=lambda t: t.replace("MUST", "will", 1),
+        has_cli=False,
     ),
 }
-ENGINES = ["openspec"]
+ENGINES = ["openspec", "speckit"]
 
 
 @pytest.fixture(params=ENGINES)
@@ -89,8 +115,7 @@ def test_missing_scenario_fails(engine_case, tmp_path):
     root = _copy(case, tmp_path)
     spec = root / case.spec_file
     text = spec.read_text(encoding="utf-8")
-    second_scenario = text.rindex("#### Scenario:")
-    spec.write_text(text[:second_scenario], encoding="utf-8")
+    spec.write_text(case.drop_last_scenario(text), encoding="utf-8")
 
     results = engine.validate(root, case.change, which=_no_cli, run=_fail_run)
     failed = [r for r in _by_id(results, "spec.requirement-has-scenario") if r.status is CheckStatus.FAILED]
@@ -103,7 +128,7 @@ def test_non_normative_fails(engine_case, tmp_path):
     root = _copy(case, tmp_path)
     spec = root / case.spec_file
     text = spec.read_text(encoding="utf-8")
-    spec.write_text(text.replace("SHALL", "will", 1), encoding="utf-8")
+    spec.write_text(case.weaken_first(text), encoding="utf-8")
 
     results = engine.validate(root, case.change, which=_no_cli, run=_fail_run)
     failed = [r for r in _by_id(results, "spec.normative") if r.status is CheckStatus.FAILED]
@@ -115,9 +140,7 @@ def test_scenario_without_then_fails(engine_case, tmp_path):
     engine, case = engine_case
     root = _copy(case, tmp_path)
     spec = root / case.spec_file
-    lines = spec.read_text(encoding="utf-8").splitlines(keepends=True)
-    first_then = next(i for i, line in enumerate(lines) if "THEN" in line)
-    spec.write_text("".join(lines[:first_then] + lines[first_then + 1:]), encoding="utf-8")
+    spec.write_text(case.drop_first_then(spec.read_text(encoding="utf-8")), encoding="utf-8")
 
     results = engine.validate(root, case.change, which=_no_cli, run=_fail_run)
     failed = [r for r in _by_id(results, "spec.scenario-when-then") if r.status is CheckStatus.FAILED]
@@ -126,6 +149,8 @@ def test_scenario_without_then_fails(engine_case, tmp_path):
 
 def test_engine_validate_unverified_without_cli(engine_case):
     engine, case = engine_case
+    if not case.has_cli:
+        pytest.skip("engine has no spec validator")
     results = engine.validate(case.fixture, case.change, which=_no_cli, run=_fail_run)
     [result] = _by_id(results, "spec.engine-validate")
     assert result.status is CheckStatus.UNVERIFIED
@@ -135,6 +160,8 @@ def test_engine_validate_unverified_without_cli(engine_case):
 
 def test_engine_validate_runs_cli(engine_case):
     engine, case = engine_case
+    if not case.has_cli:
+        pytest.skip("engine has no spec validator")
     calls = []
 
     def run(cmd, **kwargs):
@@ -152,6 +179,8 @@ def test_engine_validate_runs_cli(engine_case):
 
 def test_engine_validate_nonzero_fails_with_excerpt(engine_case):
     engine, case = engine_case
+    if not case.has_cli:
+        pytest.skip("engine has no spec validator")
 
     def run(cmd, **kwargs):
         return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ERROR: requirement lacks a scenario\n")
@@ -164,6 +193,8 @@ def test_engine_validate_nonzero_fails_with_excerpt(engine_case):
 
 def test_engine_validate_timeout_is_unverified(engine_case):
     engine, case = engine_case
+    if not case.has_cli:
+        pytest.skip("engine has no spec validator")
 
     def run(cmd, **kwargs):
         raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
@@ -172,6 +203,16 @@ def test_engine_validate_timeout_is_unverified(engine_case):
     [result] = _by_id(results, "spec.engine-validate")
     assert result.status is CheckStatus.UNVERIFIED
     assert "120" in result.message
+
+
+def test_engine_validate_skipped_without_validator(engine_case):
+    engine, case = engine_case
+    if case.has_cli:
+        pytest.skip("engine has a spec validator")
+    results = engine.validate(case.fixture, case.change, which=lambda name: f"/bin/{name}", run=_fail_run)
+    [result] = _by_id(results, "spec.engine-validate")
+    assert result.status is CheckStatus.SKIPPED
+    assert "no spec validator" in result.message
 
 
 def test_unknown_change_is_error(engine_case):
@@ -205,7 +246,7 @@ def test_changes_lists_only_valid_ids(engine_case, tmp_path):
 
 def test_status_file_for_new_valid_id(engine_case):
     engine, case = engine_case
-    path = engine.status_file(case.fixture, "not-created-yet")
+    path = engine.status_file(case.fixture, case.new_id)
     assert not path.exists()
     assert path.parent.parent == engine.status_file(case.fixture, case.change).parent.parent
 
@@ -217,9 +258,9 @@ def test_status_file_exists_or_is_creatable(engine_case):
     assert path.resolve().is_relative_to(case.fixture.resolve())
 
 
-def test_speckit_not_yet():
-    with pytest.raises(NotImplementedError, match="planned in plan 04"):
-        get_engine("speckit")
+def test_factory_names():
+    assert get_engine("openspec").name == "openspec"
+    assert get_engine("speckit").name == "speckit"
 
 
 def test_unknown_engine_rejected():

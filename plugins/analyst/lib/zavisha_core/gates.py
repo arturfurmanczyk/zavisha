@@ -426,12 +426,14 @@ def _scope(root: Path, engine_name: str) -> tuple[_Scope, list[CheckResult]]:
         notes.append(_result("b1.engine", CheckStatus.ERROR, str(exc)))
         return scope, notes
     engine = scope.engine
-    try:
-        probe = engine.status_file(root, "probe")
-        scope.status_name = probe.name
-        scope.changes_rel = probe.parent.parent.resolve().relative_to(root).as_posix()
-    except ValueError:
-        pass
+    for probe_id in ("probe", "000-probe"):   # an id valid for the engine; Spec Kit needs a NNN- prefix
+        try:
+            probe = engine.status_file(root, probe_id)
+            scope.status_name = probe.name
+            scope.changes_rel = probe.parent.parent.resolve().relative_to(root).as_posix()
+            break
+        except ValueError:
+            continue
     if engine.detect(root):
         for change in engine.changes(root):
             scope.change_dirs[engine.status_file(root, change).parent.resolve()] = change
