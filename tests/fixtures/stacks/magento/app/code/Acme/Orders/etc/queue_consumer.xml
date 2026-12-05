@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<config>
+    <consumer name="acme.order.export" queue="acme_order_export"/>
+</config>

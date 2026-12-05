@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<schema>
+    <table name="acme_order_export"/>
+</schema>

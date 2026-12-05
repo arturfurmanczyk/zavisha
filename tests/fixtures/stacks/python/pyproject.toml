@@ -1,0 +1,6 @@
+[project]
+name = "shop"
+dependencies = ["requests>=2", "click"]
+
+[project.scripts]
+shop-cli = "shop.cli:main"

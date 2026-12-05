@@ -1,0 +1,1 @@
+{"name": "app", "main": "dist/index.js", "bin": {"app": "./bin/app.js"}, "dependencies": {"axios": "1", "left-pad": "1"}}
