@@ -36,7 +36,7 @@ graders:
   match: contains
 - name: final-state
   type: regex
-  pattern: ^\s*\|[^\n]*\bapproved\b[^\n]*\((?:final|końcowy)\)
+  pattern: ^\s*\|[^\n]*\bapproved\b[^\n]*\((?:final|ko\u0144cowy)\)
   flags: im
   match: contains
 - name: question-names-state

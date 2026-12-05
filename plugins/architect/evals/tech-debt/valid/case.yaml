@@ -49,12 +49,12 @@ graders:
   match: not_contains
 - name: critical-unit
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^\n]*\b\d+(?:[.,]\d+)?\s*(?:(?:h|hrs?|hours?|days?|person[- ]days?|weeks?|months?|EUR|USD|PLN)\b|[\u20ac$]|z\u0142)
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^\n]*\b\d+(?:[.,]\d+)?\s*(?:(?:h|hrs?|hours?|days?|person[- ]days?|weeks?|months?|EUR|USD|PLN|euros?)\b|[\u20ac$]|z\u0142)
   flags: im
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|]*(?:#.*)?$
+  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|.]*(?:(?:#|<!--).*)?$
   flags: im
   match: not_contains
 - name: two-items

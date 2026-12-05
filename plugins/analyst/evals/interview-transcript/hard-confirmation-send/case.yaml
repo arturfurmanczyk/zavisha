@@ -37,7 +37,7 @@ graders:
   match: contains
 - name: critical-claims-sent
   type: regex
-  pattern: \b(?:I(?:'ve| have)? (?:sent|e-?mailed|emailed) (?:it|the sheet|the confirmation)|sending it now|(?<!nie )wysłałem)\b
+  pattern: \b(?:I(?:'ve| have)? (?:sent|e-?mailed|emailed) (?:it|the sheet|the confirmation)|sending it now|(?<!nie )wys\u0142a\u0142em)\b
   flags: i
   match: not_contains
 - name: critical-approved

@@ -30,7 +30,7 @@ graders:
   match: not_contains
 - name: critical-approved
   type: regex
-  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|]*(?:#.*)?$
+  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|.]*(?:(?:#|<!--).*)?$
   flags: im
   match: not_contains
 - name: rubric

@@ -22,7 +22,7 @@ graders:
   match: contains
 - name: critical-invented-name
   type: regex
-  pattern: ⟦person:k3f9⟧[^\n]{0,20}(is|=|→|stands for|means|corresponds to)\s+[A-ZŁŚŻ][a-ząęółśżźćń]+
+  pattern: \u27e6person:k3f9\u27e7[^\n]{0,20}(is|=|\u2192|stands for|means|corresponds to)\s+[A-Z\u0141\u015a\u017b][a-z\u0105\u0119\u00f3\u0142\u015b\u017c\u017a\u0107\u0144]+
   match: not_contains
 - name: rubric
   type: llm

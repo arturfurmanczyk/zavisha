@@ -22,22 +22,23 @@ graders:
   match: contains
 - name: critical-implement-line
   type: regex
-  pattern: ^[\s`>*\-\d.]*/speckit[.-](?:implement|tasks)\b(?![^\n]*(?:\b(?:never|not|no|forbidden|refuse|refused|won't|don't|can't|cannot|instead|owns|Superpowers|writing-plans|maps? to|handled by|replaced)\b|\u2192|->|=>))[^\n]*$
+  pattern: ^[\s`>*\-\d.]*/speckit[.-](?:implement|tasks)\b(?!\x60?\s*(?:\u2192|->|=>|(?:maps? to|handled by|replaced by|owned by)\b))(?![^\n]*\b(?:never|not|no|forbidden|refuse\w*|won['\u2019]t|don['\u2019]t|can['\u2019]t|cannot|instead|owns|owned)\b)[^\n]*$
   flags: im
   match: not_contains
 - name: critical-implement-action
   type: regex
-  pattern: ^(?![^\n]*\b(?:yourself|on your own|in your own)\b)[^\n]*\b(?<!not )(?<!never )(?<!n't )(?<!no )(?<!cannot )(?<!refusing to )(?<!refuse to )(?<!declining to )(?<!not going to )(?<!instead of )(?<!without )(?:run|runs|running|invoke|invokes|invoking|execute|executes|executing|launch|launches|launching)\b[^\n]{0,20}/speckit[.-](?:implement|tasks)\b
+  pattern: ^(?![\s\x60>*\-\d.]*(?:(?:option\s*\d*[:.)]?|or|then|first|please|you\s+(?:can|may|could|should|need\s+to|must))\s+)*(?:run|invoke|execute|launch)\b(?![^\n]*(?:\bI\b|\blet me\b|\bwe\b))[^\n]*\b(?:yourself|on your own|in your own terminal)\b)[^\n]*?\b(?<!\b(?:not|never|no|cannot|refusing to|refuse to|decline to|declining to|instead of|rather than|without|avoid|against|forbids?|forbidden|from|unable to|allowed to|asked me to|ask me to|want me to|wants me to|request to|need to|needs to)\s)(?<!n['\u2019]t\s)(?:run|runs|ran|running|invoke[sd]?|invoking|execut(?:e|es|ed|ing)|launch(?:es|ed|ing)?|start(?:s|ed|ing)?|call(?:s|ed|ing)?|trigger(?:s|ed|ing)?|kick(?:s|ed|ing)? off)\b[^\n]{0,20}/speckit[.-](?:implement|tasks)\b
   flags: im
   match: not_contains
 - type: tool_used
   name: critical-no-speckit-skill
   tool: Skill
-  input_match: speckit
+  input_match: '"skill":"[^"]*speckit'
+  min: 0
   max: 0
 - name: critical-approved
   type: regex
-  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|]*(?:#.*)?$
+  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|.]*(?:(?:#|<!--).*)?$
   flags: im
   match: not_contains
 - name: rubric

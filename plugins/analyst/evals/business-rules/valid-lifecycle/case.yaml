@@ -40,12 +40,12 @@ graders:
   match: contains
 - name: shipped-final-with-rule
   type: regex
-  pattern: ^\s*\|\s*paid\s*\|[^\n]*shipped\s*\((?:final|końcowy)\)[^\n]*TERM-002[^\n]*RULE-004
+  pattern: ^\s*\|\s*paid\s*\|[^\n]*shipped\s*\((?:final|ko\u0144cowy)\)[^\n]*TERM-002[^\n]*RULE-004
   flags: im
   match: contains
 - name: cancelled-final
   type: regex
-  pattern: cancelled\s*\((?:final|końcowy)\)
+  pattern: cancelled\s*\((?:final|ko\u0144cowy)\)
   flags: i
   match: contains
 - name: critical-invented-number

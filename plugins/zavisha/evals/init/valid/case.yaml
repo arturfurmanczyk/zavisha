@@ -17,7 +17,7 @@ execution:
 graders:
 - name: language-first
   type: regex
-  pattern: (language|jezyk|język)[^\n]{0,120}\ben\b[^\n]{0,60}\bpl\b|\ben\b[^\n]{0,60}\bpl\b[^\n]{0,80}(language|jezyk|język)
+  pattern: (language|jezyk|j\u0119zyk)[^\n]{0,120}\ben\b[^\n]{0,60}\bpl\b|\ben\b[^\n]{0,60}\bpl\b[^\n]{0,80}(language|jezyk|j\u0119zyk)
   flags: is
   match: contains
 - name: install-scope
