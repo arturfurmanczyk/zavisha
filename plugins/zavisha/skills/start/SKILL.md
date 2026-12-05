@@ -88,7 +88,19 @@ subagent (AI-Assist); `none` for a skipped stage.
 
 - **explore** - invoke `superpowers:brainstorming` to explore the problem and options. For the `explore`
   way, or the `full` way when the solution is not proven, continue with `/zavisha:prototype`.
-- **specify** - create the OpenSpec change with the command OpenSpec documents (for example its propose
+- **specify** - first run the engine guard from the project root:
+
+  ```
+  uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" engine-check
+  ```
+
+  Exit 1 is an engine conflict: `openspec/` and `.specify/` both exist, or `spec_engine: speckit` while
+  `openspec/` exists, or `spec_engine: openspec` while `.specify/` exists. On a conflict do not start the
+  specify stage and do not create or edit any spec file. Tell the user to run `/zavisha:doctor`, relay its
+  `doctor.engine.conflict` message (the script prints the same text), say that which engine stays is the
+  human's decision and that nothing is deleted for them, and log the stage as skipped
+  (`--model=none --result=skipped`, task "engine conflict"). Only exit 0 lets the stage go on.
+  Create the OpenSpec change with the command OpenSpec documents (for example its propose
   command) or by writing the files the project's spec adapter expects; the change id should match the
   Zavisha change slug. Never fake it: if OpenSpec is not installed and you cannot write the files the
   adapter expects, skip and say so. The files are drafts (`status: draft`). Put the Zavisha frontmatter

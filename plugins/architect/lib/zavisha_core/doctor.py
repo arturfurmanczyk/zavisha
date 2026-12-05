@@ -190,20 +190,29 @@ def check_engine_version(ctx: _Context) -> list[CheckResult]:
     return [_r(check_id, CheckStatus.PASSED, f"{engine} {match.group(0)} matches the pinned version")]
 
 
-def check_engine_conflict(ctx: _Context) -> list[CheckResult]:
-    check_id = "doctor.engine.conflict"
-    dirs = {"openspec": ctx.root / _openspec.ROOT_DIR, "speckit": ctx.root / _speckit.ROOT_DIR}
+def engine_conflict(root: Path, cfg: WorkshopConfig | None) -> str | None:
+    """The `doctor.engine.conflict` message when the engine directories contradict each other or the
+    configured engine, else None. Shared with `change.py engine-check` (the start skill's guard)."""
+    root = Path(root)
+    dirs = {"openspec": root / _openspec.ROOT_DIR, "speckit": root / _speckit.ROOT_DIR}
     paths = " and ".join(p.as_posix() for p in dirs.values())
     advice = "keep one engine and remove the other yourself (doctor deletes nothing)"
     if all(p.is_dir() for p in dirs.values()):
-        return [_r(check_id, CheckStatus.ERROR,
-                   f"OpenSpec and Spec Kit must never share one repo, but both exist: {paths}; {advice}", paths)]
-    if ctx.cfg is not None:
+        return f"OpenSpec and Spec Kit must never share one repo, but both exist: {paths}; {advice}"
+    if cfg is not None:
         for engine, other in (("speckit", "openspec"), ("openspec", "speckit")):
-            if ctx.cfg.spec_engine == engine and dirs[other].is_dir():
-                return [_r(check_id, CheckStatus.ERROR,
-                           f"spec_engine is {engine} (expects {dirs[engine].as_posix()}) but the other engine's "
-                           f"directory exists: {paths}; change spec_engine or {advice}", paths)]
+            if cfg.spec_engine == engine and dirs[other].is_dir():
+                return (f"spec_engine is {engine} (expects {dirs[engine].as_posix()}) but the other engine's "
+                        f"directory exists: {paths}; change spec_engine or {advice}")
+    return None
+
+
+def check_engine_conflict(ctx: _Context) -> list[CheckResult]:
+    check_id = "doctor.engine.conflict"
+    message = engine_conflict(ctx.root, ctx.cfg)
+    if message:
+        paths = " and ".join(p.as_posix() for p in (ctx.root / _openspec.ROOT_DIR, ctx.root / _speckit.ROOT_DIR))
+        return [_r(check_id, CheckStatus.ERROR, message, paths)]
     return [_r(check_id, CheckStatus.PASSED, "no spec engine directory conflicts with the configuration")]
 
 

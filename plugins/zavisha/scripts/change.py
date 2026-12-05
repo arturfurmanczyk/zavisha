@@ -6,11 +6,12 @@
   uv run --script change.py new "<title>" --way team|explore|full [--root PATH]
   uv run --script change.py log <change_dir> --stage S --task=T --model=M --result=R [--root PATH]
   uv run --script change.py model --stage S [--mechanical] [--final] [--failed-rounds N] [--root PATH]
+  uv run --script change.py engine-check [--root PATH]   (exit 1 on a spec engine conflict; the specify stage must not start)
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Values that may start with '-' must use the --option=value form. A relative <change_dir> is resolved
 against the project root.
-Exit codes: 0 ok, 2 error (message on stderr).
+Exit codes: 0 ok, 1 engine conflict, 2 error (message on stderr).
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 from zavisha_core.changes import WAYS, log_progress, model_for, new_change  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
+from zavisha_core.doctor import engine_conflict  # noqa: E402
 
 
 def _root(args: argparse.Namespace) -> Path:
@@ -48,7 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     model.add_argument("--final", action="store_true", help="final review of the whole change")
     model.add_argument("--failed-rounds", type=int, default=0,
                        help="failed fix rounds so far; 2 or more escalates one tier (round 3 is the last)")
-    for p in (new, log, model):
+    check = sub.add_parser("engine-check", help="exit 1 when the spec engine directories conflict")
+    for p in (new, log, model, check):
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -57,6 +60,12 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(f"{new_change(_root(args), args.title, args.way, datetime.now())}\n")
         elif args.cmd == "log":
             log_progress(_root(args) / args.change_dir, args.stage, args.task, args.model, args.result, datetime.now())
+        elif args.cmd == "engine-check":
+            message = engine_conflict(_root(args), load_config(_root(args)))
+            if message:
+                sys.stdout.write(f"engine conflict: {message}\nrun /zavisha:doctor; do not start the specify stage\n")
+                return 1
+            sys.stdout.write("no engine conflict\n")
         else:
             cfg = load_config(_root(args))
             value = model_for(cfg, args.stage, args.mechanical, args.failed_rounds, args.final)

@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from zavisha_core.changes import STAGES, WAYS, log_progress, model_for, new_change, read_progress
-from zavisha_core.config import WorkshopConfig
+from zavisha_core.config import WorkshopConfig, load_config
 from zavisha_core.knowledge_checks import normalize_term
 from zavisha_core.profiles import profile_defaults
 from zavisha_core.spec_engine import slugify
@@ -253,3 +253,49 @@ def test_cli_log_root_relative_and_dash_values(tmp_path):
     r = _cli("log", "nope", "--root", str(tmp_path), "--stage", "build", "--task=t", "--model=m", "--result=r",
              cwd=other)
     assert r.returncode == 2
+
+
+def _write_cfg(root, engine):
+    (root / ".zavisha").mkdir(exist_ok=True)
+    (root / ".zavisha" / "config.yml").write_text(f"spec_engine: {engine}\n", encoding="utf-8")
+
+
+def test_cli_engine_check_clean_and_single_engine(tmp_path):
+    r = _cli("engine-check", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 0, r.stderr
+    (tmp_path / "openspec").mkdir()
+    r = _cli("engine-check", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 0 and "no engine conflict" in r.stdout
+
+
+def test_cli_engine_check_both_dirs_conflict(tmp_path):
+    (tmp_path / "openspec").mkdir()
+    (tmp_path / ".specify").mkdir()
+    r = _cli("engine-check", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 1
+    assert "engine conflict" in r.stdout and "/zavisha:doctor" in r.stdout
+    assert "openspec" in r.stdout and ".specify" in r.stdout
+    assert (tmp_path / "openspec").is_dir() and (tmp_path / ".specify").is_dir()
+
+
+@pytest.mark.parametrize("engine,dirname", [("speckit", "openspec"), ("openspec", ".specify")])
+def test_cli_engine_check_configured_engine_vs_other_dir(tmp_path, engine, dirname):
+    _write_cfg(tmp_path, engine)
+    (tmp_path / dirname).mkdir()
+    r = _cli("engine-check", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 1 and f"spec_engine is {engine}" in r.stdout
+
+
+def test_cli_engine_check_matches_doctor_message(tmp_path):
+    from zavisha_core.doctor import engine_conflict
+    _write_cfg(tmp_path, "speckit")
+    (tmp_path / "openspec").mkdir()
+    cfg = load_config(tmp_path)
+    assert engine_conflict(tmp_path, cfg) in _cli("engine-check", cwd=tmp_path, env_root=tmp_path).stdout
+
+
+def test_start_skill_guards_specify_on_engine_conflict():
+    text = (Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "skills" / "start" / "SKILL.md").read_text(encoding="utf-8")
+    assert "change.py\" engine-check" in text
+    assert "/zavisha:doctor" in text and "doctor.engine.conflict" in text
+    assert "--result=skipped" in text
