@@ -299,3 +299,13 @@ def test_script_timeout_defaults(tmp_path, monkeypatch, capsys):
     script.main(["--root", str(tmp_path), "--timeout", "5"])
     assert seen == [900, 1800, 5]
     assert "scope: chosen by cc-review" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_script_rejects_non_positive_timeout(tmp_path, monkeypatch, capsys, value):
+    script = _script()
+    monkeypatch.setattr(script, "run", lambda *a, **kw: pytest.fail("must not run"))
+    with pytest.raises(SystemExit) as exc:
+        script.main(["--root", str(tmp_path), f"--timeout={value}"])
+    assert exc.value.code == 2
+    assert "positive" in capsys.readouterr().err

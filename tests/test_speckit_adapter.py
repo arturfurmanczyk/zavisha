@@ -204,3 +204,10 @@ def test_forbidden_term_in_linked_scenario_reported_once(tmp_path):
 def test_forbidden_term_outside_fr_and_scenarios_not_scanned(tmp_path):
     root = _project(tmp_path, _spec(extra="\n### Key Entities\n\n- **Task**: handled as fast as possible.\n"))
     assert _term_hits(root) == []
+
+
+def test_change_id_accepts_only_ascii_digits():
+    from zavisha_core.adapters.speckit import CHANGE_ID_RE
+
+    assert CHANGE_ID_RE.fullmatch("001-remind")
+    assert not CHANGE_ID_RE.fullmatch("٣٣٣-remind")   # Arabic-Indic digits

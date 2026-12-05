@@ -129,8 +129,9 @@ def _check_one_tool(ctx: _Context, name: str, required: set[str]) -> CheckResult
     if name == "cc-review":
         found = ctx.cc_review()
         if isinstance(found, str):
-            return _r(check_id, CheckStatus.PASSED, "cc-review plugin and its tools are available")
-        return _r(check_id, found.status, found.message)
+            return _r(check_id, CheckStatus.PASSED, "cc-review plugin is available")
+        # Presence only; the prerequisites detail (and the install command) is shown once, in doctor.code-review.
+        return _r(check_id, found.status, "cc-review is not usable here; see doctor.code-review for what is missing")
     path = ctx.which(name)
     if path:
         return _r(check_id, CheckStatus.PASSED, f"found at {path}")

@@ -17,6 +17,7 @@ What to check in a JS/TS codebase. Read only files the inventory points to; neve
   persist data are data stores.
 - **Dependencies.** Declared versions and the lock file. Note packages that are pinned to a very old major version,
   deprecated, or declared but never imported, each with the `package.json` line that shows it. Do not state
-  vulnerabilities unless a tool result or a source says so.
+  vulnerabilities unless a tool result or a source says so; a tool result is paired with a `package.json:LINE`
+  or an `S-NNN` that shows the same dependency.
 - **Configuration.** Environment variables read through `process.env` or an env schema; names only, never values.
 - **Tests.** The test runner, the test directories and whether the `test` script exists.

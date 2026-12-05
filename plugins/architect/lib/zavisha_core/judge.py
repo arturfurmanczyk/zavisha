@@ -292,6 +292,9 @@ def build_gate_report(root: Path, target: Path, results: list[CheckResult], find
     return report, out
 
 
+# "code" is reserved: code-review findings are written to .zavisha/gates/code-review.json, not to a spec's gate
+# report, so today only "b3" findings are carried. The carry path is kept (and tested) for a gate report that
+# ever holds them.
 CARRIED_GATES = ("b3", "code")
 
 

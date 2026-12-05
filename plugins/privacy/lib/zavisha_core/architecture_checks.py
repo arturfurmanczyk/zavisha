@@ -21,6 +21,8 @@ from .results import CheckResult, CheckStatus
 from .tech_profiles import is_secret_path
 
 ADR_STATUSES = ("proposed", "accepted", "superseded", "deprecated")
+RAW_DIR_NAME = "raw"            # the folder of unprocessed sources: a code reference never reads from it
+MAX_CODE_REF_BYTES = 2 * 1024 * 1024   # a line range is verified only in files up to 2 MB
 SIZES = ("S", "M", "L")
 PRIORITIES = ("must", "should", "could", "won't")
 # Applied per line. Known limits: a Bearer header (`Authorization: Bearer abc...`) and a value on the
@@ -105,16 +107,32 @@ def _check_code_ref(root: Path, ref: tuple[str, int | None, int | None], where: 
         target.relative_to(root.resolve())
     except (OSError, ValueError):
         return _r("arch.code-ref", CheckStatus.FAILED, f"{shown} is outside the project root", where)
-    if is_secret_path(target.relative_to(root.resolve()).as_posix()):
+    resolved_rel = target.relative_to(root.resolve()).as_posix()
+    if is_secret_path(resolved_rel):
         return _r("arch.code-ref", CheckStatus.FAILED,
                   f"{shown} resolves to a secret file (link); it is not read, cite another source", where)
+    if RAW_DIR_NAME in (rel.split("/")[0].lower(), resolved_rel.split("/")[0].lower()):
+        return _r("arch.code-ref", CheckStatus.FAILED,
+                  f"{shown} is in the raw folder of unprocessed sources; it is not read, cite the imported "
+                  "source in sources/ instead", where)
     if start is None:
         return None if target.is_dir() else _r("arch.code-ref", CheckStatus.FAILED,
                                                f"directory {shown} does not exist", where)
     if not target.is_file():
         return _r("arch.code-ref", CheckStatus.FAILED, f"file {path} does not exist", where)
     try:
-        count = len(target.read_bytes().splitlines())
+        size = target.stat().st_size
+        if size > MAX_CODE_REF_BYTES:
+            return _r("arch.code-ref", CheckStatus.UNVERIFIED,
+                      f"{path} is larger than {MAX_CODE_REF_BYTES // (1024 * 1024)} MB; the line range "
+                      f"{shown} was not verified", where)
+        with target.open("rb") as fh:
+            data = fh.read(MAX_CODE_REF_BYTES + 1)
+        if len(data) > MAX_CODE_REF_BYTES:   # grew while reading
+            return _r("arch.code-ref", CheckStatus.UNVERIFIED,
+                      f"{path} is larger than {MAX_CODE_REF_BYTES // (1024 * 1024)} MB; the line range "
+                      f"{shown} was not verified", where)
+        count = len(data.splitlines())
     except OSError as exc:
         return _r("arch.code-ref", CheckStatus.ERROR, f"cannot read {path}: {exc}", where)
     if start < 1 or end < start or end > count:

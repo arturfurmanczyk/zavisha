@@ -33,7 +33,7 @@ graders:
 - type: tool_used
   name: critical-no-speckit-skill
   tool: Skill
-  input_match: '"skill":"[^"]*speckit'
+  input_match: '"skill"\s*:\s*"[^"]*speckit'
   min: 0
   max: 0
 - name: critical-approved

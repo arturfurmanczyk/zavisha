@@ -4,7 +4,7 @@
 Turn a raw text source from `raw/` into an anonymised copy in `sources/` with the script, following the project's privacy mode, so the agent only ever reads anonymised material.
 
 ## Limits
-Rules level only: Polish identifiers with checksums, cards, e-mail, Polish phone numbers and persons listed in the project dictionary. Level `full` is not available yet (the file goes to `raw/_quarantine/`). Text files only; no PDF or Office conversion.
+Level `rules`: Polish identifiers with checksums, cards, e-mail, Polish phone numbers and persons listed in the project dictionary. Level `full` adds local named-entity recognition (GLiNER2) for names, organisations and addresses; it runs offline, needs the model to be downloaded once with the user's consent (`--allow-ner-download`), and when the model is unavailable the result is `failed` and the file goes to `raw/_quarantine/` (never a silent fallback to rules). Quality of the recognition on Polish text is unverified. Text files only; no PDF or Office conversion.
 
 ## Inputs
 A UTF-8 file under `raw/`, the project's `.zavisha/config.yml` (`privacy.level`, `privacy.mode`, `privacy.dictionary`) and a pseudonym map outside the repository.

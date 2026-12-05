@@ -110,8 +110,11 @@ def _read(root: Path, rel: str) -> str | None:
         return None
 
 
-def _walk(root: Path, max_files: int) -> tuple[list[str], list[str], bool]:
-    """(files, excluded secret files, truncated); prunes SKIP_DIRS in place and counts visited files."""
+def _walk(root: Path, max_files: int, links: list[str] | None = None) -> tuple[list[str], list[str], bool]:
+    """(files, excluded secret files, truncated); prunes SKIP_DIRS in place and counts visited files.
+
+    Directories and files that are links or other reparse points (junctions, OneDrive placeholders) are never
+    followed or read; when `links` is given their relative paths are appended to it."""
     root = Path(root)
     files: list[str] = []
     excluded: list[str] = []
@@ -121,14 +124,24 @@ def _walk(root: Path, max_files: int) -> tuple[list[str], list[str], bool]:
     for dirpath, dirnames, filenames in os.walk(root):
         reldir = os.path.relpath(dirpath, root).replace("\\", "/")
         reldir = "" if reldir == "." else reldir
-        dirnames[:] = sorted(d for d in dirnames if d not in skip_names
-                             and (f"{reldir}/{d}" if reldir else d) not in skip_paths
-                             and not _is_link_or_junction(Path(dirpath) / d))
+        kept = []
+        for d in sorted(dirnames):
+            rel_d = f"{reldir}/{d}" if reldir else d
+            if d in skip_names or rel_d in skip_paths:
+                continue
+            if _is_link_or_junction(Path(dirpath) / d):
+                if links is not None:
+                    links.append(rel_d)
+                continue
+            kept.append(d)
+        dirnames[:] = kept
         for name in sorted(filenames):
             visited += 1
             if visited > max_files:
                 return files, sorted(excluded), True
             rel = f"{reldir}/{name}" if reldir else name
+            if links is not None and not is_secret_path(rel) and _is_link_or_junction(Path(dirpath) / name):
+                links.append(rel)
             (excluded if is_secret_path(rel) else files).append(rel)
     return files, sorted(excluded), False
 
@@ -347,8 +360,12 @@ def _jsts(root: Path, files: list[str], inv: Inventory) -> None:
 
 def inventory(root: Path, max_files: int = 20000) -> Inventory:
     root = Path(root)
-    files, excluded, truncated = _walk(root, max_files)
+    links: list[str] = []
+    files, excluded, truncated = _walk(root, max_files, links)
     inv = Inventory(_profiles_from(root, files), [], [], [], [], excluded, truncated)
+    if links:
+        inv.notes.append(f"{len(links)} path(s) behind links or reparse points (symlinks, junctions, OneDrive "
+                         "placeholders) were not read or followed")
     if "magento2" in inv.profiles:
         _magento(root, files, inv)
     if "python" in inv.profiles:

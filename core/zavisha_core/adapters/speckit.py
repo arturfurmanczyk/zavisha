@@ -45,7 +45,7 @@ PINNED_VERSION = "v1.4.8"
 ROOT_DIR = ".specify"
 SPECS_DIR = "specs"
 SPEC_FILE = "spec.md"
-CHANGE_ID_RE = re.compile(r"\d{3}-[a-z0-9][a-z0-9-]*")  # always used with fullmatch
+CHANGE_ID_RE = re.compile(r"[0-9]{3}-[a-z0-9][a-z0-9-]*")  # always used with fullmatch
 
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 _ANNOTATION_RE = re.compile(r"\s*\*\(.*?\)\*\s*$")      # "*(mandatory)*"

@@ -95,7 +95,8 @@ def _plan_upgrade(root: Path, templates_dir: Path) -> tuple[list[Change], list[C
         return _no_config(f"cannot read .zavisha/config.yml: {exc}", CONFIG_REL)
     if config is None:
         config = {}
-    if isinstance(config, dict) and isinstance(config.get("privacy"), dict)             and config["privacy"].get("level") is False:
+    if (isinstance(config, dict) and isinstance(config.get("privacy"), dict)
+            and config["privacy"].get("level") is False):
         config["privacy"]["level"] = "off"  # YAML 1.1 reads a bare off as false
     try:
         planned = plan_init(root, config, templates_dir)

@@ -319,6 +319,32 @@ def test_ref_escaping_root_fails(tmp_path, ref):
     assert _failed(results, "arch.code-ref")
 
 
+@pytest.mark.parametrize("ref", ["raw/notes.md:1", "RAW/notes.md:1", "raw/"])
+def test_raw_folder_ref_fails_and_is_not_read(tmp_path, monkeypatch, ref):
+    _file(tmp_path, "raw/notes.md", lines=3)
+    opened = []
+    real_open = Path.open
+    monkeypatch.setattr(Path, "open", lambda self, *a, **k: opened.append(self.name) or real_open(self, *a, **k))
+    real_bytes = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: opened.append(self.name) or real_bytes(self))
+    results = _run(tmp_path, _debt(tmp_path, ref))
+    assert _failed(results, "arch.code-ref")
+    assert any("raw folder" in r.message for r in results if r.check_id == "arch.code-ref")
+    assert "notes.md" not in opened
+
+
+def test_code_ref_over_the_size_cap_is_unverified(tmp_path, monkeypatch):
+    from zavisha_core import architecture_checks
+
+    _file(tmp_path, "src/big.py", lines=50)
+    monkeypatch.setattr(architecture_checks, "MAX_CODE_REF_BYTES", 20)
+    results = _run(tmp_path, _debt(tmp_path, "src/big.py:3"))
+    assert CheckStatus.UNVERIFIED in _st(results, "arch.code-ref")
+    assert not _failed(results, "arch.code-ref")
+    monkeypatch.setattr(architecture_checks, "MAX_CODE_REF_BYTES", 2 * 1024 * 1024)
+    assert _passed_only(_run(tmp_path, _debt(tmp_path, "src/big.py:3")), "arch.code-ref")
+
+
 # --- arch.categorical -----------------------------------------------------------------------------
 
 def _debt_row(tmp_path, impact="M", effort="M", priority="should", evidence="ASSUMPTION A-001"):

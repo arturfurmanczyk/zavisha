@@ -138,9 +138,11 @@ def test_optional_tool_skipped(tmp_path):
 def test_cc_review_is_detected_through_the_plugin_list(tmp_path):
     run = FakeRun(plugins="other-plugin 2.0")
     results = go(tmp_path, run=run)
-    for check_id in ("doctor.tool.cc-review", "doctor.code-review"):
-        row = by_id(results, check_id)
-        assert row.status is CheckStatus.SKIPPED and "claude plugin install" in row.message
+    row = by_id(results, "doctor.code-review")
+    assert row.status is CheckStatus.SKIPPED and "claude plugin install" in row.message
+    tool = by_id(results, "doctor.tool.cc-review")   # presence only: the detail is shown once, above
+    assert tool.status is CheckStatus.SKIPPED and "claude plugin install" not in tool.message
+    assert "doctor.code-review" in tool.message
     assert sum(1 for c in run.calls if c[1:] == ["plugin", "list"]) == 1
     ok = go(tmp_path)
     assert by_id(ok, "doctor.code-review").status is CheckStatus.PASSED

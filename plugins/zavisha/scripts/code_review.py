@@ -66,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="review time limit (default: 900 for quick, 1800 for thorough)")
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
+    if args.timeout is not None and args.timeout <= 0:
+        parser.error("--timeout must be a positive number of seconds")
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     timeout = args.timeout or (1800 if args.profile == "thorough" else 900)
     results, warnings = run(root, args.base, args.profile, timeout=timeout)

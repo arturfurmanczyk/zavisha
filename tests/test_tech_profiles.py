@@ -265,3 +265,22 @@ def test_magento_evidence_skips_comments(tmp_path):
     (tmp_path / "app" / "etc").mkdir()
     (tmp_path / "app" / "etc" / "di.xml").write_text("<config/>", encoding="utf-8")
     assert inventory(tmp_path).modules[0].evidence == "app/code/A/B/etc/module.xml:3"
+
+
+def test_inventory_counts_skipped_reparse_points(tmp_path, monkeypatch):
+    (tmp_path / "package.json").write_text('{"name": "app"}', encoding="utf-8")
+    (tmp_path / "linked-dir").mkdir()
+    (tmp_path / "linked-dir" / "a.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "placeholder.txt").write_text("x", encoding="utf-8")
+    real = tech_profiles._is_link_or_junction
+    monkeypatch.setattr(tech_profiles, "_is_link_or_junction",
+                        lambda p: p.name in ("linked-dir", "placeholder.txt") or real(p))
+    inv = inventory(tmp_path)
+    assert any(n.startswith("2 path(s) behind links or reparse points") for n in inv.notes)
+    files, _, _ = tech_profiles._walk(tmp_path, 100)
+    assert not any(f.startswith("linked-dir/") for f in files)
+
+
+def test_inventory_has_no_link_note_without_links(tmp_path):
+    (tmp_path / "package.json").write_text('{"name": "app"}', encoding="utf-8")
+    assert not any("reparse" in n for n in inventory(tmp_path).notes)
