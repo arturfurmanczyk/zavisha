@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["pyyaml>=6"]
 # ///
 """Local model helper (read-only): uv run --script models.py {detect|recommend} [--root PATH] [--host URL] [--json]
 

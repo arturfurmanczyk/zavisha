@@ -8,7 +8,9 @@ import pytest
 
 from zavisha_core import gates
 from zavisha_core.config import WorkshopConfig
-from zavisha_core.judge import (ClaudeCliJudge, Finding, findings_to_results, get_judge, write_gate_report)
+from zavisha_core.judge import (ClaudeCliJudge, Finding, OllamaJudge, findings_to_results, get_judge, parse_response,
+                                unavailable_reason, write_gate_report)
+from zavisha_core.ollama import OllamaError
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.spec_engine import run_bounded
 
@@ -213,14 +215,92 @@ def test_get_judge_providers():
     assert isinstance(get_judge(WorkshopConfig()), ClaudeCliJudge)
 
 
-@pytest.mark.parametrize("cfg", [WorkshopConfig(judge="codex"), WorkshopConfig(judge="ollama"),
-                                 WorkshopConfig(sensitive_tasks="local")])
-def test_get_judge_unavailable_never_calls_a_cloud_judge(cfg):
+def _cfg(**kw):
+    return WorkshopConfig(**kw)
+
+
+def _unavailable(cfg, fragment):
     judge = get_judge(cfg)
-    assert not isinstance(judge, ClaudeCliJudge)
+    assert not isinstance(judge, (ClaudeCliJudge, OllamaJudge))
     outcome = judge.review("artifact", "context", "I")
     assert outcome.check_id == "b2.judge" and outcome.status is CheckStatus.UNVERIFIED
-    assert outcome.message.startswith("judge not available")
+    assert outcome.message.startswith("judge not available") and fragment in outcome.message
+
+
+def test_route_claude_cloud():
+    assert isinstance(get_judge(_cfg()), ClaudeCliJudge) and unavailable_reason(_cfg()) is None
+
+
+def test_route_claude_local_is_unavailable():
+    _unavailable(_cfg(sensitive_tasks="local"), "sensitive_tasks is local; set gates.judge_model: ollama")
+
+
+def test_route_ollama_any_sensitivity():
+    for sens in ("cloud", "local"):
+        judge = get_judge(_cfg(judge="ollama", models_local="ollama:qwen3:8b", sensitive_tasks=sens))
+        assert isinstance(judge, OllamaJudge) and judge.model == "qwen3:8b"
+
+
+def test_route_ollama_without_model_is_unavailable():
+    _unavailable(_cfg(judge="ollama"), "set models.local: ollama:<model>")
+
+
+def test_route_ollama_local_remote_http_is_unavailable():
+    cfg = _cfg(judge="ollama", models_local="ollama:m", sensitive_tasks="local", ollama_host="http://10.0.0.5:11434")
+    _unavailable(cfg, "sensitive data would travel unencrypted")
+
+
+def test_route_ollama_local_remote_https_is_allowed():
+    cfg = _cfg(judge="ollama", models_local="ollama:m", sensitive_tasks="local", ollama_host="https://ollama.corp:11434")
+    assert isinstance(get_judge(cfg), OllamaJudge)
+
+
+def test_route_ollama_cloud_remote_http_is_allowed():
+    cfg = _cfg(judge="ollama", models_local="ollama:m", sensitive_tasks="cloud", ollama_host="http://10.0.0.5:11434")
+    assert isinstance(get_judge(cfg), OllamaJudge)
+
+
+def test_route_codex_is_unavailable():
+    _unavailable(_cfg(judge="codex"), "planned in plan 06")
+
+
+class FakeOllama:
+    def __init__(self, answer=None, error=None):
+        self.answer, self.error, self.calls = answer, error, []
+
+    def chat(self, model, prompt, json_mode=False):
+        self.calls.append((model, prompt, json_mode))
+        if self.error:
+            raise self.error
+        nonce = NONCE_RE.search(prompt).group(1)
+        return self.answer.replace("NONCE", nonce)
+
+
+def test_ollama_judge_parses_findings():
+    client = FakeOllama(json.dumps(GOOD))
+    out = OllamaJudge(client, "m").review("artifact", "context", "I")
+    assert out == [Finding("major", "contradiction", "refund in 30 days", "line 3")]
+    assert client.calls[0][0] == "m" and client.calls[0][2] is True
+
+
+def test_ollama_judge_wrong_nonce_unverified():
+    out = OllamaJudge(FakeOllama(json.dumps({"findings": [], "nonce": "other"})), "m").review("a", "c", "I")
+    assert isinstance(out, CheckResult) and out.status is CheckStatus.UNVERIFIED
+
+
+def test_ollama_down_no_fallback(monkeypatch):
+    claude_calls = []
+    monkeypatch.setattr(ClaudeCliJudge, "review", lambda *a, **k: claude_calls.append(1))
+    err = OllamaError("cannot reach Ollama", "ollama serve")
+    out = OllamaJudge(FakeOllama(error=err), "m").review("a", "c", "I")
+    assert out.status is CheckStatus.UNVERIFIED and "ollama serve" in out.message
+    assert claude_calls == []
+
+
+def test_claude_parse_unchanged():
+    assert parse_response(_envelope(json.dumps(GOOD).replace("NONCE", "n1")), "n1") == [
+        Finding("major", "contradiction", "refund in 30 days", "line 3")]
+    assert parse_response(_envelope("x", is_error=True), "n1").status is CheckStatus.UNVERIFIED
 
 
 def test_report_written_with_open_critical(tmp_path):
@@ -325,7 +405,7 @@ def test_unavailable_judge_is_unverified_and_never_called(tmp_path, config):
     results = gates.run_b2(root, root / "spec.md", judge=judge, instructions="I")
     assert not judge.calls
     assert [(r.check_id, r.status) for r in results] == [("b2.judge", CheckStatus.UNVERIFIED)]
-    assert results[0].message.startswith("judge not available") and "plan 04" in results[0].message
+    assert results[0].message.startswith("judge not available")
 
 
 def test_broken_config_falls_back_with_unverified_note(tmp_path):

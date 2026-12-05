@@ -19,7 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Literal, Protocol
 
-from .config import WorkshopConfig
+from .config import ConfigError, WorkshopConfig
+from .ollama import OllamaClient, OllamaError, is_local_host, parse_local_model
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 
@@ -106,6 +107,17 @@ def _validated(items: object) -> list[Finding] | str:
     return findings
 
 
+def parse_model_text(text: str, nonce: str) -> list[Finding] | CheckResult:
+    """Findings from the plain answer text of any judge model (shared by the claude CLI and ollama)."""
+    payload = _findings_object(text, nonce)
+    if isinstance(payload, CheckResult):
+        return payload
+    findings = _validated(payload["findings"])
+    if isinstance(findings, str):
+        return _unverified(f"judge answer is malformed: {findings}")
+    return findings
+
+
 def parse_response(stdout: str, nonce: str) -> list[Finding] | CheckResult:
     text = stdout
     try:
@@ -119,13 +131,7 @@ def parse_response(stdout: str, nonce: str) -> list[Finding] | CheckResult:
         if not isinstance(result, str):
             return _unverified("judge output has no result text")
         text = result
-    payload = _findings_object(text, nonce)
-    if isinstance(payload, CheckResult):
-        return payload
-    findings = _validated(payload["findings"])
-    if isinstance(findings, str):
-        return _unverified(f"judge answer is malformed: {findings}")
-    return findings
+    return parse_model_text(text, nonce)
 
 
 class ClaudeCliJudge:
@@ -182,22 +188,55 @@ class UnavailableJudge:
         return _unverified(f"judge not available: {self.reason}")
 
 
+class OllamaJudge:
+    """Judge on a local (or explicitly remote https) Ollama; an unreachable Ollama is `unverified`."""
+    name = "ollama"
+
+    def __init__(self, client: OllamaClient, model: str):
+        self.client, self.model = client, model
+
+    def review(self, artifact_text: str, context_text: str, instructions: str) -> list[Finding] | CheckResult:
+        nonce = secrets.token_hex(8)
+        try:
+            prompt = build_prompt(artifact_text, context_text, instructions, nonce)
+        except ValueError as exc:
+            return _unverified(str(exc))
+        try:
+            text = self.client.chat(self.model, prompt, json_mode=True)
+        except OllamaError as exc:
+            return _unverified(f"{exc}" + (f"; run: {exc.hint}" if exc.hint else ""))
+        return parse_model_text(text, nonce)
+
+
 def unavailable_reason(cfg: WorkshopConfig) -> str | None:
-    """Why the configured judge cannot run (R41), or None for the implemented `claude` judge in the cloud."""
-    if cfg.judge != "claude":
-        return f"gates.judge_model '{cfg.judge}' is planned in plan 04; no other judge is used instead"
-    if cfg.sensitive_tasks == "local":
-        return ("models.sensitive_tasks is 'local' and a local judge is planned in plan 04; "
-                "the cloud judge is not used instead")
-    return None
+    """Why the configured judge cannot run (R41), or None when it can. No row substitutes another judge."""
+    if cfg.judge == "claude":
+        if cfg.sensitive_tasks == "local":
+            return "sensitive_tasks is local; set gates.judge_model: ollama"
+        return None
+    if cfg.judge == "ollama":
+        try:
+            model = parse_local_model(cfg.models_local)
+        except ConfigError as exc:
+            return str(exc)
+        if not model:
+            return "set models.local: ollama:<model>"
+        if (cfg.sensitive_tasks == "local" and not is_local_host(cfg.ollama_host)
+                and not cfg.ollama_host.lower().startswith("https://")):
+            return "sensitive data would travel unencrypted: use a local host or an https:// models.ollama_host"
+        return None
+    if cfg.judge == "codex":
+        return "gates.judge_model 'codex' is planned in plan 06"
+    return f"gates.judge_model '{cfg.judge}' is not a known judge"
 
 
 def get_judge(cfg: WorkshopConfig) -> Judge:
-    """`claude` is implemented. Any other judge, or `models.sensitive_tasks: local`, gets an
-    `UnavailableJudge`: B2 is `unverified` and no cloud judge is called (R41)."""
+    """Route by config; a judge that cannot run is an `UnavailableJudge` (B2 `unverified`), never another judge."""
     reason = unavailable_reason(cfg)
     if reason:
         return UnavailableJudge(reason)
+    if cfg.judge == "ollama":
+        return OllamaJudge(OllamaClient(cfg.ollama_host), parse_local_model(cfg.models_local))  # type: ignore[arg-type]
     return ClaudeCliJudge(cfg.model_tiers["review_final"])
 
 
