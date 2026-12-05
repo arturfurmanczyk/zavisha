@@ -7,7 +7,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugins" / "architect"
 SKILLS_DIR = PLUGIN / "skills"
-SKILLS = ["adr", "solution-concept", "interface-spec", "impact-analysis"]
+SKILLS = ["adr", "solution-concept", "interface-spec", "impact-analysis", "as-is-architecture", "tech-debt"]
 
 
 def _text(name: str) -> str:
@@ -111,7 +111,7 @@ def test_impact_analysis_none_verified_and_kinds():
     assert "migrations" in text
 
 
-@pytest.mark.parametrize("name", SKILLS[2:])
+@pytest.mark.parametrize("name", SKILLS[2:4])
 def test_defaults_never_number_or_id_and_assumption_needs_a_id(name):
     text = _text(name)
     assert "`chain.default-number`" in text
@@ -133,3 +133,41 @@ def test_interface_spec_if_id_defined_by_as_is_and_error_codes_not_assumed():
     text = _text("interface-spec")
     assert "integrations" in text and "/architect:as-is-architecture" in text
     assert "never a code itself" in text
+
+
+PROFILES = ["magento2", "python", "jsts", "monorepo"]
+
+
+def test_as_is_forbids_excluded_and_uses_inventory():
+    text = _text("as-is-architecture")
+    assert "as_is_inventory.py" in text
+    assert re.search(r"[Nn]ever (read|open)[^.]*`excluded`", text)
+    assert "Kind: conclusion" in text
+    assert "truncated" in text and "open-questions" in text
+    assert "path:LINE" in text
+    for prefix in ("SYS-", "MOD-", "IF-"):
+        assert prefix in text
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_profile_exists_and_is_referenced(profile):
+    path = PLUGIN / "references" / "profiles" / f"{profile}.md"
+    assert path.is_file()
+    assert f"references/profiles/{profile}.md" in _text("as-is-architecture")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert 10 <= len(lines) <= 60
+
+
+def test_magento_profile_never_reads_env_php_content():
+    text = (PLUGIN / "references" / "profiles" / "magento2.md").read_text(encoding="utf-8")
+    assert "env.php" in text and re.search(r"never open", text)
+
+
+def test_tech_debt_sml_and_no_hour_estimates():
+    text = _text("tech-debt")
+    assert "S|M|L" in text
+    assert re.search(r"[Nn]ever (estimate|write) hours", text)
+    assert re.search(r"[Nn]ever fix or change code", text)
+    for p in ("Must", "Should", "Could", "Won't"):
+        assert p in text
+    assert "ID | Item | Location | Impact | Effort | Evidence | Priority" in text
