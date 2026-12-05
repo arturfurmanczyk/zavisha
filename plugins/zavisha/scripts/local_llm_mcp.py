@@ -2,7 +2,8 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
-"""MCP server `local-llm` (stdio, JSON-RPC 2.0, one message per line, standard library only).
+"""MCP server `local-llm` (stdio, JSON-RPC 2.0, one message per line; the server itself uses only the standard library
+plus the vendored zavisha_core, which needs pyyaml and jsonschema for config).
 
 Runs a task on the local Ollama model over project files and returns ONLY a masked answer, so the cloud
 session never reads sensitive files itself. The project root is the current directory of the process
@@ -97,6 +98,9 @@ def handle(message: object) -> dict | None:
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
         return _error(message.get("id") if isinstance(message, dict) else None, -32600, "invalid request")
     method, msg_id = message["method"], message.get("id")
+    if "id" in message and not (msg_id is None or isinstance(msg_id, str)
+                                or (isinstance(msg_id, int) and not isinstance(msg_id, bool))):
+        return _error(None, -32600, "invalid request: id must be a string, an integer or null")
     params = message.get("params") if isinstance(message.get("params"), dict) else {}
     if "id" not in message:  # notification: never answered
         return None
@@ -109,14 +113,16 @@ def handle(message: object) -> dict | None:
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": TOOLS}}
     if method == "tools/call":
-        handler = HANDLERS.get(params.get("name"))
+        name, arguments = params.get("name"), params.get("arguments", {})
+        if not isinstance(name, str) or not isinstance(arguments, dict):
+            return _error(msg_id, -32602, "invalid params: name must be a string and arguments an object")
+        handler = HANDLERS.get(name)
         if handler is None:
-            return _error(msg_id, -32602, f"unknown tool: {params.get('name')}")
-        arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            return _error(msg_id, -32602, f"unknown tool: {name[:80]}")
         try:
             return {"jsonrpc": "2.0", "id": msg_id, "result": handler(arguments)}
         except Exception as exc:  # noqa: BLE001 - the server must survive; no content in the message
-            log(f"tool {params.get('name')} failed: {type(exc).__name__}")
+            log(f"tool {name} failed: {type(exc).__name__}")
             return {"jsonrpc": "2.0", "id": msg_id,
                     "result": _text_result({"ok": False, "error": f"tool failed: {type(exc).__name__}"}, True)}
     return _error(msg_id, -32601, f"method not found: {method}")
@@ -131,9 +137,17 @@ def main() -> int:
         if not line:
             continue
         try:
-            response = handle(json.loads(line))
-        except ValueError:
+            message = json.loads(line)
+        except Exception:  # noqa: BLE001 - ValueError, RecursionError, ...: a bad line never stops the server
             response = _error(None, -32700, "parse error")
+        else:
+            try:
+                response = handle(message)
+            except Exception as exc:  # noqa: BLE001
+                log(f"internal error: {type(exc).__name__}")
+                response = _error(message.get("id") if isinstance(message, dict) and isinstance(
+                    message.get("id"), (str, int)) and not isinstance(message.get("id"), bool) else None,
+                    -32603, "internal error")
         if response is not None:
             out.buffer.write((json.dumps(response, ensure_ascii=True) + "\n").encode("ascii"))
             out.buffer.flush()

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -24,6 +25,8 @@ MCP_PROTOCOL_VERSION = "2025-11-25"  # `initialize` handshake revision pinned in
 ALLOWED_DIRS = ("sources", "knowledge", "raw")
 TEXT_SUFFIXES = (".md", ".txt", ".csv", ".json", ".yml", ".yaml", ".eml")
 MAX_INPUT_BYTES = 200_000
+MAX_PATHS = 20
+MAX_TOTAL_BYTES = 1_000_000
 LOG_FILE = Path(".zavisha") / "local-llm.log"
 
 Ner = Callable[[str], "list[tuple[str, str]]"]  # text -> [(label, found text)]
@@ -35,8 +38,8 @@ _INSTRUCTIONS = (
 )
 
 
-def resolve_input(root: Path, rel: str, cfg: WorkshopConfig) -> Path:
-    """The file `rel` (relative to `root`) when it may be sent to the local model; ValueError otherwise."""
+def _resolve(root: Path, rel: str, cfg: WorkshopConfig) -> Path:
+    """Path checks without the size check; ValueError otherwise."""
     if not isinstance(rel, str) or not rel.strip():
         raise ValueError("path is empty")
     posix = rel.replace("\\", "/")
@@ -61,9 +64,25 @@ def resolve_input(root: Path, rel: str, cfg: WorkshopConfig) -> Path:
         raise ValueError(f"path '{rel}' is not a text file ({', '.join(TEXT_SUFFIXES)})")
     if not resolved.is_file():
         raise ValueError(f"path '{rel}' is not a file")
+    return resolved
+
+
+def resolve_input(root: Path, rel: str, cfg: WorkshopConfig) -> Path:
+    """The file `rel` (relative to `root`) when it may be sent to the local model; ValueError otherwise."""
+    resolved = _resolve(root, rel, cfg)
     if resolved.stat().st_size > MAX_INPUT_BYTES:
         raise ValueError(f"path '{rel}' is larger than {MAX_INPUT_BYTES} bytes")
     return resolved
+
+
+def read_input(root: Path, rel: str, cfg: WorkshopConfig) -> str:
+    """The UTF-8 text of an allowed file; the size limit is checked on the bytes actually read."""
+    resolved = _resolve(root, rel, cfg)
+    with resolved.open("rb") as fh:
+        data = fh.read(MAX_INPUT_BYTES + 1)
+    if len(data) > MAX_INPUT_BYTES:
+        raise ValueError(f"path '{rel}' is larger than {MAX_INPUT_BYTES} bytes")
+    return data.decode("utf-8")
 
 
 def _fail(model: str, message: str) -> dict:
@@ -110,7 +129,9 @@ def mask_answer(root: Path, answer: str, cfg: WorkshopConfig, ner: Ner | None) -
         text, extra = _apply_ner(text, list(ner(text)), pmap)
         masked_count += extra
     pmap.save()
-    notes = [f"{r.check_id}: {r.message}" for r in results if r.status is CheckStatus.UNVERIFIED]
+    kinds = Counter(r.check_id for r in results if r.status is CheckStatus.UNVERIFIED)
+    # Counts and kinds only: offsets would point into the unmasked answer.
+    notes = [f"{n} x {kind} left unmasked; check by hand" for kind, n in sorted(kinds.items())]
     return text, masked_count, notes
 
 
@@ -133,9 +154,12 @@ def run_local_task(root: Path, task: str, paths: list[str], client=None, ner: Ne
         return _fail(model, "privacy level is full but no NER is available to mask the answer; nothing was sent")
     if not isinstance(task, str) or not task.strip():
         return _fail(model, "task is empty")
+    if len(paths) > MAX_PATHS:
+        return _fail(model, f"at most {MAX_PATHS} paths per call")
     try:
-        files = [resolve_input(root, p, cfg) for p in paths]
-        texts = [f.read_bytes().decode("utf-8") for f in files]
+        texts = [read_input(root, p, cfg) for p in paths]
+        if sum(len(t.encode("utf-8")) for t in texts) > MAX_TOTAL_BYTES:
+            raise ValueError(f"the inputs together are larger than {MAX_TOTAL_BYTES} bytes")
     except ValueError as exc:
         return _fail(model, str(exc))
     except (OSError, UnicodeDecodeError) as exc:

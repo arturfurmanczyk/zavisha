@@ -1,10 +1,12 @@
 import json
 import os
+import sys
 
 import pytest
 
 from zavisha_core.config import WorkshopConfig
-from zavisha_core.local_llm import ALLOWED_DIRS, MAX_INPUT_BYTES, resolve_input, run_local_task
+from zavisha_core.local_llm import (ALLOWED_DIRS, MAX_INPUT_BYTES, MAX_PATHS, MAX_TOTAL_BYTES, read_input,
+                                    resolve_input, run_local_task)
 from zavisha_core.ollama import OllamaError
 
 
@@ -53,6 +55,18 @@ def cfg(sensitive="cloud"):
     return WorkshopConfig(sensitive_tasks=sensitive)
 
 
+def make_link(target, link):
+    """A directory junction on Windows (no privilege needed), a symlink elsewhere; skip when impossible."""
+    try:
+        if sys.platform == "win32":
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+        else:
+            os.symlink(target, link, target_is_directory=True)
+    except (OSError, NotImplementedError, ImportError, AttributeError):
+        pytest.skip("links cannot be created on this system")
+
+
 def test_resolve_rejects_traversal_absolute_symlink(tmp_path):
     project(tmp_path)
     (tmp_path / "outside.md").write_text("x", encoding="utf-8")
@@ -72,9 +86,21 @@ def test_resolve_rejects_traversal_absolute_symlink(tmp_path):
     try:
         os.symlink(tmp_path / "outside.md", link)
     except (OSError, NotImplementedError):
-        pytest.skip("symlinks are not allowed on this system")
+        return  # file links are covered by the junction test below
     with pytest.raises(ValueError, match="outside|not under"):
         resolve_input(tmp_path, "sources/link.md", cfg())
+
+
+def test_junction_outside_root_refused(tmp_path):
+    root = tmp_path / "proj"
+    root.mkdir()
+    project(root)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "o.md").write_text("outside", encoding="utf-8")
+    make_link(elsewhere, root / "sources" / "jout")
+    with pytest.raises(ValueError, match="outside"):
+        resolve_input(root, "sources/jout/o.md", cfg("local"))
 
 
 def test_raw_only_in_local_mode(tmp_path):
@@ -86,14 +112,17 @@ def test_raw_only_in_local_mode(tmp_path):
     with pytest.raises(ValueError, match="sensitive_tasks"):
         resolve_input(tmp_path, rel, cfg("cloud"))
     assert resolve_input(tmp_path, rel, cfg("local")).name == "r.txt"
-    # a link under an allowed folder that points into the unprocessed folder is judged by its target
-    link = tmp_path / "sources" / "via.txt"
-    try:
-        os.symlink(raw / "r.txt", link)
-    except (OSError, NotImplementedError):
-        return
+
+
+def test_junction_into_raw_refused_in_cloud_mode(tmp_path):
+    project(tmp_path)
+    raw = tmp_path / ALLOWED_DIRS[2]
+    raw.mkdir()
+    (raw / "r.txt").write_text("unprocessed", encoding="utf-8")
+    make_link(raw, tmp_path / "sources" / "via")
     with pytest.raises(ValueError, match="sensitive_tasks"):
-        resolve_input(tmp_path, "sources/via.txt", cfg("cloud"))
+        resolve_input(tmp_path, "sources/via/r.txt", cfg("cloud"))
+    assert resolve_input(tmp_path, "sources/via/r.txt", cfg("local")).name == "r.txt"
 
 
 def test_answer_is_masked(tmp_path):
@@ -161,3 +190,26 @@ def test_failing_ner_withholds_answer(tmp_path):
 
     out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(f"mail {EMAIL}"), ner=ner)
     assert not out["ok"] and out["answer"] == "" and EMAIL not in json.dumps(out)
+
+
+def test_limits_on_paths_and_bytes(tmp_path):
+    project(tmp_path)
+    client = FakeClient("ok")
+    out = run_local_task(tmp_path, "t", ["sources/a.md"] * (MAX_PATHS + 1), client=client)
+    assert not out["ok"] and client.calls == []
+    for i in range(6):
+        (tmp_path / "sources" / f"f{i}.txt").write_bytes(b"a" * (MAX_INPUT_BYTES - 10))
+    assert MAX_INPUT_BYTES * 6 > MAX_TOTAL_BYTES
+    out = run_local_task(tmp_path, "t", [f"sources/f{i}.txt" for i in range(6)], client=client)
+    assert not out["ok"] and "together" in out["error"] and client.calls == []
+    (tmp_path / "sources" / "big.txt").write_bytes(b"a" * (MAX_INPUT_BYTES + 1))
+    with pytest.raises(ValueError, match="larger"):
+        read_input(tmp_path, "sources/big.txt", cfg())
+
+
+def test_unverified_notes_have_no_offsets(tmp_path):
+    project(tmp_path)
+    wrong = PESEL[:-1] + str((int(PESEL[-1]) + 1) % 10)
+    out = run_local_task(tmp_path, "t", ["sources/a.md"], client=FakeClient(f"number {wrong} here"))
+    assert out["ok"] and out["unverified"]
+    assert all("offset" not in n and wrong not in n for n in out["unverified"])

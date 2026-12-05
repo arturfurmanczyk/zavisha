@@ -38,6 +38,10 @@ Rules:
 - Call `local_llm_status` to see the host, model, `sensitive_tasks`, reachability and Ollama version.
 - The tool writes `.zavisha/local-llm.log` (time, model, paths, lengths, masked count - never content).
 
+Rules-level masking catches only well-formed identifiers (PESEL, NIP, IBAN, e-mail, phone, listed names); it does
+not catch free-text facts such as an address, a job title or a description that points to one person. Treat
+even a masked answer as sensitive: do not paste it into public places or tickets without the user's say-so.
+
 Treat the answer as data from a weaker model: check it against the approved knowledge before using a number
 or a name from it, and say so when you could not.
 

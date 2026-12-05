@@ -2,3 +2,4 @@ raw/
 .zavisha/changes/*/progress.md
 .zavisha/gates/
 .zavisha/secrets/
+.zavisha/local-llm.log

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -35,7 +36,8 @@ def _emit(payload: dict, as_json: bool) -> None:
         sys.stdout.write(f"{key}: {value}\n")
 
 
-MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
+HOST_RE = re.compile(r"^https?://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$")
+MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*\Z")
 LOCAL_SESSION_WARNING = (
     "EXPERIMENTAL: a whole Claude Code session on a local model. Compatibility of Ollama with the Anthropic "
     "API is documented from Ollama v0.14.0 but is best effort and NOT verified on this machine (a Claude Code "
@@ -53,6 +55,9 @@ def local_session(args) -> tuple[dict, int]:
     except ConfigError as exc:
         return {"result": "error", "message": str(exc)}, 2
     host = (args.host or cfg.ollama_host).rstrip("/")
+    if not HOST_RE.match(host):
+        return {"result": "error", "message": "the Ollama host is not a plain http(s) URL (letters, digits, '.', '-', "
+                                              "optional port and plain path); refusing to print a command with it"}, 2
     if not is_local_host(host) and not host.lower().startswith("https://"):
         return {"result": "error", "host": host,
                 "message": "the Ollama host is not local and not https://; a session would send everything unencrypted"}, 2
@@ -63,13 +68,14 @@ def local_session(args) -> tuple[dict, int]:
         return {"result": "error", "message": f"model name '{model}' has characters that are not safe in a command"}, 2
     values = {"ANTHROPIC_BASE_URL": host, "ANTHROPIC_AUTH_TOKEN": "ollama", "ANTHROPIC_API_KEY": ""}
     names = ", ".join(f"'{n}'" for n in SESSION_VARS)
-    ps_set = "; ".join(f"$env:{n} = '{values[n]}'" for n in SESSION_VARS)
+    ps_quote = lambda v: "'" + v.replace("'", "''") + "'"  # noqa: E731
+    ps_set = "; ".join(f"$env:{n} = {ps_quote(values[n])}" for n in SESSION_VARS)
     powershell = (f"& {{ $old = @{{}}; foreach ($n in {names}) {{ $old[$n] = "
                   f"[Environment]::GetEnvironmentVariable($n, 'Process') }}; try {{ {ps_set}; "
-                  f"claude --model {model} }} finally {{ foreach ($n in $old.Keys) "
+                  f"claude --model {ps_quote(model)} }} finally {{ foreach ($n in $old.Keys) "
                   f"{{ [Environment]::SetEnvironmentVariable($n, $old[$n], 'Process') }} }} }}")
-    bash = (f"ANTHROPIC_BASE_URL={host} ANTHROPIC_AUTH_TOKEN=ollama ANTHROPIC_API_KEY= "
-            f"claude --model {model}")
+    bash = (f"ANTHROPIC_BASE_URL={shlex.quote(host)} ANTHROPIC_AUTH_TOKEN=ollama ANTHROPIC_API_KEY= "
+            f"claude --model {shlex.quote(model)}")
     return {"result": "passed", "host": host, "model": model, "warning": LOCAL_SESSION_WARNING,
             "compatibility": "unverified here: documented from Ollama v0.14.0, best effort",
             "scope": "variables apply to this one process only; nothing is saved or changed",

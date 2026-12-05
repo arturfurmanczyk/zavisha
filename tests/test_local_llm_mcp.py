@@ -62,10 +62,13 @@ def make_project(tmp_path, host):
 
 
 def rpc(project, secrets, *messages):
+    return run_input(project, secrets, "".join(json.dumps(m) + "\n" for m in messages))
+
+
+def run_input(project, secrets, data):
     import os
     env = dict(os.environ, ZAVISHA_SECRETS_DIR=str(secrets), PYTHONPATH=str(LIB), PYTHONIOENCODING="utf-8",
                NO_PROXY="127.0.0.1,localhost")
-    data = "".join(json.dumps(m) + "\n" for m in messages)
     done = run_bounded([sys.executable, str(SERVER)], timeout=60, cwd=project, env=env, input=data)
     return done
 
@@ -128,10 +131,51 @@ def test_unknown_method_error(tmp_path, fake_ollama):
     assert err["id"] == 7 and err["error"]["code"] == -32601
 
 
-def test_stdout_only_jsonrpc(tmp_path, fake_ollama):
+def test_server_survives_malformed_input(tmp_path, fake_ollama):
     proj = make_project(_mk(tmp_path), fake_ollama)
-    done = rpc(proj, tmp_path / "sec", INIT, INITIALIZED, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-    for line in done.stdout.splitlines():
-        msg = json.loads(line)
-        assert msg["jsonrpc"] == "2.0" and ("result" in msg or "error" in msg)
+    nested = "[" * 100000 + "]" * 100000
+    done = run_input(proj, tmp_path / "sec",
+                     json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": ["x"]}}) + "\n"
+                     + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": {"a": 1}}}) + "\n"
+                     + json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                   "params": {"name": "local_llm_run", "arguments": ["x"]}}) + "\n"
+                     + nested + "\n"
+                     + json.dumps({"jsonrpc": "2.0", "id": [1], "method": "ping"}) + "\n"
+                     + json.dumps({"jsonrpc": "2.0", "id": 9, "method": "ping"}) + "\n")
+    out = lines(done)
+    assert [m.get("id") for m in out] == [1, 2, 3, None, None, 9]
+    assert [m["error"]["code"] for m in out[:3]] == [-32602] * 3
+    assert out[3]["error"]["code"] == -32700 and out[4]["error"]["code"] == -32600
+    assert out[5] == {"jsonrpc": "2.0", "id": 9, "result": {}}
     assert done.returncode == 0
+
+
+def test_stdout_only_jsonrpc(tmp_path, monkeypatch, capsys):
+    """A handler that prints must not reach the JSON-RPC stream (stdout is redirected to stderr)."""
+    import importlib.util
+    import io
+
+    spec = importlib.util.spec_from_file_location("local_llm_mcp_inproc", SERVER)
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.syspath_prepend(str(LIB))
+    spec.loader.exec_module(mod)
+
+    def noisy(_args):
+        print("LEAK-TO-STDOUT")
+        return mod._text_result({"ok": True}, False)
+
+    monkeypatch.setitem(mod.HANDLERS, "local_llm_status", noisy)
+    out_buf, err_buf = io.BytesIO(), io.StringIO()
+    stdin = io.TextIOWrapper(io.BytesIO((json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "local_llm_status"}}) + "\n").encode()))
+    stdout = io.TextIOWrapper(out_buf, encoding="utf-8", write_through=True)
+    monkeypatch.setattr(sys, "stdin", stdin)
+    monkeypatch.setattr(sys, "stdout", stdout)
+    monkeypatch.setattr(sys, "stderr", err_buf)
+    assert mod.main() == 0
+    sys.stdout.flush() if sys.stdout is stdout else None
+    monkeypatch.undo()
+    stream = out_buf.getvalue().decode("utf-8")
+    assert "LEAK-TO-STDOUT" not in stream and "LEAK-TO-STDOUT" in err_buf.getvalue()
+    for line in stream.splitlines():
+        assert json.loads(line)["jsonrpc"] == "2.0"

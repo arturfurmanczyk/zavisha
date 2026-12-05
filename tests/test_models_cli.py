@@ -69,3 +69,20 @@ def test_local_session_refusals(tmp_path):
         "models:\n  local: ollama:qwen3:8b\n  ollama_host: http://ollama.example.org:11434\n", encoding="utf-8")
     out, code = models_cli.run(args("local-session", tmp_path), Fake, HW)
     assert code == 2 and out["result"] == "error"
+
+
+def test_local_session_rejects_injection_hosts(tmp_path):
+    (tmp_path / ".zavisha").mkdir()
+    cfgfile = tmp_path / ".zavisha" / "config.yml"
+    for host in ("https://evil.example/$(touch pwned)", "https://x';Remove-Item C:/x;'", "https://x.example/`id`",
+                 "https://x.example/a b", "https://x.example/a;b", "https://x.example/a|b", "https://x.example/a&b",
+                 "https://x.example/a>b", "http://localhost:11434/\"x"):
+        cfgfile.write_text(f"models:\n  local: ollama:qwen3:8b\n  ollama_host: \"{host.replace(chr(34), chr(92) + chr(34))}\"\n",
+                           encoding="utf-8")
+        out, code = models_cli.run(args("local-session", tmp_path), Fake, HW)
+        assert code == 2 and out["result"] == "error" and "bash" not in out and "powershell" not in out, host
+    cfgfile.write_text("models:\n  local: ollama:qwen3:8b\n  ollama_host: https://ollama.example.org:8443/base\n",
+                       encoding="utf-8")
+    out, code = models_cli.run(args("local-session", tmp_path), Fake, HW)
+    assert code == 0 and "ANTHROPIC_BASE_URL=https://ollama.example.org:8443/base " in out["bash"]
+    assert "'https://ollama.example.org:8443/base'" in out["powershell"]
