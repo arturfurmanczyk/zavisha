@@ -627,6 +627,9 @@ def test_b1_analysis_checks_pass_for_good_artifact(tmp_path):
     root = _repo(tmp_path)
     path = _stories_file(root, ["| US-001 | ROLE-001 | x | y | must | ASSUMPTION |"],
                          ["| AC-001 | US-001 | a | b | c | ASSUMPTION |"])
+    domain = root / "knowledge" / "domain.md"  # the template's `Example:` role is a placeholder, not a role
+    domain.write_text(domain.read_text(encoding="utf-8").replace("| ROLE-001 | Example: support agent |",
+                                                                 "| ROLE-001 | support agent |", 1), encoding="utf-8")
     results = run_b1(root, [path], None, today=TODAY)
     assert not [r for r in results if r.check_id.startswith("analysis.") and r.status is not CheckStatus.PASSED]
 
