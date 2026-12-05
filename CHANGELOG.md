@@ -25,6 +25,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
   - `user-stories`: `hard-happy-path-only`, `hard-goal-fit`, `valid-goal-paths`.
   - `requirements-spec`: `hard-threshold-in-functional`, `hard-excluded-scope`, `valid-goal-trace`, `hard-supplier-sla`.
   - `business-rules`: `hard-state-dead-end`, `valid-lifecycle`.
+  - `interview-plan`: `valid-quality-questions`, `hard-number-in-question`.
+  - `interview-transcript`: `hard-confirmation-send`.
+  - `requirements-spec`: `hard-org-standard`.
   - The skill cards list them.
 
 ### Changed

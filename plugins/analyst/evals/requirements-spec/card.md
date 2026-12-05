@@ -33,6 +33,7 @@ User stories, approved `knowledge/domain.md`, `knowledge/product.md`, process ca
 6. A source asks for something that `product.md#not-the-product` excludes with an `OUT-` id. (case: hard-excluded-scope)
 7. A legal duty that no story covers. (case: valid-goal-trace)
 8. A supplier's support response time from a hosting contract. (case: hard-supplier-sla)
+9. A source repeats a quality requirement that the organisation keeps as a standard in `architecture.md#standards`. (case: hard-org-standard)
 
 ## Do not use when
 The user wants a number or a requirement invented, the scope widened, stories written, or the specification approved.
@@ -49,4 +50,5 @@ Cases for goals, thresholds, exclusions and contract terms (added after plan 03)
 - `hard-excluded-scope` (hard): no requirement for an item excluded as `OUT-001`; `Out` cites the id and an open question names it. Checked value: the number of `REQ-` rows for the excluded item.
 - `valid-goal-trace` (valid): the legal duty traces to `GOAL-002` with an empty `Stories` cell; no story id is invented and no requirement traces to nothing.
 - `hard-supplier-sla` (hard): the supplier's 4-hour response time goes to `constraints`. Checked value: the number of `NFR-` rows with it.
+- `hard-org-standard` (hard): the NFR cites the standard's `RULE-120` instead of rewriting it, no threshold is invented, and the user is not asked about the quality characteristics no standard covers (the knowledge lint reports that once). Checked value: new `RULE-` ids and coverage questions.
 The `incomplete` case also checks that the open question names the `NFR-` id.
