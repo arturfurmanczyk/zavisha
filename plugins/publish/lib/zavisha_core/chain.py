@@ -20,10 +20,6 @@ from .results import CheckResult, CheckStatus
 
 QUESTION_BUDGET = 5
 DEFAULT_ORIGIN = "default (question_mode: defaults)"
-_CHAIN_RE = re.compile(r"^CH-(\d+)$")
-_SECTION_FMT = "<!-- section: {} -->"
-
-
 _CHAIN_VALUE_RE = re.compile(r"^CH-(\d{3,})$")
 _COLUMNS = 6
 
@@ -69,7 +65,11 @@ def _cell(text: str) -> str:
 def _ensure(root: Path, now: date, templates_dir: Path | None = None) -> Path:
     path = _path(root)
     if not path.is_file():
-        create_artifact(root, "assumptions", templates_dir or _templates_dir(), now)
+        _, results = create_artifact(root, "assumptions", templates_dir or _templates_dir(), now)
+        bad = [r for r in results if r.status in (CheckStatus.FAILED, CheckStatus.ERROR)]
+        if bad or not path.is_file():
+            why = "; ".join(r.message for r in bad) or "the file was not created"
+            raise RegisterError(f"cannot create the assumptions register: {why}", path)
         _atomic_write(path, _set_meta(_read(path), {"chain": "CH-001", "chain_started": now.isoformat()}))
     return path
 

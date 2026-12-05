@@ -224,3 +224,26 @@ def test_cli_commands(tmp_path, capsys):
     assert "A-001" in capsys.readouterr().out
     assert cli.main(root + ["new"]) == 0
     assert capsys.readouterr().out.startswith("CH-002 asked 0/5")
+
+
+@pytest.mark.parametrize("script,args", [
+    ("chain.py", ["status"]), ("chain.py", ["new"]),
+    ("chain.py", ["ask", "--skill", "s", "--question", "q?", "--default", "d"]),
+    ("analysis_new.py", ["user-stories"]),
+])
+def test_cli_root_is_a_file_gives_error_without_traceback(tmp_path, script, args):
+    import subprocess
+    import sys
+    not_a_dir = tmp_path / "file.txt"
+    not_a_dir.write_text("x", encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(REPO / "plugins" / "analyst" / "scripts" / script), *args,
+                           "--root", str(not_a_dir)], capture_output=True, text=True, encoding="utf-8")
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr and "error" in proc.stdout
+
+
+def test_ensure_reports_a_failed_create_as_an_error(tmp_path):
+    with pytest.raises(chain.RegisterError) as info:
+        chain.current_chain(tmp_path, tmp_path / "no-templates", NOW)
+    assert info.value.result.status is CheckStatus.ERROR and "assumptions" in info.value.result.message
+    assert not _reg(tmp_path).exists()

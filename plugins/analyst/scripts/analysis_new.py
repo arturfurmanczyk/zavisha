@@ -22,7 +22,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "lib"))
 
 from zavisha_core.analysis_spec import ARTIFACTS, create_artifact  # noqa: E402
-from zavisha_core.results import CheckResult, exit_code, format_results  # noqa: E402
+from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 
 def run(type_name: str, root: Path, slug: str | None = None, proc_id: str | None = None,
@@ -41,8 +41,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    path, results = run(args.type, root, args.slug, args.proc, args.int_id)
     sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        path, results = run(args.type, root, args.slug, args.proc, args.int_id)
+    except OSError as exc:
+        sys.stdout.write(format_results([CheckResult(
+            "analysis.create", CheckStatus.ERROR,
+            f"cannot create the artifact under {root}: {type(exc).__name__}: {exc}")]))
+        return 2
     print(path)
     sys.stdout.write(format_results(results))
     return exit_code(results)

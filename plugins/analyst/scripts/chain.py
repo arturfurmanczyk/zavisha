@@ -55,6 +55,10 @@ def run(argv: list[str], root: Path | None = None, now: date | None = None) -> t
                 lines.append(aid)
     except RegisterError as exc:
         results.append(exc.result)
+    except OSError as exc:
+        results.append(CheckResult("chain.register", CheckStatus.ERROR,
+                                   f"cannot read or write the assumptions register under {root}: "
+                                   f"{type(exc).__name__}: {exc}"))
     return lines, results
 
 
