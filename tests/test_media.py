@@ -124,7 +124,34 @@ def test_corrupt_media_error(tmp_path):
     written, results = media.convert_media(bad, out, "S-005", fake, None)
     assert written == []
     assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert results[0].check_id == "sources.convert"
+    assert fake.calls == []
     assert not out.exists() or not list(out.iterdir())
+
+
+def test_silent_video_skips_transcriber_and_is_unverified(tmp_path):
+    def must_not_run(path, language):
+        raise AssertionError("transcriber called on a file without an audio stream")
+
+    written, results = media.convert_media(FIX / "clip.mp4", tmp_path, "S-009", must_not_run, None)
+    assert len(written) == 4 and written[0].name == "S-009.md"
+    assert CheckStatus.ERROR not in {r.status for r in results}
+    transcript = _by_id(results, "sources.transcript")[0]
+    assert transcript.status == CheckStatus.UNVERIFIED and "no speech recognised" in transcript.message
+    assert "no audio" in transcript.message
+
+
+def test_transcriber_failure_is_not_corruption(tmp_path):
+    def boom(path, language):
+        raise RuntimeError("CUDA out of memory: SECRET-TRANSCRIPT-TEXT")
+
+    written, results = media.convert_media(FIX / "tone.wav", tmp_path, "S-010", boom, None)
+    assert written == [] and not list(tmp_path.glob("S-010*"))
+    assert len(results) == 1
+    r = results[0]
+    assert r.status == CheckStatus.ERROR and r.check_id == "sources.transcript"
+    assert "transcription failed" in r.message and "RuntimeError" in r.message
+    assert "corrupt" not in r.message and "SECRET" not in r.message
 
 
 def test_unsupported_suffix_error(tmp_path):
@@ -164,8 +191,14 @@ def test_whisper_missing_module(monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
     assert media.WhisperTranscriber("tiny").available() is False
-    with pytest.raises(media.ModelMissing):
+    with pytest.raises(media.ModelMissing) as info:
         media.WhisperTranscriber("tiny")(FIX / "tone.wav", None)
+    assert info.value.package_missing is True and info.value.model == "tiny"
+
+
+def test_model_missing_defaults():
+    exc = media.ModelMissing("small")
+    assert exc.model == "small" and exc.package_missing is False
 
 
 def test_core_imports_without_media_libraries():

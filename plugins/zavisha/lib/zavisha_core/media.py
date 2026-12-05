@@ -39,11 +39,14 @@ class Transcriber(Protocol):
 
 
 class ModelMissing(Exception):
-    """The Whisper model (or faster-whisper itself) is not available locally and downloading is not allowed."""
+    """Local transcription is not possible: the Whisper model is not downloaded (and downloading is not allowed),
+    or, with `package_missing=True`, faster-whisper itself is not installed (`--allow-download` cannot fix that)."""
 
-    def __init__(self, model: str, message: str | None = None) -> None:
+    def __init__(self, model: str, message: str | None = None, package_missing: bool = False) -> None:
         self.model = model
-        super().__init__(message or f"Whisper model '{model}' is not downloaded")
+        self.package_missing = package_missing
+        default = "faster-whisper is not installed" if package_missing else f"Whisper model '{model}' is not downloaded"
+        super().__init__(message or default)
 
 
 class WhisperTranscriber:
@@ -82,7 +85,7 @@ class WhisperTranscriber:
         try:
             from faster_whisper import WhisperModel
         except ImportError:
-            raise ModelMissing(self.model, "faster-whisper is not installed") from None
+            raise ModelMissing(self.model, package_missing=True) from None
         if not self.allow_download and not self.available():
             raise ModelMissing(self.model)
         whisper = WhisperModel(self.model, device=self.device,
@@ -160,23 +163,33 @@ def _res(status: CheckStatus, check_id: str, message: str, location: str | None 
     return CheckResult(check_id, status, message, location)
 
 
-def _probe(path: Path) -> bool:
-    """Open the file with PyAV; return whether it has a video stream. Raises on a corrupt/unsupported file."""
+def _probe(path: Path) -> tuple[bool, bool]:
+    """Open the file with PyAV; return (has_audio, has_video). Raises on a corrupt/unsupported file."""
     import av
 
     with av.open(str(path)) as container:
         has_audio, has_video = bool(container.streams.audio), bool(container.streams.video)
     if not has_audio and not has_video:
         raise ValueError("no audio or video stream")
-    return has_video
+    return has_audio, has_video
+
+
+def _cleanup(paths: list[Path]) -> None:
+    for p in paths:
+        p.unlink(missing_ok=True)
 
 
 def convert_media(path: Path, out_dir: Path, stem: str, transcriber: Transcriber, language: str | None,
                   slides: bool = True) -> tuple[list[Path], list[CheckResult]]:
     """Transcribe a recording into `out_dir/<stem>.md` (plus `<stem>-tSSSSSS.png` slide frames for video).
 
-    Returns the written files (Markdown first) and results. A corrupt or unsupported file: empty list and one
-    `error`. `ModelMissing` from the transcriber is not handled here: it propagates to the caller.
+    Returns the written files (Markdown first) and results. Failure contract (the caller decides on quarantine):
+    - `error` under `sources.convert`, empty list: the file itself is unreadable (corrupt or unsupported format,
+      no audio or video stream); quarantining it is appropriate.
+    - `error` under `sources.transcript`, empty list: the file is readable but the transcriber failed (GPU/memory,
+      a failed download, a bug); the recording is fine and must NOT be quarantined.
+    - `ModelMissing` is not handled here: it propagates (no files are left behind).
+    A recording without an audio stream is not transcribed: `unverified` "no speech recognised", frames are kept.
     """
     path, out_dir = Path(path), Path(out_dir)
     suffix = path.suffix.lower()
@@ -186,36 +199,53 @@ def convert_media(path: Path, out_dir: Path, stem: str, transcriber: Transcriber
                          f"{', '.join(sorted(MEDIA))}", path.name)]
     if not path.is_file():
         return [], [_res(CheckStatus.ERROR, "sources.convert", "file not found", path.name)]
-    written: list[Path] = []
+
+    def unreadable(exc: Exception) -> tuple[list[Path], list[CheckResult]]:
+        return [], [_res(CheckStatus.ERROR, "sources.convert",
+                         f"cannot read the recording ({type(exc).__name__}): corrupted or not a valid "
+                         f"{suffix[1:]}", path.name)]
+
     try:
-        has_video = _probe(path)
-        segments = transcriber(path, language)
-        frames: list[tuple[float, str]] = []
-        if slides and has_video and suffix in VIDEO:
+        has_audio, has_video = _probe(path)
+    except Exception as exc:  # PyAV/codec errors are many and varied; none may escape as a traceback
+        return unreadable(exc)
+
+    segments: list[Segment] = []
+    if has_audio:
+        try:
+            segments = transcriber(path, language)
+        except ModelMissing:
+            raise
+        except Exception as exc:  # never the transcript text: only the exception type
+            return [], [_res(CheckStatus.ERROR, "sources.transcript",
+                             f"transcription failed ({type(exc).__name__}); the recording itself was readable",
+                             path.name)]
+
+    written: list[Path] = []
+    frames: list[tuple[float, str]] = []
+    if slides and has_video and suffix in VIDEO:
+        try:
             out_dir.mkdir(parents=True, exist_ok=True)
             for t, image in detect_slides(path):
                 png = out_dir / f"{stem}-t{int(t):06d}.png"
                 image.save(png, format="PNG")
                 written.append(png)
                 frames.append((t, quote(png.name)))
-        out_dir.mkdir(parents=True, exist_ok=True)
-        md = out_dir / f"{stem}.md"
-        md.write_text(transcript_markdown(segments, frames), encoding="utf-8", newline="\n")
-        written.insert(0, md)
-    except ModelMissing:
-        for p in written:
-            p.unlink(missing_ok=True)
-        raise
-    except Exception as exc:  # PyAV/codec errors are many and varied; none may escape as a traceback
-        for p in written:
-            p.unlink(missing_ok=True)
-        return [], [_res(CheckStatus.ERROR, "sources.convert",
-                         f"cannot read the recording ({type(exc).__name__}): corrupted or not a valid "
-                         f"{suffix[1:]}", path.name)]
+        except Exception as exc:
+            _cleanup(written)
+            return unreadable(exc)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    md = out_dir / f"{stem}.md"
+    md.write_text(transcript_markdown(segments, frames), encoding="utf-8", newline="\n")
+    written.insert(0, md)
+
     results = [_res(CheckStatus.PASSED, "sources.convert", f"converted to {len(written)} file(s)", path.name)]
     if segments:
         results.append(_res(CheckStatus.PASSED, "sources.transcript", f"{len(segments)} segment(s) transcribed",
                             path.name))
+    elif not has_audio:
+        results.append(_res(CheckStatus.UNVERIFIED, "sources.transcript",
+                            "no speech recognised (the recording has no audio stream)", path.name))
     else:
         results.append(_res(CheckStatus.UNVERIFIED, "sources.transcript", "no speech recognised", path.name))
     results.append(_res(CheckStatus.UNVERIFIED, "sources.speakers",
