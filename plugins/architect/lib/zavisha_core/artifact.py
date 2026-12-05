@@ -14,6 +14,8 @@ SECTION_RE = re.compile(r"<!--\s*section:\s*([a-z0-9-]+)\s*-->")
 REQUIRED_FIELDS = ("layer", "version", "date", "owner", "review_by", "status", "ai_generated", "sources")
 STATUSES = ("draft", "approved")
 LAYERS = ("product", "domain", "architecture")
+# Template placeholders for `owner`: allowed in a draft, refused once the artifact is approved.
+OWNER_PLACEHOLDERS = frozenset({"tbd", "todo", "?", "-", "n/a", "none", "unknown"})
 
 
 @dataclass
@@ -115,6 +117,9 @@ def validate_metadata(artifact: Artifact) -> list[CheckResult]:
             ok = isinstance(value, (datetime.date, datetime.datetime)) or (
                 isinstance(value, str) and not _blank(value))
             add(name, ok, f"{name} present", f"{name} is missing or empty")
+        elif name == "owner" and approved and isinstance(value, str) \
+                and value.strip().lower() in OWNER_PLACEHOLDERS:
+            add(name, False, "", f"owner is a placeholder ('{value.strip()}'); name the real owner before approval")
         else:
             add(name, not _blank(value) and not isinstance(value, (list, dict, bool)),
                 f"{name} present", f"{name} is missing or empty")

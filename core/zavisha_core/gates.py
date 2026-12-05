@@ -365,6 +365,10 @@ def check_version_bump(root: Path, path: Path, base: str = "HEAD", run: Callable
 
 # --- scope -------------------------------------------------------------------------------------
 
+RECORDS_REL = ".zavisha/changes"   # change records of changes without a spec engine
+RECORD_NAME = "change.md"
+
+
 @dataclass
 class _Scope:
     root: Path
@@ -377,6 +381,8 @@ class _Scope:
     def classify(self, path: Path) -> tuple[str, str | None] | None:
         if path.is_relative_to(self.knowledge):
             return "knowledge", None
+        if path.name == RECORD_NAME and path.parent.parent == self.root / RECORDS_REL:
+            return "record", None
         for directory, change in self.change_dirs.items():
             if path.is_relative_to(directory):
                 return "change", change
@@ -386,6 +392,8 @@ class _Scope:
         """Baseline file that can carry approval: a knowledge Markdown file or a change status file."""
         p = Path(rel)
         if p.parts and p.parts[0] == self.knowledge.name:
+            return True
+        if p.name == RECORD_NAME and p.parent.parent.as_posix() == RECORDS_REL:
             return True
         return p.name == self.status_name and p.parent.parent.as_posix() == self.changes_rel \
             and p.parent.name != "archive"
@@ -530,6 +538,14 @@ def _artifact_checks(ctx: _Baseline, path: Path, layer: bool, lenient: bool,
     return results + [ctx.check(path, lenient=lenient, change_dir=change_dir)]
 
 
+def _record_checks(ctx: _Baseline, path: Path, lenient: bool) -> list[CheckResult]:
+    """A change record (`.zavisha/changes/<dir>/change.md`): frontmatter fields and the version
+    check only. It has no layer sections and no business rules to scan."""
+    art = parse_artifact(path)
+    results = [] if isinstance(art, CheckResult) else validate_metadata(art)
+    return results + [ctx.check(path, lenient=lenient)]
+
+
 def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckResult]:
     results = lint_knowledge(scope.root, today)
     if scope.knowledge.is_dir():
@@ -543,6 +559,10 @@ def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckRe
         status = scope.status_file(change)
         if status.is_file():
             results += _artifact_checks(ctx, status, layer=False, lenient=True, change_dir=directory)
+    for record in sorted((scope.root / RECORDS_REL).glob(f"*/{RECORD_NAME}")):
+        if record.is_file():
+            results += [r for r in _record_checks(ctx, record, lenient=True)
+                        if r.status is not CheckStatus.SKIPPED]
     return results + ctx.deleted(scope)
 
 
@@ -556,7 +576,7 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
         if where is None:
             if explicit:
                 results.append(_result("b1.scope", CheckStatus.ERROR,
-                                       "not under knowledge/ or a spec change directory", str(path)))
+                                       "not under knowledge/, a spec change directory or a change record", str(path)))
             continue
         kind, change = where
         if kind == "change":     # a deleted or moved file counts too: the approval covers the directory
@@ -565,6 +585,10 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
             if explicit:
                 results.append(ctx.check_missing(path) or _result("b1.scope", CheckStatus.ERROR,
                                                                   "file not found", str(path)))
+            continue
+        if kind == "record":
+            results += [r for r in _record_checks(ctx, path, lenient=not explicit)
+                        if explicit or r.status is not CheckStatus.SKIPPED]
             continue
         if kind == "knowledge":
             if path.suffix != ".md":

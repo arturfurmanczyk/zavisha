@@ -35,6 +35,7 @@ Other additions:
 
 - Documentation: quick start in a project, a "which command when" table and install scopes, in English and Polish.
 - `/zavisha:approve` reads the current gate report (human gate B4): an open critical finding blocks; a report without B1 checks, with a B1 check that is `error` or `unverified`, or without its gate path counts as no gate (`unverified`). The project root is the nearest `.zavisha/config.yml` (else a `knowledge/` folder holding the file); without one it stops and writes nothing. Spec changes (`change.md`, OpenSpec `proposal.md`) carry the Zavisha frontmatter so they can be approved.
+- Gate B1 checks a change record (`.zavisha/changes/<dir>/change.md`, used when there is no spec engine): its frontmatter and the version check, so it can reach a passing gate. The change templates start with `sources: []`, and an approved artifact may not keep a placeholder `owner` such as `TBD`.
 - Gate B2: a judge other than `claude`, or `models.sensitive_tasks: local`, is `unverified` ("judge not available"); no cloud judge is called instead. `/zavisha:init` offers only the implemented options.
 
 ## [0.1.0]

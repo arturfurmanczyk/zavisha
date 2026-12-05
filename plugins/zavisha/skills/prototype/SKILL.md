@@ -51,7 +51,7 @@ Switch back to the feature branch `change/<slug>` (not `main`); the prototype co
    (`status: draft`), using OpenSpec if installed; if it is not installed, say so and write the draft
    requirements into `change.md` instead. Put the Zavisha frontmatter at the top of the change's
    `proposal.md` from `${CLAUDE_PLUGIN_ROOT}/templates/change/proposal-frontmatter.md` (`date` today,
-   `review_by` about six months later, `status: draft`, the real sources) so a human can approve it. Describe behaviour that was demonstrated; mark everything else as
+   `review_by` about six months later, `status: draft`, the real `owner` and sources) so a human can approve it. Describe behaviour that was demonstrated; mark everything else as
    an open question. Never `/opsx:apply` or `/opsx:archive`.
 3. Do not copy prototype code into the real change: the real build starts from the spec through
    `/zavisha:start`.

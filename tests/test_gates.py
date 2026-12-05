@@ -58,6 +58,7 @@ def _approved_repo(tmp_path):
     _edit(f, "status: draft", "status: approved")
     _edit(f, 'version: "0.1"', 'version: "0.2"')
     _edit(f, "sources: []", 'sources: ["interview"]\nverified_by: Anna')
+    _edit(f, "owner: TBD", "owner: Anna")
     _commit(root)
     return root, f
 
@@ -277,6 +278,46 @@ def test_b1_out_of_scope_target_errors(tmp_path):
     root = _repo(tmp_path)
     (root / "README.md").write_text("x\n", encoding="utf-8")
     assert any(r.status is CheckStatus.ERROR for r in run_b1(root, [root / "README.md"], None))
+
+
+def _change_record(root):
+    from datetime import datetime
+
+    from zavisha_core.changes import new_change
+    record = new_change(root, "Due-soon reminder", "team", datetime(2026, 3, 1, 9, 0)) / "change.md"
+    _edit(record, "owner: TBD", "owner: Ann")
+    _edit(record, "sources: []", 'sources:\n  - "synthetic request"')
+    return record
+
+
+def test_b1_change_record_is_in_scope(tmp_path):
+    root = _repo(tmp_path)
+    record = _change_record(root)
+    _commit(root)
+    results = run_b1(root, [record], None, today=TODAY)
+    assert not _status(results, "b1.scope"), results
+    assert not [r for r in results if r.status in (CheckStatus.ERROR, CheckStatus.FAILED,
+                                                    CheckStatus.UNVERIFIED)], results
+    assert _status(results, "b1.version-bump") == [CheckStatus.PASSED]
+    assert _status(results, "meta.owner") == [CheckStatus.PASSED]
+
+
+def test_b1_change_record_metadata_and_silent_edit(tmp_path):
+    root = _repo(tmp_path)
+    record = _change_record(root)
+    _edit(record, "owner: Ann", "owner: ''")
+    assert _status(run_b1(root, [record], None, today=TODAY), "meta.owner") == [CheckStatus.FAILED]
+    _edit(record, "owner: ''", "owner: Ann")
+    _edit(record, "status: draft", "status: approved\nverified_by: Ann/2026-03-01")
+    _commit(root)
+    _edit(record, "# Change record", "# Change record\n\nSilently widened scope.")
+    assert CheckStatus.FAILED in _status(run_b1(root, [record], None, today=TODAY), "b1.version-bump")
+
+
+def test_b1_other_files_in_change_dir_stay_out_of_scope(tmp_path):
+    root = _repo(tmp_path)
+    progress = _change_record(root).parent / "progress.md"
+    assert CheckStatus.ERROR in _status(run_b1(root, [progress], None, today=TODAY), "b1.scope")
 
 
 # --- fix round 1 -----------------------------------------------------------------------------

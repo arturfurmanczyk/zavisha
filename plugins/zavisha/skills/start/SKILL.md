@@ -93,7 +93,7 @@ subagent (AI-Assist); `none` for a skipped stage.
   adapter expects, skip and say so. The files are drafts (`status: draft`). Put the Zavisha frontmatter
   at the very top of `openspec/changes/<id>/proposal.md`: copy
   `${CLAUDE_PLUGIN_ROOT}/templates/change/proposal-frontmatter.md`, set `date` to today and `review_by` to
-  about six months later, keep `status: draft`, and list the real sources (OpenSpec 2.3.0 accepts this
+  about six months later, keep `status: draft`, set the real `owner` and list the real sources (OpenSpec 2.3.0 accepts this
   frontmatter). Without it `/zavisha:approve` cannot approve the change. Never `/opsx:apply` and never
   `/opsx:archive` (archiving promotes delta specs into the approved specs: a human decision). Anything not
   in the sources is an open question, not a requirement.
@@ -107,7 +107,7 @@ subagent (AI-Assist); `none` for a skipped stage.
 
   `<file>` is the spec engine's status file for the change (OpenSpec:
   `openspec/changes/<id>/proposal.md`), or the change's `.zavisha/changes/<dir>/change.md` when there is
-  no spec engine. `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
+  no spec engine (B1 checks a change record's frontmatter and version only). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
   user says the change has extra agreements. Use `/zavisha:gate` for the interpretation. Fix rounds: after
   each fix re-run the review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on
   the escalated model (section 5). If it still fails after round 3, stop: hand over to the human with a

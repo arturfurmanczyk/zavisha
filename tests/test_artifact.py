@@ -118,6 +118,15 @@ def test_approved_requires_verified_by_and_sources(tmp_path):
     assert all(r.status is CheckStatus.PASSED for r in validate_metadata(ok))
 
 
+def test_placeholder_owner_fails_only_when_approved(tmp_path):
+    draft = parsed(tmp_path, meta_doc().replace("owner: someone", "owner: TBD"))
+    assert by_id(validate_metadata(draft))["meta.owner"].status is CheckStatus.PASSED
+    approved = parsed(tmp_path, meta_doc(status="approved", sources="[doc.md]", extra="verified_by: me\n")
+                      .replace("owner: someone", "owner: tbd"))
+    result = by_id(validate_metadata(approved))["meta.owner"]
+    assert result.status is CheckStatus.FAILED and "placeholder" in result.message
+
+
 def test_invalid_values_fail(tmp_path):
     text = meta_doc().replace("status: draft", "status: final").replace("layer: domain", "layer: ui")
     text = text.replace("ai_generated: false", "ai_generated: maybe").replace("owner: someone", "owner: ''")

@@ -539,8 +539,24 @@ APPROVE_SCRIPT = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
 CLI_ENV = {"PYTHONPATH": str(REPO / "core"), "PATH": "", "SYSTEMROOT": "C:\\Windows"}
 
 
+def _fill_owner_and_sources(path):
+    text = path.read_text(encoding="utf-8")
+    assert "owner: TBD" in text and "sources: []" in text
+    text = text.replace("owner: TBD", "owner: Ann").replace("sources: []", 'sources:\n  - "synthetic request"')
+    path.write_text(text, encoding="utf-8")
+
+
+def test_unfilled_change_md_template_is_refused(tmp_path):
+    change_dir = new_change(tmp_path, "Due-soon reminder", "team", NOW)
+    results = approve(change_dir / "change.md", "Ann", "", NOW, tmp_path / "knowledge" / "log.md")
+    assert by_id(results, "meta.owner").status is CheckStatus.FAILED, results
+    assert by_id(results, "meta.sources").status is CheckStatus.FAILED, results
+    assert parse_artifact(change_dir / "change.md").meta["status"] == "draft"
+
+
 def test_fresh_change_md_from_template_passes_approval_prechecks(tmp_path):
     change_dir = new_change(tmp_path, "Due-soon reminder", "team", NOW)
+    _fill_owner_and_sources(change_dir / "change.md")
     results = approve(change_dir / "change.md", "Ann", "", NOW, tmp_path / "knowledge" / "log.md")
     assert by_id(results, "approval.approve").status is CheckStatus.PASSED, results
     assert parse_artifact(change_dir / "change.md").meta["status"] == "approved"
@@ -549,6 +565,7 @@ def test_fresh_change_md_from_template_passes_approval_prechecks(tmp_path):
 def test_specified_openspec_proposal_passes_approval_prechecks(tmp_path):
     block = PROPOSAL_FRONTMATTER.read_text(encoding="utf-8")
     filled = block.replace("{{date}}", "2026-12-04").replace("{{review_by}}", "2027-06-04")
+    filled = filled.replace("owner: TBD", "owner: Ann").replace("sources: []", 'sources:\n  - "synthetic"')
     assert "{{" not in filled and filled.startswith("---\n") and "status: draft" in filled
     proposal = tmp_path / "openspec" / "changes" / "due-soon-reminder" / "proposal.md"
     proposal.parent.mkdir(parents=True)
@@ -606,6 +623,7 @@ def test_cli_change_md_logs_at_config_root(tmp_path):
     (tmp_path / ".zavisha").mkdir()
     (tmp_path / ".zavisha" / "config.yml").write_text("language: en\n", encoding="utf-8")
     change_dir = new_change(tmp_path, "Due-soon reminder", "team", NOW)
+    _fill_owner_and_sources(change_dir / "change.md")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     proc = subprocess.run([sys.executable, str(APPROVE_SCRIPT), str(change_dir / "change.md"), "--by", "Ann"],
