@@ -125,3 +125,38 @@ def test_created_project_passes_knowledge_lint(tmp_path):
     bad = [r for r in _failed(results) if r.check_id in ("knowledge.orphan", "knowledge.id-unique")]
     assert not bad, bad
     assert collect_ids(tmp_path / "knowledge").keys() >= {"TERM-001"}
+
+
+@pytest.mark.parametrize("type_name,kw", [
+    ("interview-plan", {"int_id": "../x"}), ("interview-plan", {"int_id": "INT-1"}),
+    ("interview-plan", {"int_id": "PROC-001"}), ("process-model", {"proc_id": "PROC-1"}),
+    ("process-card", {"proc_id": "PROC-001/../x"}), ("process-model", {"proc_id": "INT-001"}),
+    ("stakeholders", {"int_id": "INT-001"}),
+])
+def test_invalid_ids_fail_and_write_nothing(tmp_path, type_name, kw):
+    _, results = _make(tmp_path, type_name, **kw)
+    assert _failed(results)
+    assert not (tmp_path / "knowledge").exists()
+
+
+def test_template_without_inputs_line_is_an_error(tmp_path):
+    tpl = tmp_path / "tpl" / "analysis"
+    tpl.mkdir(parents=True)
+    text = (TEMPLATES / "process-model.md").read_text(encoding="utf-8").replace("inputs: []\n", "")
+    (tpl / "process-model.md").write_text(text, encoding="utf-8")
+    proj = tmp_path / "proj"
+    _, results = create_artifact(proj, "process-model", tpl, NOW, proc_id="PROC-001")
+    assert any(r.status is CheckStatus.ERROR and "process-model.md" in r.message for r in results)
+    assert not (proj / "knowledge").exists()
+
+
+def test_cli_creates_artifact_and_prints_path(tmp_path, capsys):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("analysis_new", REPO / "plugins" / "analyst" / "scripts" / "analysis_new.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.main(["user-stories", "--slug", "Zamówienia hurtowe", "--root", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    expected = tmp_path / "knowledge" / "analysis" / "user-stories" / "zamowienia-hurtowe.md"
+    assert expected.is_file() and str(expected) in out.splitlines()[0]
+    assert mod.main(["user-stories", "--slug", "Zamówienia hurtowe", "--root", str(tmp_path)]) == 1

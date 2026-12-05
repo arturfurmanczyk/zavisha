@@ -118,6 +118,14 @@ def create_artifact(root: Path, type_name: str, templates_dir: Path, now: date, 
         return root, [_result("analysis.type", CheckStatus.FAILED,
                               f"unknown artifact type '{type_name}'; known: {', '.join(ARTIFACTS)}")]
     kdir = root / "knowledge"
+    for given, prefix in ((int_id, "INT"), (proc_id, "PROC")):
+        if given is not None and not re.fullmatch(rf"{prefix}-\d{{3,}}", given):
+            return root, [_result("analysis.id", CheckStatus.FAILED,
+                                  f"'{given}' is not a valid {prefix} ID (expected {prefix}-NNN)")]
+    if int_id is not None and atype.id_prefix != "INT":
+        return root, [_result("analysis.id", CheckStatus.FAILED, f"{type_name} does not take an INT ID")]
+    if proc_id is not None and atype.id_prefix != "PROC":
+        return root, [_result("analysis.id", CheckStatus.FAILED, f"{type_name} does not take a PROC ID")]
     values = {"int": "", "proc": "", "slug": ""}
     extra_meta = ""
     if atype.id_prefix == "INT":
@@ -137,6 +145,17 @@ def create_artifact(root: Path, type_name: str, templates_dir: Path, now: date, 
     if not template.is_file():
         return path, [_result("analysis.create", CheckStatus.FAILED, f"template {template.name} not found", template)]
 
+    text = _set_meta(_read(template), {
+        "date": now.isoformat(), "review_by": (now + timedelta(days=REVIEW_DAYS)).isoformat(),
+        "status": "draft", "ai_generated": "true", "owner": "TBD", "inputs": "[]",
+        "chain_started": now.isoformat(),
+    })
+    if extra_meta:
+        if "\ninputs: []\n" not in text:
+            return path, [_result("analysis.create", CheckStatus.ERROR,
+                                  f"template {template.name} has no 'inputs: []' line to place the id after",
+                                  template)]
+        text = text.replace("\ninputs: []\n", f"\ninputs: []\nid: {extra_meta}\n", 1)
     results: list[CheckResult] = []
     knowledge_templates = Path(knowledge_templates) if knowledge_templates else templates_dir.parent / "knowledge"
     for name in ("index.md", "domain.md"):
@@ -144,13 +163,6 @@ def create_artifact(root: Path, type_name: str, templates_dir: Path, now: date, 
     if any(r.status is CheckStatus.FAILED for r in results):
         return path, results
 
-    text = _set_meta(_read(template), {
-        "date": now.isoformat(), "review_by": (now + timedelta(days=REVIEW_DAYS)).isoformat(),
-        "status": "draft", "ai_generated": "true", "owner": "TBD", "inputs": "[]",
-        "chain_started": now.isoformat(),
-    })
-    if extra_meta:
-        text = text.replace("\ninputs: []\n", f"\ninputs: []\nid: {extra_meta}\n", 1)
     _write(path, text)
     results.append(_result("analysis.create", CheckStatus.PASSED, f"created knowledge/{rel}", path))
     results.append(_add_to_index(kdir / "index.md", rel, atype.layer, type_name))

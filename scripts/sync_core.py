@@ -69,8 +69,7 @@ def _template_pairs(repo_root: Path) -> list[tuple[Path, Path]]:
         if name != "analyst":
             continue
         for fname in KNOWLEDGE_TEMPLATES:
-            if (src_dir / fname).is_file():
-                pairs.append((src_dir / fname, plugin / "templates" / "knowledge" / fname))
+            pairs.append((src_dir / fname, plugin / "templates" / "knowledge" / fname))
     return pairs
 
 
@@ -106,7 +105,7 @@ def sync(repo_root: Path) -> list[Path]:
                 if not any(d.iterdir()):
                     d.rmdir()
     for src, dst in _template_pairs(repo_root):
-        if not dst.is_file() or dst.read_bytes() != src.read_bytes():
+        if src.is_file() and (not dst.is_file() or dst.read_bytes() != src.read_bytes()):
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(src.read_bytes())
             changed.append(dst)
@@ -129,7 +128,8 @@ def check(repo_root: Path) -> list[CheckResult]:
             results.append(CheckResult(f"sync.{name}", CheckStatus.PASSED, "vendored copy matches core", loc))
     pairs = _template_pairs(repo_root)
     if pairs:
-        stale = [dst.name for src, dst in pairs if not dst.is_file() or dst.read_bytes() != src.read_bytes()]
+        stale = [dst.name if src.is_file() else f"{src.name} (source missing)" for src, dst in pairs
+                 if not src.is_file() or not dst.is_file() or dst.read_bytes() != src.read_bytes()]
         loc = "plugins/analyst/templates/knowledge"
         if stale:
             results.append(CheckResult(

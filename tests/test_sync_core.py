@@ -99,7 +99,6 @@ def test_knowledge_templates_vendored_to_analyst(tmp_path):
     (src / "index.md").write_bytes(b"# changed\n")
     results = sync_core.check(repo)
     assert any(r.status is CheckStatus.FAILED and "index.md" in r.message for r in results)
-    assert sync_core.main is not None
 
 
 def test_knowledge_templates_main_check_exit_code(tmp_path, monkeypatch):
@@ -113,3 +112,16 @@ def test_knowledge_templates_main_check_exit_code(tmp_path, monkeypatch):
     assert sync_core.main(["--check"]) == 0
     (src / "domain.md").write_bytes(b"y\n")
     assert sync_core.main(["--check"]) == 1
+
+
+def test_missing_knowledge_template_source_fails_check(tmp_path):
+    repo = make_repo(tmp_path, plugins=("analyst",))
+    src = repo / "plugins" / "zavisha" / "templates" / "knowledge"
+    src.mkdir(parents=True)
+    for n in ("index", "domain", "product"):
+        (src / f"{n}.md").write_bytes(b"x\n")
+    sync_core.sync(repo)
+    (src / "product.md").unlink()
+    results = sync_core.check(repo)
+    assert any(r.status is CheckStatus.FAILED and "product.md" in r.message for r in results)
+    sync_core.sync(repo)  # must not crash on a missing source
