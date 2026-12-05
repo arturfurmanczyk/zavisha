@@ -121,16 +121,18 @@ subagent (AI-Assist); `none` for a skipped stage.
   no spec engine (B1 checks a change record's frontmatter and version only). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
   user says the change has extra agreements. Use `/zavisha:gate` for the interpretation.
 
-  Then, from the project root, the code review of the change (`--base` is the branch the change started from):
+  Commit the change first, then run the code review from the project root (`--base` is the branch the change started from; the report sha identifies `git diff <base>`):
 
   ```
   uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/code_review.py" --profile quick --base <ref>
   ```
 
   Use `--profile thorough` before a release. cc-review is a third-party Claude Code plugin that this script
-  drives with `--no-fix`: it never edits code and never runs with a permission bypass. Its findings are saved
-  in `.zavisha/gates/code-review.json` as `gate: code` for the sha of the reviewed diff; a `critical` finding
-  blocks until it is resolved. When the table says `skipped` (cc-review, `jq`, `yq`, `bash` or `gh` is not
+  drives with `--no-fix`: it never edits code, gets only read-only tools plus one report file, and never runs
+  with a permission bypass. The scope is chosen by cc-review, not by Zavisha: say so when you report. Its
+  findings are saved in `.zavisha/gates/code-review.json` as `gate: code`, keyed by the sha of the diff. While a
+  `critical` finding is open do not proceed and do not ask the human to approve: fix it or hand it over
+  (the script exits 1). When the table says `skipped` (cc-review, `jq`, `yq`, `bash` or `gh` is not
   installed), say so plainly, relay the printed install commands for the user to run (never run them) and do
   not pretend a review happened; `unverified` means no verdict, never "clean".
   Fix rounds: after each fix re-run the gate and the code review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on

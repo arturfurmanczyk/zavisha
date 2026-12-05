@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from zavisha_core import code_review
-from zavisha_core.code_review import CodeFinding, PROFILES, run_code_review
+from zavisha_core.code_review import CodeFinding, INSTALL_HINTS, PROFILES, run_code_review
 from zavisha_core.results import CheckResult, CheckStatus
 
 NOW = datetime(2026, 12, 5, tzinfo=timezone.utc)
@@ -49,9 +49,13 @@ class FakeRun:
         if self.timeout:
             raise subprocess.TimeoutExpired(cmd, kw.get("timeout", 0))
         if self.write and self.report is not None:
-            out = Path(cmd[2].split("--output ")[1])
+            out = self.output(cmd)
             out.write_text(self.report, encoding="utf-8")
         return subprocess.CompletedProcess(cmd, self.code, "", "boom" if self.code else "")
+
+    @staticmethod
+    def output(cmd):
+        return Path(cmd[2].split("--output ")[1].strip('"'))
 
     @property
     def review_cmd(self):
@@ -69,7 +73,7 @@ def test_missing_tool_skipped_with_hint(tmp_path, missing, word):
     result = review(tmp_path, run, present=ALL - {missing})
     assert isinstance(result, CheckResult) and result.status is CheckStatus.SKIPPED
     assert result.message.startswith("cc-review not installed")
-    assert word in result.message and "install" in result.message
+    assert f"{missing} not found" in result.message and INSTALL_HINTS[missing] in result.message
     assert run.calls == []  # nothing is executed when a tool is missing
 
 
@@ -99,18 +103,39 @@ def test_no_fix_always_passed(tmp_path):
     assert prompt.startswith("/cc-review:review ") and "--no-fix" in prompt
     assert "--profile quick" in prompt and "--output " in prompt
     tokens = prompt.split() + cmd
+    out = FakeRun.output(cmd)
     for forbidden in ("--max-rounds", "fix", "--fix", "--dangerously-skip-permissions",
                       "--allow-dangerously-skip-permissions", "bypassPermissions", "acceptEdits"):
         assert forbidden not in tokens
     assert cmd[cmd.index("--permission-mode") + 1] == "default"
-    tools = cmd[cmd.index("--allowedTools") + 1].split(",")
-    assert tools == ["Read", "Grep", "Glob", "Bash(git:*)", "Bash(jq:*)", "Bash(yq:*)", "Bash(gh:*)"]
+    tools = cmd[cmd.index("--allowedTools") + 1:]
+    assert tools == ["Read", "Grep", "Glob", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
+                     "Bash(git status:*)", "Bash(git rev-parse:*)", "Bash(git ls-files:*)", "Bash(git blame:*)",
+                     "Bash(gh pr view:*)", "Bash(gh pr diff:*)", "Bash(jq:*)", f"Write({out.as_posix()})"]
+    for broad in ("Bash(git:*)", "Write", "Edit", "Bash(yq:*)", "Bash(gh:*)", "Bash"):
+        assert broad not in tools
+    assert out.name == "review-findings.md" and tmp_path not in out.parents
+    assert cmd[cmd.index("--add-dir") + 1] == out.parent.as_posix()
+
+
+def test_prompt_quotes_output_path_with_spaces():
+    spaced = Path("C:/Users/A B/tmp dir/review-findings.md")
+    assert code_review.build_prompt("quick", spaced).endswith('--output "C:/Users/A B/tmp dir/review-findings.md"')
+    plain = Path("C:/tmp/x/review-findings.md")
+    assert code_review.build_prompt("quick", plain).endswith("--output C:/tmp/x/review-findings.md")
+    assert "\\" not in code_review.build_prompt("quick", Path("C:\\a b\\r.md"))
+    assert f"Write({spaced.as_posix()})" in code_review.build_command("c", "quick", spaced)
+
+
+@pytest.mark.parametrize("listing", ["other@cc-review-plugin-development", "my-cc-review-tool@x", "cc-reviewer@x"])
+def test_plugin_name_whole_token(tmp_path, listing):
+    assert review(tmp_path, FakeRun(listing=listing)).status is CheckStatus.SKIPPED
 
 
 def test_output_dir_outside_repo_and_removed(tmp_path):
     run = FakeRun()
     review(tmp_path, run)
-    out = Path(run.review_cmd[2].split("--output ")[1])
+    out = FakeRun.output(run.review_cmd)
     assert tmp_path not in out.parents
     assert not out.parent.exists()
 
@@ -156,12 +181,32 @@ def test_missing_report_unverified(tmp_path):
 
 
 def test_nonzero_exit_unverified(tmp_path):
-    assert review(tmp_path, FakeRun(code=1)).status is CheckStatus.UNVERIFIED
+    run = FakeRun(code=1)
+    assert review(tmp_path, run).status is CheckStatus.UNVERIFIED
+    assert not FakeRun.output(run.review_cmd).parent.exists()
 
 
 def test_timeout_unverified(tmp_path):
-    result = review(tmp_path, FakeRun(timeout=True))
+    run = FakeRun(timeout=True)
+    result = review(tmp_path, run)
     assert result.status is CheckStatus.UNVERIFIED and "timed out" in result.message
+    assert not FakeRun.output(run.review_cmd).parent.exists()
+
+
+@pytest.mark.parametrize("report", [
+    "### [HIGH] a.py:1 SQL injection\n",                                  # no ' - ' separator
+    "| high | a.py:1 | msg | extra |\n",                                   # four columns
+    "### [HIGH] a.py:1 - ok\n### [LOW] b.py:2 broken line\n",             # one good, one bad
+])
+def test_unparsed_candidate_line_is_unverified(report):
+    assert code_review.parse_report(report).status is CheckStatus.UNVERIFIED
+
+
+def test_zero_marker_ignored_when_candidates_exist():
+    bad = "No findings.\n### [HIGH] a.py:1 SQL injection\n"
+    assert code_review.parse_report(bad).status is CheckStatus.UNVERIFIED
+    good = "No findings.\n"
+    assert code_review.parse_report(good) == []
 
 
 # --- gate report -----------------------------------------------------------------------------------
@@ -172,6 +217,7 @@ def test_record_writes_gate_code_and_blocks_on_critical(tmp_path):
     report = json.loads(path.read_text(encoding="utf-8"))
     assert report["sha256"] == "abc" and report["open_critical"] == 1
     assert all(f["gate"] == "code" for f in report["findings"])
+    assert report["scope"] == "chosen by cc-review" and "diff:" not in report["target"]
 
 
 def test_record_replaces_report_for_new_diff(tmp_path):
@@ -196,21 +242,60 @@ def test_diff_sha_and_empty_diff(tmp_path):
     assert code_review.diff_sha(tmp_path, "--evil", run=run("x")).status is CheckStatus.UNVERIFIED
 
 
-def test_script_end_to_end_with_fakes(tmp_path):
+def _script():
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "code_review_script", Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "scripts" / "code_review.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    fake = FakeRun()
-    base_run = fake
+    return script
 
+
+def _git_run(fake):
     def run(cmd, **kw):
         if cmd[0] == "git":
             return subprocess.CompletedProcess(cmd, 0, "diff --git a b\n+x\n", "")
-        return base_run(cmd, **kw)
-    results = script.run(tmp_path, "main", "quick", which=which_of(ALL), run=run)
+        return fake(cmd, **kw)
+    return run
+
+
+def test_script_end_to_end_with_fakes(tmp_path):
+    script = _script()
+    results, warnings = script.run(tmp_path, "main", "quick", which=which_of(ALL), run=_git_run(FakeRun()))
     assert any(r.check_id == "code.critical" and r.status is CheckStatus.FAILED for r in results)
-    assert (tmp_path / ".zavisha" / "gates" / "code-review.json").is_file()
-    skipped = script.run(tmp_path, "main", "quick", which=which_of(ALL - {"jq"}), run=run)
-    assert skipped[0].status is CheckStatus.SKIPPED
+    assert (tmp_path / ".zavisha" / "gates" / "code-review.json").is_file() and warnings == []
+
+
+def test_script_detects_tools_before_diff(tmp_path):
+    script = _script()
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 1, "", "no git here")
+    results, _ = script.run(tmp_path, "main", "quick", which=which_of(ALL - {"jq"}), run=run)
+    assert results[0].status is CheckStatus.SKIPPED and calls == []
+
+
+def test_script_warns_about_stray_report(tmp_path):
+    script = _script()
+
+    class Stray(FakeRun):
+        def __call__(self, cmd, **kw):
+            if cmd[1:2] == ["-p"]:
+                (tmp_path / "review-findings.md").write_text("x", encoding="utf-8")
+            return super().__call__(cmd, **kw)
+    _, warnings = script.run(tmp_path, "main", "quick", which=which_of(ALL), run=_git_run(Stray()))
+    assert len(warnings) == 1 and "review-findings.md" in warnings[0]
+    assert (tmp_path / "review-findings.md").exists()  # never deleted
+
+
+def test_script_timeout_defaults(tmp_path, monkeypatch, capsys):
+    script = _script()
+    seen = []
+    monkeypatch.setattr(script, "run", lambda root, base, profile, **kw: (seen.append(kw["timeout"]) or ([], [])))
+    script.main(["--root", str(tmp_path)])
+    script.main(["--root", str(tmp_path), "--profile", "thorough"])
+    script.main(["--root", str(tmp_path), "--timeout", "5"])
+    assert seen == [900, 1800, 5]
+    assert "scope: chosen by cc-review" in capsys.readouterr().out

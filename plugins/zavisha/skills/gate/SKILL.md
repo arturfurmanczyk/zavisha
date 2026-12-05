@@ -46,11 +46,12 @@ check. If you find nothing, say that you found nothing, not that the artifact is
 
 ## Code review findings (`gate: code`)
 
-The code review stage (`/zavisha:start`, review) runs `code_review.py` (cc-review in no-fix mode) and saves
-its findings as `gate: code` in `.zavisha/gates/code-review.json` for the sha of the reviewed diff. Treat
-them like B3 findings: a `critical` one blocks until it is resolved, a report for another diff is stale, and a
-`skipped` or `unverified` code review is reported as such, never as clean. When the same report also holds
-`gate: code` findings for the same content, `gate.py` keeps them.
+The code review stage (`/zavisha:start`, review) runs `code_review.py` (cc-review in no-fix mode). Its
+findings are not part of an artifact's gate report: they live in `.zavisha/gates/code-review.json`, tagged
+`gate: code` and keyed by the sha of the reviewed diff (the scope itself is chosen by cc-review). A report for
+another diff is stale. A `critical` code finding blocks through the script's exit code 1 and the `start`
+skill: nobody proceeds while it is open. A `skipped` or `unverified` code review is reported as such, never as
+clean.
 
 ## 4. Summarise
 

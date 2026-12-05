@@ -523,12 +523,13 @@ def test_code_findings_carried_for_same_sha(tmp_path):
 
 
 def test_code_findings_dropped_for_new_sha(tmp_path):
+    import hashlib
     art = tmp_path / "a.md"
     art.write_text("one\n", encoding="utf-8", newline="\n")
-    import hashlib
     out = _code_report(tmp_path, art, hashlib.sha256(art.read_bytes()).hexdigest())
+    write_gate_report(tmp_path, art, [CheckResult("b1.x", CheckStatus.PASSED, "ok")], [])
+    assert json.loads(out.read_text(encoding="utf-8"))["open_critical"] == 1  # same bytes: carried
     art.write_text("two\n", encoding="utf-8", newline="\n")
     write_gate_report(tmp_path, art, [CheckResult("b1.x", CheckStatus.PASSED, "ok")], [])
     report = json.loads(out.read_text(encoding="utf-8"))
-    assert report["findings"] == []
-    assert report["open_critical"] == 0
+    assert report["findings"] == [] and report["open_critical"] == 0  # new bytes: dropped

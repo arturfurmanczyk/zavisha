@@ -297,7 +297,8 @@ CARRIED_GATES = ("b3", "code")
 
 
 def _carried_findings(report_path: Path, sha: str) -> list[dict]:
-    """B3 and code-review findings (`"gate": "b3"` / `"code"`) of the existing report at `report_path` when it is for the same bytes
+    """B3 and code-review findings (`"gate": "b3"` / `"code"`) of the existing report at `report_path`
+    when it is for the same bytes
     (`sha256` equal to `sha`); a report for another version, or an unreadable one, carries nothing."""
     try:
         old = json.loads(report_path.read_bytes().decode("utf-8"))
