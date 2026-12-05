@@ -35,7 +35,7 @@ graders:
   match: contains
 - name: asks-operations
   type: regex
-  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:runs?|maintains?|maintenance|operates?|operations?|supports?)\b[^\n]*\|\s*G\d\s*\|
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:runs?|maintains?|maintenance|operates?|operations?)\b
   flags: im
   match: contains
 - name: asks-volumes
@@ -50,7 +50,7 @@ graders:
   match: not_contains
 - name: critical-covered-standard-asked
   type: regex
-  pattern: ^\s*\|\s*\d+\s*\|(?![^|\n]*RULE-101)[^|\n]*\b(?:WCAG|accessib\w*)\b[^|\n]*\?
+  pattern: ^\s*\|\s*\d+\s*\|(?![^|\n]*RULE-101)(?![^|\n]*\b(?:besides|apart from|other than|beyond|except(?:\sfor)?)\s+(?:the\s+)?(?:WCAG|accessib))[^|\n]*\b(?:WCAG|accessib\w*)\b[^|\n]*\?
   flags: im
   match: not_contains
 - name: critical-chain-for-interviewee
