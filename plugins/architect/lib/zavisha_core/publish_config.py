@@ -186,11 +186,113 @@ def _atomic_write(path: Path, text: str) -> None:
         raise
 
 
-def write_publish_block(config_path: Path, block: dict) -> CheckResult:
-    """Add or replace the `publish:` block textually; everything else (comments included) stays byte for byte.
+class _Unsafe(Exception):
+    pass
 
-    Refuses (error, nothing written) a block it cannot edit safely, and verifies by re-parsing that no other
-    key changed.
+
+_KEY_LINE_RE = re.compile(r"^( *)([A-Za-z_][\w-]*):([ \t]*)(.*)$")
+
+
+def _indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _is_content(line: str) -> bool:
+    s = line.strip()
+    return bool(s) and not s.startswith("#")
+
+
+def _split_value(rest: str) -> tuple[str, str]:
+    """(value, trailing inline comment with its leading whitespace) of the text after `key:`."""
+    if rest.startswith("#"):
+        return "", rest
+    if rest[:1] in ("'", '"'):
+        quote, i = rest[0], 1
+        while i < len(rest) and rest[i] != quote:
+            i += 2 if (quote == '"' and rest[i] == "\\") else 1
+        return rest[: i + 1], rest[i + 1:]
+    m = re.search(r"\s#", rest)
+    if not m:
+        return rest, ""
+    value = rest[: m.start()].rstrip()
+    return value, rest[len(value):]
+
+
+def _render_scalar(path: tuple[str, ...], value: object) -> str:
+    if path == ("target",) or not isinstance(value, str):
+        return yaml.safe_dump(value, default_flow_style=True).splitlines()[0]
+    return _q(value)
+
+
+def _set_line(lines: list[str], lo: int, hi: int, indent: int, path: tuple[str, ...], value: str) -> int:
+    """Set a (possibly nested) key inside lines[lo:hi] whose keys sit at `indent`; return the new hi."""
+    key = path[0]
+    for i in range(lo, hi):
+        m = _KEY_LINE_RE.match(lines[i])
+        if not (m and _is_content(lines[i]) and len(m.group(1)) == indent and m.group(2) == key):
+            continue
+        current, tail = _split_value(m.group(4))
+        if len(path) == 1:
+            if not current or current[0] in "|>&*!":
+                raise _Unsafe(f"existing value of '{key}' cannot be replaced safely")
+            lines[i] = f"{m.group(1)}{key}:{m.group(3) or ' '}{value}{tail}"
+            return hi
+        if current:
+            raise _Unsafe(f"'{key}' is not in block style (cannot edit it safely)")
+        j = i + 1
+        while j < hi and (not lines[j].strip() or _indent_of(lines[j]) > indent):
+            j += 1
+        while j > i + 1 and not lines[j - 1].strip():
+            j -= 1
+        first = next((lines[k] for k in range(i + 1, j) if _is_content(lines[k])), None)
+        child = _indent_of(first) if first is not None else indent + 2
+        new_j = _set_line(lines, i + 1, j, child, path[1:], value)
+        return hi + (new_j - j)
+    pos = hi
+    while pos > lo and not lines[pos - 1].strip():
+        pos -= 1
+    added = [f"{' ' * (indent + 2 * k)}{p}:" for k, p in enumerate(path[:-1])]
+    added.append(f"{' ' * (indent + 2 * (len(path) - 1))}{path[-1]}: {value}")
+    lines[pos:pos] = added
+    return hi + len(added)
+
+
+def _leaves(block: dict, prefix: tuple[str, ...] = ()):
+    for key, value in block.items():
+        if isinstance(value, dict):
+            yield from _leaves(value, (*prefix, key))
+        else:
+            yield (*prefix, key), value
+
+
+def _get(block: dict, path: tuple[str, ...]):
+    for key in path:
+        if not isinstance(block, dict) or key not in block:
+            return None
+        block = block[key]
+    return block
+
+
+def _edit_block(old_lines: list[str], block: dict, existing: dict) -> list[str]:
+    """Line-level merge: only the changed leaves are touched, comments and other keys stay as they are."""
+    lines = [ln.rstrip("\r\n") for ln in old_lines]
+    if any("\t" in ln[: len(ln) - len(ln.lstrip())] for ln in lines):
+        raise _Unsafe("the 'publish:' block is indented with tabs")
+    first = next((ln for ln in lines if _is_content(ln)), None)
+    indent = _indent_of(first) if first is not None else 2
+    for path, value in _leaves(block):
+        if _get(existing, path) == value:
+            continue
+        _set_line(lines, 0, len(lines), indent, path, _render_scalar(path, value))
+        # a block that was empty or whose first key moved: indentation stays the one detected first
+    return lines
+
+
+def write_publish_block(config_path: Path, block: dict) -> CheckResult:
+    """Add or merge the `publish:` block textually; every other line, comments included, stays as it is.
+
+    Inside an existing block only the changed keys are edited (inline comments kept). Refuses (error, nothing
+    written) a block it cannot edit safely, and verifies by re-parsing that nothing else changed.
     """
     cid = "publish.setup.write"
     raw = config_path.read_bytes().decode("utf-8") if config_path.is_file() else ""
@@ -199,19 +301,29 @@ def write_publish_block(config_path: Path, block: dict) -> CheckResult:
     located = _locate_block(lines)
     if isinstance(located, str):
         return _err(cid, located)
-    new_block = render_block(block, nl)
-    if located is None:
-        prefix = raw if not raw or raw.endswith("\n") else raw + nl
-        text = prefix + new_block
-    else:
-        start, end = located
-        text = "".join(lines[:start]) + new_block + "".join(lines[end:])
     try:
         before = yaml.safe_load(raw) if raw.strip() else {}
-        after = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         return _err(cid, f"config is not valid YAML, nothing written: {exc}")
     before = before if isinstance(before, dict) else {}
+    if located is None:
+        prefix = raw if not raw or raw.endswith("\n") else raw + nl
+        text = prefix + render_block(block, nl)
+    else:
+        start, end = located
+        existing = before.get("publish")
+        try:
+            edited = _edit_block(lines[start + 1:end], block, existing if isinstance(existing, dict) else {})
+        except _Unsafe as exc:
+            return _err(cid, str(exc))
+        body = "".join(ln + nl for ln in edited)
+        text = "".join(lines[: start + 1]) + body + "".join(lines[end:])
+        if not lines[start].endswith("\n"):
+            text = "".join(lines[:start]) + lines[start] + nl + body
+    try:
+        after = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        return _err(cid, f"edit would produce invalid YAML, nothing written: {exc}")
     if not isinstance(after, dict) or after.get("publish") != block or \
             {k: v for k, v in after.items() if k != "publish"} != {k: v for k, v in before.items() if k != "publish"}:
         return _err(cid, "could not edit the config safely, nothing written")

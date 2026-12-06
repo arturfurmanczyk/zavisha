@@ -162,3 +162,57 @@ def test_setup_bad_stdin_is_error(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
     assert _cli().main(["setup", "--root", str(tmp_path), "--target", "clickup", "--identity", "x",
                         "--container", "list_id=1"]) == 2
+
+
+def test_setup_write_keeps_comments_inside_publish_block(tmp_path, monkeypatch):
+    original = ("language: en\n"
+                "publish:  # tracker settings\n"
+                "  # which tracker\n"
+                "  target: none  # old value\n"
+                "  clickup:\n"
+                "    # the list\n"
+                "    list_id: '111'  # was here\n"
+                "\n"
+                "# models section\nmodels:\n  local: llama3\n")
+    cfg = _config(tmp_path, original)
+    assert _setup(tmp_path, monkeypatch, CLICKUP_FIELDS, "--write") == 0
+    text = cfg.read_text(encoding="utf-8")
+    for keep in ("publish:  # tracker settings", "  # which tracker", "# the list", "# was here",
+                 "target: clickup  # old value", "# models section"):
+        assert keep in text, keep
+    c = load_config(tmp_path)
+    assert c.publish["clickup"] == {"list_id": "901"} and c.publish["field_map"] == {"identity": "f-text"}
+
+
+def test_setup_write_adds_nested_keys_at_block_indent(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, "publish:\n    target: none  # four-space block\n")
+    assert _setup(tmp_path, monkeypatch, CLICKUP_FIELDS, "--write") == 0
+    text = cfg.read_text(encoding="utf-8")
+    assert "    target: clickup  # four-space block" in text
+    assert load_config(tmp_path).publish["clickup"]["list_id"] == "901"
+
+
+def test_setup_reads_utf8_stdin(tmp_path, monkeypatch, capsys):
+    import io
+    _config(tmp_path, "language: en\n")
+    fields = [{"id": "f-text", "name": "Zavisha ID ąę", "type": "short_text"}]
+    data = json.dumps(fields, ensure_ascii=False).encode("utf-8")
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(data), encoding="ascii"))
+    assert _cli().main(["setup", "--root", str(tmp_path), "--target", "clickup", "--identity", "f-text",
+                        "--container", "list_id=1"]) == 0
+    assert "Zavisha ID ąę" in capsys.readouterr().out
+
+
+def test_setup_undecodable_stdin_is_error(tmp_path, monkeypatch):
+    import io
+    _config(tmp_path, "language: en\n")
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(b"\xff\xfe[1]"), encoding="utf-8"))
+    assert _cli().main(["setup", "--root", str(tmp_path), "--target", "clickup", "--identity", "x",
+                        "--container", "list_id=1"]) == 2
+
+
+def test_failed_write_prints_no_config_change(tmp_path, monkeypatch, capsys):
+    _config(tmp_path, "publish: {target: none}\n")
+    assert _setup(tmp_path, monkeypatch, CLICKUP_FIELDS, "--write") == 2
+    out = capsys.readouterr().out
+    assert "Config change" not in out and "Zavisha ID'" not in out

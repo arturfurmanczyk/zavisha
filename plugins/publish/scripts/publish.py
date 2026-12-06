@@ -54,8 +54,10 @@ def run_setup(args: argparse.Namespace) -> tuple[list[CheckResult], str]:
     if bad:
         return [bad], ""
     try:
-        fields_json = json.loads(sys.stdin.read())
-    except json.JSONDecodeError as exc:
+        stream = sys.stdin
+        raw = stream.buffer.read().decode("utf-8-sig") if hasattr(stream, "buffer") else stream.read()
+        fields_json = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         return [CheckResult("publish.setup.input", CheckStatus.ERROR,
                             f"stdin is not JSON (pipe the custom-field tool result): {exc}")], ""
     identity = validate_identity_field(args.target, fields_json, args.identity)
@@ -90,11 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     results, shown = run_setup(args)
     sys.stdout.write(format_results(results))
-    if shown:
+    code = exit_code(results)
+    if shown and code == 0:
         sys.stdout.write("\nConfig change (.zavisha/config.yml):\n\n" + shown)
         sys.stdout.write(f"\nThe identity field is created by a human in the tracker (no adapter creates it):\n"
                          f"name it '{IDENTITY_FIELD_NAME}', type text (ClickUp short text; Jira text field, single line).\n")
-    return exit_code(results)
+    return code
 
 
 if __name__ == "__main__":
