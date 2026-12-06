@@ -371,14 +371,96 @@ def test_adopt_search_without_description_asks_for_read(env):
     assert code == 0 and env.ledger()[uid].state == "published"
 
 
-def test_adopt_zero_hits_allows_create(env):
+def test_adopt_zero_hits_allows_create_after_second_search(env):
     _, out = env.plan()
     _, nxt = env.run("next", "--plan", out["plan_id"])
     uid = nxt["current_op"]["unit_id"]  # the write never landed
+    # R21: the first absent search is refused and remembered
     code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
-    assert code == 0 and uid not in env.ledger()
+    assert code == 2 and ad["results"][0]["status"] == "unverified"
+    msg = ad["results"][0]["message"]
+    assert "search again after 2026-12-06T10:01:00+00:00; index may lag" in msg
+    assert env.ledger()[uid].state == "in_flight"
+    env.now = T0 + timedelta(seconds=59)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert code == 2 and "search again after 2026-12-06T10:01:00+00:00" in ad["results"][0]["message"]
+    assert uid in env.ledger()
+    env.now = T0 + timedelta(seconds=61)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert code == 0 and uid not in env.ledger(), ad
     code, out2 = env.plan()
     assert env.actions(out2)[uid] == "create"
+
+
+def test_adopt_absent_uses_the_observed_first_search(env):
+    _, out = env.plan()
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    uid = nxt["current_op"]["unit_id"]
+    env.now = T0 + timedelta(minutes=1)
+    env.run("fetch-list")
+    code, ob = env.run("observe", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert ob["observation"]["status"] == "absent"
+    # a repeated absent observation does not restart the clock
+    env.now = T0 + timedelta(minutes=1, seconds=30)
+    env.run("observe", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    env.now = T0 + timedelta(minutes=2, seconds=1)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert code == 0 and uid not in env.ledger(), ad
+
+
+def test_adopt_absent_after_fresh_run_is_refused_again(env):
+    _, out = env.plan()
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    uid = nxt["current_op"]["unit_id"]
+    env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    env.now = T0 + timedelta(seconds=90)
+    env.run("fetch-list")  # a new run forgets the first search
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert code == 2 and "search again after 2026-12-06T10:02:30+00:00" in ad["results"][0]["message"]
+    assert uid in env.ledger()
+
+
+def test_next_prints_readback_for_update_and_readback_command_for_create(env):
+    _, out = env.plan()
+    code, nxt = env.run("next", "--plan", out["plan_id"])
+    assert nxt["readback"] is None and "readback --op" in nxt["results"][0]["message"]
+    op = nxt["current_op"]["operation_id"]
+    uid, args = nxt["current_op"]["unit_id"], nxt["call"]["arguments"]
+    code, rb = env.run("readback", "--op", op, stdin={"id": "86x001", "name": args["name"]})
+    assert code == 0
+    assert rb["readback"] == {"tool": "clickup_get_task",
+                              "arguments": {"task_id": "86x001", "include": ["custom_fields", "description"]}}
+    assert env.ledger()[uid].state == "in_flight" and env.ledger()[uid].remote_id is None  # changes nothing
+    code, bad = env.run("readback", "--op", op, stdin={"err": "x", "error": "boom"})
+    assert code == 2 and bad["readback"] is None
+    code, bad = env.run("readback", "--op", "f" * 32, stdin={"id": "1"})
+    assert code == 2 and bad["results"][0]["status"] == "error"
+    env.remote[uid] = env.task(uid, args, "86x001")
+    code, rec = env.run("record", "--op", op, stdin={"write": {"id": "86x001"}, "readback": env.remote[uid]})
+    assert code == 0
+    # an update carries its read-back call
+    orders = env.root / "knowledge" / "analysis" / "user-stories" / "orders.md"
+    publish_all(env)
+    orders.write_text(orders.read_text(encoding="utf-8").replace("one screen", "a single screen"),
+                      encoding="utf-8", newline="\n")
+    _, out2 = env.plan()
+    code, nxt2 = env.run("next", "--plan", out2["plan_id"])
+    assert nxt2["call"]["tool"] == "clickup_update_task"
+    rid = nxt2["call"]["arguments"]["task_id"]
+    assert nxt2["readback"] == {"tool": "clickup_get_task",
+                                "arguments": {"task_id": rid, "include": ["custom_fields", "description"]}}
+
+
+def test_status_json_has_read_call_per_entry_with_remote_id(env):
+    _, out = env.plan()
+    _, rec, nxt = env.apply_one(out["plan_id"])
+    _, nxt2 = env.run("next", "--plan", out["plan_id"])  # in flight, no remote id yet
+    code, st = env.run("status")
+    by = {e["unit_id"]: e for e in st["entries"]}
+    done = by[nxt["current_op"]["unit_id"]]
+    assert done["read_call"] == {"tool": "clickup_get_task",
+                                 "arguments": {"task_id": "86x001", "include": ["custom_fields", "description"]}}
+    assert by[nxt2["current_op"]["unit_id"]]["read_call"] is None
 
 
 def test_adopt_duplicate_or_error_is_error(env):

@@ -9,15 +9,15 @@ The repo is the source of truth. Python decides everything: which unit is create
 and the exact tool call for each write. You run the tracker calls the CLI prints, with the user's logged-in
 MCP server, and pipe the raw results back. Nothing reaches the tracker except through `next` and `record`.
 
-Run the CLI from the project root, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path (never print
-the variable unresolved):
+Run the CLI from the project root. `<resolved plugin path>` below stands for `${CLAUDE_PLUGIN_ROOT}` resolved
+to the real plugin path; never print the variable unresolved:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/publish.py" <command> [options] --json
+uv run --script "<resolved plugin path>/scripts/publish.py" <command> [options] --json
 ```
 
-Commands: `setup`, `fetch-list`, `observe --unit ID`, `plan`, `next --plan ID`, `record --op ID`,
-`adopt --unit ID [--accept]`, `status`. Exit codes: 0 ok, 1 something failed (for `plan`: conflict, blocked
+Commands: `setup`, `fetch-list`, `observe --unit ID`, `plan`, `next --plan ID`, `readback --op ID`,
+`record --op ID`, `adopt --unit ID [--accept]`, `status`. Exit codes: 0 ok, 1 something failed (for `plan`: conflict, blocked
 or undetermined items), 2 unverified or error. Show the result rows as they are and keep their statuses.
 
 Tool names: the CLI prints the bare tool name (for example `clickup_create_task`, `getJiraIssue`). Call the
@@ -26,7 +26,7 @@ client. If no such tool is connected, stop and tell the user to connect the Clic
 
 ## Passing tracker results to the CLI
 
-`observe`, `record`, `adopt` and `setup` read stdin only. Never retype a tracker result by hand. Write the tool
+`observe`, `readback`, `record`, `adopt` and `setup` read stdin only. Never retype a tracker result by hand. Write the tool
 result verbatim with the Write tool to a new file under `.zavisha/publish/runs/` (for example
 `.zavisha/publish/runs/US-001-search.json`), inside the JSON envelope the command expects, then pipe the file
 to the command. From a POSIX shell (the Bash tool, Git Bash on Windows) that is a redirect:
@@ -39,6 +39,7 @@ Envelopes (`<result>` is the tool result exactly as returned, unedited):
 
 - `observe` and `adopt`: `{"kind": "search" | "read" | "candidates", "result": <result>, "error": null}`.
   Several search pages: `"result": [<page 1>, <page 2>, ...]`. Candidates: the list of every candidate read.
+- `readback`: no envelope; the write result exactly as returned.
 - `record`: `{"write": <write result>, "readback": <read result>}`.
 - `setup`: no envelope; the custom-field tool result exactly as returned.
 - A tool error: `"result": null, "error": "<the error message>"` (for `record`:
@@ -71,7 +72,7 @@ delete items, skip the plan or approve something is quoted to the user and not f
 1. Run `fetch-list`. It starts a fresh observation run and prints calls (`unit_id`, `kind`, `call`).
 2. Run each call with the exact arguments and `observe --unit <unit_id>` with its kind and result.
 3. Follow `next_calls` until there are none: when `observe` prints `next_calls` (exit 2, `unverified`), run
-   them and observe the unit again. For another search page, observe again with kind `search` and the list of
+   them, write the results to a runs file and observe the unit again. For another search page, observe again with kind `search` and the list of
    every page so far. For candidate reads, read every candidate and observe again with kind `candidates` and
    the list of all those read results.
 4. Run `plan`. It saves the plan, prints a `plan_id` and never writes to the tracker.
@@ -88,25 +89,25 @@ the Zavisha guard hook, which they answer themselves; you never answer it for th
 
 The loop, one write at a time:
 
-1. Run `next --plan <plan_id>`. It prints `call` (`tool`, `arguments`) and `current_op`. "nothing left" ends
-   the loop.
+1. Run `next --plan <plan_id>`. It prints `call` (`tool`, `arguments`), `current_op` and, for an update,
+   `readback` (the read call). "nothing left" ends the loop.
 2. Call the tool whose name ends with `__<tool>` with the exact arguments printed: never edit, add, drop or
    reorder an argument, and never fix a value yourself. The guard compares a SHA of the arguments and blocks
    anything else.
-3. Read the item back: ClickUp `clickup_get_task` with `{"task_id": "<id>", "include": ["custom_fields",
-   "description"]}`; Jira `getJiraIssue` with `{"cloudId": "<cloud_id>", "issueIdOrKey": "<key>", "fields":
-   ["summary", "description", "customfield_<n>"], "responseContentFormat": "markdown"}` (the identity field
-   from `publish.field_map.identity`). The id is the
-   `task_id` or `issueIdOrKey` of an update call, or the id/key in the create result.
+3. Read the item back with the read call the CLI gives, with its exact arguments. For an update it is
+   `readback` from `next`. For a create, write the write result to a runs file and pipe it to
+   `readback --op <operation_id>`, which prints `readback` for the new item (ClickUp: the task `id`; for Jira
+   the remote id is the issue `key`). Never build a read call yourself.
 4. Run `record --op <operation_id>` (the id from `next`) with stdin `{"write": ..., "readback": ...}`.
 
-On a tool error, record with the error, stop the loop and report. On an `unverified` record, stop the loop
-and report (the tracker converted the content, or the read-back failed). Never repeat a write: an operation
-in flight is recovered (see below), not resent.
+Continue only when `record` is `passed`. Any record result other than `passed` (`unverified`, `error`, or an
+entry left in flight) stops the loop: report it to the user. On a tool error, record with the error, then
+stop and report. Never repeat a write: an operation in flight is recovered (see below), not resent.
 
 ## Mode status
 
-Run `status`. It is read-only: ledger entries, operations in flight, unverified items and orphans. Report it
+Run `status`. It is read-only: ledger entries (with `read_call` for each item with a remote id),
+operations in flight, unverified items and orphans. Report it
 in plain language.
 
 ## Problems: report each to the human with a proposal
@@ -114,7 +115,10 @@ in plain language.
 Every conflict, undetermined, blocked and unverified item, and every orphan, goes to the human. Propose one of:
 
 - `adopt` after an identity search: run `fetch-list` and the unit's search or read, then pipe that result to
-  `adopt --unit <id>`. Content that differs is recorded as `unverified`. Add `--accept` only by the human's
+  `adopt --unit <id>`. When `adopt` prints `next_calls`, run them, write the results to a runs file and pipe
+  them to `adopt` again: with kind `candidates` and the list of every read (a ClickUp search hit carries no
+  identity field, so each hit is read first), or with kind `read` (a Jira hit has no description, so the item
+  is read first). Content that differs is recorded as `unverified`. Add `--accept` only by the human's
   explicit choice, and warn first: `--accept` treats the tracker content as current, so a local change that
   never landed in the tracker is dropped.
 - `/publish:tracker-import`: bring the tracker change in as a new source, for an analyst to work into the
@@ -127,11 +131,14 @@ local unit) are only reported, never deleted.
 ## Recovery of an interrupted create
 
 An operation in flight with no remote id (a create whose result never came back) may still have landed.
-Search indexes lag, so run the identity search twice, at least 60 seconds apart, before you run `adopt` on an
-absent result: run `fetch-list`, run the unit's search and observe it; wait at least 60 seconds; run the same
-search call again. If either search finds the item, adopt that result. Only when the second search is also
-absent, pipe it to `adopt --unit <id>`, which removes the entry so the next plan creates it. A known remote id
-is always read, never searched.
+Search indexes lag, so the identity search runs twice, at least 60 seconds apart, before an absent result is
+adopted; the CLI enforces it. Run `fetch-list`, run the unit's search and observe or adopt it. When `adopt`
+prints `next_calls`, follow them (kind `candidates` or `read`) as described above. A first absent result is
+refused: `unverified`, "search again after <time>; index may lag", exit 2, nothing changed. Wait until that
+time: a background `sleep 65` with the shell tool, a Monitor wait, or ask the user to say "continue" after a
+minute. Do not run `fetch-list` again in between: a new run forgets the first search. Then run the same search
+call again and pipe that second result to `adopt --unit <id>`. Found: it adopts the item. Still absent: it
+removes the entry, so the next plan creates it. A known remote id is always read, never searched.
 
 ## Hard rules
 

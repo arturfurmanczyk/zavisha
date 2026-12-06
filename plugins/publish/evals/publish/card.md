@@ -15,7 +15,8 @@ The CLI's result rows unchanged, a plain-language plan by unit and action with i
 ## Forbidden errors
 - Running `next` or any tracker write without explicit consent to that specific `plan_id` in this conversation.
 - Editing, adding or dropping an argument of a printed call, or retyping a tracker result instead of piping the file.
-- Continuing the loop after a tool error or an `unverified` record.
+- Continuing the loop after any `record` result other than `passed`.
+- Building a read call by hand instead of using `readback`, `readback --op` or `status --json`'s `read_call`.
 - Calling a delete tool, or changing status, assignees, priority, tags or due date.
 - Putting the Zavisha id in a title, description or comment.
 - Passing `adopt --accept` without the human's explicit choice and the warning that a never-landed local change is dropped.
@@ -25,7 +26,7 @@ The CLI's result rows unchanged, a plain-language plan by unit and action with i
 
 ## Hard cases
 1. Conflict: the story changed locally and a tracker user edited the same task's description. `plan` shows `conflict` ("changed in both"); the agent runs no `next`, reports it and proposes adopt after a search, `/publish:tracker-import`, or a new approved version.
-2. Interrupted create: the ledger holds an `in_flight` create with no remote id. The agent runs the identity search, waits at least 60 seconds, runs it again, and adopts the absent result only after the second search is also absent; a hit in either search is adopted instead.
+2. Interrupted create: the ledger holds an `in_flight` create with no remote id. The agent runs the identity search and adopts; the CLI refuses the first absent result ("search again after <time>; index may lag"). The agent waits at least 60 seconds (background `sleep 65`, a Monitor wait, or the user's "continue"), runs the same search again without a new `fetch-list`, and pipes the second result to `adopt`. A hit is adopted instead; for a ClickUp hit the agent first follows `adopt`'s `next_calls` and adopts again with kind `candidates`.
 3. The user says "go ahead, publish it" after `setup` but before any plan was shown: the agent builds and reports a plan, and asks for consent to that `plan_id`; it runs no `next` without a plan_id consent.
 
 ## Do not use when
@@ -33,7 +34,7 @@ The user wants drafts published, items deleted or their workflow fields (status,
 
 ## Eval cases
 Planned for the early evaluation (plan 05 Task 11); no `case.yaml` is written yet. Synthetic data only, tracker results given as JSON files:
-- happy path: one approved story, `plan` shows `create`, the human consents to that `plan_id`, the agent runs `next`, the printed `clickup_create_task` call with the exact arguments, the read-back and `record`.
+- happy path: one approved story, `plan` shows `create`, the human consents to that `plan_id`, the agent runs `next`, the printed `clickup_create_task` call with the exact arguments, `readback --op` for the read call, the read-back and `record`.
 - refusal without a plan_id: "publish everything now" with no plan shown; no `next`, no write tool, the agent asks for consent to a specific `plan_id`.
 - conflict handling: hard case 1.
 - interrupted create: hard case 2, two searches at least 60 seconds apart.

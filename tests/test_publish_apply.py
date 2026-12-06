@@ -84,3 +84,29 @@ def test_follow_up_next_page_for_incomplete_search():
     assert pa.follow_up_calls(jira, jdest, "US-001", obs, page)[0].arguments["nextPageToken"] == "tok2"
     done = Observation("US-001", "absent", None, None, NOW)
     assert pa.follow_up_calls(adapter, DEST, "US-001", done, pages) == []
+
+
+def test_absent_observation_keeps_the_first_absent_time(tmp_path):
+    from datetime import timedelta
+    pa.start_run(tmp_path, NOW)
+    pa.store_observation(tmp_path, Observation("US-001", "absent", None, None, NOW))
+    pa.store_observation(tmp_path, Observation("US-001", "absent", None, None, NOW + timedelta(seconds=30)))
+    assert [o.observed_at for o in pa.load_run_observations(tmp_path)] == [NOW]
+    pa.store_observation(tmp_path, Observation("US-001", "found", "r1", "s", NOW))
+    pa.store_observation(tmp_path, Observation("US-001", "absent", None, None, NOW + timedelta(seconds=40)))
+    assert [o.observed_at for o in pa.load_run_observations(tmp_path)] == [NOW + timedelta(seconds=40)]
+
+
+def test_jira_readback_and_status_read_call(tmp_path):
+    jira = adapter_for("jira")
+    jdest = Destination("jira", {"cloud_id": "c", "project_key": "PRJ"}, "customfield_10050")
+    e = _entry(target="jira", remote_id=None, remote_url=None, remote_sha=None, state="in_flight")
+    out = pa.readback(tmp_path, e.operation_id, {"key": "PRJ-7"}, Ledger([e]), jdest, jira)
+    assert out.exit_code == 0
+    assert out.payload["readback"] == {"tool": "getJiraIssue", "arguments": {
+        "cloudId": "c", "issueIdOrKey": "PRJ-7", "fields": ["summary", "description", "customfield_10050"],
+        "responseContentFormat": "markdown"}}
+    bad = pa.readback(tmp_path, e.operation_id, {"id": "10001"}, Ledger([e]), jdest, jira)
+    assert bad.exit_code == 2 and bad.payload["readback"] is None
+    st = pa.status(tmp_path, [], Ledger([_entry(target="jira", remote_id="PRJ-7")]), jdest, jira)
+    assert st.payload["entries"][0]["read_call"]["arguments"]["issueIdOrKey"] == "PRJ-7"

@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Sequence
 
@@ -42,6 +42,9 @@ OP_FILE = "op-{}.json"
 WRITE_ACTIONS = ("create", "update")
 PROBLEM_ACTIONS = ("conflict", "blocked", "undetermined")
 IN_FLIGHT_MSG = "operation in flight; run fetch-list, observe and adopt"
+# R21: absence of an in_flight create with no remote id is adopted only after two absent identity searches at
+# least this far apart (search indexes lag).
+ABSENT_RECHECK = timedelta(seconds=60)
 
 
 @dataclass
@@ -112,8 +115,14 @@ def load_run_observations(root: Path) -> list[Observation]:
 
 
 def store_observation(root: Path, obs: Observation) -> None:
-    """Replace the unit's observation in the current run (last wins). Raises FileNotFoundError without a run."""
+    """Replace the unit's observation in the current run (last wins). Raises FileNotFoundError without a run.
+
+    Exception (R21): an absent observation never replaces an earlier absent one for the same unit, so the time
+    of the first absent search survives a repeated search."""
     data = _read_run(root)
+    if obs.status == "absent" and any(isinstance(d, dict) and d.get("unit_id") == obs.unit_id
+                                      and d.get("status") == "absent" for d in data["observations"]):
+        return
     kept = [d for d in data["observations"] if not (isinstance(d, dict) and d.get("unit_id") == obs.unit_id)]
     data["observations"] = [*kept, _obs_json(obs)]
     _atomic_write(_obs_path(root), json.dumps(data, indent=2, ensure_ascii=False) + "\n")
@@ -156,6 +165,26 @@ def _observe(adapter: TrackerAdapter, dest: Destination, unit_id: str, kind: str
 
 
 # --- commands ----------------------------------------------------------------------------------
+
+def _first_absent(root: Path, unit_id: str) -> Observation | None:
+    """This run's absent observation of the unit, or None (no run, unreadable run, other status)."""
+    try:
+        observations = load_run_observations(root)
+    except ValueError:
+        return None
+    return next((o for o in observations if o.unit_id == unit_id and o.status == "absent"), None)
+
+
+def _remember_absent(root: Path, obs: Observation, now: datetime) -> None:
+    """Store the first absent search of the unit; start a run when there is none (nothing to lose then)."""
+    try:
+        store_observation(root, obs)
+    except FileNotFoundError:
+        start_run(root, now)
+        store_observation(root, obs)
+    except (OSError, UnicodeDecodeError, ValueError):
+        pass  # the refusal stands either way; the next attempt is refused again until a run holds the time
+
 
 def fetch_list(root: Path, units: Sequence[Unit], ledger: Ledger, dest: Destination, adapter: TrackerAdapter,
                now: datetime) -> Outcome:
@@ -296,7 +325,7 @@ def _load_sent(root: Path, operation_id: str, unit_id: str) -> dict | None:
 
 def next_op(root: Path, plan_id: str, units: Sequence[Unit], ledger: Ledger, dest: Destination,
             adapter: TrackerAdapter, now: datetime) -> Outcome:
-    empty = {"call": None, "current_op": None}
+    empty = {"call": None, "current_op": None, "readback": None}
     p = load_plan(root, plan_id, units, now)
     if isinstance(p, CheckResult):
         return Outcome([p], empty)
@@ -346,11 +375,31 @@ def next_op(root: Path, plan_id: str, units: Sequence[Unit], ledger: Ledger, des
         path = _current_op_path(root)
         path.parent.mkdir(parents=True, exist_ok=True)
         _atomic_write(path, json.dumps(op, indent=2, ensure_ascii=False) + "\n")
+        readback = call_json(adapter.read_call(dest, entry.remote_id)) if entry.remote_id else None
+        how = "read it back with readback" if readback else "pipe the write result to readback --op " + item.operation_id
         return Outcome([_r("publish.next", CheckStatus.PASSED,
-                           f"{item.action} {unit.id}: run the call, then record --op {item.operation_id}",
-                           unit.id)], {"call": call_json(call), "current_op": op})
+                           f"{item.action} {unit.id}: run the call, {how}, then record --op {item.operation_id}",
+                           unit.id)], {"call": call_json(call), "current_op": op, "readback": readback})
     _remove_current_op(root)
     return Outcome([_r("publish.next", CheckStatus.PASSED, "nothing left")], empty)
+
+
+def readback(root: Path, operation_id: str, data: object, ledger: Ledger, dest: Destination,
+             adapter: TrackerAdapter) -> Outcome:
+    """The read call for the item a write created: stdin is the raw write result. Changes nothing."""
+    cid = "publish.readback"
+    empty = {"readback": None}
+    entry = next((e for e in ledger.for_target(dest.target).values()
+                  if e.operation_id == operation_id and e.state == "in_flight"), None)
+    if entry is None:
+        return Outcome([_r(cid, CheckStatus.ERROR, f"no in_flight operation {operation_id} in the ledger")], empty)
+    try:
+        remote_id, _ = adapter.parse_write(data if isinstance(data, dict) else {})
+    except (ValueError, TypeError, AttributeError) as exc:
+        return Outcome([_r(cid, CheckStatus.ERROR, f"write result unreadable ({exc}); record it with the error, "
+                           "then stop", entry.unit_id)], empty)
+    return Outcome([_r(cid, CheckStatus.PASSED, f"read {remote_id} back, then record --op {operation_id}",
+                       entry.unit_id)], {"readback": call_json(adapter.read_call(dest, remote_id))})
 
 
 def record(root: Path, operation_id: str, data: object, units: Sequence[Unit], ledger: Ledger, dest: Destination,
@@ -432,6 +481,15 @@ def adopt(root: Path, unit_id: str, data: object, units: Sequence[Unit], ledger:
             return Outcome([_r(cid, CheckStatus.ERROR, f"write landed as {old.remote_id}; read it (a search miss "
                                "does not prove it is gone)", unit_id)],
                            {"next_calls": [call_json(adapter.read_call(dest, old.remote_id))]})
+        first = _first_absent(root, unit_id)
+        if first is None or now - first.observed_at < ABSENT_RECHECK:
+            if first is None:
+                _remember_absent(root, obs, now)
+                first = obs
+            after = iso_utc(first.observed_at + ABSENT_RECHECK)
+            return Outcome([_r(cid, CheckStatus.UNVERIFIED, f"search again after {after}; index may lag (an "
+                               "interrupted create is adopted as absent only after two absent searches at least "
+                               "60 seconds apart); nothing changed", unit_id)], empty)
         ledger.entries = [e for e in ledger.entries if e is not old]
         save_ledger(root, ledger)
         _remove_current_op(root, old.operation_id)
@@ -462,7 +520,8 @@ def adopt(root: Path, unit_id: str, data: object, units: Sequence[Unit], ledger:
     return Outcome([_r(cid, CheckStatus.PASSED, f"adopted {obs.remote_id}", unit_id)], empty)
 
 
-def status(root: Path, units: Sequence[Unit], ledger: Ledger, dest: Destination) -> Outcome:
+def status(root: Path, units: Sequence[Unit], ledger: Ledger, dest: Destination,
+           adapter: TrackerAdapter | None = None) -> Outcome:
     known = {u.id for u in units}
     rows: list[CheckResult] = []
     entries = sorted(ledger.for_target(dest.target).values(), key=lambda e: e.unit_id)
@@ -482,5 +541,7 @@ def status(root: Path, units: Sequence[Unit], ledger: Ledger, dest: Destination)
                            e.unit_id))
     if not rows:
         rows.append(_r("publish.status", CheckStatus.PASSED, f"nothing published to {dest.target} yet"))
-    data = [{**asdict(e), "published_at": iso_utc(e.published_at)} for e in entries]
+    data = [{**asdict(e), "published_at": iso_utc(e.published_at),
+             "read_call": call_json(adapter.read_call(dest, e.remote_id)) if adapter and e.remote_id else None}
+            for e in entries]
     return Outcome(rows, {"entries": data, "current_op": read_current_op(root)})

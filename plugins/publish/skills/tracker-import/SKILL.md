@@ -10,19 +10,23 @@ source `S-NNN` under `sources/tracker/`, masked at the project's `privacy.level`
 what to do with it. It is read-only toward the tracker: one read call, no writes. It never touches the
 ledger or `knowledge/`. The result is a source, not approved knowledge.
 
-Run the CLI from the project root, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path (never print
-the variable unresolved). The command reads stdin only, so you pipe the file.
+Run the CLI from the project root. `<resolved plugin path>` below stands for `${CLAUDE_PLUGIN_ROOT}` resolved
+to the real plugin path; never print the variable unresolved. The import reads stdin only, so you pipe the
+file.
 
 ## Steps
 
 1. Ask for the unit id (for example `US-003`) if the user did not name one. Do not run during an apply loop.
-2. Get the read call: run `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/publish.py" status --json` and take
-   the unit's `remote_id`. The read call is ClickUp `clickup_get_task` with `{"task_id": "<remote_id>",
-   "include": ["custom_fields", "description"]}`, or Jira `getJiraIssue` with `{"cloudId": "<cloud_id>",
-   "issueIdOrKey": "<remote_id>", "fields": ["summary", "description", "customfield_<n>"],
-   "responseContentFormat": "markdown"}` (`cloud_id` and the identity field from `.zavisha/config.yml`). A unit
-   with no `remote_id` was never published: there is nothing to import; say so and stop.
-3. Run that read call with the connected tracker server (the tool whose name ends with `__<tool name>`).
+2. Get the read call from `status --json`:
+
+   ```
+   uv run --script "<resolved plugin path>/scripts/publish.py" status --json
+   ```
+
+   Take the unit's entry and its `read_call` (`tool`, `arguments`). Never build a read call yourself. An entry
+   with no `read_call` (no remote id) was never published: there is nothing to import; say so and stop.
+3. Run that read call with its exact arguments on the connected tracker server (the tool whose name ends with
+   `__<tool>`).
 4. With the Write tool, write the raw result unchanged to a new file under `.zavisha/publish/runs/`, inside
    the envelope `{"result": <result exactly as returned>, "error": null}` (a tool error: `"result": null,
    "error": "<message>"`), for example `.zavisha/publish/runs/US-003-import.json`.

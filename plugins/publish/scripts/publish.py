@@ -13,15 +13,18 @@ Commands:
   observe --unit ID   store one observation; stdin {"kind": ..., "result": ..., "error": ...}. Prints
           `next_calls` to run first when the result is incomplete (for example another search page).
   plan    build and save a plan from this run's observations; print the table and plan_id.
-  next --plan ID      mark the next create/update in_flight, write runs/current-op.json, print the call.
+  next --plan ID      mark the next create/update in_flight, write runs/current-op.json, print the call
+          and, for an update, the read-back call (`readback`).
+  readback --op ID    stdin: the raw write result of a create; print the read call for the new item.
   record --op ID      stdin {"write": ..., "readback": ...}; published, unverified or still in_flight.
   adopt --unit ID [--accept]  stdin {"kind": "search"|"read"|"candidates", "result": ...}; take over the tracker
           item (or its absence when no remote id is known). Differing content is recorded as unverified unless
-          --accept (a human keeps the tracker's form).
+          --accept (a human keeps the tracker's form). Absence of an interrupted create (no remote id) is adopted
+          only after two absent searches at least 60 seconds apart; the first is refused as unverified.
   import --unit ID    stdin {"result": <tracker read result>, "error": ...}; when the tracker content differs from the
           ledger, write it masked (privacy.level) to sources/tracker/ and register a new S-NNN source (kind
           tracker). Never touches the ledger or knowledge/; level full without NER fails and writes nothing.
-  status  ledger entries, in_flight and unverified operations, orphans.
+  status  ledger entries (with `read_call` when a remote id is known), in_flight and unverified operations, orphans.
 Python never calls a tracker: the skill runs every printed call with its MCP server and pipes the result back.
 Every command takes --root and --json.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
@@ -154,12 +157,14 @@ def run_apply(args: argparse.Namespace) -> apply.Outcome:
     if cmd == "next":
         return apply.next_op(root, args.plan, units, ledger, dest, adapter, now)
     if cmd == "status":
-        return apply.status(root, units, ledger, dest)
+        return apply.status(root, units, ledger, dest, adapter)
     data, bad = _read_stdin()
     if bad:
         return apply.Outcome([bad])
     if cmd == "observe":
         return apply.observe(root, dest, adapter, args.unit, data, now)
+    if cmd == "readback":
+        return apply.readback(root, args.op, data, ledger, dest, adapter)
     if cmd == "record":
         return apply.record(root, args.op, data, units, ledger, dest, adapter, now)
     return apply.adopt(root, args.unit, data, units, ledger, dest, adapter, now, accept=args.accept)
@@ -189,6 +194,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("plan", parents=[common], help="build and save a plan; never writes to the tracker")
     sub.add_parser("next", parents=[common], help="mark the next write in_flight and print its call").add_argument(
         "--plan", required=True)
+    sub.add_parser("readback", parents=[common], help="print the read call for the item a write created").add_argument(
+        "--op", required=True)
     sub.add_parser("record", parents=[common], help="record a write result and its read-back").add_argument(
         "--op", required=True)
     adopt = sub.add_parser("adopt", parents=[common], help="take over the tracker item found by identity")

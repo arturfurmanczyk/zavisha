@@ -176,3 +176,54 @@ def test_publish_card_covers_the_controller_scenarios():
 def test_tracker_import_card_covers_injection():
     card = (PLUGIN / "evals" / "tracker-import" / "card.md").read_text(encoding="utf-8").lower()
     assert "injection" in card
+
+
+# --- fix round 1 (R21) ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", SKILLS)
+def test_commands_use_the_resolved_plugin_path_placeholder(name):
+    lines = [ln for ln in _text(name).splitlines() if "uv run --script" in ln]
+    assert lines
+    assert all("<resolved plugin path>/scripts/publish.py" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("name", SKILLS)
+def test_no_hand_built_read_calls(name):
+    text = _text(name)
+    assert '"include":' not in text
+    assert '"responseContentFormat":' not in text
+
+
+def test_publish_uses_cli_readback_calls():
+    text = _text("publish")
+    assert "readback --op" in text
+    assert "`readback`" in text
+    assert "read_call" in text
+
+
+def test_publish_follows_adopt_next_calls():
+    paras = [p for p in _paragraphs(_text("publish")) if "adopt" in p and "next_calls" in p]
+    assert paras
+    assert any("candidates" in p and "`read`" in p for p in paras)
+    recovery = next(p for p in _paragraphs(_text("publish")) if "60 seconds" in p)
+    assert "next_calls" in recovery
+
+
+def test_publish_names_a_waiting_method_and_cli_enforcement():
+    text = _text("publish")
+    assert "sleep 65" in text
+    assert "continue" in text
+    assert "index may lag" in text
+
+
+def test_publish_stops_on_any_record_result_but_passed():
+    assert "other than `passed`" in _text("publish")
+
+
+def test_publish_says_jira_remote_id_is_the_issue_key():
+    assert re.search(r"Jira[^.]*issue `key`", _text("publish"))
+
+
+def test_tracker_import_uses_status_read_call():
+    text = _text("tracker-import")
+    assert "read_call" in text and "status --json" in text
