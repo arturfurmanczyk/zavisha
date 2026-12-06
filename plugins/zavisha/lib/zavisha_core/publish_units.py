@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -128,6 +129,22 @@ def _approved(path: Path, root: Path, results: list[CheckResult]) -> Artifact | 
     return art
 
 
+def _mark_duplicates(units: list[Unit]) -> list[Unit]:
+    """Every unit whose id another unit shares gets the problem `duplicate unit id (<files>)`, so all copies are
+    blocked: the tracker identity must name exactly one local unit."""
+    sources: dict[str, set[str]] = defaultdict(set)
+    counts: dict[str, int] = defaultdict(int)
+    for u in units:
+        sources[u.id].add(u.source)
+        counts[u.id] += 1
+    out = []
+    for u in units:
+        if counts[u.id] > 1:
+            u = replace(u, problems=(*u.problems, f"duplicate unit id ({', '.join(sorted(sources[u.id]))})"))
+        out.append(u)
+    return out
+
+
 def load_units(root: Path, lang: str, i18n_dir: Path, *,
                content_lang: str | None = None) -> tuple[list[Unit], list[CheckResult]]:
     """Units from approved `knowledge/analysis/user-stories/*.md` and `knowledge/analysis/requirements.md`.
@@ -166,6 +183,7 @@ def load_units(root: Path, lang: str, i18n_dir: Path, *,
                         results.append(_r("publish.unit.placeholder", CheckStatus.FAILED,
                                           f"{unit.id} is a template placeholder row; not publishable",
                                           unit.source))
+    units = _mark_duplicates(units)
     if content_lang is not None and content_lang != lang:
         results.append(_r("publish.language", CheckStatus.UNVERIFIED,
                           f"labels are in '{lang}' but the content is in '{content_lang}'; "

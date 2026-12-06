@@ -169,6 +169,8 @@ def test_observe_unverified_candidate_prints_reads_then_candidates_kind(env):
     code, out = env.run("observe", "--unit", "US-001", stdin={"kind": "candidates", "result": [mine], "error": None})
     assert code == 0 and out["observation"]["status"] == "found" and out["observation"]["remote_id"] == "86x001"
     other = dict(mine, custom_fields=[{"id": "f-id", "value": "US-009"}])
+    # a candidates observation counts only against this run's stored search (I1): observe the search again
+    env.run("observe", "--unit", "US-001", stdin={"kind": "search", "result": bare, "error": None})
     code, out = env.run("observe", "--unit", "US-001", stdin={"kind": "candidates", "result": [other], "error": None})
     assert code == 0 and out["observation"]["status"] == "absent" and out["next_calls"] == []
 
@@ -628,3 +630,131 @@ def test_adopt_ignores_an_absent_observed_before_the_create(env):
     env.now = T0 + timedelta(minutes=7, seconds=1)
     code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
     assert code == 0 and uid not in env.ledger(), ad
+
+
+# --- final review fixes ------------------------------------------------------------------------
+
+def _bare(rid):
+    return {"id": rid, "name": "A title"}
+
+
+def _read(rid, uid):
+    return {"id": rid, "name": "A title", "markdown_description": "x",
+            "custom_fields": [{"id": "f-id", "value": uid}]}
+
+
+def test_candidates_must_cover_every_listed_id(env):
+    env.run("fetch-list")
+    search = {"tasks": [_bare("t1"), _bare("t2")], "has_more": False, "next_page": 0}
+    code, out = env.run("observe", "--unit", "US-001", stdin={"kind": "search", "result": search, "error": None})
+    assert out["observation"]["detail"] == "unverified candidates: t1, t2"
+    code, out = env.run("observe", "--unit", "US-001",
+                        stdin={"kind": "candidates", "result": [_read("t1", "US-009")], "error": None})
+    assert code == 2 and out["observation"]["status"] == "error"
+    assert out["observation"]["detail"] == "candidate reads incomplete"
+    data = json.loads((env.runs() / "observations.json").read_text(encoding="utf-8"))
+    assert [o["detail"] for o in data["observations"]] == ["unverified candidates: t1, t2"]  # kept
+    code, plan = env.run("plan")
+    assert env.actions(plan)["US-001"] == "undetermined"
+    # every listed id read: decided
+    env.run("fetch-list")
+    env.run("observe", "--unit", "US-001", stdin={"kind": "search", "result": search, "error": None})
+    code, out = env.run("observe", "--unit", "US-001", stdin={
+        "kind": "candidates", "result": [_read("t1", "US-009"), _read("t2", "US-008")], "error": None})
+    assert code == 0 and out["observation"]["status"] == "absent"
+
+
+def test_candidates_without_an_earlier_search_is_refused(env):
+    env.run("fetch-list")
+    code, out = env.run("observe", "--unit", "US-001",
+                        stdin={"kind": "candidates", "result": [_read("t1", "US-009")], "error": None})
+    assert code == 2 and out["observation"]["detail"] == "candidate reads incomplete"
+    code, plan = env.run("plan")
+    assert env.actions(plan)["US-001"] == "undetermined"
+
+
+def test_adopt_candidates_checked_against_the_search(env):
+    _, out = env.plan()
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    uid, args = nxt["current_op"]["unit_id"], nxt["call"]["arguments"]
+    env.remote[uid] = env.task(uid, args, "t2")
+    # no earlier search in this run for the unit
+    env.run("fetch-list")
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "candidates", "result": [env.remote[uid]]})
+    assert code == 2 and "candidate reads incomplete" in ad["results"][0]["message"]
+    assert env.ledger()[uid].state == "in_flight"
+    search = {"tasks": [_bare("t1"), _bare("t2")], "has_more": False, "next_page": 0}
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": search})
+    assert code == 2 and len(ad["next_calls"]) == 2
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "candidates", "result": [env.remote[uid]]})
+    assert code == 2 and "candidate reads incomplete" in ad["results"][0]["message"]
+    code, ad = env.run("adopt", "--unit", uid,
+                       stdin={"kind": "candidates", "result": [_read("t1", "US-009"), env.remote[uid]]})
+    assert code == 0 and env.ledger()[uid].state == "published" and env.ledger()[uid].remote_id == "t2", ad
+
+
+def test_plan_treats_old_observations_as_not_observed(env):
+    env.observe_all()
+    env.now = T0 + timedelta(minutes=61)
+    code, out = env.run("plan")
+    assert code == 1
+    item = next(i for i in out["items"] if i["unit_id"] == "US-001")
+    assert item["action"] == "undetermined" and "observation stale; run fetch-list" in item["reason"]
+    # a run started over an hour ago is stale even when an observation inside it is new
+    env.run("observe", "--unit", "US-001", stdin={"kind": "search", "result": env.search_result("US-001")})
+    code, out = env.run("plan")
+    assert env.actions(out)["US-001"] == "undetermined"
+    env.observe_all()
+    code, out = env.run("plan")
+    assert code == 0 and env.actions(out)["US-001"] == "create"
+
+
+def test_update_that_never_landed_is_planned_again(env):
+    publish_all(env)
+    orders = env.root / "knowledge" / "analysis" / "user-stories" / "orders.md"
+    orders.write_text(orders.read_text(encoding="utf-8").replace("one screen", "a single screen"),
+                      encoding="utf-8", newline="\n")
+    _, out = env.plan()
+    code, nxt = env.run("next", "--plan", out["plan_id"])
+    uid = nxt["current_op"]["unit_id"]
+    assert nxt["call"]["tool"] == "clickup_update_task"
+    # the update failed (tool error); the tracker still has the old content
+    code, rec = env.run("record", "--op", nxt["current_op"]["operation_id"],
+                        stdin={"write": {"error": "timeout"}, "readback": None})
+    assert code == 2 and env.ledger()[uid].state == "in_flight"
+    code, ad = env.run("adopt", "--unit", uid, "--accept", stdin={"kind": "read", "result": env.remote[uid]})
+    assert code == 0, ad
+    assert "update did not land" in ad["results"][0]["message"]
+    assert env.ledger()[uid].state == "published"
+    code, out2 = env.plan()
+    assert env.actions(out2)[uid] == "update"
+
+
+def test_adopt_refuses_a_different_remote_id(env):
+    publish_all(env)
+    uid = "US-001"
+    old = env.ledger()[uid].remote_id
+    other = dict(env.remote[uid], id="99z999")
+    code, ad = env.run("adopt", "--unit", uid, "--accept", stdin={"kind": "read", "result": other})
+    assert code == 1 and ad["results"][0]["status"] == "failed"
+    assert "remote id differs" in ad["results"][0]["message"]
+    assert env.ledger()[uid].remote_id == old
+
+
+def test_used_marker_lifecycle(env):
+    used = env.runs() / "current-op.used"
+    _, out = env.plan()
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    used.write_text("x\n", encoding="utf-8")  # the guard marked the write as issued
+    uid, args = nxt["current_op"]["unit_id"], nxt["call"]["arguments"]
+    env.remote[uid] = env.task(uid, args, "86x001")
+    env.run("record", "--op", nxt["current_op"]["operation_id"],
+            stdin={"write": {"id": "86x001"}, "readback": env.remote[uid]})
+    assert not used.exists()
+    used.write_text("x\n", encoding="utf-8")  # a leftover marker
+    _, nxt2 = env.run("next", "--plan", out["plan_id"])
+    assert nxt2["call"] is not None and not used.exists()
+    for cmd in ("fetch-list", "plan"):
+        used.write_text("x\n", encoding="utf-8")
+        env.run(cmd)
+        assert not used.exists(), cmd

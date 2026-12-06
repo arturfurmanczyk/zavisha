@@ -6,6 +6,7 @@ The tool name's suffix after the last `__` is the real gate; the hook matcher on
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,6 +16,8 @@ from .canonical_json import arguments_sha
 
 # Standard library and canonical_json only: the hook must not depend on yaml or any installed package.
 CURRENT_OP_REL = Path(".zavisha") / "publish" / "runs" / "current-op.json"  # tested equal to publish_apply
+# R26: the first matching write creates this marker (exclusive create); while it exists the op is spent.
+USED_REL = Path(".zavisha") / "publish" / "runs" / "current-op.used"  # tested equal to publish_apply
 Verdict = Literal["allow", "ask", "block"]
 
 WRITE_TOOLS = frozenset({"clickup_create_task", "clickup_update_task", "createJiraIssue", "editJiraIssue"})
@@ -23,8 +26,11 @@ READ_TOOLS = frozenset({
     "getJiraIssue", "searchJiraIssuesUsingJql", "getJiraIssueTypeMetaWithFields", "lookupJiraAccountId",
     "listJiraProjects", "listJiraProjectIssueTypesMetadata", "getContentFormatGuide",
 })
+# R28: deletes (any tool name containing "delete") and these are always blocked in a Zavisha project.
+NEVER_TOOLS = frozenset({"clickup_merge_tasks", "clickup_remove_task_from_list"})
 WRITE_CF = frozenset(t.casefold() for t in WRITE_TOOLS)
 READ_CF = frozenset(t.casefold() for t in READ_TOOLS)
+NEVER_CF = frozenset(t.casefold() for t in NEVER_TOOLS)
 # Jira and Confluence are distinctive: anywhere in the suffix. Compass only as a camel-case token or a leading
 # capitalised word, so unrelated names such as `notes_compass` or `compassionate_note` are not trackers.
 COMPASS_RE = re.compile(r"(?<=[a-z])Compass|^Compass")
@@ -34,7 +40,9 @@ FUTURE_SLACK = timedelta(minutes=5)
 REASON_PLAN = "run /publish:publish apply; tracker writes go through the plan"
 REASON_STALE = ("run /publish:publish apply; the current operation is stale or dated in the future; "
                 "tracker writes go through the plan")
-REASON_DELETE = "Zavisha never deletes tracker items"
+REASON_DELETE = "Zavisha never deletes or merges tracker items"
+REASON_USED = "operation already issued; record it, then recover"
+REASON_MARK = "Zavisha tracker guard: cannot mark the current operation as issued; blocking"
 
 
 def is_zavisha_project(root: Path) -> bool:
@@ -74,7 +82,23 @@ def _fresh(op: dict, now: datetime) -> bool:
     return -FUTURE_SLACK <= now - created <= MAX_AGE
 
 
-def decide(payload: dict, root: Path, now: datetime | None = None) -> tuple[Verdict, str]:
+def claim(root: Path) -> tuple[bool, str]:
+    """Mark the current operation as issued (exclusive create). (False, reason) when it already was or the
+    marker cannot be written: the caller blocks (fail closed)."""
+    path = Path(root) / USED_REL
+    try:
+        with open(path, "x", encoding="utf-8") as fh:
+            fh.write(datetime.now(timezone.utc).isoformat() + "\n")
+    except FileExistsError:
+        return False, REASON_USED
+    except OSError:
+        return False, REASON_MARK
+    return True, ""
+
+
+def decide(payload: dict, root: Path, now: datetime | None = None, *, claim_op: bool = True) -> tuple[Verdict, str]:
+    """The verdict for one hook call. A matching write answers "ask" once per current operation: with `claim_op`
+    the marker is created here; the hook script passes False and claims only when its final verdict is ask."""
     if not is_zavisha_project(root):
         return "allow", ""
     name = payload.get("tool_name") if isinstance(payload, dict) else None
@@ -84,7 +108,7 @@ def decide(payload: dict, root: Path, now: datetime | None = None) -> tuple[Verd
         return "allow", ""
     suffix = _suffix(name)
     key = suffix.casefold()
-    if "delete" in key:
+    if "delete" in key or key in NEVER_CF:
         return "block", REASON_DELETE
     exists, op = _read_current_op(root)
     now = now or datetime.now(timezone.utc)
@@ -99,6 +123,13 @@ def decide(payload: dict, root: Path, now: datetime | None = None) -> tuple[Verd
             return "block", REASON_STALE
         if str(op.get("tool", "")).casefold() != key or op.get("arguments_sha") != arguments_sha(tool_input):
             return "block", REASON_PLAN
+        used = Path(root) / USED_REL
+        if os.path.lexists(used):
+            return "block", REASON_USED
+        if claim_op:
+            ok, why = claim(root)
+            if not ok:
+                return "block", why
         return "ask", f"Zavisha publish: {op.get('operation_id')} {op.get('unit_id')}"
     # An unreadable op counts as active (fail closed); a stale one means no apply loop is running.
     active = exists and (op is None or fresh)

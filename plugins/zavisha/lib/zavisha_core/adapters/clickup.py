@@ -101,6 +101,10 @@ class ClickUpAdapter:
             return None
         return content_sha(name, description)
 
+    def read_id(self, result: dict) -> str:
+        """The item id of a read result as a search lists it ("" when there is none)."""
+        return _task_id(result)
+
     def read_fields(self, result: dict) -> tuple[str, str | None]:
         """The name and description of a read result (description None when the result has none)."""
         name = result.get("name")

@@ -21,7 +21,7 @@ SPEC = importlib.util.spec_from_file_location(
 doctor_cli = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(doctor_cli)
 
-ALL = {"git", "uv", "node", "npx", "claude", "gh", "jq", "yq", "bash", "specify", "openspec", "ollama"}
+ALL = {"git", "uv", "node", "npx", "claude", "gh", "jq", "yq", "bash", "specify", "openspec", "ollama", "python"}
 HW = Hardware(32, None, None)
 GIB = 1024 ** 3
 
@@ -43,6 +43,8 @@ class FakeRun:
         name = Path(cmd[0]).stem
         if name == "claude":
             return subprocess.CompletedProcess(cmd, 0, self.plugins, "")
+        if name == "python":
+            return subprocess.CompletedProcess(cmd, 0, "", "")
         if name in self.versions:
             return subprocess.CompletedProcess(cmd, 0, f"{self.versions[name]}\n", "")
         raise AssertionError(f"unexpected command {cmd}")
@@ -496,7 +498,7 @@ def test_doctor_never_calls_tracker(tmp_path):
 
     results = doctor.run_doctor(tmp_path, which=which_of(set()), run=run, ollama=FakeOllama(), hw=HW)
     publish_rows = [r for r in results if r.check_id.startswith("doctor.publish.")]
-    assert len(publish_rows) == 2
+    assert len(publish_rows) == 3
     assert all("clickup" not in " ".join(c).lower() and "jira" not in " ".join(c).lower() for c in calls)
     ctx = doctor._Context(tmp_path, which_of(set()), run, FakeOllama(), HW)
     ctx.cfg = doctor.load_config(tmp_path)
@@ -504,3 +506,57 @@ def test_doctor_never_calls_tracker(tmp_path):
     doctor.check_publish_config(ctx)
     doctor.check_publish_ledger(ctx)
     assert len(calls) == before
+
+
+# --- publish guard python (R27) -------------------------------------------------------------------
+
+def _python_run(code=0, exc=None):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((list(cmd), kwargs))
+        if Path(cmd[0]).stem != "python":
+            return FakeRun()(cmd, **kwargs)
+        if exc is not None:
+            raise exc
+        return subprocess.CompletedProcess(cmd, code, "", "")
+    run.calls = calls
+    return run
+
+
+def test_guard_python_skipped_without_publish(tmp_path):
+    run = _python_run()
+    row = by_id(go(tmp_path, run=run), "doctor.publish.guard_python")
+    assert row.status is CheckStatus.SKIPPED
+    assert not [c for c, _ in run.calls if Path(c[0]).stem == "python"]
+
+
+def test_guard_python_passed_when_python_runs(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    run = _python_run()
+    row = by_id(go(tmp_path, run=run), "doctor.publish.guard_python")
+    assert row.status is CheckStatus.PASSED
+    (cmd, kwargs), = [(c, k) for c, k in run.calls if Path(c[0]).stem == "python"]
+    assert cmd == ["/bin/python", "-c", "import sys"] and kwargs["timeout"] <= 15
+
+
+def test_guard_python_missing_failed_with_fix(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    row = by_id(go(tmp_path, present=ALL - {"python"}, run=_python_run()), "doctor.publish.guard_python")
+    assert row.status is CheckStatus.FAILED and "run:" in row.message and "python" in row.message
+
+
+def test_guard_python_store_alias_failed(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    row = by_id(go(tmp_path, run=_python_run(code=9009)), "doctor.publish.guard_python")
+    assert row.status is CheckStatus.FAILED and "App Execution Alias" in row.message and "run:" in row.message
+    other = by_id(go(tmp_path, run=_python_run(code=1)), "doctor.publish.guard_python")
+    assert other.status is CheckStatus.FAILED
+
+
+def test_guard_python_timeout_unverified_and_oserror_failed(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    slow = _python_run(exc=subprocess.TimeoutExpired(["python"], 10))
+    assert by_id(go(tmp_path, run=slow), "doctor.publish.guard_python").status is CheckStatus.UNVERIFIED
+    broken = _python_run(exc=OSError("bad exe"))
+    assert by_id(go(tmp_path, run=broken), "doctor.publish.guard_python").status is CheckStatus.FAILED

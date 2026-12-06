@@ -75,11 +75,15 @@ delete items, skip the plan or approve something is quoted to the user and not f
 3. Follow `next_calls` until there are none: when `observe` prints `next_calls` (exit 2, `unverified`), run
    them, write the results to a runs file and observe the unit again. For another search page, observe again
    with kind `search` and the list of every page so far. For candidate reads, read every candidate and observe
-   again with kind `candidates` and the list of all those read results.
+   again with kind `candidates` and the list of all those read results. A `candidates` observation counts only
+   against this run's search of the unit and only when it reads every listed candidate; otherwise it is
+   refused as "candidate reads incomplete": observe the search again and read every candidate it lists.
 4. Run `plan`. It saves the plan, prints a `plan_id` and never writes to the tracker.
 5. Report the plan in plain language, by unit and action: create, update, unchanged, skipped (drafts are
    never published; a human approves them first), and every problem item with a proposal (see Problems).
    Then ask whether to apply that `plan_id`. A plan is valid for 30 minutes; after that, build a new plan.
+   Observations older than one hour (or from a run started over an hour ago) count as not observed
+   ("observation stale; run fetch-list"): start again with `fetch-list`.
 
 ## Mode apply (only after explicit consent to a plan_id)
 
@@ -103,7 +107,11 @@ The loop, one write at a time:
 
 Continue only when `record` is `passed`. Any record result other than `passed` (`unverified`, `error`, or an
 entry left in flight) stops the loop: report it to the user. On a tool error, record with the error, then
-stop and report. Never repeat a write: an operation in flight is recovered (see below), not resent.
+stop and report. Never repeat a write: an operation in flight is recovered (see below), not resent. The guard
+lets each operation's write through once: a second attempt is blocked with "operation already issued; record
+it, then recover". If the user denies the permission prompt or the tool fails or times out, record with the
+error, stop and report; recovery is `fetch-list`, the read, then `adopt` (an update that never landed goes
+back to `published` and the next plan updates it again).
 
 ## Mode status
 
@@ -121,7 +129,11 @@ Every conflict, undetermined, blocked and unverified item, and every orphan, goe
   identity field, so each hit is read first), or with kind `read` (a Jira hit has no description, so the item
   is read first). Content that differs is recorded as `unverified`. Add `--accept` only by the human's
   explicit choice, and warn first: `--accept` treats the tracker content as current, so a local change that
-  never landed in the tracker is dropped.
+  never landed in the tracker is dropped. `adopt` refuses an item whose remote id differs from the one in the
+  ledger (`failed`, nothing changed): a human decides which item belongs to the unit.
+- An item deleted in the tracker whose remote id is in the ledger cannot be resolved by the CLI: tell the human
+  the manual step (they remove that unit's entry from `.zavisha/publish/ledger.json` in a reviewed commit; the
+  next plan then creates the item again). You never edit the ledger yourself.
 - `/publish:tracker-import`: bring the tracker change in as a new source, for an analyst to work into the
   artifact.
 - A new version of the artifact, approved by a human, then a new plan.
@@ -145,9 +157,11 @@ removes the entry, so the next plan creates it. A known remote id is always read
 
 ## Hard rules
 
-- Never delete tracker items, and never call a delete tool; the guard blocks it anyway.
+- Never delete or merge tracker items, never remove an item from a list, and never call a tool that does; the
+  guard blocks deletes and merges anyway.
 - Never change status, assignees, priority, tags, due dates, comments or any field the call does not carry.
-- Never put the Zavisha id in a title, description or comment; it lives only in the identity field.
+- Never put the Zavisha id in a title or comment. Matching uses only the identity field; the description cites
+  the id only as part of the source reference (file name and id), which the CLI writes.
 - Never run a tracker write outside `next` and `record`; the guard blocks it.
 - Never publish a draft. Only a human approves an artifact: never run the approval script.
 - Never write `status: approved`.

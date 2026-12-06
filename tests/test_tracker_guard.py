@@ -100,7 +100,7 @@ def test_delete_always_blocked(tmp_path, name):
         root = tmp_path / sub
         root.mkdir()
         verdict, reason = decide(_payload(name), _project(root, op))
-        assert verdict == "block" and reason == "Zavisha never deletes tracker items"
+        assert verdict == "block" and reason == "Zavisha never deletes or merges tracker items"
 
 
 def test_read_tools_allowed(tmp_path):
@@ -154,6 +154,7 @@ def test_hook_json_matcher_covers_both_trackers():
                  "mcp__claude_ai_Atlassian__getAccessibleAtlassianResources", "mcp__ClickUp__ClickUp_create_task",
                  "mcp__a__searchJIRAIssues", "mcp__a__getConfluencePage"):
         assert re.search(matcher, name), name
+    assert matcher.endswith(".*")
     assert not re.search(matcher, "Bash") and not re.search(matcher, "mcp__memory__read")
     hook = entry["hooks"][0]
     assert hook["type"] == "command" and "tracker_guard.py" in hook["command"]
@@ -217,8 +218,8 @@ def test_import_failure_inside_project_blocks(tmp_path):
     assert res.returncode == 0 and res.stderr == b""
 
 
-@pytest.mark.parametrize("name", ["mcp__notes-compass__delete_note", "mcp__fx-compass__list",
-                                  "mcp__fx-compass__clickupish", "mcp__x__compassionate_note"])
+@pytest.mark.parametrize("name", ["mcp__notes-compass__delete_note", "mcp__acme-compass__list",
+                                  "mcp__acme-compass__clickupish", "mcp__x__compassionate_note"])
 def test_unrelated_servers_named_like_trackers_allowed(tmp_path, name):
     for sub, op in (("a", None), ("b", _op())):
         root = _mk(tmp_path / sub)
@@ -256,6 +257,7 @@ def test_names_compare_case_insensitively(tmp_path):
 def test_current_op_path_matches_publish_apply():
     from zavisha_core import tracker_guard
     assert tracker_guard.CURRENT_OP_REL == publish_apply.CURRENT_OP_REL
+    assert tracker_guard.USED_REL == publish_apply.USED_REL
     assert publish_apply.arguments_sha is arguments_sha
 
 
@@ -287,3 +289,44 @@ def test_lowercase_and_uppercase_jira_names_are_tracker_tools(tmp_path):
 def test_snake_case_compass_is_not_a_tracker_tool():
     assert not is_tracker_tool("mcp__x__notes_compass")
     assert is_tracker_tool("mcp__x__createCompassComponent") and is_tracker_tool("mcp__x__Compass_get")
+
+
+def _used(root: Path) -> Path:
+    return root / ".zavisha" / "publish" / "runs" / "current-op.used"
+
+
+def test_current_op_is_single_use(tmp_path):
+    root = _project(tmp_path, _op())
+    assert decide(_payload(), root)[0] == "ask"
+    assert _used(root).is_file()
+    verdict, reason = decide(_payload(), root)
+    assert verdict == "block" and reason == "operation already issued; record it, then recover"
+
+
+def test_marker_not_writable_blocks(tmp_path):
+    root = _project(tmp_path, _op())
+    _used(root).mkdir()  # a directory where the marker file belongs: exclusive create fails
+    assert decide(_payload(), root)[0] == "block"
+
+
+def test_claim_false_checks_but_does_not_mark(tmp_path):
+    root = _project(tmp_path, _op())
+    assert decide(_payload(), root, claim_op=False)[0] == "ask"
+    assert not _used(root).exists()
+
+
+def test_hook_script_marks_once_and_blocks_a_retry(tmp_path):
+    root = _project(tmp_path, _op())
+    first = _run(json.dumps(_payload(cwd=str(root))), root)  # env root and cwd are the same project
+    assert first.returncode == 0 and b'"ask"' in first.stdout, first.stderr
+    again = _run(json.dumps(_payload()), root)
+    assert again.returncode == 2 and b"operation already issued" in again.stderr
+
+
+@pytest.mark.parametrize("name", ["mcp__clickup__clickup_merge_tasks", "mcp__clickup__clickup_remove_task_from_list",
+                                  "mcp__x__CLICKUP_MERGE_TASKS"])
+def test_merge_and_remove_from_list_always_blocked(tmp_path, name):
+    for sub, op in (("a", None), ("b", _op())):
+        root = _mk(tmp_path / sub)
+        verdict, reason = decide(_payload(name, {}), _project(root, op))
+        assert verdict == "block" and reason == "Zavisha never deletes or merges tracker items"

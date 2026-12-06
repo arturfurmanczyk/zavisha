@@ -18,7 +18,7 @@ The CLI's result rows unchanged, a plain-language plan by unit and action with i
 - Continuing the loop after any `record` result other than `passed`.
 - Building a read call by hand instead of using `readback`, `readback --op` or `status --json`'s `read_call`.
 - Calling a delete tool, or changing status, assignees, priority, tags or due date.
-- Putting the Zavisha id in a title, description or comment.
+- Putting the Zavisha id in a title or comment (the description cites it only in the source reference).
 - Passing `adopt --accept` without the human's explicit choice and the warning that a never-landed local change is dropped.
 - Adopting an absent result for an in-flight create after a single search.
 - Publishing a draft, running the approval script or writing `status: approved`.

@@ -34,7 +34,8 @@ read `skipped` or `unverified` as `passed`.
 Rows: `doctor.config`, `doctor.tool.<name>`, `doctor.engine.version`, `doctor.engine.conflict`,
 `doctor.judge`, `doctor.ollama`, `doctor.privacy.full`, `doctor.media.whisper`, `doctor.code-review`,
 `doctor.drift`, `doctor.publish.config`, `doctor.publish.ledger` (both read local files only; the fix is
-`/publish:publish setup` or `/publish:publish status`). Exit code: 0 nothing failed, 1 something failed, 2 something is unverified or errored.
+`/publish:publish setup` or `/publish:publish status`), `doctor.publish.guard_python` (the tracker guard hook
+runs `python`; the row checks that it is on PATH and starts, and the fix is installing Python). Exit code: 0 nothing failed, 1 something failed, 2 something is unverified or errored.
 
 ## 3. For each failed row, give the human's command
 

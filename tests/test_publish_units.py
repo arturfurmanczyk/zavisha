@@ -182,3 +182,14 @@ def test_content_is_never_rewritten(project):
     reasons = " ".join(publish_markdown.unsupported(story.body))
     assert "link" in reasons and "html" in reasons
     assert "**Priority:** **must**" in by_id(units)["REQ-001"].body
+
+
+def test_duplicate_unit_id_across_files_blocks_every_copy(project):
+    stories_dir = project / "knowledge" / "analysis" / "user-stories"
+    shutil.copy(stories_dir / "orders.md", stories_dir / "orders-copy.md")
+    units, _ = pu.load_units(project, "en", I18N)
+    dupes = [u for u in units if u.id == "US-001"]
+    assert len(dupes) == 2
+    expected = "duplicate unit id (knowledge/analysis/user-stories/orders-copy.md, knowledge/analysis/user-stories/orders.md)"
+    assert all(expected in u.problems for u in dupes)
+    assert not any(p.startswith("duplicate") for u in units if u.id in ("REQ-001", "NFR-001") for p in u.problems)

@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__.*([Cc]lick[Uu]p_|[Jj]ira|JIRA|[Cc]onfluence|[Aa]tlassian|[Cc]ompass)",
+        "matcher": "mcp__.*([Cc]lick[Uu]p_|[Jj]ira|JIRA|[Cc]onfluence|[Aa]tlassian|[Cc]ompass).*",
         "hooks": [
           {
             "type": "command",

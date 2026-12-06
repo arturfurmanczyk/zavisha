@@ -113,6 +113,10 @@ class JiraAdapter:
             return None  # missing, or not Markdown text (for example ADF): not comparable
         return content_sha(summary, description)
 
+    def read_id(self, result: dict) -> str:
+        """The item id of a read result as a search lists it ("" when there is none)."""
+        return _key(result)
+
     def read_fields(self, result: dict) -> tuple[str, str | None]:
         """The summary and description of a read result (description None when missing or not Markdown text)."""
         f = _fields(result)

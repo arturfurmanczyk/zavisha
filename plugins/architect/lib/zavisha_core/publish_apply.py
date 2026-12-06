@@ -17,7 +17,9 @@ Nothing here talks to a tracker. One write at a time:
 
 Adopt records the tracker item with local_sha = current canonical sha. Equal content: `published`, so the
 next plan is `unchanged`. Different content: `unverified` (the plan shows a conflict) unless `accept` is set,
-which a human chooses for a tracker that always converts the content."""
+which a human chooses for a tracker that always converts the content. Exceptions: an in_flight update whose
+recovery read still shows the content recorded before it did not land, so it returns to `published` with the
+previous local sha (the next plan updates again); a remote id that differs from the ledger's is refused."""
 from __future__ import annotations
 
 import json
@@ -33,11 +35,12 @@ from .publish_config import Destination
 from .publish_ledger import Ledger, LedgerEntry, iso_utc, parse_utc, save_ledger
 from .publish_plan import RUNS_REL, Observation, build_plan, default_check, load_plan, save_plan
 from .publish_units import Unit, canonical_sha
-from .adapters.tracker import ToolCall, TrackerAdapter, content_sha, error_text
+from .adapters.tracker import UNVERIFIED, ToolCall, TrackerAdapter, content_sha, error_obs, error_text
 from .results import CheckResult, CheckStatus, exit_code
 
 OBSERVATIONS_REL = RUNS_REL / "observations.json"
 CURRENT_OP_REL = RUNS_REL / "current-op.json"
+USED_REL = RUNS_REL / "current-op.used"  # R26: written by the guard hook when it lets the write through
 OP_FILE = "op-{}.json"
 WRITE_ACTIONS = ("create", "update")
 PROBLEM_ACTIONS = ("conflict", "blocked", "undetermined")
@@ -45,6 +48,13 @@ IN_FLIGHT_MSG = "operation in flight; run fetch-list, observe and adopt"
 # R21: absence of an in_flight create with no remote id is adopted only after two absent identity searches at
 # least this far apart (search indexes lag).
 ABSENT_RECHECK = timedelta(seconds=60)
+# R25: `plan` counts an observation older than this (or any observation of a run started longer ago) as not
+# observed. Separate from the plan's own 30-minute limit and from the R21 recheck.
+OBSERVATION_MAX_AGE = timedelta(hours=1)
+STALE_MSG = "observation stale; run fetch-list"
+INCOMPLETE_CANDIDATES = "candidate reads incomplete"
+# local_sha of an entry whose pre-update local sha is lost: never equal to a real sha, so the plan says update
+UNKNOWN_PREVIOUS = "unknown-previous-local-sha"
 
 
 @dataclass
@@ -114,6 +124,14 @@ def load_run_observations(root: Path) -> list[Observation]:
     return out
 
 
+def run_started_at(root: Path) -> datetime | None:
+    """When this run started; None when there is no run or the time is unreadable."""
+    try:
+        return parse_utc(_read_run(root)["started_at"])
+    except (FileNotFoundError, OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+        return None
+
+
 def store_observation(root: Path, obs: Observation, *, replace_absent: bool = False) -> None:
     """Replace the unit's observation in the current run (last wins). Raises FileNotFoundError without a run.
 
@@ -163,6 +181,41 @@ def _observe(adapter: TrackerAdapter, dest: Destination, unit_id: str, kind: str
         return adapter.observe(unit_id, result, error, now, kind=kind, identity_field=dest.identity_field)
     except (ValueError, TypeError) as exc:
         return _r("publish.observe", CheckStatus.ERROR, f"cannot read the tracker result: {exc}", unit_id)
+
+
+def _stored(root: Path, unit_id: str) -> Observation | None:
+    try:
+        observations = load_run_observations(root)
+    except ValueError:
+        return None
+    return next((o for o in observations if o.unit_id == unit_id), None)
+
+
+def _candidates_gate(root: Path, adapter: TrackerAdapter, unit_id: str, result: object,
+                     now: datetime) -> Observation | None:
+    """A `candidates` observation counts only against this run's search of the unit: the stored observation
+    must be the "unverified candidates:" error and the reads must cover every listed id. Else an error
+    observation (undetermined); None when the reads may be decided."""
+    stored = _stored(root, unit_id)
+    if stored is None or stored.status != "error" or not stored.detail.startswith(UNVERIFIED):
+        return error_obs(unit_id, INCOMPLETE_CANDIDATES, now)
+    listed = {i.strip() for i in stored.detail[len(UNVERIFIED):].split(",") if i.strip()}
+    reads = result if isinstance(result, list) else [result]
+    read_ids = {adapter.read_id(r) for r in reads if isinstance(r, dict)}
+    if not listed or not listed <= read_ids:
+        return error_obs(unit_id, INCOMPLETE_CANDIDATES, now)
+    return None
+
+
+def _remember_candidates(root: Path, obs: Observation, now: datetime) -> None:
+    """Store an "unverified candidates:" search seen by adopt, so the candidate reads can be checked against it."""
+    try:
+        store_observation(root, obs)
+    except FileNotFoundError:
+        start_run(root, now)
+        store_observation(root, obs)
+    except (OSError, UnicodeDecodeError, ValueError):
+        pass  # the later candidates adopt is refused (fail closed)
 
 
 # --- commands ----------------------------------------------------------------------------------
@@ -216,6 +269,13 @@ def observe(root: Path, dest: Destination, adapter: TrackerAdapter, unit_id: str
     obs = _observe(adapter, dest, unit_id, kind, result, error, now)
     if isinstance(obs, CheckResult):
         return Outcome([obs], {"observation": None, "next_calls": []})
+    if kind == "candidates" and not error:
+        refused = _candidates_gate(root, adapter, unit_id, result, now)
+        if refused is not None:  # not stored: the search's own observation stays (undetermined)
+            return Outcome([_r("publish.observe", CheckStatus.UNVERIFIED,
+                               f"not observed: {INCOMPLETE_CANDIDATES}; observe the search again, run every "
+                               "candidate read it lists, then observe them with kind candidates", unit_id)],
+                           {"observation": _obs_json(refused), "next_calls": []})
     try:
         store_observation(root, obs)
     except FileNotFoundError as exc:
@@ -253,6 +313,11 @@ def plan(root: Path, units: Sequence[Unit], load_rows: Sequence[CheckResult], le
         observations = load_run_observations(root)
     except ValueError as exc:
         return Outcome([_r("publish.plan", CheckStatus.ERROR, str(exc), OBSERVATIONS_REL.as_posix())])
+    started = run_started_at(root)
+    run_stale = started is None or now - started > OBSERVATION_MAX_AGE
+    observations = [o if not run_stale and now - o.observed_at <= OBSERVATION_MAX_AGE
+                    else Observation(o.unit_id, "error", None, None, o.observed_at, STALE_MSG)
+                    for o in observations]
     skipped = [r for r in load_rows if r.check_id == "publish.unit.draft"]
     info = [r for r in load_rows if r.check_id == "publish.language"]
     other = [r for r in load_rows if r.check_id not in ("publish.unit.draft", "publish.unit.placeholder",
@@ -291,23 +356,33 @@ def read_current_op(root: Path) -> dict | None:
     return data if isinstance(data, dict) else {}
 
 
+def _remove_used(root: Path) -> None:
+    (Path(root) / USED_REL).unlink(missing_ok=True)
+
+
 def _remove_current_op(root: Path, operation_id: str | None = None) -> None:
-    """Remove current-op.json; with an operation id, only when it names that operation."""
+    """Remove current-op.json and the guard's used marker; with an operation id, only when current-op names that
+    operation (without one, a leftover marker goes even when there is no current-op)."""
     path = _current_op_path(root)
     if not path.is_file():
+        if operation_id is None:
+            _remove_used(root)
         return
     if operation_id is not None and (read_current_op(root) or {}).get("operation_id") != operation_id:
         return
     path.unlink(missing_ok=True)
+    _remove_used(root)
 
 
 def _op_path(root: Path, operation_id: str) -> Path:
     return Path(root) / RUNS_REL / OP_FILE.format(operation_id)
 
 
-def _save_sent(root: Path, operation_id: str, unit: Unit, local_sha: str, now: datetime) -> None:
+def _save_sent(root: Path, operation_id: str, unit: Unit, local_sha: str, now: datetime,
+               previous_local_sha: str | None = None) -> None:
     data = {"operation_id": operation_id, "unit_id": unit.id, "title": unit.title, "body": unit.body,
-            "local_sha": local_sha, "content_sha": content_sha(unit.title, unit.body), "created_at": iso_utc(now)}
+            "local_sha": local_sha, "content_sha": content_sha(unit.title, unit.body), "created_at": iso_utc(now),
+            "previous_local_sha": previous_local_sha}
     path = _op_path(root, operation_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
@@ -368,13 +443,15 @@ def next_op(root: Path, plan_id: str, units: Sequence[Unit], ledger: Ledger, des
                                     e.remote_sha, now, item.operation_id, "in_flight")
         except ValueError as exc:
             return Outcome([_r("publish.next", CheckStatus.ERROR, f"cannot build the call: {exc}", unit.id)], empty)
-        _save_sent(root, item.operation_id, unit, p.local_shas[unit.id], now)
+        _save_sent(root, item.operation_id, unit, p.local_shas[unit.id], now,
+                   e.local_sha if item.action == "update" and e is not None else None)
         ledger.upsert(entry)
         save_ledger(root, ledger)
         op = {"operation_id": item.operation_id, "plan_id": p.plan_id, "unit_id": unit.id, "tool": call.tool,
               "arguments_sha": arguments_sha(call.arguments), "created_at": iso_utc(now)}
         path = _current_op_path(root)
         path.parent.mkdir(parents=True, exist_ok=True)
+        _remove_used(root)  # a new operation: the guard lets its write through once
         _atomic_write(path, json.dumps(op, indent=2, ensure_ascii=False) + "\n")
         readback = call_json(adapter.read_call(dest, entry.remote_id)) if entry.remote_id else None
         how = "read it back with readback" if readback else "pipe the write result to readback --op " + item.operation_id
@@ -469,6 +546,12 @@ def adopt(root: Path, unit_id: str, data: object, units: Sequence[Unit], ledger:
     obs = _observe(adapter, dest, unit_id, kind, result, error, now)
     if isinstance(obs, CheckResult):
         return Outcome([obs], empty)
+    if kind == "candidates" and not error and obs.status != "error":
+        refused = _candidates_gate(root, adapter, unit_id, result, now)
+        if refused is not None:
+            obs = refused
+    elif obs.status == "error" and obs.detail.startswith(UNVERIFIED):
+        _remember_candidates(root, obs, now)
     old = ledger.for_target(dest.target).get(unit_id)
     if obs.status == "error":
         nxt = [call_json(c) for c in follow_up_calls(adapter, dest, unit_id, obs, result)]
@@ -504,6 +587,24 @@ def adopt(root: Path, unit_id: str, data: object, units: Sequence[Unit], ledger:
         read = adapter.read_call(dest, obs.remote_id)
         return Outcome([_r(cid, CheckStatus.UNVERIFIED, f"found {obs.remote_id} without its content; run the read "
                            "call and adopt again with kind read", unit_id)], {"next_calls": [call_json(read)]})
+    if old is not None and old.remote_id and obs.remote_id != old.remote_id:
+        return Outcome([_r(cid, CheckStatus.FAILED, f"remote id differs from the ledger ({obs.remote_id} found, "
+                           f"{old.remote_id} recorded); a human decides which item is the unit's; nothing changed",
+                           unit_id)], empty)
+    if (old is not None and old.state == "in_flight" and old.remote_id and old.remote_sha
+            and obs.remote_sha == old.remote_sha):
+        # The update never landed (tool error, timeout or a denied prompt): the tracker still shows the content
+        # recorded before it. Back to published with the previous local sha, so the next plan says update.
+        sent = _load_sent(root, old.operation_id, unit_id) or {}
+        previous = sent.get("previous_local_sha")
+        old.local_sha = previous if isinstance(previous, str) and previous else UNKNOWN_PREVIOUS
+        old.state = "published"
+        ledger.upsert(old)
+        save_ledger(root, ledger)
+        _remove_current_op(root, old.operation_id)
+        _op_path(root, old.operation_id).unlink(missing_ok=True)
+        return Outcome([_r(cid, CheckStatus.PASSED, f"{obs.remote_id} still shows the content recorded before the "
+                           "update: the update did not land; the next plan updates it again", unit_id)], empty)
     url = old.remote_url if old is not None and old.remote_id == obs.remote_id and old.remote_url else ""
     op = old.operation_id if old is not None else uuid.uuid4().hex
     differs = obs.remote_sha != content_sha(unit.title, unit.body)

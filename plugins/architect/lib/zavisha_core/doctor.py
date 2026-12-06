@@ -35,6 +35,12 @@ from .upgrade import actionable, plan_upgrade
 
 TOOLS = ("git", "uv", "node", "npx", "claude", "gh", "jq", "specify", "openspec", "cc-review", "ollama")
 ENGINE_TIMEOUT_S = 30
+GUARD_PYTHON_TIMEOUT_S = 10
+WINDOWS_STORE_ALIAS_EXIT = 9009
+GUARD_PYTHON_FIX = ("install Python 3 (https://www.python.org/downloads/) with `python` on PATH, then check that "
+                    "`python -c \"import sys\"` runs in a new terminal")
+GUARD_PYTHON_ALIAS_FIX = ("install Python 3 (https://www.python.org/downloads/) and turn off the python App "
+                          "Execution Alias (Settings > Apps > Advanced app settings > App execution aliases)")
 NER_PROBE_TEXT = "Anna Kowalska works for Acme Ltd in Warsaw."
 CATALOG = Path(__file__).with_name("data") / "ollama_models.json"
 _VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
@@ -380,6 +386,36 @@ def check_publish_ledger(ctx: _Context) -> list[CheckResult]:
     return [_r(check_id, CheckStatus.PASSED, f"{len(mine)} published unit(s) recorded, none unconfirmed")]
 
 
+def check_publish_guard_python(ctx: _Context) -> list[CheckResult]:
+    """The tracker guard hook runs `python`: it must resolve on PATH and start (the Windows Store alias does not)."""
+    check_id = "doctor.publish.guard_python"
+    if ctx.cfg is None or ctx.cfg.publish_target == "none":
+        return [_r(check_id, CheckStatus.SKIPPED, "publish.target is none or unknown; the tracker guard is not needed")]
+    exe = ctx.which("python")
+    if not exe:
+        return [_r(check_id, CheckStatus.FAILED,
+                   f"python is not on PATH; the publish tracker guard hook needs it; run: {GUARD_PYTHON_FIX}")]
+    try:
+        proc = ctx.run([exe, "-c", "import sys"], cwd=ctx.root, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=GUARD_PYTHON_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return [_r(check_id, CheckStatus.UNVERIFIED,
+                   f"`python -c \"import sys\"` timed out after {GUARD_PYTHON_TIMEOUT_S} s")]
+    except OSError as exc:
+        return [_r(check_id, CheckStatus.FAILED,
+                   f"python at {exe} cannot be started ({exc}); the publish tracker guard hook needs it; "
+                   f"run: {GUARD_PYTHON_FIX}")]
+    if proc.returncode == WINDOWS_STORE_ALIAS_EXIT:
+        return [_r(check_id, CheckStatus.FAILED,
+                   f"python at {exe} is the Windows Store App Execution Alias (exit 9009), not Python; "
+                   f"the publish tracker guard hook needs a real python; run: {GUARD_PYTHON_ALIAS_FIX}")]
+    if proc.returncode != 0:
+        return [_r(check_id, CheckStatus.FAILED,
+                   f"`python -c \"import sys\"` exited with code {proc.returncode}; the publish tracker guard hook "
+                   f"needs a working python; run: {GUARD_PYTHON_FIX}")]
+    return [_r(check_id, CheckStatus.PASSED, f"python at {exe} runs; the publish tracker guard hook can start")]
+
+
 CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.config", check_config),
     ("doctor.tool", check_tools),
@@ -393,6 +429,7 @@ CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.drift", check_drift),
     ("doctor.publish.config", check_publish_config),
     ("doctor.publish.ledger", check_publish_ledger),
+    ("doctor.publish.guard_python", check_publish_guard_python),
 )
 
 
