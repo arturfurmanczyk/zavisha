@@ -57,6 +57,14 @@ def test_whitelist_blocks_everything_else(md, reason):
 
 
 @pytest.mark.parametrize("md, reason", [
+    ("- -", "nested list"),
+    ("- +", "nested list"),
+    ("- *", "nested list"),
+    ("-     code", "code block"),
+    ("-	code", "code block"),
+    ("-  two spaces", "unknown construct"),
+    ("-    four spaces", "unknown construct"),
+    ("- ", "unknown construct"),
     ("- - a", "nested list"),
     ("- + a", "nested list"),
     ("- * a", "nested list"),

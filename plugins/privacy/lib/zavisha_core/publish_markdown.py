@@ -19,14 +19,14 @@ _BARE_URL = re.compile(r"(?<![A-Za-z0-9])(?:https?://|www\.)", re.IGNORECASE)
 _HTML = re.compile(r"<[?!A-Za-z/]")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|mailto:", re.IGNORECASE)
 _ENTITY = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);")
-_BLOCK_START = re.compile(r"^(?:([-+*])[ 	]|#{1,6}(?:[ 	]|$)|```|~~~|\||>|\d+[.)](?:[ 	]|$)|\[[ xX]\](?:[ 	]|$))")
+_BLOCK_START = re.compile(r"^(?:([-+*])(?:[ 	]|$)|#{1,6}(?:[ 	]|$)|```|~~~|\||>|\d+[.)](?:[ 	]|$)|\[[ xX]\](?:[ 	]|$))")
 _EMPHASIS_STAR = re.compile(r"(?<!\s)\*|\*(?!\s)")  # a star touching a non-space; a lone " * " is literal
 _EMPHASIS_UNDERSCORE = re.compile(r"(?<![^\W_])_|_(?![^\W_])")  # not between two letters/digits
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 _RULE = re.compile(r"^ {0,3}([-*_])(?: *\1){2,} *$")
 _SETEXT = re.compile(r"^ {0,3}(?:=+|-{1,2}) *$")
 _BULLET = re.compile(r"^([ \t]*)[*+-][ \t]+")
-_FLAT_BULLET = re.compile(r"^-[ \t]+(.*)$")
+_FLAT_BULLET = re.compile(r"^-([ \t]+)(.*)$")
 _ORDERED = re.compile(r"^[ \t]*\d+[.)](?:[ \t]|$)")
 _TASK = re.compile(r"^\[[ xX]\](?:[ \t]|$)")
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
@@ -136,7 +136,14 @@ def unsupported(md: str) -> list[str]:
             continue
         flat = _FLAT_BULLET.match(line)
         if flat:
-            add(*_bullet_content_reasons(flat.group(1)))
+            gap, content = flat.group(1), flat.group(2)
+            if gap != " ":
+                columns = len(gap.replace("	", "    "))
+                add("code block" if "	" in gap or columns >= 5 else "unknown construct")
+            elif not content.strip():
+                add("unknown construct")
+            else:
+                add(*_bullet_content_reasons(content))
             continue
         if bullet or stripped == "-":
             add("unknown construct")  # `*` / `+` markers or an empty item
