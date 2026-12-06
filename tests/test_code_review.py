@@ -351,10 +351,14 @@ def test_structured_severity_and_location_forms():
                                               CodeFinding("minor", "docs/b.md", None, "Something is wrong.")]
 
 
-def test_structured_calibrated_severity_wins():
-    text = structured(block(1, "Critical", "a.py:1", calibrated="Important (Critical -> Important)"),
+def test_structured_calibration_never_lowers_a_finding():
+    down = structured(block(1, "Critical", "a.py:1", calibrated="Important (Critical -> Important)"),
                       {"Critical": 1, "Important": 0, "Minor": 0, "Notable": 0})
-    assert [f.severity for f in code_review.parse_report(text)] == ["major"]
+    [finding] = code_review.parse_report(down)
+    assert finding.severity == "critical" and "calibrated critical -> important" in finding.message
+    up = structured(block(1, "Minor", "a.py:1", calibrated="**Critical** (Minor -> Critical)"),
+                    {"Critical": 0, "Important": 0, "Minor": 1, "Notable": 0})
+    assert [f.severity for f in code_review.parse_report(up)] == ["critical"]
 
 
 def test_structured_removed_findings_are_ignored():
@@ -384,10 +388,68 @@ def test_structured_doubtful_report_is_unverified(text):
     assert code_review.parse_report(text).status is CheckStatus.UNVERIFIED
 
 
-def test_structured_fixed_findings_are_not_open():
-    text = structured(block(1, "Critical", "a.py:1", resolution="fixed (round 1)") + block(2, "Minor", "b.py:2"),
-                      {"Critical": 1, "Important": 0, "Minor": 1, "Notable": 0})
-    assert code_review.parse_report(text) == [CodeFinding("minor", "b.py", 2, "Something is wrong.")]
+def test_structured_fixed_is_impossible_under_no_fix():
+    fixed_block = structured(block(1, "Critical", "a.py:1", resolution="fixed (round 1)"),
+                             {"Critical": 1, "Important": 0, "Minor": 0, "Notable": 0})
+    assert code_review.parse_report(fixed_block).status is CheckStatus.UNVERIFIED
+    fixed_count = structured("", {"Critical": 0}).replace("| Critical | 0 | 0 | 0 |", "| Critical | 1 | 1 | 0 |")
+    assert code_review.parse_report(fixed_count).status is CheckStatus.UNVERIFIED
+
+
+def test_structured_total_row_alone_is_cross_checked():
+    text = ("# Review Findings\n\n## Summary\n\n| Severity | Found | Fixed | Remaining |\n|---|---|---|---|\n"
+            "| **Total** | **5** | **0** | **5** |\n\n## Findings\n\n" + block(1, "Critical", "a.py:1"))
+    assert code_review.parse_report(text).status is CheckStatus.UNVERIFIED
+
+
+def test_structured_body_lines_never_override_fields():
+    body = block(1, "Critical", "a.py:1").replace("Because.", "Because.\n- **Severity:** Minor\n- **File:** z.py:9")
+    text = structured(body, {"Critical": 1, "Important": 0, "Minor": 0, "Notable": 0})
+    assert code_review.parse_report(text) == [CodeFinding("critical", "a.py", 1, "Something is wrong.")]
+
+
+@pytest.mark.parametrize("hidden", [
+    "#### FINDING-1\n- **Severity:** Critical\n- **File:** a.py:1\n",
+    "### Finding 1\n- **Severity:** Critical\n",
+    "### [CRITICAL] a.py:1 - SQL injection\n",
+])
+def test_structured_zero_total_refused_when_findings_hide_elsewhere(hidden):
+    text = structured(hidden, {"Critical": 0, "Important": 0, "Minor": 0, "Notable": 0})
+    assert code_review.parse_report(text).status is CheckStatus.UNVERIFIED
+
+
+def test_structured_zero_with_only_removed_findings_is_zero():
+    removed = ("## Removed Findings (Meta-Review)\n\n### FINDING-1 (removed as false-positive)\n"
+               "- **Severity:** Critical\n- **File:** z.py:1\n")
+    text = structured("", {"Critical": 0, "Important": 0, "Minor": 0, "Notable": 0}, extra=removed)
+    assert code_review.parse_report(text) == []
+
+
+def test_structured_simplified_notable_block_is_accepted():
+    notable = "### FINDING-2\n- **Severity:** Notable\n- **Category:** naming could be clearer\n\n"
+    text = structured(block(1, "Minor", "a.py:1") + notable, {"Critical": 0, "Important": 0, "Minor": 1, "Notable": 1})
+    assert code_review.parse_report(text) == [CodeFinding("minor", "a.py", 1, "Something is wrong."),
+                                              CodeFinding("minor", "", None, "naming could be clearer")]
+
+
+def test_structured_crlf_and_emphasis_variants():
+    text = structured(block(1, "`Critical`", "a.py:1"), {"Critical": 1, "Important": 0, "Minor": 0, "Notable": 0})
+    assert [f.severity for f in code_review.parse_report(text.replace("\n", "\r\n"))] == ["critical"]
+
+
+def test_structured_removed_finding_counted_in_summary_is_a_mismatch():
+    removed = ("## Removed Findings (Meta-Review)\n\n### FINDING-2 (removed as false-positive)\n"
+               "- **Severity:** Critical\n- **File:** z.py:1\n")
+    text = structured(block(1, "Minor", "a.py:1"), {"Critical": 1, "Important": 0, "Minor": 1, "Notable": 0},
+                      extra=removed)
+    assert code_review.parse_report(text).status is CheckStatus.UNVERIFIED
+
+
+def test_remaining_findings_bullets_are_not_fields():
+    tail = "## Remaining Findings\n\n- **Critical:** FINDING-1 (division by ten)\n"
+    text = structured(block(1, "Critical", "a.py:1"), {"Critical": 1, "Important": 0, "Minor": 0, "Notable": 0},
+                      extra=tail)
+    assert code_review.parse_report(text) == [CodeFinding("critical", "a.py", 1, "Something is wrong.")]
 
 
 def test_write_permission_is_an_edit_rule_in_absolute_form():

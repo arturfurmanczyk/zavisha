@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- Code review: the report cc-review actually writes (`### FINDING-N` blocks with a Summary table) is now read; the run checks that the Summary counts match the finding blocks and stays `unverified` when they do not. Findings removed by cc-review's meta-review or already fixed are left out, and a calibrated severity wins over the original one.
+- Code review: the report cc-review actually writes (`### FINDING-N` blocks with a Summary table) is now read; the run checks that the Summary counts match the finding blocks and stays `unverified` when they do not. Findings removed by cc-review's meta-review are left out; a finding reported as fixed (impossible under `--no-fix`), a body line that repeats a field, or a zero count while finding-like lines remain all give `unverified`, and a calibrated severity can raise a finding but never lower it.
 - Code review: the only write permission for the headless run is now an `Edit` rule on the report file in the absolute `//` path form that Claude Code matches. The earlier `Write(...)` rule never matched, so cc-review could not save its report and every real run ended `unverified`.
 
 ## [0.4.0]

@@ -138,13 +138,31 @@ def _summary_found(text: str) -> dict[str, int]:
     return counts
 
 
+_SEVERITY_RANK = {"minor": 0, "major": 1, "critical": 2}
+_ANY_FINDING_HEAD = re.compile(r"^#{1,6}\s*finding\b", re.IGNORECASE)
+_SEVERITY_LINE = re.compile(r"^-\s+\*\*\s*(calibrated\s+)?severity\s*:", re.IGNORECASE)
+_BRACKET_HEAD = re.compile(r"^#{1,6}\s*\[[A-Za-z]+\]")
+
+
+def _label(value: str) -> str:
+    """First word of a field value without Markdown emphasis or code marks, lower case."""
+    words = value.split()
+    return words[0].strip("*`_").lower() if words else ""
+
+
 def parse_structured(text: str) -> list[CodeFinding] | CheckResult:
     """Findings of the report format cc-review documents (### FINDING-N blocks); see the module docstring.
 
-    Fail closed: a block without a known severity, a file or a "What is wrong" line, or a Found count in the
-    Summary table that differs from the blocks read (Critical + Important + Minor rows), makes the report
-    `unverified`. Zero findings need a Summary table whose Total row says 0. Findings resolved as fixed are
-    not open and are left out."""
+    Fail closed, because a doubtful report must never become a confident list or zero findings:
+    - fields are read only from the field list at the top of a block, first occurrence wins;
+    - a block without a known severity, or (except Notable) without a file or a "What is wrong" line, is
+      `unverified`;
+    - Zavisha always runs `--no-fix`, so a block resolved as fixed, or a Fixed count above 0, is `unverified`;
+    - the Summary counts must match the blocks: the Critical + Important + Minor rows against the
+      non-Notable blocks, and the Total row against all blocks;
+    - zero findings need a Summary Total of 0 and no finding-like line anywhere in the text;
+    - a calibrated severity never lowers a finding: the more severe of the two is kept and the message says
+      what cc-review calibrated."""
     blocks: list[dict] = []
     current: dict | None = None
     section = ""
@@ -157,7 +175,7 @@ def parse_structured(text: str) -> list[CodeFinding] | CheckResult:
         head = _FINDING_HEAD.match(line)
         if head:
             removed = section.startswith("removed") or "removed" in head.group("rest").lower()
-            current = None if removed else {"fields": {}, "what": None}
+            current = None if removed else {"fields": {}, "what": None, "in_fields": True}
             if current is not None:
                 blocks.append(current)
             expect_what = False
@@ -165,9 +183,11 @@ def parse_structured(text: str) -> list[CodeFinding] | CheckResult:
         if current is None:
             continue
         field = _FIELD.match(line)
-        if field:
-            current["fields"][field.group("key").strip().lower()] = field.group("value").strip()
+        if field and current["in_fields"]:
+            current["fields"].setdefault(field.group("key").strip().lower(), field.group("value").strip())
             continue
+        if line and not field:
+            current["in_fields"] = False  # the field list ends at the first other line
         what = _WHAT.match(line)
         if what:
             inline = what.group("inline").strip()
@@ -175,39 +195,60 @@ def parse_structured(text: str) -> list[CodeFinding] | CheckResult:
                 current["what"] = inline
             expect_what = not inline
             continue
-        if expect_what and line:
-            if not line.startswith("**"):
+        if expect_what and line and not line.startswith("```"):
+            if not (line.startswith("**") and line.endswith(":**")):  # the next part's label: no message
                 current["what"] = line
             expect_what = False
+    summary = _summary_found(text)
+    if summary.get("fixed", 0):
+        return _unverified("cc-review report says findings were fixed, but the review runs with --no-fix")
     findings: list[CodeFinding] = []
     counted = 0
     for item in blocks:
         fields = item["fields"]
-        label = (fields.get("calibrated severity") or fields.get("severity") or "").split()
-        if not label:
+        original = _label(fields.get("severity", ""))
+        calibrated = _label(fields.get("calibrated severity", ""))
+        if not original:
             return _unverified("cc-review report has a finding without a severity")
-        word = label[0].strip("*").lower()
-        severity = SEVERITY_MAP.get(word)
-        if severity is None:
-            return _unverified(f"cc-review report has an unknown severity {word!r}")
-        original = (fields.get("severity") or word).split()[0].lower()
-        if original != "notable":
+        for word in (original, calibrated):
+            if word and word not in SEVERITY_MAP:
+                return _unverified(f"cc-review report has an unknown severity {word!r}")
+        severity = SEVERITY_MAP[original]
+        note = ""
+        if calibrated and calibrated != original:
+            if _SEVERITY_RANK[SEVERITY_MAP[calibrated]] > _SEVERITY_RANK[severity]:
+                severity = SEVERITY_MAP[calibrated]
+            note = f" (cc-review calibrated {original} -> {calibrated})"
+        notable = original == "notable"
+        if not notable:
             counted += 1
-        location = fields.get("file", "")
-        if not location:
-            return _unverified("cc-review report has a finding without a file")
-        if not item["what"]:
-            return _unverified("cc-review report has a finding without a 'What is wrong' message")
         if fields.get("resolution", "").lower().startswith("fixed"):
-            continue
-        file, lineno = _split_location(location)
-        findings.append(CodeFinding(severity, file, lineno, item["what"]))  # type: ignore[arg-type]
-    summary = _summary_found(text)
+            return _unverified("cc-review report has a finding resolved as fixed, but the review runs with --no-fix")
+        location = fields.get("file", "")
+        if not location and not notable:
+            return _unverified("cc-review report has a finding without a file")
+        message = item["what"] or (fields.get("category", "") if notable else "")
+        if not message:
+            return _unverified("cc-review report has a finding without a 'What is wrong' message")
+        file, lineno = _split_location(location) if location else ("", None)
+        findings.append(CodeFinding(severity, file, lineno, message + note))  # type: ignore[arg-type]
     expected = [summary[k] for k in ("critical", "important", "minor") if k in summary]
     if expected and sum(expected) != counted:
         return _unverified(f"cc-review report lists {sum(expected)} findings in its summary but has {counted} "
                            "finding blocks")
+    if "total" in summary and summary["total"] != len(blocks):
+        return _unverified(f"cc-review report has a Summary total of {summary['total']} but {len(blocks)} "
+                           "finding blocks")
     if not blocks:
+        lines, section = [], ""
+        for raw in text.splitlines():  # removed (false-positive) findings do not count
+            line = raw.strip()
+            if line.startswith("## "):
+                section = line[3:].strip().lower()
+            elif not section.startswith("removed"):
+                lines.append(line)
+        if any(_ANY_FINDING_HEAD.match(l) or _SEVERITY_LINE.match(l) or _BRACKET_HEAD.match(l) for l in lines):
+            return _unverified("cc-review report has finding-like lines that are not in the documented format")
         if summary.get("total") == 0:
             return []
         return _unverified("cc-review report has no finding blocks and no Summary total of 0")
@@ -339,7 +380,8 @@ def run_code_review(root: Path, base: str, profile: str = "quick", which: Callab
     if not exe:
         return _skipped(f"cc-review not installed: claude not found; {INSTALL_HINTS['claude']}")
     root = Path(root)
-    tmp = Path(tempfile.mkdtemp(prefix="zavisha-code-review-"))  # outside the repository
+    # outside the repository; resolved so a short 8.3 TEMP name becomes the long path permission rules match
+    tmp = Path(tempfile.mkdtemp(prefix="zavisha-code-review-")).resolve()
     try:
         output = tmp / REPORT_NAME
         try:
