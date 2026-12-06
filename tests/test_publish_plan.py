@@ -141,7 +141,7 @@ def test_plan_unledgered_error_is_undetermined():
 def test_plan_in_flight_is_undetermined():
     u = unit()
     i = item(plan_for([u], [entry(u, state="in_flight")], [obs(u)]), u.id)
-    assert i.action == "undetermined" and "search by identity first" in i.reason
+    assert i.action == "undetermined" and "observe it, then adopt" in i.reason
 
 
 def test_plan_found_without_readable_content_is_undetermined():

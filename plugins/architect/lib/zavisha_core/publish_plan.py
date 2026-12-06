@@ -73,7 +73,7 @@ def _decide(sha: str, entry: LedgerEntry | None, obs: Observation | None) -> tup
     if entry.state == "unverified":
         return "conflict", "tracker changed content on conversion; check it, then adopt"
     if entry.state == "in_flight":
-        return "undetermined", "a previous publish did not finish; search by identity first"
+        return "undetermined", "a previous publish did not finish; observe it, then adopt"
     if obs is None or obs.status == "error":
         return "undetermined", _not_observed(obs)
     if obs.status == "absent":

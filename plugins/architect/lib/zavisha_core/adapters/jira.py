@@ -113,6 +113,13 @@ class JiraAdapter:
             return None  # missing, or not Markdown text (for example ADF): not comparable
         return content_sha(summary, description)
 
+    def next_page_call(self, dest: Destination, unit_id: str, result: dict | list[dict] | None) -> ToolCall | None:
+        """The search call for the next page when the last page carries a `nextPageToken`, else None."""
+        pages = result if isinstance(result, list) else [result]
+        last = pages[-1] if pages and isinstance(pages[-1], dict) else {}
+        token = last.get("nextPageToken")
+        return self.search_call(dest, unit_id, token) if token else None
+
     def candidate_calls(self, dest: Destination, result: dict | list[dict] | None) -> list[ToolCall]:
         """Read calls for the search hits that do not expose the identity field (at most 5), plus the verified
         hit when there is one, so the later `candidates` observation sees every possible match."""

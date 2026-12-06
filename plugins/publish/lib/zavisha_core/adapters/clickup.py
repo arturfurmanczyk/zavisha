@@ -101,6 +101,15 @@ class ClickUpAdapter:
             return None
         return content_sha(name, description)
 
+    def next_page_call(self, dest: Destination, unit_id: str, result: dict | list[dict] | None) -> ToolCall | None:
+        """The search call for the next page when the last page says `has_more`, else None."""
+        pages = result if isinstance(result, list) else [result]
+        last = pages[-1] if pages and isinstance(pages[-1], dict) else {}
+        if not last.get("has_more"):
+            return None
+        page = last.get("next_page")
+        return self.search_call(dest, unit_id, page if isinstance(page, (int, str)) and page != "" else len(pages))
+
     def candidate_calls(self, dest: Destination, result: dict | list[dict] | None) -> list[ToolCall]:
         """Read calls for the search hits that do not expose the identity field (at most 5), plus the verified
         hit when there is one, so the later `candidates` observation sees every possible match."""

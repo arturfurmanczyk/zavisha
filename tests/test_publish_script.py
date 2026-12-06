@@ -392,16 +392,94 @@ def test_adopt_duplicate_or_error_is_error(env):
     assert code == 2 and env.ledger()[uid].state == "in_flight"
 
 
-def test_adopt_remote_differs_is_adopted_but_unverified(env):
+def test_adopt_remote_differs_is_unverified_unless_accepted(env):
     _, out = env.plan()
     _, nxt = env.run("next", "--plan", out["plan_id"])
     uid, args = nxt["current_op"]["unit_id"], nxt["call"]["arguments"]
     env.remote[uid] = env.task(uid, {**args, "name": "Edited by hand"}, "86x001")
     code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
     assert code == 2 and ad["results"][0]["status"] == "unverified"
-    assert env.ledger()[uid].state == "published"
+    assert env.ledger()[uid].state == "unverified" and env.ledger()[uid].remote_id == "86x001"
+    code, out2 = env.plan()
+    assert code == 1 and env.actions(out2)[uid] == "conflict"
+    # a human keeps the tracker's form
+    code, ad = env.run("adopt", "--unit", uid, "--accept", stdin={"kind": "read", "result": env.remote[uid]})
+    assert code == 0 and env.ledger()[uid].state == "published"
+    _, out3 = env.plan()
+    assert env.actions(out3)[uid] == "unchanged"
+
+
+def test_adopt_absent_keeps_known_remote_id(env):
+    _, out = env.plan()
+    code, rec, nxt = env.apply_one(out["plan_id"], readback=False)
+    uid = nxt["current_op"]["unit_id"]
+    assert code == 2 and env.ledger()[uid].remote_id == "86x001"
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": {"tasks": [], "has_more": False}})
+    assert code == 2 and ad["results"][0]["status"] == "error"
+    assert "write landed as 86x001; read it" in ad["results"][0]["message"]
+    assert ad["next_calls"][0]["tool"] == "clickup_get_task"
+    entry = env.ledger()[uid]
+    assert entry.state == "in_flight" and entry.remote_id == "86x001"
+    code, out2 = env.plan()
+    assert env.actions(out2)[uid] == "undetermined"
+
+
+def test_fetch_list_reads_in_flight_entry_with_remote_id(env):
+    _, out = env.plan()
+    _, _, nxt = env.apply_one(out["plan_id"], readback=False)
+    uid = nxt["current_op"]["unit_id"]
+    code, fl = env.run("fetch-list")
+    item = next(c for c in fl["calls"] if c["unit_id"] == uid)
+    assert item["kind"] == "read" and item["call"]["tool"] == "clickup_get_task"
+    assert item["call"]["arguments"]["task_id"] == "86x001"
+    # in-flight update: the remote id is known as well, so it is read, never searched
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "read", "result": env.remote[uid]})
+    assert code == 0 and env.ledger()[uid].state == "published"
+
+
+def test_adopt_absent_without_entry_says_nothing_removed(env):
+    code, ad = env.run("adopt", "--unit", "US-001", stdin={"kind": "search", "result": env.search_result("US-001")})
+    assert code == 0 and "not in the ledger" in ad["results"][0]["message"]
+    assert "removed" not in ad["results"][0]["message"]
+
+
+def test_record_compares_with_sent_content_and_keeps_plan_sha(env):
+    _, out = env.plan()
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    uid, args = nxt["current_op"]["unit_id"], nxt["call"]["arguments"]
+    op = nxt["current_op"]["operation_id"]
+    assert (env.runs() / f"op-{op}.json").is_file()
+    orders = env.root / "knowledge" / "analysis" / "user-stories" / "orders.md"
+    reqs = env.root / "knowledge" / "analysis" / "requirements.md"
+    for f, a, b in ((orders, "one screen", "a single screen"), (orders, "the order list", "the full order list"),
+                    (reqs, "every open order", "each open order"), (reqs, "loads quickly", "loads fast")):
+        f.write_text(f.read_text(encoding="utf-8").replace(a, b), encoding="utf-8", newline="\n")
+    env.remote[uid] = env.task(uid, args, "86x001")
+    code, rec = env.run("record", "--op", op, stdin={"write": {"id": "86x001"}, "readback": env.remote[uid]})
+    assert code == 0 and rec["results"][0]["status"] == "passed"
+    assert env.ledger()[uid].local_sha == out_local_sha(env, out["plan_id"], uid)
+    assert not (env.runs() / f"op-{op}.json").exists()
     _, out2 = env.plan()
-    assert env.actions(out2)[uid] == "unchanged"
+    assert env.actions(out2)[uid] == "update"
+
+
+def test_record_without_sent_content_is_error(env):
+    _, out = env.plan()
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    op = nxt["current_op"]["operation_id"]
+    (env.runs() / f"op-{op}.json").unlink()
+    code, rec = env.run("record", "--op", op, stdin={"write": {"id": "86x001"}, "readback": None})
+    assert code == 2 and rec["results"][0]["status"] == "error"
+    assert env.ledger()[nxt["current_op"]["unit_id"]].state == "in_flight"
+
+
+@pytest.mark.parametrize("cmd", ["fetch-list", "plan"])
+def test_recovery_drops_leftover_current_op(env, cmd):
+    _, out = env.plan()
+    env.run("next", "--plan", out["plan_id"])
+    assert (env.runs() / "current-op.json").is_file()
+    env.run(cmd)
+    assert not (env.runs() / "current-op.json").exists()
 
 
 # --- status and exit codes ---------------------------------------------------------------------

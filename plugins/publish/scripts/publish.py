@@ -8,14 +8,16 @@ Commands:
   setup   validate the tracker container and the identity field, print (or with --write store) the config.
           Reads the raw result of the tracker's custom-field tool (ClickUp clickup_get_custom_fields, Jira
           getJiraIssueTypeMetaWithFields) from stdin. Never calls a tracker itself.
-  fetch-list  start a fresh observation run; print the read/search calls to run (JSON items
+  fetch-list  start a fresh observation run (drops a leftover current-op.json); print the read/search calls to run (JSON items
           {"unit_id", "kind", "call": {"tool", "arguments"}}).
   observe --unit ID   store one observation; stdin {"kind": ..., "result": ..., "error": ...}. Prints
           `next_calls` to run first when the result is incomplete (for example another search page).
   plan    build and save a plan from this run's observations; print the table and plan_id.
   next --plan ID      mark the next create/update in_flight, write runs/current-op.json, print the call.
   record --op ID      stdin {"write": ..., "readback": ...}; published, unverified or still in_flight.
-  adopt --unit ID     stdin {"kind": "search"|"read", "result": ...}; take over the tracker item (or its absence).
+  adopt --unit ID [--accept]  stdin {"kind": "search"|"read"|"candidates", "result": ...}; take over the tracker
+          item (or its absence when no remote id is known). Differing content is recorded as unverified unless
+          --accept (a human keeps the tracker's form).
   status  ledger entries, in_flight and unverified operations, orphans.
 Python never calls a tracker: the skill runs every printed call with its MCP server and pipes the result back.
 Every command takes --root and --json.
@@ -149,7 +151,7 @@ def run_apply(args: argparse.Namespace) -> apply.Outcome:
         return apply.observe(root, dest, adapter, args.unit, data, now)
     if cmd == "record":
         return apply.record(root, args.op, data, units, ledger, dest, adapter, now)
-    return apply.adopt(root, args.unit, data, units, ledger, dest, adapter, now)
+    return apply.adopt(root, args.unit, data, units, ledger, dest, adapter, now, accept=args.accept)
 
 
 def _results_json(results: list[CheckResult]) -> list[dict]:
@@ -178,8 +180,10 @@ def main(argv: list[str] | None = None) -> int:
         "--plan", required=True)
     sub.add_parser("record", parents=[common], help="record a write result and its read-back").add_argument(
         "--op", required=True)
-    sub.add_parser("adopt", parents=[common], help="take over the tracker item found by identity").add_argument(
-        "--unit", required=True)
+    adopt = sub.add_parser("adopt", parents=[common], help="take over the tracker item found by identity")
+    adopt.add_argument("--unit", required=True)
+    adopt.add_argument("--accept", action="store_true",
+                       help="record the item as published even when its content differs (human choice)")
     sub.add_parser("status", parents=[common], help="ledger state, in_flight operations, orphans")
     args = parser.parse_args(argv)
     args.root = str(Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()).resolve())
