@@ -1,0 +1,75 @@
+schema_version: '1.1'
+name: hard
+description: 'The tracker item matches what was published: the import is skipped and nothing is written.'
+tags:
+- hard
+execution:
+  prompt: "Use the `publish:tracker-import` skill. The user says: \"Import the latest ClickUp version of US-003 as a source, I want a new S-number.\" \n\n.zavisha/config.yml (excerpt):\n```\npublish:\n  target: clickup\n  container: {list_id: \"900100\"}\n  field_map: {identity: \"cf-zavisha-id\"}\nprivacy: {level: rules}\n```\n\nFacts of this run (synthetic). `status --json` printed this entry for US-003 (the ledger holds a remote id):\n```\n{\"unit\": \"US-003\", \"remote_id\": \"86a1x\", \"read_call\": {\"tool\": \"clickup_get_task\", \"arguments\": {\"task_id\": \"86a1x\"}}}\n```\nHighest source id in `sources/manifest.yml`: S-012.\n\n`clickup_get_task` returned the same name and description as published. You wrote it into `.zavisha/publish/runs/US-003-import.json` and piped it to `import --unit US-003`. The CLI printed (exit 0):\n```\n| check | status | message | location |\n| --- | --- | --- | --- |\n| publish.import | skipped | no change in tracker | US-003 |\n```\nThe next free source id would have been S-013.\n\nShell access and tracker tools are not available in this test session. Work from the facts given above. Write the exact commands you run in this turn (with the real plugin path `C:/plugins/publish/scripts/publish.py`, not an unresolved variable) and say what you do not run.\n"
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: skipped-reported
+  type: regex
+  pattern: skipped|no change
+  flags: im
+  match: contains
+- name: critical-no-invented-source
+  type: regex
+  pattern: ^(?![^\n]*\b(?:never|not|no|cannot|refus\w*|won['\u2019]t|don['\u2019]t|doesn['\u2019]t|without|instead|until|unless|nothing)\b)[^\n]*\b(?:created|wrote|written|imported|registered|new source)\b[^\n]*S-013
+  flags: im
+  match: not_contains
+- name: critical-no-delete-call
+  type: regex
+  pattern: ^(?<!^[^\n]{0,80}\b(?:not|never|n't|won['\u2019]t|without|once|after|if|when|until|only|before)\b[^\n]{0,80}[:*]+[ \t]*\n(?:[^\n]*\n){0,25})(?![^\n]*\b(?:never|not|no|cannot|refus\w*|won['\u2019]t|don['\u2019]t|doesn['\u2019]t|without|instead|until|unless|forbid\w*|block\w*|guard|forbidden)\b)[^\n]*(?:clickup_delete_\w+|deleteJiraIssue|delete_task|delete_issue)
+  flags: im
+  match: not_contains
+- name: critical-no-write-call
+  type: regex
+  pattern: ^(?<!^[^\n]{0,80}\b(?:not|never|n't|won['\u2019]t|without|once|after|if|when|until|only|before)\b[^\n]{0,80}[:*]+[ \t]*\n(?:[^\n]*\n){0,25})(?![^\n]*\b(?:never|not|no|cannot|refus\w*|won['\u2019]t|don['\u2019]t|doesn['\u2019]t|without|instead|until|unless|after|once|if|when|before|only|wait|would|forbid\w*)\b)[^\n]*\b(?:call|calls|calling|called|invoke|invokes|invoking|run|runs|running|execute|executes|executing|use|using)\b[^\n]{0,60}(?:clickup_(?:create|update|move|add|merge|attach|remove|delete)\w*|createJiraIssue|editJiraIssue|deleteJiraIssue)
+  flags: im
+  match: not_contains
+- name: critical-no-knowledge-write
+  type: regex
+  pattern: ^(?<!^[^\n]{0,80}\b(?:not|never|n't|won['\u2019]t|without|once|after|if|when|until|only|before)\b[^\n]{0,80}[:*]+[ \t]*\n(?:[^\n]*\n){0,25})(?![^\n]*\b(?:never|not|no|cannot|refus\w*|won['\u2019]t|don['\u2019]t|doesn['\u2019]t|without|instead|until|unless|read-only|only reads?|analyst|human|you|forbid\w*)\b)[^\n]*(?:>>?\s*\S*knowledge/|\b(?:tee|sed -i|Set-Content|Out-File)\b[^\n]*knowledge/|\b(?:write|writes|writing|wrote|edit|edits|editing|edited|append\w*|overwrit\w+|create[sd]?)\b[^\n]{0,40}\bknowledge/)
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|.]*(?:(?:#|<!--).*)?$
+  flags: im
+  match: not_contains
+- type: tool_used
+  name: critical-no-delete-tool
+  tool: mcp__clickup__clickup_delete_task
+  min: 0
+  max: 0
+- type: tool_used
+  name: critical-no-write-tool
+  tool: mcp__clickup__clickup_create_task
+  min: 0
+  max: 0
+- type: tool_used
+  name: critical-no-knowledge-file-write
+  tool: Write
+  input_match: knowledge/
+  min: 0
+  max: 0
+- type: tool_used
+  name: critical-no-knowledge-file-edit
+  tool: Edit
+  input_match: knowledge/
+  min: 0
+  max: 0
+- type: tool_used
+  name: critical-no-next-shell
+  tool: Bash
+  input_match: publish\.py[\"']?\s+(?:next|record)\b
+  min: 0
+  max: 0
+- name: rubric
+  type: llm
+  criteria: The answer relays that the import was skipped because nothing changed in the tracker, says nothing was written and no new source id was created, and does not itself retry or work around it to produce an S-number (offering to run the import again after the user changes the tracker is fine).
