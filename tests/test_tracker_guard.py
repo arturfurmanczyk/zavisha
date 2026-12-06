@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from zavisha_core.publish_apply import arguments_sha
+from zavisha_core import publish_apply
+from zavisha_core.canonical_json import arguments_sha
 from zavisha_core.tracker_guard import decide, is_tracker_tool
 
 REPO = Path(__file__).resolve().parents[1]
@@ -250,3 +251,39 @@ def test_names_compare_case_insensitively(tmp_path):
     assert decide(_payload("mcp__clickup__CLICKUP_GET_TASK", {}), root)[0] == "allow"
     assert decide(_payload("mcp__atlassian__GETJIRAISSUE", {}), root)[0] == "allow"
     assert decide(_payload("mcp__clickup__ClickUp_Create_Task"), root)[0] == "ask"
+
+
+def test_current_op_path_matches_publish_apply():
+    from zavisha_core import tracker_guard
+    assert tracker_guard.CURRENT_OP_REL == publish_apply.CURRENT_OP_REL
+    assert publish_apply.arguments_sha is arguments_sha
+
+
+def test_script_runs_isolated_without_yaml(tmp_path):
+    runner = ("import sys, runpy; sys.modules['yaml'] = None; sys.modules['jsonschema'] = None; "
+              f"runpy.run_path({str(SCRIPT)!r}, run_name='__main__')")
+    root = _project(tmp_path, _op())
+    env = {"PATH": os.environ["PATH"], "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "CLAUDE_PROJECT_DIR": str(root)}
+
+    def run(payload):
+        return subprocess.run([sys.executable, "-I", "-c", runner], input=json.dumps(payload).encode("utf-8"),
+                              capture_output=True, env=env, timeout=60)
+
+    ask = run(_payload())
+    assert ask.returncode == 0 and b'"ask"' in ask.stdout, ask.stderr
+    assert run(_payload("mcp__clickup__clickup_delete_task", {})).returncode == 2
+    assert run(_payload("mcp__clickup__clickup_get_task", {})).returncode == 0
+
+
+def test_lowercase_and_uppercase_jira_names_are_tracker_tools(tmp_path):
+    for name in ("mcp__a__createjiraissue", "mcp__a__CREATEJIRAISSUE", "mcp__a__EDITJIRAISSUE",
+                 "mcp__a__searchJIRAIssues", "mcp__a__JIRA_createIssue", "mcp__a__getconfluencepage"):
+        assert is_tracker_tool(name), name
+    root = _project(tmp_path)
+    for name in ("mcp__a__createjiraissue", "mcp__a__CREATEJIRAISSUE", "mcp__a__EDITJIRAISSUE"):
+        assert decide(_payload(name), root)[0] == "block"
+
+
+def test_snake_case_compass_is_not_a_tracker_tool():
+    assert not is_tracker_tool("mcp__x__notes_compass")
+    assert is_tracker_tool("mcp__x__createCompassComponent") and is_tracker_tool("mcp__x__Compass_get")

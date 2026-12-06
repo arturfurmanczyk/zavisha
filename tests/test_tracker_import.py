@@ -10,7 +10,7 @@ import yaml
 
 from zavisha_core import tracker_import as ti
 from zavisha_core.adapters.tracker import adapter_for, content_sha
-from zavisha_core.publish_ledger import Ledger, LedgerEntry, ledger_path, save_ledger
+from zavisha_core.publish_ledger import Ledger, LedgerEntry, ledger_path, load_ledger, save_ledger
 from zavisha_core.results import CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
@@ -94,7 +94,7 @@ def test_import_writes_masked_source_and_manifest_row(root):
     assert out.payload["source_id"] == "S-001"
     # a second import of a different unit never reuses the id
     entry = LedgerEntry("clickup", "US-002", "86x002", "", "a" * 64, OLD_SHA, NOW, "d" * 32, "published")
-    ledger = Ledger([entry, *__import__("zavisha_core.publish_ledger", fromlist=["x"]).load_ledger(root).entries])
+    ledger = Ledger([entry, *load_ledger(root).entries])
     save_ledger(root, ledger)
     ti.import_tracker(root, "US-002", data(task("US-002", rid="86x002")), NOW)
     assert [r["id"] for r in manifest(root)] == ["S-001", "S-002"]
@@ -102,7 +102,7 @@ def test_import_writes_masked_source_and_manifest_row(root):
 
 def test_import_no_change_is_skipped(root):
     same = task(name="Old title", description="Old body.")
-    before = snapshot(root, ".", )
+    before = snapshot(root, ".")
     out = ti.import_tracker(root, "US-001", data(same), NOW)
     assert [r.status for r in out.results] == [CheckStatus.SKIPPED]
     assert out.results[0].message == "no change in tracker" and out.exit_code == 0
@@ -128,7 +128,7 @@ def test_import_full_without_ner_fails_closed(tmp_path, monkeypatch):
 def test_import_masking_exception_writes_nothing(root, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("boom " + PERSON)
-    monkeypatch.setattr(ti, "mask_text", boom)
+    monkeypatch.setattr(ti, "anonymize_text", boom)
     out = ti.import_tracker(root, "US-001", data(), NOW)
     assert out.exit_code == 2 and out.results[-1].status is CheckStatus.ERROR
     assert PERSON not in out.results[-1].message
@@ -152,6 +152,18 @@ def test_import_text_is_data(root):
     assert evil in text
     assert "`````\n" + evil + "\n`````" in text  # fence longer than the longest backtick run (4)
     assert [r["kind"] for r in manifest(root)] == ["tracker"]
+
+
+def test_import_wrong_checksum_number_is_unverified(root):
+    number = "44051401358"  # PESEL-shaped, wrong checksum: never masked by design
+    out = ti.import_tracker(root, "US-001", data(task(description=f"Customer id {number} on file.")), NOW)
+    assert out.exit_code == 2
+    rows = [r for r in out.results if r.status is CheckStatus.UNVERIFIED]
+    assert [r.check_id for r in rows] == ["privacy.checksum"]
+    assert all(number not in r.message and "offset" not in r.message for r in out.results)
+    assert out.results[-1].status is CheckStatus.PASSED and len(manifest(root)) == 1
+    text = (root / "sources" / "tracker" / "US-001-20261206.md").read_text(encoding="utf-8")
+    assert number in text  # left in clear for the human to check, as the source import does
 
 
 def test_import_requires_published_entry(tmp_path, monkeypatch):

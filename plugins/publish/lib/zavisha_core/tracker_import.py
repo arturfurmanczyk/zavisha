@@ -14,13 +14,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .adapters.tracker import adapter_for
-from .anonymize import mask_text, ner_failed_message, never_result, show
+from .anonymize import ner_failed_message, never_result, show
 from .config import ConfigError, load_config
 from .ner import DEFAULT_MODEL_ID, NerUnavailable, SubprocessNer
 from .publish_apply import Outcome
 from .publish_config import destination
+from .pii import anonymize_text
 from .publish_ledger import iso_utc, load_ledger
-from .pseudonyms import PseudonymError
+from .pseudonyms import PseudonymError, PseudonymMap
 from .results import CheckResult, CheckStatus
 from .sources import SourceError, register
 
@@ -54,6 +55,18 @@ def fenced(text: str) -> str:
 def _render(unit_id: str, target: str, remote: str, now: datetime, level: str, name: str, description: str) -> str:
     return (_HEADER.format(unit=unit_id, target=target, remote=remote, read_at=iso_utc(now), level=level)
             + "## Name\n\n" + fenced(name) + "\n## Description\n\n" + fenced(description))
+
+
+def _findings(results: list[CheckResult], field: str) -> list[CheckResult]:
+    """The `unverified` rows of one masking run without offsets or any snippet (an offset into tracker text is
+    still tracker-derived detail); one row per check and field."""
+    counts: dict[str, int] = {}
+    for r in results:
+        if r.status is CheckStatus.UNVERIFIED:
+            counts[r.check_id] = counts.get(r.check_id, 0) + 1
+    return [_r(check, CheckStatus.UNVERIFIED,
+               f"{n} finding(s) in the tracker {field} left unmasked on purpose; check them by hand in the source file")
+            for check, n in counts.items()]
 
 
 def _create_new(directory: Path, stem: str, text: str) -> Path:
@@ -122,8 +135,12 @@ def import_tracker(root: Path, unit_id: str, data: object, now: datetime, *, all
     else:
         try:
             ner = ner_factory(DEFAULT_MODEL_ID, allow_download) if level == "full" else None
-            masked_name = mask_text(name, root, cfg, ner)
-            masked_description = mask_text(description, root, cfg, ner)
+            pmap = PseudonymMap.for_project(root)
+            pmap.load()
+            masked_name, name_rows = anonymize_text(name, cfg, pmap, ner)
+            masked_description, description_rows = anonymize_text(description, cfg, pmap, ner)
+            pmap.save()
+            extra += _findings(name_rows, "name") + _findings(description_rows, "description")
         except NerUnavailable as exc:
             return Outcome([_r("privacy.level", CheckStatus.FAILED, ner_failed_message(exc.message(), exc.size_mb),
                                unit_id)])

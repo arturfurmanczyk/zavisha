@@ -280,7 +280,7 @@ def register(root: Path, original: Path, outputs: list[Path], privacy_level: str
         "id": new_id,
         "original_name": original_name if original_name is not None else original.name,
         "sha256": _sha256(original),
-        "kind": kind or _kind(original),
+        "kind": kind if kind is not None else _kind(original),
         "date": now.date().isoformat(),
         "privacy_level": privacy_level,
         "files": files,

@@ -20,7 +20,6 @@ next plan is `unchanged`. Different content: `unverified` (the plan shows a conf
 which a human chooses for a tracker that always converts the content."""
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -28,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
+from .canonical_json import arguments_sha  # noqa: F401  (re-exported: one implementation)
 from .chain import _atomic_write
 from .publish_config import Destination
 from .publish_ledger import Ledger, LedgerEntry, iso_utc, parse_utc, save_ledger
@@ -42,12 +42,6 @@ OP_FILE = "op-{}.json"
 WRITE_ACTIONS = ("create", "update")
 PROBLEM_ACTIONS = ("conflict", "blocked", "undetermined")
 IN_FLIGHT_MSG = "operation in flight; run fetch-list, observe and adopt"
-
-
-def arguments_sha(arguments: dict) -> str:
-    """SHA-256 of the canonical JSON of tool arguments (sorted keys, no spaces, UTF-8 kept as is)."""
-    text = json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass

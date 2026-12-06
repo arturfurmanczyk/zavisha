@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6", "jsonschema>=4"]
-# ///
 """PreToolUse hook: tracker writes go only through the publish plan.
 
 Exit 2 = block (reason on stderr). A matching publish write prints permissionDecision "ask" and exits 0.
@@ -9,7 +5,7 @@ Anything else allows silently. Outside a Zavisha project it allows everything.
 
 Scope: a project is a Zavisha project when `.zavisha/config.yml` exists under $CLAUDE_PROJECT_DIR or under the
 payload `cwd`. Both roots are checked and the strictest verdict wins. The scope check and the parsing use the
-standard library only; zavisha_core is imported lazily, so a failed import inside a Zavisha project still blocks.
+standard library only (no PEP 723 dependencies, run with plain python); zavisha_core is imported lazily, so a failed import inside a Zavisha project still blocks.
 """
 from __future__ import annotations
 

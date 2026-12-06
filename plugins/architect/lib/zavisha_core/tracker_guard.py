@@ -11,9 +11,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
-from .publish_apply import CURRENT_OP_REL, arguments_sha
-from .publish_ledger import parse_utc
+from .canonical_json import arguments_sha
 
+# Standard library and canonical_json only: the hook must not depend on yaml or any installed package.
+CURRENT_OP_REL = Path(".zavisha") / "publish" / "runs" / "current-op.json"  # tested equal to publish_apply
 Verdict = Literal["allow", "ask", "block"]
 
 WRITE_TOOLS = frozenset({"clickup_create_task", "clickup_update_task", "createJiraIssue", "editJiraIssue"})
@@ -24,10 +25,9 @@ READ_TOOLS = frozenset({
 })
 WRITE_CF = frozenset(t.casefold() for t in WRITE_TOOLS)
 READ_CF = frozenset(t.casefold() for t in READ_TOOLS)
-# Jira, Confluence and Compass count only as a token of the tool suffix (camel-case, a leading word or a snake-case
-# word), so an unrelated server such as `notes-compass` is not a tracker. Atlassian may also be in the server segment.
-CAMEL_TOKEN_RE = re.compile(r"(?<=[a-z])(?:Jira|Confluence|Compass)")
-LEAD_TOKEN_RE = re.compile(r"(?:^|_)(?:[Jj]ira|[Cc]onfluence|[Cc]ompass)(?=_|$|[A-Z0-9])")
+# Jira and Confluence are distinctive: anywhere in the suffix. Compass only as a camel-case token or a leading
+# capitalised word, so unrelated names such as `notes_compass` or `compassionate_note` are not trackers.
+COMPASS_RE = re.compile(r"(?<=[a-z])Compass|^Compass")
 MAX_AGE = timedelta(minutes=30)
 FUTURE_SLACK = timedelta(minutes=5)
 
@@ -47,8 +47,9 @@ def _suffix(tool_name: str) -> str:
 
 def is_tracker_tool(tool_name: str) -> bool:
     suffix = _suffix(tool_name)
-    return (suffix.casefold().startswith("clickup_") or "atlassian" in tool_name.casefold()
-            or bool(CAMEL_TOKEN_RE.search(suffix)) or bool(LEAD_TOKEN_RE.search(suffix)))
+    key = suffix.casefold()
+    return (key.startswith("clickup_") or key in WRITE_CF or key in READ_CF or "atlassian" in tool_name.casefold()
+            or "jira" in key or "confluence" in key or bool(COMPASS_RE.search(suffix)))
 
 
 def _read_current_op(root: Path) -> tuple[bool, dict | None]:
@@ -65,8 +66,10 @@ def _read_current_op(root: Path) -> tuple[bool, dict | None]:
 
 def _fresh(op: dict, now: datetime) -> bool:
     try:
-        created = parse_utc(op["created_at"])
+        created = datetime.fromisoformat(op["created_at"])
     except (KeyError, TypeError, ValueError):
+        return False
+    if created.tzinfo is None:
         return False
     return -FUTURE_SLACK <= now - created <= MAX_AGE
 
