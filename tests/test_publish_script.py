@@ -157,6 +157,22 @@ def test_observe_incomplete_prints_next_page(env):
     assert [o["status"] for o in data["observations"]] == ["absent"]
 
 
+def test_observe_unverified_candidate_prints_reads_then_candidates_kind(env):
+    env.run("fetch-list")
+    bare = {"tasks": [{"id": "86x001", "name": "A title"}], "has_more": False, "next_page": 0}
+    code, out = env.run("observe", "--unit", "US-001", stdin={"kind": "search", "result": bare, "error": None})
+    assert code == 2 and out["observation"]["detail"] == "unverified candidates: 86x001"
+    (nxt,) = out["next_calls"]
+    assert nxt["tool"] == "clickup_get_task" and nxt["arguments"]["task_id"] == "86x001"
+    mine = {"id": "86x001", "name": "A title", "markdown_description": "x",
+            "custom_fields": [{"id": "f-id", "value": "US-001"}]}
+    code, out = env.run("observe", "--unit", "US-001", stdin={"kind": "candidates", "result": [mine], "error": None})
+    assert code == 0 and out["observation"]["status"] == "found" and out["observation"]["remote_id"] == "86x001"
+    other = dict(mine, custom_fields=[{"id": "f-id", "value": "US-009"}])
+    code, out = env.run("observe", "--unit", "US-001", stdin={"kind": "candidates", "result": [other], "error": None})
+    assert code == 0 and out["observation"]["status"] == "absent" and out["next_calls"] == []
+
+
 @pytest.mark.parametrize("stdin", ["not json", "[]", {"result": None}, {"kind": "search", "error": 5},
                                    {"kind": 3, "result": None, "error": None}])
 def test_observe_invalid_stdin_is_error(env, stdin):

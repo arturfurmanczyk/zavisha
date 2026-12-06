@@ -11,7 +11,8 @@ from datetime import datetime
 from ..publish_config import Destination
 from ..publish_plan import Observation
 from ..publish_units import Unit
-from .tracker import Kind, ToolCall, content_sha, error_obs, error_text, limits_problems
+from .tracker import (MAX_CANDIDATES, Kind, ToolCall, candidates_outcome, check_kind, content_sha, error_obs,
+                      error_text, limits_problems, search_outcome)
 
 NAME_LIMIT = 255
 DESCRIPTION_LIMIT = 50000
@@ -31,6 +32,14 @@ def _identity(task: dict, field_id: str) -> str | None:
             value = f.get("value")
             return value if isinstance(value, str) else None
     return None
+
+
+def _exposes(task: dict, field_id: str) -> bool:
+    return any(isinstance(f, dict) and f.get("id") == field_id for f in task.get("custom_fields") or [])
+
+
+def _task_id(task: dict) -> str:
+    return str(task["id"]) if task.get("id") else ""
 
 
 class ClickUpAdapter:
@@ -69,6 +78,8 @@ class ClickUpAdapter:
         args: dict = {
             "list_ids": [dest.container["list_id"]],
             "custom_fields": [{"field_id": dest.identity_field, "operator": "==", "value": unit_id}],
+            "include_closed": True,
+            "subtasks": True,
         }
         if page is not None:
             args["page"] = page
@@ -90,8 +101,22 @@ class ClickUpAdapter:
             return None
         return content_sha(name, description)
 
+    def candidate_calls(self, dest: Destination, result: dict | list[dict] | None) -> list[ToolCall]:
+        """Read calls for the search hits that do not expose the identity field (at most 5), plus the verified
+        hit when there is one, so the later `candidates` observation sees every possible match."""
+        pages = result if isinstance(result, list) else [result]
+        hits = [t for p in pages if isinstance(p, dict) and isinstance(p.get("tasks"), list)
+                for t in p["tasks"] if isinstance(t, dict)]
+        cands = [t for t in hits if not _exposes(t, dest.identity_field)]
+        if not cands or len(cands) > MAX_CANDIDATES or not all(_task_id(t) for t in cands):
+            return []
+        verified = [t for t in hits if _exposes(t, dest.identity_field) and _identity(t, dest.identity_field)
+                    and _task_id(t)]
+        return [self.read_call(dest, _task_id(t)) for t in [*cands, *verified]]
+
     def observe(self, unit_id: str, result: dict | list[dict] | None, error: str | None, now: datetime, *,
                 kind: Kind, identity_field: str) -> Observation:
+        check_kind(kind)
         if now.tzinfo is None:
             raise ValueError("now must be timezone-aware")
         if error:
@@ -109,6 +134,9 @@ class ClickUpAdapter:
             if not result.get("id"):
                 return error_obs(unit_id, "read result has no task id", now)
             return Observation(unit_id, "found", str(result["id"]), self.remote_sha(result), now)
+        if kind == "candidates":
+            return candidates_outcome(unit_id, now, result, lambda r: _identity(r, identity_field), _task_id,
+                                      self.remote_sha)
         pages = result if isinstance(result, list) else [result]
         if not pages:
             return error_obs(unit_id, "no result", now)
@@ -124,10 +152,10 @@ class ClickUpAdapter:
         if pages[-1].get("has_more"):
             return error_obs(unit_id, "incomplete search", now)
         exact = [t for t in hits if _identity(t, identity_field) == unit_id]
-        if not exact:
-            return Observation(unit_id, "absent", None, None, now)
-        if len(exact) > 1:
-            return error_obs(unit_id, "duplicate identity", now)
-        if not exact[0].get("id"):
+        candidates = [t for t in hits if not _exposes(t, identity_field)]
+        out = search_outcome(unit_id, now, exact, candidates, _task_id)
+        if out is not None:
+            return out
+        if not _task_id(exact[0]):
             return error_obs(unit_id, "search hit has no task id", now)
-        return Observation(unit_id, "found", str(exact[0]["id"]), self.remote_sha(exact[0]), now)
+        return Observation(unit_id, "found", _task_id(exact[0]), self.remote_sha(exact[0]), now)

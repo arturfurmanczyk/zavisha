@@ -139,7 +139,8 @@ def _next_page(target: str, pages: list) -> str | int | None:
 
 def follow_up_calls(adapter: TrackerAdapter, dest: Destination, unit_id: str, obs: Observation,
                     result: object) -> list[ToolCall]:
-    """Calls the skill runs before observing the unit again. Today: the next page of an incomplete search."""
+    """Calls the skill runs before observing the unit again: the next page of an incomplete search, or the
+    reads of unverified search candidates (observe them again with kind candidates)."""
     if obs.status != "error":
         return []
     if obs.detail == "incomplete search":
@@ -147,6 +148,8 @@ def follow_up_calls(adapter: TrackerAdapter, dest: Destination, unit_id: str, ob
         page = _next_page(dest.target, pages)
         if page is not None:
             return [adapter.search_call(dest, unit_id, page)]
+    if obs.detail.startswith("unverified candidates"):
+        return adapter.candidate_calls(dest, result)
     return []
 
 
@@ -209,7 +212,9 @@ def observe(root: Path, dest: Destination, adapter: TrackerAdapter, unit_id: str
                        {"observation": None, "next_calls": []})
     nxt = [call_json(c) for c in follow_up_calls(adapter, dest, unit_id, obs, result)]
     if obs.status == "error":
-        msg = f"not observed: {obs.detail}" + ("; run next_calls and observe again with every page" if nxt else "")
+        hint = ("; run next_calls and observe again with kind candidates and the list of read results"
+                if obs.detail.startswith("unverified candidates") else "; run next_calls and observe again with every page")
+        msg = f"not observed: {obs.detail}" + (hint if nxt else "")
         row = _r("publish.observe", CheckStatus.UNVERIFIED, msg, unit_id)
     else:
         row = _r("publish.observe", CheckStatus.PASSED, f"observed: {obs.status}", unit_id)

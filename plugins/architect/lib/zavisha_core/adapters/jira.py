@@ -11,7 +11,8 @@ from datetime import datetime
 from ..publish_config import Destination
 from ..publish_plan import Observation
 from ..publish_units import Unit
-from .tracker import Kind, ToolCall, content_sha, error_obs, error_text, limits_problems
+from .tracker import (MAX_CANDIDATES, Kind, ToolCall, candidates_outcome, check_kind, content_sha, error_obs,
+                      error_text, limits_problems, search_outcome)
 
 NAME_LIMIT = 255
 DESCRIPTION_LIMIT = 30000  # Jira's own cap is 32767; working cap with a safety margin
@@ -25,6 +26,14 @@ def _fields(result: dict) -> dict:
 def _identity(issue: dict, field: str) -> str | None:
     value = _fields(issue).get(field)
     return value if isinstance(value, str) else None
+
+
+def _exposes(issue: dict, field: str) -> bool:
+    return field in _fields(issue)
+
+
+def _key(issue: dict) -> str:
+    return issue["key"] if isinstance(issue.get("key"), str) else ""
 
 
 def _field_number(identity_field: str) -> str:
@@ -104,8 +113,22 @@ class JiraAdapter:
             return None  # missing, or not Markdown text (for example ADF): not comparable
         return content_sha(summary, description)
 
+    def candidate_calls(self, dest: Destination, result: dict | list[dict] | None) -> list[ToolCall]:
+        """Read calls for the search hits that do not expose the identity field (at most 5), plus the verified
+        hit when there is one, so the later `candidates` observation sees every possible match."""
+        field = _field_key(dest.identity_field)
+        pages = result if isinstance(result, list) else [result]
+        hits = [i for p in pages if isinstance(p, dict) and isinstance(p.get("issues"), list)
+                for i in p["issues"] if isinstance(i, dict)]
+        cands = [i for i in hits if not _exposes(i, field)]
+        if not cands or len(cands) > MAX_CANDIDATES or not all(_key(i) for i in cands):
+            return []
+        verified = [i for i in hits if _exposes(i, field) and _identity(i, field) and _key(i)]
+        return [self.read_call(dest, _key(i)) for i in [*cands, *verified]]
+
     def observe(self, unit_id: str, result: dict | list[dict] | None, error: str | None, now: datetime, *,
                 kind: Kind, identity_field: str) -> Observation:
+        check_kind(kind)
         if now.tzinfo is None:
             raise ValueError("now must be timezone-aware")
         if error:
@@ -124,6 +147,8 @@ class JiraAdapter:
             if _identity(result, field) != unit_id:
                 return error_obs(unit_id, "identity field mismatch", now)
             return Observation(unit_id, "found", result["key"], self.remote_sha(result), now)
+        if kind == "candidates":
+            return candidates_outcome(unit_id, now, result, lambda r: _identity(r, field), _key, self.remote_sha)
         pages = result if isinstance(result, list) else [result]
         if not pages:
             return error_obs(unit_id, "no result", now)
@@ -139,10 +164,10 @@ class JiraAdapter:
         if pages[-1].get("nextPageToken"):
             return error_obs(unit_id, "incomplete search", now)
         exact = [i for i in hits if _identity(i, field) == unit_id]
-        if not exact:
-            return Observation(unit_id, "absent", None, None, now)
-        if len(exact) > 1:
-            return error_obs(unit_id, "duplicate identity", now)
-        if not exact[0].get("key"):
+        candidates = [i for i in hits if not _exposes(i, field)]
+        out = search_outcome(unit_id, now, exact, candidates, _key)
+        if out is not None:
+            return out
+        if not _key(exact[0]):
             return error_obs(unit_id, "search hit has no issue key", now)
-        return Observation(unit_id, "found", exact[0]["key"], self.remote_sha(exact[0]), now)
+        return Observation(unit_id, "found", _key(exact[0]), self.remote_sha(exact[0]), now)

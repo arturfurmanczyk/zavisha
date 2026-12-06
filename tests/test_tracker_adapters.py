@@ -76,7 +76,8 @@ def test_fixtures_have_the_documented_shapes():
     assert JiraAdapter().parse_write(load("jira_create_issue.json"))[0] == "PRJ-7"
     assert observe("clickup", load("clickup_get_task.json"), kind="read").status == "found"
     assert observe("jira", load("jira_get_issue.json"), kind="read").remote_id == "PRJ-7"
-    assert observe("clickup", load("clickup_filter_tasks_hit.json")).remote_id == "86abc001"
+    o = observe("clickup", load("clickup_filter_tasks_hit.json"))  # a real hit has no custom_fields
+    assert (o.status, o.detail) == ("error", "unverified candidates: 86abc001")
     assert observe("jira", load("jira_search_hit.json")).remote_id == "PRJ-7"
     assert observe("clickup", load("clickup_filter_tasks_empty.json")).status == "absent"
     assert observe("jira", load("jira_search_empty.json")).status == "absent"
@@ -137,7 +138,8 @@ def test_read_calls():
 def test_search_calls():
     c = adapter_for("clickup").search_call(DEST["clickup"], "US-001")
     assert c.tool == "clickup_filter_tasks"
-    assert c.arguments == {"list_ids": ["L1"], "custom_fields": [{"field_id": "f-id", "operator": "==", "value": "US-001"}]}
+    assert c.arguments == {"list_ids": ["L1"], "custom_fields": [{"field_id": "f-id", "operator": "==", "value": "US-001"}],
+                           "include_closed": True, "subtasks": True}
     assert adapter_for("clickup").search_call(DEST["clickup"], "US-001", 2).arguments["page"] == 2
     j = adapter_for("jira").search_call(DEST["jira"], "US-001")
     assert j.tool == "searchJiraIssuesUsingJql" and j.arguments["cloudId"] == "c-1"
@@ -317,3 +319,86 @@ def test_too_long_rejected(target):
 def test_limits_values():
     assert (ClickUpAdapter.name_limit, ClickUpAdapter.description_limit) == (255, 50000)
     assert (JiraAdapter.name_limit, JiraAdapter.description_limit) == (255, 30000)
+
+
+def test_clickup_search_includes_closed_and_subtasks():
+    a = adapter_for("clickup").search_call(DEST["clickup"], "US-001").arguments
+    assert a["include_closed"] is True and a["subtasks"] is True
+
+
+def bare(target, key="1"):
+    """A search hit that does not expose the identity field (what a real search returns)."""
+    if target == "clickup":
+        return {"id": "86abc00" + key, "name": "A title"}
+    return {"id": "1000" + key, "key": "PRJ-" + key, "fields": {}}
+
+
+def bare_id(target, key="1"):
+    return "86abc00" + key if target == "clickup" else "PRJ-" + key
+
+
+@TARGETS
+def test_observe_unexposed_hit_is_unverified_candidate_with_calls(target):
+    ad = adapter_for(target)
+    res = page(target, [bare(target)])
+    o = observe(target, res)
+    assert (o.status, o.detail) == ("error", "unverified candidates: " + bare_id(target))
+    calls = ad.candidate_calls(DEST[target], res)
+    assert [c.arguments for c in calls] == [ad.read_call(DEST[target], bare_id(target)).arguments]
+
+
+@TARGETS
+def test_observe_exposed_other_value_is_non_match(target):
+    o = observe(target, page(target, [hit(target, "US-002"), hit(target, None, "2")]))
+    assert o.status == "absent"
+    assert adapter_for(target).candidate_calls(DEST[target], page(target, [hit(target, "US-002")])) == []
+
+
+@TARGETS
+def test_observe_too_many_candidates_is_error_without_calls(target):
+    res = page(target, [bare(target, str(i)) for i in range(6)])
+    o = observe(target, res)
+    assert (o.status, o.detail) == ("error", "too many unverified candidates")
+    assert adapter_for(target).candidate_calls(DEST[target], res) == []
+    five = page(target, [bare(target, str(i)) for i in range(5)])
+    assert len(adapter_for(target).candidate_calls(DEST[target], five)) == 5
+
+
+@TARGETS
+def test_observe_verified_plus_candidate_is_error_and_reads_both(target):
+    res = page(target, [hit(target, "US-001", "1"), bare(target, "2")])
+    o = observe(target, res)
+    assert o.status == "error" and o.detail == "unverified candidates: " + bare_id(target, "2")
+    ids = {c.arguments.get("task_id") or c.arguments.get("issueIdOrKey")
+           for c in adapter_for(target).candidate_calls(DEST[target], res)}
+    assert ids == {bare_id(target, "2"), bare_id(target, "1")}
+
+
+@TARGETS
+def test_observe_candidates_kinds(target):
+    ad = adapter_for(target)
+    mine, other = read_result(target), read_result(target, ident="US-002")
+    o = observe(target, [other, mine], kind="candidates")
+    assert o.status == "found" and o.remote_sha == ad.remote_sha(mine) and o.remote_id in ("86abc001", "PRJ-7")
+    assert observe(target, [other], kind="candidates").status == "absent"
+    assert observe(target, [read_result(target, ident=None)], kind="candidates").status == "absent"
+    two = observe(target, [mine, read_result(target)], kind="candidates")
+    assert (two.status, two.detail) == ("error", "duplicate identity")
+    assert observe(target, [mine, {"error": "404"}], kind="candidates").status == "error"
+    assert observe(target, [mine], None, kind="candidates").status == "found"
+    assert observe(target, [], kind="candidates").status == "error"
+    assert observe(target, None, "boom", kind="candidates").status == "error"
+
+
+@TARGETS
+def test_observe_unknown_kind_raises(target):
+    for kind in ("find", "", "READ"):
+        with pytest.raises(ValueError):
+            observe(target, page(target, []), kind=kind)
+
+
+@TARGETS
+def test_observe_error_messages_body_is_error(target):
+    for kind in ("read", "search"):
+        o = observe(target, {"errorMessages": ["Issue does not exist"]}, kind=kind)
+        assert o.status == "error" and "Issue does not exist" in o.detail

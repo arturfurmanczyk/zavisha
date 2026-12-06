@@ -16,7 +16,10 @@ from ..publish_markdown import normalize
 from ..publish_plan import Observation
 from ..publish_units import Unit
 
-Kind = Literal["read", "search"]
+Kind = Literal["read", "search", "candidates"]
+KINDS = ("read", "search", "candidates")
+MAX_CANDIDATES = 5
+UNVERIFIED = "unverified candidates: "
 
 
 @dataclass
@@ -38,6 +41,7 @@ class TrackerAdapter(Protocol):
     def observe(self, unit_id: str, result: dict | list[dict] | None, error: str | None, now: datetime, *,
                 kind: Kind, identity_field: str) -> Observation: ...
     def remote_sha(self, result: dict) -> str | None: ...
+    def candidate_calls(self, dest: Destination, result: dict | list[dict] | None) -> list[ToolCall]: ...
 
 
 def content_sha(name: str, description: str) -> str:
@@ -78,3 +82,47 @@ def adapter_for(target: str) -> TrackerAdapter:
         from .jira import JiraAdapter
         return JiraAdapter()
     raise ValueError(f"unknown tracker target: {target!r}")
+
+
+def check_kind(kind: str) -> None:
+    if kind not in KINDS:
+        raise ValueError(f"unknown observe kind: {kind!r}")
+
+
+def search_outcome(unit_id: str, now: datetime, exact: list[dict], candidates: list[dict], id_of) -> Observation:
+    """Decide a search from its hits. `exact` hits expose the identity field with the right value; `candidates`
+    do not expose the field at all (the search cannot show it), so they are unverified and must be read."""
+    if len(exact) > 1:
+        return error_obs(unit_id, "duplicate identity", now)
+    if candidates:
+        if len(candidates) > MAX_CANDIDATES:
+            return error_obs(unit_id, "too many unverified candidates", now)
+        ids = [id_of(c) for c in candidates]
+        if not all(ids):
+            return error_obs(unit_id, "search hit has no id", now)
+        return error_obs(unit_id, UNVERIFIED + ", ".join(ids), now)
+    if not exact:
+        return Observation(unit_id, "absent", None, None, now)
+    return None  # type: ignore[return-value]  # one verified hit: the adapter builds the found observation
+
+
+def candidates_outcome(unit_id: str, now: datetime, result, identity_of, id_of, sha_of) -> Observation:
+    """`result` is the list of read results of the candidates; count exact identity matches."""
+    reads = result if isinstance(result, list) else [result]
+    if not reads:
+        return error_obs(unit_id, "no result", now)
+    exact = []
+    for r in reads:
+        err = error_text(r)
+        if err:
+            return error_obs(unit_id, err, now)
+        if identity_of(r) == unit_id:
+            exact.append(r)
+    if not exact:
+        return Observation(unit_id, "absent", None, None, now)
+    if len(exact) > 1:
+        return error_obs(unit_id, "duplicate identity", now)
+    rid = id_of(exact[0])
+    if not rid:
+        return error_obs(unit_id, "read result has no id", now)
+    return Observation(unit_id, "found", rid, sha_of(exact[0]), now)
