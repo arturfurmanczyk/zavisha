@@ -435,3 +435,10 @@ def test_cli_apply_on_feature_branch(tmp_path):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert (project / ".claude" / "agents" / "zavisha-implementer.md").is_file()
     assert (project / ".zavisha" / "config.yml").is_file()
+
+
+def test_gitignore_template_excludes_runs_keeps_ledger(tmp_path):
+    by = _by_path(plan_init(tmp_path, _config(), TEMPLATES))
+    lines = by[".gitignore"].content.splitlines()
+    assert ".zavisha/publish/runs/" in lines
+    assert not any("ledger" in line for line in lines)
