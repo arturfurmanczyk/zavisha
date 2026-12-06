@@ -63,7 +63,9 @@ def _not_observed(obs: Observation | None) -> str:
 
 def _decide(sha: str, entry: LedgerEntry | None, obs: Observation | None) -> tuple[str, str]:
     if entry is None:
-        if obs is None or obs.status == "absent":
+        if obs is None:
+            return "undetermined", "not observed; run observe first"
+        if obs.status == "absent":
             return "create", "not published yet"
         if obs.status == "error":
             return "undetermined", _not_observed(obs)
@@ -91,7 +93,16 @@ def build_plan(units: Sequence[Unit], ledger: Ledger, observations: Sequence[Obs
                now: datetime, check: Callable[[Unit], list[str]] = default_check, *,
                skipped: Sequence[CheckResult] = ()) -> Plan:
     entries = ledger.for_target(destination.target)
-    seen = {o.unit_id: o for o in observations}
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    seen: dict[str, Observation] = {}
+    clash: set[str] = set()
+    for o in observations:
+        prev = seen.get(o.unit_id)
+        if prev is not None and (o.status == "error" or prev.status == "error" or
+                                 (prev.status, prev.remote_id, prev.remote_sha) != (o.status, o.remote_id, o.remote_sha)):
+            clash.add(o.unit_id)
+        seen[o.unit_id] = o
     plan = Plan(uuid.uuid4().hex, now, destination.target)
     for unit in units:
         sha = canonical_sha(unit)
@@ -99,6 +110,8 @@ def build_plan(units: Sequence[Unit], ledger: Ledger, observations: Sequence[Obs
         reasons = check(unit)
         if reasons:
             action, reason = "blocked", "; ".join(reasons)
+        elif unit.id in clash:
+            action, reason = "undetermined", "conflicting observations"
         else:
             action, reason = _decide(sha, entries.get(unit.id), seen.get(unit.id))
         op = uuid.uuid4().hex if action in ("create", "update") else None
@@ -151,14 +164,26 @@ def load_plan(root: Path, plan_id: str, units: Sequence[Unit], now: datetime) ->
     data = _read_json(path, cid, "plan")
     if isinstance(data, CheckResult):
         return data
+    if now.tzinfo is None:
+        return _err(cid, "now must be timezone-aware")
     try:
         plan = Plan(data["plan_id"], parse_utc(data["created_at"]), data["target"],
                     [PlanItem(**i) for i in data["items"]], dict(data["local_shas"]))
+        for i in plan.items:
+            if i.action not in ACTIONS:
+                raise ValueError(f"unknown action {i.action!r}")
+            wants_op = i.action in ("create", "update")
+            if wants_op != (isinstance(i.operation_id, str) and _ID_RE.fullmatch(i.operation_id) is not None) \
+                    or (not wants_op and i.operation_id is not None):
+                raise ValueError(f"bad operation_id on {i.unit_id} ({i.action})")
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         return _err(cid, f"plan file has an unexpected shape: {exc}", path)
     if plan.plan_id != plan_id:
         return _err(cid, "plan file does not match its id", path)
-    if parse_utc(iso_utc(now)) - plan.created_at > PLAN_MAX_AGE:
+    age = now - plan.created_at
+    if age < timedelta(0):
+        return CheckResult(cid, CheckStatus.FAILED, "plan is dated in the future; build a new plan", str(path))
+    if age > PLAN_MAX_AGE:
         return CheckResult(cid, CheckStatus.FAILED, "plan is older than 30 minutes; build a new plan", str(path))
     by_id = {u.id: u for u in units}
     for unit_id, sha in plan.local_shas.items():
@@ -189,6 +214,10 @@ def load_observations(root: Path, run_id: str) -> list[Observation] | CheckResul
     if isinstance(data, CheckResult):
         return data
     try:
-        return [Observation(**{**d, "observed_at": parse_utc(d["observed_at"])}) for d in data]
+        loaded = [Observation(**{**d, "observed_at": parse_utc(d["observed_at"])}) for d in data]
+        for o in loaded:
+            if o.status not in ("found", "absent", "error"):
+                raise ValueError(f"unknown status {o.status!r}")
+        return loaded
     except (KeyError, TypeError, ValueError) as exc:
         return _err(cid, f"observations file has an unexpected shape: {exc}", path)

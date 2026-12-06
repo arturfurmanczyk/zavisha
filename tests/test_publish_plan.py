@@ -1,5 +1,7 @@
 """Three-way plan: local vs ledger vs tracker. Fail closed; orphans reported, never deleted."""
 import json
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from zavisha_core.publish_config import Destination
@@ -39,7 +41,6 @@ def test_plan_new_unit_is_create():
     u = unit()
     plan = plan_for([u], observations=[obs(u, "absent", None, None)])
     assert item(plan, u.id).action == "create"
-    assert plan_for([u]).items[0].action == "create"  # no observation at all
     assert len(item(plan, u.id).operation_id) == 32
     assert plan.local_shas == {u.id: canonical_sha(u)}
     assert len(plan.plan_id) == 32 and plan.target == "clickup"
@@ -207,3 +208,73 @@ def test_observations_roundtrip(tmp_path):
     assert load_observations(tmp_path, "d" * 32) == saved
     missing = load_observations(tmp_path, "e" * 32)
     assert isinstance(missing, CheckResult) and missing.status == CheckStatus.ERROR
+
+
+def test_plan_unledgered_unobserved_is_undetermined():
+    u = unit()
+    i = item(plan_for([u]), u.id)
+    assert i.action == "undetermined" and i.operation_id is None and "run observe first" in i.reason
+
+
+def test_plan_duplicate_observations_fail_closed():
+    u = unit()
+    err, absent = obs(u, "error", None, None, "timeout"), obs(u, "absent", None, None)
+    for pair in ([err, absent], [absent, err]):
+        i = item(plan_for([u], observations=pair), u.id)
+        assert i.action == "undetermined" and "conflicting observations" in i.reason
+    disagree = [obs(u), obs(u, remote_sha="other")]
+    assert item(plan_for([u], [entry(u)], disagree), u.id).action == "undetermined"
+    same = [obs(u, "absent", None, None), obs(u, "absent", None, None)]
+    assert item(plan_for([u], observations=same), u.id).action == "create"
+
+
+def test_plan_rejects_naive_now(tmp_path):
+    u = unit()
+    with pytest.raises(ValueError):
+        build_plan([u], Ledger(), [], DEST, datetime(2026, 12, 6, 10, 0))
+    plan = plan_for([u])
+    save_plan(tmp_path, plan)
+    assert load_plan(tmp_path, plan.plan_id, [u], datetime(2026, 12, 6, 10, 0)).status == CheckStatus.ERROR
+
+
+def test_plan_age_boundary_and_future(tmp_path):
+    u = unit()
+    plan = plan_for([u])
+    save_plan(tmp_path, plan)
+    assert isinstance(load_plan(tmp_path, plan.plan_id, [u], NOW + timedelta(minutes=30)), type(plan))
+    assert load_plan(tmp_path, plan.plan_id, [u], NOW + timedelta(minutes=30, seconds=1)).status == CheckStatus.FAILED
+    future = load_plan(tmp_path, plan.plan_id, [u], NOW - timedelta(seconds=1))
+    assert isinstance(future, CheckResult) and future.status == CheckStatus.FAILED
+
+
+def test_plan_file_validation(tmp_path):
+    u = unit()
+    plan = plan_for([u], observations=[obs(u, "absent", None, None)])
+    path = save_plan(tmp_path, plan)
+    good = json.loads(path.read_text(encoding="utf-8"))
+    for mutate in (lambda d: d["items"][0].update(action="explode"),
+                   lambda d: d["items"][0].update(operation_id=None),
+                   lambda d: d["items"][0].update(operation_id="short"),
+                   lambda d: d["items"][0].update(action="unchanged")):
+        data = json.loads(json.dumps(good))
+        mutate(data)
+        path.write_text(json.dumps(data), encoding="utf-8")
+        assert load_plan(tmp_path, plan.plan_id, [u], NOW).status == CheckStatus.ERROR
+
+
+def test_operation_ids_distinct_and_survive_save_load(tmp_path):
+    units = [unit(f"US-{n:03d}") for n in range(5)]
+    plan = plan_for(units, observations=[obs(x, "absent", None, None) for x in units])
+    ids = [i.operation_id for i in plan.items]
+    assert len(set(ids)) == 5
+    save_plan(tmp_path, plan)
+    assert [i.operation_id for i in load_plan(tmp_path, plan.plan_id, units, NOW).items] == ids
+
+
+def test_observations_bad_status_is_error(tmp_path):
+    u = unit()
+    path = save_observations(tmp_path, "f" * 32, [obs(u)])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[0]["status"] = "maybe"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert load_observations(tmp_path, "f" * 32).status == CheckStatus.ERROR

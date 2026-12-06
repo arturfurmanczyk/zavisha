@@ -68,3 +68,26 @@ def test_wrong_schema_is_error(tmp_path):
 
 def _dict(e):
     return {**e.__dict__, "published_at": e.published_at.isoformat()}
+
+
+def test_ledger_path_is_directory_is_error(tmp_path):
+    ledger_path(tmp_path).mkdir(parents=True)
+    result = load_ledger(tmp_path)
+    assert isinstance(result, CheckResult) and result.status == CheckStatus.ERROR
+
+
+def test_duplicate_entries_are_error(tmp_path):
+    ledger = Ledger([entry(), entry(state="in_flight")])
+    save_ledger(tmp_path, ledger)
+    result = load_ledger(tmp_path)
+    assert isinstance(result, CheckResult) and result.status == CheckStatus.ERROR
+    assert "duplicate" in result.message
+    save_ledger(tmp_path, Ledger([entry("clickup"), entry("jira")]))  # same unit, other target is fine
+    assert isinstance(load_ledger(tmp_path), Ledger)
+
+
+def test_naive_timestamp_is_error(tmp_path):
+    save_ledger(tmp_path, Ledger([entry()]))
+    path = ledger_path(tmp_path)
+    path.write_text(path.read_text(encoding="utf-8").replace("+00:00", ""), encoding="utf-8")
+    assert load_ledger(tmp_path).status == CheckStatus.ERROR

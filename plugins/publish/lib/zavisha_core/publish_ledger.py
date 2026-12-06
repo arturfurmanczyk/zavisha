@@ -5,6 +5,7 @@ is an empty ledger; a corrupt or wrongly shaped file is an error result, never a
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,16 +50,17 @@ def ledger_path(root: Path) -> Path:
     return Path(root) / LEDGER_REL
 
 
-def _aware(value: datetime) -> datetime:
-    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
-
-
 def iso_utc(value: datetime) -> str:
-    return _aware(value).astimezone(timezone.utc).isoformat()
+    if value.tzinfo is None:
+        raise ValueError("naive datetime: a timezone-aware value is required")
+    return value.astimezone(timezone.utc).isoformat()
 
 
 def parse_utc(text: str) -> datetime:
-    return _aware(datetime.fromisoformat(text))
+    value = datetime.fromisoformat(text)
+    if value.tzinfo is None:
+        raise ValueError(f"timestamp {text!r} has no timezone")
+    return value
 
 
 def _err(message: str, path: Path) -> CheckResult:
@@ -87,18 +89,25 @@ def _entry_from(item: object) -> LedgerEntry:
 def load_ledger(root: Path) -> Ledger | CheckResult:
     """The ledger; empty when the file does not exist; an error result when it cannot be trusted."""
     path = ledger_path(root)
-    if not path.is_file():
+    if not os.path.lexists(path):
         return Ledger()
     try:
         data = json.loads(path.read_bytes().decode("utf-8"))
+    except FileNotFoundError:
+        return _err("ledger is a dangling link", path)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return _err(f"ledger is not readable JSON: {exc}", path)
     if not isinstance(data, dict) or data.get("version") != LEDGER_VERSION or not isinstance(data.get("entries"), list):
         return _err(f"ledger has an unexpected shape (expected version {LEDGER_VERSION} with entries)", path)
     try:
-        return Ledger([_entry_from(e) for e in data["entries"]])
+        entries = [_entry_from(e) for e in data["entries"]]
     except (ValueError, TypeError) as exc:
         return _err(f"ledger entry is invalid: {exc}", path)
+    keys = [(e.target, e.unit_id) for e in entries]
+    dupes = sorted({f"{t}/{u}" for t, u in keys if keys.count((t, u)) > 1})
+    if dupes:
+        return _err(f"ledger has duplicate entries (merge leftover?): {', '.join(dupes)}", path)
+    return Ledger(entries)
 
 
 def save_ledger(root: Path, ledger: Ledger) -> Path:
