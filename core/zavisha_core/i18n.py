@@ -27,6 +27,13 @@ EN_TERMS: dict[str, str] = {
     "confirm_check": "Please confirm",
     "confirm_open": "Still open",
     "confirm_none": "none",
+    "publish.priority": "Priority",
+    "publish.acceptance_criteria": "Acceptance criteria",
+    "publish.linked_stories": "Linked stories",
+    "publish.verification": "Verification",
+    "publish.category": "Category",
+    "publish.measure": "Measure",
+    "publish.applies_to": "Applies to",
 }
 
 _HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")

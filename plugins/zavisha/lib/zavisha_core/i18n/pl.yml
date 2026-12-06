@@ -76,3 +76,10 @@ terms:
   confirm_check: Prosimy o potwierdzenie
   confirm_open: Do wyjaśnienia
   confirm_none: brak
+  publish.priority: Priorytet
+  publish.acceptance_criteria: Kryteria akceptacji
+  publish.linked_stories: Powiązane historyjki
+  publish.verification: Weryfikacja
+  publish.category: Kategoria
+  publish.measure: Miara
+  publish.applies_to: Dotyczy
