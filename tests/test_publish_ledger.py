@@ -91,3 +91,10 @@ def test_naive_timestamp_is_error(tmp_path):
     path = ledger_path(tmp_path)
     path.write_text(path.read_text(encoding="utf-8").replace("+00:00", ""), encoding="utf-8")
     assert load_ledger(tmp_path).status == CheckStatus.ERROR
+
+
+def test_states_include_unverified(tmp_path):
+    from zavisha_core.publish_ledger import STATES
+    assert STATES == ("published", "in_flight", "unverified")
+    save_ledger(tmp_path, Ledger([entry(state="unverified")]))
+    assert load_ledger(tmp_path).entries[0].state == "unverified"

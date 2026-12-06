@@ -16,7 +16,7 @@ from .results import CheckResult, CheckStatus
 
 LEDGER_VERSION = 1
 LEDGER_REL = Path(".zavisha") / "publish" / "ledger.json"
-STATES = ("published", "in_flight")
+STATES = ("published", "in_flight", "unverified")
 _FIELDS = ("target", "unit_id", "remote_id", "remote_url", "local_sha", "remote_sha", "published_at",
            "operation_id", "state")
 
@@ -31,7 +31,9 @@ class LedgerEntry:
     remote_sha: str | None
     published_at: datetime  # timezone-aware
     operation_id: str
-    state: Literal["published", "in_flight"]
+    # in_flight: a write was issued and not yet confirmed (remote fields may be null);
+    # unverified: written, but the read-back differed from what was sent (R13)
+    state: Literal["published", "in_flight", "unverified"]
 
 
 @dataclass
@@ -81,6 +83,10 @@ def _entry_from(item: object) -> LedgerEntry:
     for key in ("remote_id", "remote_url", "remote_sha"):
         if item[key] is not None and not isinstance(item[key], str):
             raise ValueError(f"entry field {key} must be a string or null")
+        if item[key] is None and item["state"] != "in_flight":
+            raise ValueError(f"entry field {key} may be null only for an in_flight entry")
+    if item["state"] != "in_flight" and not (item["remote_id"] and item["remote_sha"]):
+        raise ValueError("a published or unverified entry needs remote_id and remote_sha")
     if not isinstance(item["published_at"], str):
         raise ValueError("entry field published_at must be an ISO 8601 string")
     return LedgerEntry(**{**{k: item[k] for k in _FIELDS}, "published_at": parse_utc(item["published_at"])})
