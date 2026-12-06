@@ -693,6 +693,27 @@ def test_adopt_candidates_checked_against_the_search(env):
     assert code == 0 and env.ledger()[uid].state == "published" and env.ledger()[uid].remote_id == "t2", ad
 
 
+def test_adopt_candidates_rounds_keep_the_first_absent(env):
+    # R29: an interrupted create whose identity search lists an unverified candidate; each recovery round
+    # adopts the search, then the candidate reads. The candidate listing must not reset the R21 clock.
+    _, out = env.plan()
+    env.now = T0 + timedelta(minutes=5)
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    uid = nxt["current_op"]["unit_id"]
+    search = {"tasks": [_bare("t1")], "has_more": False, "next_page": 0}
+    other = [_read("t1", "US-009")]
+    env.now = T0 + timedelta(minutes=6)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": search})
+    assert code == 2 and len(ad["next_calls"]) == 1
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "candidates", "result": other})
+    assert code == 2 and "search again after 2026-12-06T10:07:00+00:00" in ad["results"][0]["message"], ad
+    env.now = T0 + timedelta(minutes=7, seconds=10)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": search})
+    assert code == 2 and uid in env.ledger()
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "candidates", "result": other})
+    assert code == 0 and uid not in env.ledger(), ad
+
+
 def test_plan_treats_old_observations_as_not_observed(env):
     env.observe_all()
     env.now = T0 + timedelta(minutes=61)

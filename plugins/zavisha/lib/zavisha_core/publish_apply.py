@@ -191,15 +191,28 @@ def _stored(root: Path, unit_id: str) -> Observation | None:
     return next((o for o in observations if o.unit_id == unit_id), None)
 
 
+def _candidate_listing(root: Path, unit_id: str) -> str | None:
+    """The "unverified candidates:" detail adopt stored for the unit in this run, or None."""
+    try:
+        listings = _read_run(root).get("candidate_listings")
+    except (FileNotFoundError, OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return None
+    detail = listings.get(unit_id) if isinstance(listings, dict) else None
+    return detail if isinstance(detail, str) and detail.startswith(UNVERIFIED) else None
+
+
 def _candidates_gate(root: Path, adapter: TrackerAdapter, unit_id: str, result: object,
-                     now: datetime) -> Observation | None:
+                     now: datetime, *, from_adopt: bool = False) -> Observation | None:
     """A `candidates` observation counts only against this run's search of the unit: the stored observation
-    must be the "unverified candidates:" error and the reads must cover every listed id. Else an error
-    observation (undetermined); None when the reads may be decided."""
+    must be the "unverified candidates:" error (for adopt: the listing adopt stored) and the reads must cover
+    every listed id. Else an error observation (undetermined); None when the reads may be decided."""
     stored = _stored(root, unit_id)
-    if stored is None or stored.status != "error" or not stored.detail.startswith(UNVERIFIED):
+    detail = stored.detail if stored is not None and stored.status == "error" else ""
+    if not detail.startswith(UNVERIFIED) and from_adopt:
+        detail = _candidate_listing(root, unit_id) or ""
+    if not detail.startswith(UNVERIFIED):
         return error_obs(unit_id, INCOMPLETE_CANDIDATES, now)
-    listed = {i.strip() for i in stored.detail[len(UNVERIFIED):].split(",") if i.strip()}
+    listed = {i.strip() for i in detail[len(UNVERIFIED):].split(",") if i.strip()}
     reads = result if isinstance(result, list) else [result]
     read_ids = {adapter.read_id(r) for r in reads if isinstance(r, dict)}
     if not listed or not listed <= read_ids:
@@ -208,13 +221,20 @@ def _candidates_gate(root: Path, adapter: TrackerAdapter, unit_id: str, result: 
 
 
 def _remember_candidates(root: Path, obs: Observation, now: datetime) -> None:
-    """Store an "unverified candidates:" search seen by adopt, so the candidate reads can be checked against it."""
+    """Store an "unverified candidates:" search seen by adopt, so the candidate reads can be checked against it.
+
+    It goes to a separate `candidate_listings` map, never over the unit's observation: replacing a stored first
+    absent would restart the R21 clock on every recovery round, so the entry could never be resolved (R29)."""
     try:
-        store_observation(root, obs)
-    except FileNotFoundError:
-        start_run(root, now)
-        store_observation(root, obs)
-    except (OSError, UnicodeDecodeError, ValueError):
+        try:
+            data = _read_run(root)
+        except FileNotFoundError:
+            start_run(root, now)
+            data = _read_run(root)
+        listings = data.get("candidate_listings")
+        data["candidate_listings"] = {**(listings if isinstance(listings, dict) else {}), obs.unit_id: obs.detail}
+        _atomic_write(_obs_path(root), json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         pass  # the later candidates adopt is refused (fail closed)
 
 
@@ -547,7 +567,7 @@ def adopt(root: Path, unit_id: str, data: object, units: Sequence[Unit], ledger:
     if isinstance(obs, CheckResult):
         return Outcome([obs], empty)
     if kind == "candidates" and not error and obs.status != "error":
-        refused = _candidates_gate(root, adapter, unit_id, result, now)
+        refused = _candidates_gate(root, adapter, unit_id, result, now, from_adopt=True)
         if refused is not None:
             obs = refused
     elif obs.status == "error" and obs.detail.startswith(UNVERIFIED):
