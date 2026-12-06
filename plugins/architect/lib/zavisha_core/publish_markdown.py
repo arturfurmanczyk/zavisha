@@ -9,55 +9,118 @@ import re
 SUPPORTED = ("paragraphs", "## headings", "one-level bullet lists", "**bold**", "inline `code`",
              "blank lines between blocks")
 
+_ESCAPE = re.compile(r"\\[!-/:-@\[-`{-~]")
 _CODE_SPAN = re.compile(r"`[^`\n]*`")
-_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
-_LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
+_BOLD = re.compile(r"\*\*[^*\n]+?\*\*")
+_IMAGE = re.compile(r"!\[")
+_LINK = re.compile(r"\[[^\]]*\]\(|\]\[|^\s*\[[^\]]+\]:")
 _AUTOLINK = re.compile(r"<(?:[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]+|[^>\s@]+@[^>\s]+)>")
-_HTML = re.compile(r"</?[A-Za-z][^>]*>|<!--")
-_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$|^\s*\|\s*:?-{3,}:?\s*\|?\s*$")
+_BARE_URL = re.compile(r"(?<![A-Za-z0-9])(?:https?://|www\.)", re.IGNORECASE)
+_HTML = re.compile(r"</?[A-Za-z!][^>]*>|<!--")
+_EMPHASIS_STAR = re.compile(r"(?<!\s)\*|\*(?!\s)")  # a star touching a non-space; a lone " * " is literal
+_EMPHASIS_UNDERSCORE = re.compile(r"(?<![^\W_])_|_(?![^\W_])")  # not between two letters/digits
+_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+_RULE = re.compile(r"^ {0,3}([-*_])(?: *\1){2,} *$")
+_SETEXT = re.compile(r"^ {0,3}(?:=+|-{1,2}) *$")
 _BULLET = re.compile(r"^([ \t]*)[*+-][ \t]+")
-_ORDERED = re.compile(r"^[ \t]*\d+[.)][ \t]+")
-_HEADING = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$")
+_FLAT_BULLET = re.compile(r"^-[ \t]+(.*)$")
+_ORDERED = re.compile(r"^[ \t]*\d+[.)](?:[ \t]|$)")
+_TASK = re.compile(r"^\[[ xX]\](?:[ \t]|$)")
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+
+
+def _inline_reasons(text: str) -> list[str]:
+    """Reasons for one line of inline content (bold and code spans are the only marks allowed)."""
+    found: list[str] = []
+    text = _CODE_SPAN.sub("", _ESCAPE.sub("", text))
+    if _IMAGE.search(text):
+        found.append("image")
+    if _LINK.search(text) or _AUTOLINK.search(text) or _BARE_URL.search(text):
+        found.append("link")
+    if _HTML.search(_AUTOLINK.sub("", text)):
+        found.append("html")
+    if "~~" in text:
+        found.append("strikethrough")
+    text = _BOLD.sub("", text)
+    if _EMPHASIS_STAR.search(text) or _EMPHASIS_UNDERSCORE.search(text):
+        found.append("emphasis")
+    return found
 
 
 def unsupported(md: str) -> list[str]:
-    """Reasons the Markdown leaves the supported subset (empty when it fits). Order of first appearance."""
+    """Reasons the Markdown leaves the supported subset (empty when it fits), in order of first appearance.
+
+    A whitelist: every line must be blank, a `## ` heading, a flat `- ` bullet or a paragraph, and inline
+    marks are limited to `**bold**` and `code`. Anything else gives a reason; an unclassified line gives
+    "unknown construct"."""
     reasons: list[str] = []
 
-    def add(reason: str) -> None:
-        if reason not in reasons:
-            reasons.append(reason)
+    def add(*new: str) -> None:
+        for reason in new:
+            if reason not in reasons:
+                reasons.append(reason)
 
     lines = md.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    in_fence = False
-    for i, raw in enumerate(lines):
-        if raw.lstrip().startswith("```"):
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        prev = lines[i - 1] if i else ""
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
             add("code block")
-            in_fence = not in_fence
             continue
-        if in_fence:
-            continue
-        line = _CODE_SPAN.sub("", raw)
-        if "|" in line and i + 1 < len(lines) and _TABLE_SEP.match(lines[i + 1]):
+        if "|" in line and "|" in nxt and _TABLE_SEP.match(nxt):
             add("table")
-        if _IMAGE.search(line):
-            add("image")
-            line = _IMAGE.sub("", line)
-        if _LINK.search(line) or _AUTOLINK.search(line):
-            add("link")
-            line = _AUTOLINK.sub("", _LINK.sub("", line))
-        if _HTML.search(line):
-            add("html")
         bullet = _BULLET.match(line)
         if bullet and bullet.group(1):
             add("nested list")
+            continue
+        if line[0] in " \t":
+            add("indented code" if line.startswith("\t") or len(line) - len(line.lstrip(" ")) >= 4
+                else "unknown construct")
+            continue
+        if _RULE.match(line):
+            add("rule")
+            if prev.strip() and not _BULLET.match(prev) and not _HEADING.match(prev):
+                add("setext heading")
+            continue
+        if _SETEXT.match(line):
+            if prev.strip() and not _BULLET.match(prev):
+                add("setext heading")
+            else:
+                add("unknown construct")
+            continue
+        if _TABLE_SEP.match(line) and "|" in line:
+            continue  # the separator row of a table already reported
         if _ORDERED.match(line):
             add("ordered list")
-        if line.lstrip().startswith(">"):
+            continue
+        if line.startswith(">"):
             add("blockquote")
+            continue
         heading = _HEADING.match(line)
-        if heading and len(heading.group(1)) != 2:
-            add("heading level")
+        if heading:
+            if len(heading.group(1)) != 2:
+                add("heading level")
+            add(*_inline_reasons(heading.group(2)))
+            continue
+        flat = _FLAT_BULLET.match(line)
+        if flat:
+            content = flat.group(1)
+            if content.startswith(">"):
+                add("blockquote")
+            elif _TASK.match(content):
+                add("task list")
+            elif _ORDERED.match(content):
+                add("nested list")
+            else:
+                add(*_inline_reasons(content))
+            continue
+        if bullet or stripped == "-":
+            add("unknown construct")  # `*` / `+` markers or an empty item
+            continue
+        add(*_inline_reasons(line))
     return reasons
 
 
@@ -65,7 +128,8 @@ def normalize(text: str) -> str:
     """Comparison form: LF, one blank line at most, no trailing spaces, no formatting marks.
 
     Tolerates the variants a tracker may return for the same subset: bullet markers `*`/`+`/`-`,
-    `__bold__`, ATX headings of any level, backslash-escaped punctuation, outer blank lines."""
+    `__bold__`, ATX headings of any level (closing hashes only after whitespace), backslash-escaped punctuation, outer
+    blank lines. Leading indentation is kept, so a nested list never equals a flat one."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     out: list[str] = []
     for line in text.split("\n"):
@@ -73,7 +137,7 @@ def normalize(text: str) -> str:
         if heading:
             line = "## " + heading.group(2)
         else:
-            line = _BULLET.sub("- ", line, count=1)
+            line = _BULLET.sub(lambda m: m.group(1) + "- ", line, count=1)
         out.append(line.rstrip())
     text = "\n".join(out)
     text = re.sub(r"(?<!\w)__(.+?)__(?!\w)", r"\1", text)

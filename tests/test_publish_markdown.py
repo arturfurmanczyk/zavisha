@@ -24,6 +24,50 @@ def test_unsupported_markdown_blocks(md, reason):
     assert reason in pm.unsupported(md)
 
 
+@pytest.mark.parametrize("md, reason", [
+    ("an *italic* word", "emphasis"),
+    ("an _italic_ word", "emphasis"),
+    ("a __bold__ word", "emphasis"),
+    ("a ~~struck~~ word", "strikethrough"),
+    ("Title\n=====\n", "setext heading"),
+    ("Title\n-----\n", "setext heading"),
+    ("para\n\n---\n\npara", "rule"),
+    ("***", "rule"),
+    ("para\n\n    indented code\n", "indented code"),
+    ("~~~\ncode\n~~~", "code block"),
+    ("```\ncode\n```", "code block"),
+    ("see [x][1]\n\n[1]: http://y", "link"),
+    ("[1]: http://y", "link"),
+    ("go to https://y.example now", "link"),
+    ("go to www.example.com now", "link"),
+    ("- [ ] todo", "task list"),
+    ("- [x] done", "task list"),
+    ("- > quoted", "blockquote"),
+    ("> quoted", "blockquote"),
+    ("1. one\n2. two", "ordered list"),
+    ("### Third level", "heading level"),
+    ("# First level", "heading level"),
+    ("a | b\n--|--\n1 | 2", "table"),
+    ("* star bullet", "unknown construct"),
+    ("-", "unknown construct"),
+    ("  stray indent", "unknown construct"),
+])
+def test_whitelist_blocks_everything_else(md, reason):
+    assert reason in pm.unsupported(md)
+
+
+@pytest.mark.parametrize("md", [
+    "use snake_case here",
+    "see orders_v2.md for details",
+    "**Source:** orders_v2.md (US-001, S-001)",
+    r"a literal \*star\* and \_under\_",
+    "5 * 3 = 15",
+    "## Acceptance criteria\n\n- **AC-1** **Given** a `cart_v2` **When** pay\n- two",
+])
+def test_whitelist_allows_the_subset(md):
+    assert pm.unsupported(md) == []
+
+
 def test_literal_pipe_is_not_a_table():
     assert pm.unsupported("Use a | b as a separator.\n\n**Source:** a.md (US-1)\n") == []
 
@@ -74,3 +118,15 @@ def test_roundtrip_ok_accepts_tracker_variants():
 ])
 def test_roundtrip_ok_rejects_changed_content(changed):
     assert not pm.roundtrip_ok(SENT, changed)
+
+
+def test_normalize_keeps_a_real_trailing_hash():
+    assert not pm.roundtrip_ok("## Learn C#", "## Learn C")
+    assert pm.roundtrip_ok("## Learn C#", "## Learn C#")
+    assert pm.roundtrip_ok("## Title", "## Title ##")
+    assert pm.roundtrip_ok("## Title", "### Title")
+
+
+def test_roundtrip_rejects_flat_versus_nested_list():
+    assert not pm.roundtrip_ok("- a\n- b\n", "- a\n  - b\n")
+    assert not pm.roundtrip_ok("- a\n- b\n", "  - a\n  - b\n")
