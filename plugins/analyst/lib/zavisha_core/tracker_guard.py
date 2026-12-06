@@ -22,11 +22,18 @@ READ_TOOLS = frozenset({
     "getJiraIssue", "searchJiraIssuesUsingJql", "getJiraIssueTypeMetaWithFields", "lookupJiraAccountId",
     "listJiraProjects", "listJiraProjectIssueTypesMetadata", "getContentFormatGuide",
 })
-TRACKER_NAME_RE = re.compile(r"jira|confluence|atlassian|compass", re.IGNORECASE)
+WRITE_CF = frozenset(t.casefold() for t in WRITE_TOOLS)
+READ_CF = frozenset(t.casefold() for t in READ_TOOLS)
+# Jira, Confluence and Compass count only as a token of the tool suffix (camel-case, a leading word or a snake-case
+# word), so an unrelated server such as `notes-compass` is not a tracker. Atlassian may also be in the server segment.
+CAMEL_TOKEN_RE = re.compile(r"(?<=[a-z])(?:Jira|Confluence|Compass)")
+LEAD_TOKEN_RE = re.compile(r"(?:^|_)(?:[Jj]ira|[Cc]onfluence|[Cc]ompass)(?=_|$|[A-Z0-9])")
 MAX_AGE = timedelta(minutes=30)
 FUTURE_SLACK = timedelta(minutes=5)
 
 REASON_PLAN = "run /publish:publish apply; tracker writes go through the plan"
+REASON_STALE = ("run /publish:publish apply; the current operation is stale or dated in the future; "
+                "tracker writes go through the plan")
 REASON_DELETE = "Zavisha never deletes tracker items"
 
 
@@ -39,7 +46,9 @@ def _suffix(tool_name: str) -> str:
 
 
 def is_tracker_tool(tool_name: str) -> bool:
-    return _suffix(tool_name).lower().startswith("clickup_") or bool(TRACKER_NAME_RE.search(tool_name))
+    suffix = _suffix(tool_name)
+    return (suffix.casefold().startswith("clickup_") or "atlassian" in tool_name.casefold()
+            or bool(CAMEL_TOKEN_RE.search(suffix)) or bool(LEAD_TOKEN_RE.search(suffix)))
 
 
 def _read_current_op(root: Path) -> tuple[bool, dict | None]:
@@ -71,18 +80,25 @@ def decide(payload: dict, root: Path, now: datetime | None = None) -> tuple[Verd
     if not is_tracker_tool(name):
         return "allow", ""
     suffix = _suffix(name)
-    if "delete" in suffix.lower():
+    key = suffix.casefold()
+    if "delete" in key:
         return "block", REASON_DELETE
     exists, op = _read_current_op(root)
-    if suffix in WRITE_TOOLS:
+    now = now or datetime.now(timezone.utc)
+    fresh = op is not None and _fresh(op, now)
+    if key in WRITE_CF:
         tool_input = payload.get("tool_input")
         if not isinstance(tool_input, dict):
             return "block", "Zavisha tracker guard: malformed hook input (tool_input is not an object)"
-        now = now or datetime.now(timezone.utc)
-        if (op is None or not _fresh(op, now) or op.get("tool") != suffix
-                or op.get("arguments_sha") != arguments_sha(tool_input)):
+        if op is None:
+            return "block", REASON_PLAN
+        if not fresh:
+            return "block", REASON_STALE
+        if str(op.get("tool", "")).casefold() != key or op.get("arguments_sha") != arguments_sha(tool_input):
             return "block", REASON_PLAN
         return "ask", f"Zavisha publish: {op.get('operation_id')} {op.get('unit_id')}"
-    if exists and suffix not in READ_TOOLS:
+    # An unreadable op counts as active (fail closed); a stale one means no apply loop is running.
+    active = exists and (op is None or fresh)
+    if active and key not in READ_CF:
         return "block", f"Zavisha publish: {suffix} is not allowed while an apply loop is active; reads only"
     return "allow", ""

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -11,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from zavisha_core.publish_apply import arguments_sha
-from zavisha_core.tracker_guard import decide
+from zavisha_core.tracker_guard import decide, is_tracker_tool
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "plugins" / "publish" / "scripts" / "tracker_guard.py"
@@ -148,7 +150,8 @@ def test_hook_json_matcher_covers_both_trackers():
     entry = data["hooks"]["PreToolUse"][0]
     matcher = entry["matcher"]
     for name in (CLICKUP, JIRA, "mcp__x__searchConfluenceUsingCql", "mcp__c__createCompassComponent",
-                 "mcp__claude_ai_Atlassian__getAccessibleAtlassianResources"):
+                 "mcp__claude_ai_Atlassian__getAccessibleAtlassianResources", "mcp__ClickUp__ClickUp_create_task",
+                 "mcp__a__searchJIRAIssues", "mcp__a__getConfluencePage"):
         assert re.search(matcher, name), name
     assert not re.search(matcher, "Bash") and not re.search(matcher, "mcp__memory__read")
     hook = entry["hooks"][0]
@@ -156,10 +159,11 @@ def test_hook_json_matcher_covers_both_trackers():
     assert isinstance(hook.get("timeout"), int) and hook.get("onFailure") == "block"
 
 
-def _run(stdin: str, project: Path):
-    env = {"PATH": __import__("os").environ["PATH"], "CLAUDE_PROJECT_DIR": str(project),
-           "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}
-    return subprocess.run([sys.executable, str(SCRIPT)], input=stdin.encode("utf-8"), capture_output=True,
+def _run(stdin: str, project: Path | None, script: Path = SCRIPT):
+    env = {"PATH": os.environ["PATH"], "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
+    if project is not None:
+        env["CLAUDE_PROJECT_DIR"] = str(project)
+    return subprocess.run([sys.executable, str(script)], input=stdin.encode("utf-8"), capture_output=True,
                           env=env, timeout=60)
 
 
@@ -179,3 +183,70 @@ def test_hook_script_end_to_end(tmp_path):
     plain.mkdir()
     free = _run("not json", plain)
     assert free.returncode == 0 and free.stdout == b"" and free.stderr == b""
+
+
+def test_cwd_root_activates_guard_when_env_root_is_not_zavisha(tmp_path):
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    proj = _project(_mk(parent / "proj"))
+    payload = _payload("mcp__clickup__clickup_delete_task", {}, cwd=str(proj))
+    res = _run(json.dumps(payload), parent)
+    assert res.returncode == 2 and b"never deletes" in res.stderr
+    # both roots are Zavisha projects: the strictest verdict wins (env root has a matching op, cwd has none)
+    env_proj = _project(_mk(tmp_path / "env"), _op())
+    res = _run(json.dumps(_payload(cwd=str(proj))), env_proj)
+    assert res.returncode == 2
+    res = _run(json.dumps(_payload(cwd=str(parent))), env_proj)
+    assert res.returncode == 0 and b'"ask"' in res.stdout
+
+
+def _mk(path: Path) -> Path:
+    path.mkdir(parents=True)
+    return path
+
+
+def test_import_failure_inside_project_blocks(tmp_path):
+    broken = _mk(tmp_path / "broken" / "scripts")
+    shutil.copy(SCRIPT, broken / "tracker_guard.py")  # no ../lib next to it: zavisha_core cannot be imported
+    root = _project(_mk(tmp_path / "proj"))
+    res = _run(json.dumps(_payload("mcp__clickup__clickup_get_task", {})), root, broken / "tracker_guard.py")
+    assert res.returncode == 2 and b"cannot decide" in res.stderr
+    outside = _mk(tmp_path / "outside")
+    res = _run(json.dumps(_payload()), outside, broken / "tracker_guard.py")
+    assert res.returncode == 0 and res.stderr == b""
+
+
+@pytest.mark.parametrize("name", ["mcp__notes-compass__delete_note", "mcp__fx-compass__list",
+                                  "mcp__fx-compass__clickupish", "mcp__x__compassionate_note"])
+def test_unrelated_servers_named_like_trackers_allowed(tmp_path, name):
+    for sub, op in (("a", None), ("b", _op())):
+        root = _mk(tmp_path / sub)
+        assert decide(_payload(name, {}), _project(root, op))[0] == "allow"
+
+
+def test_tracker_tokens_in_suffix_detected():
+    for name in ("mcp__x__createCompassComponent", "mcp__x__getConfluencePage", "mcp__x__jira_get_issue",
+                 "mcp__Atlassian__whatever", "mcp__x__ClickUp_move_task"):
+        assert is_tracker_tool(name), name
+    assert not is_tracker_tool("mcp__x__list_clickups")
+
+
+def test_stale_op_is_not_an_active_loop_but_still_blocks_writes(tmp_path):
+    root = _project(tmp_path, _op(created=datetime.now(timezone.utc) - timedelta(hours=2)))
+    assert decide(_payload("mcp__clickup__clickup_move_task", {}), root)[0] == "allow"
+    verdict, reason = decide(_payload(), root)
+    assert verdict == "block" and "stale" in reason
+
+
+def test_future_created_at_beyond_slack_blocks(tmp_path):
+    ok = _project(_mk(tmp_path / "a"), _op(created=NOW + timedelta(minutes=4)))
+    assert decide(_payload(), ok, now=NOW)[0] == "ask"
+    far = _project(_mk(tmp_path / "b"), _op(created=NOW + timedelta(minutes=6)))
+    assert decide(_payload(), far, now=NOW)[0] == "block"
+
+
+def test_names_compare_case_insensitively(tmp_path):
+    root = _project(tmp_path, _op())
+    assert decide(_payload("mcp__clickup__CLICKUP_GET_TASK", {}), root)[0] == "allow"
+    assert decide(_payload("mcp__atlassian__GETJIRAISSUE", {}), root)[0] == "allow"
+    assert decide(_payload("mcp__clickup__ClickUp_Create_Task"), root)[0] == "ask"
