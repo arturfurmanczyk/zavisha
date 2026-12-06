@@ -30,6 +30,8 @@ SKILLS = [
     "analyst:requirements-spec",
     "analyst:artifact-review",
     "privacy:anonymize",
+    "publish:publish",
+    "publish:tracker-import",
 ]
 
 
