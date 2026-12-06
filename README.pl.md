@@ -11,7 +11,7 @@ Wersja 0.4.0 dodaje plugin `architect` (łańcuch architektury), adapter Spec Ki
 ## Instalacja (lokalna)
 
 ```powershell
-git clone https://github.com/furmanczyk/zavisha.git zavisha
+git clone https://github.com/arturfurmanczyk/zavisha.git zavisha
 cd zavisha
 pwsh -File scripts/install.ps1
 ```
@@ -74,7 +74,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Naszkicować koncepcję rozwiązania, zapisać decyzję, opisać interfejs | `/architect:solution-concept`, `/architect:adr`, `/architect:interface-spec` |
 | Sprawdzić, czego dotyka zmiana | `/architect:impact-analysis` |
 
-`/zavisha:feedback` zapisuje uwagi lokalnie. Dopiero wysyłka (krok `export --send` skryptu uwag, który skill uruchamia za Ciebie) zakłada publiczne zgłoszenie (issue) w `furmanczyk/zavisha` z Twojego własnego konta GitHub i działa tylko po Twoim wyraźnym „tak”. Możesz też wkleić obejrzany eksport do zgłoszenia samodzielnie albo go nie wysyłać.
+`/zavisha:feedback` zapisuje uwagi lokalnie. Dopiero wysyłka (krok `export --send` skryptu uwag, który skill uruchamia za Ciebie) zakłada publiczne zgłoszenie (issue) w `arturfurmanczyk/zavisha` z Twojego własnego konta GitHub i działa tylko po Twoim wyraźnym „tak”. Możesz też wkleić obejrzany eksport do zgłoszenia samodzielnie albo go nie wysyłać.
 
 ## Łańcuch analizy (discovery chain)
 

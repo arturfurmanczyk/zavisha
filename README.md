@@ -11,7 +11,7 @@ Version 0.4.0 adds the architect plugin (the architecture chain), a Spec Kit ada
 ## Install (local)
 
 ```powershell
-git clone https://github.com/furmanczyk/zavisha.git zavisha
+git clone https://github.com/arturfurmanczyk/zavisha.git zavisha
 cd zavisha
 pwsh -File scripts/install.ps1
 ```
@@ -74,7 +74,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Draft a solution concept, record a decision, specify an interface | `/architect:solution-concept`, `/architect:adr`, `/architect:interface-spec` |
 | Find what a change touches | `/architect:impact-analysis` |
 
-`/zavisha:feedback` keeps records locally. Sending (the feedback script's `export --send` step, which the skill runs for you) creates a public GitHub issue on `furmanczyk/zavisha`, under your own GitHub account, and runs only after you say an explicit yes; you can also paste the previewed export into an issue yourself, or not send it.
+`/zavisha:feedback` keeps records locally. Sending (the feedback script's `export --send` step, which the skill runs for you) creates a public GitHub issue on `arturfurmanczyk/zavisha`, under your own GitHub account, and runs only after you say an explicit yes; you can also paste the previewed export into an issue yourself, or not send it.
 
 ## Discovery chain
 

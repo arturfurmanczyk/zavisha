@@ -52,7 +52,7 @@ items stay in the text, so offer to fix the record or leave it out.
 
 ## 4. Send only on an explicit yes
 
-Say plainly, before asking: **sending creates a PUBLIC issue on `furmanczyk/zavisha`. GitHub issues have no
+Say plainly, before asking: **sending creates a PUBLIC issue on `arturfurmanczyk/zavisha`. GitHub issues have no
 private mode, so anyone can read it, and it is posted under the user's own GitHub account, the one `gh` is
 signed in to (their username is visible on it).** Offer the alternative: they can paste the export file into a new
 issue themselves from whatever account they choose, or not send it at all. Then ask: "Send this export as a
@@ -65,7 +65,7 @@ public issue from your GitHub account?" Wait for a clear yes in the user's own m
 - Unmasked items reported in the preview block the send. Pass `--accept-unverified` only if the user says yes
   to sending those specific items.
 - If `gh` is missing, not signed in, the `feedback` label is missing or it times out, the result is
-  `unverified`: relay the file path and the manual route (open an issue in `furmanczyk/zavisha` and paste the
+  `unverified`: relay the file path and the manual route (open an issue in `arturfurmanczyk/zavisha` and paste the
   file; it will be public too). Do not retry in a loop.
 - A `feedback.send` `passed` row with a URL means it was sent: never run `--send` again for this export, even if
   the exit code is 2. Give the user the URL. The script also records each send in `export-<date>.sent` and

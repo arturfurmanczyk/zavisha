@@ -4,7 +4,7 @@
 Record one workshop experience (skill error, missed defect, false alarm, template gap, process problem), show an anonymised preview of all records plus signal counts, and send it as a GitHub issue only when the user says yes.
 
 ## Limits
-Collects one record per run with at most 5 questions. The export holds only records and the signal summary, anonymised at level `rules` or higher. Sending creates a public issue on `furmanczyk/zavisha` (GitHub has no private issues) under the user's own GitHub account, the one `gh` is signed in to; the alternative is to paste the file into an issue by hand from any account, or not send it. It needs the `gh` CLI; without it the result is `unverified` with the manual route. It never approves or edits knowledge.
+Collects one record per run with at most 5 questions. The export holds only records and the signal summary, anonymised at level `rules` or higher. Sending creates a public issue on `arturfurmanczyk/zavisha` (GitHub has no private issues) under the user's own GitHub account, the one `gh` is signed in to; the alternative is to paste the file into an issue by hand from any account, or not send it. It needs the `gh` CLI; without it the result is `unverified` with the manual route. It never approves or edits knowledge.
 
 ## Inputs
 The user's account of what happened, which skill and version, the problem type, optional short excerpts; `.zavisha/feedback/signals.jsonl` for the signal counts.
