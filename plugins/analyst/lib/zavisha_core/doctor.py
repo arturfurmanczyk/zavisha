@@ -26,6 +26,9 @@ from .judge import unavailable_reason
 from .media import whisper_engine_status
 from .ner import NerUnavailable, SubprocessNer
 from .ollama import OllamaClient, OllamaError, is_unencrypted_remote, parse_local_model
+from .publish_config import SETUP_COMMAND as _PUBLISH_SETUP
+from .publish_config import destination as _publish_destination
+from .publish_ledger import load_ledger as _load_ledger
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 from .upgrade import actionable, plan_upgrade
@@ -345,6 +348,38 @@ def check_drift(ctx: _Context) -> list[CheckResult]:
     return [_r(check_id, CheckStatus.PASSED, f"managed files match the plugin templates{extra}")]
 
 
+def check_publish_config(ctx: _Context) -> list[CheckResult]:
+    """The publish destination is configured (config only; no tracker is contacted)."""
+    check_id = "doctor.publish.config"
+    if ctx.cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; the publish target is unknown")]
+    if ctx.cfg.publish_target == "none":
+        return [_r(check_id, CheckStatus.SKIPPED, "publish.target is none; nothing is published")]
+    dest = _publish_destination(ctx.cfg)
+    if isinstance(dest, CheckResult):
+        return [_r(check_id, CheckStatus.FAILED, f"{dest.message}; run: {_PUBLISH_SETUP}")]
+    return [_r(check_id, CheckStatus.PASSED, f"publish destination for {dest.target} is configured")]
+
+
+def check_publish_ledger(ctx: _Context) -> list[CheckResult]:
+    """The publish ledger is readable and holds no unconfirmed write (the file only; no tracker is contacted)."""
+    check_id = "doctor.publish.ledger"
+    if ctx.cfg is None or ctx.cfg.publish_target == "none":
+        return [_r(check_id, CheckStatus.SKIPPED, "publish.target is none or unknown; no ledger to check")]
+    ledger = _load_ledger(ctx.root)
+    if isinstance(ledger, CheckResult):
+        return [_r(check_id, CheckStatus.ERROR, ledger.message, ledger.location)]
+    mine = ledger.for_target(ctx.cfg.publish_target)
+    pending = [e for e in mine.values() if e.state in ("in_flight", "unverified")]
+    if pending:
+        return [_r(check_id, CheckStatus.FAILED,
+                   f"{len(pending)} publish entr{'y' if len(pending) == 1 else 'ies'} for {ctx.cfg.publish_target} "
+                   f"in state in_flight or unverified; run /publish:publish status")]
+    if not mine:
+        return [_r(check_id, CheckStatus.PASSED, "no publishes yet")]
+    return [_r(check_id, CheckStatus.PASSED, f"{len(mine)} published unit(s) recorded, none unconfirmed")]
+
+
 CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.config", check_config),
     ("doctor.tool", check_tools),
@@ -356,6 +391,8 @@ CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.media.whisper", check_whisper),
     ("doctor.code-review", check_code_review),
     ("doctor.drift", check_drift),
+    ("doctor.publish.config", check_publish_config),
+    ("doctor.publish.ledger", check_publish_ledger),
 )
 
 

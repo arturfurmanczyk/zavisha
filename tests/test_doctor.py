@@ -413,3 +413,94 @@ def test_client_word_does_not_match_cli_keyword(tmp_path):
 
     write_config(tmp_path, {"spec_engine": "speckit"})
     assert by_id(go(tmp_path, run=Noisy()), "doctor.engine.version").status is CheckStatus.PASSED
+
+
+# --- publish rows ---------------------------------------------------------------------------------
+
+def _ledger_entry(unit_id="U-1", state="published", target="clickup"):
+    in_flight = state == "in_flight"
+    return {"target": target, "unit_id": unit_id, "remote_id": None if in_flight else "r1",
+            "remote_url": None if in_flight else "https://example.test/r1", "local_sha": "a" * 8,
+            "remote_sha": None if in_flight else "b" * 8, "published_at": "2026-01-01T00:00:00+00:00",
+            "operation_id": f"op-{unit_id}", "state": state}
+
+
+def _write_ledger(root: Path, entries: list[dict]) -> None:
+    path = root / ".zavisha" / "publish" / "ledger.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": 1, "entries": entries}), encoding="utf-8")
+
+
+def _clickup_cfg(**extra) -> dict:
+    return {"publish": {"target": "clickup", "clickup": {"list_id": "1"}, "field_map": {"identity": "f1"}, **extra}}
+
+
+def test_doctor_publish_none_skipped(tmp_path):
+    results = go(tmp_path)
+    assert by_id(results, "doctor.publish.config").status is CheckStatus.SKIPPED
+    assert by_id(results, "doctor.publish.ledger").status is CheckStatus.SKIPPED
+
+
+def test_doctor_publish_missing_key_failed(tmp_path):
+    write_config(tmp_path, {"publish": {"target": "clickup"}})
+    row = by_id(go(tmp_path), "doctor.publish.config")
+    assert row.status is CheckStatus.FAILED
+    assert "/publish:publish setup" in row.message
+
+
+def test_doctor_publish_in_flight_failed(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    _write_ledger(tmp_path, [_ledger_entry("U-1", "in_flight"), _ledger_entry("U-2", "published"),
+                             _ledger_entry("U-3", "in_flight", target="jira")])
+    row = by_id(go(tmp_path), "doctor.publish.ledger")
+    assert row.status is CheckStatus.FAILED
+    assert "run /publish:publish status" in row.message
+    assert "1" in row.message
+
+
+def test_doctor_publish_unverified_failed(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    _write_ledger(tmp_path, [_ledger_entry("U-1", "unverified")])
+    row = by_id(go(tmp_path), "doctor.publish.ledger")
+    assert row.status is CheckStatus.FAILED
+    assert "run /publish:publish status" in row.message
+
+
+def test_doctor_publish_corrupt_ledger_error(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    path = tmp_path / ".zavisha" / "publish" / "ledger.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{not json", encoding="utf-8")
+    row = by_id(go(tmp_path), "doctor.publish.ledger")
+    assert row.status is CheckStatus.ERROR
+    assert "ledger" in row.message
+
+
+def test_doctor_publish_valid_passed(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    assert by_id(go(tmp_path), "doctor.publish.config").status is CheckStatus.PASSED
+    row = by_id(go(tmp_path), "doctor.publish.ledger")
+    assert row.status is CheckStatus.PASSED and "no publishes yet" in row.message
+    _write_ledger(tmp_path, [_ledger_entry("U-1", "published")])
+    assert by_id(go(tmp_path), "doctor.publish.ledger").status is CheckStatus.PASSED
+
+
+def test_doctor_never_calls_tracker(tmp_path):
+    write_config(tmp_path, _clickup_cfg())
+    _write_ledger(tmp_path, [_ledger_entry("U-1", "in_flight")])
+    calls: list = []
+
+    def run(cmd, **kwargs):
+        calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    results = doctor.run_doctor(tmp_path, which=which_of(set()), run=run, ollama=FakeOllama(), hw=HW)
+    publish_rows = [r for r in results if r.check_id.startswith("doctor.publish.")]
+    assert len(publish_rows) == 2
+    assert all("clickup" not in " ".join(c).lower() and "jira" not in " ".join(c).lower() for c in calls)
+    ctx = doctor._Context(tmp_path, which_of(set()), run, FakeOllama(), HW)
+    ctx.cfg = doctor.load_config(tmp_path)
+    before = len(calls)
+    doctor.check_publish_config(ctx)
+    doctor.check_publish_ledger(ctx)
+    assert len(calls) == before

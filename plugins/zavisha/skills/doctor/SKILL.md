@@ -33,7 +33,8 @@ read `skipped` or `unverified` as `passed`.
 
 Rows: `doctor.config`, `doctor.tool.<name>`, `doctor.engine.version`, `doctor.engine.conflict`,
 `doctor.judge`, `doctor.ollama`, `doctor.privacy.full`, `doctor.media.whisper`, `doctor.code-review`,
-`doctor.drift`. Exit code: 0 nothing failed, 1 something failed, 2 something is unverified or errored.
+`doctor.drift`, `doctor.publish.config`, `doctor.publish.ledger` (both read local files only; the fix is
+`/publish:publish setup` or `/publish:publish status`). Exit code: 0 nothing failed, 1 something failed, 2 something is unverified or errored.
 
 ## 3. For each failed row, give the human's command
 
