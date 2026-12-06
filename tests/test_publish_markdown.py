@@ -56,6 +56,49 @@ def test_whitelist_blocks_everything_else(md, reason):
     assert reason in pm.unsupported(md)
 
 
+@pytest.mark.parametrize("md, reason", [
+    ("- - a", "nested list"),
+    ("- + a", "nested list"),
+    ("- * a", "nested list"),
+    ("- # x", "heading level"),
+    ("- ## x", "heading level"),
+    ("- ~~~", "code block"),
+    ("- ```", "code block"),
+    ("- | a |", "table"),
+    ("- > q", "blockquote"),
+    ("- 1. x", "ordered list"),
+    ("- 1) x", "ordered list"),
+    ("a\n|-|\n|b|", "table"),
+    ("|-|", "table"),
+    ("| b |", "table"),
+    ("ends with |", "table"),
+    ("write to me@example.com now", "link"),
+    ("mailto:me@example.com", "link"),
+    ("<?php x ?>", "html"),
+    ("a <!doctype> b", "html"),
+    ("a <span> b", "html"),
+    ("line one  \nline two", "hard break"),
+    ("line one\\\nline two", "hard break"),
+    ("a &copy; b", "html entity"),
+    ("a &#169; b", "html entity"),
+    ("a &#xA9; b", "html entity"),
+])
+def test_whitelist_closes_known_gaps(md, reason):
+    assert reason in pm.unsupported(md)
+
+
+@pytest.mark.parametrize("md", [
+    "Tom & Jerry",
+    "a | b in the middle",
+    "- a\n- b",
+    "x <3 y",
+    "ends with a backslash\\",
+    "a `&copy;` and `<b>` literally",
+])
+def test_whitelist_keeps_these_clean(md):
+    assert pm.unsupported(md) == []
+
+
 @pytest.mark.parametrize("md", [
     "use snake_case here",
     "see orders_v2.md for details",

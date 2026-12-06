@@ -16,7 +16,10 @@ _IMAGE = re.compile(r"!\[")
 _LINK = re.compile(r"\[[^\]]*\]\(|\]\[|^\s*\[[^\]]+\]:")
 _AUTOLINK = re.compile(r"<(?:[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]+|[^>\s@]+@[^>\s]+)>")
 _BARE_URL = re.compile(r"(?<![A-Za-z0-9])(?:https?://|www\.)", re.IGNORECASE)
-_HTML = re.compile(r"</?[A-Za-z!][^>]*>|<!--")
+_HTML = re.compile(r"<[?!A-Za-z/]")
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|mailto:", re.IGNORECASE)
+_ENTITY = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);")
+_BLOCK_START = re.compile(r"^(?:([-+*])[ 	]|#{1,6}(?:[ 	]|$)|```|~~~|\||>|\d+[.)](?:[ 	]|$)|\[[ xX]\](?:[ 	]|$))")
 _EMPHASIS_STAR = re.compile(r"(?<!\s)\*|\*(?!\s)")  # a star touching a non-space; a lone " * " is literal
 _EMPHASIS_UNDERSCORE = re.compile(r"(?<![^\W_])_|_(?![^\W_])")  # not between two letters/digits
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
@@ -35,16 +38,39 @@ def _inline_reasons(text: str) -> list[str]:
     text = _CODE_SPAN.sub("", _ESCAPE.sub("", text))
     if _IMAGE.search(text):
         found.append("image")
-    if _LINK.search(text) or _AUTOLINK.search(text) or _BARE_URL.search(text):
+    if (_LINK.search(text) or _AUTOLINK.search(text) or _BARE_URL.search(text)
+            or _EMAIL.search(_AUTOLINK.sub("", text))):
         found.append("link")
     if _HTML.search(_AUTOLINK.sub("", text)):
         found.append("html")
+    if _ENTITY.search(text):
+        found.append("html entity")
     if "~~" in text:
         found.append("strikethrough")
     text = _BOLD.sub("", text)
     if _EMPHASIS_STAR.search(text) or _EMPHASIS_UNDERSCORE.search(text):
         found.append("emphasis")
     return found
+
+
+def _bullet_content_reasons(content: str) -> list[str]:
+    """Reasons for the text after a flat `- `: a block marker there is a block, never plain inline text."""
+    m = _BLOCK_START.match(content)
+    if not m:
+        return _inline_reasons(content)
+    if m.group(1):
+        return ["nested list"]
+    if content.startswith("#"):
+        return ["heading level"]
+    if content.startswith(("```", "~~~")):
+        return ["code block"]
+    if content.startswith("|"):
+        return ["table"]
+    if content.startswith(">"):
+        return ["blockquote"]
+    if content.startswith("["):
+        return ["task list"]
+    return ["ordered list"]
 
 
 def unsupported(md: str) -> list[str]:
@@ -70,8 +96,13 @@ def unsupported(md: str) -> list[str]:
         if stripped.startswith(("```", "~~~")):
             add("code block")
             continue
-        if "|" in line and "|" in nxt and _TABLE_SEP.match(nxt):
+        bare = _ESCAPE.sub("", stripped)
+        if (bare.startswith("|") or bare.endswith("|") or (_TABLE_SEP.match(bare) and "|" in bare)
+                or ("|" in line and "|" in nxt and _TABLE_SEP.match(nxt))):
             add("table")
+            continue
+        if i + 1 < len(lines) and (line.endswith("  ") or line.endswith("\\")):
+            add("hard break")
         bullet = _BULLET.match(line)
         if bullet and bullet.group(1):
             add("nested list")
@@ -91,8 +122,6 @@ def unsupported(md: str) -> list[str]:
             else:
                 add("unknown construct")
             continue
-        if _TABLE_SEP.match(line) and "|" in line:
-            continue  # the separator row of a table already reported
         if _ORDERED.match(line):
             add("ordered list")
             continue
@@ -107,15 +136,7 @@ def unsupported(md: str) -> list[str]:
             continue
         flat = _FLAT_BULLET.match(line)
         if flat:
-            content = flat.group(1)
-            if content.startswith(">"):
-                add("blockquote")
-            elif _TASK.match(content):
-                add("task list")
-            elif _ORDERED.match(content):
-                add("nested list")
-            else:
-                add(*_inline_reasons(content))
+            add(*_bullet_content_reasons(flat.group(1)))
             continue
         if bullet or stripped == "-":
             add("unknown construct")  # `*` / `+` markers or an empty item
