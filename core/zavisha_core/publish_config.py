@@ -53,11 +53,13 @@ def destination(cfg: WorkshopConfig) -> Destination | CheckResult:
 
 
 def _field_list(fields_json: object) -> list[dict] | None:
-    """The field entries of a tracker tool result: a bare list or a mapping holding one."""
+    """The field entries of a tracker tool result: a bare list or a mapping holding one (`list_fields` is the
+    live ClickUp MCP shape for a list's fields)."""
     if isinstance(fields_json, list):
         found = fields_json
     elif isinstance(fields_json, dict):
-        found = next((fields_json[k] for k in ("fields", "custom_fields", "values") if isinstance(fields_json.get(k), list)), None)
+        found = next((fields_json[k] for k in ("fields", "list_fields", "custom_fields", "values")
+                      if isinstance(fields_json.get(k), list)), None)
         if found is None:
             return None
     else:

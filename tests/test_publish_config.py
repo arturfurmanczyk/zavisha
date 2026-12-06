@@ -61,6 +61,8 @@ def test_destination_ok():
     ("clickup", CLICKUP_FIELDS, "f-text", CheckStatus.PASSED),
     ("clickup", CLICKUP_FIELDS, "f-long", CheckStatus.PASSED),
     ("clickup", {"fields": CLICKUP_FIELDS}, "f-text", CheckStatus.PASSED),
+    # the live clickup_get_custom_fields result for one list (Task 13)
+    ("clickup", {"list_fields": CLICKUP_FIELDS}, "f-text", CheckStatus.PASSED),
     ("clickup", CLICKUP_FIELDS, "f-drop", CheckStatus.FAILED),
     ("clickup", CLICKUP_FIELDS, "nope", CheckStatus.FAILED),
     ("jira", JIRA_FIELDS, "customfield_10042", CheckStatus.PASSED),
