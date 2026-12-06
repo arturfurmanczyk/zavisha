@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The repository lives at `arturfurmanczyk/zavisha`: the clone command in the README and `/zavisha:feedback` (the issue it creates on sending, and the manual route) now use that path instead of `furmanczyk/zavisha`, an account that is not the workshop's.
+
 ### Fixed
 
 - Code review: the report cc-review actually writes (`### FINDING-N` blocks with a Summary table) is now read; the run checks that the Summary counts match the finding blocks and stays `unverified` when they do not. Findings removed by cc-review's meta-review are left out; a finding reported as fixed (impossible under `--no-fix`), a body line that repeats a field, or a zero count while finding-like lines remain all give `unverified`, and a calibrated severity can raise a finding but never lower it.

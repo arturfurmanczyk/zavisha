@@ -36,7 +36,7 @@ FEEDBACK_DIR = Path(".zavisha") / "feedback"
 EXCERPT_LIMIT = 500
 TEXT_LIMIT = 2000
 TRUNCATION_MARK = "…[truncated]"
-REPO = "furmanczyk/zavisha"
+REPO = "arturfurmanczyk/zavisha"
 LABEL = "feedback"
 GH_TIMEOUT_S = 60
 EXPORT_LEVELS = ("rules", "full")
@@ -286,7 +286,7 @@ def _earlier_send(marker: Path, sha: str) -> str | None:
 
 def send(root: Path, export_path: Path, now: datetime, which: Callable | None = None,
          run: Callable | None = None, timeout: float = GH_TIMEOUT_S) -> list[CheckResult]:
-    """Create a PUBLIC issue in furmanczyk/zavisha with the export as body. Any `gh` failure is `unverified`."""
+    """Create a PUBLIC issue in arturfurmanczyk/zavisha with the export as body. Any `gh` failure is `unverified`."""
     which, run = which or shutil.which, run or run_bounded  # resolved late so tests can patch them
     shown = show(Path(export_path), Path(root))
     manual = f"export file: {shown}; {_MANUAL}"

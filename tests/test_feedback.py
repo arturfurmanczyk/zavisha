@@ -149,12 +149,12 @@ def test_send_calls_gh_with_body_file(project):
 
     def run(cmd, **kwargs):
         calls.append((cmd, kwargs))
-        return subprocess.CompletedProcess(cmd, 0, "https://github.com/furmanczyk/zavisha/issues/7\n", "")
+        return subprocess.CompletedProcess(cmd, 0, "https://github.com/arturfurmanczyk/zavisha/issues/7\n", "")
 
     results = feedback.send(project, body, NOW, which=lambda name: "gh", run=run)
     cmd, kwargs = calls[0]
     assert cmd[:3] == ["gh", "issue", "create"]
-    assert cmd[cmd.index("--repo") + 1] == "furmanczyk/zavisha" and cmd[cmd.index("--label") + 1] == "feedback"
+    assert cmd[cmd.index("--repo") + 1] == "arturfurmanczyk/zavisha" and cmd[cmd.index("--label") + 1] == "feedback"
     assert cmd[cmd.index("--body-file") + 1] == str(body) and kwargs["timeout"] > 0
     assert results[0].status is CheckStatus.PASSED and "public" in results[0].message
     assert "issues/7" in results[0].message
@@ -270,7 +270,7 @@ def test_cli_send_with_accept_unverified_calls_gh(project, capsys, monkeypatch):
     calls = []
     monkeypatch.setattr(mod.feedback.shutil, "which", lambda name: "gh")
     monkeypatch.setattr(mod.feedback, "run_bounded", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(
-        cmd, 0, "https://github.com/furmanczyk/zavisha/issues/9\n", ""))
+        cmd, 0, "https://github.com/arturfurmanczyk/zavisha/issues/9\n", ""))
     _add(project, what_happened="invoice 44051401358")
     assert mod.main(["--root", str(project), "export", "--send"]) == 2 and not calls
     capsys.readouterr()
@@ -293,7 +293,7 @@ def test_cli_send_without_records_is_skipped(project, capsys, monkeypatch):
 def _gh_ok(calls, number=7):
     def run(cmd, **kwargs):
         calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, f"https://github.com/furmanczyk/zavisha/issues/{number}\n", "")
+        return subprocess.CompletedProcess(cmd, 0, f"https://github.com/arturfurmanczyk/zavisha/issues/{number}\n", "")
     return run
 
 
@@ -315,7 +315,7 @@ def test_send_writes_sent_marker_with_url_and_sha(project):
     marker = body.with_suffix(".sent")
     assert marker.name == "export-2026-12-04.sent"
     text = marker.read_text(encoding="utf-8")
-    assert "https://github.com/furmanczyk/zavisha/issues/7" in text
+    assert "https://github.com/arturfurmanczyk/zavisha/issues/7" in text
     assert hashlib.sha256(body.read_bytes()).hexdigest() in text
 
 
