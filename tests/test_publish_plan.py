@@ -278,3 +278,20 @@ def test_observations_bad_status_is_error(tmp_path):
     data[0]["status"] = "maybe"
     path.write_text(json.dumps(data), encoding="utf-8")
     assert load_observations(tmp_path, "f" * 32).status == CheckStatus.ERROR
+
+
+def test_plan_blocked_when_too_long():
+    from zavisha_core.adapters.tracker import adapter_for
+    from zavisha_core.publish_plan import default_check
+
+    def check(u):
+        return [*default_check(u), *adapter_for("clickup").limits_check(u)]
+
+    long_name = unit(title="t" * 256)
+    long_body = unit("US-002", body="b" * 50001)
+    fine = unit("US-003")
+    plan = plan_for([long_name, long_body, fine], observations=[obs(u, "absent", None, None) for u in (long_name, long_body, fine)],
+                    check=check)
+    assert item(plan, "US-001").action == "blocked" and item(plan, "US-001").reason == "too long: name"
+    assert item(plan, "US-002").action == "blocked" and item(plan, "US-002").reason == "too long: description"
+    assert item(plan, "US-003").action == "create"
