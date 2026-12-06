@@ -182,12 +182,52 @@ The `privacy` and `analyst` plugins both register the same `PreToolUse` hook (`r
 
 Limits: this is a text match and best-effort, not a guarantee. It does not cover indirect access: `cd raw` followed by a relative path, shell variables, `ls raw` without a trailing slash, wildcards such as `r*w/` in a shell command, interpreters reading files from inside a script, MCP file tools. The brace rule also blocks commands that merely mention `raw` inside braces (`jq '{raw: .x}'`); this fails safe. R29 also rejects workshop-script calls whose path contains `(`, `)`, `{`, `}`, `&` or `$` (for example `C:/Program Files (x86)/...`); run those by hand. A block of a command that names a workshop script adds the hint that script calls need the resolved plugin path, without `$ { } ( ) & ; |` and without `--root` or `--level`. The hook runs while the `analyst` or the `privacy` plugin is installed.
 
+## Publish layer
+
+`plugins/publish/` publishes approved stories (`US-`) and requirements (`REQ-`, `NFR-`) to ClickUp or Jira. The repository is the source of truth; the tracker holds a copy. Python decides, the model only carries calls.
+
+Flow:
+
+```mermaid
+flowchart TD
+    A[setup: human creates the text field Zavisha ID] --> B[publish.py setup --write after preview and yes]
+    B --> C[fetch-list: read and search calls]
+    C --> D[skill runs each call with the tracker MCP server]
+    D --> E[observe: raw result piped from a runs file]
+    E --> F[plan: dry run, plan_id, nothing written]
+    F --> G{human agrees to this plan_id?}
+    G -- no --> H[stop]
+    G -- yes --> I[next: one write, current-op.json]
+    I --> J[guard hook: tool + arguments sha match, then ask]
+    J --> K[tracker write, then read-back]
+    K --> L[record: published, unverified or in flight]
+    L -->|passed| I
+    L -->|anything else| M[stop and report]
+    N[status] -.-> L
+    O[tracker-import: read, mask, new source S-NNN] -.-> P[analyst updates the artifact, human approves, new plan]
+```
+
+Rules that shape the code:
+
+- The field `Zavisha ID` is created by a human in the tracker; no adapter creates it. It is the only place that holds an item's identity (never the title, description or comment). `setup` validates the field and writes the `publish` block of `.zavisha/config.yml` only with `--write`.
+- Units (`publish_units.py`) come only from files with `status: approved`; a draft is listed as `skipped`. A unit is self-contained text (role, want, benefit, criteria with Given/When/Then, source as file name and id). `publish_markdown.py` allows a small Markdown subset and compares what was sent with what the tracker returns; anything else, or text over the length limit, is `blocked`, never sent approximately.
+- A plan (`publish_plan.py`) is valid for 30 minutes and for the local content it was built from. "No access" or a missing observation is undetermined, never "absent, create". A manual change in the tracker is a conflict for a human.
+- Apply (`publish_apply.py`): `next` marks the operation `in_flight` in the ledger and writes `.zavisha/publish/runs/current-op.json`; after the write and a read-back, `record` compares and sets `published` or `unverified`. A write is never repeated: an `in_flight` entry is resolved with `adopt`, and "absent" is accepted only after two identity searches made after the create was issued, at least 60 seconds apart on the CLI's clock. `adopt --accept` takes the tracker's content as current and is the human's explicit choice.
+- Ledger (`publish_ledger.py`): `.zavisha/publish/ledger.json`, committed; states `published`, `in_flight`, `unverified`. `.zavisha/publish/runs/` is ignored by git.
+- Guard (`tracker_guard.py`, hook `plugins/publish/hooks/hooks.json`): tracker deletes are always blocked. `clickup_create_task`, `clickup_update_task`, `createJiraIssue` and `editJiraIssue` pass only when the call matches `current-op.json` by tool and arguments sha and the file is at most 30 minutes old, and then the verdict is `ask`, so the human answers a prompt. Outside an active loop only a read allowlist passes. The tool is matched by the name after the last `__`, because the server prefix differs per client. Like the approval guard, it is a best-effort control, not a security boundary.
+- `tracker-import` (`tracker_import.py`): one read, masked at `privacy.level` (level `full` without local NER writes nothing), written to `sources/tracker/` and registered as a new source. It never touches the ledger or `knowledge/`.
+- Doctor rows `doctor.publish.config` and `doctor.publish.ledger` read only the config and the ledger file.
+
+Limits, stated plainly: tool results pass through the model context verbatim before the CLI reads them (they are piped from a runs file); `tracker-import` masks tracker content before the agent reads it. No translation of content, a Markdown subset, no deletes. Tests use synthetic JSON shaped like the tool results and never call a tracker. The tool arguments are pinned from `docs/research/2026-12-plan05-trackers.md`, which marks some Jira details as unconfirmed. The live end-to-end test on a real tracker (a test list only) is still to be done. Eval limits: `docs/evals/2026-12-plan05-early-eval.md`.
+
+`tests/test_publish_smoke.py` pins the first half of the flow: `init` in a throwaway project, the approved story fixture, `setup --write`, `fetch-list`, `observe` from synthetic files and a plan with `create` for every approved unit.
+
 ## Releases and versions
 
 - The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
 - Record every release in `CHANGELOG.md` under a `## [x.y.z]` heading, with `Added`, `Changed`, `Fixed` and `Removed` subsections in the Keep a Changelog style.
-- Current release: 0.4.0 for `zavisha`, `analyst`, `privacy` and `architect`; `publish` is still 0.1.0.
-- Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:stakeholders` (so that `domain.md#roles` holds a real role) and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, the stories file under `knowledge/analysis/user-stories/` has at least one `US-` row, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the 0.4.0 smoke, in a throwaway repository on a new branch, run `/zavisha:init` with `spec_engine: speckit` and `/zavisha:start` to the specify stage with Spec Kit not installed (the stage ends with a note), then `doctor.py` (no `error`; optional tools missing are `skipped`; the Spec Kit install command is printed), then edit the Zavisha block of `CLAUDE.md` by hand and run `upgrade.py` without `--apply` (it prints a diff and writes nothing: compare checksums before and after). Never pass a download flag in a smoke run. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
+- Current release: 0.5.0 for all five plugins (`zavisha`, `analyst`, `architect`, `privacy`, `publish`) and the marketplace.
+- Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:stakeholders` (so that `domain.md#roles` holds a real role) and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, the stories file under `knowledge/analysis/user-stories/` has at least one `US-` row, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the 0.4.0 smoke, in a throwaway repository on a new branch, run `/zavisha:init` with `spec_engine: speckit` and `/zavisha:start` to the specify stage with Spec Kit not installed (the stage ends with a note), then `doctor.py` (no `error`; optional tools missing are `skipped`; the Spec Kit install command is printed), then edit the Zavisha block of `CLAUDE.md` by hand and run `upgrade.py` without `--apply` (it prints a diff and writes nothing: compare checksums before and after). For the 0.5.0 smoke, in a throwaway repository after `/zavisha:init`, copy an approved story file from `tests/fixtures/publish/project/knowledge/` (never write `status: approved` into real files), run `publish.py setup` with a synthetic field list (preview, then `--write`), `fetch-list`, `observe` with synthetic result files and `plan`: every approved unit is `create`, a draft file is `skipped`, nothing is written to a ledger. No tracker is called. Never pass a download flag in a smoke run. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
 
 ## Updates
 

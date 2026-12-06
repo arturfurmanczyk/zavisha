@@ -2,11 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: early preview (0.4.0, first evals only)
+## Status: early preview (0.5.0, first evals only)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza; slash commands use `/zavisha:…`.
 
-Version 0.4.0 adds the architect plugin (the architecture chain), a Spec Kit adapter next to OpenSpec, working with local models (Ollama), privacy level `full` with local NER, a code review stage, and the `doctor` and `upgrade` commands to the core MVP (project setup, the three ways of working, gates, traceability, the analyst discovery chain, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md) and [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.5.0 adds the publish plugin (approved stories and requirements go to ClickUp or Jira after a dry-run plan and your explicit consent; not yet tested against a real tracker). Version 0.4.0 added the architect plugin (the architecture chain), a Spec Kit adapter next to OpenSpec, working with local models (Ollama), privacy level `full` with local NER, a code review stage, and the `doctor` and `upgrade` commands to the core MVP (project setup, the three ways of working, gates, traceability, the analyst discovery chain, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md) and [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) and [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install (local)
 
@@ -73,6 +73,8 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Describe the current architecture and its tech debt | `/architect:as-is-architecture`, `/architect:tech-debt` |
 | Draft a solution concept, record a decision, specify an interface | `/architect:solution-concept`, `/architect:adr`, `/architect:interface-spec` |
 | Find what a change touches | `/architect:impact-analysis` |
+| Publish approved stories and requirements to ClickUp or Jira | `/publish:publish` |
+| Bring a change made in the tracker back as a new source | `/publish:tracker-import` |
 
 `/zavisha:feedback` keeps records locally. Sending (the feedback script's `export --send` step, which the skill runs for you) creates a public GitHub issue on `arturfurmanczyk/zavisha`, under your own GitHub account, and runs only after you say an explicit yes; you can also paste the previewed export into an issue yourself, or not send it.
 
@@ -118,6 +120,18 @@ The `architect` skills write drafts under `knowledge/architecture/` and read app
 8. `approve`: only you.
 
 A claim cites its source or is marked as an assumption; a number (a latency, a cost, an SLA) that no source gives is never invented.
+
+## Publishing to a tracker
+
+The `publish` plugin sends approved user stories and requirements to ClickUp or Jira. The repository stays the source of truth; the tracker holds a copy. It works through the tracker MCP server you are logged in to (no API token is read or stored by Zavisha), and Python decides every write, the model only runs the calls it prints.
+
+1. `/publish:publish` in mode `setup` (once per project): you create a text custom field named `Zavisha ID` in the tracker yourself (Zavisha never creates it; it holds the identity of each item and nothing else holds it), then the skill stores the container ids and the field id in `.zavisha/config.yml` after a preview and your yes.
+2. Mode `plan` (the default): the skill looks each unit up in the tracker and builds a dry-run plan with a `plan_id`: create, update, unchanged, skipped (a draft is never published), or a problem item (conflict, blocked, undetermined). Nothing is written to the tracker.
+3. Mode `apply`: only after you say yes to that exact `plan_id`. One write at a time; each is read back and compared, and each also opens a permission prompt from the Zavisha guard hook, which you answer yourself. Installing the plugin or connecting a tracker is not consent.
+4. Mode `status`: what was published, what is in flight, what is unverified.
+5. `/publish:tracker-import`: someone edited a published item in the tracker. The change is read once, masked at your `privacy.level`, and saved as a new source for an analyst to work into the artifact. It is never merged automatically.
+
+Facts worth knowing before you use it: it never deletes a tracker item and never changes status, assignees, due date, priority or tags (an update touches only the name, the description and the identity field); a manual edit in the tracker is reported as a conflict, never overwritten; content that does not fit the supported Markdown subset or the length limit is blocked, never sent approximately; the ledger `.zavisha/publish/ledger.json` is committed. Tool results pass through the model context verbatim before the script reads them; `tracker-import` masks tracker content before the agent reads it. Known limits: no translation, a Markdown subset, no deletes, and no test against a real tracker yet (the live test, on a test list only, is still to be done). The flow is described in [docs/development.md](docs/development.md).
 
 ## Working locally
 

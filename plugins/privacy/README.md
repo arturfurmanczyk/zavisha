@@ -2,7 +2,7 @@
 
 Anonymization of sources and outputs (levels off/rules/full) with local PII detection.
 
-Version 0.4.0. `/privacy:anonymize` turns a text file from the raw folder into anonymised Markdown in `sources/`, with stable pseudonyms such as `⟦phone:abcd⟧` (the pseudonym map is kept outside the repository). The plugin also carries the raw sources guard hook, the same as the analyst plugin.
+Version 0.5.0. `/privacy:anonymize` turns a text file from the raw folder into anonymised Markdown in `sources/`, with stable pseudonyms such as `⟦phone:abcd⟧` (the pseudonym map is kept outside the repository). The plugin also carries the raw sources guard hook, the same as the analyst plugin.
 
 ## Levels
 

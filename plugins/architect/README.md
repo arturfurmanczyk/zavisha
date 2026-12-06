@@ -2,7 +2,7 @@
 
 Architecture skills: as-is architecture, tech debt, solution concept, decisions (ADR), interface specifications and impact analysis.
 
-Version 0.4.0. Every skill writes a draft under `knowledge/architecture/`; a human approves (`/zavisha:gate`, then the `approve` command run by you).
+Version 0.5.0. Every skill writes a draft under `knowledge/architecture/`; a human approves (`/zavisha:gate`, then the `approve` command run by you).
 
 ## Skills
 

@@ -2,11 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: wczesna wersja podglądowa (0.4.0, pierwsze ewaluacje)
+## Status: wczesna wersja podglądowa (0.5.0, pierwsze ewaluacje)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha”; polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 0.4.0 dodaje plugin `architect` (łańcuch architektury), adapter Spec Kit obok OpenSpec, pracę z modelami lokalnymi (Ollama), poziom prywatności `full` z lokalnym NER, etap przeglądu kodu oraz polecenia `doctor` i `upgrade` do rdzenia MVP (przygotowanie projektu, trzy sposoby pracy, bramki, śledzenie pokrycia, łańcuch analizy z pluginu `analyst`, baza wiedzy zasilana dokumentami, anonimizacja i zgłaszanie uwag). Dotychczasowe ewaluacje są wczesne i niewielkie (zob. [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md) i [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md)), więc traktuj ich wyniki jako punkt wyjścia, nie gwarancję. Lista zmian: [CHANGELOG.md](CHANGELOG.md).
+Wersja 0.5.0 dodaje plugin `publish` (zatwierdzone historyjki i wymagania trafiają do ClickUp lub Jiry po planie na sucho i Twojej wyraźnej zgodzie; jeszcze nie sprawdzony na prawdziwym trackerze). Wersja 0.4.0 dodała plugin `architect` (łańcuch architektury), adapter Spec Kit obok OpenSpec, pracę z modelami lokalnymi (Ollama), poziom prywatności `full` z lokalnym NER, etap przeglądu kodu oraz polecenia `doctor` i `upgrade` do rdzenia MVP (przygotowanie projektu, trzy sposoby pracy, bramki, śledzenie pokrycia, łańcuch analizy z pluginu `analyst`, baza wiedzy zasilana dokumentami, anonimizacja i zgłaszanie uwag). Dotychczasowe ewaluacje są wczesne i niewielkie (zob. [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md) i [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) i [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)), więc traktuj ich wyniki jako punkt wyjścia, nie gwarancję. Lista zmian: [CHANGELOG.md](CHANGELOG.md).
 
 ## Instalacja (lokalna)
 
@@ -73,6 +73,8 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Opisać obecną architekturę i jej dług techniczny | `/architect:as-is-architecture`, `/architect:tech-debt` |
 | Naszkicować koncepcję rozwiązania, zapisać decyzję, opisać interfejs | `/architect:solution-concept`, `/architect:adr`, `/architect:interface-spec` |
 | Sprawdzić, czego dotyka zmiana | `/architect:impact-analysis` |
+| Opublikować zatwierdzone historyjki i wymagania w ClickUp lub Jirze | `/publish:publish` |
+| Wciągnąć zmianę zrobioną w trackerze jako nowe źródło | `/publish:tracker-import` |
 
 `/zavisha:feedback` zapisuje uwagi lokalnie. Dopiero wysyłka (krok `export --send` skryptu uwag, który skill uruchamia za Ciebie) zakłada publiczne zgłoszenie (issue) w `arturfurmanczyk/zavisha` z Twojego własnego konta GitHub i działa tylko po Twoim wyraźnym „tak”. Możesz też wkleić obejrzany eksport do zgłoszenia samodzielnie albo go nie wysyłać.
 
@@ -118,6 +120,18 @@ Skille `architect` zapisują szkice w `knowledge/architecture/` i za fakt uznaj�
 8. `approve`: wyłącznie Ty.
 
 Twierdzenie wskazuje źródło albo ma oznaczenie założenia; liczba (opóźnienie, koszt, SLA), której żadne źródło nie podaje, nigdy nie jest wymyślana.
+
+## Publikacja do trackera (publish)
+
+Plugin `publish` wysyła zatwierdzone historyjki użytkownika i wymagania do ClickUp lub Jiry. Źródłem prawdy zostaje repozytorium; tracker trzyma kopię. Plugin działa przez serwer MCP trackera, do którego jesteś zalogowany (Zavisha nie czyta ani nie zapisuje żadnego tokena API), a o każdym zapisie decyduje Python; model tylko wykonuje wywołania, które skrypt wypisze.
+
+1. `/publish:publish` w trybie `setup` (raz na projekt): sam zakładasz w trackerze pole tekstowe `Zavisha ID` (Zavisha go nie tworzy; trzyma tożsamość każdego elementu i nic innego jej nie trzyma), potem skill zapisuje identyfikatory kontenera i pola w `.zavisha/config.yml` po podglądzie i Twoim „tak”.
+2. Tryb `plan` (domyślny): skill sprawdza w trackerze każdą jednostkę i buduje plan na sucho z `plan_id`: utwórz, zaktualizuj, bez zmian, pominięte (szkic nigdy nie jest publikowany) albo element problemowy (konflikt, zablokowany, nieustalony). Nic nie jest zapisywane w trackerze.
+3. Tryb `apply`: dopiero po Twoim „tak” dla dokładnie tego `plan_id`. Jeden zapis naraz; każdy jest odczytywany z powrotem i porównywany, a każdy otwiera też pytanie o zgodę z haka strażnika Zavisha, na które odpowiadasz sam. Instalacja pluginu ani połączenie z trackerem nie są zgodą.
+4. Tryb `status`: co opublikowano, co jest w toku, co jest niezweryfikowane.
+5. `/publish:tracker-import`: ktoś zmienił opublikowany element w trackerze. Zmiana jest czytana raz, maskowana na Twoim poziomie `privacy.level` i zapisywana jako nowe źródło, które analityk wprowadza do artefaktu. Nigdy nie jest scalana automatycznie.
+
+Warto wiedzieć przed użyciem: plugin nigdy nie usuwa elementu w trackerze ani nie zmienia statusu, osób przypisanych, terminu, priorytetu i tagów (aktualizacja dotyka tylko nazwy, opisu i pola tożsamości); ręczna zmiana w trackerze jest zgłaszana jako konflikt i nigdy nie jest nadpisywana; treść spoza obsługiwanego podzbioru Markdown albo ponad limit długości jest blokowana, nigdy nie wysyłana w przybliżeniu; rejestr `.zavisha/publish/ledger.json` jest zatwierdzany w repozytorium. Wyniki narzędzi trafiają do kontekstu modelu bez zmian, zanim skrypt je odczyta; `tracker-import` maskuje treść trackera, zanim agent ją zobaczy. Znane ograniczenia: brak tłumaczenia, podzbiór Markdown, brak usuwania i brak testu na prawdziwym trackerze (test na żywo, tylko na liście testowej, jest jeszcze do zrobienia). Przepływ opisuje [docs/development.md](docs/development.md).
 
 ## Praca lokalna (working locally)
 
