@@ -111,7 +111,8 @@ def test_no_fix_always_passed(tmp_path):
     tools = cmd[cmd.index("--allowedTools") + 1:]
     assert tools == ["Read", "Grep", "Glob", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
                      "Bash(git status:*)", "Bash(git rev-parse:*)", "Bash(git ls-files:*)", "Bash(git blame:*)",
-                     "Bash(gh pr view:*)", "Bash(gh pr diff:*)", "Bash(jq:*)", f"Write({out.as_posix()})"]
+                     "Bash(gh pr view:*)", "Bash(gh pr diff:*)", "Bash(jq:*)",
+                     f"Edit({code_review.permission_path(out)})"]
     for broad in ("Bash(git:*)", "Write", "Edit", "Bash(yq:*)", "Bash(gh:*)", "Bash"):
         assert broad not in tools
     assert out.name == "review-findings.md" and tmp_path not in out.parents
@@ -124,7 +125,7 @@ def test_prompt_quotes_output_path_with_spaces():
     plain = Path("C:/tmp/x/review-findings.md")
     assert code_review.build_prompt("quick", plain).endswith("--output C:/tmp/x/review-findings.md")
     assert "\\" not in code_review.build_prompt("quick", Path("C:\\a b\\r.md"))
-    assert f"Write({spaced.as_posix()})" in code_review.build_command("c", "quick", spaced)
+    assert "Edit(//c/Users/A B/tmp dir/review-findings.md)" in code_review.build_command("c", "quick", spaced)
 
 
 @pytest.mark.parametrize("listing", ["other@cc-review-plugin-development", "my-cc-review-tool@x", "cc-reviewer@x"])
@@ -309,3 +310,90 @@ def test_script_rejects_non_positive_timeout(tmp_path, monkeypatch, capsys, valu
         script.main(["--root", str(tmp_path), f"--timeout={value}"])
     assert exc.value.code == 2
     assert "positive" in capsys.readouterr().err
+
+
+# --- the documented cc-review report format (### FINDING-N blocks) ---------------------------------
+
+REAL_REPORT = Path(__file__).parent / "fixtures" / "cc-review" / "review-findings-quick.md"
+
+
+def structured(findings, summary=None, extra=""):
+    """A minimal report in the format cc-review documents in core/commands/review.md."""
+    counts = summary or {}
+    rows = "".join(f"| {sev} | {n} | 0 | {n} |\n" for sev, n in counts.items())
+    total = sum(counts.values())
+    table = ("## Summary\n\n| Severity | Found | Fixed | Remaining |\n|---|---|---|---|\n" + rows +
+             f"| **Total** | **{total}** | **0** | **{total}** |\n\n") if summary is not None else ""
+    return "# Review Findings\n\n**Gate Outcome:** PASS\n\n" + table + "## Findings\n\n" + findings + extra
+
+
+def block(n, severity, file, what="Something is wrong.", calibrated=None, resolution="pending"):
+    cal = f"- **Calibrated Severity:** {calibrated}\n" if calibrated else ""
+    return (f"### FINDING-{n}\n- **Severity:** {severity}\n- **Confidence:** 90\n- **File:** {file}\n"
+            f"- **Category:** correctness\n- **Resolution:** {resolution}\n{cal}\n"
+            f"**What is wrong:**\n{what}\n\n**Why this matters:**\nBecause.\n\n")
+
+
+def test_real_cc_review_report_parses():
+    findings = code_review.parse_report(REAL_REPORT.read_text(encoding="utf-8"))
+    assert isinstance(findings, list), findings
+    assert [(f.severity, f.file, f.line) for f in findings] == [
+        ("critical", "app/orders.py", 12), ("minor", "app/orders.py", 12), ("major", "app/orders.py", 17),
+        ("major", "app/orders.py", 22), ("critical", "app/orders.py", 22)]
+    assert findings[0].message.startswith("`apply_discount` returns")
+    assert all(f.message for f in findings)
+
+
+def test_structured_severity_and_location_forms():
+    text = structured(block(1, "Important", "src/a.py:7-9") + block(2, "Notable", "`docs/b.md`"),
+                      {"Critical": 0, "Important": 1, "Minor": 0, "Notable": 1})
+    assert code_review.parse_report(text) == [CodeFinding("major", "src/a.py", 7, "Something is wrong."),
+                                              CodeFinding("minor", "docs/b.md", None, "Something is wrong.")]
+
+
+def test_structured_calibrated_severity_wins():
+    text = structured(block(1, "Critical", "a.py:1", calibrated="Important (Critical -> Important)"),
+                      {"Critical": 1, "Important": 0, "Minor": 0, "Notable": 0})
+    assert [f.severity for f in code_review.parse_report(text)] == ["major"]
+
+
+def test_structured_removed_findings_are_ignored():
+    removed = ("## Removed Findings (Meta-Review)\n\n### FINDING-9 (removed as false-positive)\n"
+               "- **Severity:** Critical\n- **File:** z.py:1\n- **Verdict:** false-positive\n")
+    text = structured(block(1, "Minor", "a.py:3"), {"Critical": 0, "Important": 0, "Minor": 1, "Notable": 0},
+                      extra=removed)
+    assert code_review.parse_report(text) == [CodeFinding("minor", "a.py", 3, "Something is wrong.")]
+
+
+def test_structured_zero_findings_needs_a_zero_total():
+    zero = structured("", {"Critical": 0, "Important": 0, "Minor": 0, "Notable": 0})
+    assert code_review.parse_report(zero) == []
+    no_table = structured("")
+    assert code_review.parse_report(no_table).status is CheckStatus.UNVERIFIED
+
+
+@pytest.mark.parametrize("text", [
+    structured(block(1, "Severe", "a.py:1"), {"Critical": 1}),                         # unknown severity
+    structured(block(1, "Critical", "a.py:1").replace("- **File:** a.py:1\n", ""), {"Critical": 1}),  # no file
+    structured(block(1, "Critical", "a.py:1").replace("- **Severity:** Critical\n", ""), {"Critical": 1}),
+    structured(block(1, "Critical", "a.py:1", what=""), {"Critical": 1}),              # no message
+    structured(block(1, "Critical", "a.py:1"), {"Critical": 2, "Important": 0}),       # count mismatch
+    structured(block(1, "Critical", "a.py:1", calibrated="Huge (Critical -> Huge)"), {"Critical": 1}),
+])
+def test_structured_doubtful_report_is_unverified(text):
+    assert code_review.parse_report(text).status is CheckStatus.UNVERIFIED
+
+
+def test_structured_fixed_findings_are_not_open():
+    text = structured(block(1, "Critical", "a.py:1", resolution="fixed (round 1)") + block(2, "Minor", "b.py:2"),
+                      {"Critical": 1, "Important": 0, "Minor": 1, "Notable": 0})
+    assert code_review.parse_report(text) == [CodeFinding("minor", "b.py", 2, "Something is wrong.")]
+
+
+def test_write_permission_is_an_edit_rule_in_absolute_form():
+    assert code_review.permission_path(Path("C:/Users/A B/t/review-findings.md")) == "//c/Users/A B/t/review-findings.md"
+    assert code_review.permission_path(Path("/tmp/x/review-findings.md")) == "//tmp/x/review-findings.md"
+    cmd = code_review.build_command("claude", "quick", Path("C:/t/x/review-findings.md"))
+    tools = cmd[cmd.index("--allowedTools") + 1:]
+    assert tools[-1] == "Edit(//c/t/x/review-findings.md)"
+    assert not any(t.startswith("Write") for t in tools)

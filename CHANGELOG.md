@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- Code review: the report cc-review actually writes (`### FINDING-N` blocks with a Summary table) is now read; the run checks that the Summary counts match the finding blocks and stays `unverified` when they do not. Findings removed by cc-review's meta-review or already fixed are left out, and a calibrated severity wins over the original one.
+- Code review: the only write permission for the headless run is now an `Edit` rule on the report file in the absolute `//` path form that Claude Code matches. The earlier `Write(...)` rule never matched, so cc-review could not save its report and every real run ended `unverified`.
+
 ## [0.4.0]
 
 Plugins `zavisha`, `analyst`, `privacy` and `architect` move to 0.4.0; `publish` stays at 0.1.0. The entries that were under [Unreleased] (analyst and guide work merged from main) are part of this release.
@@ -61,7 +66,7 @@ Plugins `zavisha`, `analyst`, `privacy` and `architect` move to 0.4.0; `publish`
 ### Known issues
 
 - Critical code review findings block through the exit code of `code_review.py` and the `start` skill, not through `/zavisha:approve`; a human who approves directly is not stopped by them.
-- cc-review has never run for real in this workshop, and the syntax of the `Write(...)` allowlist entry that limits it to one report file is unverified; a real run may end `unverified`.
+- cc-review's own helper scripts do not run in the headless review, because they need free-form shell commands that the read-only permission list does not allow; the review agents run inside the model instead, as in cc-review's own CI. (Fixed after 0.4.0: the report-file permission and the report format.)
 - The quality of name recognition (GLiNER2) on Polish text is unverified.
 - `doctor` and `upgrade` have no eval cases yet.
 - The early evaluation is one run without a baseline, and the graders were changed after the results were seen.

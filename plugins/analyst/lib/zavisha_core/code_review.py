@@ -3,16 +3,31 @@
 cc-review (https://github.com/rhuss/cc-review, pinned in docs/research/2026-12-plan04-dependencies.md) is a
 Claude Code plugin, not a standalone CLI, so it is driven headlessly through `claude -p "/cc-review:review ..."`.
 Zavisha never installs it: when something is missing the stage is `skipped` with the command for the human.
-The review never edits the code (`--no-fix`, no `Edit`, no bare `Write`, only read-only git/gh/jq tools and a
-`Write` limited to the one report file in a temporary directory, no permission bypass); its Markdown
-report is parsed into `CodeFinding`s. A non-zero exit, a timeout, a missing or unreadable report are
+The review never edits the code (`--no-fix`, only read-only git/gh/jq tools and one file-write rule,
+`Edit(//<absolute path>)`, limited to the report file in a temporary directory, no permission bypass); its
+Markdown report is parsed into `CodeFinding`s. Claude Code matches file-write permissions only through `Edit`
+rules, and an absolute path only in the `//` form (`C:/t/r.md` -> `//c/t/r.md`); a `Write(...)` rule never
+matches. cc-review's own helper scripts need free-form shell blocks, which this read-only list does not
+allow, so the review runs inside the model, as in cc-review's own CI. A non-zero exit, a timeout, a missing or unreadable report are
 `unverified`, never "zero findings".
 
 Severity mapping (cc-review label, case-insensitive -> Zavisha severity):
-    blocker, critical, high -> critical        medium, major -> major        low, minor, info, nit -> minor
+    blocker, critical, high -> critical    important, medium, major -> major    low, minor, notable, info, nit -> minor
 Any other label makes the whole report unparseable (`unverified`).
 
-Report format read here (synthetic, based on the cc-review Markdown report; see parse_report):
+The report format cc-review documents (core/commands/review.md, Step 7) is read first; see
+parse_structured and tests/fixtures/cc-review/review-findings-quick.md (a real report on synthetic code):
+    ## Summary  (table: | Severity | Found | Fixed | Remaining |, with a **Total** row)
+    ### FINDING-N
+    - **Severity:** Critical|Important|Minor|Notable
+    - **File:** path/to/file:start-end
+    - **Resolution:** pending|fixed (round N)|...
+    - **Calibrated Severity:** <severity> (original -> calibrated)      (optional, wins over Severity)
+    **What is wrong:**
+    <first line becomes the message>
+Blocks under "## Removed Findings" and headings marked "(removed ...)" are false positives and are skipped.
+
+Older loose format, still read when there is no FINDING block:
     ### [HIGH] src/app.py:42 - SQL built from user input        (heading form)
     optional description lines
     | high | src/app.py:42 | SQL built from user input |         (table form)
@@ -41,7 +56,7 @@ GATE = "code"
 CC_REVIEW_SOURCE = "https://github.com/rhuss/cc-review"
 MARKETPLACE = "cc-review-plugin-development"
 REPORT_NAME = "review-findings.md"
-# R16: read-only tools; the only write permission is the exact report path (added per run). yq is a
+# R16: read-only tools; the only write permission is the exact report path (added per run as an Edit rule). yq is a
 # detected prerequisite of cc-review, not a tool the headless run is given.
 BASE_TOOLS = ("Read", "Grep", "Glob", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
               "Bash(git status:*)", "Bash(git rev-parse:*)", "Bash(git ls-files:*)", "Bash(git blame:*)",
@@ -49,8 +64,8 @@ BASE_TOOLS = ("Read", "Grep", "Glob", "Bash(git diff:*)", "Bash(git log:*)", "Ba
 SCOPE = "chosen by cc-review"
 REQUIRED_TOOLS = ("bash", "jq", "yq", "gh")
 SEVERITY_MAP = {"blocker": "critical", "critical": "critical", "high": "critical",
-                "medium": "major", "major": "major",
-                "low": "minor", "minor": "minor", "info": "minor", "nit": "minor"}
+                "important": "major", "medium": "major", "major": "major",
+                "low": "minor", "minor": "minor", "notable": "minor", "info": "minor", "nit": "minor"}
 INSTALL_HINTS = {
     "claude": "install Claude Code (https://claude.com/claude-code)",
     "bash": "install Git Bash (https://git-scm.com/downloads) and put bash on PATH",
@@ -101,13 +116,114 @@ def _split_location(text: str) -> tuple[str, int | None]:
     return match.group("file"), int(line) if line else None
 
 
+_FINDING_HEAD = re.compile(r"^###\s+FINDING-\d+\b(?P<rest>.*)$")
+_FIELD = re.compile(r"^-\s+\*\*(?P<key>[^*]+?):\*\*\s*(?P<value>.*)$")
+_WHAT = re.compile(r"^\*\*What is wrong:?\*\*:?\s*(?P<inline>.*)$", re.IGNORECASE)
+_SUMMARY_ROW = re.compile(r"^\|\s*(?P<label>\*{0,2}[A-Za-z]+\*{0,2})\s*\|\s*\*{0,2}(?P<found>\d+)\*{0,2}\s*\|")
+
+
+def _summary_found(text: str) -> dict[str, int]:
+    """Found counts per severity label (lower case, 'total' included) from the Summary table, if any."""
+    counts: dict[str, int] = {}
+    section = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("## "):
+            section = line[3:].strip().lower()
+            continue
+        if section == "summary":
+            match = _SUMMARY_ROW.match(line)
+            if match:
+                counts[match.group("label").strip("*").lower()] = int(match.group("found"))
+    return counts
+
+
+def parse_structured(text: str) -> list[CodeFinding] | CheckResult:
+    """Findings of the report format cc-review documents (### FINDING-N blocks); see the module docstring.
+
+    Fail closed: a block without a known severity, a file or a "What is wrong" line, or a Found count in the
+    Summary table that differs from the blocks read (Critical + Important + Minor rows), makes the report
+    `unverified`. Zero findings need a Summary table whose Total row says 0. Findings resolved as fixed are
+    not open and are left out."""
+    blocks: list[dict] = []
+    current: dict | None = None
+    section = ""
+    expect_what = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("## "):
+            section, current, expect_what = line[3:].strip().lower(), None, False
+            continue
+        head = _FINDING_HEAD.match(line)
+        if head:
+            removed = section.startswith("removed") or "removed" in head.group("rest").lower()
+            current = None if removed else {"fields": {}, "what": None}
+            if current is not None:
+                blocks.append(current)
+            expect_what = False
+            continue
+        if current is None:
+            continue
+        field = _FIELD.match(line)
+        if field:
+            current["fields"][field.group("key").strip().lower()] = field.group("value").strip()
+            continue
+        what = _WHAT.match(line)
+        if what:
+            inline = what.group("inline").strip()
+            if inline:
+                current["what"] = inline
+            expect_what = not inline
+            continue
+        if expect_what and line:
+            if not line.startswith("**"):
+                current["what"] = line
+            expect_what = False
+    findings: list[CodeFinding] = []
+    counted = 0
+    for item in blocks:
+        fields = item["fields"]
+        label = (fields.get("calibrated severity") or fields.get("severity") or "").split()
+        if not label:
+            return _unverified("cc-review report has a finding without a severity")
+        word = label[0].strip("*").lower()
+        severity = SEVERITY_MAP.get(word)
+        if severity is None:
+            return _unverified(f"cc-review report has an unknown severity {word!r}")
+        original = (fields.get("severity") or word).split()[0].lower()
+        if original != "notable":
+            counted += 1
+        location = fields.get("file", "")
+        if not location:
+            return _unverified("cc-review report has a finding without a file")
+        if not item["what"]:
+            return _unverified("cc-review report has a finding without a 'What is wrong' message")
+        if fields.get("resolution", "").lower().startswith("fixed"):
+            continue
+        file, lineno = _split_location(location)
+        findings.append(CodeFinding(severity, file, lineno, item["what"]))  # type: ignore[arg-type]
+    summary = _summary_found(text)
+    expected = [summary[k] for k in ("critical", "important", "minor") if k in summary]
+    if expected and sum(expected) != counted:
+        return _unverified(f"cc-review report lists {sum(expected)} findings in its summary but has {counted} "
+                           "finding blocks")
+    if not blocks:
+        if summary.get("total") == 0:
+            return []
+        return _unverified("cc-review report has no finding blocks and no Summary total of 0")
+    return findings
+
+
 def parse_report(text: str) -> list[CodeFinding] | CheckResult:
-    """Findings of a cc-review style Markdown report.
+    """Findings of a cc-review Markdown report: the documented FINDING-N format when the report has a FINDING
+    block or a Summary table, else the older loose format below.
 
     Candidate lines (a `[severity]` heading, or a table row whose first cell is a severity word) must all
     parse; one that does not (no ` - ` after the location, a row with another column count, an unknown
     severity) makes the whole report `unverified`. The zero marker counts only when there is no candidate
     line, and a report with neither findings nor the marker is `unverified`: never silently zero findings."""
+    if any(_FINDING_HEAD.match(l.strip()) for l in text.splitlines()) or _summary_found(text):
+        return parse_structured(text)
     findings: list[CodeFinding] = []
     body_for: CodeFinding | None = None
     zero = False
@@ -156,8 +272,19 @@ def build_prompt(profile: str, output: Path) -> str:
     return f"/cc-review:review --no-fix --profile {profile} --output {_quoted(output)}"
 
 
+def permission_path(path: Path) -> str:
+    """An absolute path in the form Claude Code permission rules match: `//c/dir/file` for `C:/dir/file`,
+    `//tmp/file` for `/tmp/file`."""
+    text = path.as_posix()
+    drive = re.match(r"^([A-Za-z]):/(.*)$", text)
+    if drive:
+        return f"//{drive.group(1).lower()}/{drive.group(2)}"
+    return "/" + text if text.startswith("/") else text
+
+
 def allowed_tools(output: Path) -> list[str]:
-    return [*BASE_TOOLS, f"Write({output.as_posix()})"]
+    """R16 tools plus the one file-write rule: an `Edit` rule (it covers the Write tool) on the report only."""
+    return [*BASE_TOOLS, f"Edit({permission_path(output)})"]
 
 
 def build_command(exe: str, profile: str, output: Path) -> list[str]:
