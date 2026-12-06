@@ -114,13 +114,14 @@ def load_run_observations(root: Path) -> list[Observation]:
     return out
 
 
-def store_observation(root: Path, obs: Observation) -> None:
+def store_observation(root: Path, obs: Observation, *, replace_absent: bool = False) -> None:
     """Replace the unit's observation in the current run (last wins). Raises FileNotFoundError without a run.
 
     Exception (R21): an absent observation never replaces an earlier absent one for the same unit, so the time
-    of the first absent search survives a repeated search."""
+    of the first absent search survives a repeated search; `replace_absent` overrides that for an earlier absent
+    that no longer counts (observed before the create was issued)."""
     data = _read_run(root)
-    if obs.status == "absent" and any(isinstance(d, dict) and d.get("unit_id") == obs.unit_id
+    if obs.status == "absent" and not replace_absent and any(isinstance(d, dict) and d.get("unit_id") == obs.unit_id
                                       and d.get("status") == "absent" for d in data["observations"]):
         return
     kept = [d for d in data["observations"] if not (isinstance(d, dict) and d.get("unit_id") == obs.unit_id)]
@@ -175,10 +176,10 @@ def _first_absent(root: Path, unit_id: str) -> Observation | None:
     return next((o for o in observations if o.unit_id == unit_id and o.status == "absent"), None)
 
 
-def _remember_absent(root: Path, obs: Observation, now: datetime) -> None:
+def _remember_absent(root: Path, obs: Observation, now: datetime, *, replace: bool = False) -> None:
     """Store the first absent search of the unit; start a run when there is none (nothing to lose then)."""
     try:
-        store_observation(root, obs)
+        store_observation(root, obs, replace_absent=replace)
     except FileNotFoundError:
         start_run(root, now)
         store_observation(root, obs)
@@ -482,9 +483,12 @@ def adopt(root: Path, unit_id: str, data: object, units: Sequence[Unit], ledger:
                                "does not prove it is gone)", unit_id)],
                            {"next_calls": [call_json(adapter.read_call(dest, old.remote_id))]})
         first = _first_absent(root, unit_id)
-        if first is None or now - first.observed_at < ABSENT_RECHECK:
-            if first is None:
-                _remember_absent(root, obs, now)
+        # Only a search made after the create was issued counts (`next` sets published_at to that moment); an
+        # absent seen by the plan before the create proves nothing about where the write went.
+        stale = first is not None and first.observed_at < old.published_at
+        if first is None or stale or now - first.observed_at < ABSENT_RECHECK:
+            if first is None or stale:
+                _remember_absent(root, obs, now, replace=stale)
                 first = obs
             after = iso_utc(first.observed_at + ABSENT_RECHECK)
             return Outcome([_r(cid, CheckStatus.UNVERIFIED, f"search again after {after}; index may lag (an "

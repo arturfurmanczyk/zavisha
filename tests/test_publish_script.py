@@ -608,3 +608,23 @@ def test_root_defaults_to_claude_project_dir(env, monkeypatch, capsys):
     capsys.readouterr()
     assert env.cli.main(["fetch-list", "--json"]) == 0
     assert len(json.loads(capsys.readouterr().out)["calls"]) == 4
+
+
+def test_adopt_ignores_an_absent_observed_before_the_create(env):
+    # plan at T0 stores an absent search; next at T0+5min issues the create; the write result is lost
+    _, out = env.plan()
+    env.now = T0 + timedelta(minutes=5)
+    _, nxt = env.run("next", "--plan", out["plan_id"])
+    uid = nxt["current_op"]["unit_id"]
+    assert env.ledger()[uid].published_at == env.now
+    env.now = T0 + timedelta(minutes=6)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert code == 2 and ad["results"][0]["status"] == "unverified", ad
+    assert "search again after 2026-12-06T10:07:00+00:00" in ad["results"][0]["message"]
+    assert env.ledger()[uid].state == "in_flight"
+    env.now = T0 + timedelta(minutes=6, seconds=59)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert code == 2 and uid in env.ledger()
+    env.now = T0 + timedelta(minutes=7, seconds=1)
+    code, ad = env.run("adopt", "--unit", uid, stdin={"kind": "search", "result": env.search_result(uid)})
+    assert code == 0 and uid not in env.ledger(), ad

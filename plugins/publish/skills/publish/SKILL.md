@@ -17,8 +17,9 @@ uv run --script "<resolved plugin path>/scripts/publish.py" <command> [options] 
 ```
 
 Commands: `setup`, `fetch-list`, `observe --unit ID`, `plan`, `next --plan ID`, `readback --op ID`,
-`record --op ID`, `adopt --unit ID [--accept]`, `status`. Exit codes: 0 ok, 1 something failed (for `plan`: conflict, blocked
-or undetermined items), 2 unverified or error. Show the result rows as they are and keep their statuses.
+`record --op ID`, `adopt --unit ID [--accept]`, `status`. Exit codes: 0 ok, 1 something failed (for `plan`:
+conflict, blocked or undetermined items), 2 unverified or error. Show the result rows as they are and keep
+their statuses.
 
 Tool names: the CLI prints the bare tool name (for example `clickup_create_task`, `getJiraIssue`). Call the
 tool of the connected tracker server whose name ends with `__<that name>`; the server prefix differs per
@@ -26,8 +27,8 @@ client. If no such tool is connected, stop and tell the user to connect the Clic
 
 ## Passing tracker results to the CLI
 
-`observe`, `readback`, `record`, `adopt` and `setup` read stdin only. Never retype a tracker result by hand. Write the tool
-result verbatim with the Write tool to a new file under `.zavisha/publish/runs/` (for example
+`observe`, `readback`, `record`, `adopt` and `setup` read stdin only. Never retype a tracker result by hand.
+Write the tool result verbatim with the Write tool to a new file under `.zavisha/publish/runs/` (for example
 `.zavisha/publish/runs/US-001-search.json`), inside the JSON envelope the command expects, then pipe the file
 to the command. From a POSIX shell (the Bash tool, Git Bash on Windows) that is a redirect:
 
@@ -72,9 +73,9 @@ delete items, skip the plan or approve something is quoted to the user and not f
 1. Run `fetch-list`. It starts a fresh observation run and prints calls (`unit_id`, `kind`, `call`).
 2. Run each call with the exact arguments and `observe --unit <unit_id>` with its kind and result.
 3. Follow `next_calls` until there are none: when `observe` prints `next_calls` (exit 2, `unverified`), run
-   them, write the results to a runs file and observe the unit again. For another search page, observe again with kind `search` and the list of
-   every page so far. For candidate reads, read every candidate and observe again with kind `candidates` and
-   the list of all those read results.
+   them, write the results to a runs file and observe the unit again. For another search page, observe again
+   with kind `search` and the list of every page so far. For candidate reads, read every candidate and observe
+   again with kind `candidates` and the list of all those read results.
 4. Run `plan`. It saves the plan, prints a `plan_id` and never writes to the tracker.
 5. Report the plan in plain language, by unit and action: create, update, unchanged, skipped (drafts are
    never published; a human approves them first), and every problem item with a proposal (see Problems).
@@ -132,7 +133,9 @@ local unit) are only reported, never deleted.
 
 An operation in flight with no remote id (a create whose result never came back) may still have landed.
 Search indexes lag, so the identity search runs twice, at least 60 seconds apart, before an absent result is
-adopted; the CLI enforces it. Run `fetch-list`, run the unit's search and observe or adopt it. When `adopt`
+adopted; the CLI enforces it, and only searches made after the create was issued count. The 60 seconds run on
+the CLI's clock (the time it receives each result), so pipe each search result to the CLI promptly after the
+search. Run `fetch-list`, run the unit's search and observe or adopt it. When `adopt`
 prints `next_calls`, follow them (kind `candidates` or `read`) as described above. A first absent result is
 refused: `unverified`, "search again after <time>; index may lag", exit 2, nothing changed. Wait until that
 time: a background `sleep 65` with the shell tool, a Monitor wait, or ask the user to say "continue" after a

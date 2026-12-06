@@ -227,3 +227,8 @@ def test_publish_says_jira_remote_id_is_the_issue_key():
 def test_tracker_import_uses_status_read_call():
     text = _text("tracker-import")
     assert "read_call" in text and "status --json" in text
+
+
+def test_publish_says_the_clock_is_cli_time():
+    para = next(p for p in _paragraphs(_text("publish")) if "60 seconds" in p)
+    assert "CLI's clock" in para and "promptly" in para
