@@ -168,6 +168,9 @@ def normalize(text: str) -> str:
             line = _BULLET.sub(lambda m: m.group(1) + "- ", line, count=1)
         out.append(line.rstrip())
     text = "\n".join(out)
+    # A tracker autolink of plain text that looks like a domain (`orders.md` -> `[orders.md](http://orders.md)`,
+    # seen live in ClickUp) is the same text; only a link whose target is exactly its own text is folded.
+    text = re.sub(r"\[([^\]\n]+)\]\(https?://\1/?\)", r"\1", text)
     text = re.sub(r"(?<!\w)__(.+?)__(?!\w)", r"\1", text)
     text = text.replace("**", "").replace("`", "")
     text = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", text)

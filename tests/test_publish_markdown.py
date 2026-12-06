@@ -171,6 +171,16 @@ def test_roundtrip_ok_rejects_changed_content(changed):
     assert not pm.roundtrip_ok(SENT, changed)
 
 
+def test_normalize_folds_a_tracker_autolink():
+    # live ClickUp (Task 13): a file name that looks like a domain comes back as a link to itself
+    assert pm.roundtrip_ok("**Source:** orders.md (US-001)",
+                           "**Source:** [orders.md](http://orders.md) (US-001)")
+    assert pm.roundtrip_ok("see example.com", "see [example.com](https://example.com/)")
+    # a real link with other text or another target is a change, never folded
+    assert not pm.roundtrip_ok("**Source:** orders.md", "**Source:** [orders.md](http://evil.example)")
+    assert not pm.roundtrip_ok("orders.md", "[orders](http://orders.md)")
+
+
 def test_normalize_keeps_a_real_trailing_hash():
     assert not pm.roundtrip_ok("## Learn C#", "## Learn C")
     assert pm.roundtrip_ok("## Learn C#", "## Learn C#")

@@ -163,6 +163,14 @@ def test_parse_write_requires_id(target):
             ad.parse_write({"id": "10001"})  # an id without a key is not a success
 
 
+def test_clickup_parse_write_reads_the_live_create_result():
+    # the live clickup_create_task result of the ClickUp MCP server (Task 13)
+    live = {"success": True, "task_id": "1249zq72z5c", "task_url": "https://app.clickup.com/t/1249zq72z5c"}
+    assert ClickUpAdapter().parse_write(live) == ("1249zq72z5c", "https://app.clickup.com/t/1249zq72z5c")
+    with pytest.raises(ValueError):
+        ClickUpAdapter().parse_write({"success": False, "task_id": "1249zq72z5c"})
+
+
 @TARGETS
 def test_observe_error_is_error_not_absent(target):
     assert observe(target, None, "tool failed").status == "error"

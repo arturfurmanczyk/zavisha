@@ -89,10 +89,13 @@ class ClickUpAdapter:
         err = error_text(result)
         if err:
             raise ValueError(f"tool error: {err}")
-        remote_id = result.get("id")
+        if result.get("success") is False:
+            raise ValueError("tool reported success: false")
+        # The ClickUp MCP server returns {"success", "task_id", "task_url"} (live, Task 13); the REST API "id", "url".
+        remote_id = result.get("id") or result.get("task_id")
         if not remote_id or not isinstance(remote_id, (str, int)):
             raise ValueError("write result has no task id")
-        return str(remote_id), str(result.get("url") or "")
+        return str(remote_id), str(result.get("url") or result.get("task_url") or "")
 
     def remote_sha(self, result: dict) -> str | None:
         name = result.get("name")
