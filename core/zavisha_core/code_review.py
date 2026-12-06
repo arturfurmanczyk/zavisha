@@ -173,6 +173,9 @@ def parse_structured(text: str) -> list[CodeFinding] | CheckResult:
             section, current, expect_what = line[3:].strip().lower(), None, False
             continue
         head = _FINDING_HEAD.match(line)
+        if not head and not section.startswith("removed") and (_ANY_FINDING_HEAD.match(line) or
+                                                               _BRACKET_HEAD.match(line)):
+            return _unverified(f"cc-review report has a finding heading outside the documented format: {line[:80]!r}")
         if head:
             removed = section.startswith("removed") or "removed" in head.group("rest").lower()
             current = None if removed else {"fields": {}, "what": None, "in_fields": True}

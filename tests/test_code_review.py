@@ -418,6 +418,12 @@ def test_structured_zero_total_refused_when_findings_hide_elsewhere(hidden):
     assert code_review.parse_report(text).status is CheckStatus.UNVERIFIED
 
 
+def test_structured_odd_heading_next_to_valid_blocks_is_unverified():
+    odd = "#### FINDING-2\n- **Severity:** Critical\n- **File:** b.py:2\n\n**What is wrong:**\ny\n\n"
+    text = structured(block(1, "Minor", "a.py:1") + odd)
+    assert code_review.parse_report(text).status is CheckStatus.UNVERIFIED
+
+
 def test_structured_zero_with_only_removed_findings_is_zero():
     removed = ("## Removed Findings (Meta-Review)\n\n### FINDING-1 (removed as false-positive)\n"
                "- **Severity:** Critical\n- **File:** z.py:1\n")
