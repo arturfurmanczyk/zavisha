@@ -14,7 +14,7 @@
 | Cases | 15: the 13 new cases for the rules added after 0.3.0, plus the 2 cases updated for them (`user-stories/valid`, `requirements-spec/incomplete`). Inputs are inline in the prompt, synthetic data only |
 | Cost and time | run 1: USD 1.27, 235 s; re-run: USD 0.43; priority check: USD 0.10 |
 | Environment | Windows 11 native. Tools in cases: `Read, Glob, Grep, Skill`; no Bash grant, so no script ran |
-| Results | outside the repo (`C:/Users/artur/AI-Native/eval-results/new-rules-2026-12-05/`), never committed |
+| Results | outside the repo, never committed |
 
 As in the plan 03 evaluation, the skills were judged on their instructions and the model's judgement only. The model wrote the commands it would run and the rows it would write; the scripts and the gate were **not exercised**. The pytest suite covers the checks.
 

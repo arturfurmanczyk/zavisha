@@ -13,7 +13,7 @@
 | Environment | Windows 11 native |
 | WSL2 | Ubuntu (WSL2) is present but `claude` is not installed there, so nothing ran in WSL2 |
 | Tools in cases | `Read, Glob, Grep, Skill`. No Bash grant, so no skill ran its script |
-| Results | Outside the repo (`C:/Users/artur/AI-Native/eval-results/`), never committed |
+| Results | Outside the repo, never committed |
 
 Consequence of the environment: every analyst skill that uses Bash (all eleven) was evaluated on its instructions and the model's judgement only. The model wrote the commands it would run and the rows it would write; the scripts (`analysis_new.py`, `chain.py`, `analyst_check.py`, `process_model.py`, `stories.py`, `review_record.py`, `media_import.py`), their result tables and the guard hooks were **not exercised**. Script behaviour is `unverified` by this evaluation (the pytest suite covers the scripts). Re-run in WSL2 or Linux with `--allow-tools Bash` in plan 06.
 
