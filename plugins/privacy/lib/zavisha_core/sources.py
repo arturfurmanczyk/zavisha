@@ -261,11 +261,12 @@ def _next_id(entries: list[dict]) -> str:
 
 
 def register(root: Path, original: Path, outputs: list[Path], privacy_level: str, now: datetime,
-             source_id: str | None = None, original_name: str | None = None) -> str:
+             source_id: str | None = None, original_name: str | None = None, kind: str | None = None) -> str:
     """Append an entry to sources/manifest.yml (written atomically, last) and return its id (`S-NNN`).
 
     The id is max+1 over the entries present, unless `source_id` (reserved earlier by `next_id`) is given.
-    `original_name` overrides the recorded file name (the import passes a pseudonymised one).
+    `original_name` overrides the recorded file name (the import passes a pseudonymised one); `kind` overrides
+    the kind derived from the file suffix (tracker-import records `tracker`).
     """
     root, original = Path(root), Path(original)
     base = root / "sources"
@@ -279,7 +280,7 @@ def register(root: Path, original: Path, outputs: list[Path], privacy_level: str
         "id": new_id,
         "original_name": original_name if original_name is not None else original.name,
         "sha256": _sha256(original),
-        "kind": _kind(original),
+        "kind": kind or _kind(original),
         "date": now.date().isoformat(),
         "privacy_level": privacy_level,
         "files": files,

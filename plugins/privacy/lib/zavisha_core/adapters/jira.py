@@ -113,6 +113,12 @@ class JiraAdapter:
             return None  # missing, or not Markdown text (for example ADF): not comparable
         return content_sha(summary, description)
 
+    def read_fields(self, result: dict) -> tuple[str, str | None]:
+        """The summary and description of a read result (description None when missing or not Markdown text)."""
+        f = _fields(result)
+        summary, description = f.get("summary"), f.get("description")
+        return (summary if isinstance(summary, str) else ""), (description if isinstance(description, str) else None)
+
     def next_page_call(self, dest: Destination, unit_id: str, result: dict | list[dict] | None) -> ToolCall | None:
         """The search call for the next page when the last page carries a `nextPageToken`, else None."""
         pages = result if isinstance(result, list) else [result]

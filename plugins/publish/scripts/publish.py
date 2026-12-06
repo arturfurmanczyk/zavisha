@@ -18,6 +18,9 @@ Commands:
   adopt --unit ID [--accept]  stdin {"kind": "search"|"read"|"candidates", "result": ...}; take over the tracker
           item (or its absence when no remote id is known). Differing content is recorded as unverified unless
           --accept (a human keeps the tracker's form).
+  import --unit ID    stdin {"result": <tracker read result>, "error": ...}; when the tracker content differs from the
+          ledger, write it masked (privacy.level) to sources/tracker/ and register a new S-NNN source (kind
+          tracker). Never touches the ledger or knowledge/; level full without NER fails and writes nothing.
   status  ledger entries, in_flight and unverified operations, orphans.
 Python never calls a tracker: the skill runs every printed call with its MCP server and pipes the result back.
 Every command takes --root and --json.
@@ -47,6 +50,7 @@ from zavisha_core.publish_config import (  # noqa: E402
     write_publish_block,
 )
 from zavisha_core import publish_apply as apply  # noqa: E402
+from zavisha_core import tracker_import  # noqa: E402
 from zavisha_core.adapters.tracker import adapter_for  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.paths import DEFAULT_I18N_DIR  # noqa: E402
@@ -128,6 +132,13 @@ def _context(root: Path):
     return dest, adapter, units, rows, ledger
 
 
+def run_import(args: argparse.Namespace) -> apply.Outcome:
+    data, bad = _read_stdin()
+    if bad:
+        return apply.Outcome([bad])
+    return tracker_import.import_tracker(Path(args.root), args.unit, data, _now())
+
+
 def run_apply(args: argparse.Namespace) -> apply.Outcome:
     root = Path(args.root)
     ctx = _context(root)
@@ -184,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
     adopt.add_argument("--unit", required=True)
     adopt.add_argument("--accept", action="store_true",
                        help="record the item as published even when its content differs (human choice)")
+    sub.add_parser("import", parents=[common], help="import tracker-side content as a new masked source").add_argument(
+        "--unit", required=True)
     sub.add_parser("status", parents=[common], help="ledger state, in_flight operations, orphans")
     args = parser.parse_args(argv)
     args.root = str(Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()).resolve())
@@ -202,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
                              f"name it '{IDENTITY_FIELD_NAME}', type text (ClickUp short text; Jira text field, "
                              "single line).\n")
         return code
-    outcome = run_apply(args)
+    outcome = run_import(args) if args.command == "import" else run_apply(args)
     code = outcome.exit_code
     if args.json:
         sys.stdout.write(json.dumps({"command": args.command, "exit_code": code,
@@ -212,6 +225,9 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.write(format_results(outcome.results))
     if outcome.payload.get("plan_id"):
         sys.stdout.write(f"\nplan_id: {outcome.payload['plan_id']}\n")
+    if args.command == "import" and outcome.payload.get("source_id"):
+        sys.stdout.write(f"\nsource_id: {outcome.payload['source_id']}\npath: {outcome.payload['path']}\n")
+        return code
     shown = {k: v for k, v in outcome.payload.items() if k not in ("plan_id", "items") and v not in (None, [], {})}
     if shown:
         sys.stdout.write("\n" + json.dumps(shown, ensure_ascii=False, indent=2) + "\n")

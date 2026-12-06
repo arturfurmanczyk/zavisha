@@ -101,6 +101,11 @@ class ClickUpAdapter:
             return None
         return content_sha(name, description)
 
+    def read_fields(self, result: dict) -> tuple[str, str | None]:
+        """The name and description of a read result (description None when the result has none)."""
+        name = result.get("name")
+        return (name if isinstance(name, str) else ""), _description(result)
+
     def next_page_call(self, dest: Destination, unit_id: str, result: dict | list[dict] | None) -> ToolCall | None:
         """The search call for the next page when the last page says `has_more`, else None."""
         pages = result if isinstance(result, list) else [result]
