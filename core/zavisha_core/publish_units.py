@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import Literal
 
 from . import i18n, stories
-from .analysis_checks import _cell, _plain
+from .analysis_checks import _cell
 from .artifact import Artifact, parse_artifact
-from .knowledge_checks import table_rows
+from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 
 TITLE_LIMIT = 120
+_ROLE_ID_RE = re.compile(r"ROLE-\d+")
 _SOURCE_ID_RE = re.compile(r"\bS-\d+(?:#[\w.-]+)?")
 
 
@@ -27,6 +28,7 @@ class Unit:
     title: str
     body: str
     source: str  # path relative to the project root (ledger key); never part of the body
+    problems: tuple[str, ...] = ()  # reasons the unit must not be published (Task 4 blocks it)
 
 
 def short_title(text: str, limit: int = TITLE_LIMIT) -> str:
@@ -62,7 +64,7 @@ def _source_line(label: str, path: Path, unit_id: str, cell: str) -> str:
 
 
 def _story_body(s: stories.Story, t: dict[str, str], path: Path) -> str:
-    lines = [f"**{t['as_a']}** {s.role}, **{t['i_want']}** {s.want}, **{t['so_that'].lower()}** "
+    lines = [f"**{t['as_a']}** {s.role}, **{t['i_want']}** {s.want.rstrip(' .')}, **{t['so_that'].lower()}** "
              f"{s.so_that.rstrip(' .')}.", "",
              f"**{t['publish.priority']}:** {s.priority}", ""]
     if s.criteria:
@@ -72,6 +74,21 @@ def _story_body(s: stories.Story, t: dict[str, str], path: Path) -> str:
         lines.append("")
     lines.append(_source_line(t["source"], path, s.id, s.source))
     return "\n".join(lines) + "\n"
+
+
+def _placeholder_text(text: str) -> bool:
+    """A template cell left as it came: `<requirement>` or `Example: ...`."""
+    plain = re.sub(r"[*`]", "", text).strip()
+    return plain.startswith("Example:") or re.fullmatch(r"<[^<>]*>", plain) is not None
+
+
+def _story_problems(s: stories.Story) -> tuple[str, ...]:
+    problems = []
+    if _ROLE_ID_RE.fullmatch(s.role):
+        problems.append(f"unresolved role {s.role}")
+    if any(_placeholder_text(v) for v in (s.role, s.want, s.so_that)):
+        problems.append("placeholder row")
+    return tuple(problems)
 
 
 def _requirement_unit(row, root: Path, path: Path, t: dict[str, str]) -> Unit | None:
@@ -89,10 +106,13 @@ def _requirement_unit(row, root: Path, path: Path, t: dict[str, str]) -> Unit | 
                   ("publish.linked_stories", _cell(row, "Stories"))]
     fields.append(("publish.verification", _cell(row, "Verification")))
     lines = [text, ""]
-    lines += [f"**{t[key]}:** {_plain(value)}" for key, value in fields if value]
-    lines += ["", _source_line(t["source"], path, rid, _cell(row, "Source"))]
+    for key, value in fields:
+        if value:
+            lines += [f"**{t[key]}:** {value}", ""]
+    lines += [_source_line(t["source"], path, rid, _cell(row, "Source"))]
+    problems = ("placeholder row",) if is_placeholder(row) or _placeholder_text(text) else ()
     return Unit(rid, "requirement", short_title(text), "\n".join(lines) + "\n",
-                path.relative_to(root).as_posix())
+                path.relative_to(root).as_posix(), problems)
 
 
 def _approved(path: Path, root: Path, results: list[CheckResult]) -> Artifact | None:
@@ -129,7 +149,12 @@ def load_units(root: Path, lang: str, i18n_dir: Path, *,
         found, load_results = stories.load_stories(path, root)
         results += [r for r in load_results if r.status != CheckStatus.PASSED]
         rel = path.relative_to(root).as_posix()
-        units += [Unit(s.id, "story", short_title(s.want), _story_body(s, t, path), rel) for s in found]
+        for s in found:
+            problems = _story_problems(s)
+            units.append(Unit(s.id, "story", short_title(s.want), _story_body(s, t, path), rel, problems))
+            if "placeholder row" in problems:
+                results.append(_r("publish.unit.placeholder", CheckStatus.FAILED,
+                                  f"{s.id} is a template placeholder row; not publishable", rel))
     req_path = analysis / "requirements.md"
     if req_path.is_file() and _approved(req_path, root, results) is not None:
         for section in ("functional", "non-functional"):
@@ -137,6 +162,10 @@ def load_units(root: Path, lang: str, i18n_dir: Path, *,
                 unit = _requirement_unit(row, root, req_path, t)
                 if unit is not None:
                     units.append(unit)
+                    if unit.problems:
+                        results.append(_r("publish.unit.placeholder", CheckStatus.FAILED,
+                                          f"{unit.id} is a template placeholder row; not publishable",
+                                          unit.source))
     if content_lang is not None and content_lang != lang:
         results.append(_r("publish.language", CheckStatus.UNVERIFIED,
                           f"labels are in '{lang}' but the content is in '{content_lang}'; "

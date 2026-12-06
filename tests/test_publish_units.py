@@ -123,3 +123,62 @@ def test_unreadable_artifact_is_an_error(project):
     units, results = pu.load_units(project, "en", I18N)
     assert any(r.status == CheckStatus.ERROR for r in results)
     assert "US-001" in {u.id for u in units}
+
+
+def test_requirement_body_has_blank_lines_between_fields(project):
+    units, _ = pu.load_units(project, "en", I18N)
+    assert by_id(units)["REQ-001"].body == (
+        "The system lists every open order on one board\n\n"
+        "**Priority:** must\n\n"
+        "**Linked stories:** US-001\n\n"
+        "**Verification:** test\n\n"
+        "**Source:** requirements.md (REQ-001, S-001#page-2)\n")
+    assert by_id(units)["NFR-001"].body == (
+        "The board loads quickly\n\n"
+        "**Category:** performance\n\n"
+        "**Measure:** no data\n\n"
+        "**Applies to:** REQ-001\n\n"
+        "**Verification:** measurement\n\n"
+        "**Source:** requirements.md (NFR-001)\n")
+
+
+def _edit(project, rel, old, new):
+    path = project / rel
+    path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8", newline="\n")
+
+
+def test_unresolved_role_is_a_problem(project):
+    _edit(project, "knowledge/analysis/user-stories/orders.md", "| US-002 | ROLE-001 |", "| US-002 | ROLE-009 |")
+    units, results = pu.load_units(project, "en", I18N)
+    u = by_id(units)
+    assert u["US-002"].problems == ("unresolved role ROLE-009",)
+    assert u["US-001"].problems == () and u["REQ-001"].problems == ()
+    assert any(r.check_id == "stories.role" and r.status == CheckStatus.FAILED for r in results)
+
+
+def test_placeholder_rows_are_problems(project):
+    _edit(project, "knowledge/analysis/requirements.md", "| NFR-001 | performance | The board loads quickly",
+          "| NFR-001 | performance | <requirement>")
+    _edit(project, "knowledge/analysis/requirements.md", "| REQ-001 | The system lists every open order on one board",
+          "| REQ-001 | Example: a requirement")
+    units, results = pu.load_units(project, "en", I18N)
+    u = by_id(units)
+    assert u["REQ-001"].problems == ("placeholder row",) and u["NFR-001"].problems == ("placeholder row",)
+    rows = [r for r in results if r.check_id == "publish.unit.placeholder"]
+    assert len(rows) == 2 and all(r.status == CheckStatus.FAILED for r in rows)
+
+
+def test_content_is_never_rewritten(project):
+    from zavisha_core import publish_markdown
+    _edit(project, "knowledge/analysis/user-stories/orders.md", "to export the order list",
+          "to export [a](b) the order list.")
+    _edit(project, "knowledge/analysis/user-stories/orders.md", "a file with every order is produced",
+          "a file<br>with every order")
+    _edit(project, "knowledge/analysis/requirements.md", "must | US-001", "**must** | US-001")
+    units, _ = pu.load_units(project, "en", I18N)
+    story = by_id(units)["US-002"]
+    assert "to export [a](b) the order list, **so that**" in story.body
+    assert "a file<br>with every order" in story.body
+    reasons = " ".join(publish_markdown.unsupported(story.body))
+    assert "link" in reasons and "html" in reasons
+    assert "**Priority:** **must**" in by_id(units)["REQ-001"].body
