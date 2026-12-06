@@ -33,6 +33,7 @@ class WorkshopConfig:
     judge: str = "claude"
     gate_path_default: str = "short"
     publish_target: str = "none"
+    publish: dict = field(default_factory=dict)
     models_local: str | None = None
     ollama_host: str = "http://localhost:11434"
     sensitive_tasks: str = "cloud"
@@ -127,6 +128,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         judge=gates.get("judge_model", d.judge),
         gate_path_default=gates.get("path_default", d.gate_path_default),
         publish_target=publish.get("target", d.publish_target),
+        publish=dict(publish),
         models_local=models.get("local", d.models_local),
         ollama_host=models.get("ollama_host", d.ollama_host),
         sensitive_tasks=models.get("sensitive_tasks", d.sensitive_tasks),

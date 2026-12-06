@@ -177,3 +177,18 @@ def test_config_ollama_host_validation(tmp_path):
     (tmp_path / ".zavisha" / "config.yml").write_text("models:\n  ollama_host: ftp://x\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="ollama_host"):
         load_config(tmp_path)
+
+
+def test_config_publish_keys_validated(tmp_path):
+    write(tmp_path, "publish: {target: jira, jira: {cloud_id: abc, project_key: abc}}\n")
+    with pytest.raises(ConfigError, match="publish.jira.project_key"):
+        load_config(tmp_path)
+    (tmp_path / ".zavisha" / "config.yml").write_text(
+        "publish: {target: clickup, clickup: {list_id: 'x1'}}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="publish.clickup.list_id"):
+        load_config(tmp_path)
+
+
+def test_publish_block_is_loaded(tmp_path):
+    write(tmp_path, "publish: {target: clickup, clickup: {list_id: '901'}, field_map: {identity: f1}}\n")
+    assert load_config(tmp_path).publish["clickup"]["list_id"] == "901"

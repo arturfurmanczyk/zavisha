@@ -46,7 +46,29 @@
       "additionalProperties": false,
       "properties": {
         "target": {"enum": ["none", "clickup", "jira"]},
-        "field_map": {"type": "object"}
+        "clickup": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "list_id": {"type": "string", "pattern": "^[0-9]+$"},
+            "workspace_id": {"type": "string", "pattern": "^[0-9]+$"}
+          }
+        },
+        "jira": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cloud_id": {"type": "string", "minLength": 1},
+            "project_key": {"type": "string", "pattern": "^[A-Z][A-Z0-9]{1,9}$"},
+            "issue_type": {"type": "string", "minLength": 1}
+          }
+        },
+        "field_map": {
+          "type": "object",
+          "properties": {
+            "identity": {"type": "string", "minLength": 1}
+          }
+        }
       }
     },
     "models": {
