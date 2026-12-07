@@ -580,8 +580,10 @@ def render_markdown(r: EvalReport) -> str:
           f"source: {r.meta['case_types_source']}.",
           "- Fidelity compares the majority of native with runs to the majority of queue with runs; a tie or "
           "no verified run is unverified and counts as disagreement. Native llm verdicts come from the primary "
-          "judge when it graded the native answers, else from the runner's own judge (named in the Fidelity "
-          "section).",
+          "judge when it graded the native answers (`grade --judge claude-batch` after `native`), and the runner's own "
+          "verdicts (its critical verdicts included) are then not used: they only feed the judge agreement on the "
+          "native answers. Without primary-judge grades they come from the runner's own judge (named in the "
+          "Fidelity section).",
           "- Pass rates cover queue runs only; native runs feed fidelity, critical failures and cost."]
     ev = r.meta.get("evaluated") or {}
     if ev:

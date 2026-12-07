@@ -10,10 +10,10 @@ Hidden (spec 8.4, maker kept apart from grader): ``plugins/*/evals/**`` (cards, 
 every path with a ``raw`` segment, ``..`` and everything outside the two roots. A hidden or missing
 path gives the same error, ``not found or not allowed``, with no content.
 
-The ``without`` arm is the control, so it also hides the whole plugin under test, ``plugins/<plugin>/**``
-(post-pilot fix 1): its skills and the references, templates and scripts they rely on, like a plugin the
-native runner did not load. In the pilot every without run found ``SKILL.md`` with Glob and Read and applied
-it. Other plugins stay visible; until a case names the plugin under test, every plugin is hidden there.
+The ``without`` arm is the control, so it hides everything under ``C:/plugins`` (post-pilot fix 1, ruling R30),
+like the native baseline that loads no plugin. In the pilot every without run found ``SKILL.md`` with Glob and
+Read and applied it, and other plugins carry copies of the same rules (standing rules, lib checks, templates).
+``C:/plugins`` itself stays an empty folder there; the with arm is unchanged.
 
 Skill presentation follows docs/research/2026-12-plan06-eval.md, section 2 and the Pins list
 (SKILL_LISTING_LINE, SKILL_TOOL_CALL, SKILL_CONTENT_MESSAGE, SLASH_COMMAND_BLOCK).
@@ -241,13 +241,11 @@ class Workspace:
         return skills
 
     def _is_hidden(self, parts: tuple[str, ...] | list[str]) -> bool:
-        """parts are relative to the plugins root. The without arm also hides the plugin under test (every
-        plugin while none is bound), so the control cannot read the skill it is compared against."""
+        """parts are relative to the plugins root. The without arm hides every plugin (R30): copies of a skill's
+        rules live in other plugins too, and the native baseline loads none."""
         if _hidden(parts):
             return True
-        if self.arm != "without" or not parts:
-            return False
-        return self.plugin is None or _norm(parts[0]) == _norm(self.plugin)
+        return self.arm == "without" and len(parts) > 0
 
     def _resolve_skill(self, name: str) -> _Skill | None:
         skill = self._skills.get(name)

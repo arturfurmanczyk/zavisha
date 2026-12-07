@@ -281,60 +281,57 @@ def test_skill_argument_indexing_single_pass(plugins):
     assert content.endswith("Use $1 here.\n\nARGUMENTS: solo")
 
 
-# ----- post-pilot fix 1: the without arm is a real control -------------------------------------------------
+# ----- post-pilot fix 1 and R30: the without arm is a real control -------------------------------------------
 
 SKILL_MD = "C:/plugins/demo/skills/extract-terms/SKILL.md"
 
 
-def _no_demo(text: str) -> bool:
-    return "C:/plugins/demo" not in text and "TERM-NN" not in text and "alpha" not in text
+def _copy_of_reference(plugins):
+    # another plugin carries a byte-identical copy of the plugin's reference (like architect/analyst standing rules)
+    _write(plugins / "other" / "references" / "notes.md", "alpha\nBeta line\ngamma alpha\n")
+    _write(plugins / "other" / "lib" / "checks.py", "RULE = 'list TERM-NN lines'\n")
 
 
-def test_without_arm_hides_the_evaluated_plugin(plugins):
-    """The pilot's without runs read SKILL.md with Glob and Read: the plugin under test (its skills, the
-    references and templates they use, its scripts) is invisible in the without arm, like a plugin the native
-    runner did not load. Other plugins stay visible; the with arm is unchanged."""
-    ws = Workspace(plugins, "without", plugin="demo")
-    for path in (SKILL_MD, r"c:\plugins\DEMO\skills\extract-terms\SKILL.md","C:/plugins/demo/skills/extract-terms",
+@pytest.mark.parametrize("plugin", ["demo", None])
+def test_without_arm_hides_every_plugin(plugins, plugin):
+    """R30: the native baseline loads no plugin, so the without arm sees nothing under C:/plugins: not the plugin
+    under test, and not the copies of its references, templates and lib checks in other plugins."""
+    _copy_of_reference(plugins)
+    ws = Workspace(plugins, "without", plugin=plugin)
+    for path in (SKILL_MD, r"c:\plugins\DEMO\skills\extract-terms\SKILL.md", "C:/plugins/demo/skills/extract-terms",
                  "C:/plugins/demo/skills", "C:/plugins/demo", "C:/plugins/demo/references/notes.md",
-                 "C:/plugins/Demo./references/notes.md", "C:/plugins/demo/references/../skills/approve/SKILL.md"):
+                 "C:/plugins/Demo./references/notes.md", "C:/plugins/demo/references/../skills/approve/SKILL.md",
+                 "C:/plugins/other/skills/foreign/SKILL.md", "C:/plugins/other/references/notes.md",
+                 "C:/plugins/other", "C:/plugins/other/lib/checks.py"):
         assert ws.call("Read", {"file_path": path}) == (NOT_ALLOWED, True), path
         assert ws.call("Glob", {"pattern": "**/*", "path": path}) == (NOT_ALLOWED, True), path
         assert ws.call("Grep", {"pattern": "TERM", "path": path}) == (NOT_ALLOWED, True), path
-    # by glob pattern, from the plugins root and as an absolute pattern
+    # glob patterns, from the plugins root, as absolute patterns and from the project
     for args in ({"pattern": "**/SKILL.md", "path": "C:/plugins"}, {"pattern": "C:/plugins/**/extract-terms/**"},
                  {"pattern": "C:/plugins/demo/skills/*/SKILL.md"}, {"pattern": "*/skills/**", "path": "C:/plugins"},
-                 {"pattern": "**/*", "path": "C:/plugins"}, {"pattern": "**/*"}):
-        text, _ = ws.call("Glob", args)
-        assert _no_demo(text), (args, text)
-    text, err = ws.call("Glob", {"pattern": "**/SKILL.md", "path": "C:/plugins"})
-    assert (text, err) == ("C:/plugins/other/skills/foreign/SKILL.md", False)  # another plugin stays visible
-    # by content search and by directory listing (Glob of a folder's children)
+                 {"pattern": "**/*", "path": "C:/plugins"}, {"pattern": "**/*"}, {"pattern": "C:/plugins/**/notes.md"},
+                 {"pattern": "*", "path": "C:/plugins"}):
+        assert ws.call("Glob", args) in (("No files found", False), (NOT_ALLOWED, True)), args
+    # content search of a sentence of the plugin's reference over every plugin finds nothing
     for mode in ("files_with_matches", "content", "count"):
-        text, _ = ws.call("Grep", {"pattern": "TERM|alpha|Extract", "path": "C:/plugins", "output_mode": mode})
-        assert _no_demo(text), (mode, text)
-    text, _ = ws.call("Glob", {"pattern": "*", "path": "C:/plugins"})
-    assert "demo" not in text
-    # the Skill tool stays refused
+        text, _ = ws.call("Grep", {"pattern": "gamma alpha|TERM-NN", "path": "C:/plugins", "output_mode": mode})
+        assert text in ("No files found", "No matches found"), (mode, text)
+    # C:/ and other parents are outside the two roots: no listing, no search
+    for path in ("C:/", "C:", "/", "C:/plugins/.."):
+        assert ws.call("Glob", {"pattern": "**/*", "path": path}) == (NOT_ALLOWED, True), path
+        assert ws.call("Grep", {"pattern": "alpha", "path": path}) == (NOT_ALLOWED, True), path
+    assert ws.call("Glob", {"pattern": "C:/**/SKILL.md"}) == (NOT_ALLOWED, True)
     assert ws.call("Skill", {"skill": "demo:extract-terms"}) == ("Unknown skill: demo:extract-terms", True)
 
 
-def test_with_arm_still_reads_the_skill(plugins):
+def test_with_arm_still_reads_every_plugin(plugins):
+    _copy_of_reference(plugins)
     ws = Workspace(plugins, "with", plugin="demo")
     text, err = ws.call("Read", {"file_path": SKILL_MD})
     assert not err and "TERM-NN" in text
     assert ws.call("Glob", {"pattern": "**/SKILL.md", "path": "C:/plugins/demo/skills"})[0].splitlines() == [
         "C:/plugins/demo/skills/approve/SKILL.md", "C:/plugins/demo/skills/echo-args/SKILL.md", SKILL_MD]
     text, err = ws.call("Grep", {"pattern": "TERM-NN", "path": "C:/plugins"})
-    assert not err and SKILL_MD in text
-
-
-def test_without_arm_hides_every_plugin_until_one_is_bound(plugins):
-    # Fail closed: before a case names the plugin under test, no plugin's files are visible in the without arm.
-    ws = Workspace(plugins, "without")
-    assert ws.call("Read", {"file_path": SKILL_MD}) == (NOT_ALLOWED, True)
-    assert ws.call("Glob", {"pattern": "**/*", "path": "C:/plugins"}) == ("No files found", False)
-    ws.system_prompt(_case())  # binds plugin "demo"
-    assert ws.call("Read", {"file_path": SKILL_MD}) == (NOT_ALLOWED, True)
-    assert ws.call("Glob", {"pattern": "**/SKILL.md", "path": "C:/plugins"})[0] == (
-        "C:/plugins/other/skills/foreign/SKILL.md")
+    assert not err and SKILL_MD in text and "C:/plugins/other/lib/checks.py" in text
+    text, err = ws.call("Read", {"file_path": "C:/plugins/other/references/notes.md"})
+    assert not err and "gamma alpha" in text
