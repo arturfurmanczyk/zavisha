@@ -5,3 +5,4 @@ plugins/*/evals/**/results/
 .zavisha/secrets/
 *.env
 .superpowers/
+feedback/inbox/
