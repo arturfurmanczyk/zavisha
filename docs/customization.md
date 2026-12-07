@@ -20,7 +20,9 @@ Start with the first layer. Most organisations never need the second.
 
 | Key | Values | Choose it when |
 | --- | --- | --- |
-| `language` | `en`, `pl` | the language of your knowledge files and of the vague-word check |
+| `language` | a language code (`en`, `pl`, `de`, ...) | the language of your knowledge files; `en` and `pl` have full support (translated headings and terms, vague-word check), any other code basic support |
+| `conversation_language` | `auto` or a language code | the language Zavisha talks to you in (messages, task lists, questions, progress notes); `auto` follows the language you write in, English when unclear |
+| `publish_language` | a language code | the language of items published to ClickUp or Jira; defaults to `language` |
 | `work_model` | `ai-native`, `ai-first`, `ai-assist` | `ai-assist` for a team that wants every question asked and no subagents; `ai-first` or `ai-native` when agents may proceed on stated defaults |
 | `question_mode` | `ask`, `defaults` | `ask`: the chain waits for your answers; `defaults`: it states its defaults, records each as an assumption and goes on |
 | `gates.path_default` | `short`, `full` | `full` when every change in your organisation needs the model review (B2), for example in a regulated domain |
@@ -94,7 +96,9 @@ The whole chain asks you at most five questions; `chain.py new` starts a fresh b
 
 ## 4. Language and vocabulary
 
-- Content language: `language: en` or `pl`. Another language needs a dictionary (`core/zavisha_core/i18n/<lang>.yml`) and a vague-word list (`FORBIDDEN_TERMS` in `core/zavisha_core/gates.py`): that is a change to the workshop (section 6).
+- Three settings, set apart: `conversation_language` (how Zavisha talks to you), `language` (what it writes in `knowledge/`) and `publish_language` (what goes to the tracker). Commands, file names and config values are English in every language.
+- `conversation_language` takes any language: the `CLAUDE.md` block and the session-start hook tell the agent which one to use.
+- Content language: any code works. `en` and `pl` have full support. Any other code has basic support: content in that language, headings and terms in English, and the vague-word check reported as `unverified`. Full support for another language needs a dictionary (`core/zavisha_core/i18n/<lang>.yml`) and a vague-word list (`FORBIDDEN_TERMS` in `core/zavisha_core/gates.py`): that is a change to the workshop (section 6).
 - Your own vocabulary belongs in the glossary (`domain.md#glossary`), not in prompts. Skills reuse `TERM-` ids instead of redefining words.
 - Names that anonymisation must leave alone (your product, your company) go in `privacy.dictionary.allow_terms`.
 

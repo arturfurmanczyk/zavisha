@@ -218,6 +218,40 @@ def test_main_appends_hint_for_claude_project_dir(tmp_path, monkeypatch, capsys)
     assert "/zavisha:init" in capsys.readouterr().out
 
 
+def _config_yml(root, text):
+    (root / ".zavisha").mkdir(exist_ok=True)
+    (root / ".zavisha" / "config.yml").write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("line", ["conversation_language: pl", "conversation_language: 'pl'  # chat",
+                                  'conversation_language: "pl"'])
+def test_conversation_hint_for_explicit_language(tmp_path, line):
+    _config_yml(tmp_path, f"language: en\n{line}\n")
+    hint = session_check.conversation_hint(tmp_path)
+    assert hint and "'pl'" in hint
+
+
+@pytest.mark.parametrize("text", ["language: pl\n", "conversation_language: auto\n",
+                                  "nested:\n  conversation_language: pl\n"])
+def test_no_conversation_hint_without_explicit_language(tmp_path, text):
+    _config_yml(tmp_path, text)
+    assert session_check.conversation_hint(tmp_path) is None
+
+
+def test_no_conversation_hint_without_config(tmp_path):
+    assert session_check.conversation_hint(tmp_path) is None
+
+
+def test_main_appends_conversation_hint(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    _config_yml(tmp_path, "conversation_language: de\n")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(session_check, "environment_warnings", lambda which: [])
+    monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
+    assert session_check.main() == 0
+    assert "'de'" in capsys.readouterr().out
+
+
 # --- install.ps1 -Scope (stub claude that logs its arguments and working directory) ---
 
 def _stub_claude(tmp_path, installed_user_scope=False):

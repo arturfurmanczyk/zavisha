@@ -20,7 +20,9 @@ Zacznijcie od pierwszej warstwy. Większości organizacji druga nie będzie potr
 
 | Klucz | Wartości | Kiedy wybrać |
 | --- | --- | --- |
-| `language` | `en`, `pl` | język plików wiedzy i kontroli nieostrych słów |
+| `language` | kod języka (`en`, `pl`, `de`, ...) | język plików wiedzy; `en` i `pl` mają pełną obsługę (przetłumaczone nagłówki i terminy, kontrola nieostrych słów), każdy inny kod podstawową |
+| `conversation_language` | `auto` albo kod języka | język, w którym Zavisha z wami rozmawia (wiadomości, lista kroków, pytania, raporty z postępu); `auto` podąża za językiem, w którym piszecie, a gdy nie jest jasny, jest angielski |
+| `publish_language` | kod języka | język elementów publikowanych do ClickUp albo Jira; domyślnie `language` |
 | `work_model` | `ai-native`, `ai-first`, `ai-assist` | `ai-assist` dla zespołu, który chce, żeby każde pytanie było zadane, i bez subagentów; `ai-first` albo `ai-native`, gdy agenci mogą iść dalej na jawnie podanych domyślnych odpowiedziach |
 | `question_mode` | `ask`, `defaults` | `ask`: łańcuch czeka na odpowiedzi; `defaults`: podaje odpowiedzi domyślne, zapisuje każdą jako założenie i idzie dalej |
 | `gates.path_default` | `short`, `full` | `full`, gdy każda zmiana w organizacji wymaga przeglądu modelem (B2), na przykład w dziedzinie regulowanej |
@@ -94,7 +96,9 @@ Cały łańcuch zadaje wam najwyżej pięć pytań; `chain.py new` zaczyna nowy 
 
 ## 4. Język i słownictwo
 
-- Język treści: `language: en` albo `pl`. Inny język wymaga słownika (`core/zavisha_core/i18n/<lang>.yml`) i listy nieostrych słów (`FORBIDDEN_TERMS` w `core/zavisha_core/gates.py`): to zmiana samego warsztatu (sekcja 6).
+- Trzy osobne ustawienia: `conversation_language` (jak Zavisha z wami rozmawia), `language` (co pisze w `knowledge/`) i `publish_language` (co trafia do trackera). Komendy, nazwy plików i wartości konfiguracji są po angielsku w każdym języku.
+- `conversation_language` przyjmuje dowolny język: blok w `CLAUDE.md` i hook startu sesji mówią agentowi, którego użyć.
+- Język treści: działa każdy kod. `en` i `pl` mają pełną obsługę. Każdy inny kod ma obsługę podstawową: treść w tym języku, nagłówki i terminy po angielsku, a kontrola nieostrych słów oznaczona jako `unverified`. Pełna obsługa innego języka wymaga słownika (`core/zavisha_core/i18n/<lang>.yml`) i listy nieostrych słów (`FORBIDDEN_TERMS` w `core/zavisha_core/gates.py`): to zmiana samego warsztatu (sekcja 6).
 - Wasze słownictwo należy do słownika pojęć (`domain.md#glossary`), nie do promptów. Skille używają identyfikatorów `TERM-` zamiast definiować słowa od nowa.
 - Nazwy, których anonimizacja ma nie ruszać (wasz produkt, wasza firma), wpiszcie w `privacy.dictionary.allow_terms`.
 
