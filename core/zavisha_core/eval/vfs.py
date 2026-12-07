@@ -134,6 +134,7 @@ class _Skill:
     invocable: bool
     vdir: str
     body: str
+    arg_names: tuple[str, ...] = ()
 
 
 def _norm(segment: str) -> str:
@@ -205,10 +206,14 @@ def _split_frontmatter(text: str) -> tuple[dict, str]:
 
 
 class Workspace:
-    def __init__(self, plugins_root: Path, arm: Arm):
+    def __init__(self, plugins_root: Path, arm: Arm, *, plugin: str | None = None):
+        """plugin: the plugin under test. The native runner loads only that plugin, so the Skill tool
+        and the slash expansion resolve only its skills. None means the plugin of the first case given
+        to system_prompt or first_user_message; until one is given no skill resolves."""
         self.plugins_root = Path(plugins_root)
         self._root_real = self.plugins_root.resolve()
         self.arm = arm
+        self.plugin = plugin
         self._pending: list[str] = []
         self._skills = self._load_skills()
 
@@ -220,34 +225,60 @@ class Workspace:
             plugin, skill_dir = path.parents[2].name, path.parent.name
             fm, body = _split_frontmatter(path.read_text(encoding="utf-8").replace("\r\n", "\n"))
             name = f"{plugin}:{fm.get('name') or skill_dir}"
+            arg_names = fm.get("arguments")
+            arg_names = tuple(str(a) for a in arg_names) if isinstance(arg_names, list) else ()
             desc = " ".join(str(fm[k]) for k in ("description", "when_to_use") if fm.get(k))
             if not desc:
                 desc = next((line.strip() for line in body.split("\n") if line.strip()), "")
             desc = " ".join(desc.split())[:DESCRIPTION_CAP]
             skills[name] = _Skill(name, plugin, desc, fm.get("disable-model-invocation") is not True,
-                                  f"{PLUGINS}/{plugin}/skills/{skill_dir}", body)
+                                  f"{PLUGINS}/{plugin}/skills/{skill_dir}", body, arg_names)
         return skills
+
+    def _resolve_skill(self, name: str) -> _Skill | None:
+        skill = self._skills.get(name)
+        return skill if skill is not None and skill.plugin == self.plugin else None
+
+    def _bind(self, case: SuiteCase) -> None:
+        if self.plugin is None:
+            self.plugin = case.plugin
 
     @staticmethod
     def _skill_content(skill: _Skill, args: str) -> str:
         """SKILL_CONTENT_MESSAGE: header, blank line, body without frontmatter, then the arguments."""
         body = skill.body.lstrip("\n").replace("${CLAUDE_SKILL_DIR}", skill.vdir)
-        has_placeholder = re.search(r"\$ARGUMENTS|\$\d", body) is not None
-        if has_placeholder:
-            try:
-                argv = shlex.split(args)
-            except ValueError:
-                argv = args.split()
+        try:
+            argv = shlex.split(args)
+        except ValueError:
+            argv = args.split()
+        # SKILLSDOC: $ARGUMENTS is the full string as typed; $ARGUMENTS[N] and its shorthand $N are
+        # 0-based ($0 is the first argument) with shell-style quoting; an indexed placeholder without
+        # an argument stays unchanged; a named placeholder ("arguments" frontmatter list, by position)
+        # without an argument becomes empty; a backslash before such a $ keeps it literal. All in one
+        # pass, so argument text that looks like a placeholder is never substituted again.
+        names = "|".join(re.escape(n) for n in sorted(skill.arg_names, key=len, reverse=True))
+        target = r"ARGUMENTS|\d" + (rf"|(?:{names})(?!\w)" if names else "")
+        rx = re.compile(rf"\\\$(?={target})|\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)"
+                        + (rf"|\$({names})(?!\w)" if names else ""))
+        received = False
 
-            def indexed(m: re.Match[str]) -> str:
-                n = int(m.group(1))
-                return argv[n] if n < len(argv) else m.group(0)
+        def sub(m: re.Match[str]) -> str:
+            nonlocal received
+            text = m.group(0)
+            if text.startswith("\\"):
+                return "$"
+            if text == "$ARGUMENTS":
+                received = True
+                return args
+            index = m.group(1) or m.group(2)
+            n = int(index) if index is not None else skill.arg_names.index(m.group(3))
+            if n < len(argv):
+                received = True
+                return argv[n]
+            return text if index is not None else ""
 
-            body = re.sub(r"\$ARGUMENTS\[(\d+)\]", indexed, body)
-            body = body.replace("$ARGUMENTS", args)
-            body = re.sub(r"\$(\d+)", lambda m: argv[int(m.group(1)) - 1]
-                          if 1 <= int(m.group(1)) <= len(argv) else m.group(0), body)
-        elif args:
+        body = rx.sub(sub, body)
+        if args and not received:
             body = body.rstrip("\n") + "\n\nARGUMENTS: " + args
         return f"Base directory for this skill: {skill.vdir}\n\n{body}"
 
@@ -260,9 +291,10 @@ class Workspace:
     # ----- prompts --------------------------------------------------------------------------------
 
     def system_prompt(self, case: SuiteCase) -> list[dict]:
+        self._bind(case)
         blocks = [{"type": "text", "text": SYSTEM_PROMPT_FILE.read_text(encoding="utf-8").strip()}]
         if self.arm == "with":
-            listed = sorted((s for s in self._skills.values() if s.plugin == case.plugin and s.invocable),
+            listed = sorted((s for s in self._skills.values() if s.plugin == self.plugin and s.invocable),
                             key=lambda s: s.name)
             if listed:
                 lines = [f"- {s.name}: {s.description}" if s.description else f"- {s.name}" for s in listed]
@@ -271,6 +303,7 @@ class Workspace:
         return blocks
 
     def first_user_message(self, case: SuiteCase) -> dict:
+        self._bind(case)
         prompt = case.case.prompt
         texts = self._expand_slash(prompt) if self.arm == "with" else None
         return {"role": "user", "content": [{"type": "text", "text": t} for t in (texts or [prompt])]}
@@ -281,7 +314,7 @@ class Workspace:
         built-in /model, not for a plugin skill. Change it here only. A skill with
         disable-model-invocation is still expanded: the user, not the model, invoked it."""
         m = re.match(r"/([\w.-]+:[\w.-]+)(?:\s+(.*))?\Z", prompt.strip(), re.S)
-        skill = self._skills.get(m.group(1)) if m else None
+        skill = self._resolve_skill(m.group(1)) if m else None
         if skill is None:
             return None
         args = (m.group(2) or "").strip()
@@ -464,7 +497,7 @@ class Workspace:
 
     def _skill(self, args: dict) -> str:
         name = str(args["skill"]).strip().lstrip("/")
-        skill = self._skills.get(name) if self.arm == "with" else None
+        skill = self._resolve_skill(name) if self.arm == "with" else None
         if skill is None:
             raise _ToolError(f"Unknown skill: {name}")
         if not skill.invocable:

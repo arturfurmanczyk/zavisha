@@ -89,7 +89,7 @@ def _ensure_records(series_dir: Path, cases: dict[str, SuiteCase], keys: list[Ru
         case = _case_for(cases, key)
         rec = RunRecord(key=key, executor="batch", model=model, status="pending", turns=0, stop=None,
                         last_message="", tool_calls=[],
-                        messages=[Workspace(plugins_root, key.arm).first_user_message(case)],
+                        messages=[Workspace(plugins_root, key.arm, plugin=case.plugin).first_user_message(case)],
                         usage={"input": 0, "output": 0, "cache_write": 0, "cache_read": 0},
                         cost_usd=0.0, error=None)
         save_record(series_dir, rec)
@@ -104,7 +104,7 @@ def _pending(records: dict[str, RunRecord], keys: list[RunKey]) -> list[RunRecor
 def _request(rec: RunRecord, case: SuiteCase, model: str, plugins_root: Path) -> dict:
     if not CUSTOM_ID_RE.match(rec.key.custom_id):
         raise ValueError(f"custom_id {rec.key.custom_id!r} does not match {CUSTOM_ID_RE.pattern}")
-    ws = Workspace(plugins_root, rec.key.arm)
+    ws = Workspace(plugins_root, rec.key.arm, plugin=case.plugin)
     params: dict = {"model": model, "max_tokens": MAX_TOKENS, "system": ws.system_prompt(case)}
     tools = ws.tools(_allowed(case))
     if tools:
@@ -166,7 +166,7 @@ def _apply_succeeded(rec: RunRecord, message: dict, case: SuiteCase, plugins_roo
     rec.tool_calls += [str(b.get("name")) for b in uses]
     stop_reason = message.get("stop_reason")
     if stop_reason == "tool_use" and uses and rec.turns < case.case.max_turns:
-        ws = Workspace(plugins_root, rec.key.arm)
+        ws = Workspace(plugins_root, rec.key.arm, plugin=case.plugin)
         blocks: list[dict] = []
         for use in uses:
             text, is_error = ws.call(str(use.get("name")), use.get("input") or {})

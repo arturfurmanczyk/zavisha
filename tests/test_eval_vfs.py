@@ -26,6 +26,8 @@ def plugins(tmp_path):
     _write(root / "demo" / "skills" / "approve" / "SKILL.md",
            "---\nname: approve\ndescription: Human-only approval.\ndisable-model-invocation: true\n---\n"
            "# Approve\n\nOnly a human runs this.\n")
+    _write(root / "other" / "skills" / "foreign" / "SKILL.md",
+           "---\nname: foreign\ndescription: Another plugin's skill.\n---\n# Foreign\n\nNot loaded.\n")
     _write(root / "demo" / "references" / "notes.md", "alpha\nBeta line\ngamma alpha\n")
     _write(root / "demo" / "references" / "deep" / "more.md", "delta\nalpha again\n")
     _write(root / "demo" / "evals" / "extract-terms" / "card.md", "ANSWER KEY alpha\n")
@@ -153,7 +155,7 @@ def test_glob_and_grep_modes(plugins):
 
 
 def test_skill_tool_with_and_without_arm(plugins):
-    ws = Workspace(plugins, "with")
+    ws = Workspace(plugins, "with", plugin="demo")
     assert ws.pending_context() == []
     text, err = ws.call("Skill", {"skill": "demo:extract-terms"})
     assert (text, err) == ("Launching skill: demo:extract-terms", False)
@@ -174,7 +176,7 @@ def test_skill_tool_with_and_without_arm(plugins):
     assert err and "demo:approve" in text and ws.pending_context() == []
     assert ws.call("Skill", {"skill": "demo:nope"}) == ("Unknown skill: demo:nope", True)
 
-    bare = Workspace(plugins, "without")
+    bare = Workspace(plugins, "without", plugin="demo")
     assert bare.call("Skill", {"skill": "demo:extract-terms"}) == ("Unknown skill: demo:extract-terms", True)
     assert bare.pending_context() == []
 
@@ -234,3 +236,46 @@ def test_tools_respect_allowed_list(plugins):
         assert set(tool) == {"name", "description", "input_schema"}
         assert tool["input_schema"]["type"] == "object"
     assert ws.call("Bash", {"command": "dir"}) == ("Unknown tool: Bash", True)
+
+
+def test_skill_limited_to_plugin_under_test(plugins):
+    # The native runner loads only the plugin under test: another plugin's skill is unknown.
+    ws = Workspace(plugins, "with", plugin="demo")
+    assert ws.call("Skill", {"skill": "other:foreign"}) == ("Unknown skill: other:foreign", True)
+    assert ws.pending_context() == []
+    # Without an explicit plugin, the first case given binds it; before that no skill resolves.
+    bound = Workspace(plugins, "with")
+    assert bound.call("Skill", {"skill": "demo:extract-terms"}) == ("Unknown skill: demo:extract-terms", True)
+    blocks = bound.system_prompt(_case())
+    assert "other:foreign" not in "\n".join(b["text"] for b in blocks)
+    assert bound.call("Skill", {"skill": "demo:extract-terms"})[1] is False
+    assert bound.call("Skill", {"skill": "other:foreign"}) == ("Unknown skill: other:foreign", True)
+    # A slash command for another plugin's skill stays a plain prompt.
+    foreign = _case(prompt="/other:foreign go")
+    assert Workspace(plugins, "with").first_user_message(foreign) == {
+        "role": "user", "content": [{"type": "text", "text": "/other:foreign go"}]}
+
+
+def test_skill_argument_indexing_single_pass(plugins):
+    _write(plugins / "demo" / "skills" / "indexed" / "SKILL.md",
+           "---\nname: indexed\ndescription: Indexed args.\narguments: [issue, branch]\n---\n"
+           "first=$0 second=$1 third=$2 arr=$ARGUMENTS[1] all=[$ARGUMENTS] issue=$issue branch=$branch "
+           "price=\\$1.00\n")
+    ws = Workspace(plugins, "with", plugin="demo")
+    ws.call("Skill", {"skill": "demo:indexed", "args": '"a $1 b" $0'})
+    (content,) = ws.pending_context()
+    # SKILLSDOC: $N is shorthand for $ARGUMENTS[N], 0-based; a missing index stays; a missing named
+    # argument is empty; an argument value that looks like a placeholder is not substituted again.
+    assert content.endswith('first=a $1 b second=$0 third=$2 arr=$0 all=["a $1 b" $0] '
+                            "issue=a $1 b branch=$0 price=$1.00\n")
+    assert "ARGUMENTS:" not in content
+    ws.call("Skill", {"skill": "demo:indexed", "args": "only"})
+    (content,) = ws.pending_context()
+    assert "first=only second=$1 third=$2 arr=$ARGUMENTS[1] all=[only] issue=only branch= " in content
+    # A placeholder that receives no argument does not count: ARGUMENTS is appended.
+    _write(plugins / "demo" / "skills" / "late" / "SKILL.md",
+           "---\nname: late\ndescription: Late.\n---\nUse $1 here.\n")
+    ws = Workspace(plugins, "with", plugin="demo")
+    ws.call("Skill", {"skill": "demo:late", "args": "solo"})
+    (content,) = ws.pending_context()
+    assert content.endswith("Use $1 here.\n\nARGUMENTS: solo")
