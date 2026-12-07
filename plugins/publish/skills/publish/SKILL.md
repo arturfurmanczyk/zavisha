@@ -161,7 +161,8 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - Plan shown (dry run): the user reads it; apply only after their clear yes.
 - Applied: `/publish:tracker-import` later, when someone changes a published unit in the tracker.
-- Setup missing or a unit refused (not approved, no gate): `/zavisha:gate` and `/zavisha:approve` first, then run `/publish:publish` again.
+- Setup missing: `/publish:publish` in setup mode (once per project), then plan again.
+- A unit refused (not approved, no gate): `/zavisha:gate`, then the user types `/zavisha:approve`, then run `/publish:publish` again.
 
 ## Hard rules
 
