@@ -137,10 +137,25 @@ def _story_roles(stories: list, root: Path, path: Path) -> list[CheckResult]:
     return _verdict("analysis.story-role", bad, "every story role is defined in domain.md", path)
 
 
+EPIC_CHECK_IDS = ("analysis.epic-defined", "analysis.epic-stories", "analysis.epic-goal",
+                  "analysis.epic-consistency")
+
+
+def _epic_checks(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    """Epic checks; without any epic in the file every one is SKIPPED (epics are optional)."""
+    from . import epics  # epics imports this module's helpers, so import it late
+    if not epics.uses_epics(art.path):
+        return [_r(check_id, CheckStatus.SKIPPED, "no epics in this file", art.path) for check_id in EPIC_CHECK_IDS]
+    return []
+
+
 def _user_stories(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     path = art.path
     stories, criteria = table_rows(path, "stories"), table_rows(path, "acceptance-criteria")
     results = _id_checks(stories, "US") + _id_checks(criteria, "AC")
+    from . import epics  # epics imports this module's helpers, so import it late
+    real = {e.line for e in epics.load_epics(path)}  # real rows only: the EP-NNN placeholder is not checked
+    results += _id_checks([r for r in table_rows(path, "epics") if r.line in real], "EP")
     results += _story_roles(stories, root, path)
     covered = {s for c in criteria for s in _numbers(_cell(c, "Story"), "US")}
     missing = [_r("analysis.story-criteria", CheckStatus.FAILED,
@@ -154,6 +169,7 @@ def _user_stories(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     results += _goal_checks(stories, root, path, "analysis.story-goal", empty_is_open=True)
     results += _priority(stories, path)
     results += _source(stories + criteria, path)
+    results += _epic_checks(art, root, lang)
     items = [(s, _cell(s, n)) for s in stories for n in ("I want", "So that")]
     items += [(c, _cell(c, n)) for c in criteria for n in ("Given", "When", "Then")]
     return results + _terms(items, lang, path)

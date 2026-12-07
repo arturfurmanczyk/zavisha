@@ -119,11 +119,50 @@ NEW_AC_NEG = ("| AC-002 | US-001 | negative | the order service is down | I open
               "| an error message is shown | S-001#page-2 |")
 
 
+EPIC_CHECKS = ["analysis.epic-defined", "analysis.epic-stories", "analysis.epic-goal", "analysis.epic-consistency"]
+
+
 def test_good_user_stories_pass(tmp_path):
     path = _stories(tmp_path, [NEW_STORY], [NEW_AC, NEW_AC_NEG])
     _goal(tmp_path)
     results = _run(path, tmp_path)
-    assert not [r for r in results if r.status is not CheckStatus.PASSED], results
+    assert not [r for r in results
+                if r.status is not CheckStatus.PASSED and r.check_id not in EPIC_CHECKS], results
+
+
+def test_fresh_template_epics_section_not_failed(tmp_path):
+    path = _stories(tmp_path, [NEW_STORY], [NEW_AC, NEW_AC_NEG])
+    _goal(tmp_path)
+    assert "EP-NNN" in path.read_text(encoding="utf-8")
+    results = _run(path, tmp_path)
+    assert not [r for r in results if r.check_id == "analysis.id" and "EP-NNN" in r.message], results
+    for check in EPIC_CHECKS:
+        assert _statuses(results, check) == [CheckStatus.SKIPPED], check
+
+
+def test_old_file_without_epics_unchanged(tmp_path):
+    path = _stories(tmp_path, [NEW_STORY], [NEW_AC, NEW_AC_NEG])
+    _goal(tmp_path)
+    results = _run(path, tmp_path)
+    before = [("section.context", "PASSED"), ("section.stories", "PASSED"),
+              ("section.acceptance-criteria", "PASSED"), ("section.open-questions", "PASSED"),
+              ("analysis.quote", "PASSED"), ("analysis.inputs", "PASSED"), ("analysis.story-role", "PASSED"),
+              ("analysis.story-criteria", "PASSED"), ("analysis.criterion-gwt", "PASSED"),
+              ("analysis.criterion-path", "PASSED"), ("analysis.story-negative", "PASSED"),
+              ("analysis.story-goal", "PASSED"), ("analysis.priority", "PASSED"),
+              ("analysis.source", "PASSED"), ("b1.forbidden-term", "PASSED")]
+    assert [(r.check_id, r.status.name) for r in results if r.check_id not in EPIC_CHECKS] == before
+    skipped = [r for r in results if r.check_id in EPIC_CHECKS]
+    assert [r.check_id for r in skipped] == EPIC_CHECKS
+    assert all(r.status is CheckStatus.SKIPPED and r.message == "no epics in this file" for r in skipped)
+
+
+def test_real_epic_row_with_bad_id_fails_analysis_id(tmp_path):
+    path = _stories(tmp_path, [NEW_STORY], [NEW_AC, NEW_AC_NEG])
+    _goal(tmp_path)
+    _replace_line(path, "| EP-NNN", ["| EPIC-1 | Order handling | fewer late orders | GOAL-001 | must | S-001#page-1 |"])
+    found = [r for r in _run(path, tmp_path) if r.check_id == "analysis.id"]
+    assert [r.status for r in found] == [CheckStatus.FAILED] and "EPIC-1" in found[0].message
 
 
 def test_old_stories_table_skips_path_and_goal(tmp_path):
