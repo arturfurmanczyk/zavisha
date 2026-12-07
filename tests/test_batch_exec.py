@@ -269,3 +269,42 @@ def test_guard_false_stops_before_submit(tmp_path, plugins):
     none = run_series(tmp_path / "other", cases, FakeBatchClient({}), MODEL, keys, plugins,
                       guard=lambda n: False, sleep=_no_sleep)
     assert none.budget_stopped and none.submitted == 0
+
+
+def test_crash_after_create_before_batch_id_recorded_is_orphan_not_resubmitted(tmp_path, plugins, monkeypatch):
+    from zavisha_core.eval import batch_exec
+
+    cases, keys = _setup(_case())
+    client = FakeBatchClient({keys[0].custom_id: [succeeded([_text("a")]), succeeded([_text("b")])]})
+    series = tmp_path / "series"
+    real_write = batch_exec._write_round
+
+    class Crash(Exception):
+        pass
+
+    def write_then_crash(path, data):
+        if data.get("batch_id"):
+            raise Crash()  # create returned, the process dies before the batch id reaches disk
+        real_write(path, data)
+
+    monkeypatch.setattr(batch_exec, "_write_round", write_then_crash)
+    with pytest.raises(Crash):
+        run_round(series, cases, client, MODEL, keys, plugins, sleep=_no_sleep)
+    monkeypatch.setattr(batch_exec, "_write_round", real_write)
+    assert len(client.created) == 1
+    data = json.loads((series / "rounds" / "1.json").read_text(encoding="utf-8"))
+    assert data["batch_id"] is None and data["submitting"] is True
+    assert data["runs"] == {keys[0].custom_id: keys[0].id} and data["submitted_at"]
+
+    asked = []
+    with pytest.raises(batch_exec.OrphanedSubmission) as exc:
+        run_series(series, cases, client, MODEL, keys, plugins, guard=lambda n: asked.append(n) or True,
+                   sleep=_no_sleep)
+    assert len(client.created) == 1 and asked == []
+    message = str(exc.value)
+    assert str(series / "rounds" / "1.json") in message and data["submitted_at"] in message
+    assert "Anthropic console" in message
+    assert exc.value.path == series / "rounds" / "1.json"
+    with pytest.raises(batch_exec.OrphanedSubmission):
+        run_round(series, cases, client, MODEL, keys, plugins, sleep=_no_sleep)
+    assert len(client.created) == 1

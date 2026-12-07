@@ -3,8 +3,11 @@
 Each round sends one batch holding the next turn of every pending run. Tool calls in the answers run
 locally through the emulated read-only Workspace, and the results go back in the next round.
 
-Crash safety: ``rounds/<k>.json`` is written right after the batch is created and before polling, so a
-restarted process fetches the existing batch instead of sending a new one. Applying is idempotent:
+Crash safety: ``rounds/<k>.json`` is written with ``submitting: true`` and ``batch_id: null`` before the
+batch is created, and gets the ``batch_id`` right after ``create`` returns and before polling, so a
+restarted process fetches the existing batch instead of sending a new one. A round file still marked
+``submitting`` means the process died during submission: a batch may exist and be billed, so the
+executor raises ``OrphanedSubmission`` and never resubmits on its own. Applying is idempotent:
 the round file keeps each run's ``[turns, retries]`` at submission, and a result is applied only to a
 record that is still pending in exactly that state.
 """
@@ -26,6 +29,19 @@ EFFORT = "medium"  # ruling R7: Claude Code's default effort for claude-sonnet-5
 MAX_RETRIES = 2
 CUSTOM_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 ROUNDS_DIR = "rounds"
+
+
+class OrphanedSubmission(Exception):
+    """A round file says a submission started but no batch id was recorded. A human must decide."""
+
+    def __init__(self, path: Path, submitted_at: str | None):
+        self.path, self.submitted_at = Path(path), submitted_at
+        super().__init__(
+            f"{self.path}: a batch submission started at {submitted_at} but its batch id was never "
+            "recorded (the process stopped during submission). Nothing was resubmitted. Check the "
+            f"Anthropic console for a message batch created at {submitted_at}: if it exists, put its id "
+            "in batch_id and remove 'submitting' from this file, then rerun; if none exists, delete this "
+            "file and rerun.")
 
 
 class BatchClient(Protocol):
@@ -130,8 +146,11 @@ def _write_round(path: Path, data: dict) -> None:
 
 
 def _open_round(series_dir: Path) -> tuple[Path, dict] | None:
+    """The first submitted but unapplied round; raises OrphanedSubmission for an interrupted submission."""
     for _, path in _round_paths(series_dir):
         data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("submitting") and not data.get("batch_id"):
+            raise OrphanedSubmission(path, data.get("submitted_at"))
         if data.get("batch_id") and data.get("applied") is not True:
             return path, data
     return None
@@ -240,14 +259,17 @@ def run_round(series_dir: Path, cases: dict[str, SuiteCase], client: BatchClient
     if not pending:
         return RoundResult(0, 0, 0, 0, 0.0, False)
     requests = [_request(rec, _case_for(cases, rec.key), model, plugins_root) for rec in pending]
-    batch_id = client.create(requests)
     rounds = _round_paths(series_dir)
     path = series_dir / ROUNDS_DIR / f"{(rounds[-1][0] if rounds else 0) + 1}.json"
-    data = {"batch_id": batch_id,
+    data = {"batch_id": None,
+            "submitting": True,
             "runs": {rec.key.custom_id: rec.key.id for rec in pending},
             "state": {rec.key.custom_id: [rec.turns, rec.retries] for rec in pending},
             "submitted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "applied": False}
+    _write_round(path, data)  # before create: a crash from here on leaves an orphan, never a resubmit
+    data["batch_id"] = client.create(requests)
+    del data["submitting"]
     _write_round(path, data)
     result = _wait_and_apply(series_dir, path, data, cases, client, plugins_root, poll_s, sleep)
     result.submitted = len(requests)
@@ -264,7 +286,8 @@ def run_series(series_dir: Path, cases: dict[str, SuiteCase], client: BatchClien
                keys: list[RunKey], plugins_root: Path, guard: Callable[[int], bool], poll_s: float = 60,
                sleep=time.sleep) -> RoundResult:
     """Repeat rounds until no run is pending. ``guard(n_requests)`` is asked before every submission;
-    False stops the series with ``budget_stopped=True``. Finishing an unapplied batch needs no guard."""
+    False stops the series with ``budget_stopped=True``. Finishing an unapplied batch needs no guard.
+    Raises OrphanedSubmission (the CLI maps it to exit 2) when a submission was interrupted."""
     series_dir = Path(series_dir)
     total = RoundResult(0, 0, 0, 0, 0.0, False)
     while True:
