@@ -28,6 +28,8 @@ Run every command from the repository root.
 
 ## Rules
 
+- The personal-data check runs at privacy level `rules` without the project's privacy dictionary, so it is a safety net, not proof that a text is clean. Read each draft for names and client details the rules cannot see.
+- If the report says the parsed record count differs from the announced one, tell the maintainer; the export may be damaged and the script exits 1.
 - Never edit a grader or any other part of a draft after `--write`; the review belongs to the maintainer.
 - Never use `--write` without the maintainer's yes in this conversation, and never pass it on your own initiative.
 - Never overwrite an existing case; the script refuses and says so.

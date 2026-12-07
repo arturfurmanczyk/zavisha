@@ -38,17 +38,26 @@ def main(argv: list[str] | None = None) -> int:
                                           "file into the inbox", str(inbox))]), end="")
         return 2
     items: list[triage.FeedbackItem] = []
+    parse_results: list[CheckResult] = []
     for f in files:
         try:
-            items += triage.parse_export(f.read_text(encoding="utf-8"), f.name)
+            parsed = triage.parse_export_checked(f.read_text(encoding="utf-8"), f.name)
         except (OSError, UnicodeDecodeError) as exc:
             print(format_results([CheckResult("triage.read", CheckStatus.ERROR, str(exc), str(f))]), end="")
             return 2
+        items += parsed.items
+        announced = "unknown" if parsed.announced is None else str(parsed.announced)
+        print(f"{f.name}: parsed {len(parsed.items)} of {announced} announced record(s)")
+        status = CheckStatus.FAILED if parsed.mismatch else CheckStatus.PASSED
+        message = "; ".join(parsed.warnings) or f"parsed {len(parsed.items)} of {announced} announced record(s)"
+        parse_results.append(CheckResult(f"triage.parse.{f.name}", status, message, f.name))
+        for w in parsed.warnings:
+            print(f"WARNING: {f.name}: {w}")
     groups = triage.group(items)
     outcomes = triage.draft_all(groups, Path(args.plugins_root), write=args.write)
     print(triage.triage_report(groups, outcomes))
     print(("Written." if args.write else "Preview only: nothing was written. Re-run with --write after review.") + "\n")
-    results = [CheckResult(f"triage.{o.item.source}", o.status, o.message,
+    results = parse_results + [CheckResult(f"triage.{o.item.source}", o.status, o.message,
                            o.path.as_posix() if o.path else None) for o in outcomes
                if o.status is not CheckStatus.SKIPPED]
     print(format_results(results), end="")
