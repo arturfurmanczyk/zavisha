@@ -123,22 +123,46 @@ def test_knowledge_never_changed_section_suggested(project):
     assert domain.read_bytes() == before
 
 
-def test_apply_refuses_on_main(project, capsys):
+def _git_out(root: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def test_apply_on_main_creates_branch(project):
     _commit_on(project, "main")
+    main_sha = _git_out(project, "rev-parse", "main")
+    assert upgrade_cli.main(["--root", str(project), "--apply"]) == 0
+    assert _git_out(project, "branch", "--show-current") == "zavisha/upgrade"
+    assert "OLD BLOCK TEXT" not in (project / "CLAUDE.md").read_text(encoding="utf-8")
+    assert _git_out(project, "rev-parse", "main") == main_sha
+
+
+def test_apply_ignores_files_it_does_not_write(project, capsys):
+    _commit_on(project, "work")
+    note = project / "docs" / "notes" / "a.md"
+    note.parent.mkdir(parents=True)
+    note.write_bytes(b"my notes\n")
+    assert upgrade_cli.main(["--root", str(project), "--apply"]) == 0
+    assert "left untouched: docs/notes/a.md" in capsys.readouterr().out
+    assert note.read_bytes() == b"my notes\n"
+
+
+def test_apply_refuses_dirty_managed_file(project, capsys):
+    _commit_on(project, "work")
+    with (project / "CLAUDE.md").open("a", encoding="utf-8", newline="") as f:
+        f.write("one more line\n")
     before = _snapshot(project)
     assert upgrade_cli.main(["--root", str(project), "--apply"]) == 1
     out = capsys.readouterr().out
-    assert "main" in out and "git switch -c zavisha/upgrade" in out and "zavisha/init" not in out
-    assert "upgrade.preflight.branch" in out and "init." not in out
+    assert "CLAUDE.md" in out and "upgrade.preflight.clean" in out
     assert _snapshot(project) == before
 
 
-def test_apply_refuses_dirty_tree(project):
-    _commit_on(project, "work")
-    (project / "stray.txt").write_text("x", encoding="utf-8")
-    before = _snapshot(project)
-    assert upgrade_cli.main(["--root", str(project), "--apply"]) == 1
-    assert _snapshot(project) == before
+def test_preview_shows_before_writing(project, capsys):
+    _commit_on(project, "main")
+    assert upgrade_cli.main(["--root", str(project)]) == 0
+    out = capsys.readouterr().out
+    assert "Before writing:" in out and "the branch is created before writing" in out
 
 
 def test_apply_all_or_nothing(project, monkeypatch, capsys):
