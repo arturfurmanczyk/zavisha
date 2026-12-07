@@ -1,6 +1,6 @@
 {
   "name": "publish",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Publishing specs and stories to trackers (ClickUp, Jira) with plan/apply and a ledger; the repo stays the source of truth.",
   "license": "MIT"
 }

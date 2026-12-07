@@ -108,6 +108,14 @@ The map and key live in a folder named after the project folder and its absolute
 the project therefore starts a new key and new pseudonyms, unless the user copies the old secrets folder to
 the new name first. Tell the user this when they mention moving the project; never copy it yourself.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+
+- File anonymised (the table shows the counts): `/zavisha:ingest` (recommended) to turn the file in `sources/` into draft knowledge.
+- `unverified` rows (a checksum, a possible person, an unclassified number): the user checks those spots by hand, then continue as above.
+- `privacy.level` `failed` or `error`: relay the message, follow the steps above, and run `/privacy:anonymize` again once the cause is fixed.
+
 ## Hard rules
 
 - Never read, quote, summarise or search a file in `raw/` or `raw/_quarantine/`, before or after the run.

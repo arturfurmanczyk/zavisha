@@ -357,6 +357,11 @@ def test_claude_md_block_names_conversation_language():
     assert "conversation_language" in block and "English when that is unclear" in block
 
 
+def test_claude_md_block_has_next_steps_rule():
+    block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    assert "What next" in block and 'never "approve"' in block
+
+
 def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
@@ -539,3 +544,16 @@ def test_gitignore_template_excludes_runs_keeps_ledger(tmp_path):
     lines = by[".gitignore"].content.splitlines()
     assert ".zavisha/publish/runs/" in lines
     assert not any("ledger" in line for line in lines)
+
+
+def test_init_skill_ends_with_ready_and_branch_choice():
+    path = Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "skills" / "init" / "SKILL.md"
+    text = path.read_text(encoding="utf-8")
+    for needle in ("Zavisha is ready", "/zavisha:start", "/zavisha:ingest", "/zavisha:approve",
+                   "/zavisha:doctor", "without the user's explicit choice", "## Next steps"):
+        assert needle in text, needle
+    assert "with a remote" in text and "pull request" in text
+    assert "without one" in text and "merge" in text
+    assert "Never merge to `main`, and" not in text
+    recovery = text.split("**Optional knowledge recovery.**")[1].split("\n7. **")[0]
+    assert "commit the drafts" in recovery and "/zavisha:approve" in recovery

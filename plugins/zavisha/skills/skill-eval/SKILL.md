@@ -56,6 +56,16 @@ too. Its `--max-usd` is again the new ceiling for the whole series, including ev
 `status`): ask the owner to approve that total. The runner is capped at what is left, and a native run that fails,
 times out or writes no results counts as its whole cap.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+
+- Series planned, no amount approved yet: ask the owner for an amount, then `run` with it.
+- `run` stopped at the budget: ask the owner for a new series ceiling, then `run` again (no repeats).
+- Runs done: `grade --judge claude-batch` with an approved ceiling, then `report`.
+- Report ready: summarise it (step 6). A skill below the bar or with a critical failure: read the failing answers,
+  fix the skill or its cases, commit, and plan a new series; releasing a skill stays the owner's decision.
+
 ## Hard rules
 
 - Never run a paid command without an amount the owner approved in this conversation, and never raise it.

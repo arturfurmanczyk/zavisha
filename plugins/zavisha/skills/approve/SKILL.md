@@ -44,6 +44,14 @@ The user names a file (for example `knowledge/product.md`). If they did not, ask
    Optional: `--note "why this is approved"`.
 7. If the user sends you a message starting with `! uv run … approve.py`, do not try to run it: explain that in this client they must run it in a terminal and give the terminal form.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+
+- Approved: commit the file (zapisz w git); to share the knowledge, `/publish:publish`.
+- Refused or approved with the gate unverified: run `/zavisha:gate` for the current content, fix what it reports, then run `/zavisha:approve` again.
+- Only a human runs approve; the agent never does.
+
 ## Hard rules
 
 - NEVER run `approve.py` yourself, in any form, and never edit `status`, `verified_by` or `version` to simulate approval.

@@ -2,9 +2,9 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [0.7.0]
+## [0.8.0]
 
-All five plugins and the marketplace move to 0.7.0, because the shared library changed.
+All five plugins and the marketplace move to 0.8.0, because the shared library changed.
 
 ### Added
 
@@ -19,6 +19,29 @@ All five plugins and the marketplace move to 0.7.0, because the shared library c
 ### Changed
 
 - Every paid evaluation command needs the owner's approval of an amount, passed as `--max-usd`. Run data stays outside any repository.
+- `tool_used` graders honour `input_match` like the native runner (only calls whose input matches count). In a series with both arms, with-only graders (a `tool_used` of `Skill`, `arm: with-only`) are indicators: graded in the with arm, reported apart, never part of the run verdict.
+- The release bar also fails when a with-arm run is left unverified on a critical grader (judge error, missing verdict, unreadable or missing grade file, execution error) and when any grade file of the series is unreadable. Triage drafts count for neither coverage nor scoring.
+- The spend cap counts a submitted but not yet collected batch (executor or judge) at its estimate, and estimates are cautious (a run's next turn from its own last turn, a judge vote from its prompt length). `plan` records the git commit and a digest of every evaluated skill and its cases; `run` refuses when they changed. Grades made with other grader definitions or criteria are graded again.
+- Codex and Node.js child processes get an environment without `ZAVISHA` or `ANTHROPIC_API_KEY`.
+- `/zavisha:skill-eval` ends with a "Next steps" section like every other skill.
+
+## [0.7.0]
+
+All five plugins and the marketplace move to 0.7.0.
+
+### Added
+
+- Every Zavisha skill ends with a "Next steps" section, and the `CLAUDE.md` block has a standing rule: end with "What next" (where the work stands, the recommended next command, at most two alternatives, asked with options to click). The What next question is not a chain question: it is asked directly in every `question_mode`, not through `chain.py`, and does not count toward any question limit. A skill called by another Zavisha skill skips it and returns to the caller, and a command only the user may run (such as `/zavisha:approve`) is offered as text to type. Existing projects get the new `CLAUDE.md` rule with `/zavisha:upgrade`.
+- `/zavisha:init` ends with one commit question (the init files and any recovered drafts together), "Zavisha is ready", a short map of the main commands (`/zavisha:start`, `/zavisha:ingest`, `/zavisha:approve`, `/zavisha:doctor`) and, only when init created `zavisha/init` and its files are committed, a branch choice that is its "What next": with a remote, push and a pull request; without one, a local merge of `zavisha/init` into the default branch (`main` or `master`). Both only after the user's click; the user's own feature branch is never pushed or merged.
+- A repository test keeps the first line of every skill's "Next steps" section equal to the shared line in the `CLAUDE.md` block template.
+- `scripts/check_all.py` fails a repository skill without a `## Next steps` section or with a `/plugin:skill` reference to a skill that does not exist (`repo_commands`, `lint_next_steps` in `skill_lint.py`). A URL such as `http://localhost:8080` is not read as a command.
+
+### Changed
+
+- "Commit" and "approve" are never the same word: in Polish "zatwierdź" means only `/zavisha:approve`; a commit is "zapisz w git (commit)".
+- `/zavisha:init` may merge `zavisha/init` into the default branch, but only on the user's explicit choice. The question cap reads "at most 5 configuration questions".
+- `/zavisha:start` and `/zavisha:upgrade` open a pull request only with a remote; without one the work stays committed on the branch and is merged locally only on the user's explicit choice.
+- Analyst and architect skills ask questions about the content only through `chain.py ask`; the What next question is outside that rule.
 
 ## [0.6.0]
 
