@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import i18n
 from .analysis_checks import _cell, _plain, _r as _result, role_rows
-from .epics import story_epic_ids
+from .epics import Epic, story_epic_ids
 from .knowledge_checks import normalize_term, table_rows
 from .results import CheckResult, CheckStatus
 
@@ -111,24 +111,49 @@ def _sentence(text: str) -> str:
     return text.rstrip(" .")
 
 
-def render(stories: list[Story], lang: str, i18n_dir: Path) -> str:
-    """Review view: `As a <role>, I want <want>, so that <so_that>.` and the Given/When/Then list."""
+def _story_block(s: Story, t: dict[str, str], comma: str) -> str:
+    lines = [f"### {s.id} ({s.priority})", "",
+             f"{t['as_a']} {s.role}{comma} {t['i_want']} {s.want}, {t['so_that'].lower()} "
+             f"{_sentence(s.so_that)}."]
+    if s.criteria:
+        lines.append("")
+    for c in s.criteria:
+        lines += [f"- {c.id}" + (f" ({c.path})" if c.path else ""),
+                  f"  - {t['given']} {c.given}",
+                  f"  - {t['when']} {c.when}",
+                  f"  - {t['then']} {c.then}"]
+    return "\n".join(lines)
+
+
+def render(stories: list[Story], lang: str, i18n_dir: Path, epics: list[Epic] | None = None) -> str:
+    """Review view: `As a <role>, I want <want>, so that <so_that>.` and the Given/When/Then list.
+    When a story cites an epic the stories are grouped under `## EP-NNN <name> (<priority>)` headings: epics in
+    the order of `epics`, cited ids missing from it after them in id order, then `## No epic`."""
     t = {k: i18n.term(k, lang, i18n_dir) for k in ("as_a", "i_want", "so_that", "given", "when", "then")}
     comma = "" if lang == "pl" else ","  # Polish: "Jako X chcę ..., aby ..."
-    blocks: list[str] = []
-    for s in stories:
-        lines = [f"### {s.id} ({s.priority})", "",
-                 f"{t['as_a']} {s.role}{comma} {t['i_want']} {s.want}, {t['so_that'].lower()} "
-                 f"{_sentence(s.so_that)}."]
-        if s.criteria:
-            lines.append("")
-        for c in s.criteria:
-            lines += [f"- {c.id}" + (f" ({c.path})" if c.path else ""),
-                      f"  - {t['given']} {c.given}",
-                      f"  - {t['when']} {c.when}",
-                      f"  - {t['then']} {c.then}"]
-        blocks.append("\n".join(lines))
-    return "\n\n".join(blocks) + ("\n" if blocks else "")
+    if not any(s.epic for s in stories):
+        blocks = [_story_block(s, t, comma) for s in stories]
+        return "\n\n".join(blocks) + ("\n" if blocks else "")
+    t.update({k: i18n.term(k, lang, i18n_dir) for k in ("no_epic", "outcome")})
+    by_id = {e.id: e for e in epics or []}
+    order = [e.id for e in epics or []]
+    order += sorted({s.epic for s in stories if s.epic} - set(order))
+    sections: list[str] = []
+    for eid in dict.fromkeys(order):
+        members = [s for s in stories if s.epic == eid]
+        if not members:
+            continue
+        e = by_id.get(eid)
+        head = [f"## {eid}" + (f" {e.name}" if e and e.name else "") + (f" ({e.priority})" if e and e.priority else "")]
+        if e and e.outcome:
+            head += ["", f"{t['outcome']}: {e.outcome}"]
+        sections.append("\n".join(head))
+        sections += [_story_block(s, t, comma) for s in members]
+    loose = [s for s in stories if not s.epic]
+    if loose:
+        sections.append(f"## {t['no_epic']}")
+        sections += [_story_block(s, t, comma) for s in loose]
+    return "\n\n".join(sections) + "\n"
 
 
 def _short(text: str) -> str:

@@ -71,6 +71,9 @@ terms:
   given: Zakładając, że
   when: Gdy
   then: Wtedy
+  epic: Epik
+  no_epic: Bez epiku
+  outcome: Rezultat
   confirm_title: Arkusz do potwierdzenia
   confirm_intro: Prosimy o przeczytanie poniższych punktów i poprawienie wszystkiego, co zrozumieliśmy źle.
   confirm_noted: Co zanotowaliśmy
