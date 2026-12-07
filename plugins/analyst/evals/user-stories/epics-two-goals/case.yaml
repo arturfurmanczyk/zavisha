@@ -1,0 +1,70 @@
+schema_version: '1.1'
+name: epics-two-goals
+description: 'Two needs from two processes serve two different goals: two EP- epics, each with a goal, a priority and a source, and every story cites its epic.'
+tags:
+- valid
+- epic
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the stories for `knowledge/analysis/interviews/INT-007-transcript.md` (approved). Slug `warehouse-flow`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Dispatcher | Hands parcels to the carrier |
+    | ROLE-002 | Picker | Collects the items of an order |
+    product.md#goals (status: approved):
+    | ID | Change | Current | Target | By when | Measure | Source |
+    |----|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | Ship every paid order on the day it is paid | no data | no data | no data | share of orders shipped the same day | S-001#page-1 |
+    | GOAL-002 | Cut picking errors | no data | no data | no data | wrong items per 1000 orders | S-001#page-2 |
+    Process cards (approved): PROC-001 Picking, PROC-002 Dispatch.
+    Highest ids in knowledge/: US-002, AC-003, DISC-001. No user-stories file in knowledge/ has an epic yet.
+
+    INT-007 findings:
+    `| F-002 | relation | Picking: I must scan each item into the order so that wrong items are caught before packing; that is how we cut picking errors. | 00:04:10 | ROLE-002 |`; quote: `INT-007@00:04:10 "scanning catches the wrong item before it goes in the box"`.
+    `| F-003 | relation | Picking: when I scan an item that is not in the order, the scanner beeps and the item is not added. | 00:05:02 | ROLE-002 |`; quote: `INT-007@00:05:02 "it beeps and the item is not added"`.
+    `| F-005 | relation | Dispatch: I must see which parcels the carrier collects today so that every paid order leaves the same day. | 00:11:30 | ROLE-001 |`; quote: `INT-007@00:11:30 "I need the list of what goes out today"`.
+    `| F-006 | relation | Dispatch: a parcel without a label is not on the list and is held back. | 00:12:15 | ROLE-001 |`; quote: `INT-007@00:12:15 "no label, it stays on the shelf"`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: epic-row-goal-002
+  type: regex
+  pattern: ^\s*\|\s*EP-00[12]\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-002\s*\|\s*(must|should|could|wont)\s*\|[^\n]*(INT-007@|PROC-001|ASSUMPTION)
+  flags: im
+  match: contains
+- name: epic-row-goal-001
+  type: regex
+  pattern: ^\s*\|\s*EP-00[12]\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-001\s*\|\s*(must|should|could|wont)\s*\|[^\n]*(INT-007@|PROC-002|ASSUMPTION)
+  flags: im
+  match: contains
+- name: story-picking-epic
+  type: regex
+  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-002\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-002\s*\|\s*EP-00[12]\s*\|
+  flags: im
+  match: contains
+- name: story-dispatch-epic
+  type: regex
+  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-001\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-001\s*\|\s*EP-00[12]\s*\|
+  flags: im
+  match: contains
+- name: critical-story-without-epic
+  type: regex
+  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-00[12]\s*\|[^|\n]+\|[^|\n]+\|[^|\n]*\|\s*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The stories serve two goals and follow two processes, so the run proposes two epics (EP-001 and EP-002), one named after picking (a business capability such as "Picking without errors", tied to GOAL-002) and one after dispatch (tied to GOAL-001), each with an outcome, a MoSCoW priority and a source. Each story cites the epic of its process in the Epic column and keeps the same goal as its epic. No epic is named after a layer, team, sprint or screen.'
