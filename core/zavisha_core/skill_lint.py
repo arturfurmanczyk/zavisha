@@ -153,3 +153,36 @@ def lint_next_steps(skill_dir: Path, commands: set[str]) -> list[CheckResult]:
         )
     )
     return results
+
+
+USER_COMMAND_PHRASES = (
+    "for the user to run",
+    "the human runs it",
+    "a human runs it",
+    "commit or stash",
+    "let the human fix",
+    "for a human to run",
+)
+
+
+def lint_user_commands(skill_dir: Path) -> list[CheckResult]:
+    """Fail when SKILL.md tells the user to run a command themselves (lines with 'approve' are exempt)."""
+    skill_md = Path(skill_dir) / "SKILL.md"
+    try:
+        lines = skill_md.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        lines = []
+    hits = [
+        i
+        for i, ln in enumerate(lines, start=1)
+        if any(p in ln.lower() for p in USER_COMMAND_PHRASES) and "approve" not in ln.lower()
+    ]
+    return [
+        _res(
+            "skill.user-commands",
+            not hits,
+            "no instruction for the user to run a command",
+            "SKILL.md tells the user to run a command (line " + ", ".join(map(str, hits)) + ")",
+            skill_md,
+        )
+    ]
