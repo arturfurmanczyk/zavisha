@@ -12,6 +12,7 @@ apart and never part of the run verdict. In a series with only the `with` arm th
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -191,28 +192,52 @@ def record_verdict(rec: RunRecord, results: list[GraderResult], llm: dict[str, s
     return run_verdict(results, llm, capped=rec.stop == "max_turns", expected_llm=expected_llm)
 
 
+def graders_digest(graders: list[dict]) -> str:
+    """Digest of the deterministic grader definitions a grade file was made with (Task 15: graders may change
+    after results are seen; a grade file of other definitions is stale and graded again)."""
+    det = [g for g in graders if g.get("type") != "llm"]
+    return hashlib.sha256(json.dumps(det, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def _det_graders(sc: SuiteCase, arm: str, both_arms: bool) -> list[tuple[dict, bool]]:
+    gs = [(g, False) for g in scored_graders(sc.case.graders, arm, both_arms=both_arms)]
+    return gs + [(g, True) for g in indicator_graders(sc.case.graders, arm, both_arms=both_arms)]
+
+
+def current_det_digest(sc: SuiteCase, arm: str, both_arms: bool) -> str:
+    return graders_digest([{**g, "indicator": ind} for g, ind in _det_graders(sc, arm, both_arms)])
+
+
+def _stored_digest(path: Path) -> str | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data.get("graders_digest") if isinstance(data, dict) else None
+
+
 def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
                                both_arms: bool | None = None) -> int:
-    """Grade every done record lacking grades/deterministic/<custom_id>.json; return how many were graded.
+    """Grade every done record whose grades/deterministic/<custom_id>.json is missing or was made with other
+    grader definitions (`graders_digest`); return how many were graded.
 
     `both_arms` defaults to the series' own arms (series.json, else the arms of its records). Indicator
     graders (R27) are graded too and stored with `indicator: true`."""
     series_dir = Path(series_dir)
     if both_arms is None:
         both_arms = series_both_arms(series_dir)
-    pending: list[tuple[RunRecord, list[tuple[dict, bool]]]] = []
+    pending: list[tuple[RunRecord, list[tuple[dict, bool]], str]] = []
     for rec in load_records(series_dir).values():
         k = rec.key
         sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
         if rec.status != "done" or sc is None:
             continue
-        if (series_dir / "grades" / "deterministic" / f"{k.custom_id}.json").exists():
+        digest = current_det_digest(sc, k.arm, both_arms)
+        if _stored_digest(series_dir / "grades" / "deterministic" / f"{k.custom_id}.json") == digest:
             continue
-        gs = [(g, False) for g in scored_graders(sc.case.graders, k.arm, both_arms=both_arms)]
-        gs += [(g, True) for g in indicator_graders(sc.case.graders, k.arm, both_arms=both_arms)]
-        pending.append((rec, gs))
+        pending.append((rec, _det_graders(sc, k.arm, both_arms), digest))
     regex_items: list[tuple[str, dict, object]] = []
-    for rec, gs in pending:
+    for rec, gs, _ in pending:
         for g, _ in gs:
             prefix = f"{rec.key.custom_id}::{g['name']}"
             if g.get("type") == "regex":
@@ -220,7 +245,7 @@ def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
             elif g.get("type") == "tool_used":
                 regex_items += input_match_items(rec, g, prefix)
     regex = grade_regex(regex_items) if regex_items else {}  # type: ignore[arg-type]
-    for rec, gs in pending:
+    for rec, gs, digest in pending:
         rows: list[dict] = []
         for g, indicator in gs:
             t = g.get("type")
@@ -235,5 +260,6 @@ def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
                 continue
             rows.append({**asdict(r), **({"indicator": True} if indicator else {})})
         path = series_dir / "grades" / "deterministic" / f"{rec.key.custom_id}.json"
-        _atomic_write(path, json.dumps({"run": rec.key.id, "results": rows}, ensure_ascii=False, indent=2) + "\n")
+        _atomic_write(path, json.dumps({"run": rec.key.id, "graders_digest": digest, "results": rows},
+                                       ensure_ascii=False, indent=2) + "\n")
     return len(pending)

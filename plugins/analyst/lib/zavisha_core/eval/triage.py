@@ -24,10 +24,9 @@ import yaml
 from ..config import WorkshopConfig
 from ..pii import anonymize_text
 from ..results import CheckStatus
-from .cases import CASE_TYPES, EXTRA_TYPES, SCHEMA_VERSION
+from .cases import CASE_TYPES, DRAFT_PREFIX, EXTRA_TYPES, SCHEMA_VERSION
 
 DRAFT_TYPES = ("skill-error", "missed-defect", "false-alarm")
-DRAFT_PREFIX = "DRAFT from triage, review graders before use:"
 DUPLICATE_JACCARD = 0.8
 SLUG_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
 _NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")

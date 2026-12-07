@@ -18,7 +18,8 @@ from pathlib import Path
 
 from .budget import PAID_JUDGE, cost, load_prices
 from .cases import CASE_TYPES
-from .graders import GraderResult, record_verdict, scored_graders
+from .graders import GraderResult, current_det_digest, record_verdict, scored_graders
+from .judges import criteria_sha
 from .native import NATIVE_JUDGE, native_dir
 from .suite import RunRecord, SuiteCase, _atomic_write, load_records, series_both_arms
 
@@ -72,6 +73,7 @@ class _Ctx:
         self.bad: set[str] = set()
         self.models: set[str] = set()
         self.unknown: set[str] = set()
+        self.stale: set[str] = set()
         self.bad_paid_judge = 0
 
     def rel(self, path: Path) -> str:
@@ -95,12 +97,16 @@ class _Ctx:
         return data
 
 
-def _det_results(ctx: _Ctx, series_dir: Path, sub: str, cid: str
+def _det_results(ctx: _Ctx, series_dir: Path, sub: str, cid: str, digest: str | None = None
                  ) -> tuple[list[GraderResult], list[GraderResult]] | None:
-    """(scored results, indicator results) of one deterministic grade file; None when absent or unusable."""
+    """(scored results, indicator results) of one deterministic grade file; None when absent or unusable,
+    or stale: made with other grader definitions than `digest` (a file without a digest predates them)."""
     path = series_dir / "grades" / sub / f"{cid}.json"
     data = ctx.read(path)
     if data is None:
+        return None
+    if digest is not None and data.get("graders_digest") not in (None, digest):
+        ctx.stale.add(ctx.rel(path))
         return None
     try:
         rows = [(GraderResult(r["name"], r["status"], r.get("explanation", ""), bool(r.get("critical"))),
@@ -111,17 +117,24 @@ def _det_results(ctx: _Ctx, series_dir: Path, sub: str, cid: str
     return [g for g, ind in rows if not ind], [g for g, ind in rows if ind]
 
 
-def _judge_verdicts(ctx: _Ctx, series_dir: Path, judge: str, cid: str) -> dict[str, str] | None:
-    """grader -> verdict from one judge file; None when the file is absent or unusable."""
+def _judge_verdicts(ctx: _Ctx, series_dir: Path, judge: str, cid: str,
+                    criteria: dict[str, str] | None = None) -> dict[str, str] | None:
+    """grader -> verdict from one judge file; None when the file is absent or unusable. A verdict given under
+    other criteria than `criteria[grader]` is stale and left out (missing, so the run is unverified)."""
     path = series_dir / "grades" / judge / f"{cid}.json"
     data = ctx.read(path)
     if data is None:
         return None
     try:
         out = {str(name): str(v["verdict"]) for name, v in data["verdicts"].items()}
+        shas = {str(name): v.get("criteria_sha") for name, v in data["verdicts"].items()}
     except (KeyError, TypeError, AttributeError):
         ctx.bad.add(ctx.rel(path))
         return None
+    for name in list(out):
+        if criteria and name in criteria and shas.get(name) not in (None, criteria_sha(criteria[name])):
+            del out[name]
+            ctx.stale.add(f"{ctx.rel(path)}#{name}")
     if isinstance(data.get("model"), str):
         ctx.models.add(data["model"])
     return out
@@ -179,12 +192,16 @@ def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict
     both_arms = series_both_arms(series_dir)
     for rec in load_records(series_dir).values():
         cid = rec.key.custom_id
-        graded = _det_results(ctx, series_dir, det_sub, cid)
-        results, indicators = graded if graded is not None else (None, [])
-        judged = _judge_verdicts(ctx, series_dir, judge, cid)
-        llm = judged or {}
         k = rec.key
         known = cases is not None and f"{k.plugin}/{k.skill}/{k.case}" in cases
+        sc = cases[f"{k.plugin}/{k.skill}/{k.case}"] if known else None  # type: ignore[index]
+        digest = current_det_digest(sc, k.arm, both_arms) if sc is not None and det_sub == "deterministic" else None
+        crit = {str(g["name"]): str(g.get("criteria") or "") for g in sc.case.graders
+                if g.get("type") == "llm"} if sc is not None else None
+        graded = _det_results(ctx, series_dir, det_sub, cid, digest)
+        results, indicators = graded if graded is not None else (None, [])
+        judged = _judge_verdicts(ctx, series_dir, judge, cid, crit)
+        llm = judged or {}
         if cases is not None and not known:
             ctx.unknown.add(f"{k.plugin}/{k.skill}/{k.case}")
         unusable = ctx.rel(series_dir / "grades" / judge / f"{cid}.json") in ctx.bad
@@ -371,6 +388,11 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases)
     sub = native_dir(series_dir)
     native_runs = _evaluate(ctx, sub, "native", NATIVE_JUDGE, cases) if (sub / "runs").is_dir() else []
+    drafts = sorted(k for k, sc in (cases or {}).items() if sc.case.draft)
+    if drafts:  # unreviewed triage drafts: never scored, never coverage, never a critical failure
+        runs = [r for r in runs if _case_key(r) not in drafts]
+        native_runs = [r for r in native_runs if _case_key(r) not in drafts]
+        cases = {k: sc for k, sc in (cases or {}).items() if k not in drafts}
     agreement = _judge_agreement(ctx, series_dir)
     costs = _costs(ctx, series_dir, runs, native_runs, load_prices())  # both may list unreadable files
     per_skill, uncovered = _skill_stats(runs, native_runs, cases, unreadable=bool(ctx.bad))
@@ -394,7 +416,9 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     meta["models"] = sorted({r.rec.model for r in runs + native_runs} | ctx.models)
     meta["unreadable_grade_files"] = sorted(ctx.bad)
     meta["unknown_cases"] = sorted(ctx.unknown)
+    meta["stale_grades"] = sorted(ctx.stale)
     meta["evaluated"] = _evaluated(series_dir)
+    meta["draft_cases"] = drafts
     meta["indicator_failures"] = sorted(
         ({"run": r.rec.key.id, "grader": x.name, "arm": r.rec.key.arm}
          for r in runs + native_runs for x in r.indicators if x.status != "passed"),
@@ -503,6 +527,12 @@ def render_markdown(r: EvalReport) -> str:
                  + ", ".join(f"{k} {v[:12]}" for k, v in sorted((ev.get("skills") or {}).items())) + ".")
     else:
         L.append("- Evaluated: no skill digests recorded in series.json (the series predates them).")
+    if r.meta.get("stale_grades"):
+        L.append("- Grades made with other grader definitions than the suite's (left out, run `grade` again): "
+                 + ", ".join(r.meta["stale_grades"]) + ".")
+    if r.meta.get("draft_cases"):
+        L.append("- Triage drafts left out of scoring and coverage until reviewed: "
+                 + ", ".join(r.meta["draft_cases"]) + ".")
     if r.meta["unknown_cases"]:
         L.append("- Runs of cases missing from the suite (their grading cannot be checked): "
                  + ", ".join(r.meta["unknown_cases"]) + ".")

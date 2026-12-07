@@ -131,3 +131,19 @@ def test_case_reads_max_turns_and_allowed_tools():
     by_id = {c.id: c for c in load_cases(DEMO)}
     assert by_id["valid"].max_turns == 6
     assert by_id["valid"].allowed_tools == ["Read", "Glob", "Grep", "Skill"]
+
+
+def test_triage_draft_is_loaded_but_not_coverage(tmp_path):
+    from zavisha_core.eval.cases import DRAFT_PREFIX
+    from zavisha_core.eval.triage import DRAFT_PREFIX as TRIAGE_PREFIX
+    assert TRIAGE_PREFIX == DRAFT_PREFIX
+    d = tmp_path / "hard-1"
+    d.mkdir()
+    (d / "case.yaml").write_text(
+        "schema_version: '1.1'\nname: hard-1\ndescription: '" + DRAFT_PREFIX + " skill-error reported.'\n"
+        "tags: [hard, regression]\nexecution:\n  prompt: p\ngraders:\n- name: g\n  type: llm\n  criteria: c\n",
+        encoding="utf-8")
+    cases = load_cases(tmp_path)
+    assert cases[0].draft and cases[0].type == "hard"
+    rows = {r.check_id: r for r in check_case_coverage(cases)}
+    assert rows["cases.hard"].status is CheckStatus.FAILED

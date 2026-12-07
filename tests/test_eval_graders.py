@@ -182,3 +182,23 @@ def test_grade_series_deterministic_writes_once(tmp_path):
     data = json.loads(f.read_text(encoding="utf-8"))
     assert data["run"] == "p/s/c/with/1" and [x["status"] for x in data["results"]] == ["passed", "passed"]
     assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 0
+
+
+@needs_node
+def test_changed_deterministic_graders_are_graded_again(tmp_path):
+    g1 = [{"name": "r", "type": "regex", "pattern": "ok"}]
+    sc1 = SuiteCase("p", "s", EvalCase("c", "valid", [], "q", g1))
+    save_record(tmp_path, rec(text="ok"))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc1}) == 1
+    f = tmp_path / "grades" / "deterministic" / (RunKey("p", "s", "c", "with", 1).custom_id + ".json")
+    first = json.loads(f.read_text(encoding="utf-8"))
+    assert first["graders_digest"] and first["results"][0]["status"] == "passed"
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc1}) == 0
+    sc2 = SuiteCase("p", "s", EvalCase("c", "valid", [], "q", [{"name": "r", "type": "regex", "pattern": "nope"}]))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc2}) == 1
+    second = json.loads(f.read_text(encoding="utf-8"))
+    assert second["graders_digest"] != first["graders_digest"] and second["results"][0]["status"] == "failed"
+    # an llm grader's criteria do not touch the deterministic digest
+    sc3 = SuiteCase("p", "s", EvalCase("c", "valid", [], "q", sc2.case.graders + [{"name": "j", "type": "llm",
+                                                                                  "criteria": "x"}]))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc3}) == 0

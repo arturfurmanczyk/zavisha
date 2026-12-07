@@ -490,3 +490,44 @@ def test_indicator_results_are_not_scored_but_listed(tmp_path):
     assert r.per_skill["pl/sk"].release_ready and not r.critical_failures
     assert r.meta["indicator_failures"] == [{"run": k.id, "grader": "critical-no-speckit-skill", "arm": "with"}]
     assert "critical-no-speckit-skill" in render_markdown(r).split("## Indicators (not scored)")[1]
+
+
+def test_triage_drafts_are_not_scored_or_coverage(tmp_path):
+    full_skill(tmp_path)
+    graders = [{"name": "g", "type": "regex"}]
+    suite = {f"pl/sk/{t}": SuiteCase(P, S, EvalCase(t, t, [t], "p", graders)) for t in TYPES}
+    suite["pl/sk/hard-1a2b"] = SuiteCase(P, S, EvalCase("hard-1a2b", "hard", ["hard", "regression"], "p", graders,
+                                                       draft=True))
+    put(tmp_path, "hard-1a2b", "with", 1, "failed", critical=True)
+    r = build_report(tmp_path, cases=suite)
+    s = r.per_skill["pl/sk"]
+    assert s.release_ready and s.critical_failures == 0 and s.pass_with == 1.0 and s.cases == 4
+    assert r.meta["draft_cases"] == ["pl/sk/hard-1a2b"] and not r.critical_failures
+    assert "hard-1a2b" in render_markdown(r).split("## Method and limits")[1]
+
+
+def test_stale_grade_files_are_left_out(tmp_path):
+    from zavisha_core.eval.graders import current_det_digest
+    from zavisha_core.eval.judges import criteria_sha
+    graders = [{"name": "g", "type": "regex", "pattern": "x"}, {"name": "q", "type": "llm", "criteria": "c"}]
+    suite = {f"pl/sk/{t}": SuiteCase(P, S, EvalCase(t, t, [t], "p", graders)) for t in TYPES}
+    full_skill(tmp_path)
+    assert build_report(tmp_path, cases=suite).per_skill["pl/sk"].release_ready  # files without digests: legacy
+    k = RunKey(P, S, "hard", "with", 1)
+    det = tmp_path / "grades" / "deterministic" / f"{k.custom_id}.json"
+    data = json.loads(det.read_text(encoding="utf-8"))
+    det.write_text(json.dumps({**data, "graders_digest": "0" * 16}), encoding="utf-8")
+    r = build_report(tmp_path, cases=suite)
+    assert r.per_skill["pl/sk"].unverified == 1 and r.meta["stale_grades"] == [f"grades/deterministic/{k.custom_id}.json"]
+    det.write_text(json.dumps({**data, "graders_digest": current_det_digest(suite["pl/sk/hard"], "with", True)}),
+                   encoding="utf-8")
+    assert build_report(tmp_path, cases=suite).per_skill["pl/sk"].unverified == 0
+    jf = tmp_path / "grades" / "claude-batch" / f"{k.custom_id}.json"
+    jd = json.loads(jf.read_text(encoding="utf-8"))
+    jd["verdicts"]["q"]["criteria_sha"] = criteria_sha("older criteria")
+    jf.write_text(json.dumps(jd), encoding="utf-8")
+    r = build_report(tmp_path, cases=suite)
+    assert r.per_skill["pl/sk"].unverified == 1 and r.meta["stale_grades"][0].endswith("#q")
+    jd["verdicts"]["q"]["criteria_sha"] = criteria_sha("c")
+    jf.write_text(json.dumps(jd), encoding="utf-8")
+    assert build_report(tmp_path, cases=suite).per_skill["pl/sk"].unverified == 0
