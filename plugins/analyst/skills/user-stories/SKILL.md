@@ -105,13 +105,15 @@ A request from a client that holds two goals becomes two stories, each with its 
 
 An epic (`EP-NNN`) groups the stories that together deliver one business capability. Epics are optional:
 
-- Propose epics when the stories of this run serve more than one `GOAL-`, or follow more than one process (a
-  process card or model), or when the user asks for epics. Otherwise stay flat: leave the `Epic` column empty,
-  delete the placeholder `EP-NNN` row (or the whole `## Epics` section and the column), and say "no epics:
-  one goal and one process" in one line of the summary.
-- Reuse an existing epic when the capability is already there (read in section 0, in any user-stories file of
-  `knowledge/`): cite its `EP-` id in `Epic` and never create a second epic for the same capability. A story
-  may cite an epic defined in another user-stories file.
+- First reuse: when an existing epic (read in section 0, in any user-stories file of `knowledge/`) already
+  covers a story's capability, cite its `EP-` id in that story's `Epic` cell, whatever the number of goals or
+  processes in this run. Never create a second epic for the same capability. A story may cite an epic defined
+  in another user-stories file.
+- Then propose *new* epics only when the stories of this run serve more than one `GOAL-`, or follow more than
+  one process (a process card or model), or when the user asks for epics. Otherwise write no new epic: delete
+  the placeholder `EP-NNN` row or the whole `## Epics` section. Keep the `Epic` column when a story cites a
+  reused epic; when no story cites an epic, leave `Epic` empty (or delete the column) and say "no epics: one
+  goal and one process" in one line of the summary.
 - A new epic gets a row in `## Epics`: `ID | Epic | Outcome | Goal | Priority | Source`. `ID` is `EP-NNN`, the
   next number being the highest `EP` in all of `knowledge/` plus one. `Epic` names a business capability or a
   process found in the sources ("Returns handling"), never a technical layer, team or sprint, and never a
@@ -177,8 +179,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/domai
 Show the output unchanged and keep the statuses. Fix every `failed` (a role not in `domain.md`, a story without
 a criterion, an empty Given/When/Then, a `Path` outside the three values, a `must` story with no negative path and
 no question, a goal that does not exist, a vague word; for epics, `analysis.epic-defined`: a story citing an
-`EP-` that is defined nowhere, an `EP-` defined twice or two epics in one story, and `analysis.epic-goal`: an
-epic goal that does not exist) and run again. Report `unverified` as it is (for example
+`EP-` that is defined nowhere, an `EP-` defined twice or two epics in one story, `analysis.epic-goal`: an
+epic goal that does not exist, and `analysis.id`: an epic id that is not `EP-NNN`; `analysis.priority`,
+`analysis.source` and the vague-word check cover epic rows too) and run again. Report `unverified` as it is (for example
 `analysis.epic-stories`: an epic no story cites, `analysis.epic-goal`: an empty epic goal,
 `analysis.epic-consistency`: a story whose goal differs from its epic's, or a `must` story in a `could` or
 `wont` epic). The epic checks are `skipped` in a file without epics. Then produce the view for a human to

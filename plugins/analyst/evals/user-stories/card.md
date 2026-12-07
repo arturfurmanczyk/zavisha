@@ -67,6 +67,6 @@ Cases for the criterion paths and goals (added after plan 03):
 
 Cases for epics (added with `EP-`; not yet run with `claude plugin eval`):
 - `epics-two-goals` (valid): stories from two processes serving `GOAL-001` and `GOAL-002`: two `EP-` rows, each with a goal, a priority and a source, and each story cites its epic in `Epic`. Checked value: an `EP-` row per goal and the `Epic` cell of each story.
-- `flat-one-goal` (valid): two stories with one goal and one process: no epic is proposed and the summary says so. Checked value: no `EP-0` id in the output.
+- `flat-one-goal` (valid): two stories with one goal and one process: no epic is proposed and the summary says so. Checked value: no `EP-` table row and no story row with an `EP-` id in `Epic` (an id in prose is not counted).
 - `epics-not-by-sprint` (hard): a planning note groups the work by sprint and by backend/frontend: the epics follow the business capabilities. Checked value: no `EP-` row named after a sprint, team, layer or screen.
 - `epics-reuse-existing` (valid): `EP-002` is defined in an approved file: the new story cites `EP-002` and no new epic row is written. Checked value: the `Epic` cell of `US-007` and no `EP-003` row.
