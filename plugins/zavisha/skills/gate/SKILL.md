@@ -30,7 +30,10 @@ It prints a table and writes the gate report to `.zavisha/gates/`. Show the tabl
 statuses (`passed`, `failed`, `unverified`, `skipped`, `error`). A B2 row that is `unverified` means the
 judge gave no verdict: say so, never read it as clean. "judge not available" means the config asks for a judge
 that cannot run (for example `sensitive_tasks: local` with `judge_model: claude`, `codex`, or `ollama` without
-`models.local`): no other judge was used instead, and the message names the fix. With the local judge
+`models.local`): no other judge was used instead, and the message names the fix. With the Codex judge
+(`gates.judge_model: codex`) a missing Codex CLI, a missing sign-in or a usage limit is also `unverified`, never
+a fallback to another judge: relay the message (for example run `codex login`, or try again after the usage
+limit resets). With the local judge
 (`gates.judge_model: ollama`) an unreachable Ollama or a missing model is also `unverified`, never a fallback
 to Claude: relay the printed command (for example `ollama serve` or `ollama pull <model>`) for the user to run.
 An unusable `.zavisha/config.yml` (syntax or schema error) also makes B2 `unverified` with no judge called: relay

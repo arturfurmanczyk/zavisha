@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Literal, Protocol
 
+from .codex_cli import run_codex
 from .config import ConfigError, WorkshopConfig
 from .ollama import OllamaClient, OllamaError, is_unencrypted_remote, parse_local_model
 from .results import CheckResult, CheckStatus
@@ -177,6 +178,39 @@ class ClaudeCliJudge:
         return parse_response(done.stdout or "", nonce)
 
 
+CODEX_MISSING = "codex not installed; install Codex CLI and run `codex login`"
+
+
+class CodexCliJudge:
+    """Judge on the user's Codex CLI login: a different model family from the author, read-only, no tools.
+
+    Every failure (no CLI, no sign-in, a usage limit, a timeout, a non-zero exit, an empty or non-JSON answer)
+    is `unverified`: never `passed`, never another judge.
+    """
+    name = "codex"
+
+    def __init__(self, run: Callable = run_bounded, which: Callable = shutil.which, timeout_s: int = 300,
+                 model: str | None = None):
+        self.run, self.which, self.timeout_s, self.model = run, which, timeout_s, model
+
+    def review(self, artifact_text: str, context_text: str, instructions: str) -> list[Finding] | CheckResult:
+        nonce = secrets.token_hex(8)
+        try:
+            prompt = build_prompt(artifact_text, context_text, instructions, nonce)
+        except ValueError as exc:
+            return _unverified(str(exc))
+        result = run_codex(prompt, model=self.model, timeout_s=self.timeout_s, run=self.run, which=self.which)
+        if result.error == "missing":
+            return _unverified(CODEX_MISSING)
+        if result.error == "auth":
+            return _unverified("codex is not signed in; run: codex login")
+        if result.error == "limit":
+            return _unverified(f"judge unavailable: {result.detail}")
+        if result.error or result.text is None:
+            return _unverified(f"judge failed: {result.detail or 'codex did not run'}")
+        return parse_model_text(result.text, nonce)
+
+
 class UnavailableJudge:
     """Stands in for a judge that is configured but not implemented: every review is `unverified`."""
     name = "unavailable"
@@ -227,7 +261,9 @@ def unavailable_reason(cfg: WorkshopConfig) -> str | None:
             return "sensitive data would travel unencrypted: use a local host or an https:// models.ollama_host"
         return None
     if cfg.judge == "codex":
-        return "gates.judge_model 'codex' is planned in plan 06"
+        if cfg.sensitive_tasks == "local":
+            return "sensitive_tasks is local; codex sends material to OpenAI; set gates.judge_model: ollama"
+        return None
     return f"gates.judge_model '{cfg.judge}' is not a known judge"
 
 
@@ -238,6 +274,8 @@ def get_judge(cfg: WorkshopConfig) -> Judge:
         return UnavailableJudge(reason)
     if cfg.judge == "ollama":
         return OllamaJudge(OllamaClient(cfg.ollama_host), parse_local_model(cfg.models_local))  # type: ignore[arg-type]
+    if cfg.judge == "codex":
+        return CodexCliJudge(model=cfg.codex_model)
     return ClaudeCliJudge(cfg.model_tiers["review_final"])
 
 

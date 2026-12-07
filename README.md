@@ -133,6 +133,10 @@ The `publish` plugin sends approved user stories and requirements to ClickUp or 
 
 Facts worth knowing before you use it: it never deletes or merges a tracker item (the guard hook blocks deletes and merges) and never changes status, assignees, due date, priority or tags (an update touches only the name, the description and the identity field); a manual edit in the tracker is reported as a conflict, never overwritten, except one made between `plan` and `apply` (no re-read before an update); content that does not fit the supported Markdown subset or the length limit is blocked, never sent approximately; the ledger `.zavisha/publish/ledger.json` is committed. Tool results pass through the model context verbatim before the script reads them; `tracker-import` masks tracker content before the agent works with it. The guard hook runs `python`, so `python` must be on PATH (`/zavisha:doctor` checks it in `doctor.publish.guard_python`). Known limits: no translation, a Markdown subset, no deletes, an item deleted in the tracker needs a manual ledger step (see [CHANGELOG.md](CHANGELOG.md)), and a live test so far only for ClickUp on a test list (creates, an update and the guard hook; Jira not yet tested live). The flow is described in [docs/development.md](docs/development.md).
 
+## Choosing the gate judge
+
+The model review (B2) of the gate runs on the judge in `gates.judge_model`: `claude` (default), `codex` or `ollama`. `/zavisha:init` proposes `codex` when the Codex CLI is installed, because a different model family gives the most independent review. It uses your own `codex login`; Zavisha never installs it or handles a key. `codex` is not allowed with `models.sensitive_tasks: local` (it sends material to OpenAI). A missing CLI, no sign-in or a usage limit makes B2 `unverified`, never `passed` and never another judge. `/zavisha:doctor` checks it with `codex login status` only.
+
 ## Working locally
 
 Some material must not leave your computer. Three ways to handle it, from the mildest to the most experimental (run `/zavisha:local-mode` to choose):

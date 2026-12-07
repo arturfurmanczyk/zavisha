@@ -31,6 +31,10 @@ read `skipped` or `unverified` as `passed`.
 | `skipped` | not needed for this configuration, or an optional tool is absent |
 | `error` | a configuration problem or a crashed check; fix it before trusting the rest |
 
+`doctor.judge` with `gates.judge_model: codex` runs `codex login status` only (never `codex exec`, no prompt is
+sent) and reports the login mode without account data; a failed row names the fix (`npm i -g @openai/codex`,
+then `codex login`, run by the human).
+
 Rows: `doctor.config`, `doctor.tool.<name>`, `doctor.engine.version`, `doctor.engine.conflict`,
 `doctor.judge`, `doctor.ollama`, `doctor.privacy.full`, `doctor.media.whisper`, `doctor.code-review`,
 `doctor.drift`, `doctor.publish.config`, `doctor.publish.ledger` (both read local files only; the fix is

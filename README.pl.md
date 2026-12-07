@@ -133,7 +133,11 @@ Plugin `publish` wysyła zatwierdzone historyjki użytkownika i wymagania do Cli
 
 Warto wiedzieć przed użyciem: plugin nigdy nie usuwa ani nie scala elementów w trackerze (hak strażnika blokuje usuwanie i scalanie) ani nie zmienia statusu, osób przypisanych, terminu, priorytetu i tagów (aktualizacja dotyka tylko nazwy, opisu i pola tożsamości); ręczna zmiana w trackerze jest zgłaszana jako konflikt i nigdy nie jest nadpisywana, z wyjątkiem zmiany zrobionej między `plan` a `apply` (przed aktualizacją nie ma ponownego odczytu); treść spoza obsługiwanego podzbioru Markdown albo ponad limit długości jest blokowana, nigdy nie wysyłana w przybliżeniu; rejestr `.zavisha/publish/ledger.json` jest zatwierdzany w repozytorium. Wyniki narzędzi trafiają do kontekstu modelu bez zmian, zanim skrypt je odczyta; `tracker-import` maskuje treść trackera, zanim agent zacznie z nią pracować. Hak strażnika uruchamia `python`, więc `python` musi być w PATH (`/zavisha:doctor` sprawdza to w wierszu `doctor.publish.guard_python`). Znane ograniczenia: brak tłumaczenia, podzbiór Markdown, brak usuwania, element usunięty w trackerze wymaga ręcznego kroku w rejestrze (zob. [CHANGELOG.md](CHANGELOG.md)) a test na żywo objął dotąd tylko ClickUp na liście testowej (tworzenie i aktualizację zadań oraz hak strażnika; Jira jeszcze nie). Przepływ opisuje [docs/development.md](docs/development.md).
 
-## Praca lokalna (working locally)
+## Wybór sędziego bramki
+
+Przegląd modelem (B2) bramki działa na sędzim z `gates.judge_model`: `claude` (domyślnie), `codex` albo `ollama`. `/zavisha:init` proponuje `codex`, gdy Codex CLI jest zainstalowany, bo inna rodzina modeli daje najbardziej niezależną ocenę. Używa Twojego własnego `codex login`; Zavisha niczego nie instaluje i nie obsługuje klucza. `codex` jest niedozwolony przy `models.sensitive_tasks: local` (wysyła materiał do OpenAI). Brak CLI, logowania albo limit daje B2 `unverified`, nigdy `passed` i nigdy innego sędziego. `/zavisha:doctor` sprawdza go samym `codex login status`.
+
+## Praca lokalna (working locally) (working locally)
 
 Część materiałów nie może opuścić Twojego komputera. Trzy sposoby, od najłagodniejszego do najbardziej eksperymentalnego (wybierzesz je poleceniem `/zavisha:local-mode`):
 

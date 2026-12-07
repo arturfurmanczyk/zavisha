@@ -33,7 +33,8 @@ from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 from .upgrade import actionable, plan_upgrade
 
-TOOLS = ("git", "uv", "node", "npx", "claude", "gh", "jq", "specify", "openspec", "cc-review", "ollama")
+TOOLS = ("git", "uv", "node", "npx", "claude", "codex", "gh", "jq", "specify", "openspec", "cc-review", "ollama")
+CODEX_LOGIN_TIMEOUT_S = 15
 ENGINE_TIMEOUT_S = 30
 GUARD_PYTHON_TIMEOUT_S = 10
 WINDOWS_STORE_ALIAS_EXIT = 9009
@@ -60,6 +61,7 @@ INSTALL_HINTS = {
     "jq": _CR_HINTS["jq"],
     "specify": SPECKIT_INSTALL,
     "openspec": OPENSPEC_INSTALL,
+    "codex": "install Codex CLI (npm i -g @openai/codex), then `codex login`",
     "ollama": "install Ollama (https://ollama.com/download), then `ollama serve`",
 }
 
@@ -130,6 +132,8 @@ def _required_tools(cfg: WorkshopConfig | None) -> set[str]:
     required = {"git", "uv"}
     if cfg is not None:
         required.add("npx" if cfg.spec_engine == "openspec" else "specify")
+        if cfg.judge == "codex":
+            required.add("codex")
     return required
 
 
@@ -234,6 +238,36 @@ def _remote_http(cfg: WorkshopConfig) -> bool:
     return is_unencrypted_remote(cfg.ollama_host)
 
 
+def _codex_login_mode(text: str) -> str:
+    """The login mode named by `codex login status` and nothing else (no account, e-mail or key text)."""
+    lowered = text.lower()
+    if "chatgpt" in lowered:
+        return "ChatGPT"
+    if "api key" in lowered:
+        return "API key"
+    return "logged in"
+
+
+def _check_codex_judge(ctx: _Context) -> CheckResult:
+    """CLI present and signed in. Never sends a prompt (no `codex exec`) and installs nothing."""
+    check_id = "doctor.judge"
+    exe = ctx.which("codex")
+    if not exe:
+        return _r(check_id, CheckStatus.FAILED, f"judge 'codex' needs the Codex CLI; run: {INSTALL_HINTS['codex']}")
+    try:
+        proc = ctx.run([exe, "login", "status"], cwd=ctx.root, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=CODEX_LOGIN_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return _r(check_id, CheckStatus.UNVERIFIED,
+                  f"`codex login status` timed out after {CODEX_LOGIN_TIMEOUT_S} s; login not verified")
+    except OSError as exc:
+        return _r(check_id, CheckStatus.UNVERIFIED, f"could not run `codex login status`: {exc}")
+    if proc.returncode != 0:
+        return _r(check_id, CheckStatus.FAILED, "judge 'codex' is not signed in; run: codex login")
+    mode = _codex_login_mode((proc.stdout or "") + " " + (proc.stderr or ""))
+    return _r(check_id, CheckStatus.PASSED, f"judge 'codex' is configured and the Codex CLI is signed in ({mode})")
+
+
 def check_judge(ctx: _Context) -> list[CheckResult]:
     check_id = "doctor.judge"
     cfg = ctx.cfg
@@ -247,6 +281,8 @@ def check_judge(ctx: _Context) -> list[CheckResult]:
             return [_r(check_id, CheckStatus.FAILED,
                        f"judge 'claude' needs the claude CLI; run: {INSTALL_HINTS['claude']}")]
         return [_r(check_id, CheckStatus.PASSED, "judge 'claude' is configured and the claude CLI is on PATH")]
+    if cfg.judge == "codex":
+        return [_check_codex_judge(ctx)]
     model = parse_local_model(cfg.models_local) or ""
     probe = ctx.probe()
     if isinstance(probe, OllamaError):

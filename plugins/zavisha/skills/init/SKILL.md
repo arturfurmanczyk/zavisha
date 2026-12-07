@@ -25,17 +25,21 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      (`ai-assist` asks questions and keeps subagents off, with a phased flow);
    - spec engine: `openspec`. Offer `speckit` when the report shows `.specify/` and no `openspec/`. When both
      directories exist, propose leaving both untouched and ask which engine to use (never both together);
-   - judge model: `claude` by default. Run `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/models.py" detect`
+   - judge model: order of proposals is `codex` (when present), then `ollama` (when running), then `claude`.
+     When the diagnosis report shows `codex: true`, propose `codex` as the judge, because it is another model
+     family from the author and gives the most independent review; it uses the user's own Codex login
+     (`codex login`, never asked for or stored by Zavisha). `codex` is
+     not proposed when `sensitive_tasks` is `local` (it sends material to OpenAI). Otherwise `claude` is the default. Run `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/models.py" detect`
      (read-only): when it reports a running Ollama, offer `ollama` as the judge, run `models.py recommend` and
      propose its model as `models.local: ollama:<model>` (if the model is not pulled, show the `hint` command
      for the user to run; never pull it yourself). With `claude` alone, say honestly that independence is
-     lower: the judge is the same model family as the author. `codex` is planned in plan 06; do not offer it;
+     lower: the judge is the same model family as the author;
      privacy: `level: rules`, `mode: ask`; publish target: `none`.
 3. **Ask at most 5 questions** (hard cap), each with a default the user can accept. Order:
    1. content language, always, first: `en` (default) or `pl` only;
    2. profile, only when the report does not make it obvious (personal project vs work in a company);
    3. then let the profile's `question_mode` decide: `ask` (`ai-assist`) asks privacy and publish target one by
-      one and states the judge model (`claude`, or `ollama` when detected, see step 2); `defaults`
+      one and states the judge model (`codex` or `ollama` when detected, else `claude`, see step 2); `defaults`
       (`ai-native`, `ai-first`) just shows those defaults for a yes/no.
    If the user wants another language, say it is not available yet and ask them to confirm `en`; never
    switch silently. Do not ask what the report already answers.
@@ -82,8 +86,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      Allowed values: `work_model` ai-native|ai-first|ai-assist; `question_mode` ask|defaults;
      `spec_engine` openspec|speckit (offer `speckit` only as described in step 2); `privacy.level` off|rules|full (write it quoted, `level: "off"`: a bare `off` is accepted as `false`); `privacy.mode` ask|always|never;
      optional `privacy.dictionary` with string lists `allow_terms`, `allow_persons`, `persons`;
-     `gates.judge_model` claude|ollama (`ollama` needs `models.local: ollama:<model>`; `codex` is planned in
-     plan 06: do not offer it); keep `models.sensitive_tasks` at its default `cloud` unless the user says the
+     `gates.judge_model` claude|codex|ollama (`ollama` needs `models.local: ollama:<model>`; `codex` needs the Codex
+     CLI signed in and optionally `models.codex_model`, and is not allowed with `sensitive_tasks: local`); keep `models.sensitive_tasks` at its default `cloud` unless the user says the
      project is sensitive: then `local` requires `gates.judge_model: ollama` and a localhost or `https://`
      `models.ollama_host` (with `claude` every B2 review would be `unverified`);
      `publish.target` none|clickup|jira. For `ai-assist` use
