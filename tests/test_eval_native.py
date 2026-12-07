@@ -42,6 +42,7 @@ def test_child_env_gets_anthropic_key_from_zavisha():
     assert env["ANTHROPIC_API_KEY"] == SECRET and env["PATH"] == "x"
     assert base["ANTHROPIC_API_KEY"] == "other-value"  # base untouched
     assert native_env({"MY": SECRET}, key_var="MY")["ANTHROPIC_API_KEY"] == SECRET
+    assert "ZAVISHA" not in env  # the child gets the key once, as ANTHROPIC_API_KEY (I4)
 
 
 def test_import_maps_runs_and_last_message(tmp_path):

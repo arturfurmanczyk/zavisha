@@ -222,7 +222,7 @@ def _cfg(**kw):
 
 def _unavailable(cfg, fragment):
     judge = get_judge(cfg)
-    assert not isinstance(judge, (ClaudeCliJudge, OllamaJudge))
+    assert not isinstance(judge, (ClaudeCliJudge, OllamaJudge, CodexCliJudge))  # never a real call
     outcome = judge.review("artifact", "context", "I")
     assert outcome.check_id == "b2.judge" and outcome.status is CheckStatus.UNVERIFIED
     assert outcome.message.startswith("judge not available") and fragment in outcome.message

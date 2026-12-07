@@ -72,14 +72,14 @@ def native_command(plugin_copy: Path, out_json: Path, max_usd: float, model: str
 def native_env(base: Mapping[str, str], key_var: str = "ZAVISHA") -> dict[str, str]:
     """Copy of `base` whose ANTHROPIC_API_KEY comes from `base[key_var]` (the eval key, so the child bills it).
 
-    A different ANTHROPIC_API_KEY already in `base` is overwritten in the copy. The key is never invented,
+    A different ANTHROPIC_API_KEY already in `base` is overwritten in the copy, and `key_var` itself is left out. The key is never invented,
     logged or put in a message; a missing or empty `key_var` raises MissingKey naming only the variable.
     """
     key = (base.get(key_var) or "").strip()
     if not key:
         raise MissingKey(f"{key_var} is not set in the environment. Set it yourself to the eval API key, then "
                          "run the command again; without it the native runner would bill your plan.")
-    env = dict(base)
+    env = {k: v for k, v in base.items() if k.upper() != key_var.upper()}  # the child sees the key once
     env["ANTHROPIC_API_KEY"] = key
     return env
 

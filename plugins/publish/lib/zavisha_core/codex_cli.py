@@ -4,6 +4,8 @@ The call follows the pins in docs/research/2026-12-plan06-eval.md (CODEX_CALL): 
 empty temporary directory, read-only sandbox, no session files, no user config or rules, the prompt on
 standard input and the final message read from the `-o` file (stdout is never parsed). This module never
 reads, sets or forwards `OPENAI_API_KEY` or `CODEX_API_KEY`: Codex uses the user's own login.
+The child gets a scrubbed environment (`child_env.codex_env`): never `ZAVISHA` or `ANTHROPIC_API_KEY`
+(ruling R14), so a prompt-injected answer cannot make Codex print the eval key.
 
 A result is either the final message text or an error kind:
 - `missing`: no `codex` on PATH;
@@ -26,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal
 
+from .child_env import codex_env
 from .spec_engine import run_bounded
 
 CODEX_MODEL_DEFAULT = "gpt-6.2-sol"
@@ -92,7 +95,7 @@ def run_codex(prompt: str, *, model: str | None, timeout_s: float, run: Callable
             cmd = codex_command(exe, str(workdir), str(out_file), model)
             try:
                 done = run(cmd, input=prompt, cwd=str(workdir), timeout=timeout_s, text=True,
-                           encoding="utf-8", capture_output=True)
+                           encoding="utf-8", capture_output=True, env=codex_env())
             except subprocess.TimeoutExpired:
                 return CodexResult(error="failed", detail=f"codex timed out after {timeout_s:g}s")
             except OSError as exc:
