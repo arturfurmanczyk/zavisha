@@ -1,12 +1,13 @@
 ---
 name: init
-description: Zavisha (Zawisza) workshop. Initialise a project for the Zavisha workflow - diagnose it, agree a configuration with at most 5 questions (optionally enabling the plugins for the whole team), then write the scaffold on a feature branch after a preview and one click. Use when the user runs /zavisha:init or asks to set up Zavisha in a project. Do not use to change an already initialised project's config by hand, to merge to main, or to approve knowledge artifacts.
+description: Zavisha (Zawisza) workshop. Initialise a project for the Zavisha workflow - diagnose it, agree a configuration with at most 5 questions (optionally enabling the plugins for the whole team), then write the scaffold on a feature branch after a preview and one click. Use when the user runs /zavisha:init or asks to set up Zavisha in a project. Do not use to change an already initialised project's config by hand, to merge to main without the user's explicit choice, or to approve knowledge artifacts.
 ---
 
 # Initialise a project
 
 Set up `.zavisha/`, the knowledge scaffold and the plugin hooks in the current project.
-Nothing is written until the user has seen a preview and agreed. Never write on `main`/`master`,
+Nothing is written until the user has seen a preview and agreed. Never write init's files on `main`/`master`
+directly (the only route to `main` is the branch choice in step 8, after the user's click),
 and never overwrite user content: the scripts only touch the block between
 `<!-- zavisha:begin -->` and `<!-- zavisha:end -->` (Markdown) or merge keys (JSON).
 
