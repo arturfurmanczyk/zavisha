@@ -20,7 +20,7 @@ from .budget import PAID_JUDGE, cost, load_prices
 from .cases import CASE_TYPES
 from .graders import GraderResult, record_verdict, scored_graders
 from .native import NATIVE_JUDGE, native_dir
-from .suite import RunRecord, SuiteCase, _atomic_write, load_records
+from .suite import RunRecord, SuiteCase, _atomic_write, load_records, series_both_arms
 
 PASS_RATE_BAR = 0.8
 FIDELITY_WARN_BELOW = 0.8
@@ -95,17 +95,20 @@ class _Ctx:
         return data
 
 
-def _det_results(ctx: _Ctx, series_dir: Path, sub: str, cid: str) -> list[GraderResult] | None:
+def _det_results(ctx: _Ctx, series_dir: Path, sub: str, cid: str
+                 ) -> tuple[list[GraderResult], list[GraderResult]] | None:
+    """(scored results, indicator results) of one deterministic grade file; None when absent or unusable."""
     path = series_dir / "grades" / sub / f"{cid}.json"
     data = ctx.read(path)
     if data is None:
         return None
     try:
-        return [GraderResult(r["name"], r["status"], r.get("explanation", ""), bool(r.get("critical")))
-                for r in data["results"]]
+        rows = [(GraderResult(r["name"], r["status"], r.get("explanation", ""), bool(r.get("critical"))),
+                 r.get("indicator") is True) for r in data["results"]]
     except (KeyError, TypeError, AttributeError):
         ctx.bad.add(ctx.rel(path))
         return None
+    return [g for g, ind in rows if not ind], [g for g, ind in rows if ind]
 
 
 def _judge_verdicts(ctx: _Ctx, series_dir: Path, judge: str, cid: str) -> dict[str, str] | None:
@@ -124,14 +127,19 @@ def _judge_verdicts(ctx: _Ctx, series_dir: Path, judge: str, cid: str) -> dict[s
     return out
 
 
-def _expected_llm(cases: dict[str, SuiteCase] | None, rec: RunRecord) -> list[str]:
+def _scored(cases: dict[str, SuiteCase] | None, rec: RunRecord, both_arms: bool) -> list[dict] | None:
+    """The scored graders of the run's case; None when the cases or the case are unknown."""
     if not cases:
-        return []
+        return None
     k = rec.key
     sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
     if sc is None:
-        return []
-    return [str(g["name"]) for g in scored_graders(sc.case.graders, k.arm) if g.get("type") == "llm"]
+        return None
+    return scored_graders(sc.case.graders, k.arm, both_arms=both_arms)
+
+
+def _expected_llm(cases: dict[str, SuiteCase] | None, rec: RunRecord, both_arms: bool) -> list[str]:
+    return [str(g["name"]) for g in _scored(cases, rec, both_arms) or [] if g.get("type") == "llm"]
 
 
 @dataclass
@@ -140,6 +148,26 @@ class _Run:
     verdict: str
     results: list[GraderResult]
     llm: dict[str, str]
+    indicators: list[GraderResult] = field(default_factory=list)
+    critical_unverified: bool = False  # a critical grader of this run has no pass/fail outcome (R28)
+
+
+def _critical_unverified(r: _Run, scored: list[dict] | None) -> bool:
+    """True when the run is unverified and a critical grader has no pass/fail outcome: a deterministic
+    error or missing result, or an llm verdict that is error or missing. Unknown graders fail closed."""
+    if r.verdict != "unverified":
+        return False
+    if scored is None:
+        return True  # the case's graders are unknown: a hidden critical cannot be ruled out
+    det = {x.name: x.status for x in r.results}
+    for g in scored:
+        name = str(g.get("name", ""))
+        if not name.startswith("critical-"):
+            continue
+        outcome = r.llm.get(name) if g.get("type") == "llm" else det.get(name)
+        if outcome not in ("passed", "failed", "pass", "fail"):
+            return True
+    return False
 
 
 def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict[str, SuiteCase] | None
@@ -148,9 +176,11 @@ def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict
     unverified; a missing one does too when the cases are unknown or the run's case is not in the suite;
     a missing verdict of an expected llm grader is unverified as well."""
     runs: list[_Run] = []
+    both_arms = series_both_arms(series_dir)
     for rec in load_records(series_dir).values():
         cid = rec.key.custom_id
-        results = _det_results(ctx, series_dir, det_sub, cid)
+        graded = _det_results(ctx, series_dir, det_sub, cid)
+        results, indicators = graded if graded is not None else (None, [])
         judged = _judge_verdicts(ctx, series_dir, judge, cid)
         llm = judged or {}
         k = rec.key
@@ -162,10 +192,12 @@ def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict
             verdict = "failed" if rec.status == "done" and rec.stop == "max_turns" else "unverified"
             results = []
         else:
-            verdict = record_verdict(rec, results, llm, _expected_llm(cases, rec))
+            verdict = record_verdict(rec, results, llm, _expected_llm(cases, rec, both_arms))
             if verdict == "passed" and judged is None and (unusable or not known):
                 verdict = "unverified"
-        runs.append(_Run(rec, verdict, results, llm))
+        run = _Run(rec, verdict, results, llm, indicators)
+        run.critical_unverified = _critical_unverified(run, _scored(cases, rec, both_arms) if known else None)
+        runs.append(run)
     return runs
 
 
@@ -192,8 +224,8 @@ def _inferred_type(case_id: str) -> str | None:
 # ----- sections --------------------------------------------------------------------------------------
 
 
-def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, SuiteCase] | None
-                 ) -> tuple[dict[str, SkillStats], list[str]]:
+def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, SuiteCase] | None,
+                 unreadable: bool = False) -> tuple[dict[str, SkillStats], list[str]]:
     by_skill: dict[str, list[_Run]] = {}
     for r in runs:
         by_skill.setdefault(f"{r.rec.key.plugin}/{r.rec.key.skill}", []).append(r)
@@ -205,9 +237,11 @@ def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, Sui
         suite_cases.setdefault(skill, set()).add(sc.case.id)
         suite_types[(skill, sc.case.id)] = sc.case.type
     crit_native: Counter = Counter()
+    unver_native: Counter = Counter()
     for r in native_runs:
         if r.rec.key.arm == "with":
             crit_native[f"{r.rec.key.plugin}/{r.rec.key.skill}"] += len(_critical_hits(r))
+            unver_native[f"{r.rec.key.plugin}/{r.rec.key.skill}"] += r.critical_unverified
     uncovered: list[str] = []
     out: dict[str, SkillStats] = {}
     for skill in sorted(by_skill):
@@ -224,8 +258,9 @@ def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, Sui
                         if len({r.verdict for r in arms[a] if r.rec.key.case == case
                                 and r.verdict in ("passed", "failed")}) > 1})
         critical = sum(len(_critical_hits(r)) for r in arms["with"]) + crit_native[skill]
+        critical_unverified = sum(r.critical_unverified for r in arms["with"]) + unver_native[skill]
         covered_types: set[str] = set()
-        for case in {r.rec.key.case for r in arms["with"]}:
+        for case in {r.rec.key.case for r in arms["with"] if r.verdict in ("passed", "failed")}:
             t = suite_types.get((skill, case)) or _inferred_type(case)
             if t:
                 covered_types.add(t)
@@ -235,6 +270,8 @@ def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, Sui
             "pass_rate_at_least_0.8": pass_with is not None and pass_with >= PASS_RATE_BAR,
             "not_worse_than_without": delta is not None and delta >= 0,
             "all_case_types_present": not missing,
+            "no_unverified_critical_graders": critical_unverified == 0,
+            "no_unreadable_grade_files": not unreadable,
         }
         out[skill] = SkillStats(
             cases=len(all_cases), runs_with=len(arms["with"]), runs_without=len(arms["without"]),
@@ -334,7 +371,9 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases)
     sub = native_dir(series_dir)
     native_runs = _evaluate(ctx, sub, "native", NATIVE_JUDGE, cases) if (sub / "runs").is_dir() else []
-    per_skill, uncovered = _skill_stats(runs, native_runs, cases)
+    agreement = _judge_agreement(ctx, series_dir)
+    costs = _costs(ctx, series_dir, runs, native_runs, load_prices())  # both may list unreadable files
+    per_skill, uncovered = _skill_stats(runs, native_runs, cases, unreadable=bool(ctx.bad))
     plugins: dict[str, list[str]] = {}
     for skill in per_skill:
         plugins.setdefault(skill.split("/")[0], []).append(skill)
@@ -352,13 +391,29 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
             "cases unknown, so a queue run without a primary-judge grade file is unverified"),
         "case_types_source": "suite" if cases is not None else "inferred from case ids in the run records",
     }
-    agreement = _judge_agreement(ctx, series_dir)
-    costs = _costs(ctx, series_dir, runs, native_runs, load_prices())
     meta["models"] = sorted({r.rec.model for r in runs + native_runs} | ctx.models)
     meta["unreadable_grade_files"] = sorted(ctx.bad)
     meta["unknown_cases"] = sorted(ctx.unknown)
+    meta["evaluated"] = _evaluated(series_dir)
+    meta["indicator_failures"] = sorted(
+        ({"run": r.rec.key.id, "grader": x.name, "arm": r.rec.key.arm}
+         for r in runs + native_runs for x in r.indicators if x.status != "passed"),
+        key=lambda d: (d["run"], d["grader"]))
+    meta["critical_unverified_runs"] = sorted(r.rec.key.id for r in runs + native_runs
+                                              if r.rec.key.arm == "with" and r.critical_unverified)
     return EvalReport(per_skill, per_plugin, _critical_list(runs + native_runs), agreement,
                       _fidelity(runs, native_runs), costs, meta)
+
+
+def _evaluated(series_dir: Path) -> dict:
+    """What the series evaluated, as `plan` recorded it in series.json (I5): skill and case digests and the
+    git commit; empty when the series predates the record or series.json is unreadable."""
+    try:
+        meta = json.loads((series_dir / "series.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    ev = meta.get("evaluated") if isinstance(meta, dict) else None
+    return ev if isinstance(ev, dict) else {}
 
 
 def _pct(x: float | None) -> str:
@@ -393,6 +448,12 @@ def render_markdown(r: EvalReport) -> str:
                                              or "none"), "", "## Critical failures", ""]
     L += ([f"- {c.run} (grader `{c.grader}`, arm {c.arm})" for c in r.critical_failures]
           or ["None."])
+    L += ["", "## Indicators (not scored)", ""]
+    L += ([f"- {c['run']} (grader `{c['grader']}`, arm {c['arm']})" for c in r.meta.get("indicator_failures", [])]
+          or ["None failed."])
+    if r.meta.get("critical_unverified_runs"):
+        L += ["", "Runs of the with arm with a critical grader left unverified (they block the release bar): "
+              + ", ".join(r.meta["critical_unverified_runs"]) + "."]
     L += ["", "## Judges", ""]
     L += ([f"- {pair}: {a['common']} common grades, {_pct(a['rate'])} agree" for pair, a in r.judge_agreement.items()]
           or ["Only one judge graded this series."])
@@ -425,13 +486,23 @@ def render_markdown(r: EvalReport) -> str:
           "Delta is pass with minus pass without. Flaky means runs of one arm disagree.",
           "- Release bar for 1.x (pending owner confirmation): zero critical failures in the with arm, "
           "pass rate at least 0.8, not lower than without the skill, and all four case types "
-          "(hard, valid, incomplete, injection) present. A plugin gets 1.0.0 when every skill with cases passes. "
+          "(hard, valid, incomplete, injection) present, no with-arm run left unverified on a critical grader "
+          "(judge error, missing verdict, unreadable or missing grade file, execution error) and no unreadable "
+          "grade file in the series. A plugin gets 1.0.0 when every skill with cases passes. "
           "Without a without-arm result a skill is not ready.",
-          "- Case types are taken from cases that have runs in the with arm; "
+          "- With-only graders (tool_used of Skill, arm with-only) are indicators in a series with both arms: "
+          "graded in the with arm, listed apart and never part of the run verdict.",
+          "- Case types are taken from cases that have a verified (passed or failed) run in the with arm; "
           f"source: {r.meta['case_types_source']}.",
           "- Fidelity compares the majority of native with runs to the majority of queue with runs; a tie or "
           "no verified run is unverified and counts as disagreement.",
           "- Pass rates cover queue runs only; native runs feed fidelity, critical failures and cost."]
+    ev = r.meta.get("evaluated") or {}
+    if ev:
+        L.append(f"- Evaluated: git commit {ev.get('git_commit') or 'unknown'}; skill digests (sha256): "
+                 + ", ".join(f"{k} {v[:12]}" for k, v in sorted((ev.get("skills") or {}).items())) + ".")
+    else:
+        L.append("- Evaluated: no skill digests recorded in series.json (the series predates them).")
     if r.meta["unknown_cases"]:
         L.append("- Runs of cases missing from the suite (their grading cannot be checked): "
                  + ", ".join(r.meta["unknown_cases"]) + ".")

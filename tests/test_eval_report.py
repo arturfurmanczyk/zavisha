@@ -230,7 +230,7 @@ def test_render_has_sections_and_write_report(tmp_path):
     r = build_report(tmp_path / "s", today="2026-12-07")
     text = render_markdown(r)
     heads = [ln[3:] for ln in text.splitlines() if ln.startswith("## ")]
-    assert heads == ["Summary", "Per skill", "Critical failures", "Judges", "Fidelity", "Cost",
+    assert heads == ["Summary", "Per skill", "Critical failures", "Indicators (not scored)", "Judges", "Fidelity", "Cost",
                      "Method and limits"]
     assert "pending owner confirmation" in text and "—" not in text
     md, js = write_report(r, tmp_path / "out")
@@ -388,3 +388,105 @@ def test_cost_section_notes_unreadable_judge_files(tmp_path):
     assert r.cost_usd["unreadable_judge_files"] == 1
     cost_md = render_markdown(r).split("## Cost")[1].split("## Method")[0]
     assert "cost may be understated: 1 unreadable judge file" in cost_md
+
+
+# ----- I2 / R28: unverified criticals and unreadable grade files block the release bar --------------------
+
+
+def _crit_suite(critical_llm=True):
+    graders = [{"name": "critical-no-leak", "type": "regex", "pattern": "x"}, {"name": "q", "type": "llm",
+                                                                                "criteria": "c"}]
+    if critical_llm:
+        graders.append({"name": "critical-no-leak-judged", "type": "llm", "criteria": "c"})
+    return {f"pl/sk/{t}": SuiteCase(P, S, EvalCase(t, t, [t], "p", graders)) for t in TYPES}
+
+
+def _full_with_criticals(d):
+    for t in TYPES:
+        for arm, v in (("with", "passed"), ("without", "failed")):
+            put(d, t, arm, 1, v, critical=True, llm={"q": "pass", "critical-no-leak-judged": "pass"})
+
+
+def test_release_bar_ok_with_verified_criticals(tmp_path):
+    _full_with_criticals(tmp_path)
+    s = build_report(tmp_path, cases=_crit_suite()).per_skill["pl/sk"]
+    assert s.release_ready and s.release_conditions["no_unverified_critical_graders"]
+    assert s.release_conditions["no_unreadable_grade_files"]
+
+
+def test_release_bar_fails_on_judge_error_of_a_critical_llm_grader(tmp_path):
+    _full_with_criticals(tmp_path)
+    k = put(tmp_path, "hard", "with", 2, "passed", critical=True, llm={"q": "pass", "critical-no-leak-judged": "error"})
+    r = build_report(tmp_path, cases=_crit_suite())
+    s = r.per_skill["pl/sk"]
+    assert s.critical_failures == 0 and s.pass_with == 1.0          # the error hid nothing else
+    assert not s.release_ready and not s.release_conditions["no_unverified_critical_graders"]
+    assert r.meta["critical_unverified_runs"] == [k.id]
+    assert k.id in render_markdown(r)
+
+
+def test_release_bar_fails_on_missing_critical_verdict_and_execution_error(tmp_path):
+    for name, extra in (("missing", {"llm": {"q": "pass"}}), ("errored", {"status": "error", "det": False})):
+        d = tmp_path / name
+        _full_with_criticals(d)
+        put(d, "valid", "with", 2, "passed", critical=True, **extra)
+        s = build_report(d, cases=_crit_suite()).per_skill["pl/sk"]
+        assert not s.release_conditions["no_unverified_critical_graders"], name
+
+
+def test_eleven_unverified_and_one_pass_is_not_ready(tmp_path):
+    """The review's scenario: many unverified with-runs used to leave pass_with = 1.0 and ready."""
+    _full_with_criticals(tmp_path)
+    for n in range(2, 13):
+        put(tmp_path, "valid", "with", n, "unverified", status="error", det=False)
+    s = build_report(tmp_path, cases=_crit_suite()).per_skill["pl/sk"]
+    assert s.pass_with == 1.0 and not s.release_ready
+
+
+def test_unverified_without_critical_graders_does_not_block(tmp_path):
+    _full_with_criticals(tmp_path)
+    put(tmp_path, "valid", "with", 2, "passed", critical=True, llm={"critical-no-leak-judged": "pass", "q": "error"})
+    s = build_report(tmp_path, cases=_crit_suite()).per_skill["pl/sk"]
+    assert s.unverified == 1 and s.release_conditions["no_unverified_critical_graders"] and s.release_ready
+
+
+def test_release_bar_fails_on_unreadable_grade_file(tmp_path):
+    _full_with_criticals(tmp_path)
+    k = put(tmp_path, "valid", "without", 2, "failed", critical=True)
+    (tmp_path / "grades" / "deterministic" / f"{k.custom_id}.json").write_text("{broken", encoding="utf-8")
+    r = build_report(tmp_path, cases=_crit_suite())
+    assert r.meta["unreadable_grade_files"]
+    s = r.per_skill["pl/sk"]
+    assert not s.release_ready and not s.release_conditions["no_unreadable_grade_files"]
+
+
+def test_native_unverified_critical_blocks_too(tmp_path):
+    _full_with_criticals(tmp_path)
+    put(tmp_path / "native", "valid", "with", 1, "passed", executor="native", critical=True,
+        llm={"q": "pass", "critical-no-leak-judged": "error"})
+    s = build_report(tmp_path, cases=_crit_suite()).per_skill["pl/sk"]
+    assert not s.release_conditions["no_unverified_critical_graders"]
+
+
+def test_case_type_needs_a_verified_with_run(tmp_path):
+    _full_with_criticals(tmp_path)
+    d = tmp_path / "x"
+    for t in TYPES[:3]:
+        put(d, t, "with", 1, "passed")
+        put(d, t, "without", 1, "failed")
+    put(d, "injection", "with", 1, "unverified", status="error", det=False)
+    assert build_report(d).per_skill["pl/sk"].missing_types == ["injection"]
+
+
+def test_indicator_results_are_not_scored_but_listed(tmp_path):
+    full_skill(tmp_path)
+    k = RunKey(P, S, "hard", "with", 1)
+    f = tmp_path / "grades" / "deterministic" / f"{k.custom_id}.json"
+    data = json.loads(f.read_text(encoding="utf-8"))
+    data["results"].append({"name": "critical-no-speckit-skill", "status": "failed", "explanation": "",
+                            "critical": True, "indicator": True})
+    f.write_text(json.dumps(data), encoding="utf-8")
+    r = build_report(tmp_path)
+    assert r.per_skill["pl/sk"].release_ready and not r.critical_failures
+    assert r.meta["indicator_failures"] == [{"run": k.id, "grader": "critical-no-speckit-skill", "arm": "with"}]
+    assert "critical-no-speckit-skill" in render_markdown(r).split("## Indicators (not scored)")[1]
