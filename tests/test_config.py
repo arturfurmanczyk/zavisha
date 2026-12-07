@@ -69,15 +69,26 @@ def test_unknown_nested_key_raises(tmp_path):
         load_config(tmp_path)
 
 
-def test_unknown_language_raises(tmp_path):
-    write(tmp_path, "language: xx\n")
-    with pytest.raises(ConfigError, match="language"):
-        load_config(tmp_path)
+def test_language_without_dictionary_loads_with_basic_support(tmp_path):
+    from zavisha_core.config import language_support
+
+    write(tmp_path, "language: de\npublish_language: es\n")
+    c = load_config(tmp_path)
+    assert (c.language, c.publish_language) == ("de", "es")
+    assert language_support("de") == "basic"
+    assert language_support("en") == "full" and language_support("pl") == "full"
 
 
-def test_unknown_publish_language_raises(tmp_path):
-    write(tmp_path, "publish_language: xx\n")
-    with pytest.raises(ConfigError, match="publish_language"):
+def test_conversation_language_defaults_to_auto(tmp_path):
+    assert load_config(tmp_path).conversation_language == "auto"
+    write(tmp_path, "conversation_language: pl\n")
+    assert load_config(tmp_path).conversation_language == "pl"
+
+
+@pytest.mark.parametrize("value", ["English", "../x", "AUTO", "pl_PL"])
+def test_conversation_language_pattern(tmp_path, value):
+    write(tmp_path, f"conversation_language: '{value}'\n")
+    with pytest.raises(ConfigError, match="conversation_language"):
         load_config(tmp_path)
 
 

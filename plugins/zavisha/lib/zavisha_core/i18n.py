@@ -1,4 +1,7 @@
-"""Headings and terms. English comes from the templates; other languages from one dictionary each."""
+"""Headings and terms. English comes from the templates; other languages from one dictionary each.
+
+A language without a dictionary (basic support) gets the English headings and terms.
+"""
 from __future__ import annotations
 
 import re
@@ -67,13 +70,17 @@ def _load_dictionary(lang: str, i18n_dir: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _english(lang: str, i18n_dir: Path) -> bool:
+    return lang == "en" or not (Path(i18n_dir) / f"{lang}.yml").is_file()
+
+
 def _table(data: dict, name: str) -> dict:
     value = data.get(name)
     return value if isinstance(value, dict) else {}
 
 
 def heading(section_id: str, lang: str, i18n_dir: Path, templates_dir: Path | Iterable[Path]) -> str:
-    if lang == "en":
+    if _english(lang, i18n_dir):
         headings = _template_headings(templates_dir)
         if section_id not in headings:
             raise KeyError(f"section '{section_id}' not found in templates")
@@ -85,7 +92,7 @@ def heading(section_id: str, lang: str, i18n_dir: Path, templates_dir: Path | It
 
 
 def term(term_id: str, lang: str, i18n_dir: Path) -> str:
-    if lang == "en":
+    if _english(lang, i18n_dir):
         if term_id not in EN_TERMS:
             raise KeyError(f"unknown term '{term_id}'")
         return EN_TERMS[term_id]

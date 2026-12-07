@@ -22,6 +22,7 @@ class ConfigError(ValueError):
 class WorkshopConfig:
     language: str = "en"
     publish_language: str = "en"
+    conversation_language: str = "auto"
     spec_engine: str = "openspec"
     work_model: str = "ai-native"
     question_mode: str = "defaults"
@@ -77,16 +78,14 @@ def _unexpected(err) -> str:
     return extra[0]
 
 
-def _check_lang(key: str, value: str, i18n_dir: Path) -> None:
-    if value != "en" and not (i18n_dir / f"{value}.yml").is_file():
-        raise ConfigError(f"invalid config key '{key}': unsupported language '{value}'")
+def language_support(lang: str, i18n_dir: Path = DEFAULT_I18N_DIR) -> str:
+    """'full' for English and every language with a dictionary in i18n_dir, else 'basic'.
 
-
-def check_languages(data: dict, i18n_dir: Path = DEFAULT_I18N_DIR) -> None:
-    """Raise ConfigError when `language` or `publish_language` (default: language) is not supported."""
-    language = data.get("language", "en")
-    _check_lang("language", language, i18n_dir)
-    _check_lang("publish_language", data.get("publish_language", language), i18n_dir)
+    Full support means translated headings and terms and a vague-word list for the gate.
+    Basic support: content is written in that language, headings and terms stay English and the
+    vague-word check is reported as unverified. Call only with a value the schema accepted.
+    """
+    return "full" if lang == "en" or (Path(i18n_dir) / f"{lang}.yml").is_file() else "basic"
 
 
 def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> WorkshopConfig:
@@ -106,7 +105,6 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         privacy_raw["level"] = "off"  # YAML 1.1 reads a bare off as false
     _validate(data)
 
-    check_languages(data, i18n_dir)
     language = data.get("language", "en")
     publish_language = data.get("publish_language", language)
 
@@ -120,6 +118,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
     return WorkshopConfig(
         language=language,
         publish_language=publish_language,
+        conversation_language=data.get("conversation_language", d.conversation_language),
         spec_engine=data.get("spec_engine", d.spec_engine),
         work_model=data.get("work_model", d.work_model),
         question_mode=data.get("question_mode", d.question_mode),

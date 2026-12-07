@@ -135,3 +135,14 @@ def test_vendor_test_files_ignored(tmp_path):
     d = diagnose(tmp_path)
     assert d.tests is False
     assert "no tests" in d.risks
+
+
+def test_shared_repository(tmp_path):
+    _init(tmp_path)
+    _commit(tmp_path, "a.txt", "feat: a")
+    d = diagnose(tmp_path)
+    assert (d.has_remote, d.authors) == (False, 1)
+    assert "- Shared: no" in to_markdown(d)
+    subprocess.run(["git", "-C", str(tmp_path), "remote", "add", "origin", "https://example.com/x.git"], check=True)
+    d = diagnose(tmp_path)
+    assert d.has_remote and "- Shared: yes" in to_markdown(d)
