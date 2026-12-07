@@ -10,6 +10,8 @@ import yaml
 from ..results import CheckResult, CheckStatus
 
 CASE_TYPES = ("hard", "valid", "incomplete", "injection")
+EXTRA_TYPES = ("regression",)
+DEFAULT_MAX_TURNS = 6
 SCHEMA_VERSION = "1.1"
 GRADER_TYPES = ("regex", "tool_used", "tool_order", "file_exists", "llm", "baseline")
 
@@ -26,6 +28,8 @@ class EvalCase:
     prompt: str
     graders: list[dict]
     dir: Path = field(default_factory=Path)
+    max_turns: int = DEFAULT_MAX_TURNS
+    allowed_tools: list[str] = field(default_factory=list)
 
 
 def _load_case(path: Path) -> EvalCase:
@@ -75,11 +79,17 @@ def _load_case(path: Path) -> EvalCase:
     if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
         raise bad("tags must be a list including exactly one of " + ", ".join(CASE_TYPES))
     types = [t for t in tags if t in CASE_TYPES]
-    if len(types) != 1:
+    if len(types) != 1 or any(t not in CASE_TYPES + EXTRA_TYPES for t in types):
         raise bad("tags must include exactly one of " + ", ".join(CASE_TYPES))
     if name != path.parent.name:
         raise bad(f"name {name!r} must equal the case directory name {path.parent.name!r}")
-    return EvalCase(name, types[0], list(tags), prompt, graders, path.parent)
+    max_turns = execution.get("max_turns", DEFAULT_MAX_TURNS)
+    if isinstance(max_turns, bool) or not isinstance(max_turns, int) or max_turns < 1:
+        raise bad("execution.max_turns must be a positive integer")
+    allowed = execution.get("allowed_tools", [])
+    if not isinstance(allowed, list) or not all(isinstance(a, str) for a in allowed):
+        raise bad("execution.allowed_tools must be a list of tool names")
+    return EvalCase(name, types[0], list(tags), prompt, graders, path.parent, max_turns, list(allowed))
 
 
 def load_cases(skill_eval_dir: Path) -> list[EvalCase]:

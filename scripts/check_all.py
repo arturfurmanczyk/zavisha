@@ -45,6 +45,10 @@ def skill_dirs() -> list[Path]:
 def case_checks(skill_dir: Path) -> list[CheckResult]:
     plugin, skill = skill_dir.parents[1].name, skill_dir.name
     eval_dir = skill_dir.parents[1] / "evals" / skill
+    if (plugin, skill) == ("zavisha", "approve"):
+        return [CheckResult(f"cases.{plugin}.{skill}", CheckStatus.SKIPPED,
+                            "human-only approval; covered by tests/test_approval.py",
+                            f"plugins/{plugin}/evals/{skill}")]
     if not any(eval_dir.glob("*/case.yaml")):
         return [CheckResult(f"cases.{plugin}.{skill}", CheckStatus.SKIPPED, "no eval cases yet",
                             f"plugins/{plugin}/evals/{skill}")]

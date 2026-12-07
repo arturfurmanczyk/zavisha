@@ -103,3 +103,31 @@ def test_rejects_boolean_match_and_bad_flags(tmp_path):
 def test_accepts_count_match(tmp_path):
     _case_dir(tmp_path, grader="{name: g, type: regex, pattern: a, match: 'count:2', flags: i}")
     assert [c.id for c in load_cases(tmp_path)] == ["x"]
+
+
+def test_regression_tag_accepted_and_not_required_for_coverage(tmp_path):
+    d = tmp_path / "r"
+    d.mkdir()
+    (d / "case.yaml").write_text(
+        'schema_version: "1.1"\nname: r\ntags: [regression, hard]\nexecution:\n  prompt: hi\n'
+        "graders:\n  - {name: g, type: regex, pattern: a}\n",
+        encoding="utf-8",
+    )
+    cases = load_cases(tmp_path)
+    assert cases[0].type == "hard"
+    assert "regression" in cases[0].tags
+    assert {r.check_id for r in check_case_coverage(cases)} == {
+        "cases.hard", "cases.valid", "cases.incomplete", "cases.injection"}
+    (d / "case.yaml").write_text(
+        'schema_version: "1.1"\nname: r\ntags: [regression]\nexecution:\n  prompt: hi\n'
+        "graders:\n  - {name: g, type: regex, pattern: a}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(CaseError):  # regression alone is not a case type
+        load_cases(tmp_path)
+
+
+def test_case_reads_max_turns_and_allowed_tools():
+    by_id = {c.id: c for c in load_cases(DEMO)}
+    assert by_id["valid"].max_turns == 6
+    assert by_id["valid"].allowed_tools == ["Read", "Glob", "Grep", "Skill"]
