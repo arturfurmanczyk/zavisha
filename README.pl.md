@@ -137,7 +137,7 @@ Warto wiedzieć przed użyciem: plugin nigdy nie usuwa ani nie scala elementów 
 
 Przegląd modelem (B2) bramki działa na sędzim z `gates.judge_model`: `claude` (domyślnie), `codex` albo `ollama`. `/zavisha:init` proponuje `codex`, gdy Codex CLI jest zainstalowany, bo inna rodzina modeli daje najbardziej niezależną ocenę. Używa Twojego własnego `codex login`; Zavisha niczego nie instaluje i nie obsługuje klucza. `codex` jest niedozwolony przy `models.sensitive_tasks: local` (wysyła materiał do OpenAI). Brak CLI, logowania albo limit daje B2 `unverified`, nigdy `passed` i nigdy innego sędziego. `/zavisha:doctor` sprawdza go samym `codex login status`.
 
-## Praca lokalna (working locally) (working locally)
+## Praca lokalna (working locally)
 
 Część materiałów nie może opuścić Twojego komputera. Trzy sposoby, od najłagodniejszego do najbardziej eksperymentalnego (wybierzesz je poleceniem `/zavisha:local-mode`):
 
