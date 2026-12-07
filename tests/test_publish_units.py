@@ -193,3 +193,64 @@ def test_duplicate_unit_id_across_files_blocks_every_copy(project):
     expected = "duplicate unit id (knowledge/analysis/user-stories/orders-copy.md, knowledge/analysis/user-stories/orders.md)"
     assert all(expected in u.problems for u in dupes)
     assert not any(p.startswith("duplicate") for u in units if u.id in ("REQ-001", "NFR-001") for p in u.problems)
+
+
+_EPIC_TABLE = ("<!-- section: epics -->\n## Epics\n\n| ID | Epic | Outcome | Goal | Priority | Source |\n"
+               "|----|------|---------|------|----------|--------|\n"
+               "| EP-001 | Order board | Orders are assigned in time | | must | ASSUMPTION |\n\n")
+_ORDERS = "knowledge/analysis/user-stories/orders.md"
+
+
+def _with_epic(project, rel=_ORDERS, name="Order board", cell="EP-001"):
+    """Add the epics table and an Epic column (value `cell`) to US-001 in the given user-stories file."""
+    path = project / rel
+    text = path.read_text(encoding="utf-8")
+    text = text.replace("<!-- section: stories -->", _EPIC_TABLE.replace("Order board", name)
+                        + "<!-- section: stories -->", 1)
+    text = text.replace("| Goal | Priority | Source |\n|----|------|--------|---------|------|----------|--------|",
+                        "| Goal | Epic | Priority | Source |\n|----|------|--------|---------|------|------|----------|--------|")
+    text = text.replace("| | must | S-001#page-2 |", f"| | {cell} | must | S-001#page-2 |")
+    text = text.replace("| | could | ASSUMPTION |", "| | | could | ASSUMPTION |")
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def test_story_body_has_epic_line(project):
+    _with_epic(project)
+    units, _ = pu.load_units(project, "en", I18N)
+    story = by_id(units)["US-001"]
+    assert story.problems == ()
+    assert "**Priority:** must\n\n**Epic:** EP-001 Order board\n\n## Acceptance criteria" in story.body
+    units_pl, _ = pu.load_units(project, "pl", I18N)
+    assert "**Epik:** EP-001 Order board\n\n" in by_id(units_pl)["US-001"].body
+
+
+def test_story_without_epic_body_unchanged(project):
+    before, _ = pu.load_units(project, "en", I18N)
+    _with_epic(project)
+    after, _ = pu.load_units(project, "en", I18N)
+    b, a = by_id(before)["US-002"], by_id(after)["US-002"]
+    assert a.body == b.body and "Epic" not in a.body
+    assert pu.canonical_sha(a) == pu.canonical_sha(b)
+
+
+def test_epic_in_unapproved_file_blocks(project):
+    drafts = project / "knowledge" / "analysis" / "user-stories" / "returns.md"
+    _with_epic(project, "knowledge/analysis/user-stories/returns.md")
+    # the approved orders.md cites an epic that only the draft file defines
+    _edit(project, _ORDERS, "| | must | S-001#page-2 |", "| | EP-001 | must | S-001#page-2 |")
+    _edit(project, _ORDERS, "| Goal | Priority | Source |\n|----|------|--------|---------|------|----------|--------|",
+          "| Goal | Epic | Priority | Source |\n|----|------|--------|---------|------|------|----------|--------|")
+    _edit(project, _ORDERS, "| | could | ASSUMPTION |", "| | | could | ASSUMPTION |")
+    assert drafts.is_file()
+    units, results = pu.load_units(project, "en", I18N)
+    u = by_id(units)["US-001"]
+    assert u.problems == ("epic EP-001 is not approved",)
+    assert "**Epic:**" not in u.body
+    # still exactly one skipped row for the draft file
+    assert len([r for r in results if r.check_id == "publish.unit.draft"]) == 1
+
+
+def test_epic_name_plain_in_body(project):
+    _with_epic(project, name=r"**Order** \| board")
+    units, _ = pu.load_units(project, "en", I18N)
+    assert "**Epic:** EP-001 Order | board\n" in by_id(units)["US-001"].body

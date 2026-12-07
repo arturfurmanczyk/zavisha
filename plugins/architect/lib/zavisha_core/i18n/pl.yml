@@ -81,6 +81,7 @@ terms:
   confirm_open: Do wyjaśnienia
   confirm_none: brak
   publish.priority: Priorytet
+  publish.epic: Epik
   publish.acceptance_criteria: Kryteria akceptacji
   publish.linked_stories: Powiązane historyjki
   publish.verification: Weryfikacja

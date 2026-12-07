@@ -34,6 +34,7 @@ EN_TERMS: dict[str, str] = {
     "confirm_open": "Still open",
     "confirm_none": "none",
     "publish.priority": "Priority",
+    "publish.epic": "Epic",
     "publish.acceptance_criteria": "Acceptance criteria",
     "publish.linked_stories": "Linked stories",
     "publish.verification": "Verification",
