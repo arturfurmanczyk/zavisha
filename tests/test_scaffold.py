@@ -369,6 +369,21 @@ def test_claude_md_block_has_next_steps_rule():
     assert "What next" in block and 'never "approve"' in block
 
 
+def test_block_has_guided_steps_rule():
+    block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    assert "Never ask the user to type or run a command, except approval" in block
+    assert "never stash, move or delete" in block
+
+
+def test_shared_next_steps_line_updated():
+    files = [TEMPLATES / "project" / "claude-md-block.md", *sorted((REPO / "plugins").glob("*/skills/*/SKILL.md"))]
+    assert len(files) > 30
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        assert "one ready line with a Run button" in text, f
+        assert "offered as text to type" not in text, f
+
+
 def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
