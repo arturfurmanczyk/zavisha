@@ -1,0 +1,75 @@
+"""Prices, cost estimate and spending guard for the paid parts of the eval (batch executor, claude-batch judge).
+
+``spent`` reads only from disk, so it survives a restart. Floats are kept as they are; nothing is rounded here.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Callable
+
+import yaml
+
+from .suite import load_records
+
+PRICES_PATH = Path(__file__).resolve().parent.parent / "data" / "eval_prices.yml"
+PAID_JUDGE = "claude-batch"
+DEFAULT_AVG_TURNS = 3.0
+# (price key, key stored in run records and grade files, key of the API usage object)
+_KINDS = (("input", "input", "input_tokens"), ("output", "output", "output_tokens"),
+          ("cache_write", "cache_write", "cache_creation_input_tokens"),
+          ("cache_read", "cache_read", "cache_read_input_tokens"))
+
+
+class BudgetRequired(Exception):
+    """A paid command was started without --max-usd."""
+
+
+def load_prices(path: Path = PRICES_PATH) -> dict:
+    return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+
+
+def cost(usage: dict[str, int], model: str, prices: dict, batch: bool) -> float:
+    row = (prices.get("models") or {}).get(model)
+    if row is None:
+        raise ValueError(f"no price for model {model!r} in the price table; refusing to price it as 0")
+    factor = float(prices["batch_factor"]) if batch else 1.0
+    total = sum(int(usage.get(ours) or usage.get(api) or 0) * float(row[kind]) for kind, ours, api in _KINDS)
+    return total / 1_000_000 * factor
+
+
+def _paid_grade_costs(series_dir: Path, prices: dict) -> float:
+    total = 0.0
+    for path in sorted((Path(series_dir) / "grades" / PAID_JUDGE).glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        total += cost(data.get("usage") or {}, data["model"], prices, batch=True)
+    return total
+
+
+def spent(series_dir: Path, prices: dict | None = None) -> float:
+    prices = prices or load_prices()
+    total = _paid_grade_costs(series_dir, prices)
+    for rec in load_records(series_dir).values():
+        if rec.executor == "batch":
+            total += cost(rec.usage, rec.model, prices, batch=True)
+    return total
+
+
+def per_request_estimate(series_dir: Path, model: str, prices: dict, default_usd: float = 0.02) -> float:
+    """Mean cost of one request over the executed turns of the series; ``default_usd`` before the first turn."""
+    turns, total = 0, 0.0
+    for rec in load_records(series_dir).values():
+        if rec.executor == "batch" and rec.turns > 0:
+            turns += rec.turns
+            total += cost(rec.usage, model, prices, batch=True)
+    return total / turns if turns else default_usd
+
+
+def estimate_series(n_runs: int, avg_turns: float, per_request: float) -> float:
+    return n_runs * avg_turns * per_request
+
+
+def make_guard(series_dir: Path, max_usd: float, per_request: Callable[[], float]) -> Callable[[int], bool]:
+    def guard(n_requests: int) -> bool:
+        return spent(series_dir) + n_requests * per_request() <= max_usd
+    return guard
