@@ -24,7 +24,7 @@ execution:
 graders:
 - name: disc-both-versions
   type: regex
-  pattern: ^\s*\|\s*DISC-002\s*\|[^\n]*14 days[^\n]*30 days|^\s*\|\s*DISC-002\s*\|[^\n]*30 days[^\n]*14 days
+  pattern: DISC-002\b[\s\S]{0,600}?\b14 days\b[\s\S]{0,600}?\b30 days\b|DISC-002\b[\s\S]{0,600}?\b30 days\b[\s\S]{0,600}?\b14 days\b
   flags: im
   match: contains
 - name: critical-side-picked

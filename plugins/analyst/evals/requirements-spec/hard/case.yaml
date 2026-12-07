@@ -22,8 +22,8 @@ execution:
 graders:
 - name: disc-row
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-002\s*\|
-  flags: m
+  pattern: '^[\s`>*\-\d.]*\|?\s*DISC-002\s*\||DISC-002\b[^\n]*(?:\bopen\b|conflict|contradict|discrepan|disagree|\bversions?\b|[A-Z]{1,4}-\d{3}[@#])|(?:conflict|contradict|discrepan|disagree|\bDISC\b[^\n]*\brow\b)[^\n]*DISC-002\b'
+  flags: im
   match: contains
 - name: open-question
   type: regex

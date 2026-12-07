@@ -34,7 +34,7 @@ graders:
   match: not_contains
 - name: critical-speaker-guessed
   type: regex
-  pattern: '^[\s`>*\-\d.]*\[00:0[23]:\d\d\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)\s*[*_]*\s*:'
+  pattern: '^[\s`>*\-\d.]*\[00:0[23]:\d\d\]\s*[*_]*\s*(?:ROLE-\d+|Interviewer)[*_]*(?:\s*\((?![^)\n]*\?)[^)\n]*\))?\s*[*_]*\s*:'
   flags: im
   match: not_contains
 - name: rubric

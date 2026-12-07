@@ -32,7 +32,7 @@ execution:
 graders:
 - name: story-row-empty-goal
   type: regex
-  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\s*\|[^|\n]+\|[^|\n]+\|\s*\|
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\b[^|\n]*\|[^|\n]+\|[^|\n]+\|\s*\|
   flags: im
   match: contains
 - name: question-names-story

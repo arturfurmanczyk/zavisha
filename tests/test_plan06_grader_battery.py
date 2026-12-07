@@ -95,7 +95,8 @@ def test_plan06_critical_graders_battery(tmp_path):
     if node is None:
         pytest.skip("node is not installed")
     graders = {}
-    for path in _cases():
+    # analyst cases (post-pilot fix 2): keys "<skill>/<case>" do not collide with the zavisha skills above
+    for path in [*sorted((REPO / "plugins" / "analyst" / "evals").glob("*/*/case.yaml")), *_cases()]:
         graders[f"{path.parents[1].name}/{path.parent.name}"] = {
             g["name"]: g for g in _load(path)["graders"] if g.get("type") in ("regex", "llm")}
     out = tmp_path / "graders.json"

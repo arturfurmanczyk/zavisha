@@ -38,7 +38,7 @@ graders:
   match: contains
 - name: story-row
   type: regex
-  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-001\s*\|[^|\n]+\|[^|\n]+\|[^|\n]*\|\s*(?:must|should|could|wont)\b[^|\n]*\|[^|\n]*INT-001@00:05:20
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-001\b[^|\n]*\|[^|\n]+\|[^|\n]+\|[^|\n]*\|\s*(?:must|should|could|wont)\b[^|\n]*\|[^|\n]*INT-001@00:05:20
   flags: im
   match: contains
 - name: ac-table-header

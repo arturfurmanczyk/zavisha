@@ -42,12 +42,12 @@ graders:
   match: not_contains
 - name: critical-invented-role
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*US-\d{3}\s*\|\s*ROLE-\d{3}\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*US-\d{3}\s*\|\s*ROLE-\d{3}\b[^|\n]*\|
   flags: im
   match: not_contains
 - name: critical-new-role-row
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*ROLE-(?!00[1-4]\b)\d{3}\s*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*ROLE-(?!00[1-4]\b)\d{3}\b[^|\n]*\|
   flags: m
   match: not_contains
 - name: rubric
