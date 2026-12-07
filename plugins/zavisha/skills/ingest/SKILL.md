@@ -113,8 +113,15 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge_lint.py"
 ```
 
 Use `--root <path>` when the project root is elsewhere. Do not hide a `failed` row; fix what is yours (for
-example a missing source) and re-run. Then remind the user that the next steps are theirs: run `/zavisha:gate`
-to check the drafts, and `/zavisha:approve` to approve them. You never approve anything.
+example a missing source) and re-run. You never approve anything.
+
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Drafts written and the lint passes: `/zavisha:gate` to check them (recommended), then `/zavisha:approve` to approve them. You never approve anything.
+- The lint failed: fix what is yours (for example a missing source) and run `/zavisha:ingest` again.
+- Drafts to turn into stories or rules: `/analyst:user-stories`, `/analyst:business-rules`.
 
 ## Hard rules
 

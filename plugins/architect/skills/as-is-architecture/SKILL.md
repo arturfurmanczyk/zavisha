@@ -127,7 +127,14 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/architect_check.py" knowledge/arc
 
 Show the output unchanged and keep the statuses. Fix every `failed` and run again, at most 3 rounds. Report
 `unverified` as it is; an unexecuted check is never passed. Then show the user the file and remind them that it
-is a draft that a human approves. Suggest `/architect:tech-debt` as the next step.
+is a draft that a human approves.
+
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Draft written and the check passes: the file is a draft that a human approves; run `/architect:tech-debt` (recommended) next, then `/zavisha:gate` and `/zavisha:approve`.
+- A check failed: fix the file and run `/architect:as-is-architecture` again.
 
 ## Hard rules
 

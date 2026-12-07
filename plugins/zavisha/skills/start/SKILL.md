@@ -188,6 +188,14 @@ irreversible step), stop, tell the user and switch to `full`: add the note to "W
 the remaining stages on the full path. The human decides. Log it with `change.py log` using the current
 stage (for example `--task="way change: team to full"`).
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Stage done: continue to the next stage (explore, specify, plan, build, review); a stage that wrote a knowledge file: `/zavisha:gate`, then `/zavisha:approve`.
+- Solution not proven: `/zavisha:prototype`; coverage unclear: `/zavisha:trace`.
+- A setup problem: `/zavisha:doctor`. Change finished: commit (zapisz w git) and open a PR.
+
 ## Hard rules
 
 - Never approve, never set `status: approved`, never merge to `main`, never `/opsx:apply` or `/opsx:archive`, and with Spec Kit never

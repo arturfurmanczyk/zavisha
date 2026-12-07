@@ -123,8 +123,14 @@ a draft that a human approves.
 
 ## 5. Hand over
 
-The next steps are `/analyst:artifact-review` (gate B3), then `/zavisha:gate` and `/zavisha:approve`. A human
-approves; the agent never runs approve.
+A human approves; the agent never runs approve.
+
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Draft written and the check passes: `/analyst:artifact-review` (gate B3, recommended), then `/zavisha:gate` and `/zavisha:approve`. A human approves; the agent never runs approve.
+- A check failed: fix the file and run `/analyst:requirements-spec` again.
 
 ## Hard rules
 

@@ -71,6 +71,14 @@ public issue from your GitHub account?" Wait for a clear yes in the user's own m
   the exit code is 2. Give the user the URL. The script also records each send in `export-<date>.sent` and
   refuses to send the same export again (`feedback.send` `skipped`, "already sent", with the earlier URL).
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Record written: commit it (zapisz w git); `/zavisha:feedback` again for another observation.
+- Export previewed: send only after the user's clear yes; otherwise stop.
+- Back to work: `/zavisha:start` or `/zavisha:ingest`.
+
 ## Hard rules
 
 - At most 5 questions; no client data, no `raw/` or `sources/` text in a record.

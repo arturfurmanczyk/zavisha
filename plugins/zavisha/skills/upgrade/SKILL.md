@@ -33,8 +33,15 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.py" [--apply]
 5. **Apply.** Run the same command with `--apply`. It writes every change or none. If the preflight refuses or a
    write fails, relay the reason and the fix (create a branch, commit or stash) and stop; never work around it
    (no force, no stash or commit by yourself).
-6. **Finish.** Tell the user to review the result with `git diff`, commit the branch and open a PR. Run
-   `/zavisha:doctor` to confirm the drift row passes.
+6. **Finish.** Report what was written.
+
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Applied: review the result with `git diff`, commit the branch (zapisz w git) and open a PR; then `/zavisha:doctor` to confirm the drift row passes.
+- No changes, or the user said no: nothing to do; `/zavisha:doctor` shows the rest.
+- No `.zavisha/config.yml`: `/zavisha:init`.
 
 ## Hard rules
 

@@ -166,8 +166,15 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/stories.py" scenarios knowledge/a
 
 ## 7. Hand over
 
-Tell the user the file is a draft. The next steps are `/analyst:artifact-review`, then `/zavisha:gate` and
-`/zavisha:approve`. A human approves; the agent never runs approve.
+Tell the user the file is a draft. A human approves; the agent never runs approve.
+
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Draft written and the check passes: `/analyst:artifact-review` (recommended), then `/zavisha:gate` and `/zavisha:approve`. A human approves; the agent never runs approve.
+- A check failed: fix the file and run `/analyst:user-stories` again.
+- Stories approved: `/analyst:requirements-spec` or `/publish:publish`.
 
 ## Hard rules
 

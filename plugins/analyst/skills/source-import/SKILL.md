@@ -140,6 +140,14 @@ pass each flag only after a yes for that model.
 
 Exit code 2 is normal for a recording, because `sources.speakers` is always `unverified`.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Source imported and recorded in `sources/manifest.yml`: `/zavisha:ingest` (recommended) to turn it into draft knowledge, or `/analyst:domain-glossary`.
+- The import failed or needs the user's yes (images, a download): relay the reason, let the human decide, and run `/analyst:source-import` again.
+- More files in `raw/`: run `/analyst:source-import` for the next one.
+
 ## Hard rules
 
 - Never read, quote, summarise or search a file in `raw/`, `raw/_work/` or `raw/_quarantine/`, before or after

@@ -107,6 +107,14 @@ Show the output unchanged and keep the statuses. Fix every `failed` (a dead `TER
 duplicate id, a lifecycle state with no exit and no question, a state that cannot be reached) and run again. Report `unverified` as it is. Tell the user the rows are drafts that a human
 approves.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Rules added and the check passes: `/analyst:user-stories` (recommended) or `/analyst:requirements-spec`; `/zavisha:gate` and `/zavisha:approve` when the knowledge file is ready.
+- A check failed: fix `knowledge/domain.md` and run `/analyst:business-rules` again.
+- Conflicting rules logged as DISC rows: the human settles them; do not pick a side.
+
 ## Hard rules
 
 - Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.

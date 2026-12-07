@@ -128,6 +128,14 @@ It lists the `relation` and `observation` findings as what was noted, the `concl
 for the interviewee to confirm, and the open questions and open `DISC-` rows that cite the interview. It leaves
 out the `Speaker` column. Show it to the user as it is; whether and how it is sent is the user's decision.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Transcript written and the check passes: `/analyst:business-rules` or `/analyst:domain-glossary` (recommended) to turn the findings into knowledge, then `/analyst:user-stories`.
+- A check failed: fix the file and run `/analyst:interview-transcript` again.
+- Contradictions logged as DISC rows: the human settles them.
+
 ## Hard rules
 
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.

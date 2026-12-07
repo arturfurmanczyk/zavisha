@@ -130,6 +130,13 @@ For `knowledge/domain.md` this runs the knowledge-base lint (duplicate ids and t
 Show the output unchanged and keep the statuses. Report `unverified` as it is. Tell the user the `.bpmn` file
 opens in bpmn.io or Camunda Modeler, and that the files are drafts that a human approves.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Model written and the check passes: `/analyst:process-card` (recommended) or `/analyst:user-stories`; `/analyst:artifact-review`, `/zavisha:gate` and `/zavisha:approve` when it is ready.
+- A check failed: fix the file and run `/analyst:process-model` again.
+
 ## Hard rules
 
 - Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.

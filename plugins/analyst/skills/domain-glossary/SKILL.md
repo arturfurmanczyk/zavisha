@@ -82,6 +82,14 @@ For `knowledge/domain.md` the call above runs the knowledge-base lint (duplicate
 Show the output unchanged and keep the statuses. Fix every `failed` (a duplicate term, a row without a source)
 and run again. Report `unverified` as it is. Tell the user the rows are drafts that a human approves.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Terms added and the check passes: `/analyst:business-rules` (recommended), then `/analyst:stakeholders`.
+- A check failed: fix `knowledge/domain.md` and run `/analyst:domain-glossary` again.
+- Terms the sources never define stay as questions for the human; `/zavisha:gate` and `/zavisha:approve` come once the file is ready.
+
 ## Hard rules
 
 - Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.

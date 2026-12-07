@@ -66,6 +66,14 @@ Present the evidence and the three options, and wait:
 
 Write the decision, who made it and the reason in `change.md`, and log it.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Human decides **Continue**: `/zavisha:start` (recommended) with the draft spec; the real build starts from the spec, not from prototype code.
+- **Change direction**: start a new experiment with `/zavisha:prototype`.
+- **Stop**: the reason is recorded in `change.md`; the `proto/<slug>` branch is the human's to merge or discard.
+
 ## Hard rules
 
 - The branch `proto/<slug>` is never merged automatically, never pushed to `main`, never deleted without

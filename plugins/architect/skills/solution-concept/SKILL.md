@@ -87,6 +87,14 @@ without a source, a dead reference) and run again, at most 3 rounds. Report `unv
 check is never passed. Then show the user the concept and remind them that the file is a draft that a human
 approves.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Concept written and the check passes: `/zavisha:gate` (recommended), then `/zavisha:approve`.
+- A check failed: fix the file and run `/architect:solution-concept` again.
+- A choice between options is open: `/architect:adr`; contracts to define: `/architect:interface-spec`.
+
 ## Hard rules
 
 - Never set `status: approved`; only a human approves.

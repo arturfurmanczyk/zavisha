@@ -87,6 +87,14 @@ dead reference) and run again, at most 3 rounds. Report `unverified` as it is; a
 passed. Then show the user the record, say which option, if any, is recorded, and remind them that the file is a
 draft that a human approves.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- ADR written and the check passes: `/zavisha:gate` (recommended), then `/zavisha:approve`; the human picks the option, `decision_status` stays `proposed` until then.
+- A check failed: fix the file and run `/architect:adr` again.
+- Impact of the decision still unclear: `/architect:impact-analysis`.
+
 ## Hard rules
 
 - Never set `status: approved`; only a human approves.

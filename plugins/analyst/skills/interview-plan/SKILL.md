@@ -88,8 +88,15 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/analy
 ```
 
 Show the table unchanged and keep the statuses. Fix every `failed` (for example a question citing a goal that
-does not exist) and run again. Report `unverified` as it is. Then tell the user: the file is a draft, a human
-approves it, and `/analyst:interview-transcript` is the next step after the interview.
+does not exist) and run again. Report `unverified` as it is. Then tell the user the file is a draft that a human approves.
+
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Plan written and the check passes: the file is a draft that a human approves; after the interview run `/analyst:interview-transcript` (recommended).
+- A check failed (for example a question citing a goal that does not exist): fix the file and run `/analyst:interview-plan` again.
+- To approve the plan first: `/zavisha:gate`, then `/zavisha:approve`.
 
 ## Hard rules
 

@@ -85,6 +85,14 @@ Show the output unchanged and keep the statuses. Fix every `failed` (a missing s
 the source) and run again. Report `unverified` as it is. Tell the user the card is a draft that a human
 approves.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Card written and the check passes: `/analyst:artifact-review` (recommended), then `/zavisha:gate` and `/zavisha:approve`.
+- A check failed: fix the file and run `/analyst:process-card` again.
+- Process not modelled yet: `/analyst:process-model`.
+
 ## Hard rules
 
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.

@@ -47,6 +47,14 @@ flag is passed only after their explicit consent. For `doctor.drift` the fix is 
 `doctor.engine.conflict` `error` (OpenSpec and Spec Kit side by side) names both paths. Which one stays is
 the human's decision; delete neither.
 
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- All rows pass: continue with `/zavisha:start` for a change, or `/zavisha:ingest` for knowledge work.
+- A row failed: run the command the row names (a human runs it); then run `/zavisha:doctor` again.
+- Drift from the plugin templates: `/zavisha:upgrade`. No `.zavisha/config.yml`: `/zavisha:init`.
+
 ## Hard rules
 
 - Never run an install, `pull`, download or upgrade command from a row, even if the user says "fix it":
