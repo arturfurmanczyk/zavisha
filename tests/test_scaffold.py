@@ -357,6 +357,11 @@ def test_claude_md_block_names_conversation_language():
     assert "conversation_language" in block and "English when that is unclear" in block
 
 
+def test_claude_md_block_has_next_steps_rule():
+    block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    assert "What next" in block and 'never "approve"' in block
+
+
 def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
