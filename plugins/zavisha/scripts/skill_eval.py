@@ -55,7 +55,7 @@ from zavisha_core.eval.native import (MissingKey, aggregate_cost, import_native,
                                       ledger_start, native_command, native_dir, native_env, scratch_copy)
 from zavisha_core.eval.report import build_report, render_markdown, write_report  # noqa: E402
 from zavisha_core.eval.suite import RunKey, SuiteCase, discover, load_records, run_keys  # noqa: E402
-from zavisha_core.ollama import OllamaClient, OllamaError  # noqa: E402
+from zavisha_core.ollama import OllamaClient, OllamaError, is_local_host  # noqa: E402
 from zavisha_core.spec_engine import run_bounded  # noqa: E402
 
 KEY_VAR = "ZAVISHA"
@@ -430,7 +430,12 @@ def _native(args, max_usd: float, series: Path, meta: dict) -> int:
 
 
 def _model_slug(model: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]", "-", model)
+    """Folder name for a model: unsafe characters become '-', edge dots and spaces go, and a result without a
+    letter or digit (empty, '.', '..', '-') is refused, so the folder can never resolve outside <series>/local/."""
+    slug = re.sub(r"[^A-Za-z0-9._-]", "-", model.strip(". ")).strip(".")
+    if not re.search(r"[A-Za-z0-9]", slug):
+        raise Stop(f"--model '{model}' cannot name a results folder; give the Ollama model name, for example gemma4:12b")
+    return slug
 
 
 def _skill_pairs(value: str) -> list[tuple[str, str]]:
@@ -449,9 +454,13 @@ def cmd_local(args) -> int:
     """Free: run skills with the arm 'with' on a local Ollama model. Output goes to <series>/local/<model>/,
     a series of its own (series.json as plan writes it), so grade, report and status work on that folder.
     No key, no lock, no --max-usd. Ollama not running or the model not pulled: exit 2 (nothing is pulled);
-    a model without tool support makes each run an error with that reason. Rerun to resume."""
+    a model without tool support makes each run an error with that reason. A run that times out is marked
+    error and is not resumed; other unfinished runs resume on rerun. Only a local --host is accepted."""
     if args.runs < 1:
         raise Stop("--runs must be at least 1")
+    if not is_local_host(args.host):
+        raise Stop(f"--host {args.host} is not this machine: prompts and skill texts would leave this machine. "
+                   "local only talks to localhost, 127.0.0.1 or [::1]")
     parent = Path(args.series).resolve()
     repo = _git_root(parent)
     if repo is not None:
@@ -469,25 +478,25 @@ def cmd_local(args) -> int:
     keys = run_keys(found, args.runs, ["with"])
     cases = {f"{c.plugin}/{c.skill}/{c.case.id}": c for c in found}
     out = parent / "local" / _model_slug(args.model)
+    if out.resolve().parent != (parent / "local").resolve():
+        raise Stop(f"--model '{args.model}' would put results outside {parent / 'local'}")
     series_json = out / SERIES_FILE
     if series_json.is_file():
         if json.loads(series_json.read_text(encoding="utf-8")).get("keys") != [asdict(k) for k in keys]:
             raise Stop(f"{series_json} holds a different selection; use another --series for another selection")
-    else:
-        plugins = sorted({c.plugin for c in found})
-        skills = sorted({c.skill for c in found})
-        meta = {"version": 1, "id": out.name, "created": datetime.date.today().isoformat(),
-                "model": args.model, "judge_model": JUDGE_MODEL, "judge_votes": JUDGE_VOTES,
-                "runs": args.runs, "arms": ["with"], "plugins": plugins, "skills": skills,
-                "plugins_root": plugins_root.as_posix(),
-                "estimate_usd": {"executor": 0.0, "judge_claude_batch": 0.0, "total": 0.0},
-                "keys": [asdict(k) for k in keys]}
-        out.mkdir(parents=True, exist_ok=True)
-        series_json.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
-                               newline="\n")
     client = make_ollama(args.host)
     try:
-        client.version()
+        client.version()  # nothing is written before Ollama answers
+        if not series_json.is_file():
+            meta = {"version": 1, "id": out.name, "created": datetime.date.today().isoformat(),
+                    "model": args.model, "judge_model": JUDGE_MODEL, "judge_votes": JUDGE_VOTES,
+                    "runs": args.runs, "arms": ["with"], "plugins": sorted({c.plugin for c in found}),
+                    "skills": sorted({c.skill for c in found}), "plugins_root": plugins_root.as_posix(),
+                    "estimate_usd": {"executor": 0.0, "judge_claude_batch": 0.0, "total": 0.0},
+                    "keys": [asdict(k) for k in keys]}
+            out.mkdir(parents=True, exist_ok=True)
+            series_json.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+                                   newline="\n")
         ended = run_local(out, cases, client, args.model, keys, plugins_root)
     except OllamaUnavailable as exc:
         raise Stop(f"{exc}. Runs not finished stay pending; run local again once it is fixed.") from None
@@ -595,7 +604,8 @@ def build_parser() -> argparse.ArgumentParser:
     lo.add_argument("--skills", default=LOCAL_DEFAULT_SKILLS, help="comma-separated plugin:skill "
                     f"(default {LOCAL_DEFAULT_SKILLS})")
     lo.add_argument("--runs", type=int, default=1, help="runs per case (default 1)")
-    lo.add_argument("--host", default=OLLAMA_HOST, help=f"Ollama host (default {OLLAMA_HOST})")
+    lo.add_argument("--host", default=OLLAMA_HOST, help=f"local Ollama host only: localhost, 127.0.0.1 or [::1] "
+                    f"(default {OLLAMA_HOST}); a run that times out is marked error and is not resumed")
     lo.add_argument("--plugins-root", default=None, help="folder holding the plugins (default: that of the series)")
 
     rp = sub.add_parser("report", help="write report.md and report.json (free)")

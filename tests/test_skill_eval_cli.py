@@ -373,6 +373,40 @@ def test_local_without_ollama_exits_2_and_never_pulls(tmp_path, env, monkeypatch
     assert env == []  # no key, no batch client
 
 
+@pytest.mark.parametrize("model", ["..", ".", "", " ", "...", ". ."])
+def test_local_rejects_unusable_model_names(tmp_path, env, monkeypatch, capsys, model):
+    monkeypatch.setattr(cli, "make_ollama", lambda host: cli.OllamaClient(host, http=FakeLocalHttp()))
+    args = _local_args(tmp_path)
+    args[args.index("--model") + 1] = model
+    assert cli.main(args) == 2
+    assert "model" in capsys.readouterr().err
+    assert not (tmp_path / "parent" / "series.json").exists()
+
+
+def test_local_slug_with_separators_stays_inside_local(tmp_path, env, monkeypatch):
+    monkeypatch.setattr(cli, "make_ollama", lambda host: cli.OllamaClient(host, http=FakeLocalHttp()))
+    args = _local_args(tmp_path)
+    args[args.index("--model") + 1] = "a/../b"
+    assert cli.main(args) == 0
+    dirs = [p for p in (tmp_path / "parent" / "local").iterdir()]
+    assert len(dirs) == 1 and (dirs[0] / "series.json").is_file()
+    assert not (tmp_path / "parent" / "series.json").exists()
+
+
+def test_local_refuses_a_non_local_host(tmp_path, env, monkeypatch, capsys):
+    made = []
+    monkeypatch.setattr(cli, "make_ollama", lambda host: made.append(host))
+    assert cli.main(_local_args(tmp_path, "--host", "http://10.0.0.5:11434")) == 2
+    assert "leave this machine" in capsys.readouterr().err
+    assert made == [] and not (tmp_path / "parent" / "local").exists()
+
+
+def test_local_writes_no_series_before_ollama_answers(tmp_path, env, monkeypatch):
+    monkeypatch.setattr(cli, "make_ollama", lambda host: cli.OllamaClient(host, http=FakeLocalHttp(refuse=True)))
+    assert cli.main(_local_args(tmp_path)) == 2
+    assert not (tmp_path / "parent" / "local").exists()
+
+
 def test_local_rejects_malformed_skills(tmp_path, env, capsys):
     assert cli.main(["local", "--series", str(tmp_path / "p"), "--skills", "extract-terms",
                      "--plugins-root", str(DEMO_PLUGINS)]) == 2

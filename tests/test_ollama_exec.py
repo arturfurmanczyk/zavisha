@@ -132,3 +132,61 @@ def test_resume_local(tmp_path, plugins):
     assert n == 1 and len(http2.calls) == 1  # the finished run is not repeated
     recs = load_records(series)
     assert recs[keys[0].id].last_message == "TERM-01 first" and recs[keys[1].id].last_message == "TERM-01 second"
+
+
+def _run(tmp_path, plugins, script, case=None):
+    cases, keys = _setup(case or _case())
+    http = FakeHttp(script)
+    series = tmp_path / "series"
+    run_local(series, cases, OllamaClient("http://localhost:11434", http=http), MODEL, keys=keys, plugins_root=plugins)
+    return http, load_records(series)[keys[0].id]
+
+
+def test_pending_skill_context_follows_the_tool_results(tmp_path, plugins):
+    http, rec = _run(tmp_path, plugins, [
+        _answer("", [_tool_call("Skill", {"skill": "demo:extract-terms"})]), _answer("TERM-01 x")])
+    tail = http.calls[1][2]["messages"][-3:]
+    assert [m["role"] for m in tail] == ["assistant", "tool", "user"]
+    assert tail[1]["content"].startswith("Launching skill") and "List TERM-NN lines" in tail[2]["content"]
+    assert rec.status == "done"
+
+
+def test_two_tool_calls_in_one_turn(tmp_path, plugins):
+    http, rec = _run(tmp_path, plugins, [
+        _answer("", [_tool_call(), _tool_call("Glob", {"pattern": "**/*.md", "path": "C:/plugins/demo"})]),
+        _answer("done")])
+    msgs = http.calls[1][2]["messages"]
+    assert [m["role"] for m in msgs[-3:]] == ["assistant", "tool", "tool"]
+    assert len(msgs[-3]["tool_calls"]) == 2
+    assert [m["tool_name"] for m in msgs[-2:]] == ["Read", "Glob"]
+    assert rec.tool_calls == ["Read", "Glob"]
+
+
+def test_string_arguments_are_parsed(tmp_path, plugins):
+    call = {"function": {"name": "Read", "arguments": '{"file_path": "C:/plugins/demo/references/notes.md"}'}}
+    http, rec = _run(tmp_path, plugins, [_answer("", [call]), _answer("ok")])
+    assert "alpha" in http.calls[1][2]["messages"][-1]["content"] and rec.status == "done"
+
+
+def test_malformed_arguments_make_the_run_an_error(tmp_path, plugins):
+    call = {"function": {"name": "Read", "arguments": "{not json"}}
+    http, rec = _run(tmp_path, plugins, [_answer("", [call])])
+    assert rec.status == "error" and "unusable Ollama answer" in rec.error
+
+
+def test_resume_from_a_mid_run_pending_record(tmp_path, plugins):
+    cases, keys = _setup(_case())
+    series = tmp_path / "series"
+    http1 = FakeHttp([_answer("", [_tool_call()]), ConnectionRefusedError("gone")])
+    with pytest.raises(OllamaUnavailable):
+        run_local(series, cases, OllamaClient("http://localhost:11434", http=http1), MODEL, keys=keys,
+                  plugins_root=plugins)
+    rec = load_records(series)[keys[0].id]
+    assert rec.status == "pending" and rec.turns == 1
+    http2 = FakeHttp([_answer("TERM-01 end")])
+    run_local(series, cases, OllamaClient("http://localhost:11434", http=http2), MODEL, keys=keys,
+              plugins_root=plugins)
+    assert len(http2.calls) == 1  # the first turn is not repeated
+    assert http2.calls[0][2]["messages"][-1]["role"] == "tool"
+    rec = load_records(series)[keys[0].id]
+    assert (rec.status, rec.turns) == ("done", 2)
