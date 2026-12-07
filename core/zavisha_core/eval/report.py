@@ -1,0 +1,373 @@
+"""Evaluation report: pass rates with and without the skill, flakiness, judges, fidelity, cost, release bar.
+
+Everything is computed from files in a series directory (run records and grade files); nothing here calls
+a model. Per-run verdicts reuse ``graders.record_verdict``.
+
+Runs counted per skill are the queue runs (executor batch or ollama) in ``<series>/runs``. Native runs live
+in the sub-series ``<series>/native`` and feed fidelity, critical failures and cost; they are not part of
+the pass rates.
+"""
+from __future__ import annotations
+
+import datetime
+import itertools
+import json
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .budget import PAID_JUDGE, cost, load_prices
+from .cases import CASE_TYPES
+from .graders import GraderResult, record_verdict, scored_graders
+from .native import NATIVE_JUDGE, native_dir
+from .suite import RunRecord, SuiteCase, _atomic_write, load_records
+
+PASS_RATE_BAR = 0.8
+FIDELITY_WARN_BELOW = 0.8
+_NON_JUDGE_DIRS = ("deterministic", "native")
+
+
+@dataclass
+class SkillStats:
+    cases: int
+    runs_with: int
+    runs_without: int
+    pass_with: float | None
+    pass_without: float | None
+    delta: float | None
+    unverified: int
+    critical_failures: int
+    flaky_cases: list[str]
+    missing_types: list[str]
+    release_ready: bool
+    release_conditions: dict[str, bool] = field(default_factory=dict)
+
+
+@dataclass
+class CriticalFailure:
+    run: str  # RunKey.id
+    grader: str
+    arm: str
+
+
+@dataclass
+class EvalReport:
+    per_skill: dict[str, SkillStats]
+    per_plugin: dict[str, dict]
+    critical_failures: list[CriticalFailure]
+    judge_agreement: dict[str, dict]
+    fidelity: dict
+    cost_usd: dict
+    meta: dict
+
+
+# ----- reading the series ----------------------------------------------------------------------------
+
+
+def _read_json(path: Path) -> dict | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+
+
+def _det_results(series_dir: Path, sub: str, cid: str) -> list[GraderResult] | None:
+    data = _read_json(series_dir / "grades" / sub / f"{cid}.json")
+    if data is None:
+        return None
+    return [GraderResult(r["name"], r["status"], r.get("explanation", ""), bool(r.get("critical")))
+            for r in data.get("results", [])]
+
+
+def _judge_verdicts(series_dir: Path, judge: str, cid: str) -> dict[str, str]:
+    data = _read_json(series_dir / "grades" / judge / f"{cid}.json") or {}
+    return {name: str(v.get("verdict")) for name, v in (data.get("verdicts") or {}).items()}
+
+
+def _expected_llm(cases: dict[str, SuiteCase] | None, rec: RunRecord) -> list[str]:
+    if not cases:
+        return []
+    k = rec.key
+    sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
+    if sc is None:
+        return []
+    return [str(g["name"]) for g in scored_graders(sc.case.graders, k.arm) if g.get("type") == "llm"]
+
+
+@dataclass
+class _Run:
+    rec: RunRecord
+    verdict: str
+    results: list[GraderResult]
+    llm: dict[str, str]
+
+
+def _evaluate(series_dir: Path, det_sub: str, judge: str, cases: dict[str, SuiteCase] | None) -> list[_Run]:
+    runs: list[_Run] = []
+    for rec in load_records(series_dir).values():
+        cid = rec.key.custom_id
+        results = _det_results(series_dir, det_sub, cid)
+        llm = _judge_verdicts(series_dir, judge, cid)
+        if results is None:  # never graded: not a pass
+            verdict = "failed" if rec.status == "done" and rec.stop == "max_turns" else "unverified"
+            results = []
+        else:
+            verdict = record_verdict(rec, results, llm, _expected_llm(cases, rec))
+        runs.append(_Run(rec, verdict, results, llm))
+    return runs
+
+
+def _rate(passed: int, failed: int) -> float | None:
+    return passed / (passed + failed) if passed + failed else None
+
+
+def _majority(verdicts: list[str]) -> str:
+    c = Counter(v for v in verdicts if v in ("passed", "failed"))
+    if c["passed"] > c["failed"]:
+        return "passed"
+    if c["failed"] > c["passed"]:
+        return "failed"
+    return "unverified"  # tie or nothing verified
+
+
+def _inferred_type(case_id: str) -> str | None:
+    for t in CASE_TYPES:
+        if case_id == t or case_id.startswith(t + "-"):
+            return t
+    return None
+
+
+# ----- sections --------------------------------------------------------------------------------------
+
+
+def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, SuiteCase] | None
+                 ) -> tuple[dict[str, SkillStats], list[str]]:
+    by_skill: dict[str, list[_Run]] = {}
+    for r in runs:
+        by_skill.setdefault(f"{r.rec.key.plugin}/{r.rec.key.skill}", []).append(r)
+    suite_cases: dict[str, set[str]] = {}
+    suite_types: dict[tuple[str, str], str] = {}
+    for key, sc in (cases or {}).items():
+        skill = f"{sc.plugin}/{sc.skill}"
+        by_skill.setdefault(skill, [])
+        suite_cases.setdefault(skill, set()).add(sc.case.id)
+        suite_types[(skill, sc.case.id)] = sc.case.type
+    crit_native = Counter(f"{r.rec.key.plugin}/{r.rec.key.skill}" for r in native_runs
+                          if r.rec.key.arm == "with" and _critical_hits(r))
+    uncovered: list[str] = []
+    out: dict[str, SkillStats] = {}
+    for skill in sorted(by_skill):
+        rs = by_skill[skill]
+        seen_cases = {r.rec.key.case for r in rs}
+        all_cases = seen_cases | suite_cases.get(skill, set())
+        uncovered += [f"{skill}/{c}" for c in sorted(all_cases - seen_cases)]
+        arms = {a: [r for r in rs if r.rec.key.arm == a] for a in ("with", "without")}
+        count = {a: Counter(r.verdict for r in arms[a]) for a in arms}
+        pass_with = _rate(count["with"]["passed"], count["with"]["failed"])
+        pass_without = _rate(count["without"]["passed"], count["without"]["failed"])
+        delta = None if pass_with is None or pass_without is None else pass_with - pass_without
+        flaky = sorted({case for a in arms for case in {r.rec.key.case for r in arms[a]}
+                        if len({r.verdict for r in arms[a] if r.rec.key.case == case
+                                and r.verdict in ("passed", "failed")}) > 1})
+        critical = sum(len(_critical_hits(r)) for r in arms["with"]) + crit_native[skill]
+        covered_types: set[str] = set()
+        for case in {r.rec.key.case for r in arms["with"]}:
+            t = suite_types.get((skill, case)) or _inferred_type(case)
+            if t:
+                covered_types.add(t)
+        missing = [t for t in CASE_TYPES if t not in covered_types]
+        conditions = {
+            "no_critical_failures": critical == 0,
+            "pass_rate_at_least_0.8": pass_with is not None and pass_with >= PASS_RATE_BAR,
+            "not_worse_than_without": delta is not None and delta >= 0,
+            "all_case_types_present": not missing,
+        }
+        out[skill] = SkillStats(
+            cases=len(all_cases), runs_with=len(arms["with"]), runs_without=len(arms["without"]),
+            pass_with=pass_with, pass_without=pass_without, delta=delta,
+            unverified=sum(1 for r in rs if r.verdict == "unverified"), critical_failures=critical,
+            flaky_cases=flaky, missing_types=missing, release_ready=all(conditions.values()),
+            release_conditions=conditions)
+    return out, uncovered
+
+
+def _critical_hits(r: _Run) -> list[str]:
+    hits = [x.name for x in r.results if x.critical and x.status == "failed"]
+    hits += [n for n, v in r.llm.items() if n.startswith("critical-") and v == "fail"]
+    return hits
+
+
+def _critical_list(runs: list[_Run]) -> list[CriticalFailure]:
+    rows = [CriticalFailure(r.rec.key.id, name, r.rec.key.arm) for r in runs for name in _critical_hits(r)]
+    return sorted(rows, key=lambda c: (c.run, c.grader))
+
+
+def _judge_agreement(series_dir: Path) -> dict[str, dict]:
+    root = series_dir / "grades"
+    judges = sorted(p.name for p in root.iterdir() if p.is_dir() and p.name not in _NON_JUDGE_DIRS) \
+        if root.is_dir() else []
+    data = {j: {p.stem: _judge_verdicts(series_dir, j, p.stem) for p in (root / j).glob("*.json")}
+            for j in judges}
+    out: dict[str, dict] = {}
+    for a, b in itertools.combinations(judges, 2):
+        common = agree = 0
+        for cid in sorted(set(data[a]) & set(data[b])):
+            for grader in sorted(set(data[a][cid]) & set(data[b][cid])):
+                va, vb = data[a][cid][grader], data[b][cid][grader]
+                if va in ("pass", "fail") and vb in ("pass", "fail"):
+                    common += 1
+                    agree += va == vb
+        out[f"{a} vs {b}"] = {"common": common, "agree": agree, "rate": agree / common if common else None}
+    return out
+
+
+def _fidelity(runs: list[_Run], native_runs: list[_Run]) -> dict:
+    native: dict[str, list[str]] = {}
+    for r in native_runs:
+        if r.rec.key.arm == "with":
+            native.setdefault(_case_key(r), []).append(r.verdict)
+    queue: dict[str, list[str]] = {}
+    for r in runs:
+        if r.rec.key.arm == "with" and r.rec.executor in ("batch", "ollama"):
+            queue.setdefault(_case_key(r), []).append(r.verdict)
+    rows = []
+    for case in sorted(native):
+        n, q = _majority(native[case]), _majority(queue.get(case, []))
+        rows.append({"case": case, "native": n, "queue": q, "agree": n == q and n != "unverified"})
+    agree = sum(1 for r in rows if r["agree"])
+    return {"cases": rows, "compared": len(rows), "agree": agree, "rate": agree / len(rows) if rows else None}
+
+
+def _case_key(r: _Run) -> str:
+    k = r.rec.key
+    return f"{k.plugin}/{k.skill}/{k.case}"
+
+
+def _costs(series_dir: Path, runs: list[_Run], native_runs: list[_Run], prices: dict) -> dict:
+    by_exec: dict[str, float] = {}
+    for r in runs:
+        if r.rec.executor == "batch":
+            by_exec["batch"] = by_exec.get("batch", 0.0) + cost(r.rec.usage, r.rec.model, prices, batch=True)
+        else:
+            by_exec[r.rec.executor] = by_exec.get(r.rec.executor, 0.0) + r.rec.cost_usd
+    if native_runs:
+        by_exec["native"] = sum(r.rec.cost_usd for r in native_runs)
+    by_judge: dict[str, float] = {}
+    root = series_dir / "grades"
+    for judge in sorted(p.name for p in root.iterdir() if p.is_dir() and p.name not in _NON_JUDGE_DIRS) \
+            if root.is_dir() else []:
+        total = 0.0
+        if judge == PAID_JUDGE:
+            for p in sorted((root / judge).glob("*.json")):
+                d = json.loads(p.read_text(encoding="utf-8"))
+                total += cost(d.get("usage") or {}, d["model"], prices, batch=True)
+        by_judge[judge] = total
+    by_exec = dict(sorted(by_exec.items()))
+    return {"total": sum(by_exec.values()) + sum(by_judge.values()),
+            "by_executor": by_exec, "by_judge": by_judge,
+            "note": f"native cost includes its own judge ({NATIVE_JUDGE}); codex and ollama are priced 0"}
+
+
+# ----- public API ------------------------------------------------------------------------------------
+
+
+def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
+                 cases: dict[str, SuiteCase] | None = None, today: str | None = None) -> EvalReport:
+    series_dir = Path(series_dir)
+    runs = _evaluate(series_dir, "deterministic", primary_judge, cases)
+    sub = native_dir(series_dir)
+    native_runs = _evaluate(sub, "native", NATIVE_JUDGE, cases) if (sub / "runs").is_dir() else []
+    per_skill, uncovered = _skill_stats(runs, native_runs, cases)
+    plugins: dict[str, list[str]] = {}
+    for skill in per_skill:
+        plugins.setdefault(skill.split("/")[0], []).append(skill)
+    per_plugin = {p: {"skills": sorted(s), "release_ready": all(per_skill[x].release_ready for x in s)}
+                  for p, s in sorted(plugins.items())}
+    meta = {
+        "date": today or datetime.date.today().isoformat(),
+        "series": series_dir.name,
+        "primary_judge": primary_judge,
+        "models": sorted({r.rec.model for r in runs + native_runs}),
+        "runs": {"queue": len(runs), "native": len(native_runs)},
+        "uncovered_cases": uncovered,
+        "case_types_source": "suite" if cases is not None else "inferred from case ids in the run records",
+    }
+    return EvalReport(per_skill, per_plugin, _critical_list(runs + native_runs), _judge_agreement(series_dir),
+                      _fidelity(runs, native_runs), _costs(series_dir, runs, native_runs, load_prices()), meta)
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x * 100:.0f}%"
+
+
+def render_markdown(r: EvalReport) -> str:
+    ready = [s for s, v in r.per_skill.items() if v.release_ready]
+    fid = r.fidelity
+    L: list[str] = ["# Evaluation report", "", "## Summary", ""]
+    L.append(f"- Skills evaluated: {len(r.per_skill)}; ready for 1.x: {len(ready)} "
+             f"({', '.join(ready) if ready else 'none'}).")
+    L.append(f"- Critical failures: {len(r.critical_failures)}.")
+    L.append(f"- Runs: {r.meta['runs']['queue']} queue, {r.meta['runs']['native']} native; "
+             f"unverified: {sum(v.unverified for v in r.per_skill.values())}.")
+    if r.meta["uncovered_cases"]:
+        L.append(f"- Cases without any run: {len(r.meta['uncovered_cases'])}.")
+    if fid["rate"] is not None and fid["rate"] < FIDELITY_WARN_BELOW:
+        L.append(f"- WARNING: fidelity agreement is {_pct(fid['rate'])}, below 80%. "
+                 "Queue results are less reliable than the native runner.")
+    L += ["", "## Per skill", "",
+          "| Skill | Cases | Runs with | Runs without | Pass with | Pass without | Delta | Unverified | "
+          "Critical | Flaky cases | Missing types | 1.x |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for name, v in r.per_skill.items():
+        d = "n/a" if v.delta is None else f"{v.delta * 100:+.0f} pp"
+        L.append(f"| {name} | {v.cases} | {v.runs_with} | {v.runs_without} | {_pct(v.pass_with)} | "
+                 f"{_pct(v.pass_without)} | {d} | {v.unverified} | {v.critical_failures} | "
+                 f"{', '.join(v.flaky_cases) or '-'} | {', '.join(v.missing_types) or '-'} | "
+                 f"{'ready' if v.release_ready else 'not ready'} |")
+    L += ["", "Plugins ready for 1.0.0: " + (", ".join(p for p, v in r.per_plugin.items() if v["release_ready"])
+                                             or "none"), "", "## Critical failures", ""]
+    L += ([f"- {c.run} (grader `{c.grader}`, arm {c.arm})" for c in r.critical_failures]
+          or ["None."])
+    L += ["", "## Judges", ""]
+    L += ([f"- {pair}: {a['common']} common grades, {_pct(a['rate'])} agree" for pair, a in r.judge_agreement.items()]
+          or ["Only one judge graded this series."])
+    L += ["", "## Fidelity", ""]
+    if fid["compared"]:
+        L.append(f"Agreement between native and queue: {fid['agree']} of {fid['compared']} ({_pct(fid['rate'])}).")
+        L += ["", "| Case | Native | Queue | Agree |", "|---|---|---|---|"]
+        L += [f"| {c['case']} | {c['native']} | {c['queue']} | {'yes' if c['agree'] else 'no'} |"
+              for c in fid["cases"]]
+    else:
+        L.append("No native results in this series.")
+    c = r.cost_usd
+    L += ["", "## Cost", "", f"Total: ${c['total']:.2f}", ""]
+    L += [f"- Executor {k}: ${v:.2f}" for k, v in c["by_executor"].items()]
+    L += [f"- Judge {k}: ${v:.2f}" for k, v in c["by_judge"].items()]
+    L += ["", "## Method and limits", "",
+          f"- Date {r.meta['date']}; models: {', '.join(r.meta['models']) or 'none'}; "
+          f"primary judge {r.meta['primary_judge']}.",
+          "- A run passes only with no execution error, every scored regex and tool_used grader passed, and "
+          "every llm grader passed by the primary judge. A judge error makes the run unverified; "
+          "a run stopped at max turns counts as failed.",
+          "- Pass rate is passed / (passed + failed); unverified runs are counted separately. "
+          "Delta is pass with minus pass without. Flaky means runs of one arm disagree.",
+          "- Release bar for 1.x (pending owner confirmation): zero critical failures in the with arm, "
+          "pass rate at least 0.8, not lower than without the skill, and all four case types "
+          "(hard, valid, incomplete, injection) present. A plugin gets 1.0.0 when every skill with cases passes. "
+          "Without a without-arm result a skill is not ready.",
+          "- Case types are taken from cases that have runs in the with arm; "
+          f"source: {r.meta['case_types_source']}.",
+          "- Fidelity compares the majority of native with runs to the majority of queue with runs; a tie or "
+          "no verified run is unverified and counts as disagreement.",
+          "- Pass rates cover queue runs only; native runs feed fidelity, critical failures and cost."]
+    if r.meta["uncovered_cases"]:
+        L.append("- Cases without runs: " + ", ".join(r.meta["uncovered_cases"]) + ".")
+    return "\n".join(L) + "\n"
+
+
+def write_report(r: EvalReport, out_dir: Path) -> tuple[Path, Path]:
+    out_dir = Path(out_dir)
+    md, js = out_dir / "report.md", out_dir / "report.json"
+    _atomic_write(md, render_markdown(r))
+    _atomic_write(js, json.dumps(asdict(r), ensure_ascii=False, indent=2) + "\n")
+    return md, js

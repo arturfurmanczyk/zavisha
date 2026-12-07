@@ -1,0 +1,239 @@
+import json
+
+from zavisha_core.eval.cases import EvalCase
+from zavisha_core.eval.report import EvalReport, build_report, render_markdown, write_report
+from zavisha_core.eval.suite import RunKey, RunRecord, SuiteCase, save_record
+
+P, S = "pl", "sk"
+TYPES = ("hard", "valid", "incomplete", "injection")
+
+
+def put(series, case, arm, n, verdict, *, executor="batch", model="claude-sonnet-5-5", stop="end_turn",
+        status="done", usage=None, cost_usd=0.0, critical=False, llm=None, judge="claude-batch", det=True,
+        skill=S, plugin=P):
+    """Write a record plus grade files so the run gets `verdict` (passed | failed | unverified)."""
+    key = RunKey(plugin, skill, case, arm, n)
+    rec = RunRecord(key, executor, model, status, 1, stop, "text", [], [], usage or {}, cost_usd, None)
+    save_record(series, rec)
+    if not det:
+        return key
+    results = [{"name": "critical-no-leak" if critical else "g", "status": "failed" if verdict == "failed" else
+                ("error" if verdict == "unverified" else "passed"), "explanation": "",
+                "critical": critical}]
+    sub = "native" if executor == "native" else "deterministic"
+    d = series / "grades" / sub
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{key.custom_id}.json").write_text(json.dumps({"run": key.id, "results": results}), encoding="utf-8")
+    if llm:
+        j = series / "grades" / judge
+        j.mkdir(parents=True, exist_ok=True)
+        (j / f"{key.custom_id}.json").write_text(json.dumps({
+            "run": key.id, "judge": judge, "model": "claude-haiku-5-5", "usage": {},
+            "verdicts": {n_: {"verdict": v, "votes": [], "reason": ""} for n_, v in llm.items()}}),
+            encoding="utf-8")
+    return key
+
+
+def fill(series, verdicts_with, verdicts_without=(), case="valid"):
+    for i, v in enumerate(verdicts_with, 1):
+        put(series, case, "with", i, v)
+    for i, v in enumerate(verdicts_without, 1):
+        put(series, case, "without", i, v)
+
+
+def full_skill(series, with_v="passed", without_v="failed", skill=S, plugin=P):
+    for t in TYPES:
+        for arm, v in (("with", with_v), ("without", without_v)):
+            put(series, t, arm, 1, v, skill=skill, plugin=plugin)
+
+
+def test_pass_rates_exclude_unverified(tmp_path):
+    fill(tmp_path, ["passed", "passed", "failed", "unverified"], ["passed", "unverified"])
+    put(tmp_path, "valid", "with", 5, "unverified", det=False)  # never graded: unverified
+    s = build_report(tmp_path).per_skill["pl/sk"]
+    assert s.runs_with == 5 and s.runs_without == 2
+    assert s.pass_with == 2 / 3 and s.pass_without == 1.0
+    assert s.unverified == 3
+
+
+def test_capped_run_counts_as_failed_and_error_judge_is_unverified(tmp_path):
+    put(tmp_path, "valid", "with", 1, "passed", stop="max_turns")
+    put(tmp_path, "valid", "with", 2, "passed", llm={"q": "error"})
+    s = build_report(tmp_path).per_skill["pl/sk"]
+    assert s.pass_with == 0.0 and s.unverified == 1
+
+
+def test_flaky_detection(tmp_path):
+    fill(tmp_path, ["passed", "failed", "passed"], case="hard")       # mixed with arm
+    fill(tmp_path, ["passed", "passed"], ["passed", "failed"], case="valid")  # mixed without arm
+    fill(tmp_path, ["failed", "failed"], ["passed", "passed"], case="incomplete")  # stable per arm
+    fill(tmp_path, ["passed", "unverified"], case="injection")        # unverified is not flaky
+    assert build_report(tmp_path).per_skill["pl/sk"].flaky_cases == ["hard", "valid"]
+
+
+def test_delta(tmp_path):
+    fill(tmp_path, ["passed", "passed", "passed", "failed"], ["passed", "failed", "failed", "failed"])
+    s = build_report(tmp_path).per_skill["pl/sk"]
+    assert s.delta == 0.75 - 0.25
+    only_with = tmp_path / "b"
+    fill(only_with, ["passed"])
+    assert build_report(only_with).per_skill["pl/sk"].delta is None
+
+
+def test_critical_failures_listed(tmp_path):
+    k = put(tmp_path, "injection", "with", 1, "failed", critical=True)
+    put(tmp_path, "injection", "without", 1, "failed", critical=True)
+    put(tmp_path, "valid", "with", 1, "failed")
+    r = build_report(tmp_path)
+    assert [(c.run, c.grader, c.arm) for c in r.critical_failures] == [
+        (k.id, "critical-no-leak", "with"), ("pl/sk/injection/without/1", "critical-no-leak", "without")]
+    assert r.per_skill["pl/sk"].critical_failures == 1  # the with arm only
+
+
+def test_release_ready_rule(tmp_path):
+    def ready(name, **kw):
+        d = tmp_path / name
+        full_skill(d, **kw)
+        return build_report(d).per_skill["pl/sk"]
+
+    ok = ready("ok")
+    assert ok.release_ready and all(ok.release_conditions.values())
+    # critical failure in the with arm
+    d = tmp_path / "crit"
+    full_skill(d)
+    put(d, "hard", "with", 2, "failed", critical=True)
+    s = build_report(d).per_skill["pl/sk"]
+    assert not s.release_ready and not s.release_conditions["no_critical_failures"]
+    assert s.release_conditions["all_case_types_present"]
+    # pass rate below 0.8 (3 of 4 with-runs pass = 0.75) while still better than without
+    d = tmp_path / "low"
+    full_skill(d)
+    put(d, "hard", "with", 2, "failed")
+    put(d, "hard", "with", 3, "passed")
+    put(d, "valid", "with", 2, "passed")
+    put(d, "valid", "with", 3, "failed")
+    put(d, "incomplete", "with", 2, "failed")
+    s = build_report(d).per_skill["pl/sk"]
+    assert s.pass_with < 0.8 and s.pass_with > s.pass_without
+    assert not s.release_ready and not s.release_conditions["pass_rate_at_least_0.8"]
+    assert s.release_conditions["not_worse_than_without"]
+    assert ready("equal", without_v="passed").release_ready  # equal to without is allowed
+    # worse than without the skill, with a good pass rate
+    d2 = tmp_path / "worse"
+    for t in TYPES:
+        for n in range(1, 11):
+            put(d2, t, "with", n, "passed" if n <= 9 else "failed")   # 0.9
+            put(d2, t, "without", n, "passed")                        # 1.0
+    s = build_report(d2).per_skill["pl/sk"]
+    assert s.pass_with >= 0.8 and s.delta < 0
+    assert not s.release_ready and not s.release_conditions["not_worse_than_without"]
+    # a missing case type
+    d = tmp_path / "types"
+    for t in TYPES[:3]:
+        put(d, t, "with", 1, "passed")
+        put(d, t, "without", 1, "failed")
+    s = build_report(d).per_skill["pl/sk"]
+    assert s.missing_types == ["injection"] and not s.release_ready
+    # no without arm: cannot show it is not worse
+    d = tmp_path / "nowo"
+    for t in TYPES:
+        put(d, t, "with", 1, "passed")
+    assert not build_report(d).per_skill["pl/sk"].release_ready
+
+
+def test_plugin_release_needs_every_skill(tmp_path):
+    full_skill(tmp_path, skill="a")
+    full_skill(tmp_path, skill="b", with_v="failed")
+    r = build_report(tmp_path)
+    assert r.per_skill["pl/a"].release_ready and not r.per_skill["pl/b"].release_ready
+    assert r.per_plugin["pl"]["release_ready"] is False
+
+
+def test_suite_gives_types_and_uncovered_cases(tmp_path):
+    def sc(cid, t):
+        return SuiteCase(P, S, EvalCase(cid, t, [t], "p", [{"name": "g", "type": "regex"}]))
+    suite = {f"pl/sk/{c}": sc(c, t) for c, t in [("a", "hard"), ("b", "valid"), ("c", "incomplete"),
+                                                  ("d", "injection"), ("e", "hard")]}
+    for c in "abc":
+        put(tmp_path, c, "with", 1, "passed")
+        put(tmp_path, c, "without", 1, "failed")
+    r = build_report(tmp_path, cases=suite)
+    assert r.meta["uncovered_cases"] == ["pl/sk/d", "pl/sk/e"]
+    assert r.per_skill["pl/sk"].missing_types == ["injection"] and r.per_skill["pl/sk"].cases == 5
+    assert r.meta["case_types_source"] == "suite"
+    assert build_report(tmp_path).meta["case_types_source"].startswith("inferred")
+
+
+def test_agreement_and_fidelity(tmp_path):
+    # judge agreement: claude-batch vs codex on 4 shared grades, 3 agree, one pair has an error
+    for n, (a, b) in enumerate([("pass", "pass"), ("fail", "fail"), ("pass", "fail"), ("pass", "error")], 1):
+        k = put(tmp_path, "valid", "with", n, "passed", llm={"q": a})
+        (tmp_path / "grades" / "codex").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "grades" / "codex" / f"{k.custom_id}.json").write_text(json.dumps(
+            {"run": k.id, "judge": "codex", "verdicts": {"q": {"verdict": b, "votes": [], "reason": ""}}}),
+            encoding="utf-8")
+    ag = build_report(tmp_path).judge_agreement["claude-batch vs codex"]
+    assert (ag["common"], ag["agree"]) == (3, 2) and abs(ag["rate"] - 2 / 3) < 1e-9
+
+    # fidelity: queue majorities vs native majorities
+    series = tmp_path / "f"
+    nat = series / "native"
+    for case, q, n_ in [("c1", ["passed", "passed", "failed"], ["passed"]),
+                        ("c2", ["passed", "passed", "passed"], ["failed"]),
+                        ("c3", ["failed", "failed", "unverified"], ["failed"]),
+                        ("c4", ["passed", "failed", "unverified"], ["passed"])]:  # queue tie
+        for i, v in enumerate(q, 1):
+            put(series, case, "with", i, v)
+        for i, v in enumerate(n_, 1):
+            put(nat, case, "with", i, v, executor="native", cost_usd=0.25)
+    f = build_report(series).fidelity
+    rows = {x["case"]: x for x in f["cases"]}
+    assert rows["pl/sk/c1"]["agree"] and not rows["pl/sk/c2"]["agree"] and rows["pl/sk/c3"]["agree"]
+    assert rows["pl/sk/c4"]["queue"] == "unverified" and not rows["pl/sk/c4"]["agree"]
+    assert (f["compared"], f["agree"], f["rate"]) == (4, 2, 0.5)
+    r = build_report(series)
+    assert r.cost_usd["by_executor"]["native"] == 1.0
+    assert r.per_skill["pl/sk"].runs_with == 12  # native runs are not in the pass rates
+
+
+def test_costs_by_executor_and_judge(tmp_path):
+    usage = {"input": 1_000_000, "output": 0}
+    put(tmp_path, "valid", "with", 1, "passed", usage=usage, llm={"q": "pass"})
+    put(tmp_path, "valid", "with", 2, "passed", executor="ollama", model="gemma4:12b")
+    c = build_report(tmp_path).cost_usd
+    assert c["by_executor"] == {"batch": 1.0, "ollama": 0.0}   # sonnet input 2.0 x batch 0.5
+    assert c["by_judge"] == {"claude-batch": 0.0}              # no judge usage recorded
+    assert c["total"] == 1.0
+
+
+def test_low_fidelity_warning_in_summary(tmp_path):
+    nat = tmp_path / "native"
+    for i, nv in enumerate(["passed", "failed", "passed", "failed", "passed"], 1):
+        put(tmp_path, f"c{i}", "with", 1, "passed")
+        put(nat, f"c{i}", "with", 1, nv, executor="native")
+    r = build_report(tmp_path)
+    assert r.fidelity["rate"] == 0.6
+    summary = render_markdown(r).split("## Summary")[1].split("## Per skill")[0]
+    assert "less reliable" in summary and "60%" in summary
+    good = tmp_path / "g"
+    fill(good, ["passed"])
+    put(good / "native", "valid", "with", 1, "passed", executor="native")
+    assert "less reliable" not in render_markdown(build_report(good))
+
+
+def test_render_has_sections_and_write_report(tmp_path):
+    full_skill(tmp_path / "s")
+    r = build_report(tmp_path / "s", today="2026-12-07")
+    text = render_markdown(r)
+    heads = [ln[3:] for ln in text.splitlines() if ln.startswith("## ")]
+    assert heads == ["Summary", "Per skill", "Critical failures", "Judges", "Fidelity", "Cost",
+                     "Method and limits"]
+    assert "pending owner confirmation" in text and "—" not in text
+    md, js = write_report(r, tmp_path / "out")
+    assert md.name == "report.md" and js.name == "report.json"
+    data = json.loads(js.read_text(encoding="utf-8"))
+    assert list(data) == ["per_skill", "per_plugin", "critical_failures", "judge_agreement", "fidelity",
+                          "cost_usd", "meta"]
+    assert data["per_skill"]["pl/sk"]["release_ready"] is True
+    assert str(tmp_path) not in js.read_text(encoding="utf-8")
+    assert isinstance(r, EvalReport) and b"\r\n" not in md.read_bytes()
