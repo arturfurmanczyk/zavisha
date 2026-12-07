@@ -31,7 +31,7 @@ from ..spec_engine import run_bounded
 from .batch_exec import (USAGE_FIELDS, BatchClient, _open_round, _read_round, _round_paths, _submit_round,
                          _wait_ended, _write_round)
 from .graders import scored_graders
-from .suite import SuiteCase, _atomic_write, load_records
+from .suite import SuiteCase, _atomic_write, load_records, series_both_arms
 
 JUDGE_ROUNDS_DIR = "judge_rounds"
 JUDGE_MAX_TOKENS = 2000
@@ -325,13 +325,14 @@ def _collect(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sam
     series_dir = Path(series_dir)
     items: list[JudgeItem] = []
     owner: dict[str, tuple[str, str, str]] = {}
+    both_arms = series_both_arms(series_dir)
     for rec in load_records(series_dir).values():
         k = rec.key
         sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
         if rec.status != "done" or sc is None:
             continue
         done = _read_grade(_grade_path(series_dir, judge_name, k.custom_id)).get("verdicts") or {}
-        for g in scored_graders(sc.case.graders, k.arm):
+        for g in scored_graders(sc.case.graders, k.arm, both_arms=both_arms):
             name = str(g.get("name"))
             if g.get("type") != "llm" or (done.get(name) or {}).get("verdict") in VERDICTS:
                 continue

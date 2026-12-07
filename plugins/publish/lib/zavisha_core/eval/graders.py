@@ -3,7 +3,12 @@
 Mirrors the native `claude plugin eval` runner: regex graders look at the final response
 (`target: last_message`, the only target supported here), `tool_used` counts tool calls, and
 graders the native runner marks `withOnly` (`tool_used` of `Skill`, `arm: with-only`) are not
-scored in the `without` arm.
+scored in the `without` arm. In a series with both arms they are an indicator only (ruling R27, like the
+native runner's with/without ablation): graded in the `with` arm, stored with `indicator: true`, reported
+apart and never part of the run verdict. In a series with only the `with` arm they are scored.
+
+`tool_used` honours `input_match` like the native runner: only calls whose `JSON.stringify(input)` matches
+`new RegExp(input_match)` count; the inputs come from the `tool_use` blocks in the run's messages.
 """
 from __future__ import annotations
 
@@ -15,8 +20,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
+from ..child_env import node_env
 from ..spec_engine import run_bounded
-from .suite import RunRecord, SuiteCase, _atomic_write, load_records
+from .suite import RunRecord, SuiteCase, _atomic_write, load_records, series_both_arms
+
+run = run_bounded  # tests replace this hook
 
 NODE_TIMEOUT_S = 120
 _SCRIPT = Path(__file__).resolve().parent.parent / "data" / "regex_grade.mjs"
@@ -38,8 +46,10 @@ def _result(name: str, status: str, explanation: str) -> GraderResult:
     return GraderResult(name, status, explanation, name.startswith("critical-"))  # type: ignore[arg-type]
 
 
-def grade_regex(items: list[tuple[str, dict, str]], node: str | None = shutil.which("node")) -> dict[str, GraderResult]:
-    """Grade (item_id, grader dict, last_message) triples with one node call; keys are item ids."""
+def grade_regex(items: list[tuple[str, dict, str | dict]], node: str | None = shutil.which("node")
+                ) -> dict[str, GraderResult]:
+    """Grade (item_id, grader dict, last_message) triples with one node call; keys are item ids. A text
+    given as {"json": value} is matched as JSON.stringify(value) (tool_used input_match)."""
     out: dict[str, GraderResult] = {}
     todo: list[tuple[str, dict, str]] = []
     for item_id, g, text in items:
@@ -60,9 +70,10 @@ def grade_regex(items: list[tuple[str, dict, str]], node: str | None = shutil.wh
     if not node:
         return fail_all("node is not installed; regex graders cannot run")
     payload = [{"id": i, "pattern": g.get("pattern", ""), "flags": g.get("flags", ""),
-                "match": g.get("match", "contains"), "text": t} for i, g, t in todo]
+                "match": g.get("match", "contains"),
+                **({"json": t["json"]} if isinstance(t, dict) else {"text": t})} for i, g, t in todo]
     try:
-        proc = run_bounded([node, str(_SCRIPT)], timeout=NODE_TIMEOUT_S, input=json.dumps(payload))
+        proc = run([node, str(_SCRIPT)], timeout=NODE_TIMEOUT_S, input=json.dumps(payload), env=node_env())
     except (OSError, subprocess.TimeoutExpired) as exc:
         return fail_all(f"node failed: {type(exc).__name__}")
     if proc.returncode != 0:
@@ -82,17 +93,54 @@ def grade_regex(items: list[tuple[str, dict, str]], node: str | None = shutil.wh
     return out
 
 
-def grade_tool_used(rec: RunRecord, g: dict) -> GraderResult:
-    """Number of calls to g['tool'] must lie in [min, max] (min defaults to 1, max to unbounded)."""
+def tool_uses(rec: RunRecord) -> list[tuple[str, dict]]:
+    """(name, input) of every tool call, in order, from the assistant messages of the run."""
+    out: list[tuple[str, dict]] = []
+    for m in rec.messages:
+        if m.get("role") != "assistant" or not isinstance(m.get("content"), list):
+            continue
+        for b in m["content"]:
+            if isinstance(b, dict) and b.get("type") == "tool_use":
+                out.append((str(b.get("name")), b.get("input") if isinstance(b.get("input"), dict) else {}))
+    return out
+
+
+def input_match_items(rec: RunRecord, g: dict, prefix: str) -> list[tuple[str, dict, dict]]:
+    """Regex items (item id, grader, {"json": input}) for the calls of g['tool'] when g has input_match."""
+    pattern = g.get("input_match")
+    if not isinstance(pattern, str):
+        return []
+    rx = {"name": str(g.get("name", "tool_used")), "pattern": pattern, "flags": "", "match": "contains"}
+    return [(f"{prefix}::input::{i}", rx, {"json": inp})
+            for i, (name, inp) in enumerate(tool_uses(rec)) if name == g.get("tool")]
+
+
+def grade_tool_used(rec: RunRecord, g: dict, input_results: dict[str, GraderResult] | None = None,
+                    prefix: str = "tu") -> GraderResult:
+    """Number of calls to g['tool'] (only those whose input matches g['input_match'], if set) must lie in
+    [min, max] (min defaults to 1, max to unbounded). `input_results` holds the node results of
+    `input_match_items(rec, g, prefix)`; without it the inputs are matched here with one node call."""
     name = str(g.get("name", "tool_used"))
     tool = g.get("tool")
     if not isinstance(tool, str):
         return _result(name, "error", "tool_used grader has no tool")
     lo, hi = g.get("min", 1), g.get("max")
-    n = sum(1 for t in rec.tool_calls if t == tool)
+    if isinstance(g.get("input_match"), str):
+        items = input_match_items(rec, g, prefix)
+        if input_results is None:
+            input_results = grade_regex(items) if items else {}
+        hits = [input_results.get(i) for i, _, _ in items]
+        bad = next((h for h in hits if h is None or h.status == "error"), "none")
+        if bad != "none":
+            return _result(name, "error", "input_match could not be checked: "
+                           + (bad.explanation if bad is not None else "no result"))
+        n = sum(1 for h in hits if h.status == "passed")
+        what = f"{tool} called {n} time(s) with input matching {g['input_match']}"
+    else:
+        n = sum(1 for t in rec.tool_calls if t == tool)
+        what = f"{tool} called {n} time(s)"
     ok = n >= lo and (hi is None or n <= hi)
-    return _result(name, "passed" if ok else "failed",
-                   f"{tool} called {n} time(s), expected {lo}..{'inf' if hi is None else hi}")
+    return _result(name, "passed" if ok else "failed", f"{what}, expected {lo}..{'inf' if hi is None else hi}")
 
 
 def is_with_only(g: dict) -> bool:
@@ -102,12 +150,21 @@ def is_with_only(g: dict) -> bool:
     return arm == "with-only" or (g.get("type") == "tool_used" and g.get("tool") == "Skill")
 
 
-def scored_graders(graders: list[dict], arm: str) -> list[dict]:
-    """Graders that count in this arm; with-only ones are skipped in `without` (unless that leaves none)."""
-    if arm != "without":
+def scored_graders(graders: list[dict], arm: str, *, both_arms: bool) -> list[dict]:
+    """Graders that count in this arm. With-only ones are skipped in `without`, and in a series with both
+    arms (`both_arms`) in `with` too, where they are an indicator (R27); a list left empty keeps them all."""
+    if arm != "without" and not both_arms:
         return list(graders)
     kept = [g for g in graders if not is_with_only(g)]
     return kept or list(graders)
+
+
+def indicator_graders(graders: list[dict], arm: str, *, both_arms: bool) -> list[dict]:
+    """With-only graders graded in the `with` arm of a two-arm series but never scored (R27)."""
+    scored = {id(g) for g in scored_graders(graders, arm, both_arms=both_arms)}
+    if arm == "without":
+        return []
+    return [g for g in graders if id(g) not in scored]
 
 
 def run_verdict(results: list[GraderResult], llm: dict[str, str], *, capped: bool = False,
@@ -134,10 +191,16 @@ def record_verdict(rec: RunRecord, results: list[GraderResult], llm: dict[str, s
     return run_verdict(results, llm, capped=rec.stop == "max_turns", expected_llm=expected_llm)
 
 
-def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase]) -> int:
-    """Grade every done record lacking grades/deterministic/<custom_id>.json; return how many were graded."""
+def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
+                               both_arms: bool | None = None) -> int:
+    """Grade every done record lacking grades/deterministic/<custom_id>.json; return how many were graded.
+
+    `both_arms` defaults to the series' own arms (series.json, else the arms of its records). Indicator
+    graders (R27) are graded too and stored with `indicator: true`."""
     series_dir = Path(series_dir)
-    pending: list[tuple[RunRecord, list[dict]]] = []
+    if both_arms is None:
+        both_arms = series_both_arms(series_dir)
+    pending: list[tuple[RunRecord, list[tuple[dict, bool]]]] = []
     for rec in load_records(series_dir).values():
         k = rec.key
         sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
@@ -145,21 +208,32 @@ def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase]) ->
             continue
         if (series_dir / "grades" / "deterministic" / f"{k.custom_id}.json").exists():
             continue
-        pending.append((rec, scored_graders(sc.case.graders, k.arm)))
-    regex_items = [(f"{rec.key.custom_id}::{g['name']}", g, rec.last_message)
-                   for rec, gs in pending for g in gs if g.get("type") == "regex"]
-    regex = grade_regex(regex_items) if regex_items else {}
+        gs = [(g, False) for g in scored_graders(sc.case.graders, k.arm, both_arms=both_arms)]
+        gs += [(g, True) for g in indicator_graders(sc.case.graders, k.arm, both_arms=both_arms)]
+        pending.append((rec, gs))
+    regex_items: list[tuple[str, dict, object]] = []
     for rec, gs in pending:
-        results: list[GraderResult] = []
-        for g in gs:
+        for g, _ in gs:
+            prefix = f"{rec.key.custom_id}::{g['name']}"
+            if g.get("type") == "regex":
+                regex_items.append((prefix, g, rec.last_message))
+            elif g.get("type") == "tool_used":
+                regex_items += input_match_items(rec, g, prefix)
+    regex = grade_regex(regex_items) if regex_items else {}  # type: ignore[arg-type]
+    for rec, gs in pending:
+        rows: list[dict] = []
+        for g, indicator in gs:
             t = g.get("type")
+            prefix = f"{rec.key.custom_id}::{g['name']}"
             if t == "regex":
-                results.append(regex[f"{rec.key.custom_id}::{g['name']}"])
+                r = regex[prefix]
             elif t == "tool_used":
-                results.append(grade_tool_used(rec, g))
+                r = grade_tool_used(rec, g, regex, prefix)
             elif t != "llm":
-                results.append(_result(g["name"], "error", f"unsupported grader type: {t}"))
+                r = _result(g["name"], "error", f"unsupported grader type: {t}")
+            else:
+                continue
+            rows.append({**asdict(r), **({"indicator": True} if indicator else {})})
         path = series_dir / "grades" / "deterministic" / f"{rec.key.custom_id}.json"
-        _atomic_write(path, json.dumps({"run": rec.key.id, "results": [asdict(r) for r in results]},
-                                       ensure_ascii=False, indent=2) + "\n")
+        _atomic_write(path, json.dumps({"run": rec.key.id, "results": rows}, ensure_ascii=False, indent=2) + "\n")
     return len(pending)

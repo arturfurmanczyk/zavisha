@@ -300,8 +300,9 @@ def test_grade_series_skips_already_graded_and_samples_deterministically(tmp_pat
     assert judge.seen[0] == judge2.seen[0]
 
     rest = grade_series(tmp_path / "one", judge, cases=cases)
-    # 4 cases x (with: q, s; without: q) + capped run (q, s) = 14 items; 3 already graded
-    assert rest.graded == 11 and not set(judge.seen[0]) & set(judge.seen[1])
+    # two arms, so the with-only s is an indicator, never judged (R27):
+    # 4 cases x (with: q; without: q) + capped run (q) = 9 items; 3 already graded
+    assert rest.graded == 6 and not set(judge.seen[0]) & set(judge.seen[1])
     assert all("pending" not in i for i in judge.seen[1])
     assert grade_series(tmp_path / "one", judge, cases=cases).graded == 0 and len(judge.seen) == 2
 
@@ -357,4 +358,11 @@ def test_collect_items_matches_what_grade_series_sends(tmp_path):
     judge = RecordingJudge()
     grade_series(tmp_path, judge, sample=5, seed=6, cases=cases)
     assert judge.seen == [expected]
-    assert len(collect_items(tmp_path, "fake", cases)) == 14 - 5  # graded items drop out
+    assert len(collect_items(tmp_path, "fake", cases)) == 9 - 5  # graded items drop out
+
+
+def test_with_only_llm_grader_is_judged_only_in_a_with_only_series(tmp_path):
+    cases = _series(tmp_path)
+    assert not any(i.id.endswith("__s") for i in collect_items(tmp_path, "fake", cases))
+    (tmp_path / "series.json").write_text(json.dumps({"arms": ["with"]}), encoding="utf-8")
+    assert sum(i.id.endswith("__s") for i in collect_items(tmp_path, "fake", cases)) == 5  # 4 with + capped

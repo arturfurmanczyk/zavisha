@@ -184,10 +184,11 @@ def _keys(meta: dict) -> list[RunKey]:
 
 def _llm_items(cases: dict[str, SuiteCase], keys: list[RunKey]) -> int:
     n = 0
+    both_arms = {"with", "without"} <= {k.arm for k in keys}
     for k in keys:
         sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
         if sc is not None:
-            n += sum(1 for g in scored_graders(sc.case.graders, k.arm) if g.get("type") == "llm")
+            n += sum(1 for g in scored_graders(sc.case.graders, k.arm, both_arms=both_arms) if g.get("type") == "llm")
     return n
 
 

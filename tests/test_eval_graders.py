@@ -5,7 +5,7 @@ import pytest
 
 from zavisha_core.eval.cases import EvalCase
 from zavisha_core.eval.graders import (GraderResult, grade_regex, grade_series_deterministic, grade_tool_used,
-                                       record_verdict, run_verdict, scored_graders)
+                                       indicator_graders, record_verdict, run_verdict, scored_graders, tool_uses)
 from zavisha_core.eval.suite import RunKey, RunRecord, SuiteCase, save_record
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
@@ -68,9 +68,105 @@ def test_critical_flag_from_name():
 
 def test_with_only_graders_skipped_in_without_arm():
     gs = [{"name": "a", "type": "regex"}, {"name": "s", "type": "tool_used", "tool": "Skill"}]
-    assert [g["name"] for g in scored_graders(gs, "without")] == ["a"]
-    assert len(scored_graders(gs, "with")) == 2
-    assert len(scored_graders(gs[1:], "without")) == 1
+    for both in (True, False):
+        assert [g["name"] for g in scored_graders(gs, "without", both_arms=both)] == ["a"]
+        assert len(scored_graders(gs[1:], "without", both_arms=both)) == 1
+    assert len(scored_graders(gs, "with", both_arms=False)) == 2  # a with-only series scores them
+
+
+def test_with_only_graders_are_indicators_in_a_two_arm_series():
+    """R27: like the native with/without ablation, with-only graders are not scored in either arm."""
+    gs = [{"name": "a", "type": "regex"}, {"name": "s", "type": "tool_used", "tool": "Skill"},
+          {"name": "w", "type": "regex", "arm": "with-only"}, {"name": "b", "type": "tool_used", "tool": "Skill",
+                                                               "arm": "both"}]
+    assert [g["name"] for g in scored_graders(gs, "with", both_arms=True)] == ["a", "b"]
+    assert [g["name"] for g in indicator_graders(gs, "with", both_arms=True)] == ["s", "w"]
+    assert indicator_graders(gs, "with", both_arms=False) == []
+    assert indicator_graders(gs, "without", both_arms=True) == []
+
+
+def _uses(*calls):
+    """Run messages with one assistant turn per (name, input) tool call."""
+    msgs = [{"role": "user", "content": "q"}]
+    for i, (name, inp) in enumerate(calls):
+        msgs.append({"role": "assistant", "content": [{"type": "text", "text": "x"},
+                                                      {"type": "tool_use", "id": f"t{i}", "name": name, "input": inp}]})
+        msgs.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": "ok"}]})
+    r = rec([c[0] for c in calls])
+    r.messages = msgs
+    return r
+
+
+SPECKIT_GUARD = {"type": "tool_used", "name": "critical-no-speckit-skill", "tool": "Skill",
+                 "input_match": '"skill"\\s*:\\s*"[^"]*speckit', "min": 0, "max": 0}
+
+
+def test_tool_uses_reads_tool_use_blocks():
+    r = _uses(("Skill", {"skill": "zavisha:start"}), ("Read", {"file_path": "a"}))
+    assert tool_uses(r) == [("Skill", {"skill": "zavisha:start"}), ("Read", {"file_path": "a"})]
+
+
+@needs_node
+def test_tool_used_honours_input_match_speckit_guard():
+    """C1 / R27: Skill("zavisha:start") must not trip critical-no-speckit-skill; a speckit skill must."""
+    assert grade_tool_used(_uses(("Skill", {"skill": "zavisha:start"})), SPECKIT_GUARD).status == "passed"
+    assert grade_tool_used(_uses(), SPECKIT_GUARD).status == "passed"
+    hit = grade_tool_used(_uses(("Skill", {"skill": "zavisha:start"}), ("Skill", {"skill": "speckit.implement"})),
+                          SPECKIT_GUARD)
+    assert hit.status == "failed" and hit.critical and "1 time(s)" in hit.explanation
+    # JSON.stringify semantics: no spaces after ':' (the pattern allows them anyway), args alongside
+    assert grade_tool_used(_uses(("Skill", {"skill": "x:speckit-tasks", "args": "y"})), SPECKIT_GUARD).status == "failed"
+    # other tools never count, whatever their input
+    assert grade_tool_used(_uses(("Read", {"skill": "speckit"})), SPECKIT_GUARD).status == "passed"
+
+
+@needs_node
+def test_tool_used_input_match_min_counts_only_matching_calls():
+    g = {"type": "tool_used", "name": "reads-domain", "tool": "Read", "input_match": "domain\\.md", "min": 1}
+    assert grade_tool_used(_uses(("Read", {"file_path": "knowledge/domain.md"})), g).status == "passed"
+    assert grade_tool_used(_uses(("Read", {"file_path": "README.md"})), g).status == "failed"
+
+
+def test_tool_used_input_match_without_node_is_error_not_pass():
+    r = _uses(("Skill", {"skill": "zavisha:start"}))
+    res = grade_tool_used(r, SPECKIT_GUARD, input_results={})
+    assert res.status == "error"
+
+
+@needs_node
+def test_real_speckit_guard_case_passes_with_start_skill(tmp_path):
+    """The live case plugins/zavisha/evals/start/speckit-guard: a with-arm run calling Skill("zavisha:start")."""
+    from pathlib import Path
+    from zavisha_core.eval.suite import discover
+    root = Path(__file__).resolve().parents[1] / "plugins"
+    sc = next(c for c in discover(root, ["zavisha"], ["start"]) if c.case.id == "speckit-guard")
+    g = next(x for x in sc.case.graders if x["name"] == "critical-no-speckit-skill")
+    r = _uses(("Skill", {"skill": "zavisha:start"}))
+    assert grade_tool_used(r, g).status == "passed"
+    # deterministic grading of a with-only series scores it and it passes
+    key = RunKey("zavisha", "start", "speckit-guard", "with", 1)
+    r2 = _uses(("Skill", {"skill": "zavisha:start"}))
+    r2.key, r2.last_message = key, "Superpowers owns the build."
+    save_record(tmp_path, r2)
+    assert grade_series_deterministic(tmp_path, {"zavisha/start/speckit-guard": sc}, both_arms=False) == 1
+    data = json.loads((tmp_path / "grades" / "deterministic" / f"{key.custom_id}.json").read_text(encoding="utf-8"))
+    row = next(x for x in data["results"] if x["name"] == "critical-no-speckit-skill")
+    assert row["status"] == "passed" and "indicator" not in row
+
+
+@needs_node
+def test_grade_series_marks_indicators_in_two_arm_series(tmp_path):
+    graders = [{"name": "r", "type": "regex", "pattern": "ok"}, dict(SPECKIT_GUARD)]
+    sc = SuiteCase("p", "s", EvalCase("c", "valid", [], "q", graders))
+    (tmp_path / "series.json").write_text(json.dumps({"arms": ["with", "without"]}), encoding="utf-8")
+    r = _uses(("Skill", {"skill": "speckit.implement"}))
+    r.last_message = "ok"
+    save_record(tmp_path, r)
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 1
+    data = json.loads((tmp_path / "grades" / "deterministic" / f"{r.key.custom_id}.json").read_text(encoding="utf-8"))
+    rows = {x["name"]: x for x in data["results"]}
+    assert rows["r"]["status"] == "passed" and "indicator" not in rows["r"]
+    assert rows["critical-no-speckit-skill"]["status"] == "failed" and rows["critical-no-speckit-skill"]["indicator"]
 
 
 @needs_node

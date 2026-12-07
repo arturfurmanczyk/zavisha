@@ -1,5 +1,6 @@
 // Deterministic regex grader with real JavaScript RegExp semantics.
-// stdin : JSON [{id, pattern, flags, match, text}]
+// stdin : JSON [{id, pattern, flags, match, text}] or [{..., json}] (json is matched as JSON.stringify(json),
+//         the native runner's tool_used input_match rule)
 // stdout: JSON [{id, passed, explanation, error?}]
 import { readFileSync } from "node:fs";
 
@@ -13,7 +14,7 @@ function grade(item) {
   } catch (e) {
     return { id: item.id, passed: false, explanation: `invalid regex: ${e.message}`, error: true };
   }
-  const text = String(item.text ?? "");
+  const text = "json" in item ? JSON.stringify(item.json) : String(item.text ?? "");
   if (match === "contains") {
     const ok = new RegExp(item.pattern, flags).test(text);
     return { id: item.id, passed: ok, explanation: ok ? `matched ${item.pattern}` : `pattern not found: ${item.pattern}` };

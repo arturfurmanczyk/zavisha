@@ -100,3 +100,17 @@ def load_records(series_dir: Path) -> dict[str, RunRecord]:
         rec = RunRecord(**{**data, "key": RunKey(**data["key"])})
         records[rec.key.id] = rec
     return records
+
+
+def series_both_arms(series_dir: Path) -> bool:
+    """True when the series runs both arms: `arms` of its series.json, else the arms of its run records.
+    With-only graders are an indicator in such a series and scored in a `with`-only one (R27)."""
+    meta = Path(series_dir) / "series.json"
+    try:
+        arms = json.loads(meta.read_text(encoding="utf-8")).get("arms")
+    except (OSError, ValueError, AttributeError):
+        arms = None
+    if isinstance(arms, list):
+        return {"with", "without"} <= set(arms)
+    found = {rec.key.arm for rec in load_records(series_dir).values()}
+    return {"with", "without"} <= found
