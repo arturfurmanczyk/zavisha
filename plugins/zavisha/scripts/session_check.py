@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,25 @@ def init_hint(project_dir: Path) -> str | None:
     return INIT_HINT
 
 
+CONVERSATION_RE = re.compile(r"""^conversation_language:[ \t]*["']?([a-z]{2,3}(?:-[A-Za-z]+)?)["']?[ \t]*(?:#.*)?$""",
+                             re.MULTILINE)
+CONVERSATION_HINT = ("Zavisha: talk to the user in '{lang}' (conversation_language in .zavisha/config.yml): "
+                     "messages, task lists, questions and progress notes. Commands, file names and config "
+                     "values stay in English.")
+
+
+def conversation_hint(project_dir: Path) -> str | None:
+    """The language instruction when .zavisha/config.yml sets conversation_language to a code, else None.
+
+    Standard library only, so the top-level key is read with a regex; `auto` and anything else give None.
+    """
+    path = Path(project_dir) / ".zavisha" / "config.yml"
+    if not path.is_file():
+        return None
+    match = CONVERSATION_RE.search(path.read_text(encoding="utf-8", errors="replace"))
+    return CONVERSATION_HINT.format(lang=match.group(1)) if match else None
+
+
 SELF_TEST_INPUT = json.dumps({
     "tool_name": "Bash",
     "tool_input": {"command": "uv run --script approve.py x.md --by test"},
@@ -87,12 +107,14 @@ def main() -> int:
     problem = guard_self_test(Path(__file__).resolve().parents[1])
     if problem:
         lines.append(problem)
-    try:
-        hint = init_hint(Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()))
-    except OSError:
-        hint = None
-    if hint:
-        lines.append(hint)
+    project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
+    for build in (init_hint, conversation_hint):
+        try:
+            hint = build(project_dir)
+        except OSError:
+            hint = None
+        if hint:
+            lines.append(hint)
     if lines:
         sys.stdout.write("\n".join(lines) + "\n")
     return 0

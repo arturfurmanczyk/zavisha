@@ -338,13 +338,23 @@ def test_settings_with_duplicate_keys_is_error(tmp_path, text):
     assert change.action == "error" and "duplicate key" in change.reason
 
 
-def test_plan_init_rejects_unsupported_language_before_writing(tmp_path):
+def test_plan_init_accepts_any_language_code(tmp_path):
+    cfg = {**_config(), "language": "de", "publish_language": "es", "conversation_language": "fr"}
+    assert plan_init(tmp_path, cfg, TEMPLATES)
+
+
+def test_plan_init_rejects_malformed_language_before_writing(tmp_path):
     from zavisha_core.config import ConfigError
-    for key in ("language", "publish_language"):
-        cfg = {**_config(), key: "xx"}
-        with pytest.raises(ConfigError, match="unsupported language 'xx'"):
+    for key in ("language", "publish_language", "conversation_language"):
+        cfg = {**_config(), key: "German"}
+        with pytest.raises(ConfigError, match=key):
             plan_init(tmp_path, cfg, TEMPLATES)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_claude_md_block_names_conversation_language():
+    block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    assert "conversation_language" in block and "English when that is unclear" in block
 
 
 def _git(root, *args):
@@ -404,7 +414,18 @@ def test_cli_preview_writes_nothing(tmp_path):
     proc = _run("--config", str(answers), "--root", str(project), cwd=tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert "CLAUDE.md" in proc.stdout and "create" in proc.stdout
+    assert "conversation_language: auto" in proc.stdout
     assert _snapshot(project) == {} and _dirs(project) == set()
+
+
+def test_cli_preview_reports_language_support(tmp_path):
+    answers = _answers(tmp_path, {**_config(), "language": "de", "conversation_language": "de"})
+    project = tmp_path / "project"
+    project.mkdir()
+    proc = _run("--config", str(answers), "--root", str(project), cwd=tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "language: de (basic support" in proc.stdout
+    assert "conversation_language: de" in proc.stdout
 
 
 def test_cli_invalid_answers_is_error(tmp_path):

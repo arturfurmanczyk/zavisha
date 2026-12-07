@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 import yaml  # noqa: E402
 
-from zavisha_core.config import ConfigError  # noqa: E402
+from zavisha_core.config import ConfigError, language_support  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.scaffold import apply_changes, plan_init, preflight  # noqa: E402
 
@@ -33,6 +33,22 @@ def _preview(changes) -> str:
     lines = ["| action | path | reason |", "| --- | --- | --- |"]
     lines += [f"| {c.action} | {_cell(c.path.as_posix())} | {_cell(c.reason)} |" for c in changes]
     return "\n".join(lines) + "\n"
+
+
+def _language_notes(answers: dict) -> str:
+    """One line per language setting, saying how well Zavisha supports it."""
+    language = answers.get("language", "en")
+    lines = []
+    for key, value in (("language", language), ("publish_language", answers.get("publish_language", language))):
+        if language_support(value) == "full":
+            lines.append(f"- {key}: {value} (full support)")
+        else:
+            lines.append(f"- {key}: {value} (basic support: written in {value}, headings and terms in English, "
+                         "vague-word check unverified)")
+    conversation = answers.get("conversation_language", "auto")
+    lines.append(f"- conversation_language: {conversation}"
+                 + (" (the user's language, English when unclear)" if conversation == "auto" else ""))
+    return "\n".join(["", "Languages:", *lines]) + "\n"
 
 
 def _root(arg: str | None) -> Path:
@@ -56,13 +72,14 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     root = _root(args.root)
     try:
-        changes = plan_init(root, _load_answers(Path(args.config)), TEMPLATES_DIR)
+        answers = _load_answers(Path(args.config))
+        changes = plan_init(root, answers, TEMPLATES_DIR)
     except ConfigError as exc:
         results = [CheckResult("init.config", CheckStatus.ERROR, f"{exc}; nothing was written", args.config)]
         sys.stdout.write(format_results(results))
         return exit_code(results)
     if not args.apply:
-        sys.stdout.write(_preview(changes))
+        sys.stdout.write(_preview(changes) + _language_notes(answers))
         return 2 if any(c.action == "error" for c in changes) else 0
     checks = preflight(root)
     if exit_code(checks) != 0:

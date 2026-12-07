@@ -10,6 +10,10 @@ Nothing is written until the user has seen a preview and agreed. Never write on 
 and never overwrite user content: the scripts only touch the block between
 `<!-- zavisha:begin -->` and `<!-- zavisha:end -->` (Markdown) or merge keys (JSON).
 
+Talk to the user in the language they write in; when they have written nothing yet (a bare
+`/zavisha:init`) or it is unclear, use English. This covers your messages, the task list, the questions
+and their options. Commands, file names, config keys and values stay in English in every language.
+
 All commands use the resolved plugin path (`${CLAUDE_PLUGIN_ROOT}`; print the real path, never the
 unresolved variable) and run from the project root:
 
@@ -21,8 +25,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 
 1. **Diagnose.** Run `diagnose.py` (read-only) and show the report as it is.
 2. **Propose a full configuration** in one block, so the user can accept it with a single "ok":
-   - profile (`work_model`): `ai-native` by default; `ai-first` or `ai-assist` for work inside a company
-     (`ai-assist` asks questions and keeps subagents off, with a phased flow);
+   - profile (`work_model`): AI-Native (`ai-native`) by default; AI-First (`ai-first`) or AI-Assist
+     (`ai-assist`) for work inside a company (AI-Assist asks questions and keeps subagents off, with a phased
+     flow);
    - spec engine: `openspec`. Offer `speckit` when the report shows `.specify/` and no `openspec/`. When both
      directories exist, propose leaving both untouched and ask which engine to use (never both together);
    - judge model: `claude` by default. Run `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/models.py" detect`
@@ -32,13 +37,23 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      lower: the judge is the same model family as the author. `codex` is planned in plan 06; do not offer it;
      privacy: `level: rules`, `mode: ask`; publish target: `none`.
 3. **Ask at most 5 questions** (hard cap), each with a default the user can accept. Order:
-   1. content language, always, first: `en` (default) or `pl` only;
-   2. profile, only when the report does not make it obvious (personal project vs work in a company);
+   1. language, always, first, as one question: the conversation language (`conversation_language`) and
+      the content language (`language`, knowledge files and specifications). Default for both: the language
+      the user writes in, English when unclear; offer "same as the conversation" first and "English content"
+      second. Any language code is allowed. Say whether the content language has full support (`en`, `pl`:
+      translated headings and terms, vague-word check) or basic support (any other code: content in that
+      language, headings and terms in English, vague-word check reported as unverified). Write
+      `conversation_language` as a code (for example `pl`), or `auto` when the user wants it to follow
+      whatever language they write in;
+   2. profile, only when the report does not make it obvious (personal project vs work in a company). Show
+      the profiles to the user by their names `AI-Native`, `AI-First` and `AI-Assist` (option labels too);
+      write the config values in lower case (`ai-native`, `ai-first`, `ai-assist`);
    3. then let the profile's `question_mode` decide: `ask` (`ai-assist`) asks privacy and publish target one by
       one and states the judge model (`claude`, or `ollama` when detected, see step 2); `defaults`
       (`ai-native`, `ai-first`) just shows those defaults for a yes/no.
-   If the user wants another language, say it is not available yet and ask them to confirm `en`; never
-   switch silently. Do not ask what the report already answers.
+   Ask about `publish_language` only when the publish target is not `none` (default: the content
+   language). Never change a language the user chose without asking. Do not ask what the report already
+   answers.
 4. **Explain the install scope** and give the ready command; run nothing here. Run in the project directory,
    one line per plugin the user wants (`zavisha`, `analyst`, `architect`, `publish`, `privacy`):
    - all my projects: `claude plugin install <plugin>@zavisha` (scope `user`, the default);
@@ -57,6 +72,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 
      ```yaml
      language: en
+     conversation_language: auto
      work_model: ai-native
      question_mode: defaults
      spec_engine: openspec
@@ -79,7 +95,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
          review_final: opus
      ```
 
-     Allowed values: `work_model` ai-native|ai-first|ai-assist; `question_mode` ask|defaults;
+     Allowed values: `language`, `publish_language`: a language code such as `en`, `pl`, `de` or `pt-BR`;
+     `conversation_language`: `auto` or a language code; `work_model` ai-native|ai-first|ai-assist; `question_mode` ask|defaults;
      `spec_engine` openspec|speckit (offer `speckit` only as described in step 2); `privacy.level` off|rules|full (write it quoted, `level: "off"`: a bare `off` is accepted as `false`); `privacy.mode` ask|always|never;
      optional `privacy.dictionary` with string lists `allow_terms`, `allow_persons`, `persons`;
      `gates.judge_model` claude|ollama (`ollama` needs `models.local: ollama:<model>`; `codex` is planned in
@@ -88,7 +105,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      `models.ollama_host` (with `claude` every B2 review would be `unverified`);
      `publish.target` none|clickup|jira. For `ai-assist` use
      `question_mode: ask` and `models.subagents: false`.
-   - Preview: `init_apply.py --config <answers.yml>`. Show the table. Exit code 2 means either an `error`
+   - Preview: `init_apply.py --config <answers.yml>`. Show the table and the "Languages" lines under it
+     (support level of each language). Exit code 2 means either an `error`
      change in the plan (show the error and stop) or an invalid answers file (the message names the bad
      key: fix the answers and preview again). Never run `--apply` after exit 2.
    - After the user agrees, run the same command with `--apply`. If it is refused by the preflight (on
@@ -107,4 +125,5 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 - At most 5 questions; every question has a default; the language question is always asked.
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
 - Never write the answers file inside the project, and never run the install commands yourself.
-- Never invent a language: only `en` and `pl`.
+- Talk in the user's language, English when unclear; never start in another language on your own.
+- Never promise full support for a language other than `en` or `pl`: say it is basic support.

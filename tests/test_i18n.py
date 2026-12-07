@@ -40,10 +40,10 @@ def test_heading_missing_translation_raises(tmp_path):
         heading("purpose", "pl", i18n, tpl)
 
 
-def test_heading_unknown_language_raises(tmp_path):
+def test_language_without_dictionary_falls_back_to_english(tmp_path):
     tpl, i18n = make_dirs(tmp_path)
-    with pytest.raises(KeyError):
-        heading("purpose", "zz", i18n, tpl)
+    assert heading("purpose", "zz", i18n, tpl) == heading("purpose", "en", i18n, tpl)
+    assert term("assumption", "zz", i18n) == "ASSUMPTION"
 
 
 def test_heading_en_missing_section_raises(tmp_path):

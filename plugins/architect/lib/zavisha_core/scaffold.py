@@ -12,7 +12,7 @@ from typing import Callable, Literal
 
 import yaml
 
-from .config import check_languages, validate_config
+from .config import validate_config
 from .profiles import DEFAULT_TIERS
 from .results import CheckResult, CheckStatus
 
@@ -225,7 +225,6 @@ def plan_init(root: Path, config: dict, templates_dir: Path) -> list[Change]:
     target when that is inside the project, so the link survives; a target outside is an error.
     """
     validate_config(config)
-    check_languages(config)  # an unsupported language is refused before anything is planned or written
     root, templates_dir = Path(root), Path(templates_dir)
     project = templates_dir / "project"
     config_text = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)

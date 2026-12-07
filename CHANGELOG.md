@@ -2,6 +2,18 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [Unreleased]
+
+### Added
+
+- `conversation_language` in `.zavisha/config.yml` (`auto` or a language code, default `auto`): the language Zavisha talks to the user in. The `CLAUDE.md` block states the rule, and the session-start hook repeats an explicit code each session.
+- `/zavisha:init` preview lists the languages and the support level of each ("Languages" lines).
+
+### Changed
+
+- `/zavisha:init` talks in the user's language and starts in English when that is unclear. Its first question covers both the conversation and the content language; `publish_language` is asked only when a publish target is set.
+- `language` and `publish_language` accept any language code. `en` and `pl` keep full support; any other code gets basic support (English headings and terms, vague-word check `unverified`) instead of being refused.
+
 ## [0.5.0]
 
 All five plugins (`zavisha`, `analyst`, `architect`, `privacy` and `publish`) and the marketplace move to 0.5.0, because the shared library changed. The entries that were under [Unreleased] (repo-path and code-review fixes merged from main) are part of this release.
