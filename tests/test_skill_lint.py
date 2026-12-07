@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from zavisha_core.results import CheckStatus
-from zavisha_core.skill_lint import lint_next_steps, lint_skill, repo_commands
+from zavisha_core.skill_lint import _next_steps_section, lint_next_steps, lint_skill, repo_commands
 
 REPO = Path(__file__).resolve().parents[1]
 DEMO = Path(__file__).parent / "fixtures" / "demo-plugin"
@@ -135,3 +135,32 @@ def test_repo_commands_lists_real_skills():
     commands = repo_commands(REPO / "plugins")
     assert "/zavisha:init" in commands
     assert "/analyst:user-stories" in commands
+
+
+def test_next_steps_urls_and_paths_are_not_commands(tmp_path):
+    skill = _skill_with_body(
+        tmp_path,
+        "## Next steps\n\n- open http://localhost:8080 or https://example.com/a:b\n- see docs/x:y and `/zavisha:init`\n",
+    )
+    results = {r.check_id: r for r in lint_next_steps(skill, {"/zavisha:init"})}
+    assert results["skill.next-steps.refs"].status is CheckStatus.PASSED, results["skill.next-steps.refs"].message
+
+
+def _shared_next_steps_line():
+    block = (REPO / "plugins" / "zavisha" / "templates" / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    bullets = [ln[2:] for ln in block.splitlines() if ln.startswith('- End with "What next"')]
+    assert len(bullets) == 1, bullets
+    return bullets[0]
+
+
+def test_every_skill_next_steps_starts_with_shared_line():
+    shared = _shared_next_steps_line()
+    skills = sorted((REPO / "plugins").glob("*/skills/*/SKILL.md"))
+    assert skills
+    drifted = []
+    for md in skills:
+        section = _next_steps_section(md.read_text(encoding="utf-8")) or ""
+        first = next((ln for ln in section.splitlines() if ln.strip()), "")
+        if first != shared:
+            drifted.append(str(md.relative_to(REPO)))
+    assert not drifted, drifted

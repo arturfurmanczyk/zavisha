@@ -99,7 +99,7 @@ def lint_skill(skill_dir: Path, evals_root: Path | None = None) -> list[CheckRes
 
 
 NEXT_STEPS_HEADING = "## Next steps"
-COMMAND_REF_RE = re.compile(r"/[a-z0-9-]+:[a-z0-9-]+")
+COMMAND_REF_RE = re.compile(r"(?<![\w/])/[a-z0-9-]+:[a-z0-9-]+")
 
 
 def repo_commands(plugins_root: Path) -> set[str]:
