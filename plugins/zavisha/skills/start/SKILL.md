@@ -149,6 +149,11 @@ subagent (AI-Assist); `none` for a skipped stage.
   install commands with the question tool: "Install <tool> (Recommended)" (then the review runs again) and
   "Continue without code review" (the review stays `skipped`). After the click, run the install command
   yourself and run the code review again; an install that is only a download page gets the link instead.
+  Pick the one command for this operating system when the message offers alternatives (`winget …` or
+  `brew …`), and resolve every placeholder such as `<path>` first (choose a sensible folder and say which) or
+  ask. A plugin install (cc-review) needs a restart of Claude Code afterwards: say so; the user restarts it.
+  A sign-in step (`gh auth login`) is the user's: never run it yourself; explain it, give it as one ready
+  single-line `powershell` block (Run button) and offer "Check again" for after they signed in.
   `unverified` means no verdict, never "clean".
   Fix rounds: after each fix re-run the gate and the code review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on
   the escalated model (section 5). If it still fails after round 3, stop: hand over to the human with a

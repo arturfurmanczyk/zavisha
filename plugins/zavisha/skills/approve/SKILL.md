@@ -8,8 +8,7 @@ disable-model-invocation: true
 
 Only a human approves. Agents write drafts, and approval is the moment a person takes responsibility for
 what a draft says, so it is the one command the user runs themselves; it never passes through your tools.
-A guard hook blocks you from running
-`approve.py` or setting `status: approved` by any other route.
+A guard hook blocks you from running `approve.py` or setting `status: approved` by any other route.
 
 Where the user runs it depends on the client:
 

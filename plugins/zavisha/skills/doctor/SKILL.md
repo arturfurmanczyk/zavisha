@@ -49,6 +49,12 @@ blocks the most work first; with more than three failed rows, ask again for the 
 the command from the row's message (the text after `run:`) yourself and run the script again to show the row
 now passes.
 
+- Before running a fix: when the message offers alternatives (`winget …` or `brew …`), pick the one command
+  for this operating system; resolve every placeholder such as `<path>` first (choose a sensible folder and
+  say which) or ask. A plugin install needs a restart of Claude Code afterwards: say so; the user restarts it.
+- A sign-in step (for example `gh auth login`) is the user's: never run it yourself. Explain in plain words
+  what it is for, give it as one ready single-line `powershell` block (the app shows a Run button), and offer
+  "Check again" for after they signed in.
 - An install that is only a download page (the message names a URL, for example Git, Node.js, Python or
   Ollama): give the link, say that the installer runs outside this chat, and offer "Check again" for after it
   is installed.

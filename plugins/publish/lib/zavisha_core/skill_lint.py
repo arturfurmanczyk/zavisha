@@ -162,6 +162,9 @@ USER_COMMAND_PHRASES = (
     "commit or stash",
     "let the human fix",
     "for a human to run",
+    "a human installs",
+    "print the command for the user",
+    "tell the user to install",
 )
 
 

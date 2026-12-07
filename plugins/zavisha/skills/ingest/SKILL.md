@@ -13,9 +13,12 @@ You propose and write drafts; a human gates and approves. All commands run from 
 - The project is initialised (`.zavisha/config.yml` and `knowledge/` exist). If not, say so and suggest
   `/zavisha:init`.
 - The `analyst` plugin must be installed: this skill cannot reach its script. If `/analyst:source-import` is not
-  available in this session, stop and tell the user to install it, from the project directory:
-  `claude plugin install analyst@zavisha` (add `--scope project` or `--scope local` as `/zavisha:init` explains),
-  then restart the session. Do not copy or call the script from another plugin's folder.
+  available in this session, say in plain words that ingest needs it, and ask with the question tool: "Install
+  analyst for me on this project (Recommended)" (`--scope local`), "Install analyst for the whole team"
+  (`--scope project`, shared through the repository) or "Not now" (ingest stops here). After the click, run
+  `claude plugin install analyst@zavisha --scope <scope>` yourself from the project directory, then say that
+  Claude Code must be restarted to load it and that the user restarts it. Do not copy or call the script from
+  another plugin's folder.
 - Installing the `privacy` plugin too is recommended: it adds `/privacy:anonymize` for plain text files. The
   guard that keeps the agent out of `raw/` already comes with `analyst` (or `privacy`).
 - Read `.zavisha/config.yml`: `question_mode` (`ask` or `defaults`) and `privacy.level`. If it is missing or

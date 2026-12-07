@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from zavisha_core.results import CheckStatus
 from zavisha_core.skill_lint import _next_steps_section, lint_next_steps, lint_skill, lint_user_commands, repo_commands
 
@@ -172,6 +174,17 @@ def test_user_commands_flags_phrase(tmp_path):
     assert result.check_id == "skill.user-commands"
     assert result.status is CheckStatus.FAILED
     assert "line" in result.message
+
+
+@pytest.mark.parametrize("line", [
+    "Local tools missing: a human installs it.",
+    "Never install anything; print the command for the user.",
+    "stop and tell the user to install it",
+])
+def test_user_commands_flags_install_phrases(tmp_path, line):
+    skill = _skill_with_body(tmp_path, f"## Steps\n\n{line}\n")
+    (result,) = lint_user_commands(skill)
+    assert result.status is CheckStatus.FAILED, line
 
 
 def test_user_commands_allows_approve_lines(tmp_path):

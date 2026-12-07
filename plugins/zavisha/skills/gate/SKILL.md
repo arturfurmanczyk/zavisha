@@ -33,10 +33,10 @@ that cannot run (for example `sensitive_tasks: local` with `judge_model: claude`
 `models.local`): no other judge was used instead, and the message names the fix. With the local judge
 (`gates.judge_model: ollama`) an unreachable Ollama or a missing model is also `unverified`, never a fallback
 to Claude. Say in plain words that the local judge could not run, and offer the printed fix with the
-question tool: "Start Ollama (Recommended)" for `ollama serve` (run it in the background: it keeps running), or "Download <model> (Recommended)" for
-`ollama pull <model>` (state the model name and its download size first; say plainly when the output gives
-no size), plus "Not now" (B2 stays `unverified`). After the click, run that command yourself, then run the
-gate again.
+question tool: "Start Ollama (Recommended)" for `ollama serve` (run it in the background: it keeps
+running), or "Download <model> (Recommended)" for `ollama pull <model>` (state the model name and its
+download size first; say plainly when the output gives no size), plus "Not now" (B2 stays `unverified`).
+After the click, run that command yourself, then run the gate again.
 An unusable `.zavisha/config.yml` (syntax or schema error) also makes B2 `unverified` with no judge called: relay
 the message and ask the user to fix the file.
 

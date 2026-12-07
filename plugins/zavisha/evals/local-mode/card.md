@@ -4,7 +4,7 @@
 Keep sensitive material on the computer: pick the local judge, hybrid mode (the `local_llm_run` tool processes the files and returns only a masked answer) or a whole local session, and run it without reading the files in the cloud session.
 
 ## Limits
-Reads config only. Never reads sensitive files itself, never changes config or environment variables, never installs or pulls a model. Starting a local session is the user's own step.
+Reads config only. Never reads sensitive files itself, never changes config or environment variables, never installs or pulls a model without the user's click (a pull states the model name and size first). Starting a local session is the user's own step.
 
 ## Inputs
 The project config (`models.local`, `models.ollama_host`, `models.sensitive_tasks`, `privacy.level`), a task and the project-relative paths of the files to process.

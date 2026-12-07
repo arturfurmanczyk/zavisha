@@ -23,13 +23,19 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.py" [--apply]
 1. **Preview.** Run the script without `--apply` (read-only). Show the diff and the notes as they are, then
    the "Before writing" lines in plain words: the branch (`zavisha/upgrade` is created when the project is on
    `main`/`master` or a detached HEAD; on a feature branch the apply writes there) and the uncommitted files
-   upgrade leaves untouched because it does not write them.
+   upgrade leaves untouched because it does not write them. Script messages may suggest stashing or name git
+   commands: do not repeat those suggestions or commands to the user, only their plain meaning.
    - Exit code 2 with "run /zavisha:init first": there is no `.zavisha/config.yml`; say that the project is
      not set up yet and offer `/zavisha:init` as the next step; stop.
    - Any other exit code 2 means an `error` row (for example invalid JSON in `.claude/settings.json`): say in
-     plain words which file is broken, where (the place the message names) and why upgrade cannot read it,
-     and stop; preview again once the file is fixed. Never run `--apply` after exit 2.
+     plain words which file is broken, where (the place the message names), why upgrade cannot read it and
+     what the user changes in that file to fix it. Then ask with the question tool: "Check again
+     (Recommended)" (after the user fixed the file, preview again) or "Stop here" (nothing is written;
+     `/zavisha:doctor` shows the rest). Never edit that file yourself and never run `--apply` after exit 2.
    - "No changes": say so and stop.
+   - A failed "Before writing" line for uncommitted changes in a file upgrade writes: the preview still exits
+     0, but the apply would be refused. Do not ask "Apply"; go straight to the commit question in step 5,
+     then preview again.
 2. **Explain what stays.** Mention rows marked `skip`: an agent without `zavisha-managed: true` was changed by
    the user and is left alone. Each `upgrade.knowledge-section` row (`unverified`) names a section of the new
    template that the knowledge file lacks; offer the text to add by hand, never add it yourself.
@@ -40,13 +46,16 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.py" [--apply]
    real branch when the project is already on a feature branch) with the options "Apply (Recommended)",
    "Show the diff again" and "Not yet". Without "Apply", stop.
 5. **Apply.** Run the same command with `--apply`. It writes every change or none.
-   - Uncommitted changes in a file upgrade writes: name the files, say in one plain sentence that upgrade
-     would overwrite unsaved work (a commit saves files in the project history), and ask with the question
-     tool: "Commit these files (Recommended)" (they are saved in the history first, then upgrade can write)
-     or "Not yet" (nothing is written; upgrade stops here). On the click, commit exactly the named files,
-     nothing else, then preview and ask again.
-   - Any other refusal or a failed write (not a git repository, the branch cannot be created): relay the
-     reason in plain words and stop; never work around it (no force, no stash, no move).
+   - Uncommitted changes in a file upgrade writes (from the preview or from the apply): name the files, say
+     in one plain sentence that upgrade would overwrite unsaved work (a commit saves files in the project
+     history), and ask with the question tool: "Commit these files (Recommended)" with the consequence that
+     they are committed on the current branch, named (for example `main`, before `zavisha/upgrade` exists),
+     and then upgrade can write; or "Not yet" (nothing is written; upgrade stops here). On the click, commit
+     exactly the named files on the current branch, nothing else, then preview and ask again.
+   - Any other refusal or a failed write (not a git repository, the branch cannot be created): say in plain
+     words what happened and what the user needs to do, then ask with the question tool: "Check again
+     (Recommended)" (preview again once it is solved) or "Stop here" (nothing is written). Never work around
+     it (no force, no stash, no move).
 6. **One commit question.** Say in one plain line what was written and on which branch. Then ask one
    question with the question tool: commit the upgraded files on the branch ("Commit the upgrade
    (Recommended)") or leave them uncommitted for the user to review. Call it a commit ("zapisz w git" in

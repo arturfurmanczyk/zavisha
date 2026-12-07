@@ -116,11 +116,17 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      file (the message names the bad key: fix the answers and preview again). Never apply after exit 2.
    - A failed "Before writing" line blocks the apply. Uncommitted changes in a file init writes: name the
      files, say in one plain sentence that init would overwrite unsaved work (a commit saves files in the
-     project history), and ask with the question tool: "Commit these files (Recommended)" (they are saved in
-     the history first, then init can write) or "Not yet" (nothing is written; init stops here). On the
-     click, commit exactly the named files, nothing else, then preview again. Not a git repository: say
-     in plain words that init needs git to keep its changes on a separate branch, and stop. Never stash,
-     move or delete the user's files.
+     project history), and ask with the question tool: "Commit these files (Recommended)" with the
+     consequence that they are committed on the current branch, named (for example `main`, before
+     `zavisha/init` exists), and then init can write; or "Not yet" (nothing is written; init stops here). On
+     the click, commit exactly the named files on the current branch, nothing else, then preview again.
+   - Not a git repository: say in plain words that init needs git (version history) to keep its changes on a
+     separate branch, and that the user sets git up for this folder (for example "Initialize repository" in
+     GitHub Desktop or their editor). Then ask with the question tool: "Check again (Recommended)" (preview
+     again once git is set up) or "Stop here" (nothing is written; `/zavisha:doctor` shows what is missing).
+   - Script messages may suggest stashing or name git commands (`git init`, `git commit`): do not repeat
+     those suggestions or commands to the user, only their plain meaning. Never stash, move or delete the
+     user's files.
    - Otherwise ask one question with the question tool: "Apply on branch zavisha/init?" (name the real
      branch when the project is already on a feature branch) with the options "Apply (Recommended)",
      "Show the planned file contents" and "Not yet". Never ask the user to type git commands.
