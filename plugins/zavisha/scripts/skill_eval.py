@@ -1,0 +1,459 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["anthropic>=1.12.0", "pyyaml>=6", "jsonschema>=4"]
+# ///
+"""Skill evaluation series: plan, run (Message Batches), grade, native fidelity check, report and status.
+
+  uv run --script skill_eval.py plan --out DIR [--plugins a,b] [--skills x,y] [--runs 3] [--arms with,without]
+  uv run --script skill_eval.py run --series DIR --max-usd N [--poll 60] [--plugins a,b]
+  uv run --script skill_eval.py grade --series DIR --judge claude-batch|codex|ollama [--sample N] [--max-usd N]
+  uv run --script skill_eval.py native --series DIR --plugin P --max-usd N [--cases skill/case,...]
+  uv run --script skill_eval.py local --series DIR --model gemma4:12b --skills ...   (Task 10, not yet)
+  uv run --script skill_eval.py report --series DIR [--out DIR]
+  uv run --script skill_eval.py status --series DIR
+
+Paid commands (run, grade --judge claude-batch, native) need --max-usd: the ceiling for the whole series,
+so money already spent in it (executor, judge and native runs) counts against it. They print an estimate
+before anything is sent. The API key is read only from the environment variable ZAVISHA; it is never
+taken from a flag or a file and never printed.
+
+Exit codes: 0 done; 1 report with a critical failure or a skill below the release bar; 2 stopped (budget,
+paused judge, interrupted submission), missing key, missing tool or a usage error.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter
+from dataclasses import asdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+
+from zavisha_core.eval.batch_exec import (ROUNDS_DIR, AnthropicBatchClient, OrphanedSubmission,  # noqa: E402
+                                          _read_round, _round_paths, run_series)
+from zavisha_core.eval.budget import (DEFAULT_AVG_TURNS, BudgetRequired, estimate_series,  # noqa: E402
+                                      judge_request_estimate, load_prices, make_guard, per_request_estimate,
+                                      spent)
+from zavisha_core.eval.graders import grade_series_deterministic, scored_graders  # noqa: E402
+from zavisha_core.eval.judges import (JUDGE_ROUNDS_DIR, ClaudeBatchJudge, CodexJudge, OllamaJudge,  # noqa: E402
+                                      collect_items, grade_series)
+from zavisha_core.eval.native import (MissingKey, import_native, native_command, native_dir,  # noqa: E402
+                                      native_env, scratch_copy)
+from zavisha_core.eval.report import build_report, render_markdown, write_report  # noqa: E402
+from zavisha_core.eval.suite import RunKey, SuiteCase, discover, load_records, run_keys  # noqa: E402
+from zavisha_core.ollama import OllamaClient, OllamaError  # noqa: E402
+from zavisha_core.spec_engine import run_bounded  # noqa: E402
+
+KEY_VAR = "ZAVISHA"
+EXECUTOR_MODEL = "claude-sonnet-5-5"
+JUDGE_MODEL = "claude-haiku-5-5"
+JUDGE_VOTES = 3
+LOCAL_JUDGE_MODEL = "gemma4:12b"
+OLLAMA_HOST = "http://localhost:11434"
+SERIES_FILE = "series.json"
+DEFAULT_PLUGINS_ROOT = Path(__file__).resolve().parents[2]
+NATIVE_TIMEOUT_S = 4 * 3600
+ARMS = ("with", "without")
+
+which = shutil.which  # tests replace these module-level hooks
+sleep = time.sleep
+
+
+def make_client(api_key: str):
+    """The real Message Batches client. The SDK is imported here, so free commands work without it."""
+    import anthropic  # noqa: PLC0415
+
+    return AnthropicBatchClient(anthropic.Anthropic(api_key=api_key))
+
+
+class Stop(Exception):
+    """End the command with exit code 2 and this message (never containing the key)."""
+
+
+# ----- helpers --------------------------------------------------------------------------------------
+
+
+def _csv(value: str | None) -> list[str] | None:
+    if value is None:
+        return None
+    items = [v.strip() for v in value.split(",") if v.strip()]
+    return items or None
+
+
+def _api_key() -> str:
+    key = (os.environ.get(KEY_VAR) or "").strip()
+    if not key:
+        raise MissingKey(
+            f"{KEY_VAR} is not set in the environment. Set the environment variable {KEY_VAR} yourself to the "
+            "Anthropic API key meant for evals (on Windows, for example, add it as a user environment variable "
+            "and restart the terminal or app), then run the command again. Never paste the key into a chat.")
+    return key
+
+
+def _require_budget(max_usd: float | None, command: str) -> float:
+    if max_usd is None:
+        raise BudgetRequired(
+            f"{command} spends money and needs --max-usd N (the ceiling for the whole series). Nothing was "
+            "sent. Ask the owner to approve an amount after reading the estimate from `plan` or `status`.")
+    if max_usd <= 0:
+        raise Stop("--max-usd must be greater than 0")
+    return max_usd
+
+
+def _git_root(path: Path) -> Path | None:
+    for p in [path, *path.parents]:
+        if (p / ".git").exists():
+            return p
+    return None
+
+
+def _usd(x: float) -> str:
+    return f"{x:.2f}" if x >= 0.01 or x == 0 else f"{x:.4f}"
+
+
+def _load_series(series_dir: str) -> tuple[Path, dict]:
+    d = Path(series_dir).resolve()
+    path = d / SERIES_FILE
+    if not path.is_file():
+        raise Stop(f"{path} not found; create the series with `plan --out {d}` first")
+    return d, json.loads(path.read_text(encoding="utf-8"))
+
+
+def _cases(meta: dict) -> dict[str, SuiteCase]:
+    found = discover(Path(meta["plugins_root"]), meta.get("plugins"), meta.get("skills"))
+    return {f"{c.plugin}/{c.skill}/{c.case.id}": c for c in found}
+
+
+def _keys(meta: dict) -> list[RunKey]:
+    return [RunKey(**k) for k in meta["keys"]]
+
+
+def _llm_items(cases: dict[str, SuiteCase], keys: list[RunKey]) -> int:
+    n = 0
+    for k in keys:
+        sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
+        if sc is not None:
+            n += sum(1 for g in scored_graders(sc.case.graders, k.arm) if g.get("type") == "llm")
+    return n
+
+
+def _need_node(cases: dict[str, SuiteCase]) -> None:
+    if any(g.get("type") == "regex" for sc in cases.values() for g in sc.case.graders) and not which("node"):
+        raise Stop("node is not installed; regex graders need Node.js. Install Node.js yourself (nodejs.org), "
+                   "then run grade again. Nothing was graded.")
+
+
+# ----- commands -------------------------------------------------------------------------------------
+
+
+def cmd_plan(args) -> int:
+    out = Path(args.out).resolve()
+    repo = _git_root(out)
+    if repo is not None:
+        raise Stop(f"--out {out} is inside the git repository {repo}; run data holds model outputs and must "
+                   "stay outside any repository (for example a folder eval-results/<plan>/<series-id> next to it)")
+    if (out / SERIES_FILE).exists():
+        raise Stop(f"{out / SERIES_FILE} already exists; use a new --out for a new series")
+    arms = _csv(args.arms) or list(ARMS)
+    if any(a not in ARMS for a in arms) or len(set(arms)) != len(arms):
+        raise Stop("--arms must be with, without or with,without")
+    if args.runs < 1:
+        raise Stop("--runs must be at least 1")
+    plugins_root = Path(args.plugins_root).resolve()
+    plugins, skills = _csv(args.plugins), _csv(args.skills)
+    found = discover(plugins_root, plugins, skills)
+    if not found:
+        raise Stop(f"no eval cases under {plugins_root} match --plugins {plugins} --skills {skills}")
+    keys = run_keys(found, args.runs, arms)  # type: ignore[arg-type]
+    cases = {f"{c.plugin}/{c.skill}/{c.case.id}": c for c in found}
+    prices = load_prices()
+    per_req = per_request_estimate(out, args.model, prices)
+    executor = estimate_series(len(keys), DEFAULT_AVG_TURNS, per_req)
+    items = _llm_items(cases, keys)
+    judge = items * JUDGE_VOTES * judge_request_estimate(args.judge_model, prices)
+    meta = {
+        "version": 1, "id": out.name, "created": datetime.date.today().isoformat(),
+        "model": args.model, "judge_model": args.judge_model, "judge_votes": JUDGE_VOTES,
+        "runs": args.runs, "arms": arms, "plugins": plugins, "skills": skills,
+        "plugins_root": plugins_root.as_posix(),
+        "estimate_usd": {"executor": executor, "judge_claude_batch": judge, "total": executor + judge},
+        "keys": [asdict(k) for k in keys],
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    (out / SERIES_FILE).write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+                                   newline="\n")
+    skills_n = len({(c.plugin, c.skill) for c in found})
+    print(f"Series {out.name}: {skills_n} skill(s), {len(found)} case(s), {args.runs} run(s) x {len(arms)} arm(s) "
+          f"= {len(keys)} run(s); written {out / SERIES_FILE}")
+    print("Estimate (Message Batches, half price):")
+    print(f"  executor {args.model}: {len(keys)} runs x {DEFAULT_AVG_TURNS:g} turns x {_usd(per_req)} USD per "
+          f"request = {_usd(executor)} USD")
+    print(f"  judge {args.judge_model}: {items} llm grader item(s) x {JUDGE_VOTES} votes x "
+          f"{_usd(judge_request_estimate(args.judge_model, prices))} USD = {_usd(judge)} USD")
+    print(f"  total about {_usd(executor + judge)} USD (native fidelity runs are extra; codex and ollama cost 0)")
+    print("Nothing was sent. The paid commands need --max-usd approved by the owner.")
+    return 0
+
+
+def cmd_run(args) -> int:
+    max_usd = _require_budget(args.max_usd, "run")
+    series, meta = _load_series(args.series)
+    key = _api_key()
+    cases = _cases(meta)
+    keys = _keys(meta)
+    if args.plugins:
+        wanted = set(_csv(args.plugins) or [])
+        keys = [k for k in keys if k.plugin in wanted]
+    missing = sorted({f"{k.plugin}/{k.skill}/{k.case}" for k in keys} - set(cases))
+    if missing:
+        raise Stop(f"cases in series.json no longer exist under {meta['plugins_root']}: {', '.join(missing[:5])}")
+    model, prices = meta["model"], load_prices()
+    records = load_records(series)
+    pending = [k for k in keys if k.id not in records or records[k.id].status == "pending"]
+    per_req = per_request_estimate(series, model, prices)
+    already = spent(series, prices)
+    print(f"Estimate: {len(pending)} unfinished run(s) x {DEFAULT_AVG_TURNS:g} turns x {_usd(per_req)} USD = "
+          f"{_usd(estimate_series(len(pending), DEFAULT_AVG_TURNS, per_req))} USD; spent so far "
+          f"{_usd(already)} of the {_usd(max_usd)} USD limit")
+    guard = make_guard(series, max_usd, lambda: per_request_estimate(series, model, prices))
+    if pending and not guard(len(pending)):
+        raise Stop(f"budget: the next round ({len(pending)} request(s) x {_usd(per_req)} USD) would pass the "
+                   f"limit; spent {_usd(already)} of {_usd(max_usd)} USD. Nothing was sent.")
+    client = make_client(key)
+    result = run_series(series, cases, client, model, keys, Path(meta["plugins_root"]), guard,
+                        poll_s=args.poll, sleep=sleep)
+    after = spent(series, prices)
+    counts = Counter(r.status for r in load_records(series).values())
+    print(f"Rounds sent {result.submitted} request(s), applied {result.applied}; runs done "
+          f"{counts['done']}, error {counts['error']}, pending {counts['pending']}; spent {_usd(after)} USD")
+    if result.budget_stopped:
+        raise Stop(f"budget: stopped before the next round; spent {_usd(after)} of {_usd(max_usd)} USD. Rerun "
+                   "with a higher limit approved by the owner to finish the series without repeats.")
+    return 0
+
+
+def cmd_grade(args) -> int:
+    series, meta = _load_series(args.series)
+    paid = args.judge == "claude-batch"
+    max_usd = _require_budget(args.max_usd, "grade --judge claude-batch") if paid else None
+    key = _api_key() if paid else None
+    cases = _cases(meta)
+    _need_node(cases)
+    if args.judge == "codex" and not which("codex"):
+        raise Stop("codex is not installed; install and sign in to Codex CLI yourself, then run grade again")
+    ollama = None
+    if args.judge == "ollama":
+        ollama = OllamaClient(args.host)
+        try:
+            ollama.version()
+        except OllamaError as exc:
+            raise Stop(f"{exc}" + (f"; run: {exc.hint}" if exc.hint else "")) from None
+
+    n = grade_series_deterministic(series, cases)
+    print(f"Deterministic graders: {n} run(s) graded")
+
+    if paid:
+        prices = load_prices()
+        model, votes = meta.get("judge_model", JUDGE_MODEL), int(meta.get("judge_votes", JUDGE_VOTES))
+        items = collect_items(series, ClaudeBatchJudge.name, cases, args.sample, args.seed)
+        per_vote = judge_request_estimate(model, prices)
+        estimate = len(items) * votes * per_vote
+        already = spent(series, prices)
+        print(f"Estimate: {len(items)} item(s) x {votes} votes x {_usd(per_vote)} USD = {_usd(estimate)} USD; "
+              f"spent so far {_usd(already)} of the {_usd(max_usd)} USD limit")
+        if not items:
+            print("Nothing to judge.")
+            return 0
+        if already + estimate > max_usd:
+            raise Stop(f"budget: judging would pass the limit (spent {_usd(already)} + estimate "
+                       f"{_usd(estimate)} > {_usd(max_usd)} USD). Nothing was sent.")
+        judge = ClaudeBatchJudge(make_client(key), model=model, votes=votes, poll_s=args.poll, sleep=sleep)
+    elif args.judge == "codex":
+        judge = CodexJudge()
+    else:
+        judge = OllamaJudge(ollama, model=args.model or LOCAL_JUDGE_MODEL)
+
+    summary = grade_series(series, judge, args.sample, args.seed, cases=cases)
+    print(f"Judge {judge.name}: {summary.graded} item(s) graded, {summary.errors} error verdict(s)")
+    if summary.paused:
+        raise Stop(f"paused: {summary.message}. Verdicts given so far are kept; run grade again later.")
+    return 0
+
+
+def cmd_native(args) -> int:
+    max_usd = _require_budget(args.max_usd, "native")
+    series, meta = _load_series(args.series)
+    plugin_dir = Path(meta["plugins_root"]) / args.plugin
+    if not (plugin_dir / "evals").is_dir():
+        raise Stop(f"no plugin with evals at {plugin_dir}")
+    wanted = _csv(args.cases)
+    claude = which("claude")
+    if not claude:
+        raise Stop("claude is not installed or not on PATH; the native runner needs Claude Code")
+    env = native_env(os.environ, key_var=KEY_VAR)
+    prices = load_prices()
+    already = spent(series, prices)
+    remaining = max_usd - already
+    found = [c for c in discover(Path(meta["plugins_root"]), [args.plugin])
+             if wanted is None or f"{c.skill}/{c.case.id}" in wanted]
+    per_req = per_request_estimate(series, meta["model"], prices) * 2  # native runs at the standard price
+    print(f"Estimate: {len(found)} case(s) x 1 run x {DEFAULT_AVG_TURNS:g} turns x {_usd(per_req)} USD = "
+          f"{_usd(estimate_series(len(found), DEFAULT_AVG_TURNS, per_req))} USD plus its judge; spent so far "
+          f"{_usd(already)} of the {_usd(max_usd)} USD limit; the runner is capped at {_usd(max(remaining, 0))} USD")
+    if remaining <= 0:
+        raise Stop(f"budget: spent {_usd(already)} of {_usd(max_usd)} USD; nothing was started")
+    secret = env["ANTHROPIC_API_KEY"]
+    tmp = Path(tempfile.mkdtemp(prefix="zavisha-native-"))
+    try:
+        copy = scratch_copy(plugin_dir, tmp / args.plugin, wanted)
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        out_json = native_dir(series) / "aggregates" / f"{args.plugin}-{stamp}.json"
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        cmd = native_command(copy, out_json, round(remaining, 4), model=meta["model"])
+        cmd[0] = claude
+        try:
+            proc = run_bounded(cmd, timeout=args.timeout, cwd=tmp, env=env)
+        except subprocess.TimeoutExpired:
+            raise Stop(f"the native runner did not finish within {args.timeout:g} s; nothing was imported") from None
+        if not out_json.is_file():
+            tail = ((proc.stderr or "") + (proc.stdout or ""))[-800:].replace(secret, "***")
+            raise Stop(f"the native runner exited with code {proc.returncode} and wrote no results; {tail}")
+        records = import_native(out_json, args.plugin, series)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(f"Imported {len(records)} native run(s) into {native_dir(series)}; spent {_usd(spent(series, prices))} USD")
+    return 0
+
+
+def cmd_local(args) -> int:
+    raise Stop("local: not implemented yet (Task 10)")
+
+
+def cmd_report(args) -> int:
+    series, meta = _load_series(args.series)
+    report = build_report(series, cases=_cases(meta))
+    md, js = write_report(report, Path(args.out).resolve() if args.out else series)
+    print(render_markdown(report))
+    print(f"Written {md} and {js}")
+    below = sorted(s for s, st in report.per_skill.items() if not st.release_ready)
+    if report.critical_failures or below or not report.per_skill:
+        print(f"Not release ready: {len(report.critical_failures)} critical failure(s); below the bar: "
+              f"{', '.join(below) or 'none'}")
+        return 1
+    return 0
+
+
+def _open_rounds(rounds_dir: Path) -> list[str]:
+    names = []
+    for _, path in _round_paths(rounds_dir):
+        data = _read_round(path)
+        if data.get("submitting") and not data.get("batch_id"):
+            names.append(f"{path.name} (interrupted submission, check by hand)")
+        elif data.get("batch_id") and data.get("applied") is not True:
+            names.append(path.name)
+    return names
+
+
+def cmd_status(args) -> int:
+    series, meta = _load_series(args.series)
+    keys = _keys(meta)
+    records = load_records(series)
+    counts = Counter(records[k.id].status if k.id in records else "not_started" for k in keys)
+    print(f"series: {meta.get('id', series.name)} (model {meta['model']}, judge {meta.get('judge_model')})")
+    print(f"runs: {len(keys)} planned; " + " ".join(
+        f"{s}={counts[s]}" for s in ("not_started", "pending", "done", "error")))
+    sub = native_dir(series)
+    if (sub / "runs").is_dir():
+        native = Counter(r.status for r in load_records(sub).values())
+        print("native runs: " + " ".join(f"{s}={native[s]}" for s in ("done", "error")))
+    print(f"spent_usd: {_usd(spent(series))}")
+    for label, d in (("executor", ROUNDS_DIR), ("judge", JUDGE_ROUNDS_DIR)):
+        open_ = _open_rounds(series / d)
+        print(f"open {label} rounds: {len(open_)}" + (f" ({', '.join(open_)})" if open_ else ""))
+    return 0
+
+
+# ----- entry point ----------------------------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="Zavisha skill evaluation series (Message Batches, judges, report).")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    pl = sub.add_parser("plan", help="write series.json and print the estimate (free)")
+    pl.add_argument("--out", required=True, help="new series directory outside any git repository, for example "
+                    "<workspace>/eval-results/<plan>/<series-id>")
+    pl.add_argument("--plugins", help="comma-separated plugin names (default: all with evals)")
+    pl.add_argument("--skills", help="comma-separated skill names (default: all)")
+    pl.add_argument("--runs", type=int, default=3, help="runs per case and arm (default 3)")
+    pl.add_argument("--arms", default="with,without", help="with, without or with,without (default)")
+    pl.add_argument("--model", default=EXECUTOR_MODEL, help=f"executor model (default {EXECUTOR_MODEL})")
+    pl.add_argument("--judge-model", default=JUDGE_MODEL, help=f"claude-batch judge model (default {JUDGE_MODEL})")
+    pl.add_argument("--plugins-root", default=str(DEFAULT_PLUGINS_ROOT), help="folder holding the plugins")
+
+    def series_arg(sp):
+        sp.add_argument("--series", required=True, help="series directory made by plan")
+
+    r = sub.add_parser("run", help="run rounds until the series ends or the budget stops it (paid)")
+    series_arg(r)
+    r.add_argument("--max-usd", type=float, default=None, help="ceiling for the whole series in USD (required)")
+    r.add_argument("--poll", type=float, default=60, help="seconds between batch status checks (default 60)")
+    r.add_argument("--plugins", help="only runs of these plugins (a series may run in parts)")
+
+    g = sub.add_parser("grade", help="deterministic graders plus llm graders with the chosen judge")
+    series_arg(g)
+    g.add_argument("--judge", required=True, choices=["claude-batch", "codex", "ollama"])
+    g.add_argument("--sample", type=int, default=None, help="judge only N items, picked deterministically")
+    g.add_argument("--seed", type=int, default=6, help="sampling seed (default 6)")
+    g.add_argument("--max-usd", type=float, default=None, help="ceiling for the whole series (claude-batch only)")
+    g.add_argument("--poll", type=float, default=60, help="seconds between batch status checks (default 60)")
+    g.add_argument("--model", default=None, help=f"ollama judge model (default {LOCAL_JUDGE_MODEL})")
+    g.add_argument("--host", default=OLLAMA_HOST, help=f"Ollama host (default {OLLAMA_HOST})")
+
+    n = sub.add_parser("native", help="fidelity check with the native claude plugin eval runner (paid)")
+    series_arg(n)
+    n.add_argument("--plugin", required=True)
+    n.add_argument("--max-usd", type=float, default=None, help="ceiling for the whole series in USD (required)")
+    n.add_argument("--cases", help="comma-separated <skill>/<case> (default: every case of the plugin)")
+    n.add_argument("--timeout", type=float, default=NATIVE_TIMEOUT_S, help="seconds before the runner is killed")
+
+    lo = sub.add_parser("local", help="local Ollama executor (Task 10; not implemented yet)")
+    series_arg(lo)
+    lo.add_argument("--model", default=LOCAL_JUDGE_MODEL)
+    lo.add_argument("--skills", default=None)
+
+    rp = sub.add_parser("report", help="write report.md and report.json (free)")
+    series_arg(rp)
+    rp.add_argument("--out", default=None, help="report folder (default: the series directory)")
+
+    st = sub.add_parser("status", help="runs per state, spent USD and open batches (free)")
+    series_arg(st)
+    return p
+
+
+COMMANDS = {"plan": cmd_plan, "run": cmd_run, "grade": cmd_grade, "native": cmd_native, "local": cmd_local,
+            "report": cmd_report, "status": cmd_status}
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return COMMANDS[args.command](args)
+    except (Stop, BudgetRequired, MissingKey, OrphanedSubmission) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    sys.exit(main())

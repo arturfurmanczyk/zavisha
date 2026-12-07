@@ -11,7 +11,7 @@ from zavisha_core.codex_cli import run_codex
 from zavisha_core.eval.batch_exec import OrphanedSubmission
 from zavisha_core.eval.cases import EvalCase
 from zavisha_core.eval.judges import (ClaudeBatchJudge, CodexJudge, JudgeItem, JudgePaused, OllamaJudge,
-                                      grade_series, judge_prompt, parse_verdict)
+                                      collect_items, grade_series, judge_prompt, parse_verdict)
 from zavisha_core.eval.suite import RunKey, RunRecord, SuiteCase, save_record
 from zavisha_core.ollama import OllamaError
 
@@ -349,3 +349,12 @@ def test_grade_series_regrades_only_error_verdicts(tmp_path):
     assert grade_series(tmp_path, second, cases=cases).graded == len(first.seen)
     assert sorted(second.seen) == sorted(first.seen)
     assert grade_series(tmp_path, FlakyJudge("pass"), cases=cases).graded == 0
+
+
+def test_collect_items_matches_what_grade_series_sends(tmp_path):
+    cases = _series(tmp_path)
+    expected = [i.id for i in collect_items(tmp_path, "fake", cases, sample=5, seed=6)]
+    judge = RecordingJudge()
+    grade_series(tmp_path, judge, sample=5, seed=6, cases=cases)
+    assert judge.seen == [expected]
+    assert len(collect_items(tmp_path, "fake", cases)) == 14 - 5  # graded items drop out

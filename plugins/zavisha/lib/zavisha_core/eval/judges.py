@@ -301,21 +301,18 @@ def _read_grade(path: Path) -> dict:
         return {}
 
 
-def grade_series(series_dir: Path, judge: EvalJudge, sample: int | None = None, seed: int = 6, *,
-                 cases: dict[str, SuiteCase]) -> GradeSummary:
-    """Grade every scored `llm` grader of every `done` run (a max_turns-capped run included) that has no
-    `pass`/`fail` verdict from this judge yet; the answer is the run's last message. `sample` picks N items
-    deterministically (sorted ids, `random.Random(seed)`). A JudgePaused keeps the verdicts already given
-    and returns `paused=True`."""
+def _collect(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sample: int | None, seed: int
+             ) -> tuple[list[JudgeItem], dict[str, tuple[str, str, str]]]:
+    """The items `grade_series` would send to `judge_name` and, per item id, (run custom_id, run id, grader)."""
     series_dir = Path(series_dir)
     items: list[JudgeItem] = []
-    owner: dict[str, tuple[str, str, str]] = {}  # item id -> (run custom_id, run id, grader name)
+    owner: dict[str, tuple[str, str, str]] = {}
     for rec in load_records(series_dir).values():
         k = rec.key
         sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
         if rec.status != "done" or sc is None:
             continue
-        done = _read_grade(_grade_path(series_dir, judge.name, k.custom_id)).get("verdicts") or {}
+        done = _read_grade(_grade_path(series_dir, judge_name, k.custom_id)).get("verdicts") or {}
         for g in scored_graders(sc.case.graders, k.arm):
             name = str(g.get("name"))
             if g.get("type") != "llm" or (done.get(name) or {}).get("verdict") in VERDICTS:
@@ -326,6 +323,23 @@ def grade_series(series_dir: Path, judge: EvalJudge, sample: int | None = None, 
     items.sort(key=lambda i: i.id)
     if sample is not None and sample < len(items):
         items = sorted(random.Random(seed).sample(items, sample), key=lambda i: i.id)
+    return items, {i.id: owner[i.id] for i in items}
+
+
+def collect_items(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sample: int | None = None,
+                  seed: int = 6) -> list[JudgeItem]:
+    """The items `grade_series` would judge now (same selection and sample), e.g. to price a paid judge first."""
+    return _collect(series_dir, judge_name, cases, sample, seed)[0]
+
+
+def grade_series(series_dir: Path, judge: EvalJudge, sample: int | None = None, seed: int = 6, *,
+                 cases: dict[str, SuiteCase]) -> GradeSummary:
+    """Grade every scored `llm` grader of every `done` run (a max_turns-capped run included) that has no
+    `pass`/`fail` verdict from this judge yet; the answer is the run's last message. `sample` picks N items
+    deterministically (sorted ids, `random.Random(seed)`). A JudgePaused keeps the verdicts already given
+    and returns `paused=True`."""
+    series_dir = Path(series_dir)
+    items, owner = _collect(series_dir, judge.name, cases, sample, seed)
     if not items:
         return GradeSummary(0, 0, False)
     bind = getattr(judge, "bind", None)

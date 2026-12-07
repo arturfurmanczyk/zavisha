@@ -5,8 +5,8 @@ import pytest
 
 from fakes.fake_batches import FakeBatchClient, succeeded
 from zavisha_core.eval.batch_exec import run_series
-from zavisha_core.eval.budget import (BudgetRequired, cost, estimate_series, load_prices, make_guard,
-                                      per_request_estimate, spent)
+from zavisha_core.eval.budget import (BudgetRequired, cost, estimate_series, judge_request_estimate, load_prices,
+                                      make_guard, per_request_estimate, spent)
 from zavisha_core.eval.cases import EvalCase
 from zavisha_core.eval.suite import RunKey, SuiteCase, load_records
 
@@ -123,3 +123,9 @@ def test_spent_counts_native_runs_cost(tmp_path):
     from zavisha_core.eval.native import native_dir
     save_record(native_dir(tmp_path), RunRecord(key, "native", SONNET, "done", 2, None, "x", [], [], {}, 0.75, None))
     assert spent(tmp_path, PRICES) == pytest.approx(0.75)
+
+
+def test_judge_request_estimate_prices_6000_in_and_2000_out_at_batch_rate():
+    prices = load_prices()
+    # Haiku 5.5: (6000 x 0.1 + 2000 x 0.5) / 1e6 x 0.5
+    assert judge_request_estimate("claude-haiku-5-5", prices) == pytest.approx(0.0008)

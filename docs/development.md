@@ -48,6 +48,22 @@ claude plugin eval ./plugins/<plugin>
 - A skill with no cases yet is reported as `skipped` by the full check, not passed.
 - A skill with `disable-model-invocation: true` (for example `feedback`) cannot be called through the Skill tool: start its case prompts with the slash form (`/zavisha:feedback ...`).
 - `--case` matches the case name only, and names repeat across skills; to re-run one case, point the runner at a scratch copy of the plugin that holds only that case.
+- Eval series over the Message Batches API (half price): `plugins/zavisha/scripts/skill_eval.py` (user-invoked skill `/zavisha:skill-eval`):
+
+  ```powershell
+  uv run --script plugins/zavisha/scripts/skill_eval.py plan --out <dir outside the repo> [--plugins a,b] [--skills x,y] [--runs 3] [--arms with,without]
+  uv run --script plugins/zavisha/scripts/skill_eval.py run --series <dir> --max-usd N [--poll 60] [--plugins a,b]
+  uv run --script plugins/zavisha/scripts/skill_eval.py grade --series <dir> --judge claude-batch|codex|ollama [--sample N] [--max-usd N]
+  uv run --script plugins/zavisha/scripts/skill_eval.py native --series <dir> --plugin P --max-usd N [--cases skill/case,...]
+  uv run --script plugins/zavisha/scripts/skill_eval.py report --series <dir> [--out <folder>]
+  uv run --script plugins/zavisha/scripts/skill_eval.py status --series <dir>
+  ```
+
+  - `plan` writes `series.json` (run keys, executor and judge model, runs, arms, filters, plugins root, date) and prints the estimate; the other commands need only `--series`. The series folder must be outside any git repository (run data holds model outputs); `plan` refuses one inside.
+  - Paid commands (`run`, `grade --judge claude-batch`, `native`) need `--max-usd`, the ceiling for the whole series: money the series already spent (executor, judge and native runs) counts against it. Without it they exit 2 and send nothing. `run` checks the limit before every round; `grade --judge claude-batch` refuses when spent plus its estimate (items x 3 votes x one judge request, priced at 6,000 input and 2,000 output tokens) passes the limit; `native` caps the runner at the remaining amount.
+  - The API key is read only from the environment variable `ZAVISHA` (never `ANTHROPIC_API_KEY`, a flag or a file) and never printed; the `anthropic` package (`>=1.12.0`, PEP 723 header only) is imported only by the paid commands. `native` passes the key to the runner as `ANTHROPIC_API_KEY` in the child's environment only.
+  - `grade` always runs the deterministic graders first (needs Node.js). `status` prints runs per state, spent USD and open executor and judge batches. `local` (Ollama executor) is a stub that exits 2 until Task 10.
+  - Exit codes: 0 done; 1 the report has a critical failure or a skill below the release bar; 2 stopped by the budget, a paused judge or an interrupted submission, a missing key or tool, or a usage error.
 - First results: `docs/evals/2026-12-plan02-early-eval.md` and `docs/evals/2026-12-plan03-early-eval.md` (analyst skills), `docs/evals/2026-12-plan04-early-eval.md` (architect, Spec Kit, local mode, privacy `full`, doctor and upgrade skills), and `docs/evals/2026-12-new-rules-early-eval.md` (cases for the analyst rules added after 0.3.0).
 
 ## Spec engines

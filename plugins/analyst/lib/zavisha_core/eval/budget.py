@@ -16,6 +16,11 @@ from .suite import load_records
 PRICES_PATH = Path(__file__).resolve().parent.parent / "data" / "eval_prices.yml"
 PAID_JUDGE = "claude-batch"
 DEFAULT_AVG_TURNS = 3.0
+# Judge request estimate (assumption, not measured): a judge prompt is the instructions, one criterion and the
+# run's last message, taken as at most 6,000 input tokens; the output is priced at the judge's max_tokens cap
+# (judges.JUDGE_MAX_TOKENS = 2,000), so the estimate is an upper bound for a normal answer.
+JUDGE_EST_INPUT_TOKENS = 6000
+JUDGE_EST_OUTPUT_TOKENS = 2000
 # (price key, key stored in run records and grade files, key of the API usage object)
 _KINDS = (("input", "input", "input_tokens"), ("output", "output", "output_tokens"),
           ("cache_write", "cache_write", "cache_creation_input_tokens"),
@@ -75,6 +80,11 @@ def per_request_estimate(series_dir: Path, model: str, prices: dict, default_usd
             turns += rec.turns
             total += cost(rec.usage, model, prices, batch=True)
     return total / turns if turns else default_usd
+
+
+def judge_request_estimate(model: str, prices: dict) -> float:
+    """Batch cost of one claude-batch judge vote under the assumption above."""
+    return cost({"input": JUDGE_EST_INPUT_TOKENS, "output": JUDGE_EST_OUTPUT_TOKENS}, model, prices, batch=True)
 
 
 def estimate_series(n_runs: int, avg_turns: float, per_request: float) -> float:
