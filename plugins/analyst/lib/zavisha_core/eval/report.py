@@ -71,6 +71,8 @@ class _Ctx:
         self.root = root
         self.bad: set[str] = set()
         self.models: set[str] = set()
+        self.unknown: set[str] = set()
+        self.bad_paid_judge = 0
 
     def rel(self, path: Path) -> str:
         try:
@@ -140,22 +142,28 @@ class _Run:
     llm: dict[str, str]
 
 
-def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict[str, SuiteCase] | None,
-              queue: bool) -> list[_Run]:
-    """Verdict per record. Fail closed: a queue run with no usable primary-judge file is unverified when
-    the cases are unknown (it may hold llm graders), and a missing verdict of an expected llm grader is too."""
+def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict[str, SuiteCase] | None
+              ) -> list[_Run]:
+    """Verdict per record (R16a, queue and native alike). Fail closed: an unusable judge file leaves the run
+    unverified; a missing one does too when the cases are unknown or the run's case is not in the suite;
+    a missing verdict of an expected llm grader is unverified as well."""
     runs: list[_Run] = []
     for rec in load_records(series_dir).values():
         cid = rec.key.custom_id
         results = _det_results(ctx, series_dir, det_sub, cid)
         judged = _judge_verdicts(ctx, series_dir, judge, cid)
         llm = judged or {}
+        k = rec.key
+        known = cases is not None and f"{k.plugin}/{k.skill}/{k.case}" in cases
+        if cases is not None and not known:
+            ctx.unknown.add(f"{k.plugin}/{k.skill}/{k.case}")
+        unusable = ctx.rel(series_dir / "grades" / judge / f"{cid}.json") in ctx.bad
         if results is None:  # never graded: not a pass
             verdict = "failed" if rec.status == "done" and rec.stop == "max_turns" else "unverified"
             results = []
         else:
             verdict = record_verdict(rec, results, llm, _expected_llm(cases, rec))
-            if verdict == "passed" and queue and cases is None and judged is None:
+            if verdict == "passed" and judged is None and (unusable or not known):
                 verdict = "unverified"
         runs.append(_Run(rec, verdict, results, llm))
     return runs
@@ -308,10 +316,11 @@ def _costs(ctx: _Ctx, series_dir: Path, runs: list[_Run], native_runs: list[_Run
                     total += cost(d.get("usage") or {}, d["model"], prices, batch=True)
                 except (AttributeError, KeyError, TypeError, ValueError):
                     ctx.bad.add(ctx.rel(p))  # skipped: cannot be priced
+                    ctx.bad_paid_judge += 1
         by_judge[judge] = total
     by_exec = dict(sorted(by_exec.items()))
     return {"total": sum(by_exec.values()) + sum(by_judge.values()),
-            "by_executor": by_exec, "by_judge": by_judge,
+            "by_executor": by_exec, "by_judge": by_judge, "unreadable_judge_files": ctx.bad_paid_judge,
             "note": f"native cost includes its own judge ({NATIVE_JUDGE}); codex and ollama are priced 0"}
 
 
@@ -322,9 +331,9 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
                  cases: dict[str, SuiteCase] | None = None, today: str | None = None) -> EvalReport:
     series_dir = Path(series_dir)
     ctx = _Ctx(series_dir)
-    runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases, queue=True)
+    runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases)
     sub = native_dir(series_dir)
-    native_runs = _evaluate(ctx, sub, "native", NATIVE_JUDGE, cases, queue=False) if (sub / "runs").is_dir() else []
+    native_runs = _evaluate(ctx, sub, "native", NATIVE_JUDGE, cases) if (sub / "runs").is_dir() else []
     per_skill, uncovered = _skill_stats(runs, native_runs, cases)
     plugins: dict[str, list[str]] = {}
     for skill in per_skill:
@@ -347,6 +356,7 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     costs = _costs(ctx, series_dir, runs, native_runs, load_prices())
     meta["models"] = sorted({r.rec.model for r in runs + native_runs} | ctx.models)
     meta["unreadable_grade_files"] = sorted(ctx.bad)
+    meta["unknown_cases"] = sorted(ctx.unknown)
     return EvalReport(per_skill, per_plugin, _critical_list(runs + native_runs), agreement,
                       _fidelity(runs, native_runs), costs, meta)
 
@@ -398,6 +408,9 @@ def render_markdown(r: EvalReport) -> str:
     L += ["", "## Cost", "", f"Total: ${c['total']:.2f}", ""]
     L += [f"- Executor {k}: ${v:.2f}" for k, v in c["by_executor"].items()]
     L += [f"- Judge {k}: ${v:.2f}" for k, v in c["by_judge"].items()]
+    if c["unreadable_judge_files"]:
+        n = c["unreadable_judge_files"]
+        L.append(f"- Note: cost may be understated: {n} unreadable judge file{'s' if n != 1 else ''}.")
     L += ["", "## Method and limits", "",
           f"- Grading rule ({r.meta['grading_rule']}). A missing, unreadable or incomplete grade file leaves "
           "the run unverified, never passed."
@@ -419,6 +432,9 @@ def render_markdown(r: EvalReport) -> str:
           "- Fidelity compares the majority of native with runs to the majority of queue with runs; a tie or "
           "no verified run is unverified and counts as disagreement.",
           "- Pass rates cover queue runs only; native runs feed fidelity, critical failures and cost."]
+    if r.meta["unknown_cases"]:
+        L.append("- Runs of cases missing from the suite (their grading cannot be checked): "
+                 + ", ".join(r.meta["unknown_cases"]) + ".")
     if r.meta["uncovered_cases"]:
         L.append("- Cases without runs: " + ", ".join(r.meta["uncovered_cases"]) + ".")
     return "\n".join(L) + "\n"

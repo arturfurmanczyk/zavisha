@@ -24,7 +24,9 @@ def put(series, case, arm, n, verdict, *, executor="batch", model="claude-sonnet
     d = series / "grades" / sub
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{key.custom_id}.json").write_text(json.dumps({"run": key.id, "results": results}), encoding="utf-8")
-    if llm is None and executor != "native":
+    if executor == "native" and judge == "claude-batch":
+        judge = "native-haiku"
+    if llm is None:
         llm = {"q": "pass"}  # the primary judge's file exists, as it does after a real grading
     if llm:
         j = series / "grades" / judge
@@ -322,3 +324,67 @@ def test_llm_critical_fail_is_listed(tmp_path):
 def test_models_include_judge_models(tmp_path):
     put(tmp_path, "valid", "with", 1, "passed")
     assert build_report(tmp_path).meta["models"] == ["claude-haiku-5-5", "claude-sonnet-5-5"]
+
+
+def _suite(*case_ids, llm=False):
+    g = [{"name": "q", "type": "llm", "criteria": "c"}] if llm else [{"name": "g", "type": "regex"}]
+    return {f"pl/sk/{c}": SuiteCase(P, S, EvalCase(c, "valid", ["valid"], "p", g)) for c in case_ids}
+
+
+def _run_pair(series, case, n, **kw):
+    """One queue run in `series`, one native run in its sub-series."""
+    return put(series, case, "with", n, "passed", **kw), put(series / "native", case, "with", n, "passed",
+                                                              executor="native", **kw)
+
+
+def _unverified(series, cases):
+    r = build_report(series, cases=cases)
+    q = [x for x in r.fidelity["cases"]]
+    return r, q
+
+
+def test_r16a_no_cases_missing_judge_file_queue_and_native(tmp_path):
+    _run_pair(tmp_path, "valid", 1, llm={})   # llm={} writes no judge file
+    r = build_report(tmp_path)
+    assert r.per_skill["pl/sk"].unverified == 1 and r.per_skill["pl/sk"].pass_with is None
+    assert r.fidelity["cases"][0]["native"] == "unverified" and not r.fidelity["cases"][0]["agree"]
+
+
+def test_r16a_unknown_case_missing_judge_file_is_unverified_and_listed(tmp_path):
+    _run_pair(tmp_path, "mystery", 1, llm={})
+    r = build_report(tmp_path, cases=_suite("valid"))
+    assert r.per_skill["pl/sk"].unverified == 1
+    assert r.fidelity["cases"][0]["native"] == "unverified"
+    assert r.meta["unknown_cases"] == ["pl/sk/mystery"]
+    assert "pl/sk/mystery" in render_markdown(r)
+
+
+def test_r16a_known_case_without_llm_graders_needs_no_judge_file(tmp_path):
+    _run_pair(tmp_path, "valid", 1, llm={})
+    r = build_report(tmp_path, cases=_suite("valid"))
+    assert r.per_skill["pl/sk"].pass_with == 1.0 and r.fidelity["cases"][0]["native"] == "passed"
+    assert r.meta["unknown_cases"] == []
+    # but a case with a scored llm grader does
+    r = build_report(tmp_path, cases=_suite("valid", llm=True))
+    assert r.per_skill["pl/sk"].unverified == 1 and r.fidelity["cases"][0]["native"] == "unverified"
+
+
+def test_r16a_corrupt_judge_file_is_unverified_even_for_known_case(tmp_path):
+    k, kn = _run_pair(tmp_path, "valid", 1)
+    (tmp_path / "grades" / "claude-batch" / f"{k.custom_id}.json").write_text("{oops", encoding="utf-8")
+    (tmp_path / "native" / "grades" / "native-haiku" / f"{kn.custom_id}.json").write_text(
+        json.dumps({"verdicts": 3}), encoding="utf-8")
+    for cases in (None, _suite("valid")):
+        r = build_report(tmp_path, cases=cases)
+        assert r.per_skill["pl/sk"].unverified == 1 and r.per_skill["pl/sk"].pass_with is None
+        assert r.fidelity["cases"][0]["native"] == "unverified"
+        assert len(r.meta["unreadable_grade_files"]) == 2
+
+
+def test_cost_section_notes_unreadable_judge_files(tmp_path):
+    k = put(tmp_path, "valid", "with", 1, "passed")
+    (tmp_path / "grades" / "claude-batch" / f"{k.custom_id}.json").write_text("{oops", encoding="utf-8")
+    r = build_report(tmp_path)
+    assert r.cost_usd["unreadable_judge_files"] == 1
+    cost_md = render_markdown(r).split("## Cost")[1].split("## Method")[0]
+    assert "cost may be understated: 1 unreadable judge file" in cost_md
