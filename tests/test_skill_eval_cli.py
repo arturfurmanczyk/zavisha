@@ -327,10 +327,56 @@ def test_series_inside_a_repo_is_refused(tmp_path, env, capsys):
     assert "outside" in capsys.readouterr().err
 
 
-def test_local_is_a_stub_until_task_10(tmp_path, env, capsys):
-    series = plan(tmp_path, "--runs", "1")
-    assert cli.main(["local", "--series", str(series), "--model", "gemma4:12b"]) == 2
-    assert "not implemented yet" in capsys.readouterr().err
+class FakeLocalHttp:
+    """Scripted Ollama http: version answers, every chat turn is a plain text answer."""
+
+    def __init__(self, refuse=False):
+        self.refuse, self.chats = refuse, 0
+
+    def __call__(self, method, url, body, timeout):
+        if self.refuse:
+            raise ConnectionRefusedError("refused")
+        if url.endswith("/api/version"):
+            return {"version": "0.9.0"}
+        self.chats += 1
+        return {"message": {"role": "assistant", "content": "TERM-01: backorder"}, "done_reason": "stop",
+                "prompt_eval_count": 7, "eval_count": 3}
+
+
+def _local_args(tmp_path, *extra):
+    return ["local", "--series", str(tmp_path / "parent"), "--model", "gemma4:12b", "--skills",
+            "demo:extract-terms", "--plugins-root", str(DEMO_PLUGINS), *extra]
+
+
+def test_local_runs_into_its_own_series(tmp_path, env, monkeypatch, capsys):
+    fake = FakeLocalHttp()
+    monkeypatch.setattr(cli, "make_ollama", lambda host: cli.OllamaClient(host, http=fake))
+    assert cli.main(_local_args(tmp_path)) == 0
+    sub = tmp_path / "parent" / "local" / "gemma4-12b"
+    meta = json.loads((sub / "series.json").read_text(encoding="utf-8"))
+    assert meta["arms"] == ["with"] and meta["runs"] == 1 and meta["model"] == "gemma4:12b"
+    assert len(meta["keys"]) == 4 and {k["arm"] for k in meta["keys"]} == {"with"}
+    assert fake.chats == 4
+    assert {r.executor for r in cli.load_records(sub).values()} == {"ollama"}
+    assert "cost 0 USD" in capsys.readouterr().out
+    assert cli.main(["status", "--series", str(sub)]) == 0  # the sub-series works with the other commands
+    assert "done=4" in capsys.readouterr().out
+    assert cli.main(_local_args(tmp_path)) == 0  # rerun: nothing left to do
+    assert fake.chats == 4
+
+
+def test_local_without_ollama_exits_2_and_never_pulls(tmp_path, env, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "make_ollama", lambda host: cli.OllamaClient(host, http=FakeLocalHttp(refuse=True)))
+    assert cli.main(_local_args(tmp_path)) == 2
+    err = capsys.readouterr().err
+    assert "cannot reach Ollama" in err and "ollama serve" in err and "pull" not in err.replace("pulled", "")
+    assert env == []  # no key, no batch client
+
+
+def test_local_rejects_malformed_skills(tmp_path, env, capsys):
+    assert cli.main(["local", "--series", str(tmp_path / "p"), "--skills", "extract-terms",
+                     "--plugins-root", str(DEMO_PLUGINS)]) == 2
+    assert "plugin:skill" in capsys.readouterr().err
 
 
 class _Crash(Exception):

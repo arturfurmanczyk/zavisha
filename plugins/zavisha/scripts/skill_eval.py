@@ -8,7 +8,8 @@
   uv run --script skill_eval.py run --series DIR --max-usd N [--poll 60] [--plugins a,b]
   uv run --script skill_eval.py grade --series DIR --judge claude-batch|codex|ollama [--sample N] [--max-usd N]
   uv run --script skill_eval.py native --series DIR --plugin P --max-usd N [--cases skill/case,...]
-  uv run --script skill_eval.py local --series DIR --model gemma4:12b --skills ...   (Task 10, not yet)
+  uv run --script skill_eval.py local --series DIR --model gemma4:12b [--skills analyst:user-stories,analyst:business-rules,
+      privacy:anonymize] [--runs 1]   (free; runs the arm 'with' on a local Ollama model in DIR/local/<model>/)
   uv run --script skill_eval.py report --series DIR [--out DIR]
   uv run --script skill_eval.py status --series DIR
 
@@ -28,6 +29,7 @@ import contextlib
 import json
 import math
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -48,6 +50,7 @@ from zavisha_core.eval.budget import (DEFAULT_AVG_TURNS, BudgetRequired, estimat
 from zavisha_core.eval.graders import grade_series_deterministic, scored_graders  # noqa: E402
 from zavisha_core.eval.judges import (JUDGE_ROUNDS_DIR, ClaudeBatchJudge, CodexJudge, OllamaJudge,  # noqa: E402
                                       collect_items, grade_series)
+from zavisha_core.eval.ollama_exec import OllamaUnavailable, run_local  # noqa: E402
 from zavisha_core.eval.native import (MissingKey, aggregate_cost, import_native, ledger_finish,  # noqa: E402
                                       ledger_start, native_command, native_dir, native_env, scratch_copy)
 from zavisha_core.eval.report import build_report, render_markdown, write_report  # noqa: E402
@@ -65,6 +68,8 @@ SERIES_FILE = "series.json"
 LOCK_FILE = ".paid.lock"
 DEFAULT_PLUGINS_ROOT = Path(__file__).resolve().parents[2]
 NATIVE_TIMEOUT_S = 4 * 3600
+LOCAL_TIMEOUT_S = 900
+LOCAL_DEFAULT_SKILLS = "analyst:user-stories,analyst:business-rules,privacy:anonymize"
 ARMS = ("with", "without")
 
 which = shutil.which  # tests replace these module-level hooks
@@ -76,6 +81,11 @@ def make_client(api_key: str):
     import anthropic  # noqa: PLC0415
 
     return AnthropicBatchClient(anthropic.Anthropic(api_key=api_key))
+
+
+def make_ollama(host: str) -> OllamaClient:
+    """The real local client (tests replace this hook with one that has a fake ``http``)."""
+    return OllamaClient(host, timeout=LOCAL_TIMEOUT_S)
 
 
 class Stop(Exception):
@@ -419,8 +429,76 @@ def _native(args, max_usd: float, series: Path, meta: dict) -> int:
     return 0
 
 
+def _model_slug(model: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "-", model)
+
+
+def _skill_pairs(value: str) -> list[tuple[str, str]]:
+    pairs = []
+    for item in _csv(value) or []:
+        plugin, sep, skill = item.partition(":")
+        if not sep or not plugin or not skill:
+            raise Stop(f"--skills entries must look like plugin:skill, got '{item}'")
+        pairs.append((plugin, skill))
+    if not pairs:
+        raise Stop("--skills is empty")
+    return pairs
+
+
 def cmd_local(args) -> int:
-    raise Stop("local: not implemented yet (Task 10)")
+    """Free: run skills with the arm 'with' on a local Ollama model. Output goes to <series>/local/<model>/,
+    a series of its own (series.json as plan writes it), so grade, report and status work on that folder.
+    No key, no lock, no --max-usd. Ollama not running or the model not pulled: exit 2 (nothing is pulled);
+    a model without tool support makes each run an error with that reason. Rerun to resume."""
+    if args.runs < 1:
+        raise Stop("--runs must be at least 1")
+    parent = Path(args.series).resolve()
+    repo = _git_root(parent)
+    if repo is not None:
+        raise Stop(f"the series {parent} is inside the git repository {repo}; run data must stay outside any repository")
+    parent_meta = parent / SERIES_FILE
+    plugins_root = Path(args.plugins_root).resolve() if args.plugins_root else (
+        Path(json.loads(parent_meta.read_text(encoding="utf-8"))["plugins_root"])
+        if parent_meta.is_file() else DEFAULT_PLUGINS_ROOT)
+    pairs = _skill_pairs(args.skills)
+    found = [c for c in discover(plugins_root, sorted({p for p, _ in pairs}), sorted({s for _, s in pairs}))
+             if (c.plugin, c.skill) in pairs]
+    unknown = [f"{p}:{s}" for p, s in pairs if not any((c.plugin, c.skill) == (p, s) for c in found)]
+    if unknown:
+        raise Stop(f"no eval cases for {', '.join(unknown)} under {plugins_root}")
+    keys = run_keys(found, args.runs, ["with"])
+    cases = {f"{c.plugin}/{c.skill}/{c.case.id}": c for c in found}
+    out = parent / "local" / _model_slug(args.model)
+    series_json = out / SERIES_FILE
+    if series_json.is_file():
+        if json.loads(series_json.read_text(encoding="utf-8")).get("keys") != [asdict(k) for k in keys]:
+            raise Stop(f"{series_json} holds a different selection; use another --series for another selection")
+    else:
+        plugins = sorted({c.plugin for c in found})
+        skills = sorted({c.skill for c in found})
+        meta = {"version": 1, "id": out.name, "created": datetime.date.today().isoformat(),
+                "model": args.model, "judge_model": JUDGE_MODEL, "judge_votes": JUDGE_VOTES,
+                "runs": args.runs, "arms": ["with"], "plugins": plugins, "skills": skills,
+                "plugins_root": plugins_root.as_posix(),
+                "estimate_usd": {"executor": 0.0, "judge_claude_batch": 0.0, "total": 0.0},
+                "keys": [asdict(k) for k in keys]}
+        out.mkdir(parents=True, exist_ok=True)
+        series_json.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+                               newline="\n")
+    client = make_ollama(args.host)
+    try:
+        client.version()
+        ended = run_local(out, cases, client, args.model, keys, plugins_root)
+    except OllamaUnavailable as exc:
+        raise Stop(f"{exc}. Runs not finished stay pending; run local again once it is fixed.") from None
+    except OllamaError as exc:
+        raise Stop(f"{exc}" + (f"; run: {exc.hint}" if exc.hint else "") +
+                   ". Nothing was pulled or installed; runs not finished stay pending.") from None
+    counts = Counter(r.status for r in load_records(out).values())
+    print(f"Local series {out}: {len(keys)} run(s) with {args.model}; ended now {ended}; done {counts['done']}, "
+          f"error {counts['error']}, pending {counts['pending']}; cost 0 USD")
+    print(f"Next: grade --series {out} --judge codex|ollama, then report --series {out}")
+    return 0
 
 
 def cmd_report(args) -> int:
@@ -511,10 +589,14 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--cases", help="comma-separated <skill>/<case> (default: every case of the plugin)")
     n.add_argument("--timeout", type=float, default=NATIVE_TIMEOUT_S, help="seconds before the runner is killed")
 
-    lo = sub.add_parser("local", help="local Ollama executor (Task 10; not implemented yet)")
+    lo = sub.add_parser("local", help="run skills on a local Ollama model, arm 'with' (free; no key)")
     series_arg(lo)
-    lo.add_argument("--model", default=LOCAL_JUDGE_MODEL)
-    lo.add_argument("--skills", default=None)
+    lo.add_argument("--model", default=LOCAL_JUDGE_MODEL, help=f"Ollama model with tool support (default {LOCAL_JUDGE_MODEL})")
+    lo.add_argument("--skills", default=LOCAL_DEFAULT_SKILLS, help="comma-separated plugin:skill "
+                    f"(default {LOCAL_DEFAULT_SKILLS})")
+    lo.add_argument("--runs", type=int, default=1, help="runs per case (default 1)")
+    lo.add_argument("--host", default=OLLAMA_HOST, help=f"Ollama host (default {OLLAMA_HOST})")
+    lo.add_argument("--plugins-root", default=None, help="folder holding the plugins (default: that of the series)")
 
     rp = sub.add_parser("report", help="write report.md and report.json (free)")
     series_arg(rp)

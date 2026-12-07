@@ -97,13 +97,13 @@ def _allowed(case: SuiteCase) -> list[str]:
 
 
 def _ensure_records(series_dir: Path, cases: dict[str, SuiteCase], keys: list[RunKey], model: str,
-                    plugins_root: Path) -> dict[str, RunRecord]:
+                    plugins_root: Path, executor: str = "batch") -> dict[str, RunRecord]:
     records = load_records(series_dir)
     for key in keys:
         if key.id in records:
             continue
         case = _case_for(cases, key)
-        rec = RunRecord(key=key, executor="batch", model=model, status="pending", turns=0, stop=None,
+        rec = RunRecord(key=key, executor=executor, model=model, status="pending", turns=0, stop=None,
                         last_message="", tool_calls=[],
                         messages=[Workspace(plugins_root, key.arm, plugin=case.plugin).first_user_message(case)],
                         usage={"input": 0, "output": 0, "cache_write": 0, "cache_read": 0},
