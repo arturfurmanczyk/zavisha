@@ -10,6 +10,7 @@ from typing import Callable
 
 import yaml
 
+from .native import native_dir
 from .suite import load_records
 
 PRICES_PATH = Path(__file__).resolve().parent.parent / "data" / "eval_prices.yml"
@@ -46,14 +47,23 @@ def _paid_grade_costs(series_dir: Path, prices: dict) -> float:
     return total
 
 
-def spent(series_dir: Path, prices: dict | None = None) -> float:
-    prices = prices or load_prices()
+def _own_spent(series_dir: Path, prices: dict) -> float:
     total = _paid_grade_costs(series_dir, prices)
     for rec in load_records(series_dir).values():
         if rec.executor == "batch":
             total += cost(rec.usage, rec.model, prices, batch=True)
         elif rec.executor == "native":
             total += rec.cost_usd
+    return total
+
+
+def spent(series_dir: Path, prices: dict | None = None) -> float:
+    """Own records and grades plus the native sub-series (one level, counted once)."""
+    prices = prices or load_prices()
+    total = _own_spent(series_dir, prices)
+    sub = native_dir(series_dir)
+    if sub.is_dir():
+        total += _own_spent(sub, prices)
     return total
 
 

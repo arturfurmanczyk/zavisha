@@ -120,5 +120,6 @@ def test_spent_survives_restart(tmp_path, plugins):
 def test_spent_counts_native_runs_cost(tmp_path):
     from zavisha_core.eval.suite import RunRecord, save_record
     key = RunKey("demo", "extract-terms", "c1", "with", 1)
-    save_record(tmp_path, RunRecord(key, "native", SONNET, "done", 2, None, "x", [], [], {}, 0.75, None))
+    from zavisha_core.eval.native import native_dir
+    save_record(native_dir(tmp_path), RunRecord(key, "native", SONNET, "done", 2, None, "x", [], [], {}, 0.75, None))
     assert spent(tmp_path, PRICES) == pytest.approx(0.75)

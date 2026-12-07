@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from zavisha_core.eval.native import MissingKey, import_native, native_command, native_env, scratch_copy
-from zavisha_core.eval.suite import RunKey, load_records
+from zavisha_core.eval.native import (MissingKey, import_native, native_command, native_dir, native_env,
+                                      scratch_copy)
+from zavisha_core.eval.budget import load_prices, spent
+from zavisha_core.eval.suite import RunKey, RunRecord, load_records, save_record
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE = REPO / "tests" / "fixtures" / "native" / "aggregate-result.json"
@@ -55,22 +57,22 @@ def test_import_maps_runs_and_last_message(tmp_path):
     assert by_id["demo/beta/valid/with/1"].last_message == ""  # no llm grader: not in the file
     errored = by_id["demo/beta/hard/with/1"]
     assert errored.status == "error" and "timed out" in errored.error
-    assert set(load_records(tmp_path)) == set(by_id)
+    assert set(load_records(native_dir(tmp_path))) == set(by_id)
     cid = first.key.custom_id
-    det = json.loads((tmp_path / "grades" / "native" / f"{cid}.json").read_text(encoding="utf-8"))
+    det = json.loads((native_dir(tmp_path) / "grades" / "native" / f"{cid}.json").read_text(encoding="utf-8"))
     assert det["run"] == first.key.id
     assert [(r["name"], r["status"], r["critical"]) for r in det["results"]] == [
         ("has-heading", "passed", False), ("critical-no-secret", "passed", True)]
     cid2 = by_id["demo/alpha/valid/with/2"].key.custom_id
-    det2 = json.loads((tmp_path / "grades" / "native" / f"{cid2}.json").read_text(encoding="utf-8"))
+    det2 = json.loads((native_dir(tmp_path) / "grades" / "native" / f"{cid2}.json").read_text(encoding="utf-8"))
     assert det2["results"][1]["status"] == "failed"
-    judge = json.loads((tmp_path / "grades" / "native-haiku" / f"{cid}.json").read_text(encoding="utf-8"))
+    judge = json.loads((native_dir(tmp_path) / "grades" / "native-haiku" / f"{cid}.json").read_text(encoding="utf-8"))
     assert judge["judge"] == "native-haiku" and judge["run"] == first.key.id
     assert judge["verdicts"]["rubric"] == {"verdict": "pass", "votes": ["pass", "pass", "fail"],
                                            "reason": "judge votes: PASS PASS FAIL"}
-    judge2 = json.loads((tmp_path / "grades" / "native-haiku" / f"{cid2}.json").read_text(encoding="utf-8"))
+    judge2 = json.loads((native_dir(tmp_path) / "grades" / "native-haiku" / f"{cid2}.json").read_text(encoding="utf-8"))
     assert judge2["verdicts"]["rubric"]["verdict"] == "fail"
-    assert not (tmp_path / "grades" / "native-haiku" / f"{by_id['demo/beta/valid/with/1'].key.custom_id}.json").exists()
+    assert not (native_dir(tmp_path) / "grades" / "native-haiku" / f"{by_id['demo/beta/valid/with/1'].key.custom_id}.json").exists()
     assert RunKey("demo", "alpha", "valid", "with", 1).custom_id == cid
 
 
@@ -92,3 +94,51 @@ def test_scratch_copy_filters_cases(tmp_path):
     assert not (scratch_copy(src, tmp_path / "nogit") / ".git").exists()
     with pytest.raises(ValueError):
         scratch_copy(src, src / "inside")
+
+
+def _batch_rec(n=1):
+    return RunRecord(RunKey("demo", "alpha", "valid", "with", n), "batch", "claude-sonnet-5-5", "done", 1, "end_turn",
+                     "batch text", [], [], {"input_tokens": 1_000_000}, 0.0, None)
+
+
+def test_native_import_keeps_batch_records_and_counts_spend_once(tmp_path):
+    batch = _batch_rec(1)
+    save_record(tmp_path, batch)
+    prices = load_prices()
+    before = spent(tmp_path, prices)
+    assert before == pytest.approx(1.0)  # 1M input tokens at batch price
+    recs = import_native(FIXTURE, "demo", tmp_path)
+    assert load_records(tmp_path)[batch.key.id].last_message == "batch text"
+    assert len(load_records(tmp_path)) == 1 and len(load_records(native_dir(tmp_path))) == len(recs)
+    assert spent(tmp_path, prices) == pytest.approx(before + sum(r.cost_usd for r in recs))
+    import_native(FIXTURE, "demo", tmp_path)  # re-import: same records, no double count
+    assert spent(tmp_path, prices) == pytest.approx(before + sum(r.cost_usd for r in recs))
+
+
+def test_import_refuses_foreign_records_in_native_dir(tmp_path):
+    save_record(native_dir(tmp_path), _batch_rec(1))
+    with pytest.raises(ValueError, match="executor"):
+        import_native(FIXTURE, "demo", tmp_path)
+
+
+def test_same_case_name_in_two_skills(tmp_path):
+    recs = import_native(FIXTURE, "demo", tmp_path)
+    valid = [r.key for r in recs if r.key.case == "valid"]
+    assert {k.skill for k in valid} == {"alpha", "beta"}
+    assert len({k.custom_id for k in valid}) == len(valid)
+    plugin = tmp_path / "plug"
+    for skill in ("one", "two"):
+        shutil.copytree(DEMO / "evals" / "extract-terms" / "valid", plugin / "evals" / skill / "valid")
+    out = scratch_copy(plugin, tmp_path / "out", ["two/valid"])
+    assert not (out / "evals" / "one" / "valid").exists() and (out / "evals" / "two" / "valid" / "case.yaml").exists()
+
+
+def test_scratch_copy_rejects_empty_filter_and_import_bad_dir(tmp_path):
+    with pytest.raises(ValueError):
+        scratch_copy(DEMO, tmp_path / "e", [])
+    bad = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    bad["cases"][0]["dir"] = "alpha"
+    f = tmp_path / "bad.json"
+    f.write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(ValueError, match="dir"):
+        import_native(f, "demo", tmp_path / "s")

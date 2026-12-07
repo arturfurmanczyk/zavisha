@@ -14,7 +14,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .graders import GraderResult, _result
-from .suite import RunKey, RunRecord, _atomic_write, save_record
+from .suite import RunKey, RunRecord, _atomic_write, load_records, save_record
 
 NATIVE_JUDGE = "native-haiku"
 NATIVE_JUDGE_MODEL = "haiku"  # alias; claude-haiku-5-5 per docs, not recorded in the results file
@@ -25,11 +25,18 @@ class MissingKey(Exception):
     """ANTHROPIC_API_KEY is not set; the native runner would bill the plan, which the plan does not allow."""
 
 
+def native_dir(series_dir: Path) -> Path:
+    """Sub-series holding imported native runs, so they never share keys with batch records."""
+    return Path(series_dir) / "native"
+
+
 def scratch_copy(plugin_dir: Path, dest: Path, cases: list[str] | None = None) -> Path:
     """Copy a plugin (without .git) to `dest`; with `cases` ("<skill>/<case>") keep only those case folders."""
     plugin_dir, dest = Path(plugin_dir).resolve(), Path(dest).resolve()
     if dest == plugin_dir or plugin_dir in dest.parents:
         raise ValueError("dest must be outside the plugin directory")
+    if cases is not None and not cases:
+        raise ValueError("cases must not be empty (use None to copy every case)")
     wanted: set[tuple[str, str]] = set()
     for item in cases or []:
         skill, _, case = item.partition("/")
@@ -76,10 +83,16 @@ def _write_json(path: Path, data: dict) -> None:
 def import_native(aggregate: Path, plugin: str, series_dir: Path) -> list[RunRecord]:
     data = json.loads(Path(aggregate).read_text(encoding="utf-8"))
     model = (data.get("suite") or {}).get("modelOverride") or DEFAULT_MODEL
-    series_dir = Path(series_dir)
+    series_dir = native_dir(series_dir)
+    foreign = [r.key.id for r in load_records(series_dir).values() if r.executor != "native"]
+    if foreign:
+        raise ValueError(f"{series_dir} holds records with executor != 'native': {foreign[0]}")
     records: list[RunRecord] = []
     for case in data.get("cases", []):
-        skill = str(case["dir"]).replace("\\", "/").strip("/").split("/")[-2]
+        parts = str(case.get("dir", "")).replace("\\", "/").strip("/").split("/")
+        if len(parts) < 2:
+            raise ValueError(f"case {case.get('name')!r}: dir {case.get('dir')!r} has no <skill>/<case> segments")
+        skill = parts[-2]
         types = {g["name"]: g for g in case.get("graders", [])}
         for n, run in enumerate((case.get("arms") or {}).get("with", []), start=1):
             key = RunKey(plugin, skill, case["name"], "with", n)
