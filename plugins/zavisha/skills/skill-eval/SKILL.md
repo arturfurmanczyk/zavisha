@@ -51,10 +51,13 @@ at its estimate until it is collected. Estimates are cautious, but one round can
    failures, flaky cases and which skills meet the release bar. Read the last message of every critical failure
    before calling it a skill defect.
 
-A native fidelity check (`native --series <dir> --plugin <p> --max-usd <amount> [--cases skill/case,...]`) is paid
-too. Its `--max-usd` is again the new ceiling for the whole series, including everything already spent (see
-`status`): ask the owner to approve that total. The runner is capped at what is left, and a native run that fails,
-times out or writes no results counts as its whole cap.
+A native fidelity check (`native --series <dir> --plugin <p> --max-usd <amount> [--cases skill/case,...]
+[--runs 3]`) is paid too. Its `--max-usd` is again the new ceiling for the whole series, including everything
+already spent (see `status`): ask the owner to approve that total. The runner is capped at what is left, and a
+native run that fails, times out or writes no results counts as its whole cap. With `--runs 3` fidelity compares
+a majority with a majority. Afterwards run `grade --judge claude-batch` again (paid, same rule for the ceiling):
+it judges the native answers with the primary judge, so the report compares both sides under one judge; the
+report's Fidelity section says which judge it used.
 
 ## Next steps
 

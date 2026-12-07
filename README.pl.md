@@ -165,7 +165,7 @@ uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
 uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
 ```
 
-Dodatkowo: `native` (sprawdzenie zgodności z `claude plugin eval`) i `local` (te same skille na lokalnym modelu Ollama). `grade --judge codex` i `--judge ollama` nie kosztują pieniędzy za API.
+Dodatkowo: `native` (sprawdzenie zgodności z `claude plugin eval`, `--runs N`; potem uruchom `grade --judge claude-batch`, żeby obie strony ocenił ten sam sędzia) i `local` (te same skille na lokalnym modelu Ollama). `grade --judge codex` i `--judge ollama` nie kosztują pieniędzy za API.
 
 Wymagania:
 

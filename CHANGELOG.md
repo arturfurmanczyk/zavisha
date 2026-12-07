@@ -25,6 +25,13 @@ All five plugins and the marketplace move to 0.8.0, because the shared library c
 - Codex and Node.js child processes get an environment without `ZAVISHA` or `ANTHROPIC_API_KEY`.
 - `/zavisha:skill-eval` ends with a "Next steps" section like every other skill.
 
+### Fixed (after the eval pilot)
+
+- The without arm is a real control: the emulated sandbox hides the whole plugin under test (skills, references, templates and scripts), so a run without the skill can no longer find and read its `SKILL.md`.
+- Analyst eval cases no longer fail correct answers on formatting: a DISC id written as a bullet or a sentence with the conflict passes the DISC graders, and a role cell such as `ROLE-002 (Picker)` passes the story-row graders. The role and speaker criticals also catch a named role id.
+- Fidelity compares like with like: `grade --judge claude-batch` also judges the answers imported by `native`, the report uses those verdicts and names the judge it used, and `native --runs N` runs each case N times.
+- The report names a plugin ready for 1.0.0 only when every skill with cases in that plugin was evaluated and is ready; a partial series says how many skills are missing.
+
 ## [0.7.0]
 
 All five plugins and the marketplace move to 0.7.0.
