@@ -352,6 +352,13 @@ def test_plan_init_rejects_malformed_language_before_writing(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_polish_gender_of_zavisha_is_stated():
+    block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    init = (TEMPLATES.parent / "skills" / "init" / "SKILL.md").read_text(encoding="utf-8")
+    for text in (block, init):
+        assert "masculine" in text and "Zawisza jest gotowy" in text
+
+
 def test_claude_md_block_names_conversation_language():
     block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
     assert "conversation_language" in block and "English when that is unclear" in block

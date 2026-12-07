@@ -14,6 +14,8 @@ and never overwrite user content: the scripts only touch the block between
 Talk to the user in the language they write in; when they have written nothing yet (a bare
 `/zavisha:init`) or it is unclear, use English. This covers your messages, the task list, the questions
 and their options. Commands, file names, config keys and values stay in English in every language.
+In Polish, Zavisha/Zawisza is masculine (named after the knight Zawisza Czarny): "Zawisza jest gotowy",
+never "gotowa".
 
 All commands use the resolved plugin path (`${CLAUDE_PLUGIN_ROOT}`; print the real path, never the
 unresolved variable) and run from the project root:
