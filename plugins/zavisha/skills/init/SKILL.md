@@ -115,13 +115,33 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      "Show the planned file contents" and "Not yet". Never ask the user to type git commands.
    - On "Apply", run the same command with `--apply`: it creates the branch when needed and writes
      everything or nothing. Relay a failure and its fix, and stop; never work around it.
-   - Delete the temporary answers file afterwards.
+   - Delete the temporary answers file afterwards, then say in one plain line what was written and on
+     which branch.
+   - Then ask one question with the question tool: commit the init files on the branch ("Commit the init
+     files (Recommended)") or leave them for the user to review. Call it a commit ("zapisz w git" in
+     Polish), never an approval. Commit only the files init wrote, and only after the click.
 6. **Optional knowledge recovery.** Offer to reconstruct what the project already knows as `status: draft` notes
    with evidence (file paths, commit hashes), using the existing knowledge templates; skip this if there is
-   no template for it. Only drafts: the human approves each one with `/zavisha:approve`.
-7. **Finish** with what was written and on which branch, then offer the next step with the question tool
-   (commit the init files on the branch, or leave them for the user to review).
-   Never merge to `main`, and never set `status: approved`.
+   no template for it. The question must say that the user is asked to commit the drafts, and that approving
+   them comes later, one by one, with `/zavisha:approve` (a commit does not approve). Only drafts.
+7. **Say "Zavisha is ready"** and give a map of at most five lines:
+   - `/zavisha:start` for a change;
+   - `/zavisha:ingest` for documents;
+   - `/zavisha:approve` for drafts;
+   - `/zavisha:doctor` for problems.
+8. **The branch.** Offer this with the question tool, and do it only after the user's click:
+   - with a remote: push `zavisha/init` and open a pull request;
+   - without one (no remote, so no pull request): merge `zavisha/init` into `main` locally, and say that
+     this is the only way the files reach `main` here.
+   Leaving the branch as it is stays one of the options. Never set `status: approved`.
+
+## Next steps
+
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
+
+- Init files not committed yet: commit them (recommended), or review them first.
+- Committed: `/zavisha:start` for a change (recommended), `/zavisha:ingest` for documents.
+- Anything looks wrong: `/zavisha:doctor`.
 
 ## Hard rules
 
@@ -130,5 +150,6 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 - Never write the answers file inside the project, and never run `claude plugin install` yourself.
 - Never commit, stash, move or delete the user's own files; commit only the files init wrote, and only
   after the user chose it.
+- Never merge to `main` without the user's explicit choice, and never set `status: approved`.
 - Talk in the user's language, English when unclear; never start in another language on your own.
 - Never promise full support for a language other than `en` or `pl`: say it is basic support.

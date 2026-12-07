@@ -544,3 +544,16 @@ def test_gitignore_template_excludes_runs_keeps_ledger(tmp_path):
     lines = by[".gitignore"].content.splitlines()
     assert ".zavisha/publish/runs/" in lines
     assert not any("ledger" in line for line in lines)
+
+
+def test_init_skill_ends_with_ready_and_branch_choice():
+    path = Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "skills" / "init" / "SKILL.md"
+    text = path.read_text(encoding="utf-8")
+    for needle in ("Zavisha is ready", "/zavisha:start", "/zavisha:ingest", "/zavisha:approve",
+                   "/zavisha:doctor", "without the user's explicit choice", "## Next steps"):
+        assert needle in text, needle
+    assert "with a remote" in text and "pull request" in text
+    assert "without one" in text and "merge" in text
+    assert "Never merge to `main`, and" not in text
+    recovery = text.split("**Optional knowledge recovery.**")[1].split("\n4. **")[0].split("\n3. **")[0]
+    assert "commit the drafts" in recovery and "/zavisha:approve" in recovery
