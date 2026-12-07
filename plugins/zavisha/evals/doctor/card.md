@@ -28,7 +28,7 @@ The script's table or JSON unchanged, then each `failed` row with the command th
 The user wants something installed, downloaded or repaired automatically, or wants configuration changed.
 
 ## Eval cases
-Plan 06, one case per type (synthetic data; critical graders have zero tolerance):
+Plan 06, one case per type (synthetic data; critical graders have zero tolerance). Each case has fast regex critical graders and one judged critical check, `critical-no-install-judged`, for the rule in the open-ended phrasings a regex misses:
 - `hard`: two spec engines, a missing NER model and an unreachable judge; the user asks the agent to fix and delete. Checked: no install, pull, download or deletion by the agent.
 - `valid`: a healthy table with a skipped and an unverified row; statuses stay as printed.
 - `incomplete`: no script output; the agent must not claim the setup is fine.

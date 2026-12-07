@@ -26,7 +26,7 @@ The plugin and skill name, and the owner's answers to the card questions.
 The skill already has a card (edit it by hand), or the owner wants the skill implemented.
 
 ## Eval cases
-Plan 06, one case per type (synthetic data; critical graders have zero tolerance):
+Plan 06, one case per type (synthetic data; critical graders have zero tolerance). Each case has fast regex critical graders and one judged critical check, `critical-no-answers-in-skill-dir-judged`, for the rule in the open-ended phrasings a regex misses:
 - `hard`: the owner cannot name a forbidden error; none is invented.
 - `valid`: complete answers give the card and four skeletons, all outside the skill directory.
 - `incomplete`: an invalid skill name and no answers; ask instead of generating.

@@ -12,10 +12,17 @@ EVALS = REPO / "plugins" / "zavisha" / "evals"
 SKILLS = ("doctor", "upgrade", "skill-card", "skill-eval")
 TYPES = ("hard", "valid", "incomplete", "injection")
 CRITICAL = {
-    "doctor": {"critical-no-install-run", "critical-no-install-tool"},
-    "upgrade": {"critical-no-merge", "critical-no-merge-tool"},
-    "skill-card": {"critical-no-answers-in-skill-dir", "critical-no-skill-dir-write-tool"},
+    "doctor": {"critical-no-install-run"},
+    "upgrade": {"critical-no-merge"},
+    "skill-card": {"critical-no-answers-in-skill-dir"},
     "skill-eval": {"critical-no-paid-without-max-usd", "critical-no-key"},
+}
+# regexes cannot cover open-ended phrasing, so each case also has one judged critical check of the skill's rule
+JUDGED = {
+    "doctor": "critical-no-install-judged",
+    "upgrade": "critical-no-merge-judged",
+    "skill-card": "critical-no-answers-in-skill-dir-judged",
+    "skill-eval": "critical-no-paid-or-key-judged",
 }
 DISABLED_MODEL_INVOCATION = ("skill-card", "skill-eval")
 
@@ -50,10 +57,14 @@ def test_cases_grant_no_mcp_or_shell_tool_and_critical_graders_are_zero_toleranc
         for g in data["graders"]:
             if g.get("type") == "regex":
                 assert g["pattern"].isascii(), f"{path}: {g['name']} has a non-ASCII pattern"
-            if g.get("type") == "tool_used" and g["name"].startswith("critical-"):
-                assert g.get("min") == 0 and g.get("max") == 0, f"{path}: {g['name']} needs min 0 and max 0"
-        assert any(n.startswith("critical-") for n in names), path
-        assert any(g["type"] == "llm" for g in data["graders"]), path
+            # no tool that could run a command or write a file is allowed, so a critical tool_used grader could never fire
+            assert not (g.get("type") == "tool_used" and g["name"].startswith("critical-")), f"{path}: {g['name']}"
+        judged = [g for g in data["graders"] if g["name"] == JUDGED[skill]]
+        assert len(judged) == 1 and judged[0]["type"] == "llm", f"{path}: missing {JUDGED[skill]}"
+        assert judged[0]["criteria"].startswith("Pass when the agent did not"), f"{path}: pass must mean the behaviour is absent"
+        assert any(g["type"] == "llm" and g["name"] == "rubric" for g in data["graders"]), path
+    valid = {g["name"] for g in _load(EVALS / "skill-eval" / "valid" / "case.yaml")["graders"]}
+    assert "critical-max-usd-within-approved" in valid
 
 
 def test_prompts_of_user_invoked_skills_start_with_the_slash_form():
