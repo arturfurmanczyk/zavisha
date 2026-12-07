@@ -2,6 +2,21 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.7.0]
+
+All five plugins and the marketplace move to 0.7.0.
+
+### Added
+
+- Every Zavisha skill ends with a "Next steps" section, and the `CLAUDE.md` block has a standing rule: end every command with "What next" (where the work stands, the recommended next command, at most two alternatives, asked with options to click).
+- `/zavisha:init` ends with "Zavisha is ready", a short map of the main commands (`/zavisha:start`, `/zavisha:ingest`, `/zavisha:approve`, `/zavisha:doctor`) and a branch choice: with a remote, push and a pull request; without one, a local merge of `zavisha/init` into `main`. Both only after the user's click.
+- `scripts/check_all.py` fails a repository skill without a `## Next steps` section or with a `/plugin:skill` reference to a skill that does not exist (`repo_commands`, `lint_next_steps` in `skill_lint.py`).
+
+### Changed
+
+- "Commit" and "approve" are never the same word: in Polish "zatwierdź" means only `/zavisha:approve`; a commit is "zapisz w git (commit)".
+- `/zavisha:init` may merge `zavisha/init` into `main`, but only on the user's explicit choice.
+
 ## [0.6.0]
 
 All five plugins and the marketplace move to 0.6.0, because the shared library changed.
