@@ -60,7 +60,7 @@ Switch back to the feature branch `change/<slug>` (not `main`); the prototype co
 
 Present the evidence and the three options, and wait:
 
-- **Continue** - the criterion held; go on with `/zavisha:start` (team or full way) using the draft spec.
+- **Continue** - the criterion held; go on with the draft spec (team or full way).
 - **Change direction** - it did not hold or something better appeared; start a new experiment.
 - **Stop** - not worth continuing; record why.
 

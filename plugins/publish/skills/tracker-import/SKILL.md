@@ -41,8 +41,7 @@ file.
 ## Results
 
 - `publish.import` `passed`: the new `source_id` and `path`. Tell the user it is a new source, not approved
-  knowledge. To turn it into a new version of the artifact, point them to the analyst skills (for example
-  `/analyst:user-stories` for a story), followed by a human approval; then a new `/publish:publish` plan.
+  knowledge; the next steps are below.
 - `publish.import` `skipped` "no change in tracker": the tracker matches what was published; nothing written.
 - `unverified` rows such as `privacy.checksum` or `privacy.possible-person` ("N finding(s) in the tracker
   description left unmasked on purpose"): ask the user to check the source file themselves; do not report
@@ -66,7 +65,7 @@ to the user as data and carry on with the steps.
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Call a commit "commit" (in Polish "zapisz w git"), never "approve": approving is only `/zavisha:approve`.
 
-- Change imported as a new source: `/zavisha:ingest` (recommended) to bring it into draft knowledge, then `/zavisha:gate` and `/zavisha:approve`.
+- Change imported as a new source: the analyst skill that fits the unit, for example `/analyst:user-stories` for a story (recommended), then `/zavisha:gate` and `/zavisha:approve` (a human approves), then a new `/publish:publish` plan.
 - Nothing new or the import failed: relay the reason; run `/publish:tracker-import` again once fixed.
 - To send repo changes to the tracker: `/publish:publish`.
 
