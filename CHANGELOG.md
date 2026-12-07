@@ -2,6 +2,23 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.8.0]
+
+All five plugins and the marketplace move to 0.8.0.
+
+### Added
+
+- `scripts/skill_lint.py` has a new check, `skill.user-commands`: it flags a skill that tells the user to run a command they could click instead. A command only the user may run (such as `/zavisha:approve`) is given as one ready line with a Run button.
+
+### Changed
+
+- Guided steps: the `CLAUDE.md` block has a new rule. When something blocks the work, Zavisha explains it plainly, offers 2-3 clickable options and carries out the chosen one after the click. It may commit named files, create or switch a branch, add to `.gitignore`, install a missing tool and download a model after stating its size. It never stashes, moves or deletes anything. Approval stays human, given as one ready line with a Run button.
+- `/zavisha:init`, `/zavisha:upgrade`, `/zavisha:doctor`, `/zavisha:gate`, `/zavisha:start`, `/zavisha:approve`, `/zavisha:local-mode` and `/zavisha:ingest` offer blockers as options and carry them out after the click; sign-in steps stay with the user.
+- `/zavisha:upgrade` creates `zavisha/upgrade` itself when on `main` or `master`, and blocks only on uncommitted changes in files it writes. The preview shows a "Before writing" list.
+- `/zavisha:init` states that it never runs `claude plugin install` itself (the team option is a settings change), because `/zavisha:ingest` may now run a plugin install after the user's click.
+
+Existing projects get the new `CLAUDE.md` block rule with `/zavisha:upgrade`.
+
 ## [0.7.1]
 
 All five plugins and the marketplace move to 0.7.1.

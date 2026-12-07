@@ -177,7 +177,7 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - At most 5 configuration questions; every question has a default; the language question is always asked.
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
-- Never write the answers file inside the project, and never run `claude plugin install` yourself.
+- Never write the answers file inside the project, and never run `claude plugin install` yourself in init: the team option is a settings change.
 - Never commit the user's own files without their click on that option; never stash, move or delete them.
   Commit only the files named in that option, the files init wrote and the drafts from step 6, each only
   after the user chose it.

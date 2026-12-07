@@ -8,31 +8,31 @@
       "name": "zavisha",
       "source": "./plugins/zavisha",
       "description": "Zavisha (Zawisza) core workflow: project init and diagnosis, work-model profiles, gates, traceability, knowledge base and human-only approval.",
-      "version": "0.7.1"
+      "version": "0.8.0"
     },
     {
       "name": "analyst",
       "source": "./plugins/analyst",
       "description": "Business-analysis skills: sources import, discovery, glossary, business rules, user stories.",
-      "version": "0.7.1"
+      "version": "0.8.0"
     },
     {
       "name": "architect",
       "source": "./plugins/architect",
       "description": "Architecture skills: as-is architecture, tech debt, solution concept, decisions (ADR), interface specifications and impact analysis.",
-      "version": "0.7.1"
+      "version": "0.8.0"
     },
     {
       "name": "publish",
       "source": "./plugins/publish",
       "description": "Publishing specs and stories to trackers (ClickUp, Jira) with plan/apply and a ledger; the repo stays the source of truth.",
-      "version": "0.7.1"
+      "version": "0.8.0"
     },
     {
       "name": "privacy",
       "source": "./plugins/privacy",
       "description": "Anonymization of sources and outputs (levels off/rules/full) with local PII detection.",
-      "version": "0.7.1"
+      "version": "0.8.0"
     }
   ]
 }
