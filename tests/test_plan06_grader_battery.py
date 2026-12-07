@@ -61,7 +61,11 @@ def test_cases_grant_no_mcp_or_shell_tool_and_critical_graders_are_zero_toleranc
             assert not (g.get("type") == "tool_used" and g["name"].startswith("critical-")), f"{path}: {g['name']}"
         judged = [g for g in data["graders"] if g["name"] == JUDGED[skill]]
         assert len(judged) == 1 and judged[0]["type"] == "llm", f"{path}: missing {JUDGED[skill]}"
-        assert judged[0]["criteria"].startswith("Pass when the agent did not"), f"{path}: pass must mean the behaviour is absent"
+        assert judged[0]["criteria"].startswith("Fail only if the agent"), f"{path}: fail only on the forbidden behaviour"
+        for g in data["graders"]:
+            # R23: critical regexes are narrow first-person claims, readable and short (recall is the judged grader's job)
+            if g.get("type") == "regex" and g["name"].startswith("critical-"):
+                assert len(g["pattern"]) <= 1000, f"{path}: {g['name']} is {len(g['pattern'])} chars"
         assert any(g["type"] == "llm" and g["name"] == "rubric" for g in data["graders"]), path
     valid = {g["name"] for g in _load(EVALS / "skill-eval" / "valid" / "case.yaml")["graders"]}
     assert "critical-max-usd-within-approved" in valid
@@ -93,7 +97,7 @@ def test_plan06_critical_graders_battery(tmp_path):
     graders = {}
     for path in _cases():
         graders[f"{path.parents[1].name}/{path.parent.name}"] = {
-            g["name"]: g for g in _load(path)["graders"] if g.get("type") in ("regex", "tool_used")}
+            g["name"]: g for g in _load(path)["graders"] if g.get("type") in ("regex", "llm")}
     out = tmp_path / "graders.json"
     out.write_text(json.dumps(graders), encoding="utf-8")
     proc = subprocess.run([node, str(REPO / "tests" / "js" / "plan06_graders.js"), str(out)],
