@@ -133,9 +133,9 @@ def _request(rec: RunRecord, case: SuiteCase, model: str, plugins_root: Path) ->
 # ----- round files ----------------------------------------------------------------------------------
 
 
-def _round_paths(series_dir: Path) -> list[tuple[int, Path]]:
+def _round_paths(rounds_dir: Path) -> list[tuple[int, Path]]:
     found = []
-    for path in (Path(series_dir) / ROUNDS_DIR).glob("*.json"):
+    for path in Path(rounds_dir).glob("*.json"):
         if path.stem.isdigit():
             found.append((int(path.stem), path))
     return sorted(found)
@@ -145,15 +145,40 @@ def _write_round(path: Path, data: dict) -> None:
     _atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
-def _open_round(series_dir: Path) -> tuple[Path, dict] | None:
+def _read_round(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _open_round(rounds_dir: Path) -> tuple[Path, dict] | None:
     """The first submitted but unapplied round; raises OrphanedSubmission for an interrupted submission."""
-    for _, path in _round_paths(series_dir):
-        data = json.loads(path.read_text(encoding="utf-8"))
+    for _, path in _round_paths(rounds_dir):
+        data = _read_round(path)
         if data.get("submitting") and not data.get("batch_id"):
             raise OrphanedSubmission(path, data.get("submitted_at"))
         if data.get("batch_id") and data.get("applied") is not True:
             return path, data
     return None
+
+
+def _submit_round(rounds_dir: Path, client: BatchClient, requests: list[dict], data: dict) -> tuple[Path, dict]:
+    """Write the next ``<k>.json`` marked ``submitting`` before ``create`` and record the batch id right after.
+
+    ``data`` holds the caller's bookkeeping; ``batch_id``, ``submitting``, ``submitted_at`` and ``applied``
+    are set here. A crash from the first write on leaves an orphan (OrphanedSubmission), never a resubmit."""
+    rounds = _round_paths(rounds_dir)
+    path = Path(rounds_dir) / f"{(rounds[-1][0] if rounds else 0) + 1}.json"
+    data = {"batch_id": None, "submitting": True, **data,
+            "submitted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "applied": False}
+    _write_round(path, data)
+    data["batch_id"] = client.create(requests)
+    del data["submitting"]
+    _write_round(path, data)
+    return path, data
+
+
+def _wait_ended(client: BatchClient, batch_id: str, poll_s: float, sleep) -> None:
+    while client.status(batch_id) != "ended":
+        sleep(poll_s)
 
 
 # ----- applying results -----------------------------------------------------------------------------
@@ -169,10 +194,13 @@ def _texts(content: list[dict]) -> str:
     return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
 
 
+# Our usage keys (RunRecord.usage, grade files) and the API usage fields they count.
+USAGE_FIELDS = (("input", "input_tokens"), ("output", "output_tokens"),
+                ("cache_write", "cache_creation_input_tokens"), ("cache_read", "cache_read_input_tokens"))
+
+
 def _add_usage(rec: RunRecord, usage: dict) -> None:
-    for ours, theirs in (("input", "input_tokens"), ("output", "output_tokens"),
-                         ("cache_write", "cache_creation_input_tokens"),
-                         ("cache_read", "cache_read_input_tokens")):
+    for ours, theirs in USAGE_FIELDS:
         rec.usage[ours] = rec.usage.get(ours, 0) + int(usage.get(theirs) or 0)
 
 
@@ -217,8 +245,7 @@ def _apply_failed(rec: RunRecord, kind: str) -> None:
 def _wait_and_apply(series_dir: Path, path: Path, data: dict, cases: dict[str, SuiteCase],
                     client: BatchClient, plugins_root: Path, poll_s: float, sleep) -> RoundResult:
     batch_id = data["batch_id"]
-    while client.status(batch_id) != "ended":
-        sleep(poll_s)
+    _wait_ended(client, batch_id, poll_s, sleep)
     results = {line["custom_id"]: line.get("result") or {} for line in client.results(batch_id)}
     records = load_records(series_dir)
     state = data.get("state", {})
@@ -251,7 +278,7 @@ def run_round(series_dir: Path, cases: dict[str, SuiteCase], client: BatchClient
               keys: list[RunKey], plugins_root: Path, poll_s: float = 60, sleep=time.sleep) -> RoundResult:
     """One round: finish an unapplied batch if there is one, else submit every pending run as one batch."""
     series_dir, plugins_root = Path(series_dir), Path(plugins_root)
-    open_round = _open_round(series_dir)
+    open_round = _open_round(series_dir / ROUNDS_DIR)
     if open_round is not None:
         return _wait_and_apply(series_dir, *open_round, cases, client, plugins_root, poll_s, sleep)
     records = _ensure_records(series_dir, cases, keys, model, plugins_root)
@@ -259,18 +286,9 @@ def run_round(series_dir: Path, cases: dict[str, SuiteCase], client: BatchClient
     if not pending:
         return RoundResult(0, 0, 0, 0, 0.0, False)
     requests = [_request(rec, _case_for(cases, rec.key), model, plugins_root) for rec in pending]
-    rounds = _round_paths(series_dir)
-    path = series_dir / ROUNDS_DIR / f"{(rounds[-1][0] if rounds else 0) + 1}.json"
-    data = {"batch_id": None,
-            "submitting": True,
-            "runs": {rec.key.custom_id: rec.key.id for rec in pending},
-            "state": {rec.key.custom_id: [rec.turns, rec.retries] for rec in pending},
-            "submitted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "applied": False}
-    _write_round(path, data)  # before create: a crash from here on leaves an orphan, never a resubmit
-    data["batch_id"] = client.create(requests)
-    del data["submitting"]
-    _write_round(path, data)
+    path, data = _submit_round(series_dir / ROUNDS_DIR, client, requests, {
+        "runs": {rec.key.custom_id: rec.key.id for rec in pending},
+        "state": {rec.key.custom_id: [rec.turns, rec.retries] for rec in pending}})
     result = _wait_and_apply(series_dir, path, data, cases, client, plugins_root, poll_s, sleep)
     result.submitted = len(requests)
     return result
@@ -291,7 +309,7 @@ def run_series(series_dir: Path, cases: dict[str, SuiteCase], client: BatchClien
     series_dir = Path(series_dir)
     total = RoundResult(0, 0, 0, 0, 0.0, False)
     while True:
-        if _open_round(series_dir) is None:
+        if _open_round(series_dir / ROUNDS_DIR) is None:
             pending = _pending(_ensure_records(series_dir, cases, keys, model, plugins_root), keys)
             if not pending:
                 return total
