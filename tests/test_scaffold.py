@@ -555,6 +555,5 @@ def test_init_skill_ends_with_ready_and_branch_choice():
     assert "with a remote" in text and "pull request" in text
     assert "without one" in text and "merge" in text
     assert "Never merge to `main`, and" not in text
-    recovery = text.split("**Optional knowledge recovery.**")[1].split("
-7. **")[0]
+    recovery = text.split("**Optional knowledge recovery.**")[1].split("\n7. **")[0]
     assert "commit the drafts" in recovery and "/zavisha:approve" in recovery
