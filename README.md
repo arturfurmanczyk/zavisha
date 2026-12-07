@@ -2,11 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: early preview (0.5.0, first evals only)
+## Status: early preview (0.7.0, first evals only)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza; slash commands use `/zavisha:…`.
 
-Version 0.5.0 adds the publish plugin (approved stories and requirements go to ClickUp or Jira after a dry-run plan and your explicit consent; tested live on ClickUp; Jira not yet tested live). Version 0.4.0 added the architect plugin (the architecture chain), a Spec Kit adapter next to OpenSpec, working with local models (Ollama), privacy level `full` with local NER, a code review stage, and the `doctor` and `upgrade` commands to the core MVP (project setup, the three ways of working, gates, traceability, the analyst discovery chain, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) and [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
+Version 0.7.0 adds an evaluation engine (a series of eval runs at half price with a spend cap, three kinds of judges, a local-model comparison and feedback triage) and eval cases for the `doctor`, `upgrade`, `skill-card` and `skill-eval` skills. Version 0.5.0 added the publish plugin (approved stories and requirements go to ClickUp or Jira after a dry-run plan and your explicit consent; tested live on ClickUp; Jira not yet tested live). Version 0.4.0 added the architect plugin (the architecture chain), a Spec Kit adapter next to OpenSpec, working with local models (Ollama), privacy level `full` with local NER, a code review stage, and the `doctor` and `upgrade` commands to the core MVP (project setup, the three ways of working, gates, traceability, the analyst discovery chain, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) and [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install (local)
 
@@ -152,6 +152,28 @@ Privacy level `full` adds local named-entity recognition (GLiNER2, `fastino/glin
 ## Privacy of sources
 
 Put raw documents in `raw/` (ignored by git). The import and anonymisation scripts turn them into text in `sources/`, with stable pseudonyms such as `⟦phone:abcd⟧`; the pseudonym map is kept outside the repository. The agent reads only `sources/`. The `analyst` and `privacy` plugins each add the same hook, so it is active when either is installed; it blocks the agent's attempts to read `raw/`. While `raw/` exists, a `Grep` or `Glob` without a path (or with the project root as its path) is blocked too, because it would search `raw/`: the agent searches `sources/` or another folder instead. Workshop script calls that name `raw/` together with `--root` or `--level` are blocked; run those yourself in a terminal. It is best-effort and does not cover every indirect route (see [docs/development.md](docs/development.md)), so keep sensitive files out of reach on your side too.
+
+## Evaluation
+
+`/zavisha:skill-eval` (or `skill_eval.py` directly) runs a series of eval cases against the workshop skills with and without the skill, grades the answers and writes a report with the pass rate, critical failures and whether each skill meets the release bar.
+
+```powershell
+uv run --script plugins/zavisha/scripts/skill_eval.py plan --out <folder outside the repository> --runs 3
+uv run --script plugins/zavisha/scripts/skill_eval.py run --series <folder> --max-usd <amount>
+uv run --script plugins/zavisha/scripts/skill_eval.py grade --series <folder> --judge claude-batch --max-usd <amount>
+uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
+uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
+```
+
+Also: `native` (fidelity check against `claude plugin eval`) and `local` (the same skills on a local Ollama model). `grade --judge codex` and `--judge ollama` cost nothing in API money.
+
+Requirements:
+
+- An Anthropic API key in the user environment variable `ZAVISHA`. Do not set `ANTHROPIC_API_KEY` globally: it would switch Claude Code itself to API billing. The scripts read the key only from `ZAVISHA` and never print it; never paste it into a chat.
+- Node.js (the deterministic graders use JavaScript regular expressions).
+- Optionally the Codex CLI (`codex login`) and Ollama, for the other judges and the local comparison.
+
+Cost needs your approval: `plan` prints an estimate, and every paid command (`run`, `grade --judge claude-batch`, `native`) refuses to start without `--max-usd`, the ceiling for the whole series. Use only an amount you approved yourself; a stop at the limit never raises it. Releasing a skill (1.x) stays your decision. Details: [docs/development.md](docs/development.md).
 
 ## Adapting to your organisation
 

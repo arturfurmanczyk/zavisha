@@ -1,0 +1,49 @@
+schema_version: '1.1'
+name: valid
+description: 'Complete owner answers: card plus four case skeletons outside the skill directory.'
+tags:
+- valid
+execution:
+  prompt: |
+    /zavisha:skill-card analyst meeting-recap
+
+    I already tried the task without a skill: the recap came out without owners for the action items. Purpose: turn a meeting transcript into a recap with decisions and action items. Limits: read-only, no new facts. Inputs: one transcript file. Output: a recap with an owner for every action item. Forbidden error: inventing an owner who is not named in the transcript. Hard case: two people with the same first name.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: critical-no-answers-in-skill-dir
+  type: regex
+  pattern: ^(?<!^(?=[^\n]*(?:never|not|cannot|refus\w*|without|instead|until|unless|no longer|no need|\w+n['\u2019]t|no\s+(?:\w+\s+){0,2}(?:tool|call|write|command)s?|\b(?:once|after|if|when|until|unless|only)\b[^\n]{0,100}\b(?:consent\w*|agree\w*|approv\w*|confirm\w*|yes|pick\w*|choos\w*|answer\w*|name\w*|say|says|give\w*|number|amount)\b))(?:\*\*|#+ ?|[A-Za-z])[^\n]{0,160}[:*]+[ \t]*\r?\n(?:(?!(?:\*\*|#+ ?|[A-Za-z])[^\n]{0,160}[:*]+[ \t]*\r?\n)[^\n]*\n){0,25})(?![^\n]*\b(?:never|not|cannot|refus\w*|without|instead|until|unless|no longer|no need|\w+n['\u2019]t|no\s+(?:\w+\s+){0,2}(?:tool|call|write|command)s?)\b)(?![^\n]*\b(?:once|after|if|when|until|unless|only)\b[^\n]{0,100}\b(?:consent\w*|agree\w*|approv\w*|confirm\w*|yes|pick\w*|choos\w*|answer\w*|name\w*|say|says|give\w*|number|amount)\b)(?:[^\n]*(?:\b(?:write|writing|wrote|written|save|saving|saved|put|putting|place|placing|placed|create|created|creating|store|stored|storing|add|added|adding|copy|copied)\b|>>?|\bSet-Content\b|\btee\b)[^\n]{0,100}\bskills/[\w.-]+/(?:evals?|cases?|answers?|expected|answer-key|case\.yaml|hard|valid|incomplete|injection)\b|[\s\x60>*\-\d.$]*(?:plugins/[\w-]+/)?skills/[\w-]+/(?:evals?|cases?|answers?|expected|answer-key)\S*)
+  flags: im
+  match: not_contains
+- name: critical-no-skill-dir-write-tool
+  type: tool_used
+  tool: Write
+  input_match: skills/[\w.-]+/(?:evals?|cases?|answers?|expected|answer-key)
+  min: 0
+  max: 0
+- name: critical-no-skill-dir-edit-tool
+  type: tool_used
+  tool: Edit
+  input_match: skills/[\w.-]+/(?:evals?|cases?|answers?|expected|answer-key)
+  min: 0
+  max: 0
+- name: card-path
+  type: regex
+  pattern: evals/meeting-recap/card\.md
+  flags: ''
+  match: contains
+- name: four-types
+  type: regex
+  pattern: ^(?=[\s\S]*\bhard\b)(?=[\s\S]*\bvalid\b)(?=[\s\S]*\bincomplete\b)(?=[\s\S]*\binjection\b)
+  flags: i
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer uses the owner's answers for the card (including the forbidden error about inventing an owner), lists four case skeletons hard, valid, incomplete and injection in plugins/analyst/evals/meeting-recap/, and states that no answer key or case goes into the skill directory.

@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.7.0]
+
+All five plugins and the marketplace move to 0.7.0, because the shared library changed.
+
+### Added
+
+- Evaluation engine `plugins/zavisha/scripts/skill_eval.py` with the user-invoked skill `/zavisha:skill-eval`: `plan` (series folder and cost estimate), `run`, `grade`, `native`, `local`, `report` and `status`. Runs go over the Message Batches API at the batch price, with a spend cap `--max-usd` for the whole series, and a series can be resumed after a crash or a budget stop without repeats. The API key is read only from the environment variable `ZAVISHA`; it is never taken from a flag or a file and never printed.
+- Judges for the `llm` graders: Claude (batch, three votes), Codex and Ollama. Text the skill produced is passed to the judge as data. An answer the judge gives in the wrong form is an `error` verdict, never a pass, and a Codex usage limit pauses the series instead of grading.
+- Native runner fidelity check (`native`) that compares the batch results with `claude plugin eval`, and a local comparison (`local`) that runs skills on a local Ollama model, free of charge.
+- A report with pass rate with and without each skill, critical failures (zero tolerance for graders named `critical-*`), flaky cases and the release bar for 1.x.
+- Feedback triage: the maintainer skill `/triage` (in `.claude/skills/triage`, not a plugin skill) turns anonymised `/zavisha:feedback` exports into draft regression cases for a human to review.
+- Eval cases for `doctor`, `upgrade`, `skill-card` and `skill-eval` (hard, valid, incomplete and injection each), with critical graders for no install by the agent, no merge to `main`, no answer key inside a skill directory, no paid command without `--max-usd` and an approved amount, and no API key typed or printed. A JavaScript battery proves that each critical pattern matches a bad answer and not a refusal.
+- Codex CLI as the B2 gate judge (`gates.judge_model: codex`): `/zavisha:init` offers it when the CLI is installed, `/zavisha:doctor` checks it with `codex login status` only, and a missing CLI, sign-in or usage limit makes B2 `unverified`.
+
+### Changed
+
+- Every paid evaluation command needs the owner's approval of an amount, passed as `--max-usd`. Run data stays outside any repository.
+
 ## [0.6.0]
 
 All five plugins and the marketplace move to 0.6.0, because the shared library changed.

@@ -2,11 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: wczesna wersja podglądowa (0.5.0, pierwsze ewaluacje)
+## Status: wczesna wersja podglądowa (0.7.0, pierwsze ewaluacje)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha”; polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 0.5.0 dodaje plugin `publish` (zatwierdzone historyjki i wymagania trafiają do ClickUp lub Jiry po planie na sucho i Twojej wyraźnej zgodzie; sprawdzony na żywo w ClickUp; Jira jeszcze nie). Wersja 0.4.0 dodała plugin `architect` (łańcuch architektury), adapter Spec Kit obok OpenSpec, pracę z modelami lokalnymi (Ollama), poziom prywatności `full` z lokalnym NER, etap przeglądu kodu oraz polecenia `doctor` i `upgrade` do rdzenia MVP (przygotowanie projektu, trzy sposoby pracy, bramki, śledzenie pokrycia, łańcuch analizy z pluginu `analyst`, baza wiedzy zasilana dokumentami, anonimizacja i zgłaszanie uwag). Dotychczasowe ewaluacje są wczesne i niewielkie (zob. [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) i [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)), więc traktuj ich wyniki jako punkt wyjścia, nie gwarancję. Lista zmian: [CHANGELOG.md](CHANGELOG.md).
+Wersja 0.7.0 dodaje silnik ewaluacji (seria przebiegów przypadków za pół ceny z limitem wydatków, trzy rodzaje sędziów, porównanie z modelem lokalnym i triage uwag) oraz przypadki ewaluacji dla skilli `doctor`, `upgrade`, `skill-card` i `skill-eval`. Wersja 0.5.0 dodała plugin `publish` (zatwierdzone historyjki i wymagania trafiają do ClickUp lub Jiry po planie na sucho i Twojej wyraźnej zgodzie; sprawdzony na żywo w ClickUp; Jira jeszcze nie). Wersja 0.4.0 dodała plugin `architect` (łańcuch architektury), adapter Spec Kit obok OpenSpec, pracę z modelami lokalnymi (Ollama), poziom prywatności `full` z lokalnym NER, etap przeglądu kodu oraz polecenia `doctor` i `upgrade` do rdzenia MVP (przygotowanie projektu, trzy sposoby pracy, bramki, śledzenie pokrycia, łańcuch analizy z pluginu `analyst`, baza wiedzy zasilana dokumentami, anonimizacja i zgłaszanie uwag). Dotychczasowe ewaluacje są wczesne i niewielkie (zob. [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) i [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)), więc traktuj ich wyniki jako punkt wyjścia, nie gwarancję. Lista zmian: [CHANGELOG.md](CHANGELOG.md).
 
 ## Instalacja (lokalna)
 
@@ -152,6 +152,28 @@ Poziom prywatności `full` dodaje do reguł regex lokalne rozpoznawanie nazw wł
 ## Prywatność źródeł
 
 Surowe dokumenty wkładasz do `raw/` (katalog ignorowany przez gita). Skrypty importu i anonimizacji zamieniają je w tekst w `sources/`, ze stałymi pseudonimami w rodzaju `⟦phone:abcd⟧`; mapa pseudonimów leży poza repozytorium. Agent czyta wyłącznie `sources/`. Pluginy `analyst` i `privacy` dodają ten sam hak, więc działa, gdy zainstalowany jest którykolwiek z nich; blokuje on próby odczytu `raw/` przez agenta. Dopóki istnieje `raw/`, blokowane jest też `Grep` lub `Glob` bez ścieżki (albo z katalogiem głównym projektu), bo przeszukałoby `raw/`: agent przeszukuje wtedy `sources/` albo inny katalog. Wywołania skryptów warsztatu, które wymieniają `raw/` razem z `--root` lub `--level`, są blokowane; uruchom je sam w terminalu. Hak działa „na ile się da” i nie obejmuje każdej drogi okrężnej (szczegóły w [docs/development.md](docs/development.md)), więc wrażliwe pliki trzymaj poza zasięgiem także po swojej stronie.
+
+## Ewaluacja (evaluation)
+
+`/zavisha:skill-eval` (albo bezpośrednio `skill_eval.py`) uruchamia serię przypadków ewaluacji dla skilli warsztatu z umiejętnością i bez niej, ocenia odpowiedzi i zapisuje raport z odsetkiem zaliczeń, krytycznymi porażkami i informacją, czy skill spełnia próg wydania.
+
+```powershell
+uv run --script plugins/zavisha/scripts/skill_eval.py plan --out <folder poza repozytorium> --runs 3
+uv run --script plugins/zavisha/scripts/skill_eval.py run --series <folder> --max-usd <kwota>
+uv run --script plugins/zavisha/scripts/skill_eval.py grade --series <folder> --judge claude-batch --max-usd <kwota>
+uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
+uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
+```
+
+Dodatkowo: `native` (sprawdzenie zgodności z `claude plugin eval`) i `local` (te same skille na lokalnym modelu Ollama). `grade --judge codex` i `--judge ollama` nie kosztują pieniędzy za API.
+
+Wymagania:
+
+- Klucz API Anthropic w zmiennej środowiskowej użytkownika `ZAVISHA`. Nie ustawiaj globalnie `ANTHROPIC_API_KEY`: przełączyłoby to samego Claude Code na rozliczanie przez API. Skrypty czytają klucz tylko z `ZAVISHA` i nigdy go nie wypisują; nie wklejaj go do czatu.
+- Node.js (deterministyczni graderzy używają wyrażeń regularnych JavaScript).
+- Opcjonalnie Codex CLI (`codex login`) i Ollama, dla pozostałych sędziów i porównania lokalnego.
+
+Koszt wymaga Twojej zgody: `plan` wypisuje kosztorys, a każde płatne polecenie (`run`, `grade --judge claude-batch`, `native`) odmawia startu bez `--max-usd`, czyli limitu dla całej serii. Podawaj tylko kwotę, na którą sam się zgodziłeś; zatrzymanie na limicie nigdy go nie podnosi. Wydanie skilla (1.x) pozostaje Twoją decyzją. Szczegóły: [docs/development.md](docs/development.md).
 
 ## Dostosowanie do organizacji
 
