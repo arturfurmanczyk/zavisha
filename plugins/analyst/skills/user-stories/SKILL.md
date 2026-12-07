@@ -66,7 +66,7 @@ Create the file (never overwrites; it is listed in `knowledge/index.md`):
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analysis_new.py" user-stories --slug <slug>
 ```
 
-If it already exists, continue it with the Edit tool. Keep `status: draft` and `ai_generated: true`; set
+If it already exists, continue it with the Edit tool; when you add the `Epic` column to an older stories table, add an empty `Epic` cell to every existing row, right after `Goal`. Keep `status: draft` and `ai_generated: true`; set
 `inputs` and `sources` to what you used. Story table columns: `ID | As a | I want | So that | Goal | Epic |
 Priority | Source` (`Epic` is filled in section 3); `ID` is `US-NNN`, the next number being the highest `US`
 in all of `knowledge/` plus one. Each story:

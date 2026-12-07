@@ -370,9 +370,8 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
     starts with the criterion id (`Scenario: AC-001 ...`, as `stories.py scenarios` writes them).
 
     A goal no story cites gets a row with an empty story; a story citing no goal gets an empty goal. The
-    The epic is the first real `EP-` id of the story's `Epic` cell. With a `matrix`, each scenario also gets
-    its number of distinct tasks and tests (union over the rows sharing the slug). The
-    report adds no check: the analysis checks and the knowledge lint already judge these gaps.
+    epic is the first real `EP-` id of the story's `Epic` cell. With a `matrix`, each scenario also gets
+    its number of distinct tasks and tests (union over the rows sharing the slug). The report adds no check: the analysis checks and the knowledge lint already judge these gaps.
     """
     root = Path(root)
     product = root / "knowledge" / "product.md"
@@ -406,7 +405,8 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
 
     def story_rows(goal: str, sid: str, acs: list[tuple[str, str]], epic: str) -> list[GoalRow]:
         made = [(ac, p, scen(ac)) for ac, p in acs]
-        return [GoalRow(goal, sid, ac, p, found, epic, counts(found)) for ac, p, found in made]             or [GoalRow(goal, sid, "", "", epic=epic)]
+        rows = [GoalRow(goal, sid, ac, p, found, epic, counts(found)) for ac, p, found in made]
+        return rows or [GoalRow(goal, sid, "", "", epic=epic)]
 
     rows: list[GoalRow] = []
     for goal in goals:

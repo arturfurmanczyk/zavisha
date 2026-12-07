@@ -167,6 +167,7 @@ def load_units(root: Path, lang: str, i18n_dir: Path, *,
     approved_files = [p for p in sorted((analysis / "user-stories").glob("*.md"))
                       if _approved(p, root, results) is not None]
     approved_epics: dict[str, epics_mod.Epic] = {}
+    known_epics = epics_mod.knowledge_epics(root)  # drafts included
     for path in approved_files:
         for epic in epics_mod.load_epics(path):
             approved_epics.setdefault(epic.id, epic)
@@ -178,7 +179,8 @@ def load_units(root: Path, lang: str, i18n_dir: Path, *,
             problems = _story_problems(s)
             epic = approved_epics.get(s.epic) if s.epic else None
             if s.epic and epic is None:
-                problems = (*problems, f"epic {s.epic} is not approved")
+                why = "is not approved" if s.epic in known_epics else "is not defined"
+                problems = (*problems, f"epic {s.epic} {why}")
             units.append(Unit(s.id, "story", short_title(s.want), _story_body(s, t, path, epic), rel, problems))
             if "placeholder row" in problems:
                 results.append(_r("publish.unit.placeholder", CheckStatus.FAILED,

@@ -67,3 +67,10 @@ def test_story_epic_loaded(tmp_path):
 
 def test_ep_is_known_prefix():
     assert kc.ID_RE.search("see EP-012")
+
+
+def test_ep_id_has_word_boundaries(tmp_path):
+    for cell in ("REP-12", "EP-001a"):
+        row = kc.table_rows(_write(tmp_path / "w.md", HEAD + STORIES.replace("EP-001", cell)), "stories")[0]
+        assert ep.story_epic_ids(row) == [], cell
+        assert ep.bad_epic_cell(row), cell

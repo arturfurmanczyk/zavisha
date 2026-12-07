@@ -737,3 +737,46 @@ def test_epic_without_source_fails(tmp_path):
     path = _epic_file(tmp_path, [_ep(source="")], [_us()])
     found = [r for r in _run(path, tmp_path) if r.check_id == "analysis.source"]
     assert [r.status for r in found] == [CheckStatus.FAILED]
+
+
+def test_epic_cell_with_name_fails_and_counts_as_epics(tmp_path):
+    path = _epic_file(tmp_path, None, [_us(epic="Returns handling")])
+    results = _run(path, tmp_path)
+    found = _epic_result(results, "analysis.epic-defined")
+    assert [s for s, _ in found] == [CheckStatus.FAILED]
+    assert "US-001: Epic must be an EP-NNN id or empty" in found[0][1]
+    assert CheckStatus.SKIPPED not in {r.status for r in results if r.check_id in EPIC_CHECKS}
+
+
+def test_epic_cell_with_lowercase_id_fails(tmp_path):
+    path = _epic_file(tmp_path, [_ep()], [_us(epic="ep-001")])
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-defined")
+    assert CheckStatus.FAILED in [s for s, _ in found]
+    assert any("Epic must be an EP-NNN id or empty" in m for _, m in found)
+
+
+def test_file_citing_epic_defined_twice_elsewhere_fails(tmp_path):
+    _epic_file(tmp_path, [_ep()], [_us(epic="", sid="US-010")], slug="a")
+    _epic_file(tmp_path, [_ep()], [_us(epic="", sid="US-020")], slug="b")
+    path = _epic_file(tmp_path, None, [_us(sid="US-030")], slug="c")
+    results = _run(path, tmp_path)
+    found = _epic_result(results, "analysis.epic-defined")
+    assert [s for s, _ in found] == [CheckStatus.FAILED]
+    assert "a.md" in found[0][1] and "b.md" in found[0][1] and "EP-001" in found[0][1]
+    # no arbitrary definition is picked for the consistency check
+    assert _statuses(results, "analysis.epic-consistency") == [CheckStatus.PASSED]
+
+
+def test_epic_cited_only_in_other_file_has_a_story(tmp_path):
+    a = _epic_file(tmp_path, [_ep()], [_us(epic="", sid="US-010")], slug="a")
+    _epic_file(tmp_path, None, [_us(sid="US-020")], slug="b")
+    assert _statuses(_run(a, tmp_path), "analysis.epic-stories") == [CheckStatus.PASSED]
+
+
+def test_file_outside_knowledge_sees_only_itself(tmp_path):
+    _epic_file(tmp_path, [_ep()], [_us(epic="", sid="US-010")], slug="a")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    path = _epic_file(outside, None, [_us(sid="US-020")], slug="x")
+    found = _epic_result(_run(path, outside), "analysis.epic-defined")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "EP-001" in found[0][1]

@@ -163,7 +163,7 @@ def _definitions(art: Artifact, root: Path) -> dict[str, list]:
     return found
 
 
-def _cited_elsewhere(art: Artifact, root: Path) -> set[str]:
+def _cited_anywhere(art: Artifact, root: Path) -> set[str]:
     """Epic ids cited by stories of this file and of the other user-stories files in knowledge/."""
     epics = _epics_module()
     folder = root / "knowledge" / "analysis" / "user-stories"
@@ -188,9 +188,18 @@ def _epic_checks(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
         if len(ids) > 1:
             failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
                              f"{row.cells[0]} cites {', '.join(ids)}: one epic per story", _loc(row)))
-        failed += [_r("analysis.epic-defined", CheckStatus.FAILED,
-                      f"{row.cells[0]} cites {eid}, which no user-stories file in knowledge/ defines", _loc(row))
-                   for eid in ids if eid not in defined]
+        if epics.bad_epic_cell(row):
+            failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                             f"{row.cells[0]}: Epic must be an EP-NNN id or empty", _loc(row)))
+        for eid in ids:
+            if eid not in defined:
+                failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                                 f"{row.cells[0]} cites {eid}, which no user-stories file in knowledge/ "
+                                 "defines", _loc(row)))
+            elif len(defined[eid]) > 1 and eid not in {e.id for e in mine}:
+                failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                                 f"{row.cells[0]} cites {eid}, which is defined {len(defined[eid])} times: "
+                                 + ", ".join(sorted({e.path.name for e in defined[eid]})), _loc(row)))
     for eid in sorted({e.id for e in mine}):
         where = defined[eid]
         if len(where) > 1:
@@ -199,7 +208,7 @@ def _epic_checks(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
                              + ", ".join(f"{e.path.name}:{e.line}" for e in where),
                              f"{path}:{next(e.line for e in mine if e.id == eid)}"))
     results = _verdict("analysis.epic-defined", failed, "every cited epic is defined once", path)
-    cited = _cited_elsewhere(art, root)
+    cited = _cited_anywhere(art, root)
     unused = [_r("analysis.epic-stories", CheckStatus.UNVERIFIED,
                  f"{e.id} has no story yet; add one or confirm it comes later", f"{e.path}:{e.line}")
               for e in mine if e.id not in cited]
@@ -219,8 +228,8 @@ def _epic_consistency(stories: list, defined: dict[str, list], path: Path) -> li
     found = []
     for row in stories:
         ids = epics.story_epic_ids(row)
-        if len(ids) != 1 or ids[0] not in defined:
-            continue  # no epic or an unresolved one: epic-defined reports it
+        if len(ids) != 1 or len(defined.get(ids[0], [])) != 1:
+            continue  # no epic, an unresolved or a duplicated one: epic-defined reports it
         epic = defined[ids[0]][0]
         goal = _plain(_cell(row, "Goal"))
         if goal and epic.goal and (_goal_ids(goal) or {goal}) != (_goal_ids(epic.goal) or {epic.goal}):

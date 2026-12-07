@@ -10,7 +10,7 @@ from .analysis_checks import _cell, _plain
 from .knowledge_checks import is_placeholder, table_rows
 
 EP_PLACEHOLDER = "EP-NNN"
-_EP_ID_RE = re.compile(r"EP-\d+")
+_EP_ID_RE = re.compile(r"\bEP-\d+\b")
 
 
 @dataclass
@@ -43,10 +43,21 @@ def story_epic_ids(row) -> list[str]:
     return _EP_ID_RE.findall(_plain(_cell(row, "Epic")))
 
 
+def bad_epic_cell(row) -> bool:
+    """True when the `Epic` cell holds text that is neither empty, the `EP-NNN` placeholder nor `EP-` ids
+    (a name, a lowercase id, `EP-001a`): it must not be ignored silently."""
+    text = _plain(_cell(row, "Epic"))
+    if not text or text == EP_PLACEHOLDER:
+        return False
+    return bool(re.search(r"[A-Za-z0-9]", _EP_ID_RE.sub("", text)))
+
+
 def uses_epics(path: Path) -> bool:
-    """True when the file has a real epic row or any story row cites a real `EP-` id."""
+    """True when the file has a real epic row, or any story row has a real `EP-` id or a badly filled
+    `Epic` cell (empty cells and the `EP-NNN` placeholder do not count)."""
     path = Path(path)
-    return bool(load_epics(path)) or any(story_epic_ids(r) for r in table_rows(path, "stories"))
+    return bool(load_epics(path)) or any(story_epic_ids(r) or bad_epic_cell(r)
+                                         for r in table_rows(path, "stories"))
 
 
 def knowledge_epics(root: Path) -> dict[str, list[Epic]]:

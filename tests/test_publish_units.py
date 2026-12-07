@@ -254,3 +254,9 @@ def test_epic_name_plain_in_body(project):
     _with_epic(project, name=r"**Order** \| board")
     units, _ = pu.load_units(project, "en", I18N)
     assert "**Epic:** EP-001 Order | board\n" in by_id(units)["US-001"].body
+
+
+def test_epic_defined_nowhere_is_not_defined(project):
+    _with_epic(project, cell="EP-009")
+    u = by_id(pu.load_units(project, "en", I18N)[0])["US-001"]
+    assert u.problems == ("epic EP-009 is not defined",)
