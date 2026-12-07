@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from fakes.fake_batches import FakeBatchClient, succeeded
+from fakes.fake_batches import FakeBatchClient, errored, succeeded
 from zavisha_core.eval.budget import spent
 from zavisha_core.eval.judges import _vote_id
 from zavisha_core.eval.native import ledger_path, native_dir
@@ -363,7 +363,7 @@ def test_run_collects_an_open_round_even_when_the_limit_is_already_reached(tmp_p
     assert all(r.status == "done" for r in cli.load_records(series).values())
 
 
-def test_grade_estimate_leaves_out_votes_of_an_open_judge_round(tmp_path, env, monkeypatch, capsys):
+def test_grade_collects_an_open_judge_round_even_at_the_limit(tmp_path, env, monkeypatch, capsys):
     series = plan(tmp_path, "--runs", "1")
     fake = CrashOnFirstPoll(_script(series))
     fake.crash = False
@@ -377,5 +377,66 @@ def test_grade_estimate_leaves_out_votes_of_an_open_judge_round(tmp_path, env, m
     spent_now = spent(series)
     assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch",
                      "--max-usd", str(spent_now + 0.000001), "--poll", "0"]) == 0
-    assert "0 not yet submitted" in capsys.readouterr().out
+    assert "0 vote(s) to send" in capsys.readouterr().out
     assert len(fake.created) == 2
+
+
+def test_grade_counts_reasks_of_votes_that_failed_in_the_open_round(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    script = _script(series)
+    k = next(k for k in keys_of(series) if k.case == "valid" and k.arm == "with")
+    failing = _vote_id(f"{k.custom_id}__rubric", 1)
+    script[failing] = [errored("api_error"), succeeded([{"type": "text", "text": PASS_JSON}])]
+    fake = CrashOnFirstPoll(script)
+    fake.crash = False
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 0
+    fake.crash = True
+    with pytest.raises(_Crash):
+        cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"])
+    before = spent(series)
+    capsys.readouterr()
+    # The open round is collected (always allowed); its failed vote must be asked again and that costs money.
+    limit = before + 0.0000001
+    code = cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", str(limit),
+                     "--poll", "0"])
+    assert code == 2 and "budget" in capsys.readouterr().err
+    assert len(fake.created) == 2                       # nothing new was sent
+    assert spent(series) > before                       # the collected round is spent now
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5",
+                     "--poll", "0"]) == 0
+    assert len(fake.created) == 3 and [r["custom_id"] for r in fake.created[2]] == [failing]
+
+
+def test_paid_commands_hold_a_lock_per_series(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    (series / ".paid.lock").write_text("pid 1 at 2026-12-07T00:00:00Z\n", encoding="utf-8")
+    capsys.readouterr()
+    for argv in (["run", "--series", str(series), "--max-usd", "5"],
+                 ["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5"],
+                 ["native", "--series", str(series), "--plugin", "demo", "--max-usd", "5"]):
+        assert cli.main(argv) == 2
+        err = capsys.readouterr().err
+        assert ".paid.lock" in err and "delete" in err
+    assert env == []
+    (series / ".paid.lock").unlink()
+    fake = FakeBatchClient(_script(series))
+    seen = []
+
+    def client(api_key):
+        seen.append((series / ".paid.lock").is_file())
+        return fake
+
+    monkeypatch.setattr(cli, "make_client", client)
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 0
+    assert seen == [True] and not (series / ".paid.lock").exists()
+
+
+def test_native_cap_is_floored_to_4_decimals(tmp_path, env, monkeypatch):
+    series = plan(tmp_path, "--runs", "1")
+    runner = FakeRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "1.23456789"]) == 0
+    cmd = runner.calls[0]["cmd"]
+    assert cmd[cmd.index("--max-cost-usd") + 1] == "1.2345"

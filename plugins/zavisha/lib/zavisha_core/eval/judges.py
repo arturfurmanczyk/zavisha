@@ -187,6 +187,24 @@ class ClaudeBatchJudge:
         data.update(results=stored, failed=failed, applied=True)
         _write_round(path, data)
 
+    def collect_open(self) -> bool:
+        """Wait for and apply a submitted but unapplied round (already paid); True if there was one.
+        Raises OrphanedSubmission for an interrupted submission, like `grade`."""
+        if self.rounds_dir is None:
+            raise ValueError("ClaudeBatchJudge needs a rounds directory: call bind(series_dir) first")
+        open_round = _open_round(self.rounds_dir)
+        if open_round is None:
+            return False
+        self._apply(*open_round)
+        return True
+
+    def votes_to_send(self, items: list[JudgeItem]) -> list[str]:
+        """Vote ids `grade(items)` would submit now (no stored succeeded result), re-asks of failed votes
+        included. Call `collect_open` first so the open round's results count."""
+        stored, _ = self._stored()
+        return [cid for item in items for cid in (_vote_id(item.id, v) for v in range(1, self.votes + 1))
+                if cid not in stored]
+
     def _stored(self) -> tuple[dict[str, dict], dict[str, str]]:
         """Succeeded results of every applied round of this model, and the last failure kind per vote."""
         results: dict[str, dict] = {}

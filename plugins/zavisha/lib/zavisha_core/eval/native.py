@@ -13,6 +13,7 @@ cap, so a rerun or a lost result can never lower what was spent. Record `cost_us
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 from collections.abc import Mapping
@@ -83,6 +84,17 @@ def native_env(base: Mapping[str, str], key_var: str = "ZAVISHA") -> dict[str, s
     return env
 
 
+def money(value, what: str) -> float:
+    """A finite, non-negative USD amount, else ValueError (a bad amount must never lower or hide spending)."""
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what}: {value!r} is not a number") from None
+    if not math.isfinite(x) or x < 0:
+        raise ValueError(f"{what}: {value!r} is not a finite, non-negative amount")
+    return x
+
+
 def ledger_path(series_dir: Path) -> Path:
     return native_dir(series_dir) / "ledger.jsonl"
 
@@ -99,7 +111,7 @@ def _ledger_append(series_dir: Path, entry: dict) -> None:
 def ledger_start(series_dir: Path, invocation: str, cases: list[str] | None, cap_usd: float) -> None:
     """Record a native invocation before the runner starts; until it is finished it costs its whole cap."""
     _ledger_append(series_dir, {"id": invocation, "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                "cases": cases, "cap_usd": float(cap_usd), "status": "started"})
+                                "cases": cases, "cap_usd": money(cap_usd, "cap_usd"), "status": "started"})
 
 
 def ledger_finish(series_dir: Path, invocation: str, status: str, cost_usd: float | None = None) -> None:
@@ -107,7 +119,7 @@ def ledger_finish(series_dir: Path, invocation: str, status: str, cost_usd: floa
         raise ValueError(f"ledger status must be done or failed, not {status!r}")
     entry: dict = {"id": invocation, "status": status}
     if status == "done":
-        entry["cost_usd"] = float(cost_usd or 0.0)
+        entry["cost_usd"] = money(cost_usd or 0.0, "cost_usd")
     _ledger_append(series_dir, entry)
 
 
@@ -125,9 +137,9 @@ def ledger_spent(series_dir: Path) -> float:
             entry = json.loads(line)
             inv, status = str(entry["id"]), entry["status"]
             if status == "started":
-                caps[inv] = float(entry["cap_usd"])
+                caps[inv] = money(entry["cap_usd"], "cap_usd")
             elif status == "done":
-                done[inv] = float(entry["cost_usd"])
+                done[inv] = money(entry["cost_usd"], "cost_usd")
             elif status != "failed":
                 raise ValueError(status)
         except (ValueError, KeyError, TypeError) as exc:
@@ -139,7 +151,7 @@ def ledger_spent(series_dir: Path) -> float:
 def aggregate_cost(aggregate: Path) -> float:
     """Sum of costUsd + judgeCostUsd over every run of a native results file."""
     data = json.loads(Path(aggregate).read_text(encoding="utf-8"))
-    return sum(float(run.get("costUsd") or 0) + float(run.get("judgeCostUsd") or 0)
+    return sum(money(run.get("costUsd") or 0, "costUsd") + money(run.get("judgeCostUsd") or 0, "judgeCostUsd")
                for case in data.get("cases", []) for runs in (case.get("arms") or {}).values() for run in runs or [])
 
 

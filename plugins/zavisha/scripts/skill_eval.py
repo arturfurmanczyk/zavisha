@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import contextlib
 import json
+import math
 import os
 import secrets
 import shutil
@@ -45,7 +47,7 @@ from zavisha_core.eval.budget import (DEFAULT_AVG_TURNS, BudgetRequired, estimat
                                       spent)
 from zavisha_core.eval.graders import grade_series_deterministic, scored_graders  # noqa: E402
 from zavisha_core.eval.judges import (JUDGE_ROUNDS_DIR, ClaudeBatchJudge, CodexJudge, OllamaJudge,  # noqa: E402
-                                      _vote_id, collect_items, grade_series)
+                                      collect_items, grade_series)
 from zavisha_core.eval.native import (MissingKey, aggregate_cost, import_native, ledger_finish,  # noqa: E402
                                       ledger_start, native_command, native_dir, native_env, scratch_copy)
 from zavisha_core.eval.report import build_report, render_markdown, write_report  # noqa: E402
@@ -60,6 +62,7 @@ JUDGE_VOTES = 3
 LOCAL_JUDGE_MODEL = "gemma4:12b"
 OLLAMA_HOST = "http://localhost:11434"
 SERIES_FILE = "series.json"
+LOCK_FILE = ".paid.lock"
 DEFAULT_PLUGINS_ROOT = Path(__file__).resolve().parents[2]
 NATIVE_TIMEOUT_S = 4 * 3600
 ARMS = ("with", "without")
@@ -129,6 +132,35 @@ def _load_series(series_dir: str) -> tuple[Path, dict]:
     if not path.is_file():
         raise Stop(f"{path} not found; create the series with `plan --out {d}` first")
     return d, json.loads(path.read_text(encoding="utf-8"))
+
+
+@contextlib.contextmanager
+def _paid_lock(series: Path):
+    """One paid command per series at a time: an exclusive lock file, removed when the command ends."""
+    path = series / LOCK_FILE
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        try:
+            holder = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            holder = "unknown"
+        raise Stop(f"another paid command holds {path} ({holder}). Wait for it to end. If no such process is "
+                   f"running any more (it crashed), check `status`, then delete {path} by hand and run again.") from None
+    try:
+        stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        os.write(fd, f"pid {os.getpid()} at {stamp}\n".encode("utf-8"))
+    finally:
+        os.close(fd)
+    try:
+        yield
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def _floor_usd(x: float) -> float:
+    """Floor to 4 decimals (a cap must never round up); the tiny epsilon absorbs float noise such as 2.8799999."""
+    return math.floor(x * 10_000 + 1e-6) / 10_000
 
 
 def _cases(meta: dict) -> dict[str, SuiteCase]:
@@ -210,6 +242,11 @@ def cmd_plan(args) -> int:
 def cmd_run(args) -> int:
     max_usd = _require_budget(args.max_usd, "run")
     series, meta = _load_series(args.series)
+    with _paid_lock(series):
+        return _run(args, max_usd, series, meta)
+
+
+def _run(args, max_usd: float, series: Path, meta: dict) -> int:
     key = _api_key()
     cases = _cases(meta)
     keys = _keys(meta)
@@ -249,6 +286,14 @@ def cmd_grade(args) -> int:
     series, meta = _load_series(args.series)
     paid = args.judge == "claude-batch"
     max_usd = _require_budget(args.max_usd, "grade --judge claude-batch") if paid else None
+    if not paid:
+        return _grade(args, None, series, meta)
+    with _paid_lock(series):
+        return _grade(args, max_usd, series, meta)
+
+
+def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
+    paid = max_usd is not None
     key = _api_key() if paid else None
     cases = _cases(meta)
     _need_node(cases)
@@ -270,20 +315,29 @@ def cmd_grade(args) -> int:
         model, votes = meta.get("judge_model", JUDGE_MODEL), int(meta.get("judge_votes", JUDGE_VOTES))
         items = collect_items(series, ClaudeBatchJudge.name, cases, args.sample, args.seed)
         per_vote = judge_request_estimate(model, prices)
-        submitted = _submitted_votes(series / JUDGE_ROUNDS_DIR)
-        new_votes = sum(1 for i in items for v in range(1, votes + 1) if _vote_id(i.id, v) not in submitted)
-        estimate = new_votes * per_vote
+        judge = None
+        if _open_rounds(series / JUDGE_ROUNDS_DIR):
+            # An already submitted round is paid: collect it first (always allowed), so that spent() includes
+            # it and its failed votes are priced below as re-asks.
+            judge = ClaudeBatchJudge(make_client(key), model=model, votes=votes, poll_s=args.poll, sleep=sleep)
+            judge.bind(series)
+            judge.collect_open()
+            print("Collected the open judge round.")
+        probe = judge or ClaudeBatchJudge(None, model=model, votes=votes)  # type: ignore[arg-type]
+        probe.bind(series)
+        to_send = probe.votes_to_send(items)
+        estimate = len(to_send) * per_vote
         already = spent(series, prices)
-        print(f"Estimate: {len(items)} item(s) x {votes} votes = {len(items) * votes} vote(s), {new_votes} not yet "
-              f"submitted, x {_usd(per_vote)} USD = {_usd(estimate)} USD; spent so far {_usd(already)} of the "
-              f"{_usd(max_usd)} USD limit")
+        print(f"Estimate: {len(items)} item(s) x {votes} votes; {len(to_send)} vote(s) to send x {_usd(per_vote)} "
+              f"USD = {_usd(estimate)} USD; spent so far {_usd(already)} of the {_usd(max_usd)} USD limit")
+        if to_send and already + estimate > max_usd:
+            raise Stop(f"budget: judging would pass the limit (spent {_usd(already)} + estimate "
+                       f"{_usd(estimate)} > {_usd(max_usd)} USD). Nothing new was sent.")
         if not items:
             print("Nothing to judge.")
             return 0
-        if already + estimate > max_usd:
-            raise Stop(f"budget: judging would pass the limit (spent {_usd(already)} + estimate "
-                       f"{_usd(estimate)} > {_usd(max_usd)} USD). Nothing was sent.")
-        judge = ClaudeBatchJudge(make_client(key), model=model, votes=votes, poll_s=args.poll, sleep=sleep)
+        if judge is None:
+            judge = ClaudeBatchJudge(make_client(key), model=model, votes=votes, poll_s=args.poll, sleep=sleep)
     elif args.judge == "codex":
         judge = CodexJudge()
     else:
@@ -299,6 +353,11 @@ def cmd_grade(args) -> int:
 def cmd_native(args) -> int:
     max_usd = _require_budget(args.max_usd, "native")
     series, meta = _load_series(args.series)
+    with _paid_lock(series):
+        return _native(args, max_usd, series, meta)
+
+
+def _native(args, max_usd: float, series: Path, meta: dict) -> int:
     plugin_dir = Path(meta["plugins_root"]) / args.plugin
     if not (plugin_dir / "evals").is_dir():
         raise Stop(f"no plugin with evals at {plugin_dir}")
@@ -309,7 +368,7 @@ def cmd_native(args) -> int:
         raise Stop("claude is not installed or not on PATH; the native runner needs Claude Code")
     prices = load_prices()
     already = spent(series, prices)
-    remaining = round(max_usd - already, 4)
+    remaining = _floor_usd(max_usd - already)
     found = [c for c in discover(Path(meta["plugins_root"]), [args.plugin])
              if wanted is None or f"{c.skill}/{c.case.id}" in wanted]
     per_req = per_request_estimate(series, meta["model"], prices) * 2  # native runs at the standard price
@@ -387,16 +446,6 @@ def _open_rounds(rounds_dir: Path) -> list[str]:
         elif data.get("batch_id") and data.get("applied") is not True:
             names.append(path.name)
     return names
-
-
-def _submitted_votes(rounds_dir: Path) -> set[str]:
-    """Vote ids of judge rounds already submitted but not applied (paid; collected without a new request)."""
-    votes: set[str] = set()
-    for _, path in _round_paths(rounds_dir):
-        data = _read_round(path)
-        if data.get("batch_id") and data.get("applied") is not True:
-            votes |= set(data.get("votes") or {})
-    return votes
 
 
 def cmd_status(args) -> int:

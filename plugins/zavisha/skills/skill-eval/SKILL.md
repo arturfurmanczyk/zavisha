@@ -32,6 +32,8 @@ code 2 and sends nothing.
      themselves and restart the app; never type, ask for or print the key.
    - Exit 2 about an interrupted submission: show the message; the owner checks the console. Do not delete or
      edit round files yourself.
+   - Exit 2 naming `.paid.lock`: another paid command is running on this series. Wait for it; if the owner says
+     none is running, show them the path and let them delete the stale lock themselves.
 4. **Grade.** Run `grade --series <dir> --judge claude-batch --max-usd <approved amount>`. It runs the
    deterministic graders first, prints the judge estimate and refuses when spent plus the estimate passes the
    limit; then ask the owner for a new series ceiling (spent so far plus the estimate) as in step 2. Other judges on the owner's request:

@@ -11,6 +11,8 @@ from typing import Callable
 import yaml
 
 from .native import ledger_spent, native_dir
+
+JUDGE_ROUNDS_DIR = "judge_rounds"  # same as judges.JUDGE_ROUNDS_DIR (judges imports nothing from here)
 from .suite import load_records
 
 PRICES_PATH = Path(__file__).resolve().parent.parent / "data" / "eval_prices.yml"
@@ -44,16 +46,26 @@ def cost(usage: dict[str, int], model: str, prices: dict, batch: bool) -> float:
     return total / 1_000_000 * factor
 
 
-def _paid_grade_costs(series_dir: Path, prices: dict) -> float:
+def _paid_judge_costs(series_dir: Path, prices: dict) -> float:
+    """Every succeeded vote of every applied claude-batch judge round (`judge_rounds/<k>.json`, results[*].usage).
+
+    Read from the round files, not from grade files: a result is paid once it is applied, even if the process
+    stops before grade files are written, and a vote reused on a later grading is never counted twice. A round
+    that is submitted but not applied is not counted here; the CLI collects it before it prices new votes."""
     total = 0.0
-    for path in sorted((Path(series_dir) / "grades" / PAID_JUDGE).glob("*.json")):
+    for path in sorted((Path(series_dir) / JUDGE_ROUNDS_DIR).glob("*.json")):
+        if not path.stem.isdigit():
+            continue
         data = json.loads(path.read_text(encoding="utf-8"))
-        total += cost(data.get("usage") or {}, data["model"], prices, batch=True)
+        if data.get("applied") is not True:
+            continue
+        for result in (data.get("results") or {}).values():
+            total += cost(result.get("usage") or {}, data["model"], prices, batch=True)
     return total
 
 
 def _own_spent(series_dir: Path, prices: dict) -> float:
-    total = _paid_grade_costs(series_dir, prices)
+    total = _paid_judge_costs(series_dir, prices)
     for rec in load_records(series_dir).values():
         if rec.executor == "batch":
             total += cost(rec.usage, rec.model, prices, batch=True)

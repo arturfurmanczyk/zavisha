@@ -107,14 +107,51 @@ def test_spent_survives_restart(tmp_path, plugins):
     run_series(series, cases, client, SONNET, keys, plugins, guard=lambda n: True, poll_s=0, sleep=lambda s: None)
     before = spent(series)
     assert before == pytest.approx(6.0)
-    # paid judge grade file is priced (batch), codex and ollama grade files are not
+    # paid judge money comes from applied judge round files (results[*].usage), never from grade files
     grade = {"run": keys[0].id, "verdicts": {}, "judge": "claude-batch", "model": HAIKU,
              "usage": {"input_tokens": 1_000_000, "output_tokens": 1_000_000}}
-    _write(series / "grades" / "claude-batch" / "rx.json", json.dumps(grade))
-    for name in ("codex", "ollama"):
-        _write(series / "grades" / name / "rx.json",
-               json.dumps({**grade, "judge": name, "model": "gpt-6.2-sol"}))
+    for name in ("claude-batch", "codex", "ollama"):
+        _write(series / "grades" / name / "rx.json", json.dumps({**grade, "judge": name}))
+    assert spent(series) == pytest.approx(before)
+    applied = {"batch_id": "b1", "judge": "claude-batch", "model": HAIKU, "applied": True, "votes": {"j1": "x"},
+               "results": {"j1": {"text": "{}", "usage": {"input": 1_000_000, "output": 1_000_000}}}}
+    _write(series / "judge_rounds" / "1.json", json.dumps(applied))
+    # submitted but not applied: not spent yet (the CLI collects it before it estimates new votes)
+    _write(series / "judge_rounds" / "2.json", json.dumps({**applied, "batch_id": "b2", "applied": False}))
     assert spent(series) == pytest.approx(before + 0.3)   # a fresh call, nothing kept in memory
+
+
+def test_judge_cost_is_spent_once_applied_even_before_grade_files(tmp_path):
+    from zavisha_core.eval.judges import ClaudeBatchJudge, JudgeItem
+
+    class Crash(Exception):
+        pass
+
+    item = JudgeItem("r1__q", "criterion", "answer")
+    from zavisha_core.eval.judges import _vote_id
+    usage = {"input_tokens": 1_000_000, "output_tokens": 0}
+    client = FakeBatchClient({_vote_id(item.id, v): [succeeded([{"type": "text", "text": "{}"}], usage=usage)]
+                              for v in (1, 2, 3)})
+    judge = ClaudeBatchJudge(client, model=HAIKU, votes=3, rounds_dir=tmp_path / "judge_rounds",
+                             poll_s=0, sleep=lambda s: None)
+    judge.grade([item])  # applied; grade_series would now write grade files (the crash window)
+    assert spent(tmp_path, PRICES) == pytest.approx(3 * 0.05)
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "-1.0"])
+def test_bad_money_in_ledger_or_aggregate_is_rejected(tmp_path, bad):
+    from zavisha_core.eval.native import aggregate_cost, ledger_path
+    ledger_path(tmp_path).parent.mkdir(parents=True)
+    ledger_path(tmp_path).write_text(
+        '{"id": "a", "status": "started", "cap_usd": 1.0, "cases": null}\n'
+        '{"id": "a", "status": "done", "cost_usd": ' + bad + '}\n', encoding="utf-8")
+    with pytest.raises(ValueError):
+        spent(tmp_path, PRICES)
+    agg = tmp_path / "agg.json"
+    agg.write_text('{"cases": [{"arms": {"with": [{"costUsd": ' + bad + ', "judgeCostUsd": 0}]}}]}',
+                   encoding="utf-8")
+    with pytest.raises(ValueError):
+        aggregate_cost(agg)
 
 
 def test_spent_counts_native_ledger_not_native_records(tmp_path):
