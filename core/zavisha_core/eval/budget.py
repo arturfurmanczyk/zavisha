@@ -1,4 +1,4 @@
-"""Prices, cost estimate and spending guard for the paid parts of the eval (batch executor, claude-batch judge).
+"""Prices, cost estimate and spending guard for the paid parts of the eval (batch executor, claude-batch judge, native runs).
 
 ``spent`` reads only from disk, so it survives a restart. Floats are kept as they are; nothing is rounded here.
 """
@@ -52,6 +52,8 @@ def spent(series_dir: Path, prices: dict | None = None) -> float:
     for rec in load_records(series_dir).values():
         if rec.executor == "batch":
             total += cost(rec.usage, rec.model, prices, batch=True)
+        elif rec.executor == "native":
+            total += rec.cost_usd
     return total
 
 
