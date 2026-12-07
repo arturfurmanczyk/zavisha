@@ -23,6 +23,8 @@ class Diagnosis:
     dirty: bool = False
     commits: int = 0
     last_commit: str | None = None
+    has_remote: bool = False
+    authors: int = 0
     hot_paths: list[tuple[str, int]] = field(default_factory=list)
     conventional_ratio: float = 0.0
     docs: dict[str, bool] = field(default_factory=dict)
@@ -151,9 +153,13 @@ def diagnose(
         d.branch = branch.strip() if branch and branch.strip() else None
         status = _git(root, run, "status", "--porcelain")
         d.dirty = bool(status and status.strip())
+        remotes = _git(root, run, "remote")
+        d.has_remote = bool(remotes and remotes.strip())
         count = _git(root, run, "rev-list", "--count", "HEAD")
         d.commits = int(count.strip()) if count and count.strip().isdigit() else 0
         if d.commits:
+            emails = _git(root, run, "log", f"-{LOG_LIMIT}", "--format=%ae")
+            d.authors = len({e.strip().lower() for e in (emails or "").splitlines() if e.strip()})
             last = _git(root, run, "log", "-1", "--format=%cs")
             d.last_commit = last.strip() if last and last.strip() else None
             subjects, hot = _history(root, run)
@@ -219,6 +225,8 @@ def to_markdown(d: Diagnosis) -> str:
         f"- Root: `{d.root}`",
         f"- Git: {_yn(d.is_git)}"
         + (f" (branch `{d.branch}`, {'dirty' if d.dirty else 'clean'}, {d.commits} commits, last {d.last_commit})" if d.is_git else ""),
+        f"- Shared: {_yn(d.has_remote or d.authors > 1)} (remote: {_yn(d.has_remote)}, "
+        f"{d.authors} commit authors in the last {LOG_LIMIT} commits)",
         f"- Stack: {', '.join(d.stack) or 'unknown'}",
         f"- Tests: {_yn(d.tests)}; CI: {_yn(d.ci)}",
         f"- Conventional commits: {d.conventional_ratio:.0%}",

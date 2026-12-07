@@ -28,13 +28,13 @@ The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`,
 | `project` | `claude plugin install zavisha@zavisha --scope project` | the whole team (recorded in the project's `.claude/settings.json`) |
 | `local` | `claude plugin install zavisha@zavisha --scope local` | only you, only this project |
 
-`scripts/install.ps1` takes the same choice as `-Scope user|project|local` (with `-ProjectDir` for the last two). `/zavisha:init` explains the scopes and prints the commands; it never runs them.
+`scripts/install.ps1` takes the same choice as `-Scope user|project|local` (with `-ProjectDir` for the last two). In a shared repository `/zavisha:init` asks whether the whole team should get Zavisha; on yes it adds the marketplace and the plugins to the project's `.claude/settings.json` (the same entries as `--scope project`), shown in the preview, so Claude Code offers them to everyone who opens the repository. It never runs `claude plugin install`.
 
 ## Quick start in a project
 
 Open the project in Claude Code, on a clean working tree, then:
 
-1. `/zavisha:init` diagnoses the project, asks at most 5 questions (each with a default; the first is always the language: of the conversation and of the content), shows a preview and, after your yes, writes `.zavisha/config.yml`, a `knowledge/` scaffold, a marked block in `CLAUDE.md`, rules in `.claude/settings.json` and drafts of the project agents in `.claude/agents/`. It never writes on `main` or `master` (create a branch first, for example `git switch -c zavisha/init`) and never overwrites your own content.
+1. `/zavisha:init` diagnoses the project, asks at most 5 questions (each with a default; the first is always the language: of the conversation and of the content), shows a preview and, after your yes, writes `.zavisha/config.yml`, a `knowledge/` scaffold, a marked block in `CLAUDE.md`, rules in `.claude/settings.json` and drafts of the project agents in `.claude/agents/`. It never writes on `main` or `master`: when the project is on one, the apply creates the branch `zavisha/init` first. Only uncommitted changes in the files init writes block it; your other files are listed and left untouched. It never overwrites your own content.
 2. `/zavisha:start` takes in a change. Two questions (is the solution proven? are the consequences significant?) pick the way of working: `team`, `explore` (idea check) or `full`. It creates a change record in `.zavisha/changes/` and drives the stages (explore, specify, plan, build, review), logging the model used at each one.
 3. `/zavisha:gate <file>` runs the quality gate on a knowledge file or a spec change: deterministic checks (B1), a model review (B2) on the full path, and your own comparison with the approved glossary and rules (B3). Fix what it reports, then run it again.
 4. `approve`: only you can do this, and the agent cannot. It turns a draft into `approved`.

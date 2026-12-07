@@ -28,13 +28,13 @@ Marketplace dodajesz raz, na poziomie użytkownika. Każdy plugin (`zavisha`, `a
 | `project` | `claude plugin install zavisha@zavisha --scope project` | dla całego zespołu (zapis w `.claude/settings.json` projektu) |
 | `local` | `claude plugin install zavisha@zavisha --scope local` | tylko dla Ciebie i tylko w tym projekcie |
 
-`scripts/install.ps1` przyjmuje ten sam wybór jako `-Scope user|project|local` (dla dwóch ostatnich z `-ProjectDir`). `/zavisha:init` wyjaśnia zakresy i wypisuje gotowe polecenia, ale sam ich nie uruchamia.
+`scripts/install.ps1` przyjmuje ten sam wybór jako `-Scope user|project|local` (dla dwóch ostatnich z `-ProjectDir`). We wspólnym repozytorium `/zavisha:init` pyta, czy cały zespół ma dostać Zavishę; po „tak” dopisuje marketplace i wtyczki do `.claude/settings.json` projektu (te same wpisy co `--scope project`), widoczne w podglądzie, więc Claude Code zaproponuje je każdemu, kto otworzy repozytorium. Nigdy nie uruchamia `claude plugin install`.
 
 ## Szybki start w projekcie
 
 Otwórz projekt w Claude Code, przy czystym drzewie roboczym, i po kolei:
 
-1. `/zavisha:init` zbada projekt, zada najwyżej 5 pytań (każde z odpowiedzią domyślną, pierwsze zawsze o język: rozmowy i treści), pokaże podgląd i po Twoim „tak” zapisze `.zavisha/config.yml`, szkielet `knowledge/`, oznaczony blok w `CLAUDE.md`, reguły w `.claude/settings.json` oraz szkice agentów projektu w `.claude/agents/`. Nigdy nie pisze na `main` ani `master` (najpierw utwórz gałąź, np. `git switch -c zavisha/init`) i nie nadpisuje Twoich treści.
+1. `/zavisha:init` zbada projekt, zada najwyżej 5 pytań (każde z odpowiedzią domyślną, pierwsze zawsze o język: rozmowy i treści), pokaże podgląd i po Twoim „tak” zapisze `.zavisha/config.yml`, szkielet `knowledge/`, oznaczony blok w `CLAUDE.md`, reguły w `.claude/settings.json` oraz szkice agentów projektu w `.claude/agents/`. Nigdy nie pisze na `main` ani `master`: gdy projekt jest na jednej z nich, zapis najpierw tworzy gałąź `zavisha/init`. Blokują go tylko niezapisane zmiany w plikach, które init zapisuje; pozostałe Twoje pliki są wymienione i zostają nietknięte. Nie nadpisuje Twoich treści.
 2. `/zavisha:start` przyjmuje zmianę. Dwa pytania (czy rozwiązanie jest sprawdzone? czy skutki są istotne?) wyznaczają sposób pracy: `team`, `explore` (sprawdzenie pomysłu) albo `full`. Powstaje wpis zmiany w `.zavisha/changes/`, a polecenie prowadzi przez etapy (explore, specify, plan, build, review) i zapisuje, jaki model pracował na którym.
 3. `/zavisha:gate <plik>` uruchamia bramkę jakości na pliku wiedzy lub zmianie specyfikacji: kontrole deterministyczne (B1), przegląd modelem (B2) na ścieżce pełnej oraz porównanie z zatwierdzonym słownikiem i regułami (B3). Popraw to, co zgłosi, i uruchom ponownie.
 4. `approve`: robisz to wyłącznie Ty, agent nie może. Zmienia szkic w `approved`.

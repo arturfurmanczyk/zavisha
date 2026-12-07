@@ -12,7 +12,7 @@ from typing import Callable, Literal
 
 import yaml
 
-from .config import validate_config
+from .config import ConfigError, validate_config
 from .profiles import DEFAULT_TIERS
 from .results import CheckResult, CheckStatus
 
@@ -34,6 +34,13 @@ AGENT_TIERS = {
 }
 
 BRANCH_HINT = "git switch -c zavisha/init"
+INIT_BRANCH = "zavisha/init"
+
+# Team install: the project's .claude/settings.json names the marketplace and enables the plugins,
+# so Claude Code offers them to everyone who opens the repository. Same shape as `--scope project`.
+MARKETPLACE = "zavisha"
+MARKETPLACE_SOURCE = {"source": "github", "repo": "arturfurmanczyk/zavisha"}
+TEAM_PLUGINS = ("zavisha", "analyst", "architect", "publish", "privacy")
 
 
 @dataclass
@@ -71,9 +78,23 @@ def upsert_block(text: str, block: str, begin: str = MD_BEGIN, end: str = MD_END
     return prefix + wrapped + nl
 
 
-def merge_settings(existing: dict, deny: list[str], ask: list[str]) -> dict:
-    """Add missing deny/ask rules without duplicates; never removes anything. Returns a new dict."""
+def merge_settings(existing: dict, deny: list[str], ask: list[str], team_plugins: list[str] | None = None) -> dict:
+    """Add missing deny/ask rules without duplicates; never removes anything. Returns a new dict.
+
+    With team_plugins, also add the Zavisha marketplace and enable those plugins for the project;
+    a plugin the user disabled (`false`) stays disabled.
+    """
     merged = copy.deepcopy(existing)
+    if team_plugins:
+        markets = merged.setdefault("extraKnownMarketplaces", {})
+        enabled = merged.setdefault("enabledPlugins", {})
+        if not isinstance(markets, dict):
+            raise ValueError("'extraKnownMarketplaces' is not an object")
+        if not isinstance(enabled, dict):
+            raise ValueError("'enabledPlugins' is not an object")
+        markets.setdefault(MARKETPLACE, {"source": dict(MARKETPLACE_SOURCE)})
+        for plugin in team_plugins:
+            enabled.setdefault(f"{plugin}@{MARKETPLACE}", True)
     perms = merged.setdefault("permissions", {})
     if not isinstance(perms, dict):
         raise ValueError("'permissions' is not an object")
@@ -171,7 +192,7 @@ def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
     return seen
 
 
-def _settings_change(root: Path, rel: Path) -> Change:
+def _settings_change(root: Path, rel: Path, team_plugins: list[str] | None = None) -> Change:
     path = root / rel
     existing: dict = {}
     bom = ""
@@ -186,15 +207,16 @@ def _settings_change(root: Path, rel: Path) -> Change:
         if not isinstance(existing, dict):
             return Change(rel, "error", "settings must be a JSON object; fix it by hand first")
     try:
-        merged = merge_settings(existing, DENY_RULES, ASK_RULES)
+        merged = merge_settings(existing, DENY_RULES, ASK_RULES, team_plugins)
     except ValueError as exc:
-        return Change(rel, "error", f"cannot merge permissions: {exc}")
+        return Change(rel, "error", f"cannot merge settings: {exc}")
     content = bom + json.dumps(merged, indent=2, ensure_ascii=False) + "\n"
+    what = "permission rules" + (" and team plugins (" + ", ".join(team_plugins) + ")" if team_plugins else "")
     if not path.exists():
-        return Change(rel, "create", "permission rules for Zavisha", content)
+        return Change(rel, "create", f"{what} for Zavisha", content)
     if merged == existing:
-        return Change(rel, "skip", "permission rules already present")
-    return Change(rel, "update", "add missing permission rules; existing rules are kept", content)
+        return Change(rel, "skip", f"{what} already present")
+    return Change(rel, "update", f"add missing {what}; existing settings are kept", content)
 
 
 def _agent_change(root: Path, rel: Path, content: str) -> Change:
@@ -218,13 +240,19 @@ def _agent_content(template: Path, tiers: dict[str, str]) -> str:
     return render_agent(_read(template), tiers[AGENT_TIERS[template.stem]])
 
 
-def plan_init(root: Path, config: dict, templates_dir: Path) -> list[Change]:
+def plan_init(root: Path, config: dict, templates_dir: Path,
+              team_plugins: list[str] | None = None) -> list[Change]:
     """Plan every file init needs. Pure: reads the project, writes nothing. Raises ConfigError.
+
+    team_plugins: plugins to enable for everyone who opens the repository (see TEAM_PLUGINS).
 
     A planned path that is a link (or lies under a linked directory) is planned at its real
     target when that is inside the project, so the link survives; a target outside is an error.
     """
     validate_config(config)
+    unknown = sorted(set(team_plugins or ()) - set(TEAM_PLUGINS))
+    if unknown:
+        raise ConfigError(f"unknown team plugin '{unknown[0]}': use {', '.join(TEAM_PLUGINS)}")
     root, templates_dir = Path(root), Path(templates_dir)
     project = templates_dir / "project"
     config_text = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
@@ -235,7 +263,7 @@ def plan_init(root: Path, config: dict, templates_dir: Path) -> list[Change]:
         text = _read(templates_dir / "knowledge" / f"{name}.md")
         changes.append(_planned(root, f"knowledge/{name}.md", lambda p, t=text: _new_or_skip(root, p, t)))
     changes.append(_planned(root, "CLAUDE.md", lambda p: _upsert_change(root, p, md_block, MD_BEGIN, MD_END)))
-    changes.append(_planned(root, ".claude/settings.json", lambda p: _settings_change(root, p)))
+    changes.append(_planned(root, ".claude/settings.json", lambda p: _settings_change(root, p, team_plugins)))
     changes.append(_planned(root, ".gitignore", lambda p: _upsert_change(root, p, gi_block, GI_BEGIN, GI_END)))
     tiers = {**DEFAULT_TIERS, **((config.get("models") or {}).get("tiers") or {})}
     for template in sorted((templates_dir / "agents").glob("*.md")):
@@ -343,6 +371,20 @@ def _rel_to(path: Path, root: Path) -> str:
         return path.as_posix()
 
 
+def create_branch(root: Path, name: str = INIT_BRANCH, run: Callable = subprocess.run) -> CheckResult:
+    """Create and switch to `name` when on main/master or a detached HEAD; otherwise do nothing."""
+    head = _git(root, run, "symbolic-ref", "--short", "HEAD")
+    branch = head.stdout.strip() if head is not None and head.returncode == 0 else None
+    if branch not in (None, "main", "master"):
+        return CheckResult("init.branch", CheckStatus.PASSED, f"already on branch '{branch}'")
+    made = _git(root, run, "switch", "-c", name)
+    if made is None or made.returncode != 0:
+        detail = (made.stderr.strip().splitlines() or [""])[-1] if made is not None else ""
+        return CheckResult("init.branch", CheckStatus.FAILED,
+                           f"cannot create branch '{name}' ({detail}); choose another name: `git switch -c <name>`")
+    return CheckResult("init.branch", CheckStatus.PASSED, f"created branch '{name}'")
+
+
 def _git(root: Path, run: Callable, *args: str):
     try:
         return run(
@@ -353,11 +395,38 @@ def _git(root: Path, run: Callable, *args: str):
         return None
 
 
+def _dirty_paths(output: str) -> list[str]:
+    """Paths from `git status --porcelain=v1 -z` (both sides of a rename or copy)."""
+    paths: list[str] = []
+    fields = output.split("\0")
+    i = 0
+    while i < len(fields):
+        entry = fields[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        paths.append(entry[3:])
+        if entry[0] in "RC" or entry[1] in "RC":
+            if i < len(fields) and fields[i]:
+                paths.append(fields[i])
+            i += 1
+    return paths
+
+
+def _overlaps(dirty: str, planned: str) -> bool:
+    dirty, planned = dirty.rstrip("/"), planned.rstrip("/")
+    return dirty == planned or planned.startswith(dirty + "/") or dirty.startswith(planned + "/")
+
+
 def preflight(root: Path, run: Callable = subprocess.run, *, command: str = "init",
-              branch_hint: str = BRANCH_HINT) -> list[CheckResult]:
+              branch_hint: str = BRANCH_HINT, paths: list[str] | None = None,
+              allow_branch: bool = False) -> list[CheckResult]:
     """Refuse to write outside git, on main/master, on a detached HEAD or with uncommitted changes.
 
-    `command` and `branch_hint` only change the wording of the refusals (default: init)."""
+    `command` and `branch_hint` only change the wording of the refusals (default: init).
+    With `paths` (the files the command will write), only uncommitted changes in those paths block;
+    any other change is listed and left alone. With `allow_branch`, being on main/master or a
+    detached HEAD passes, because the caller creates the branch itself."""
     inside = _git(root, run, "rev-parse", "--is-inside-work-tree")
     if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
         return [CheckResult("init.preflight.git", CheckStatus.FAILED,
@@ -365,16 +434,33 @@ def preflight(root: Path, run: Callable = subprocess.run, *, command: str = "ini
     results = []
     head = _git(root, run, "symbolic-ref", "--short", "HEAD")
     branch = head.stdout.strip() if head is not None and head.returncode == 0 else None
-    if branch in (None, "main", "master"):
+    if branch in (None, "main", "master") and allow_branch:
+        where = f"on '{branch}'" if branch else "on a detached HEAD"
+        results.append(CheckResult("init.preflight.branch", CheckStatus.PASSED,
+                                   f"{where}; the branch is created before writing"))
+    elif branch in (None, "main", "master"):
         where = f"on '{branch}'" if branch else "on a detached HEAD"
         results.append(CheckResult("init.preflight.branch", CheckStatus.FAILED,
                                    f"{command} never writes {where}; create a branch first: `{branch_hint}`"))
     else:
         results.append(CheckResult("init.preflight.branch", CheckStatus.PASSED, f"branch '{branch}'"))
-    status = _git(root, run, "status", "--porcelain")
+    status = _git(root, run, "status", "--porcelain=v1", "-z", "--untracked-files=all")
     if status is None or status.returncode != 0:
         results.append(CheckResult("init.preflight.clean", CheckStatus.FAILED,
                                    "cannot read `git status`; commit or stash your changes and retry"))
+    elif paths is not None:
+        dirty = _dirty_paths(status.stdout)
+        conflicts = sorted({d for d in dirty if any(_overlaps(d, p) for p in paths)})
+        others = sorted(set(dirty) - set(conflicts))
+        if conflicts:
+            results.append(CheckResult("init.preflight.clean", CheckStatus.FAILED,
+                                       f"uncommitted changes in files {command} writes: {', '.join(conflicts)}; "
+                                       "commit or stash them first"))
+        else:
+            shown = ", ".join(others[:5]) + (f" and {len(others) - 5} more" if len(others) > 5 else "")
+            note = f"; left untouched: {shown}" if others else ""
+            results.append(CheckResult("init.preflight.clean", CheckStatus.PASSED,
+                                       f"no uncommitted changes in the files {command} writes{note}"))
     elif status.stdout.strip():
         results.append(CheckResult("init.preflight.clean", CheckStatus.FAILED,
                                    "uncommitted changes: commit or stash them first (`git commit`)"))

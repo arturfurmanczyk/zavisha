@@ -8,10 +8,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - `conversation_language` in `.zavisha/config.yml` (`auto` or a language code, default `auto`): the language Zavisha talks to the user in. The `CLAUDE.md` block states the rule, and the session-start hook repeats an explicit code each session.
 - `/zavisha:init` preview lists the languages and the support level of each ("Languages" lines).
+- `/zavisha:init` team option: in a shared repository (diagnosis line `Shared`, from a remote or more than one commit author) it asks whether the whole team gets Zavisha; `init_apply.py --team zavisha,analyst` adds `extraKnownMarketplaces` and `enabledPlugins` to `.claude/settings.json`. A plugin set to `false` stays disabled.
+- `/zavisha:init` preview shows a "Before writing" list: the branch and the uncommitted files left untouched.
 
 ### Changed
 
 - `/zavisha:init` talks in the user's language and starts in English when that is unclear. Its first question covers both the conversation and the content language; `publish_language` is asked only when a publish target is set.
+- `/zavisha:init` no longer prints `claude plugin install` commands, and the apply is one click: on `main`/`master` (or a detached HEAD) `init_apply.py --apply` creates the branch `zavisha/init` itself. Only uncommitted changes in the files init writes block the apply; other uncommitted or untracked files are listed and left alone. `preflight` takes `paths` and `allow_branch` for this; `upgrade` keeps the strict check.
+- Profiles are shown as AI-Native, AI-First and AI-Assist in the init questions; config values stay lower case.
 - `language` and `publish_language` accept any language code. `en` and `pl` keep full support; any other code gets basic support (English headings and terms, vague-word check `unverified`) instead of being refused.
 
 ## [0.5.0]

@@ -438,14 +438,90 @@ def test_cli_invalid_answers_is_error(tmp_path):
     assert _snapshot(project) == {}
 
 
-def test_cli_apply_refuses_main(tmp_path):
+def _current_branch(root):
+    return subprocess.run(["git", "-C", str(root), "symbolic-ref", "--short", "HEAD"],
+                          capture_output=True, text=True).stdout.strip()
+
+
+def test_cli_apply_on_main_creates_branch(tmp_path):
     answers = _answers(tmp_path, _config())
     project = _repo(tmp_path / "project")
+    proc = _run("--config", str(answers), "--root", str(project), "--apply", cwd=tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "created branch 'zavisha/init'" in proc.stdout
+    assert _current_branch(project) == "zavisha/init"
+    assert (project / ".zavisha" / "config.yml").is_file()
+
+
+def test_cli_apply_leaves_unrelated_untracked_files(tmp_path):
+    answers = _answers(tmp_path, _config())
+    project = _repo(tmp_path / "project")
+    (project / "docs").mkdir()
+    (project / "docs" / "notes.md").write_text("mine\n", encoding="utf-8")
+    preview = _run("--config", str(answers), "--root", str(project), cwd=tmp_path)
+    assert "left untouched: docs/notes.md" in preview.stdout
+    assert "the branch is created before writing" in preview.stdout
+    proc = _run("--config", str(answers), "--root", str(project), "--apply", cwd=tmp_path)
+    assert proc.returncode == 0, proc.stdout
+    assert (project / "docs" / "notes.md").read_text(encoding="utf-8") == "mine\n"
+
+
+def test_cli_apply_refuses_uncommitted_file_it_writes(tmp_path):
+    answers = _answers(tmp_path, _config())
+    project = _repo(tmp_path / "project")
+    (project / "CLAUDE.md").write_text("my edits\n", encoding="utf-8")
     before = _snapshot(project)
     proc = _run("--config", str(answers), "--root", str(project), "--apply", cwd=tmp_path)
     assert proc.returncode == 1
-    assert "git switch -c zavisha/init" in proc.stdout
-    assert _snapshot(project) == before
+    assert "uncommitted changes in files init writes: CLAUDE.md" in proc.stdout
+    assert _snapshot(project) == before and _current_branch(project) == "main"
+
+
+def test_cli_apply_refuses_non_git(tmp_path):
+    answers = _answers(tmp_path, _config())
+    project = tmp_path / "project"
+    project.mkdir()
+    proc = _run("--config", str(answers), "--root", str(project), "--apply", cwd=tmp_path)
+    assert proc.returncode == 1 and "not a git repository" in proc.stdout
+    assert _snapshot(project) == {}
+
+
+def test_preflight_paths_and_branch_options(tmp_path):
+    repo = _repo(tmp_path / "r")
+    (repo / "README.md").write_text("changed\n", encoding="utf-8")
+    assert "README.md" in _failed_text(preflight(repo, paths=["README.md"], allow_branch=True))
+    ok = preflight(repo, paths=["CLAUDE.md"], allow_branch=True)
+    assert all(r.status == CheckStatus.PASSED for r in ok)
+    assert "left untouched: README.md" in ok[-1].message
+
+
+def test_dirty_paths_reads_renames():
+    from zavisha_core.scaffold import _dirty_paths
+    out = "R  new.md\0old.md\0?? docs/\0 M CLAUDE.md\0"
+    assert _dirty_paths(out) == ["new.md", "old.md", "docs/", "CLAUDE.md"]
+
+
+def test_team_plugins_in_settings(tmp_path):
+    s = tmp_path / ".claude" / "settings.json"
+    s.parent.mkdir()
+    s.write_text('{"enabledPlugins": {"analyst@zavisha": false}}', encoding="utf-8")
+    change = _by_path(plan_init(tmp_path, _config(), TEMPLATES, ["zavisha", "analyst"]))[".claude/settings.json"]
+    data = json.loads(change.content)
+    assert data["extraKnownMarketplaces"]["zavisha"]["source"] == {"source": "github",
+                                                                   "repo": "arturfurmanczyk/zavisha"}
+    assert data["enabledPlugins"] == {"analyst@zavisha": False, "zavisha@zavisha": True}
+    assert "team plugins" in change.reason
+
+
+def test_no_team_plugins_by_default(tmp_path):
+    change = _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".claude/settings.json"]
+    assert "enabledPlugins" not in json.loads(change.content)
+
+
+def test_unknown_team_plugin_is_config_error(tmp_path):
+    from zavisha_core.config import ConfigError
+    with pytest.raises(ConfigError, match="unknown team plugin 'nope'"):
+        plan_init(tmp_path, _config(), TEMPLATES, ["nope"])
 
 
 def test_cli_apply_on_feature_branch(tmp_path):
