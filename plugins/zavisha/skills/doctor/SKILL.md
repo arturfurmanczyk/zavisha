@@ -61,6 +61,10 @@ now passes.
 - A model download (`ollama pull <model>`, or the NER model for `doctor.privacy.full`): before asking, state
   the model name and its download size from the message (say plainly when the message gives no size). The
   download flag is passed only after the click.
+- A failed row with no command to run (no `run:` and no install command, for example a `doctor.judge`
+  configuration problem or a Windows setting): explain in plain words what is wrong, where, and what the user
+  changes to fix it, then offer "Check again (Recommended)" (run the script again after the user changed it)
+  or "Not now" (nothing changes). Never edit the configuration or the setting yourself.
 - `doctor.drift`: offer `/zavisha:upgrade` (it shows a diff first and writes nothing without consent).
 - `doctor.engine.conflict` (`error`, OpenSpec and Spec Kit side by side) names both paths. Which one stays is
   the user's decision, offered as options: "Keep <configured engine> (Recommended)" (nothing changes; the other
@@ -69,7 +73,7 @@ now passes.
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is given as one ready line with a Run button, with one sentence on why only the user runs it. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, with one sentence on why only the user runs it; inside `/zavisha:approve` the approval command is one ready `powershell` line with a Run button. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - All rows pass: continue with `/zavisha:start` for a change, or `/zavisha:ingest` for knowledge work.
 - A row failed: its fix, offered as an option in section 3 (recommended); then `/zavisha:doctor` again.

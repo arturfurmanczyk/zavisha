@@ -162,7 +162,26 @@ def test_preview_shows_before_writing(project, capsys):
     _commit_on(project, "main")
     assert upgrade_cli.main(["--root", str(project)]) == 0
     out = capsys.readouterr().out
-    assert "Before writing:" in out and "the branch is created before writing" in out
+    assert "Before writing:" in out and "branch 'zavisha/upgrade' is created before writing" in out
+
+
+def test_repeat_apply_from_main_uses_next_branch_name(project, capsys):
+    _commit_on(project, "main")
+    stale = (project / "CLAUDE.md").read_text(encoding="utf-8")
+    assert upgrade_cli.main(["--root", str(project), "--apply"]) == 0
+    assert _git_out(project, "branch", "--show-current") == "zavisha/upgrade"
+    _git(project, "add", "-A")
+    _git(project, "commit", "-q", "-m", "upgrade")
+    _git(project, "switch", "-q", "main")
+    (project / "CLAUDE.md").write_text(stale.replace("OLD BLOCK TEXT", "OLDER BLOCK TEXT"), encoding="utf-8",
+                                       newline="")
+    _git(project, "commit", "-q", "-am", "stale again")
+    capsys.readouterr()
+    assert upgrade_cli.main(["--root", str(project)]) == 0
+    assert "branch 'zavisha/upgrade-2' is created before writing" in capsys.readouterr().out
+    assert upgrade_cli.main(["--root", str(project), "--apply"]) == 0
+    assert _git_out(project, "branch", "--show-current") == "zavisha/upgrade-2"
+    assert "OLDER BLOCK TEXT" not in (project / "CLAUDE.md").read_text(encoding="utf-8")
 
 
 def test_apply_all_or_nothing(project, monkeypatch, capsys):

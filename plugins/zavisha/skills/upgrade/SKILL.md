@@ -21,8 +21,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.py" [--apply]
 ## Steps
 
 1. **Preview.** Run the script without `--apply` (read-only). Show the diff and the notes as they are, then
-   the "Before writing" lines in plain words: the branch (`zavisha/upgrade` is created when the project is on
-   `main`/`master` or a detached HEAD; on a feature branch the apply writes there) and the uncommitted files
+   the "Before writing" lines in plain words: the branch (on `main`/`master` or a detached HEAD the line names
+   the branch the apply creates: `zavisha/upgrade`, or `zavisha/upgrade-2`, `-3`, ... when an earlier upgrade
+   left that branch; on a feature branch the apply writes there) and the uncommitted files
    upgrade leaves untouched because it does not write them. Script messages may suggest stashing or name git
    commands: do not repeat those suggestions or commands to the user, only their plain meaning.
    - Exit code 2 with "run /zavisha:init first": there is no `.zavisha/config.yml`; say that the project is
@@ -39,17 +40,18 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.py" [--apply]
 2. **Explain what stays.** Mention rows marked `skip`: an agent without `zavisha-managed: true` was changed by
    the user and is left alone. Each `upgrade.knowledge-section` row (`unverified`) names a section of the new
    template that the knowledge file lacks; offer the text to add by hand, never add it yourself.
-3. **Branch.** Nothing to do for the user: the apply creates `zavisha/upgrade` itself when the project is on
-   `main`/`master` or a detached HEAD, and writes on the current branch otherwise. It never writes on
-   `main`/`master`.
+3. **Branch.** Nothing to do for the user: the apply creates the branch named in the preview
+   (`zavisha/upgrade`, or the next free `zavisha/upgrade-2`, `-3`, ...) itself when the project is on
+   `main`/`master` or a detached HEAD, and writes on the current branch otherwise. Upgrade's own files are
+   never written on `main`/`master`.
 4. **Ask for consent.** Ask one question with the question tool: "Apply on branch zavisha/upgrade?" (name the
-   real branch when the project is already on a feature branch) with the options "Apply (Recommended)",
+   real branch: the one the preview names, or the current feature branch) with the options "Apply (Recommended)",
    "Show the diff again" and "Not yet". Without "Apply", stop.
 5. **Apply.** Run the same command with `--apply`. It writes every change or none.
    - Uncommitted changes in a file upgrade writes (from the preview or from the apply): name the files, say
      in one plain sentence that upgrade would overwrite unsaved work (a commit saves files in the project
      history), and ask with the question tool: "Commit these files (Recommended)" with the consequence that
-     they are committed on the current branch, named (for example `main`, before `zavisha/upgrade` exists),
+     they are committed on the current branch, named (for example `main`, before the upgrade branch exists),
      and then upgrade can write; or "Not yet" (nothing is written; upgrade stops here). On the click, commit
      exactly the named files on the current branch, nothing else, then preview and ask again.
    - Any other refusal or a failed write (not a git repository, the branch cannot be created): say in plain
@@ -63,19 +65,20 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.py" [--apply]
    click.
 7. **Settle the branch.** Name the default branch as the repository has it (`main` or `master`), never
    assume `main`.
-   - Upgrade created `zavisha/upgrade` itself and its files are committed: ask the branch question with the
-     question tool and act only after the user's click: with a remote, push `zavisha/upgrade` and open a pull
-     request; without one (no remote, so no pull request), merge `zavisha/upgrade` into the default branch
-     locally, and say that this is the only way the change reaches it here. Leaving the branch as it is
-     stays one of the options.
-   - Upgrade applied on the user's own feature branch: say the files are on that branch and offer no push,
-     merge or pull request. Never push or merge the user's own branch.
+   - The files are committed on a Zavisha branch (any branch under `zavisha/`: the one upgrade just created,
+     such as `zavisha/upgrade` or `zavisha/upgrade-2`, or one left by an earlier run, such as `zavisha/init`):
+     ask the branch question with the question tool, as init does, and act only after the user's click: with
+     a remote, push that branch and open a pull request; without one (no remote, so no pull request), merge
+     it into the default branch locally, and say that this is the only way the change reaches it here.
+     Leaving the branch as it is stays one of the options.
+   - Upgrade applied on the user's own feature branch (any branch not under `zavisha/`): say the files are
+     on that branch and offer no push, merge or pull request. Never push or merge the user's own branch.
    - The user chose to leave the files for review: say they are uncommitted on the branch and offer no
      push, merge or pull request.
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is given as one ready line with a Run button, with one sentence on why only the user runs it. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, with one sentence on why only the user runs it; inside `/zavisha:approve` the approval command is one ready `powershell` line with a Run button. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - When step 7 asks the branch question, that question is upgrade's What next: ask no extra question. After
   the push or merge, `/zavisha:doctor` (recommended) to confirm the drift row passes.
@@ -87,8 +90,9 @@ End with "What next": one line on where the work stands, the recommended next co
 ## Hard rules
 
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
-- Never merge into the default branch (`main` or `master`) without the user's explicit choice, never push or
-  merge the user's own feature branch, and never write on `main`/`master`.
+- Never merge into the default branch (`main` or `master`) without the user's explicit choice, and never push
+  or merge the user's own feature branch (one not under `zavisha/`). Upgrade's own files are never written on
+  `main`/`master`; committing the user's own files on the current branch after their click is separate.
 - Never commit the user's own files without their click on that option; never stash, move or delete them.
   Commit only the files named in that option and the files upgrade wrote, each only after the user chose it.
 - Never edit `knowledge/` files, `.zavisha/config.yml` or an agent without `zavisha-managed: true`.

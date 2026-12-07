@@ -10,7 +10,7 @@ Reads config only. Never reads sensitive files itself, never changes config or e
 The project config (`models.local`, `models.ollama_host`, `models.sensitive_tasks`, `privacy.level`), a task and the project-relative paths of the files to process.
 
 ## Output
-The mode chosen and why, the masked result of `local_llm_run` with its `masked` count and any `unverified` notes, or the exact failure with the command for the user to run.
+The mode chosen and why, the masked result of `local_llm_run` with its `masked` count and any `unverified` notes, or the failure in plain words with the fix offered as options to click (start Ollama, or download the model after stating its size), run after the user's click.
 
 ## Forbidden errors
 - Reading, grepping or quoting a file that should go through `local_llm_run`.

@@ -8,14 +8,14 @@ All five plugins and the marketplace move to 0.8.0.
 
 ### Added
 
-- `scripts/skill_lint.py` has a new check, `skill.user-commands`: it flags a skill that tells the user to run a command they could click instead. A command only the user may run (such as `/zavisha:approve`) is given as one ready line with a Run button.
+- A new skill check, `skill.user-commands` (in `core/zavisha_core/skill_lint.py`): it flags a skill that tells the user to run a command they could click instead. It runs for every repository skill in `scripts/check_all.py` and for a skill owner's skill in the plugin's `skill_lint.py` (used by `/zavisha:skill-card`). Only a line that names the approve command is exempt.
 
 ### Changed
 
-- Guided steps: the `CLAUDE.md` block has a new rule. When something blocks the work, Zavisha explains it plainly, offers 2-3 clickable options and carries out the chosen one after the click. It may commit named files, create or switch a branch, add to `.gitignore`, install a missing tool and download a model after stating its size. It never stashes, moves or deletes anything. Approval stays human, given as one ready line with a Run button.
+- Guided steps: the `CLAUDE.md` block has a new rule. When something blocks the work, Zavisha explains it plainly, offers 2-3 clickable options and carries out the chosen one after the click. It may commit named files, create or switch a branch, add to `.gitignore`, install a missing tool, start a local service such as Ollama and download a model after stating its size. It never stashes, moves or deletes anything. Approval stays human: a command only the user may run (such as `/zavisha:approve`) is offered as text to type, with one sentence on why only the user runs it; inside `/zavisha:approve` the approval command is one ready `powershell` line with a Run button.
 - `/zavisha:init`, `/zavisha:upgrade`, `/zavisha:doctor`, `/zavisha:gate`, `/zavisha:start`, `/zavisha:approve`, `/zavisha:local-mode` and `/zavisha:ingest` offer blockers as options and carry them out after the click; sign-in steps stay with the user.
-- `/zavisha:upgrade` creates `zavisha/upgrade` itself when on `main` or `master`, and blocks only on uncommitted changes in files it writes. The preview shows a "Before writing" list.
-- `/zavisha:init` states that it never runs `claude plugin install` itself (the team option is a settings change), because `/zavisha:ingest` may now run a plugin install after the user's click.
+- `/zavisha:upgrade` creates `zavisha/upgrade` itself when on `main` or `master` (on a repeat upgrade, when that branch already exists, the next free `zavisha/upgrade-2`, `zavisha/upgrade-3`, ...), and blocks only on uncommitted changes in files it writes. The preview shows a "Before writing" list that names the branch. Once the upgrade is committed on a `zavisha/` branch, it offers push and pull request (or a local merge without a remote), as init does.
+- `/zavisha:init` states that it never runs `claude plugin install` itself (the team option is a settings change), because `/zavisha:ingest` may now run a plugin install after the user's click (for the current user only; the team option stays in `/zavisha:init`).
 
 Existing projects get the new `CLAUDE.md` block rule with `/zavisha:upgrade`.
 

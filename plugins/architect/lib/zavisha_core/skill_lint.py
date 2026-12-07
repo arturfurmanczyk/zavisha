@@ -168,8 +168,11 @@ USER_COMMAND_PHRASES = (
 )
 
 
+APPROVE_COMMANDS = ("/zavisha:approve", "approve.py")
+
+
 def lint_user_commands(skill_dir: Path) -> list[CheckResult]:
-    """Fail when SKILL.md tells the user to run a command themselves (lines with 'approve' are exempt)."""
+    """Fail when SKILL.md tells the user to run a command themselves (lines naming the approve command are exempt)."""
     skill_md = Path(skill_dir) / "SKILL.md"
     try:
         lines = skill_md.read_text(encoding="utf-8").splitlines()
@@ -178,7 +181,8 @@ def lint_user_commands(skill_dir: Path) -> list[CheckResult]:
     hits = [
         i
         for i, ln in enumerate(lines, start=1)
-        if any(p in ln.lower() for p in USER_COMMAND_PHRASES) and "approve" not in ln.lower()
+        if any(p in ln.lower() for p in USER_COMMAND_PHRASES)
+        and not any(c in ln.lower() for c in APPROVE_COMMANDS)
     ]
     return [
         _res(

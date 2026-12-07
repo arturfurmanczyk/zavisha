@@ -380,8 +380,8 @@ def test_shared_next_steps_line_updated():
     assert len(files) > 30
     for f in files:
         text = f.read_text(encoding="utf-8")
-        assert "one ready line with a Run button" in text, f
-        assert "offered as text to type" not in text, f
+        assert "offered as text to type, with one sentence on why" in text, f
+        assert "given as one ready line with a Run button" not in text, f
 
 
 def _git(root, *args):

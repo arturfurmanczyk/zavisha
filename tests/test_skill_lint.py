@@ -193,6 +193,19 @@ def test_user_commands_allows_approve_lines(tmp_path):
     assert result.status is CheckStatus.PASSED, result.message
 
 
+def test_user_commands_word_approved_is_not_exempt(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nonce the file is approved, a human runs it\n")
+    (result,) = lint_user_commands(skill)
+    assert result.status is CheckStatus.FAILED, result.message
+
+
+def test_cli_runs_user_commands_check(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nrelay the command for the user to run\n")
+    out = _cli(skill, tmp_path / "evals")
+    assert out.returncode == 1
+    assert "skill.user-commands" in out.stdout
+
+
 def test_user_commands_clean_passes(tmp_path):
     skill = _skill_with_body(tmp_path, "## Steps\n\nRun the check yourself after the click.\n")
     (result,) = lint_user_commands(skill)

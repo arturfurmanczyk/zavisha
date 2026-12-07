@@ -14,11 +14,11 @@ You propose and write drafts; a human gates and approves. All commands run from 
   `/zavisha:init`.
 - The `analyst` plugin must be installed: this skill cannot reach its script. If `/analyst:source-import` is not
   available in this session, say in plain words that ingest needs it, and ask with the question tool: "Install
-  analyst for me on this project (Recommended)" (`--scope local`), "Install analyst for the whole team"
-  (`--scope project`, shared through the repository) or "Not now" (ingest stops here). After the click, run
-  `claude plugin install analyst@zavisha --scope <scope>` yourself from the project directory, then say that
-  Claude Code must be restarted to load it and that the user restarts it. Do not copy or call the script from
-  another plugin's folder.
+  analyst for me on this project (Recommended)" (`--scope local`) or "Not now" (ingest stops here). After the
+  click, run `claude plugin install analyst@zavisha --scope local` yourself from the project directory, then
+  say that Claude Code must be restarted to load it and that the user restarts it. Enabling it for the whole
+  team is a settings change made with the team option of `/zavisha:init`, not here. Do not copy or call the
+  script from another plugin's folder.
 - Installing the `privacy` plugin too is recommended: it adds `/privacy:anonymize` for plain text files. The
   guard that keeps the agent out of `raw/` already comes with `analyst` (or `privacy`).
 - Read `.zavisha/config.yml`: `question_mode` (`ask` or `defaults`) and `privacy.level`. If it is missing or
@@ -120,7 +120,7 @@ example a missing source) and re-run. You never approve anything.
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is given as one ready line with a Run button, with one sentence on why only the user runs it. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, with one sentence on why only the user runs it; inside `/zavisha:approve` the approval command is one ready `powershell` line with a Run button. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - Drafts written and the lint passes: `/zavisha:gate` to check them (recommended), then `/zavisha:approve` to approve them. You never approve anything.
 - The lint failed: fix what is yours (for example a missing source) and run `/zavisha:ingest` again.
