@@ -1,6 +1,6 @@
 ## Zavisha workshop
 
-This project uses the Zavisha spec-driven development workshop. "Zawisza" (Polish spelling) refers to the same workshop. Its commands are `/zavisha:…` (for example `/zavisha:init`). Project settings live in `.zavisha/config.yml`; shared knowledge lives in `knowledge/`.
+This project uses the Zavisha spec-driven development workshop. "Zawisza" (Polish spelling) refers to the same workshop. In Polish, Zavisha/Zawisza is masculine, named after the knight Zawisza Czarny: "Zawisza jest gotowy", "Zawisza zapisał", never "gotowa" or "zapisała". Its commands are `/zavisha:…` (for example `/zavisha:init`). Project settings live in `.zavisha/config.yml`; shared knowledge lives in `knowledge/`.
 
 ### Standing rules
 

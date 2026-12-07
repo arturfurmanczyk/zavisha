@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.7.1]
+
+All five plugins and the marketplace move to 0.7.1.
+
+### Fixed
+
+- The `CLAUDE.md` block and `/zavisha:init` state that in Polish Zavisha/Zawisza is masculine (named after the knight Zawisza Czarny): "Zawisza jest gotowy", never "gotowa". Existing projects get the block line with `/zavisha:upgrade`.
+
 ## [0.7.0]
 
 All five plugins and the marketplace move to 0.7.0.
