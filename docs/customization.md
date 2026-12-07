@@ -94,6 +94,8 @@ The `analyst` skills form a chain, but no organisation needs every step for ever
 
 The whole chain asks you at most five questions; `chain.py new` starts a fresh budget for a new topic.
 
+Epics are optional. If your stories belong to larger goals, add an `## Epics` section (`EP-NNN` rows with a goal, priority and source) and fill the `Epic` column of the stories table; `/analyst:user-stories` reuses existing epics first and proposes a new one only for more than one goal or process, or when you ask. The rendered view then groups stories by epic, a published story carries an `**Epic:**` line, and the `/zavisha:trace` goal report follows each goal through its epics, stories, criteria, scenarios, tasks and tests. A file without epics is checked and published exactly as before.
+
 ## 4. Language and vocabulary
 
 - Three settings, set apart: `conversation_language` (how Zavisha talks to you), `language` (what it writes in `knowledge/`) and `publish_language` (what goes to the tracker). Commands, file names and config values are English in every language.
