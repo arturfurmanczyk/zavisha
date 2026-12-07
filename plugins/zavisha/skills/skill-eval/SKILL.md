@@ -34,7 +34,7 @@ code 2 and sends nothing.
      edit round files yourself.
 4. **Grade.** Run `grade --series <dir> --judge claude-batch --max-usd <approved amount>`. It runs the
    deterministic graders first, prints the judge estimate and refuses when spent plus the estimate passes the
-   limit; then ask the owner for a new amount as in step 2. Other judges on the owner's request:
+   limit; then ask the owner for a new series ceiling (spent so far plus the estimate) as in step 2. Other judges on the owner's request:
    `--judge codex` or `--judge ollama` (free, optionally `--sample N`). Exit 2 with `paused` means the judge hit
    a usage limit: run it again later.
 5. **Report.** Run `report --series <dir> [--out <folder>]`. Exit 1 means a critical failure or a skill below
@@ -44,7 +44,9 @@ code 2 and sends nothing.
    before calling it a skill defect.
 
 A native fidelity check (`native --series <dir> --plugin <p> --max-usd <amount> [--cases skill/case,...]`) is paid
-too and needs its own approved amount.
+too. Its `--max-usd` is again the new ceiling for the whole series, including everything already spent (see
+`status`): ask the owner to approve that total. The runner is capped at what is left, and a native run that fails,
+times out or writes no results counts as its whole cap.
 
 ## Hard rules
 

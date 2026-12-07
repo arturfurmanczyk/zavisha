@@ -110,9 +110,16 @@ def test_native_import_keeps_batch_records_and_counts_spend_once(tmp_path):
     recs = import_native(FIXTURE, "demo", tmp_path)
     assert load_records(tmp_path)[batch.key.id].last_message == "batch text"
     assert len(load_records(tmp_path)) == 1 and len(load_records(native_dir(tmp_path))) == len(recs)
-    assert spent(tmp_path, prices) == pytest.approx(before + sum(r.cost_usd for r in recs))
-    import_native(FIXTURE, "demo", tmp_path)  # re-import: same records, no double count
-    assert spent(tmp_path, prices) == pytest.approx(before + sum(r.cost_usd for r in recs))
+    # native money is counted from the ledger (R18), never from the imported records
+    assert spent(tmp_path, prices) == pytest.approx(before)
+    import_native(FIXTURE, "demo", tmp_path)  # re-import: same records
+    assert spent(tmp_path, prices) == pytest.approx(before)
+
+
+def test_aggregate_cost_sums_run_and_judge_cost(tmp_path):
+    from zavisha_core.eval.native import aggregate_cost
+    recs = import_native(FIXTURE, "demo", tmp_path)
+    assert aggregate_cost(FIXTURE) == pytest.approx(sum(r.cost_usd for r in recs))
 
 
 def test_import_refuses_foreign_records_in_native_dir(tmp_path):

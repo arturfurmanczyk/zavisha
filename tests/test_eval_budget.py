@@ -117,12 +117,31 @@ def test_spent_survives_restart(tmp_path, plugins):
     assert spent(series) == pytest.approx(before + 0.3)   # a fresh call, nothing kept in memory
 
 
-def test_spent_counts_native_runs_cost(tmp_path):
+def test_spent_counts_native_ledger_not_native_records(tmp_path):
+    from zavisha_core.eval.native import ledger_finish, ledger_start, native_dir
     from zavisha_core.eval.suite import RunRecord, save_record
     key = RunKey("demo", "extract-terms", "c1", "with", 1)
-    from zavisha_core.eval.native import native_dir
+    # a native record keeps its cost for the report, but spent() takes native money from the ledger only
     save_record(native_dir(tmp_path), RunRecord(key, "native", SONNET, "done", 2, None, "x", [], [], {}, 0.75, None))
+    assert spent(tmp_path, PRICES) == 0.0
+    ledger_start(tmp_path, "a", ["extract-terms/c1"], 2.0)
+    assert spent(tmp_path, PRICES) == pytest.approx(2.0)   # started without done: the full cap (crash)
+    ledger_finish(tmp_path, "a", "done", 0.75)
     assert spent(tmp_path, PRICES) == pytest.approx(0.75)
+    ledger_start(tmp_path, "b", ["extract-terms/c1"], 1.25)
+    ledger_finish(tmp_path, "b", "failed")
+    assert spent(tmp_path, PRICES) == pytest.approx(0.75 + 1.25)   # failed (timeout, no aggregate): the cap
+    # a rerun that overwrites the same native records never lowers what was spent
+    save_record(native_dir(tmp_path), RunRecord(key, "native", SONNET, "done", 2, None, "x", [], [], {}, 0.01, None))
+    assert spent(tmp_path, PRICES) == pytest.approx(2.0)
+
+
+def test_corrupt_native_ledger_fails_loudly(tmp_path):
+    from zavisha_core.eval.native import ledger_path
+    ledger_path(tmp_path).parent.mkdir(parents=True)
+    ledger_path(tmp_path).write_text("{not json}\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        spent(tmp_path, PRICES)
 
 
 def test_judge_request_estimate_prices_6000_in_and_2000_out_at_batch_rate():

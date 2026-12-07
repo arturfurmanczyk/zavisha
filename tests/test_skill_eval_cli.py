@@ -1,12 +1,15 @@
 """skill_eval.py CLI: plan, run, grade, native, report and status, with an injected fake batch client."""
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from fakes.fake_batches import FakeBatchClient, succeeded
+from zavisha_core.eval.budget import spent
 from zavisha_core.eval.judges import _vote_id
+from zavisha_core.eval.native import ledger_path, native_dir
 from zavisha_core.eval.suite import RunKey, RunRecord, save_record
 
 REPO = Path(__file__).resolve().parents[1]
@@ -185,28 +188,194 @@ def test_status_counts(tmp_path, env, capsys):
 def test_missing_api_key_message_has_no_value(tmp_path, env, monkeypatch, capsys):
     series = plan(tmp_path, "--runs", "1")
     capsys.readouterr()
-    # With the key set, other errors never echo it.
-    assert cli.main(["run", "--series", str(series)]) == 2
-    assert cli.main(["run", "--series", str(series), "--max-usd", "0.01", "--poll", "0"]) in (2,)
-    assert cli.main(["native", "--series", str(series), "--plugin", "nope", "--max-usd", "1"]) == 2
+    # With the key set, error paths that could carry it never echo it: runner output holding the key ...
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    monkeypatch.setattr(cli, "run_bounded", lambda cmd, **kw: subprocess.CompletedProcess(
+        cmd, 1, stdout="", stderr=f"auth failed for key {kw['env']['ANTHROPIC_API_KEY']}"))
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "1"]) == 2
+    # ... and an SDK error whose text holds the key is reported by class name only.
+    APIError = type("APIError", (Exception,), {"__module__": "anthropic"})
+
+    def failing_client(api_key):
+        raise APIError(f"bad request with {api_key}")
+
+    monkeypatch.setattr(cli, "make_client", failing_client)
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 2
     both = capsys.readouterr()
+    assert "auth failed" in both.err and "APIError" in both.err
     assert FAKE_KEY not in both.out + both.err
 
     # Without the key (or blank), paid commands stop with exit 2, naming ZAVISHA only.
+    monkeypatch.setattr(cli, "make_client", lambda api_key: pytest.fail("no client without a key"))
     for value in (None, "   "):
         if value is None:
             monkeypatch.delenv("ZAVISHA", raising=False)
         else:
             monkeypatch.setenv("ZAVISHA", value)
         for argv in (["run", "--series", str(series), "--max-usd", "1"],
-                     ["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "1"]):
+                     ["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "1"],
+                     ["native", "--series", str(series), "--plugin", "demo", "--max-usd", "1"]):
             assert cli.main(argv) == 2
             err = capsys.readouterr().err
             assert "ZAVISHA" in err and FAKE_KEY not in err
-    assert env == []  # no client was built
+
+
+def test_native_missing_key_is_reported_before_missing_claude(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    monkeypatch.setattr(cli, "which", lambda name: None)
+    monkeypatch.delenv("ZAVISHA")
+    capsys.readouterr()
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "1"]) == 2
+    err = capsys.readouterr().err
+    assert "ZAVISHA" in err and "claude is not installed" not in err
+
+
+def _aggregate(cost=0.1, judge=0.02):
+    return {"suite": {"modelOverride": "claude-sonnet-5-5"}, "cases": [{
+        "name": "valid", "dir": "evals/extract-terms/valid",
+        "graders": [{"name": "has-backorder", "type": "regex"}],
+        "arms": {"with": [{"turns": 2, "costUsd": cost, "judgeCostUsd": judge, "error": None,
+                           "graders": [{"name": "has-backorder", "passed": True, "explanation": "ok"}]}]}}]}
+
+
+class FakeRunner:
+    def __init__(self, fail=None):
+        self.calls, self.fail = [], fail
+
+    def __call__(self, cmd, *, timeout, cwd=None, env=None, **kw):
+        self.calls.append({"cmd": list(cmd), "cwd": Path(cwd), "env": dict(env), "copy": sorted(
+            p.relative_to(cwd).as_posix() for p in Path(cwd).rglob("case.yaml"))})
+        if self.fail == "timeout":
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        out = Path(cmd[cmd.index("--json") + 1])
+        out.write_text(json.dumps(_aggregate()), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="done", stderr="")
+
+
+def _ledger(series):
+    return [json.loads(line) for line in ledger_path(series).read_text(encoding="utf-8").splitlines()]
+
+
+def test_native_happy_path_caps_runner_at_remaining_and_records_ledger(tmp_path, env, monkeypatch):
+    series = plan(tmp_path, "--runs", "1")
+    runner = FakeRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    argv = ["native", "--series", str(series), "--plugin", "demo", "--max-usd", "3", "--cases", "extract-terms/valid"]
+
+    assert cli.main(argv) == 0
+    call = runner.calls[0]
+    assert call["cmd"][0] == "C:/fake/claude.exe"
+    assert all(FAKE_KEY not in part for part in call["cmd"])
+    assert call["env"]["ANTHROPIC_API_KEY"] == FAKE_KEY
+    assert call["cmd"][call["cmd"].index("--max-cost-usd") + 1] == "3.0"
+    assert call["copy"] == ["demo/evals/extract-terms/valid/case.yaml"]
+    assert not call["cwd"].exists()                       # temp folder removed
+    assert REPO not in call["cwd"].parents                # and outside the repository
+    assert len(list((native_dir(series) / "runs").glob("*.json"))) == 1
+    lines = _ledger(series)
+    assert [l["status"] for l in lines] == ["started", "done"] and lines[0]["id"] == lines[1]["id"]
+    assert lines[0]["cap_usd"] == 3.0 and lines[0]["cases"] == ["extract-terms/valid"]
+    assert lines[1]["cost_usd"] == pytest.approx(0.12)
+    assert spent(series) == pytest.approx(0.12)
+
+    # a rerun of the same case overwrites the records but never lowers what was spent
+    assert cli.main(argv) == 0
+    assert runner.calls[1]["cmd"][runner.calls[1]["cmd"].index("--max-cost-usd") + 1] == "2.88"
+    assert spent(series) == pytest.approx(0.24)
+
+
+def test_native_timeout_charges_the_cap(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    monkeypatch.setattr(cli, "run_bounded", FakeRunner(fail="timeout"))
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "3"]) == 2
+    assert "did not finish" in capsys.readouterr().err
+    assert [l["status"] for l in _ledger(series)] == ["started", "failed"]
+    assert spent(series) == pytest.approx(3.0)
+    # nothing is left for a second invocation under the same ceiling
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "3"]) == 2
+
+
+def test_run_budget_stop_after_a_completed_round_exits_2(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    big = {"input_tokens": 100_000, "output_tokens": 0, "cache_creation_input_tokens": 0,
+           "cache_read_input_tokens": 0}
+    read = {"type": "tool_use", "id": "toolu_1", "name": "Read",
+            "input": {"file_path": "C:/plugins/demo/skills/extract-terms/SKILL.md"}}
+    fake = FakeBatchClient({k.custom_id: [succeeded([read], "tool_use", big)] for k in keys_of(series)})
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    code = cli.main(["run", "--series", str(series), "--max-usd", "0.2", "--poll", "0"])
+    err = capsys.readouterr().err
+    assert code == 2 and "budget" in err
+    assert len(fake.created) == 1                      # first round fitted, the second was not sent
+    assert spent(series) == pytest.approx(0.8)          # 8 x 100k input tokens at the Sonnet batch price
+
+
+def test_value_error_maps_to_exit_2(tmp_path, env, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    ledger_path(series).parent.mkdir(parents=True)
+    ledger_path(series).write_text("{broken\n", encoding="utf-8")
+    assert cli.main(["status", "--series", str(series)]) == 2
+    assert "error:" in capsys.readouterr().err
+
+
+def test_series_inside_a_repo_is_refused(tmp_path, env, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    (tmp_path / ".git").mkdir()
+    assert cli.main(["status", "--series", str(series)]) == 2
+    assert "outside" in capsys.readouterr().err
 
 
 def test_local_is_a_stub_until_task_10(tmp_path, env, capsys):
     series = plan(tmp_path, "--runs", "1")
     assert cli.main(["local", "--series", str(series), "--model", "gemma4:12b"]) == 2
     assert "not implemented yet" in capsys.readouterr().err
+
+
+class _Crash(Exception):
+    pass
+
+
+class CrashOnFirstPoll(FakeBatchClient):
+    """The process 'dies' after the batch was created and its id recorded, before the results are applied."""
+
+    def __init__(self, script):
+        super().__init__(script)
+        self.crash = True
+
+    def status(self, batch_id):
+        if self.crash:
+            self.crash = False
+            raise _Crash()
+        return super().status(batch_id)
+
+
+def test_run_collects_an_open_round_even_when_the_limit_is_already_reached(tmp_path, env, monkeypatch):
+    series = plan(tmp_path, "--runs", "1")
+    fake = CrashOnFirstPoll(_script(series))
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    with pytest.raises(_Crash):
+        cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"])
+    # A limit too low for any new round still lets the paid, open round be collected.
+    assert cli.main(["run", "--series", str(series), "--max-usd", "0.0001", "--poll", "0"]) == 0
+    assert len(fake.created) == 1
+    assert all(r.status == "done" for r in cli.load_records(series).values())
+
+
+def test_grade_estimate_leaves_out_votes_of_an_open_judge_round(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    fake = CrashOnFirstPoll(_script(series))
+    fake.crash = False
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 0
+    fake.crash = True
+    with pytest.raises(_Crash):
+        cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"])
+    capsys.readouterr()
+    # every vote is in the open (paid) round, so the estimate is 0 and a tiny limit is enough to collect it
+    spent_now = spent(series)
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch",
+                     "--max-usd", str(spent_now + 0.000001), "--poll", "0"]) == 0
+    assert "0 not yet submitted" in capsys.readouterr().out
+    assert len(fake.created) == 2

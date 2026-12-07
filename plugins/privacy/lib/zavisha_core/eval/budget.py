@@ -10,7 +10,7 @@ from typing import Callable
 
 import yaml
 
-from .native import native_dir
+from .native import ledger_spent, native_dir
 from .suite import load_records
 
 PRICES_PATH = Path(__file__).resolve().parent.parent / "data" / "eval_prices.yml"
@@ -57,19 +57,18 @@ def _own_spent(series_dir: Path, prices: dict) -> float:
     for rec in load_records(series_dir).values():
         if rec.executor == "batch":
             total += cost(rec.usage, rec.model, prices, batch=True)
-        elif rec.executor == "native":
-            total += rec.cost_usd
     return total
 
 
 def spent(series_dir: Path, prices: dict | None = None) -> float:
-    """Own records and grades plus the native sub-series (one level, counted once)."""
+    """Own batch records and paid judge grades, the same for the native sub-series (one level), plus the
+    native spend ledger (R18). Native record costs are not added: the ledger already holds that money."""
     prices = prices or load_prices()
     total = _own_spent(series_dir, prices)
     sub = native_dir(series_dir)
     if sub.is_dir():
         total += _own_spent(sub, prices)
-    return total
+    return total + ledger_spent(series_dir)
 
 
 def per_request_estimate(series_dir: Path, model: str, prices: dict, default_usd: float = 0.02) -> float:

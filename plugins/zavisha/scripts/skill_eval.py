@@ -26,6 +26,7 @@ import argparse
 import datetime
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -44,9 +45,9 @@ from zavisha_core.eval.budget import (DEFAULT_AVG_TURNS, BudgetRequired, estimat
                                       spent)
 from zavisha_core.eval.graders import grade_series_deterministic, scored_graders  # noqa: E402
 from zavisha_core.eval.judges import (JUDGE_ROUNDS_DIR, ClaudeBatchJudge, CodexJudge, OllamaJudge,  # noqa: E402
-                                      collect_items, grade_series)
-from zavisha_core.eval.native import (MissingKey, import_native, native_command, native_dir,  # noqa: E402
-                                      native_env, scratch_copy)
+                                      _vote_id, collect_items, grade_series)
+from zavisha_core.eval.native import (MissingKey, aggregate_cost, import_native, ledger_finish,  # noqa: E402
+                                      ledger_start, native_command, native_dir, native_env, scratch_copy)
 from zavisha_core.eval.report import build_report, render_markdown, write_report  # noqa: E402
 from zavisha_core.eval.suite import RunKey, SuiteCase, discover, load_records, run_keys  # noqa: E402
 from zavisha_core.ollama import OllamaClient, OllamaError  # noqa: E402
@@ -121,6 +122,9 @@ def _usd(x: float) -> str:
 
 def _load_series(series_dir: str) -> tuple[Path, dict]:
     d = Path(series_dir).resolve()
+    repo = _git_root(d)
+    if repo is not None:
+        raise Stop(f"the series {d} is inside the git repository {repo}; run data must stay outside any repository")
     path = d / SERIES_FILE
     if not path.is_file():
         raise Stop(f"{path} not found; create the series with `plan --out {d}` first")
@@ -224,7 +228,8 @@ def cmd_run(args) -> int:
           f"{_usd(estimate_series(len(pending), DEFAULT_AVG_TURNS, per_req))} USD; spent so far "
           f"{_usd(already)} of the {_usd(max_usd)} USD limit")
     guard = make_guard(series, max_usd, lambda: per_request_estimate(series, model, prices))
-    if pending and not guard(len(pending)):
+    # An already submitted round is paid for and can always be collected, so the check waits for the next one.
+    if pending and not _open_rounds(series / ROUNDS_DIR) and not guard(len(pending)):
         raise Stop(f"budget: the next round ({len(pending)} request(s) x {_usd(per_req)} USD) would pass the "
                    f"limit; spent {_usd(already)} of {_usd(max_usd)} USD. Nothing was sent.")
     client = make_client(key)
@@ -265,10 +270,13 @@ def cmd_grade(args) -> int:
         model, votes = meta.get("judge_model", JUDGE_MODEL), int(meta.get("judge_votes", JUDGE_VOTES))
         items = collect_items(series, ClaudeBatchJudge.name, cases, args.sample, args.seed)
         per_vote = judge_request_estimate(model, prices)
-        estimate = len(items) * votes * per_vote
+        submitted = _submitted_votes(series / JUDGE_ROUNDS_DIR)
+        new_votes = sum(1 for i in items for v in range(1, votes + 1) if _vote_id(i.id, v) not in submitted)
+        estimate = new_votes * per_vote
         already = spent(series, prices)
-        print(f"Estimate: {len(items)} item(s) x {votes} votes x {_usd(per_vote)} USD = {_usd(estimate)} USD; "
-              f"spent so far {_usd(already)} of the {_usd(max_usd)} USD limit")
+        print(f"Estimate: {len(items)} item(s) x {votes} votes = {len(items) * votes} vote(s), {new_votes} not yet "
+              f"submitted, x {_usd(per_vote)} USD = {_usd(estimate)} USD; spent so far {_usd(already)} of the "
+              f"{_usd(max_usd)} USD limit")
         if not items:
             print("Nothing to judge.")
             return 0
@@ -295,13 +303,13 @@ def cmd_native(args) -> int:
     if not (plugin_dir / "evals").is_dir():
         raise Stop(f"no plugin with evals at {plugin_dir}")
     wanted = _csv(args.cases)
+    env = native_env(os.environ, key_var=KEY_VAR)  # a missing key is reported before a missing tool
     claude = which("claude")
     if not claude:
         raise Stop("claude is not installed or not on PATH; the native runner needs Claude Code")
-    env = native_env(os.environ, key_var=KEY_VAR)
     prices = load_prices()
     already = spent(series, prices)
-    remaining = max_usd - already
+    remaining = round(max_usd - already, 4)
     found = [c for c in discover(Path(meta["plugins_root"]), [args.plugin])
              if wanted is None or f"{c.skill}/{c.case.id}" in wanted]
     per_req = per_request_estimate(series, meta["model"], prices) * 2  # native runs at the standard price
@@ -313,23 +321,42 @@ def cmd_native(args) -> int:
     secret = env["ANTHROPIC_API_KEY"]
     tmp = Path(tempfile.mkdtemp(prefix="zavisha-native-"))
     try:
+        if _git_root(tmp.resolve()) is not None:
+            raise Stop(f"the temporary folder {tmp} is inside a git repository; set TEMP/TMP to a folder outside "
+                       "any repository")
         copy = scratch_copy(plugin_dir, tmp / args.plugin, wanted)
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        out_json = native_dir(series) / "aggregates" / f"{args.plugin}-{stamp}.json"
+        invocation = f"{args.plugin}-{stamp}-{secrets.token_hex(3)}"
+        out_json = native_dir(series) / "aggregates" / f"{invocation}.json"
         out_json.parent.mkdir(parents=True, exist_ok=True)
-        cmd = native_command(copy, out_json, round(remaining, 4), model=meta["model"])
+        cmd = native_command(copy, out_json, remaining, model=meta["model"])
         cmd[0] = claude
+        ledger_start(series, invocation, wanted, remaining)  # charged in full until a done line follows
         try:
             proc = run_bounded(cmd, timeout=args.timeout, cwd=tmp, env=env)
         except subprocess.TimeoutExpired:
-            raise Stop(f"the native runner did not finish within {args.timeout:g} s; nothing was imported") from None
+            ledger_finish(series, invocation, "failed")
+            raise Stop(f"the native runner did not finish within {args.timeout:g} s; nothing was imported and "
+                       f"the whole cap ({_usd(remaining)} USD) counts as spent") from None
+        except BaseException:
+            ledger_finish(series, invocation, "failed")
+            raise
         if not out_json.is_file():
+            ledger_finish(series, invocation, "failed")
             tail = ((proc.stderr or "") + (proc.stdout or ""))[-800:].replace(secret, "***")
-            raise Stop(f"the native runner exited with code {proc.returncode} and wrote no results; {tail}")
+            raise Stop(f"the native runner exited with code {proc.returncode} and wrote no results; the whole cap "
+                       f"({_usd(remaining)} USD) counts as spent; {tail}")
+        try:
+            cost_usd = aggregate_cost(out_json)
+        except (OSError, ValueError, TypeError, AttributeError):
+            ledger_finish(series, invocation, "failed")
+            raise Stop(f"{out_json} is unreadable; the whole cap ({_usd(remaining)} USD) counts as spent") from None
+        ledger_finish(series, invocation, "done", cost_usd)
         records = import_native(out_json, args.plugin, series)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    print(f"Imported {len(records)} native run(s) into {native_dir(series)}; spent {_usd(spent(series, prices))} USD")
+    print(f"Imported {len(records)} native run(s) into {native_dir(series)}; this run cost {_usd(cost_usd)} USD; "
+          f"spent {_usd(spent(series, prices))} USD")
     return 0
 
 
@@ -360,6 +387,16 @@ def _open_rounds(rounds_dir: Path) -> list[str]:
         elif data.get("batch_id") and data.get("applied") is not True:
             names.append(path.name)
     return names
+
+
+def _submitted_votes(rounds_dir: Path) -> set[str]:
+    """Vote ids of judge rounds already submitted but not applied (paid; collected without a new request)."""
+    votes: set[str] = set()
+    for _, path in _round_paths(rounds_dir):
+        data = _read_round(path)
+        if data.get("batch_id") and data.get("applied") is not True:
+            votes |= set(data.get("votes") or {})
+    return votes
 
 
 def cmd_status(args) -> int:
@@ -447,9 +484,16 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return COMMANDS[args.command](args)
-    except (Stop, BudgetRequired, MissingKey, OrphanedSubmission) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    except Exception as exc:  # noqa: BLE001 - mapped to exit 2; anything unexpected is re-raised
+        if type(exc).__module__.split(".")[0] == "anthropic":
+            # SDK errors may quote request details; print the class name only, never the text.
+            print(f"error: the Anthropic API call failed ({type(exc).__name__}); see the console for details",
+                  file=sys.stderr)
+            return 2
+        if isinstance(exc, (Stop, BudgetRequired, MissingKey, OrphanedSubmission, ValueError, ImportError)):
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        raise
 
 
 if __name__ == "__main__":

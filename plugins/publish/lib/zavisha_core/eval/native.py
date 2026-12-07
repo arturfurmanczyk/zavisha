@@ -4,13 +4,20 @@ Nothing here starts the runner. The controller runs the command from `native_com
 environment from `native_env`) and hands the written aggregate JSON to `import_native`.
 
 Cost split: the results file gives `costUsd` and `judgeCostUsd` per run, so each record stores their sum.
+
+Spend ledger (ruling R18): `native/ledger.jsonl`, append-only, one `started` line written before the runner
+starts and one `done` (with the aggregate's cost) or `failed` line after it. `budget.spent` takes native money
+from the ledger only: an invocation without a `done` line (crash, timeout, no aggregate) is charged its full
+cap, so a rerun or a lost result can never lower what was spent. Record `cost_usd` stays for the report.
 """
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Mapping
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .graders import GraderResult, _result
@@ -74,6 +81,66 @@ def native_env(base: Mapping[str, str], key_var: str = "ZAVISHA") -> dict[str, s
     env = dict(base)
     env["ANTHROPIC_API_KEY"] = key
     return env
+
+
+def ledger_path(series_dir: Path) -> Path:
+    return native_dir(series_dir) / "ledger.jsonl"
+
+
+def _ledger_append(series_dir: Path, entry: dict) -> None:
+    path = ledger_path(series_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def ledger_start(series_dir: Path, invocation: str, cases: list[str] | None, cap_usd: float) -> None:
+    """Record a native invocation before the runner starts; until it is finished it costs its whole cap."""
+    _ledger_append(series_dir, {"id": invocation, "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                "cases": cases, "cap_usd": float(cap_usd), "status": "started"})
+
+
+def ledger_finish(series_dir: Path, invocation: str, status: str, cost_usd: float | None = None) -> None:
+    if status not in ("done", "failed"):
+        raise ValueError(f"ledger status must be done or failed, not {status!r}")
+    entry: dict = {"id": invocation, "status": status}
+    if status == "done":
+        entry["cost_usd"] = float(cost_usd or 0.0)
+    _ledger_append(series_dir, entry)
+
+
+def ledger_spent(series_dir: Path) -> float:
+    """Per invocation: the `done` cost if there is one, else the cap of its `started` line (fail closed)."""
+    path = ledger_path(series_dir)
+    if not path.is_file():
+        return 0.0
+    caps: dict[str, float] = {}
+    done: dict[str, float] = {}
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+            inv, status = str(entry["id"]), entry["status"]
+            if status == "started":
+                caps[inv] = float(entry["cap_usd"])
+            elif status == "done":
+                done[inv] = float(entry["cost_usd"])
+            elif status != "failed":
+                raise ValueError(status)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ValueError(f"{path}:{n}: unreadable native ledger line ({exc}); fix it by hand, "
+                             "never lower a recorded amount") from None
+    return sum(done.get(i, cap) for i, cap in caps.items()) + sum(c for i, c in done.items() if i not in caps)
+
+
+def aggregate_cost(aggregate: Path) -> float:
+    """Sum of costUsd + judgeCostUsd over every run of a native results file."""
+    data = json.loads(Path(aggregate).read_text(encoding="utf-8"))
+    return sum(float(run.get("costUsd") or 0) + float(run.get("judgeCostUsd") or 0)
+               for case in data.get("cases", []) for runs in (case.get("arms") or {}).values() for run in runs or [])
 
 
 def _write_json(path: Path, data: dict) -> None:
