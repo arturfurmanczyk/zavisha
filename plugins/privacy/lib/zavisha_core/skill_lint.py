@@ -96,3 +96,60 @@ def lint_skill(skill_dir: Path, evals_root: Path | None = None) -> list[CheckRes
     card = Path(evals_root) / skill_dir.name / "card.md"
     results.append(_res("skill.card", card.is_file(), "card.md exists", "card.md not found", card))
     return results
+
+
+NEXT_STEPS_HEADING = "## Next steps"
+COMMAND_REF_RE = re.compile(r"(?<![\w/])/[a-z0-9-]+:[a-z0-9-]+")
+
+
+def repo_commands(plugins_root: Path) -> set[str]:
+    """Return '/<plugin>:<skill>' for every <plugins_root>/*/skills/*/SKILL.md."""
+    plugins_root = Path(plugins_root)
+    return {
+        f"/{md.parents[2].name}:{md.parent.name}"
+        for md in plugins_root.glob("*/skills/*/SKILL.md")
+        if md.is_file()
+    }
+
+
+def _next_steps_section(text: str) -> str | None:
+    """Text from the '## Next steps' heading to the next '## ' line (or end); None if absent."""
+    lines = text.splitlines()
+    start = next((i for i, ln in enumerate(lines) if ln.rstrip() == NEXT_STEPS_HEADING), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "\n".join(lines[start + 1 : end])
+
+
+def lint_next_steps(skill_dir: Path, commands: set[str]) -> list[CheckResult]:
+    """Check the skill has a '## Next steps' section and that every /plugin:skill in it exists.
+
+    Always returns both checks; refs is reported as failed when the heading is missing.
+    """
+    skill_md = Path(skill_dir) / "SKILL.md"
+    try:
+        section = _next_steps_section(skill_md.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        section = None
+    present = section is not None
+    results = [
+        _res(
+            "skill.next-steps",
+            present,
+            "has a '## Next steps' section",
+            "SKILL.md has no '## Next steps' section (or cannot be read)",
+            skill_md,
+        )
+    ]
+    unknown = sorted({ref for ref in COMMAND_REF_RE.findall(section or "") if ref not in commands})
+    results.append(
+        _res(
+            "skill.next-steps.refs",
+            present and not unknown,
+            "all command references in Next steps exist",
+            "no Next steps section to check" if not present else "unknown command(s) in Next steps: " + ", ".join(unknown),
+            skill_md,
+        )
+    )
+    return results

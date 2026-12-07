@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.7.0]
+
+All five plugins and the marketplace move to 0.7.0.
+
+### Added
+
+- Every Zavisha skill ends with a "Next steps" section, and the `CLAUDE.md` block has a standing rule: end with "What next" (where the work stands, the recommended next command, at most two alternatives, asked with options to click). The What next question is not a chain question: it is asked directly in every `question_mode`, not through `chain.py`, and does not count toward any question limit. A skill called by another Zavisha skill skips it and returns to the caller, and a command only the user may run (such as `/zavisha:approve`) is offered as text to type. Existing projects get the new `CLAUDE.md` rule with `/zavisha:upgrade`.
+- `/zavisha:init` ends with one commit question (the init files and any recovered drafts together), "Zavisha is ready", a short map of the main commands (`/zavisha:start`, `/zavisha:ingest`, `/zavisha:approve`, `/zavisha:doctor`) and, only when init created `zavisha/init` and its files are committed, a branch choice that is its "What next": with a remote, push and a pull request; without one, a local merge of `zavisha/init` into the default branch (`main` or `master`). Both only after the user's click; the user's own feature branch is never pushed or merged.
+- A repository test keeps the first line of every skill's "Next steps" section equal to the shared line in the `CLAUDE.md` block template.
+- `scripts/check_all.py` fails a repository skill without a `## Next steps` section or with a `/plugin:skill` reference to a skill that does not exist (`repo_commands`, `lint_next_steps` in `skill_lint.py`). A URL such as `http://localhost:8080` is not read as a command.
+
+### Changed
+
+- "Commit" and "approve" are never the same word: in Polish "zatwierdź" means only `/zavisha:approve`; a commit is "zapisz w git (commit)".
+- `/zavisha:init` may merge `zavisha/init` into the default branch, but only on the user's explicit choice. The question cap reads "at most 5 configuration questions".
+- `/zavisha:start` and `/zavisha:upgrade` open a pull request only with a remote; without one the work stays committed on the branch and is merged locally only on the user's explicit choice.
+- Analyst and architect skills ask questions about the content only through `chain.py ask`; the What next question is outside that rule.
+
 ## [0.6.0]
 
 All five plugins and the marketplace move to 0.6.0, because the shared library changed.
