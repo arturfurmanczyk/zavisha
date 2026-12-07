@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from zavisha_core.results import CheckStatus
-from zavisha_core.skill_lint import lint_skill
+from zavisha_core.skill_lint import lint_next_steps, lint_skill, repo_commands
 
 REPO = Path(__file__).resolve().parents[1]
 DEMO = Path(__file__).parent / "fixtures" / "demo-plugin"
@@ -99,3 +99,39 @@ def test_explicit_evals_root_overrides_default(tmp_path):
     skill = DEMO / "plugins" / "demo" / "skills" / "extract-terms"
     assert _lint(skill, tmp_path)["skill.card"].status is CheckStatus.FAILED
     assert _lint(skill, DEMO / "plugins" / "demo" / "evals")["skill.card"].status is CheckStatus.PASSED
+
+
+def _skill_with_body(tmp_path, body):
+    skill = tmp_path / "plugins" / "p" / "skills" / "s"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: s\ndescription: d. Do not use x.\n---\n# S\n\n" + body, encoding="utf-8")
+    return skill
+
+
+def test_next_steps_missing_heading_fails(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nNothing here.\n")
+    results = {r.check_id: r for r in lint_next_steps(skill, {"/zavisha:init"})}
+    assert results["skill.next-steps"].status is CheckStatus.FAILED
+
+
+def test_next_steps_unknown_command_fails(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Next steps\n\n- `/zavisha:aprove` to approve\n")
+    results = {r.check_id: r for r in lint_next_steps(skill, {"/zavisha:approve"})}
+    assert results["skill.next-steps"].status is CheckStatus.PASSED
+    assert results["skill.next-steps.refs"].status is CheckStatus.FAILED
+    assert "aprove" in results["skill.next-steps.refs"].message
+
+
+def test_next_steps_known_commands_pass(tmp_path):
+    skill = _skill_with_body(
+        tmp_path, "## Next steps\n\n- `/zavisha:init` first\n- `/analyst:user-stories`\n\n## Other\n\n`/bad:cmd` outside\n"
+    )
+    results = lint_next_steps(skill, {"/zavisha:init", "/analyst:user-stories"})
+    assert {r.check_id for r in results} == {"skill.next-steps", "skill.next-steps.refs"}
+    assert all(r.status is CheckStatus.PASSED for r in results), results
+
+
+def test_repo_commands_lists_real_skills():
+    commands = repo_commands(REPO / "plugins")
+    assert "/zavisha:init" in commands
+    assert "/analyst:user-stories" in commands
