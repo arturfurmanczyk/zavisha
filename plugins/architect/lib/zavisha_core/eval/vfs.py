@@ -10,6 +10,11 @@ Hidden (spec 8.4, maker kept apart from grader): ``plugins/*/evals/**`` (cards, 
 every path with a ``raw`` segment, ``..`` and everything outside the two roots. A hidden or missing
 path gives the same error, ``not found or not allowed``, with no content.
 
+The ``without`` arm is the control, so it also hides the whole plugin under test, ``plugins/<plugin>/**``
+(post-pilot fix 1): its skills and the references, templates and scripts they rely on, like a plugin the
+native runner did not load. In the pilot every without run found ``SKILL.md`` with Glob and Read and applied
+it. Other plugins stay visible; until a case names the plugin under test, every plugin is hidden there.
+
 Skill presentation follows docs/research/2026-12-plan06-eval.md, section 2 and the Pins list
 (SKILL_LISTING_LINE, SKILL_TOOL_CALL, SKILL_CONTENT_MESSAGE, SLASH_COMMAND_BLOCK).
 """
@@ -235,6 +240,15 @@ class Workspace:
                                   f"{PLUGINS}/{plugin}/skills/{skill_dir}", body, arg_names)
         return skills
 
+    def _is_hidden(self, parts: tuple[str, ...] | list[str]) -> bool:
+        """parts are relative to the plugins root. The without arm also hides the plugin under test (every
+        plugin while none is bound), so the control cannot read the skill it is compared against."""
+        if _hidden(parts):
+            return True
+        if self.arm != "without" or not parts:
+            return False
+        return self.plugin is None or _norm(parts[0]) == _norm(self.plugin)
+
     def _resolve_skill(self, name: str) -> _Skill | None:
         skill = self._skills.get(name)
         return skill if skill is not None and skill.plugin == self.plugin else None
@@ -360,7 +374,7 @@ class Workspace:
             if rest:
                 raise _ToolError(NOT_ALLOWED)
             return _Node(PROJECT, None, True)
-        if root != "plugins" or _hidden(rest):
+        if root != "plugins" or self._is_hidden(rest):
             raise _ToolError(NOT_ALLOWED)
         try:
             real = self.plugins_root.joinpath(*rest)
@@ -370,7 +384,7 @@ class Workspace:
             rel = real.relative_to(self._root_real).parts
         except (OSError, ValueError):
             raise _ToolError(NOT_ALLOWED) from None
-        if _hidden(rel):
+        if self._is_hidden(rel):
             raise _ToolError(NOT_ALLOWED)
         return _Node("/".join((PLUGINS, *rel)), real, real.is_dir())
 
@@ -384,14 +398,14 @@ class Workspace:
         for dirpath, dirnames, filenames in os.walk(node.real):
             base = Path(dirpath)
             rel_dir = base.relative_to(self._root_real).parts
-            dirnames[:] = [d for d in dirnames if not _hidden((*rel_dir, d))]
+            dirnames[:] = [d for d in dirnames if not self._is_hidden((*rel_dir, d))]
             for f in filenames:
                 real = (base / f).resolve()
                 try:
                     rel = real.relative_to(self._root_real).parts
                 except ValueError:
                     continue
-                if not _hidden(rel) and real.is_file():
+                if not self._is_hidden(rel) and real.is_file():
                     found.append(("/".join((PLUGINS, *rel_dir, f)), real))
         return sorted(found)
 
