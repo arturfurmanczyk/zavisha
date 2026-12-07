@@ -320,6 +320,13 @@ def test_codex_judge_not_signed_in_is_unverified():
     assert out.status is CheckStatus.UNVERIFIED and "codex login" in out.message
 
 
+def test_codex_judge_success_is_trusted_when_output_mentions_limit_or_401():
+    noisy = "rate limit exceeded; exceeded retry limit, last status: 401 Unauthorized"
+    message = json.dumps(GOOD)
+    out = _review(_codex(message, stdout=f"{message}\n{noisy}", stderr=f"user\n{noisy}"), artifact=noisy)
+    assert out == [Finding("major", "contradiction", "refund in 30 days", "line 3")]
+
+
 @pytest.mark.parametrize("kwargs", [
     {"message": "I think it is fine."},
     {"message": "", "write": True},

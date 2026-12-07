@@ -8,8 +8,13 @@ reads, sets or forwards `OPENAI_API_KEY` or `CODEX_API_KEY`: Codex uses the user
 A result is either the final message text or an error kind:
 - `missing`: no `codex` on PATH;
 - `limit`: a usage or rate limit (CODEX_LIMIT_PATTERN without 401); callers pause, they never pass;
-- `auth`: a failed sign-in (HTTP 401);
+- `auth`: a failed sign-in (`last status: 401`);
 - `failed`: anything else (timeout, non-zero exit, empty or missing `-o` file).
+
+Exit 0 with a non-empty `-o` file is a valid answer and is never classified: `-o` still echoes the final
+message on stdout and stderr carries the progress stream with the prompt, so the material itself may say
+"rate limit exceeded" or "401". Only a failed call is classified, and only from stderr: its `ERROR:` lines
+when it has any, else all of it.
 """
 from __future__ import annotations
 
@@ -27,7 +32,7 @@ CODEX_MODEL_DEFAULT = "gpt-6.2-sol"
 # CODEX_LIMIT_PATTERN minus the 401 alternative: a 401 is a failed sign-in, not a usage limit.
 LIMIT_RE = re.compile(r"you[’']ve hit your usage limit|you hit your spend cap|workspace is out of credits"
                       r"|rate limit exceeded|quota exceeded|exceeded retry limit, last status: 429", re.IGNORECASE)
-AUTH_RE = re.compile(r"last status: 401|401 unauthorized", re.IGNORECASE)
+AUTH_RE = re.compile(r"last status: 401\b", re.IGNORECASE)  # the pinned sign-in form only
 _TRY_AGAIN_RE = re.compile(r"try again (?:at [^.\n]+|later)\.?", re.IGNORECASE)
 STDERR_TAIL = 2000
 
@@ -56,8 +61,15 @@ def _limit_detail(output: str) -> str:
     return f"codex usage limit reached ({text})" + (f"; {again.group(0)}" if again else "")
 
 
-def classify_output(output: str) -> CodexErrorKind | None:
-    """`auth` or `limit` from the combined stdout and stderr text, else None."""
+def _error_text(stderr: str) -> str:
+    """The `ERROR:` lines of a failed call's stderr, or all of it when it has none."""
+    lines = [line for line in stderr.splitlines() if line.lstrip().startswith("ERROR:")]
+    return "\n".join(lines) if lines else stderr
+
+
+def classify_output(stderr: str) -> CodexErrorKind | None:
+    """`auth` or `limit` from a failed call's stderr (its `ERROR:` lines when present), else None."""
+    output = _error_text(stderr)
     if AUTH_RE.search(output):
         return "auth"
     if LIMIT_RE.search(output):
@@ -85,22 +97,24 @@ def run_codex(prompt: str, *, model: str | None, timeout_s: float, run: Callable
                 return CodexResult(error="failed", detail=f"codex timed out after {timeout_s:g}s")
             except OSError as exc:
                 return CodexResult(error="failed", detail=f"cannot run codex: {exc}")
-            output = f"{done.stdout or ''}\n{done.stderr or ''}"
-            kind = classify_output(output)
-            if kind == "auth":
+            try:
+                text = out_file.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                text = ""
+            stderr = done.stderr or ""
+            valid = done.returncode == 0 and bool(text.strip())
+            kind = None if valid else classify_output(stderr)  # a valid answer is never classified
+            if valid:
+                result = CodexResult(text=text)
+            elif kind == "auth":
                 result = CodexResult(error="auth", detail="codex not signed in")
             elif kind == "limit":
-                result = CodexResult(error="limit", detail=_limit_detail(output))
+                result = CodexResult(error="limit", detail=_limit_detail(_error_text(stderr)))
             elif done.returncode != 0:
                 result = CodexResult(error="failed", detail=f"codex exited with code {done.returncode}: "
-                                                            f"{(done.stderr or '').strip()[-STDERR_TAIL:]}")
+                                                            f"{stderr.strip()[-STDERR_TAIL:]}")
             else:
-                try:
-                    text = out_file.read_text(encoding="utf-8")
-                except (OSError, UnicodeDecodeError):
-                    text = ""
-                result = (CodexResult(text=text) if text.strip()
-                          else CodexResult(error="failed", detail="codex wrote no final message"))
+                result = CodexResult(error="failed", detail="codex wrote no final message")
     except OSError:
         pass  # cleanup of the temporary directory failed; the result is unaffected
     return result or CodexResult(error="failed", detail="codex did not run")

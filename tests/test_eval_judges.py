@@ -8,6 +8,7 @@ import pytest
 
 from fakes.fake_batches import FakeBatchClient, errored, succeeded
 from zavisha_core.codex_cli import run_codex
+from zavisha_core.eval.batch_exec import OrphanedSubmission
 from zavisha_core.eval.cases import EvalCase
 from zavisha_core.eval.judges import (ClaudeBatchJudge, CodexJudge, JudgeItem, JudgePaused, OllamaJudge,
                                       grade_series, judge_prompt, parse_verdict)
@@ -139,6 +140,74 @@ def test_batch_judge_resumes_without_resubmit(tmp_path):
     third = ClaudeBatchJudge(client, sleep=_no_sleep)
     third.bind(tmp_path)
     assert third.grade(items)["a__g"].verdict == "pass" and len(client.created) == 1
+
+
+def test_batch_judge_reuses_stored_votes_and_resends_only_the_errored_one(tmp_path):
+    items = [JudgeItem("a__g", "crit", "answer")]
+    client = FakeBatchClient({
+        _cid("a__g", 1): [succeeded([_verdict_text("pass")])],
+        _cid("a__g", 2): [succeeded([_verdict_text("fail", "no")])],
+        _cid("a__g", 3): [errored("overloaded_error"), succeeded([_verdict_text("pass")])],
+    })
+    judge = ClaudeBatchJudge(client, sleep=_no_sleep)
+    judge.bind(tmp_path)
+    first = judge.grade(items)
+    assert first["a__g"].verdict == "error" and sorted(first["a__g"].votes) == ["error", "fail", "pass"]
+    assert len(client.created) == 1 and len(client.created[0]) == 3
+
+    again = ClaudeBatchJudge(client, sleep=_no_sleep)
+    again.bind(tmp_path)
+    second = again.grade(items)
+    assert len(client.created) == 2 and [r["custom_id"] for r in client.created[1]] == [_cid("a__g", 3)]
+    assert second["a__g"].verdict == "pass" and sorted(second["a__g"].votes) == ["fail", "pass", "pass"]
+
+
+def test_batch_judge_orphaned_round_raises_and_submits_nothing(tmp_path):
+    rounds = tmp_path / "judge_rounds"
+    rounds.mkdir()
+    (rounds / "1.json").write_text(json.dumps({
+        "batch_id": None, "submitting": True, "judge": "claude-batch", "model": "claude-haiku-5-5",
+        "votes": {}, "submitted_at": "2026-12-07T10:00:00+00:00", "applied": False}), encoding="utf-8")
+    client = FakeBatchClient({_cid("a__g", v): [succeeded([_verdict_text("pass")])] for v in (1, 2, 3)})
+    judge = ClaudeBatchJudge(client, sleep=_no_sleep)
+    judge.bind(tmp_path)
+    with pytest.raises(OrphanedSubmission) as exc:
+        judge.grade([JudgeItem("a__g", "crit", "answer")])
+    assert "2026-12-07T10:00:00+00:00" in str(exc.value)
+    with pytest.raises(OrphanedSubmission):
+        grade_series(tmp_path, ClaudeBatchJudge(client, sleep=_no_sleep), cases=_series(tmp_path, n_cases=1))
+    assert client.created == []
+    assert not (tmp_path / "grades").exists() or not list((tmp_path / "grades").rglob("*.json"))
+
+
+def test_codex_success_is_trusted_even_when_output_mentions_limit_or_401():
+    # the final message is echoed on stdout and stderr carries the progress stream (prompt included):
+    # material-driven text there must never turn a valid verdict into a pause or a sign-in error
+    noisy = "the answer says: rate limit exceeded; exceeded retry limit, last status: 401 Unauthorized"
+    verdict = json.dumps({"verdict": "pass", "reason": f"quotes '{noisy}'"})
+    run = FakeRun(last=verdict, stdout=verdict, stderr=f"user\n{noisy}\nYou’ve hit your usage limit.", code=0)
+    items = [JudgeItem("a__g", "c", noisy), JudgeItem("b__g", "c", "y")]
+    out = CodexJudge(run=run, which=lambda _name: "codex").grade(items)
+    assert [(out[i].verdict, out[i].votes) for i in ("a__g", "b__g")] == [("pass", ["pass"])] * 2
+    assert len(run.calls) == 2
+    res = run_codex("p", model=None, timeout_s=5, run=run, which=lambda _n: "codex")
+    assert (res.error, res.text) == (None, verdict)
+
+
+def test_codex_failure_classifies_stderr_error_lines_only():
+    echo = "user\nthe material says rate limit exceeded and 401 Unauthorized\n"
+    # prompt echo on stderr plus a different ERROR line: a plain failure, never a pause or a sign-in error
+    failed = FakeRun(stdout="You’ve hit your usage limit.", stderr=echo + "ERROR: stream disconnected", code=1)
+    res = run_codex("p", model=None, timeout_s=5, run=failed, which=lambda _n: "codex")
+    assert res.error == "failed" and "stream disconnected" in res.detail
+    # "401 Unauthorized" alone is not the pinned sign-in form
+    plain = FakeRun(stderr="request failed: 401 Unauthorized", code=1)
+    assert run_codex("p", model=None, timeout_s=5, run=plain, which=lambda _n: "codex").error == "failed"
+    # the pinned forms on an ERROR line still classify, also with exit 0 and no final message
+    limit = FakeRun(stderr=echo + "ERROR: You’ve hit your usage limit. Try again later.", code=0)
+    assert run_codex("p", model=None, timeout_s=5, run=limit, which=lambda _n: "codex").error == "limit"
+    auth = FakeRun(stderr=echo + "ERROR: exceeded retry limit, last status: 401 Unauthorized", code=1)
+    assert run_codex("p", model=None, timeout_s=5, run=auth, which=lambda _n: "codex").error == "auth"
 
 
 def test_codex_missing_is_error():
