@@ -32,7 +32,11 @@ judge gave no verdict: say so, never read it as clean. "judge not available" mea
 that cannot run (for example `sensitive_tasks: local` with `judge_model: claude`, `codex`, or `ollama` without
 `models.local`): no other judge was used instead, and the message names the fix. With the local judge
 (`gates.judge_model: ollama`) an unreachable Ollama or a missing model is also `unverified`, never a fallback
-to Claude: relay the printed command (for example `ollama serve` or `ollama pull <model>`) for the user to run.
+to Claude. Say in plain words that the local judge could not run, and offer the printed fix with the
+question tool: "Start Ollama (Recommended)" for `ollama serve` (run it in the background: it keeps running), or "Download <model> (Recommended)" for
+`ollama pull <model>` (state the model name and its download size first; say plainly when the output gives
+no size), plus "Not now" (B2 stays `unverified`). After the click, run that command yourself, then run the
+gate again.
 An unusable `.zavisha/config.yml` (syntax or schema error) also makes B2 `unverified` with no judge called: relay
 the message and ask the user to fix the file.
 
@@ -67,7 +71,7 @@ clean.
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is given as one ready line with a Run button, with one sentence on why only the user runs it. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
-- Gate passes, or only findings a human accepts: `/zavisha:approve` (recommended); a human runs it.
+- Gate passes, or only findings a human accepts: `/zavisha:approve` (recommended); only a human approves.
 - Findings to fix: fix the artifact (with the skill that wrote it, for example `/analyst:user-stories`), then run `/zavisha:gate` again.
 - Analysis artifact without a B3 review yet: `/analyst:artifact-review`.
 

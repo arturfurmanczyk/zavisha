@@ -17,6 +17,8 @@ and their options. Commands, file names, config keys and values stay in English 
 In Polish, Zavisha/Zawisza is masculine (named after the knight Zawisza Czarny): "Zawisza jest gotowy",
 never "gotowa".
 
+Guided steps (the project's CLAUDE.md rule, restated because init runs before it exists): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command, except approval.
+
 All commands use the resolved plugin path (`${CLAUDE_PLUGIN_ROOT}`; print the real path, never the
 unresolved variable) and run from the project root:
 
@@ -35,8 +37,10 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      directories exist, propose leaving both untouched and ask which engine to use (never both together);
    - judge model: `claude` by default. Run `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/models.py" detect`
      (read-only): when it reports a running Ollama, offer `ollama` as the judge, run `models.py recommend` and
-     propose its model as `models.local: ollama:<model>` (if the model is not pulled, show the `hint` command
-     for the user to run; never pull it yourself). With `claude` alone, say honestly that independence is
+     propose its model as `models.local: ollama:<model>`. If the model is not pulled, say its name and download
+     size (say plainly when the output gives no size) and ask with the question tool: "Download <model> now
+     (Recommended)" or "Use claude as the judge"; run the `hint` command only after that click, never on your
+     own. With `claude` alone, say honestly that independence is
      lower: the judge is the same model family as the author. `codex` is planned in plan 06; do not offer it;
      privacy: `level: rules`, `mode: ask`; publish target: `none`.
 3. **Ask at most 5 configuration questions** (hard cap), each with a default the user can accept. Order:
@@ -110,9 +114,13 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      created when the project is on `main`/`master`), and the uncommitted files init leaves untouched.
    - Exit code 2 means either an `error` change in the plan (show the error and stop) or an invalid answers
      file (the message names the bad key: fix the answers and preview again). Never apply after exit 2.
-   - A failed "Before writing" line (not a git repository, or uncommitted changes in a file init writes)
-     blocks the apply: say which file and that the user commits or stashes it, then preview again. Never
-     commit, stash or move the user's files yourself.
+   - A failed "Before writing" line blocks the apply. Uncommitted changes in a file init writes: name the
+     files, say in one plain sentence that init would overwrite unsaved work (a commit saves files in the
+     project history), and ask with the question tool: "Commit these files (Recommended)" (they are saved in
+     the history first, then init can write) or "Not yet" (nothing is written; init stops here). On the
+     click, commit exactly the named files, nothing else, then preview again. Not a git repository: say
+     in plain words that init needs git to keep its changes on a separate branch, and stop. Never stash,
+     move or delete the user's files.
    - Otherwise ask one question with the question tool: "Apply on branch zavisha/init?" (name the real
      branch when the project is already on a feature branch) with the options "Apply (Recommended)",
      "Show the planned file contents" and "Not yet". Never ask the user to type git commands.
@@ -164,8 +172,9 @@ End with "What next": one line on where the work stands, the recommended next co
 - At most 5 configuration questions; every question has a default; the language question is always asked.
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
 - Never write the answers file inside the project, and never run `claude plugin install` yourself.
-- Never commit, stash, move or delete the user's own files; commit only the files init wrote and the drafts
-  from step 6, and only after the user chose it.
+- Never commit the user's own files without their click on that option; never stash, move or delete them.
+  Commit only the files named in that option, the files init wrote and the drafts from step 6, each only
+  after the user chose it.
 - Never merge into the default branch (`main` or `master`) without the user's explicit choice, never push or
   merge the user's own feature branch, and never set `status: approved`.
 - Talk in the user's language, English when unclear; never start in another language on your own.

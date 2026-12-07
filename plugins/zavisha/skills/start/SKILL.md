@@ -145,8 +145,11 @@ subagent (AI-Assist); `none` for a skipped stage.
   findings are saved in `.zavisha/gates/code-review.json` as `gate: code`, keyed by the sha of the diff. While a
   `critical` finding is open do not proceed and do not ask the human to approve: fix it or hand it over
   (the script exits 1). When the table says `skipped` (cc-review, `jq`, `yq`, `bash` or `gh` is not
-  installed), say so plainly, relay the printed install commands for the user to run (never run them) and do
-  not pretend a review happened; `unverified` means no verdict, never "clean".
+  installed), say plainly that no code review happened and why, and do not pretend one did. Offer the printed
+  install commands with the question tool: "Install <tool> (Recommended)" (then the review runs again) and
+  "Continue without code review" (the review stays `skipped`). After the click, run the install command
+  yourself and run the code review again; an install that is only a download page gets the link instead.
+  `unverified` means no verdict, never "clean".
   Fix rounds: after each fix re-run the gate and the code review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on
   the escalated model (section 5). If it still fails after round 3, stop: hand over to the human with a
   summary of the open findings and never keep looping. Then the human runs

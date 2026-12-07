@@ -6,8 +6,9 @@ disable-model-invocation: true
 
 # Approve an artifact (human-only)
 
-Only a human approves. Agents write drafts. Approval is a shell command the user runs
-themselves, so it never passes through your tools. A guard hook blocks you from running
+Only a human approves. Agents write drafts, and approval is the moment a person takes responsibility for
+what a draft says, so it is the one command the user runs themselves; it never passes through your tools.
+A guard hook blocks you from running
 `approve.py` or setting `status: approved` by any other route.
 
 Where the user runs it depends on the client:
@@ -15,8 +16,8 @@ Where the user runs it depends on the client:
 - **Claude Code in a terminal (CLI):** type the command in the prompt with the `!` prefix (bash mode).
 - **Claude desktop app or IDE:** there is no `!` bash mode; a message starting with `!` reaches you
   as an ordinary request, and the guard will block you if you try it. The user runs the command
-  in a terminal instead: the app's Terminal panel (a single-line `powershell` code block gets a
-  Run button) or any PowerShell/shell window.
+  by clicking the Run button: give it as one single-line `powershell` code block, which the app
+  shows with a Run button.
 
 The user names a file (for example `knowledge/product.md`). If they did not, ask which one.
 
@@ -35,14 +36,15 @@ The user names a file (for example `knowledge/product.md`). If they did not, ask
    ! uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/approve.py" <absolute file path> --by <name>
    ```
 
-   Desktop app or IDE, in a terminal (a `powershell` block, one line, no `!`):
+   Desktop app or IDE (one single-line `powershell` block, no `!`; the app shows a Run button on it):
 
    ```powershell
    uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/approve.py" "<absolute file path>" --by <name>
    ```
 
-   Optional: `--note "why this is approved"`.
-7. If the user sends you a message starting with `! uv run … approve.py`, do not try to run it: explain that in this client they must run it in a terminal and give the terminal form.
+   Optional: `--note "why this is approved"`. With the command, say in one sentence why the user runs it
+   and not you: approval is a person's decision about the content, and the guard blocks agents from it.
+7. If the user sends you a message starting with `! uv run … approve.py`, do not try to run it: explain that in this client the `!` form does not work and give the single-line `powershell` form with its Run button.
 
 ## Next steps
 
