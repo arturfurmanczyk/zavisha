@@ -32,6 +32,7 @@ sections:
   exceptions: Wyjątki
   kpis: Wskaźniki
   context: Kontekst
+  epics: Epiki
   stories: Historyjki użytkownika
   acceptance-criteria: Kryteria akceptacji
   scope: Zakres

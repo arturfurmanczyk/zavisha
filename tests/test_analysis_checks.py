@@ -113,7 +113,7 @@ def test_template_placeholder_row_does_not_crash(tmp_path):
     assert CheckStatus.FAILED in _statuses(results, "analysis.priority")
 
 
-NEW_STORY = "| US-001 | ROLE-001 | see orders | plan work | GOAL-001 | must | S-001#page-1 |"
+NEW_STORY = "| US-001 | ROLE-001 | see orders | plan work | GOAL-001 |  | must | S-001#page-1 |"
 NEW_AC = "| AC-001 | US-001 | happy | an order exists | I open the list | it is shown within 2 s | ASSUMPTION |"
 NEW_AC_NEG = ("| AC-002 | US-001 | negative | the order service is down | I open the list "
               "| an error message is shown | S-001#page-2 |")

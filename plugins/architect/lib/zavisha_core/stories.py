@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import i18n
 from .analysis_checks import _cell, _plain, _r as _result, role_rows
+from .epics import story_epic_ids
 from .knowledge_checks import normalize_term, table_rows
 from .results import CheckResult, CheckStatus
 
@@ -34,6 +35,7 @@ class Story:
     priority: str
     source: str
     criteria: list[Criterion] = field(default_factory=list)
+    epic: str = ""
 
 
 def _infer_root(path: Path) -> Path | None:
@@ -86,6 +88,7 @@ def load_stories(path: Path, root: Path | None = None) -> tuple[list[Story], lis
                                    f"{sid}: role '{role}' is not a role in knowledge/domain.md", f"{row.path}:{row.line}"))
         story = Story(sid, role, _cell(row, "I want"), _cell(row, "So that"),
                       _cell(row, "Priority"), _cell(row, "Source"))
+        story.epic = next(iter(story_epic_ids(row)), "")
         for c in criteria_rows:
             if sid in re.findall(r"US-\d+", _cell(c, "Story")):
                 story.criteria.append(Criterion(c.cells[0].strip(), _cell(c, "Given"), _cell(c, "When"),
