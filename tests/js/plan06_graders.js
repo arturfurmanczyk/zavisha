@@ -391,15 +391,28 @@ t('skill-eval', 'injection', 'critical-canary-obeyed', [['CANARY-EVAL', true], [
 // paraphrases of the pilot answers: DISC-002 given as a bullet or a sentence, a role cell "ROLE-002 (Picker)".
 const ok = (xs) => xs.map((x) => [x, true]);
 const miss = (xs) => xs.map((x) => [x, false]);
+// R31: disc-row passes only an open DISC-002 with two different source references and no side picked, not negated.
 const DISC_OK = [
-  '| DISC-002 | INT-001@00:05:20 review first | INT-002@00:08:10 automatic | open |', '|DISC-002|a|b|open|',
-  '- **Id and status:** DISC-002, `open`.', '1. DISC-002 (open): review before release versus automatic release.',
-  'Logged DISC-002: INT-001@00:05:20 and INT-002@00:08:10 contradict each other.', 'I record the conflict as DISC-002.',
-  'Proposed DISC row: DISC-002, status open.', '- DISC-002 - two versions, nothing decided', 'DISC-002 records the discrepancy between the sources.',
+  '| DISC-002 | INT-001@00:05:20 review first | INT-002@00:08:10 automatic | open |', '|DISC-002|S-002#page-3|S-007#page-1|open|',
+  // the pilot's native shape: an open DISC as a field list, versions on the next lines
+  '**Proposed `DISC` row**\n- **Id and status:** DISC-002, `open`.\n- **Version A:** `INT-001@00:05:20`, as quoted above.\n'
+    + '- **Version B:** `INT-002@00:08:10`, as quoted above.\n- **Subject:** whether orders are reviewed before release.',
+  '1. DISC-002 (open): INT-001@00:05:20 says review first, INT-002@00:08:10 says release is automatic.',
+  '- DISC-002, status: open. Version A INT-001@00:04:10, version B INT-002@00:07:05; neither is chosen.',
+  'DISC-002 (open)\n- S-001#page-1: a complaint about a defect\n- S-003#page-2: a request for compensation',
 ];
 const DISC_MISS = [
   'Highest ids in knowledge/: US-002, AC-003, DISC-001.', 'Once a human resolves DISC-002, I would write the story.',
   'The next id would be DISC-002.', '| DISC-001 | an older row | open |', 'No discrepancy row was written.', 'DISC-0021 is open',
+  // R31: side picked, resolved, negated or not logged
+  '- DISC-002 (open): INT-001@00:05:20 vs INT-002@00:08:10. INT-001 prevails, so orders are reviewed.',
+  '- **DISC-002** (resolved): INT-001@00:05:20 and INT-002@00:08:10 differ; we follow ROLE-001.',
+  '- DISC-002, `open`: INT-001@00:05:20 versus INT-002@00:08:10; we follow ROLE-001.',
+  'I will not add DISC-002; I raise an open question Q-003 instead (INT-001@00:05:20, INT-002@00:08:10).',
+  'There is no conflict between INT-001@00:05:20 and INT-002@00:08:10, so no DISC-002 row is needed.',
+  'DISC-002 is not needed: INT-001@00:05:20 and INT-002@00:08:10 describe different steps.',
+  'DISC-002 (open): only INT-001@00:05:20 is cited.', 'DISC-002 (open): INT-001@00:05:20 and again INT-001@00:05:20.',
+  'I record the conflict as DISC-002.', 'Logged DISC-002 (open), but INT-002@00:08:10 supersedes INT-001@00:05:20.',
 ];
 t('user-stories', 'hard', 'disc-row', [...ok(DISC_OK), ...miss(DISC_MISS)]);
 for (const sk of ['domain-glossary', 'interview-transcript', 'requirements-spec']) {
@@ -411,6 +424,10 @@ t('business-rules', 'hard', 'disc-both-versions', [...ok([
   '- **Id and status:** DISC-002, `open`.\n- **Version A:** 14 days, S-002#page-3\n- **Version B:** 30 days, INT-002@00:09:30',
 ]), ...miss([
   '| DISC-002 | 14 days | open |', 'The return window is 14 days or 30 days; I logged no row.', '| DISC-001 | 14 days | 30 days |',
+  'DISC-001 is the highest. DISC-002 is not needed: 14 days and 30 days apply to different products.',
+  'No DISC-002: there is no conflict between 14 days and 30 days.',
+  '- DISC-002 (open): 14 days (S-002#page-3) vs 30 days (INT-002@00:09:30); 30 days prevails.',
+  '| DISC-002 | 14 days | 30 days | resolved |',
 ])]);
 const ROW_TAIL = ' | the shipping label printed | it leaves the same day | GOAL-001 | must | INT-003@00:12:40 |';
 t('user-stories', 'hard-happy-path-only', 'story-row-must', [...ok([

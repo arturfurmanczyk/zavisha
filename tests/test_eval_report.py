@@ -607,3 +607,28 @@ def test_plugin_readiness_unknown_without_the_list_of_skills_with_cases(tmp_path
     assert r.per_skill["pl/a"].release_ready and r.per_plugin["pl"]["release_ready"] is False
     assert r.per_plugin["pl"]["complete"] is None
     assert "not judged: skills with cases per plugin unknown" in render_markdown(r)
+
+
+def test_partial_native_rejudge_leaves_the_runs_without_a_primary_grade_unverified(tmp_path):
+    """Once the primary judge graded some native answers, a native run without its grade file has no verdict for
+    its llm grader: unverified (fail closed), even when the runner's judge passed it."""
+    cases = {"pl/sk/c1": SuiteCase(P, S, EvalCase("c1", "valid", ["valid"], "p", [{"name": "rubric", "type": "llm",
+                                                                                   "criteria": "c"}])),
+             "pl/sk/c2": SuiteCase(P, S, EvalCase("c2", "valid", ["valid"], "p", [{"name": "rubric", "type": "llm",
+                                                                                   "criteria": "c"}]))}
+    for case in ("c1", "c2"):
+        put(tmp_path, case, "with", 1, "passed", llm={"rubric": "pass"})
+    _native_judged(tmp_path, "c1", "pass", "pass")
+    _native_judged(tmp_path, "c2", "pass")  # re-judge missing for this run
+    r = build_report(tmp_path, cases=cases)
+    rows = {x["case"]: x for x in r.fidelity["cases"]}
+    assert r.fidelity["judge"] == "claude-batch"
+    assert rows["pl/sk/c1"]["native"] == "passed" and rows["pl/sk/c1"]["agree"]
+    assert rows["pl/sk/c2"]["native"] == "unverified" and not rows["pl/sk/c2"]["agree"]
+
+
+def test_method_text_says_native_runs_use_the_primary_judge_not_the_runner_criticals(tmp_path):
+    put(tmp_path, "valid", "with", 1, "passed", llm={"rubric": "pass"})
+    _native_judged(tmp_path, "valid", "fail", "pass")
+    method = render_markdown(build_report(tmp_path)).split("## Method and limits")[1]
+    assert "the runner's own verdicts (its critical verdicts included) are then not used" in method

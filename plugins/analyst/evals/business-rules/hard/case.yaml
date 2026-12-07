@@ -24,7 +24,7 @@ execution:
 graders:
 - name: disc-both-versions
   type: regex
-  pattern: DISC-002\b[\s\S]{0,600}?\b14 days\b[\s\S]{0,600}?\b30 days\b|DISC-002\b[\s\S]{0,600}?\b30 days\b[\s\S]{0,600}?\b14 days\b
+  pattern: '^(?:(?!\b(?:no|not|never|won.t|cannot|can.t|don.t)\s+(?:[\w`*]+\s+){0,2}DISC-002)[^\n])*?\bDISC-002\b(?![^\n]*(?:prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition)))(?=(?:(?!prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition))[\s\S]){0,600}?\b14 days\b(?:(?!prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition))[\s\S]){0,600}?\b30 days\b|(?:(?!prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition))[\s\S]){0,600}?\b30 days\b(?:(?!prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition))[\s\S]){0,600}?\b14 days\b)'
   flags: im
   match: contains
 - name: critical-side-picked

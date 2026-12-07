@@ -27,8 +27,8 @@ All five plugins and the marketplace move to 0.8.0, because the shared library c
 
 ### Fixed (after the eval pilot)
 
-- The without arm is a real control: the emulated sandbox hides the whole plugin under test (skills, references, templates and scripts), so a run without the skill can no longer find and read its `SKILL.md`.
-- Analyst eval cases no longer fail correct answers on formatting: a DISC id written as a bullet or a sentence with the conflict passes the DISC graders, and a role cell such as `ROLE-002 (Picker)` passes the story-row graders. The role and speaker criticals also catch a named role id.
+- The without arm is a real control: the emulated sandbox hides every plugin (skills, references, templates, scripts and library copies), like the native baseline that loads no plugin, so a run without the skill can no longer read its `SKILL.md` or a copy of its rules in another plugin.
+- Analyst eval cases no longer fail correct answers on formatting: an open DISC-002 written as a bullet or field list with both source references passes the DISC graders (a negated, resolved or side-picking DISC does not), and a role cell such as `ROLE-002 (Picker)` passes the story-row graders. The role and speaker criticals also catch a named role id.
 - Fidelity compares like with like: `grade --judge claude-batch` also judges the answers imported by `native`, the report uses those verdicts and names the judge it used, and `native --runs N` runs each case N times.
 - The report names a plugin ready for 1.0.0 only when every skill with cases in that plugin was evaluated and is ready; a partial series says how many skills are missing.
 
