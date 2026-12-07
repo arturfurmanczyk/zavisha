@@ -1,13 +1,13 @@
 ---
 name: init
-description: Zavisha (Zawisza) workshop. Initialise a project for the Zavisha workflow - diagnose it, agree a configuration with at most 5 questions (optionally enabling the plugins for the whole team), then write the scaffold on a feature branch after a preview and one click. Use when the user runs /zavisha:init or asks to set up Zavisha in a project. Do not use to change an already initialised project's config by hand, to merge to main without the user's explicit choice, or to approve knowledge artifacts.
+description: Zavisha (Zawisza) workshop. Initialise a project for the Zavisha workflow - diagnose it, agree a configuration with at most 5 configuration questions (optionally enabling the plugins for the whole team), then write the scaffold on a feature branch after a preview and one click. Use when the user runs /zavisha:init or asks to set up Zavisha in a project. Do not use to change an already initialised project's config by hand, to merge to main without the user's explicit choice, or to approve knowledge artifacts.
 ---
 
 # Initialise a project
 
 Set up `.zavisha/`, the knowledge scaffold and the plugin hooks in the current project.
 Nothing is written until the user has seen a preview and agreed. Never write init's files on `main`/`master`
-directly (the only route to `main` is the branch choice in step 8, after the user's click),
+directly (the only route to the default branch is the branch choice in step 8, after the user's click),
 and never overwrite user content: the scripts only touch the block between
 `<!-- zavisha:begin -->` and `<!-- zavisha:end -->` (Markdown) or merge keys (JSON).
 
@@ -37,7 +37,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      for the user to run; never pull it yourself). With `claude` alone, say honestly that independence is
      lower: the judge is the same model family as the author. `codex` is planned in plan 06; do not offer it;
      privacy: `level: rules`, `mode: ask`; publish target: `none`.
-3. **Ask at most 5 questions** (hard cap), each with a default the user can accept. Order:
+3. **Ask at most 5 configuration questions** (hard cap), each with a default the user can accept. Order:
    1. language, always, first, as one question: the conversation language (`conversation_language`) and
       the content language (`language`, knowledge files and specifications). Default for both: the language
       the user writes in, English when unclear; offer "same as the conversation" first and "English content"
@@ -118,39 +118,53 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      everything or nothing. Relay a failure and its fix, and stop; never work around it.
    - Delete the temporary answers file afterwards, then say in one plain line what was written and on
      which branch.
-   - Then ask one question with the question tool: commit the init files on the branch ("Commit the init
-     files (Recommended)") or leave them for the user to review. Call it a commit ("zapisz w git" in
-     Polish), never an approval. Commit only the files init wrote, and only after the click.
 6. **Optional knowledge recovery.** Offer to reconstruct what the project already knows as `status: draft` notes
    with evidence (file paths, commit hashes), using the existing knowledge templates; skip this if there is
-   no template for it. The question must say that the user is asked to commit the drafts, and that approving
-   them comes later, one by one, with `/zavisha:approve` (a commit does not approve). Only drafts.
-7. **Say "Zavisha is ready"** and give a map of at most five lines:
+   no template for it. The question must say that the user will be asked to commit the drafts together with
+   the init files in the next step, and that approving them comes later, one by one, with `/zavisha:approve`
+   (a commit does not approve). Only drafts.
+7. **One commit question.** Ask one question with the question tool: commit the init files, and the drafts
+   from step 6 if any, on the branch ("Commit the init files (Recommended)") or leave them uncommitted for
+   the user to review. Call it a commit ("zapisz w git" in Polish, never "zatwierdź"), never an approval.
+   Commit only the files init wrote and the drafts from step 6, and only after the click.
+8. **Say "Zavisha is ready"**, give a map of at most five lines, then settle the branch:
    - `/zavisha:start` for a change;
    - `/zavisha:ingest` for documents;
-   - `/zavisha:approve` for drafts;
+   - `/zavisha:approve` for drafts (the user types it);
    - `/zavisha:doctor` for problems.
-8. **The branch.** Offer this with the question tool, and do it only after the user's click:
-   - with a remote: push `zavisha/init` and open a pull request;
-   - without one (no remote, so no pull request): merge `zavisha/init` into `main` locally, and say that
-     this is the only way the files reach `main` here.
-   Leaving the branch as it is stays one of the options. Never set `status: approved`.
+
+   Name the default branch as the repository has it (`main` or `master`), never assume `main`.
+   - Init created `zavisha/init` itself and its files are committed: ask the branch question with the
+     question tool and act only after the user's click: with a remote, push `zavisha/init` and open a pull
+     request; without one (no remote, so no pull request), merge `zavisha/init` into the default branch
+     locally, and say that this is the only way the files reach it here. Leaving the branch as it is stays
+     one of the options.
+   - Init applied on the user's own feature branch: say the files are on that branch and offer no push,
+     merge or pull request. Never push or merge the user's own branch.
+   - The user chose to leave the files for review: say they are uncommitted on the branch and offer no
+     push, merge or pull request.
+
+   Never set `status: approved`.
 
 ## Next steps
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
-- Init files not committed yet: commit them (recommended), or review them first.
-- Committed: `/zavisha:start` for a change (recommended), `/zavisha:ingest` for documents.
-- Anything looks wrong: `/zavisha:doctor`.
+- When step 8 asks the branch question, that question is init's What next: ask no extra question. After
+  the push or merge, one line points at `/zavisha:start` for the first change.
+- Init ran on the user's own feature branch: `/zavisha:start` for a change (recommended), `/zavisha:ingest`
+  for documents.
+- Files left uncommitted for review: review and commit them (recommended); `/zavisha:doctor` if anything
+  looks wrong.
 
 ## Hard rules
 
-- At most 5 questions; every question has a default; the language question is always asked.
+- At most 5 configuration questions; every question has a default; the language question is always asked.
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
 - Never write the answers file inside the project, and never run `claude plugin install` yourself.
-- Never commit, stash, move or delete the user's own files; commit only the files init wrote, and only
-  after the user chose it.
-- Never merge to `main` without the user's explicit choice, and never set `status: approved`.
+- Never commit, stash, move or delete the user's own files; commit only the files init wrote and the drafts
+  from step 6, and only after the user chose it.
+- Never merge into the default branch (`main` or `master`) without the user's explicit choice, never push or
+  merge the user's own feature branch, and never set `status: approved`.
 - Talk in the user's language, English when unclear; never start in another language on your own.
 - Never promise full support for a language other than `en` or `pl`: say it is basic support.
