@@ -4,7 +4,7 @@
 Turn imported sources into draft knowledge: import files from `raw/` through `/analyst:source-import`, read only `sources/`, and propose sourced drafts for `knowledge/`, with questions for gaps and discrepancy rows for conflicts.
 
 ## Limits
-Writes drafts only (`status: draft`, `ai_generated: true`). It never reads `raw/`, never approves, never settles a conflict between sources. Needs the `analyst` plugin; without it the skill stops with the install command. At most 5 questions for the whole chain.
+Writes drafts only (`status: draft`, `ai_generated: true`). It never reads `raw/`, never approves, never settles a conflict between sources. Needs the `analyst` plugin; without it the skill offers to install it (run after the user's click; the user then restarts Claude Code) or stops. At most 5 questions for the whole chain.
 
 ## Inputs
 Files the user placed in `raw/` (PDF, DOCX, XLSX, PPTX, images), an initialised project with `knowledge/` and `.zavisha/config.yml` (`question_mode`, `privacy.level`, `privacy.mode`).
