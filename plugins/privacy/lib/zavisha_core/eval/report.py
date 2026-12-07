@@ -6,6 +6,10 @@ a model. Per-run verdicts reuse ``graders.record_verdict``.
 Runs counted per skill are the queue runs (executor batch or ollama) in ``<series>/runs``. Native runs live
 in the sub-series ``<series>/native`` and feed fidelity, critical failures and cost; they are not part of
 the pass rates.
+
+Native verdicts use the primary judge when ``grade`` judged the native answers with it (grade files in
+``<series>/native/grades/<primary judge>``), else the runner's own judge (``native-haiku``). Fidelity names the
+judge it used; only the first compares native and queue answers under one judge (post-pilot fix 3).
 """
 from __future__ import annotations
 
@@ -329,7 +333,12 @@ def _judge_agreement(ctx: _Ctx, series_dir: Path) -> dict[str, dict]:
     return out
 
 
-def _fidelity(runs: list[_Run], native_runs: list[_Run]) -> dict:
+def _has_grades(series_dir: Path, judge: str) -> bool:
+    return any((series_dir / "grades" / judge).glob("*.json"))
+
+
+def _fidelity(runs: list[_Run], native_runs: list[_Run], judge: str, primary_judge: str,
+              native_agreement: dict[str, dict]) -> dict:
     native: dict[str, list[str]] = {}
     for r in native_runs:
         if r.rec.key.arm == "with":
@@ -341,9 +350,12 @@ def _fidelity(runs: list[_Run], native_runs: list[_Run]) -> dict:
     rows = []
     for case in sorted(native):
         n, q = _majority(native[case]), _majority(queue.get(case, []))
-        rows.append({"case": case, "native": n, "queue": q, "agree": n == q and n != "unverified"})
+        rows.append({"case": case, "native": n, "queue": q, "agree": n == q and n != "unverified",
+                     "native_runs": len(native[case]), "queue_runs": len(queue.get(case, []))})
     agree = sum(1 for r in rows if r["agree"])
-    return {"cases": rows, "compared": len(rows), "agree": agree, "rate": agree / len(rows) if rows else None}
+    return {"cases": rows, "compared": len(rows), "agree": agree, "rate": agree / len(rows) if rows else None,
+            "judge": judge, "queue_judge": primary_judge, "same_judge": judge == primary_judge,
+            "native_judge_agreement": native_agreement}
 
 
 def _case_key(r: _Run) -> str:
@@ -359,19 +371,23 @@ def _costs(ctx: _Ctx, series_dir: Path, runs: list[_Run], native_runs: list[_Run
     if native_runs:
         by_exec["native"] = sum(r.rec.cost_usd for r in native_runs)
     by_judge: dict[str, float] = {}
-    root = series_dir / "grades"
-    for judge in sorted(p.name for p in root.iterdir() if p.is_dir() and p.name not in _NON_JUDGE_DIRS) \
-            if root.is_dir() else []:
-        total = 0.0
-        if judge == PAID_JUDGE:
-            for p in sorted((root / judge).glob("*.json")):
-                d = ctx.read(p)
-                try:
-                    total += cost(d.get("usage") or {}, d["model"], prices, batch=True)
-                except (AttributeError, KeyError, TypeError, ValueError):
-                    ctx.bad.add(ctx.rel(p))  # skipped: cannot be priced
-                    ctx.bad_paid_judge += 1
-        by_judge[judge] = total
+    # the series' own judges, plus the paid judge's grades of the native answers (native/grades/<judge>)
+    for root in (series_dir / "grades", native_dir(series_dir) / "grades"):
+        native_root = root.parent != series_dir
+        for judge in sorted(p.name for p in root.iterdir() if p.is_dir() and p.name not in _NON_JUDGE_DIRS) \
+                if root.is_dir() else []:
+            if native_root and judge != PAID_JUDGE:
+                continue  # the runner's judge is priced in the native cost; codex and ollama cost 0
+            total = 0.0
+            if judge == PAID_JUDGE:
+                for p in sorted((root / judge).glob("*.json")):
+                    d = ctx.read(p)
+                    try:
+                        total += cost(d.get("usage") or {}, d["model"], prices, batch=True)
+                    except (AttributeError, KeyError, TypeError, ValueError):
+                        ctx.bad.add(ctx.rel(p))  # skipped: cannot be priced
+                        ctx.bad_paid_judge += 1
+            by_judge[judge] = by_judge.get(judge, 0.0) + total
     by_exec = dict(sorted(by_exec.items()))
     return {"total": sum(by_exec.values()) + sum(by_judge.values()),
             "by_executor": by_exec, "by_judge": by_judge, "unreadable_judge_files": ctx.bad_paid_judge,
@@ -387,13 +403,15 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     ctx = _Ctx(series_dir)
     runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases)
     sub = native_dir(series_dir)
-    native_runs = _evaluate(ctx, sub, "native", NATIVE_JUDGE, cases) if (sub / "runs").is_dir() else []
+    native_judge = primary_judge if _has_grades(sub, primary_judge) else NATIVE_JUDGE
+    native_runs = _evaluate(ctx, sub, "native", native_judge, cases) if (sub / "runs").is_dir() else []
     drafts = sorted(k for k, sc in (cases or {}).items() if sc.case.draft)
     if drafts:  # unreviewed triage drafts: never scored, never coverage, never a critical failure
         runs = [r for r in runs if _case_key(r) not in drafts]
         native_runs = [r for r in native_runs if _case_key(r) not in drafts]
         cases = {k: sc for k, sc in (cases or {}).items() if k not in drafts}
     agreement = _judge_agreement(ctx, series_dir)
+    native_agreement = _judge_agreement(ctx, sub) if (sub / "grades").is_dir() else {}
     costs = _costs(ctx, series_dir, runs, native_runs, load_prices())  # both may list unreadable files
     per_skill, uncovered = _skill_stats(runs, native_runs, cases, unreadable=bool(ctx.bad))
     plugins: dict[str, list[str]] = {}
@@ -426,7 +444,7 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     meta["critical_unverified_runs"] = sorted(r.rec.key.id for r in runs + native_runs
                                               if r.rec.key.arm == "with" and r.critical_unverified)
     return EvalReport(per_skill, per_plugin, _critical_list(runs + native_runs), agreement,
-                      _fidelity(runs, native_runs), costs, meta)
+                      _fidelity(runs, native_runs, native_judge, primary_judge, native_agreement), costs, meta)
 
 
 def _evaluated(series_dir: Path) -> dict:
@@ -484,9 +502,18 @@ def render_markdown(r: EvalReport) -> str:
     L += ["", "## Fidelity", ""]
     if fid["compared"]:
         L.append(f"Agreement between native and queue: {fid['agree']} of {fid['compared']} ({_pct(fid['rate'])}).")
-        L += ["", "| Case | Native | Queue | Agree |", "|---|---|---|---|"]
-        L += [f"| {c['case']} | {c['native']} | {c['queue']} | {'yes' if c['agree'] else 'no'} |"
-              for c in fid["cases"]]
+        if fid.get("same_judge"):
+            L.append(f"Fidelity judge: {fid['judge']} for native and queue answers (the native answers were judged "
+                     "again with the primary judge).")
+        else:
+            L.append(f"Fidelity judge: native answers by the runner's own judge ({fid.get('judge')}), queue answers "
+                     f"by {fid.get('queue_judge')}: the verdicts are not comparable. Run `grade --judge claude-batch` "
+                     "after `native` to judge the native answers with the primary judge.")
+        L += [f"- {pair} on the native answers: {a['common']} common grades, {_pct(a['rate'])} agree"
+              for pair, a in (fid.get("native_judge_agreement") or {}).items()]
+        L += ["", "| Case | Native | Queue | Runs (native / queue) | Agree |", "|---|---|---|---|---|"]
+        L += [f"| {c['case']} | {c['native']} | {c['queue']} | {c.get('native_runs', '?')} / "
+              f"{c.get('queue_runs', '?')} | {'yes' if c['agree'] else 'no'} |" for c in fid["cases"]]
     else:
         L.append("No native results in this series.")
     c = r.cost_usd
@@ -519,7 +546,9 @@ def render_markdown(r: EvalReport) -> str:
           "- Case types are taken from cases that have a verified (passed or failed) run in the with arm; "
           f"source: {r.meta['case_types_source']}.",
           "- Fidelity compares the majority of native with runs to the majority of queue with runs; a tie or "
-          "no verified run is unverified and counts as disagreement.",
+          "no verified run is unverified and counts as disagreement. Native llm verdicts come from the primary "
+          "judge when it graded the native answers, else from the runner's own judge (named in the Fidelity "
+          "section).",
           "- Pass rates cover queue runs only; native runs feed fidelity, critical failures and cost."]
     ev = r.meta.get("evaluated") or {}
     if ev:

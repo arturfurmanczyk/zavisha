@@ -7,6 +7,7 @@ import pytest
 from zavisha_core.eval.native import (MissingKey, import_native, native_command, native_dir, native_env,
                                       scratch_copy)
 from zavisha_core.eval.budget import load_prices, spent
+from zavisha_core.eval.judges import criteria_sha
 from zavisha_core.eval.suite import RunKey, RunRecord, load_records, save_record
 
 REPO = Path(__file__).resolve().parents[1]
@@ -70,7 +71,9 @@ def test_import_maps_runs_and_last_message(tmp_path):
     judge = json.loads((native_dir(tmp_path) / "grades" / "native-haiku" / f"{cid}.json").read_text(encoding="utf-8"))
     assert judge["judge"] == "native-haiku" and judge["run"] == first.key.id
     assert judge["verdicts"]["rubric"] == {"verdict": "pass", "votes": ["pass", "pass", "fail"],
-                                           "reason": "judge votes: PASS PASS FAIL"}
+                                           "reason": "judge votes: PASS PASS FAIL",
+                                           "criteria_sha": criteria_sha("The answer lists two synthetic options.")}
+    assert judge["source"] == "runner" and judge["trace_path"] == "trace/synthetic.jsonl"
     judge2 = json.loads((native_dir(tmp_path) / "grades" / "native-haiku" / f"{cid2}.json").read_text(encoding="utf-8"))
     assert judge2["verdicts"]["rubric"]["verdict"] == "fail"
     assert not (native_dir(tmp_path) / "grades" / "native-haiku" / f"{by_id['demo/beta/valid/with/1'].key.custom_id}.json").exists()

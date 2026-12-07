@@ -9,6 +9,12 @@ Spend ledger (ruling R18): `native/ledger.jsonl`, append-only, one `started` lin
 starts and one `done` (with the aggregate's cost) or `failed` line after it. `budget.spent` takes native money
 from the ledger only: an invocation without a `done` line (crash, timeout, no aggregate) is charged its full
 cap, so a rerun or a lost result can never lower what was spent. Record `cost_usd` stays for the report.
+
+Native judge verdicts (post-pilot fix 3): the runner's own judge (`native-haiku`) uses another prompt than the
+primary `claude-batch` judge, and the results file keeps no per-vote reasons (only its `explanation`, stored as
+the reason, plus `tracePath`, stored as `trace_path`). Its verdicts keep the grader's `criteria_sha`, so changed
+criteria make them stale. `grade --judge claude-batch` judges the imported answers again with the primary judge
+in the sub-series, and the report's fidelity then compares both sides under that judge.
 """
 from __future__ import annotations
 
@@ -22,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .graders import GraderResult, _result
+from .judges import criteria_sha
 from .suite import RunKey, RunRecord, _atomic_write, load_records, save_record
 
 NATIVE_JUDGE = "native-haiku"
@@ -193,6 +200,9 @@ def import_native(aggregate: Path, plugin: str, series_dir: Path) -> list[RunRec
                     votes = ["pass" if v else "fail" for v in g.get("judgeVotes") or []]
                     verdicts[g["name"]] = {"verdict": ("pass" if g.get("passed") else "fail") if votes else "error",
                                            "votes": votes, "reason": str(g.get("explanation", ""))}
+                    criteria = (types.get(g["name"], {}).get("config") or {}).get("criteria")
+                    if isinstance(criteria, str) and criteria.strip():
+                        verdicts[g["name"]]["criteria_sha"] = criteria_sha(criteria)
                 else:
                     results.append(_result(g["name"], "passed" if g.get("passed") else "failed",
                                            str(g.get("explanation", ""))))
@@ -202,5 +212,6 @@ def import_native(aggregate: Path, plugin: str, series_dir: Path) -> list[RunRec
             if verdicts:
                 _write_json(series_dir / "grades" / NATIVE_JUDGE / f"{key.custom_id}.json",
                             {"run": key.id, "judge": NATIVE_JUDGE, "model": NATIVE_JUDGE_MODEL,
-                             "verdicts": verdicts, "usage": {}})
+                             "verdicts": verdicts, "usage": {}, "source": "runner",
+                             "trace_path": run.get("tracePath")})
     return records

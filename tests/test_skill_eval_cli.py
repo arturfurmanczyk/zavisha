@@ -776,3 +776,98 @@ def test_git_info_reads_head_and_dirty_flag(tmp_path, monkeypatch):
     assert seen[0] == ["rev-parse", "HEAD"]
     monkeypatch.setattr(cli, "which", lambda name: None)
     assert real(tmp_path) == {"git_commit": None, "git_dirty": None}
+
+
+# ----- post-pilot fix 3: native verdicts judged like queue verdicts; native --runs N --------------------------
+
+NATIVE_ANSWER = ANSWERS["valid"]
+
+
+def _llm_aggregate(runs=1):
+    run = {"turns": 2, "costUsd": 0.1, "judgeCostUsd": 0.02, "error": None, "tracePath": "t.jsonl",
+           "graders": [{"name": "has-backorder", "passed": True, "explanation": "ok"},
+                       {"name": "rubric", "passed": False, "explanation": "judge votes: FAIL PASS FAIL",
+                        "judgeVotes": [False, True, False], "evidence": NATIVE_ANSWER}]}
+    return {"suite": {"modelOverride": "claude-sonnet-5-5"}, "cases": [{
+        "name": "valid", "dir": "evals/extract-terms/valid",
+        "graders": [{"name": "has-backorder", "type": "regex"},
+                    {"name": "rubric", "type": "llm", "config": {"focus": "last_message", "criteria":
+                     "Each term is defined from the wording of the text and nothing is added."}}],
+        "arms": {"with": [dict(run) for _ in range(runs)]}}]}
+
+
+class LlmRunner(FakeRunner):
+    def __call__(self, cmd, *, timeout, cwd=None, env=None, **kw):
+        self.calls.append({"cmd": list(cmd)})
+        runs = int(cmd[cmd.index("--runs") + 1])
+        Path(cmd[cmd.index("--json") + 1]).write_text(json.dumps(_llm_aggregate(runs)), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="done", stderr="")
+
+
+def test_native_runs_flag_reaches_the_runner_and_imports_every_run(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    runner = LlmRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    capsys.readouterr()
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "3",
+                     "--cases", "extract-terms/valid", "--runs", "3"]) == 0
+    cmd = runner.calls[0]["cmd"]
+    assert cmd[cmd.index("--runs") + 1] == "3"
+    assert "x 3 run(s)" in capsys.readouterr().out
+    assert sorted(r.key.n for r in cli.load_records(native_dir(series)).values()) == [1, 2, 3]
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "3", "--runs", "0"]) == 2
+
+
+def test_grade_claude_batch_rejudges_native_answers_and_report_uses_it(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1", "--skills", "extract-terms")
+    script = _script(series)
+    native_key = RunKey("demo", "extract-terms", "valid", "with", 1)
+    for v in (1, 2, 3):  # the native answer gets its own claude-batch votes (same vote id, another batch)
+        script[_vote_id(f"{native_key.custom_id}__rubric", v)].append(succeeded([{"type": "text", "text": PASS_JSON}]))
+    fake = FakeBatchClient(script)
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    monkeypatch.setattr(cli, "run_bounded", LlmRunner())
+    monkeypatch.setattr(cli, "which", lambda name: {"claude": "C:/fake/claude.exe"}.get(name, cli.shutil.which(name)))
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 0
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "5",
+                     "--cases", "extract-terms/valid"]) == 0
+    capsys.readouterr()
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "native" in out and "1 native item(s)" in out
+    sent = [r["params"]["messages"][0]["content"] for batch in fake.created[1:] for r in batch]
+    assert len(sent) == 6 * 3 + 3
+    native_grade = json.loads((native_dir(series) / "grades" / "claude-batch" / f"{native_key.custom_id}.json")
+                              .read_text(encoding="utf-8"))
+    assert native_grade["verdicts"]["rubric"]["verdict"] == "pass" and native_grade["verdicts"]["rubric"]["reason"]
+    assert (native_dir(series) / "judge_rounds").is_dir() and spent(series) <= 5
+    # a second grade sends nothing new
+    n = len(fake.created)
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"]) == 0
+    assert len(fake.created) == n
+    out_dir = tmp_path / "report"
+    cli.main(["report", "--series", str(series), "--out", str(out_dir)])
+    report = json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
+    fid = report["fidelity"]
+    assert fid["judge"] == "claude-batch" and fid["same_judge"] is True
+    assert fid["cases"][0]["native"] == "passed"  # the runner's haiku said fail; the primary judge decides
+    assert "claude-batch vs native-haiku" in fid["native_judge_agreement"]
+    md = (out_dir / "report.md").read_text(encoding="utf-8")
+    assert "Fidelity judge: claude-batch" in md
+
+
+def test_grade_claude_batch_budget_counts_native_items(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1", "--skills", "extract-terms")
+    fake = FakeBatchClient(_script(series))
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    monkeypatch.setattr(cli, "run_bounded", LlmRunner())
+    monkeypatch.setattr(cli, "which", lambda name: {"claude": "C:/fake/claude.exe"}.get(name, cli.shutil.which(name)))
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "5",
+                     "--cases", "extract-terms/valid"]) == 0
+    already = spent(series)
+    capsys.readouterr()
+    # only the native answer is left to judge: a limit just above the spend refuses it, nothing is sent
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd",
+                     str(already + 1e-6), "--poll", "0"]) == 2
+    assert "limit" in capsys.readouterr().err and fake.created == []

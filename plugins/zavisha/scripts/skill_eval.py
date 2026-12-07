@@ -7,11 +7,14 @@
   uv run --script skill_eval.py plan --out DIR [--plugins a,b] [--skills x,y] [--runs 3] [--arms with,without]
   uv run --script skill_eval.py run --series DIR --max-usd N [--poll 60] [--plugins a,b]
   uv run --script skill_eval.py grade --series DIR --judge claude-batch|codex|ollama [--sample N] [--max-usd N]
-  uv run --script skill_eval.py native --series DIR --plugin P --max-usd N [--cases skill/case,...]
+  uv run --script skill_eval.py native --series DIR --plugin P --max-usd N [--cases skill/case,...] [--runs 3]
   uv run --script skill_eval.py local --series DIR --model gemma4:12b [--skills analyst:user-stories,analyst:business-rules,
       privacy:anonymize] [--runs 1]   (free; runs the arm 'with' on a local Ollama model in DIR/local/<model>/)
   uv run --script skill_eval.py report --series DIR [--out DIR]
   uv run --script skill_eval.py status --series DIR
+
+`grade --judge claude-batch` also judges the answers imported by `native` again (in DIR/native), so fidelity
+compares native and queue verdicts under one judge; run it after `native`.
 
 Paid commands (run, grade --judge claude-batch, native) need --max-usd: the ceiling for the whole series,
 so money already spent in it (executor, judge and native runs) counts against it. They print an estimate
@@ -372,34 +375,8 @@ def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
     print(f"Deterministic graders: {n} run(s) graded")
 
     if paid:
-        prices = load_prices()
-        model, votes = meta.get("judge_model", JUDGE_MODEL), int(meta.get("judge_votes", JUDGE_VOTES))
-        items = collect_items(series, ClaudeBatchJudge.name, cases, args.sample, args.seed)
-        judge = None
-        if _open_rounds(series / JUDGE_ROUNDS_DIR):
-            # An already submitted round is paid: collect it first (always allowed), so that spent() includes
-            # it and its failed votes are priced below as re-asks.
-            judge = ClaudeBatchJudge(make_client(key), model=model, votes=votes, poll_s=args.poll, sleep=sleep)
-            judge.bind(series)
-            judge.collect_open()
-            print("Collected the open judge round.")
-        probe = judge or ClaudeBatchJudge(None, model=model, votes=votes)  # type: ignore[arg-type]
-        probe.bind(series)
-        to_send = probe.votes_to_send_by_item(items)
-        estimate = sum(judge_request_estimate(model, prices, prompt_chars(item)) for item in to_send)
-        already = spent(series, prices)
-        print(f"Estimate: {len(items)} item(s) x {votes} votes; {len(to_send)} vote(s) to send, priced by prompt "
-              f"length = {_usd(estimate)} USD; spent so far {_usd(already)} (open rounds counted at their "
-              f"estimate) of the {_usd(max_usd)} USD limit")
-        if to_send and already + estimate > max_usd:
-            raise Stop(f"budget: judging would pass the limit (spent {_usd(already)} + estimate "
-                       f"{_usd(estimate)} > {_usd(max_usd)} USD). Nothing new was sent.")
-        if not items:
-            print("Nothing to judge.")
-            return 0
-        if judge is None:
-            judge = ClaudeBatchJudge(make_client(key), model=model, votes=votes, poll_s=args.poll, sleep=sleep)
-    elif args.judge == "codex":
+        return _grade_claude_batch(args, max_usd, series, meta, cases, key)
+    if args.judge == "codex":
         judge = CodexJudge()
     else:
         judge = OllamaJudge(ollama, model=args.model or LOCAL_JUDGE_MODEL)
@@ -411,6 +388,60 @@ def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
     return 0
 
 
+def _grade_claude_batch(args, max_usd: float, series: Path, meta: dict, cases: dict[str, SuiteCase], key: str) -> int:
+    """The primary judge on the queue runs and on the native answers of DIR/native (post-pilot fix 3), so the
+    report compares native and queue verdicts under one judge. Each folder keeps its own judge rounds and grade
+    files; one estimate covers both and is checked against the series limit before anything new is sent.
+    --sample applies to the queue runs only: every native answer is judged."""
+    prices = load_prices()
+    model, votes = meta.get("judge_model", JUDGE_MODEL), int(meta.get("judge_votes", JUDGE_VOTES))
+    sub = native_dir(series)
+    targets = [("queue", series, args.sample)] + ([("native", sub, None)] if (sub / "runs").is_dir() else [])
+    client = None
+    plan_ = []
+    for label, folder, sample in targets:
+        items = collect_items(folder, ClaudeBatchJudge.name, cases, sample, args.seed)
+        if _open_rounds(folder / JUDGE_ROUNDS_DIR):
+            # An already submitted round is paid: collect it first (always allowed), so that spent() includes
+            # it and its failed votes are priced below as re-asks.
+            client = client or make_client(key)
+            opened = ClaudeBatchJudge(client, model=model, votes=votes, poll_s=args.poll, sleep=sleep)
+            opened.bind(folder)
+            opened.collect_open()
+            print(f"Collected the open judge round ({label}).")
+        probe = ClaudeBatchJudge(None, model=model, votes=votes)  # type: ignore[arg-type]
+        probe.bind(folder)
+        to_send = probe.votes_to_send_by_item(items)
+        plan_.append((label, folder, sample, items, to_send))
+    n_items = sum(len(p[3]) for p in plan_)
+    to_send = [item for p in plan_ for item in p[4]]
+    estimate = sum(judge_request_estimate(model, prices, prompt_chars(item)) for item in to_send)
+    already = spent(series, prices)
+    native_items = sum(len(p[3]) for p in plan_ if p[0] == "native")
+    print(f"Estimate: {n_items} item(s) ({native_items} native item(s)) x {votes} votes; {len(to_send)} vote(s) to "
+          f"send, priced by prompt length = {_usd(estimate)} USD; spent so far {_usd(already)} (open rounds counted "
+          f"at their estimate) of the {_usd(max_usd)} USD limit")
+    if to_send and already + estimate > max_usd:
+        raise Stop(f"budget: judging would pass the limit (spent {_usd(already)} + estimate "
+                   f"{_usd(estimate)} > {_usd(max_usd)} USD). Nothing new was sent.")
+    if not n_items:
+        print("Nothing to judge.")
+        return 0
+    client = client or make_client(key)
+    paused = []
+    for label, folder, sample, items, _ in plan_:
+        if not items:
+            continue
+        judge = ClaudeBatchJudge(client, model=model, votes=votes, poll_s=args.poll, sleep=sleep)
+        summary = grade_series(folder, judge, sample, args.seed, cases=cases)
+        print(f"Judge {judge.name} ({label}): {summary.graded} item(s) graded, {summary.errors} error verdict(s)")
+        if summary.paused:
+            paused.append(summary.message)
+    if paused:
+        raise Stop(f"paused: {'; '.join(paused)}. Verdicts given so far are kept; run grade again later.")
+    return 0
+
+
 def cmd_native(args) -> int:
     max_usd = _require_budget(args.max_usd, "native")
     series, meta = _load_series(args.series)
@@ -419,6 +450,8 @@ def cmd_native(args) -> int:
 
 
 def _native(args, max_usd: float, series: Path, meta: dict) -> int:
+    if args.runs < 1:
+        raise Stop("--runs must be at least 1")
     plugin_dir = Path(meta["plugins_root"]) / args.plugin
     if not (plugin_dir / "evals").is_dir():
         raise Stop(f"no plugin with evals at {plugin_dir}")
@@ -434,8 +467,8 @@ def _native(args, max_usd: float, series: Path, meta: dict) -> int:
     found = [c for c in discover(Path(meta["plugins_root"]), [args.plugin])
              if wanted is None or f"{c.skill}/{c.case.id}" in wanted]
     per_req = per_request_estimate(series, meta["model"], prices) * 2  # native runs at the standard price
-    print(f"Estimate: {len(found)} case(s) x 1 run x {DEFAULT_AVG_TURNS:g} turns x {_usd(per_req)} USD = "
-          f"{_usd(estimate_series(len(found), DEFAULT_AVG_TURNS, per_req))} USD plus its judge; spent so far "
+    print(f"Estimate: {len(found)} case(s) x {args.runs} run(s) x {DEFAULT_AVG_TURNS:g} turns x {_usd(per_req)} USD = "
+          f"{_usd(estimate_series(len(found) * args.runs, DEFAULT_AVG_TURNS, per_req))} USD plus its judge; spent so far "
           f"{_usd(already)} of the {_usd(max_usd)} USD limit; the runner is capped at {_usd(max(remaining, 0))} USD")
     if remaining <= 0:
         raise Stop(f"budget: spent {_usd(already)} of {_usd(max_usd)} USD; nothing was started")
@@ -450,7 +483,7 @@ def _native(args, max_usd: float, series: Path, meta: dict) -> int:
         invocation = f"{args.plugin}-{stamp}-{secrets.token_hex(3)}"
         out_json = native_dir(series) / "aggregates" / f"{invocation}.json"
         out_json.parent.mkdir(parents=True, exist_ok=True)
-        cmd = native_command(copy, out_json, remaining, model=meta["model"])
+        cmd = native_command(copy, out_json, remaining, model=meta["model"], runs=args.runs)
         cmd[0] = claude
         ledger_start(series, invocation, wanted, remaining)  # charged in full until a done line follows
         try:
@@ -478,6 +511,8 @@ def _native(args, max_usd: float, series: Path, meta: dict) -> int:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f"Imported {len(records)} native run(s) into {native_dir(series)}; this run cost {_usd(cost_usd)} USD; "
           f"spent {_usd(spent(series, prices))} USD")
+    print(f"Next: grade --series {series} --judge claude-batch judges the native answers with the primary judge, "
+          "so fidelity compares both sides under one judge.")
     return 0
 
 
@@ -653,6 +688,8 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--max-usd", type=float, default=None, help="ceiling for the whole series in USD (required)")
     n.add_argument("--cases", help="comma-separated <skill>/<case> (default: every case of the plugin)")
     n.add_argument("--timeout", type=float, default=NATIVE_TIMEOUT_S, help="seconds before the runner is killed")
+    n.add_argument("--runs", type=int, default=1, help="runs per case (default 1; 3 lets fidelity compare a "
+                   "majority with a majority)")
 
     lo = sub.add_parser("local", help="run skills on a local Ollama model, arm 'with' (free; no key)")
     series_arg(lo)

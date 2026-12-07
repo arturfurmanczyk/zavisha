@@ -531,3 +531,52 @@ def test_stale_grade_files_are_left_out(tmp_path):
     jd["verdicts"]["q"]["criteria_sha"] = criteria_sha("c")
     jf.write_text(json.dumps(jd), encoding="utf-8")
     assert build_report(tmp_path, cases=suite).per_skill["pl/sk"].unverified == 0
+
+
+# ----- post-pilot fix 3: fidelity names its judge and prefers the primary judge for native answers -----------
+
+
+def _native_judged(series, case, verdict_haiku, verdict_primary=None):
+    k = put(series / "native", case, "with", 1, "passed", executor="native", llm={"rubric": verdict_haiku})
+    if verdict_primary is not None:
+        j = series / "native" / "grades" / "claude-batch"
+        j.mkdir(parents=True, exist_ok=True)
+        (j / f"{k.custom_id}.json").write_text(json.dumps({
+            "run": k.id, "judge": "claude-batch", "model": "claude-haiku-5-5", "usage": {},
+            "verdicts": {"rubric": {"verdict": verdict_primary, "votes": [], "reason": "r"}}}), encoding="utf-8")
+    return k
+
+
+def test_fidelity_uses_the_primary_judge_for_native_answers_when_present(tmp_path):
+    put(tmp_path, "valid", "with", 1, "passed", llm={"rubric": "pass"})
+    _native_judged(tmp_path, "valid", "fail", "pass")
+    r = build_report(tmp_path)
+    assert r.fidelity["judge"] == "claude-batch" and r.fidelity["same_judge"] is True
+    assert r.fidelity["cases"][0]["native"] == "passed" and r.fidelity["cases"][0]["agree"]
+    assert r.fidelity["native_judge_agreement"]["claude-batch vs native-haiku"]["common"] == 1
+    md = render_markdown(r)
+    assert "Fidelity judge: claude-batch for native and queue answers" in md
+
+
+def test_fidelity_falls_back_to_the_runner_judge_and_says_so(tmp_path):
+    put(tmp_path, "valid", "with", 1, "passed", llm={"rubric": "pass"})
+    _native_judged(tmp_path, "valid", "fail")
+    r = build_report(tmp_path)
+    assert r.fidelity["judge"] == "native-haiku" and r.fidelity["same_judge"] is False
+    assert r.fidelity["cases"][0]["native"] == "failed"
+    md = render_markdown(r).split("## Fidelity")[1].split("## Cost")[0]
+    assert "native-haiku" in md and "not comparable" in md and "grade --judge claude-batch" in md
+
+
+def test_fidelity_counts_runs_per_side_and_costs_native_rejudging(tmp_path):
+    for n in (1, 2, 3):
+        put(tmp_path, "valid", "with", n, "passed", llm={"rubric": "pass"})
+    k = _native_judged(tmp_path, "valid", "pass", "pass")
+    p = tmp_path / "native" / "grades" / "claude-batch" / f"{k.custom_id}.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["usage"] = {"input": 1_000_000, "output": 0}
+    p.write_text(json.dumps(data), encoding="utf-8")
+    r = build_report(tmp_path)
+    row = r.fidelity["cases"][0]
+    assert (row["native_runs"], row["queue_runs"]) == (1, 3)
+    assert r.cost_usd["by_judge"]["claude-batch"] > 0  # haiku input priced at batch rate
