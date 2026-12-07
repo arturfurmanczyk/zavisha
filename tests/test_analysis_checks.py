@@ -599,3 +599,141 @@ def test_process_artifacts_only_sections_and_inputs(tmp_path):
     assert {r.check_id.split(".")[0] for r in results} <= {"section", "analysis"}
     assert not [r for r in results if r.status is CheckStatus.FAILED]
 
+
+
+# --- epic gate checks --------------------------------------------------------------------------------
+
+def _ep(eid="EP-001", name="Order handling", outcome="fewer late orders", goal="GOAL-001", prio="must",
+        source="S-001#page-1"):
+    return f"| {eid} | {name} | {outcome} | {goal} | {prio} | {source} |"
+
+
+def _us(epic="EP-001", goal="GOAL-001", prio="must", sid="US-001"):
+    return f"| {sid} | ROLE-001 | see orders | plan work | {goal} | {epic} | {prio} | S-001#page-1 |"
+
+
+def _epic_file(root, epics, stories, slug="s"):
+    path = _stories(root, stories, [NEW_AC, NEW_AC_NEG], slug=slug)
+    _goal(root)
+    if epics:
+        _replace_line(path, "| EP-NNN", epics)
+    return path
+
+
+def _epic_result(results, check_id):
+    return [(r.status, r.message) for r in results if r.check_id == check_id]
+
+
+def test_epic_defined_passes(tmp_path):
+    path = _epic_file(tmp_path, [_ep()], [_us()])
+    results = _run(path, tmp_path)
+    assert _statuses(results, "analysis.epic-defined") == [CheckStatus.PASSED]
+    assert _statuses(results, "analysis.epic-stories") == [CheckStatus.PASSED]
+    assert _statuses(results, "analysis.epic-goal") == [CheckStatus.PASSED]
+    assert _statuses(results, "analysis.epic-consistency") == [CheckStatus.PASSED]
+    assert not [r for r in results if r.status is not CheckStatus.PASSED], results
+
+
+def test_epic_undefined_fails(tmp_path):
+    path = _epic_file(tmp_path, None, [_us(epic="EP-009")])
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-defined")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "EP-009" in found[0][1]
+
+
+def test_epic_defined_in_other_file_passes(tmp_path):
+    _epic_file(tmp_path, [_ep()], [_us(epic="")], slug="t")
+    path = _epic_file(tmp_path, None, [_us()], slug="s")
+    results = _run(path, tmp_path)
+    assert _statuses(results, "analysis.epic-defined") == [CheckStatus.PASSED]
+    assert _statuses(results, "analysis.epic-consistency") == [CheckStatus.PASSED]
+
+
+def test_epic_defined_twice_fails(tmp_path):
+    _epic_file(tmp_path, [_ep()], [_us(epic="")], slug="t")
+    path = _epic_file(tmp_path, [_ep()], [_us()], slug="s")
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-defined")
+    assert [s for s, _ in found] == [CheckStatus.FAILED]
+    assert "s.md" in found[0][1] and "t.md" in found[0][1] and "EP-001" in found[0][1]
+
+
+def test_story_with_two_epics_fails(tmp_path):
+    path = _epic_file(tmp_path, [_ep(), _ep("EP-002", "Returns")], [_us(epic="EP-001, EP-002")])
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-defined")
+    assert CheckStatus.FAILED in [s for s, _ in found]
+    assert any("one epic per story" in m for _, m in found)
+
+
+def test_empty_epic_cells_skip(tmp_path):
+    path = _epic_file(tmp_path, None, [_us(epic="")])
+    results = _run(path, tmp_path)
+    for check in EPIC_CHECKS:
+        assert _statuses(results, check) == [CheckStatus.SKIPPED], check
+
+
+def test_placeholder_epic_cell_skips_all_epic_checks(tmp_path):
+    path = _epic_file(tmp_path, None, [_us(epic="EP-NNN")])
+    results = _run(path, tmp_path)
+    for check in EPIC_CHECKS:
+        assert _statuses(results, check) == [CheckStatus.SKIPPED], check
+
+
+def test_epic_without_story_unverified(tmp_path):
+    path = _epic_file(tmp_path, [_ep(), _ep("EP-002", "Returns")], [_us()])
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-stories")
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED] and "EP-002" in found[0][1]
+
+
+def test_epic_goal_missing_fails(tmp_path):
+    path = _epic_file(tmp_path, [_ep(goal="GOAL-099")], [_us()])
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-goal")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "GOAL-099" in found[0][1]
+
+
+def test_epic_goal_empty_unverified(tmp_path):
+    path = _epic_file(tmp_path, [_ep(goal="")], [_us(goal="")])
+    results = _run(path, tmp_path)
+    assert _statuses(results, "analysis.epic-goal") == [CheckStatus.UNVERIFIED]
+    assert _statuses(results, "analysis.story-goal") == [CheckStatus.UNVERIFIED]
+    assert _statuses(results, "analysis.epic-consistency") == [CheckStatus.PASSED]
+
+
+def test_story_goal_differs_from_epic_unverified(tmp_path):
+    path = _epic_file(tmp_path, [_ep(goal="GOAL-002")], [_us(goal="GOAL-001")])
+    product = tmp_path / "knowledge" / "product.md"
+    product.write_text(product.read_text(encoding="utf-8").rstrip("\n") + "\n"
+                       "| GOAL-002 | fewer returns | 10% | 5% | 2026-12-31 | share | S-001#page-1 |\n",
+                       encoding="utf-8")
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-consistency")
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED] and "US-001" in found[0][1]
+
+
+@pytest.mark.parametrize("epic_prio", ["could", "wont"])
+def test_must_story_in_could_epic_unverified(tmp_path, epic_prio):
+    path = _epic_file(tmp_path, [_ep(prio=epic_prio)], [_us(prio="must")])
+    found = _epic_result(_run(path, tmp_path), "analysis.epic-consistency")
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED] and "EP-001" in found[0][1]
+
+
+def test_wont_epic_priority_valid(tmp_path):
+    path = _epic_file(tmp_path, [_ep(prio="wont")], [_us(prio="wont")])
+    results = _run(path, tmp_path)
+    assert _statuses(results, "analysis.priority") == [CheckStatus.PASSED]
+    assert _statuses(results, "analysis.epic-consistency") == [CheckStatus.PASSED]
+
+
+def test_epic_bad_priority_fails_once(tmp_path):
+    path = _epic_file(tmp_path, [_ep(prio="urgent")], [_us()])
+    found = [r for r in _run(path, tmp_path) if r.check_id == "analysis.priority"]
+    assert [r.status for r in found] == [CheckStatus.FAILED]
+
+
+def test_epic_vague_outcome_fails(tmp_path):
+    path = _epic_file(tmp_path, [_ep(outcome="a fast process")], [_us()])
+    results = _run(path, tmp_path)
+    assert any(r.check_id == "b1.forbidden-term" and r.status is CheckStatus.FAILED for r in results), results
+
+
+def test_epic_without_source_fails(tmp_path):
+    path = _epic_file(tmp_path, [_ep(source="")], [_us()])
+    found = [r for r in _run(path, tmp_path) if r.check_id == "analysis.source"]
+    assert [r.status for r in found] == [CheckStatus.FAILED]

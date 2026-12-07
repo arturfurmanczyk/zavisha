@@ -141,21 +141,105 @@ EPIC_CHECK_IDS = ("analysis.epic-defined", "analysis.epic-stories", "analysis.ep
                   "analysis.epic-consistency")
 
 
+def _epics_module():
+    from . import epics  # epics imports this module's helpers, so import it late
+    return epics
+
+
+def _epic_rows(path: Path) -> list:
+    """Rows of the `epics` table that define a real epic (the `EP-NNN` placeholder is not one)."""
+    real = {e.line for e in _epics_module().load_epics(path)}
+    return [r for r in table_rows(path, "epics") if r.line in real]
+
+
+def _definitions(art: Artifact, root: Path) -> dict[str, list]:
+    """Epics by id from every user-stories file in knowledge/; a file outside it counts for itself only."""
+    epics = _epics_module()
+    found = epics.knowledge_epics(root)
+    mine = {e.line for group in found.values() for e in group if e.path.resolve() == art.path.resolve()}
+    for epic in epics.load_epics(art.path):
+        if epic.line not in mine:
+            found.setdefault(epic.id, []).append(epic)
+    return found
+
+
+def _cited_elsewhere(art: Artifact, root: Path) -> set[str]:
+    """Epic ids cited by stories of this file and of the other user-stories files in knowledge/."""
+    epics = _epics_module()
+    folder = root / "knowledge" / "analysis" / "user-stories"
+    files = {art.path.resolve(): art.path}
+    for other in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        files.setdefault(other.resolve(), other)
+    return {eid for p in files.values() for row in table_rows(p, "stories") for eid in epics.story_epic_ids(row)}
+
+
 def _epic_checks(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     """Epic checks; without any epic in the file every one is SKIPPED (epics are optional)."""
-    from . import epics  # epics imports this module's helpers, so import it late
-    if not epics.uses_epics(art.path):
-        return [_r(check_id, CheckStatus.SKIPPED, "no epics in this file", art.path) for check_id in EPIC_CHECK_IDS]
-    return []
+    epics = _epics_module()
+    path = art.path
+    if not epics.uses_epics(path):
+        return [_r(check_id, CheckStatus.SKIPPED, "no epics in this file", path) for check_id in EPIC_CHECK_IDS]
+    stories = table_rows(path, "stories")
+    mine = epics.load_epics(path)
+    defined = _definitions(art, root)
+    failed = []
+    for row in stories:
+        ids = epics.story_epic_ids(row)
+        if len(ids) > 1:
+            failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                             f"{row.cells[0]} cites {', '.join(ids)}: one epic per story", _loc(row)))
+        failed += [_r("analysis.epic-defined", CheckStatus.FAILED,
+                      f"{row.cells[0]} cites {eid}, which no user-stories file in knowledge/ defines", _loc(row))
+                   for eid in ids if eid not in defined]
+    for eid in sorted({e.id for e in mine}):
+        where = defined[eid]
+        if len(where) > 1:
+            failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                             f"{eid} is defined {len(where)} times: "
+                             + ", ".join(f"{e.path.name}:{e.line}" for e in where),
+                             f"{path}:{next(e.line for e in mine if e.id == eid)}"))
+    results = _verdict("analysis.epic-defined", failed, "every cited epic is defined once", path)
+    cited = _cited_elsewhere(art, root)
+    unused = [_r("analysis.epic-stories", CheckStatus.UNVERIFIED,
+                 f"{e.id} has no story yet; add one or confirm it comes later", f"{e.path}:{e.line}")
+              for e in mine if e.id not in cited]
+    results += _verdict("analysis.epic-stories", unused, "every epic has a story", path)
+    results += _goal_checks(_epic_rows(path), root, path, "analysis.epic-goal", empty_is_open=True)
+    results += _epic_consistency(stories, defined, path)
+    return results
+
+
+def _goal_ids(text: str) -> set[str]:
+    return set(_GOAL_RE.findall(text))
+
+
+def _epic_consistency(stories: list, defined: dict[str, list], path: Path) -> list[CheckResult]:
+    """A story whose Goal differs from its epic's, or a must story in a could/wont epic: a human decides."""
+    epics = _epics_module()
+    found = []
+    for row in stories:
+        ids = epics.story_epic_ids(row)
+        if len(ids) != 1 or ids[0] not in defined:
+            continue  # no epic or an unresolved one: epic-defined reports it
+        epic = defined[ids[0]][0]
+        goal = _plain(_cell(row, "Goal"))
+        if goal and epic.goal and (_goal_ids(goal) or {goal}) != (_goal_ids(epic.goal) or {epic.goal}):
+            found.append(_r("analysis.epic-consistency", CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]} serves {goal} but its epic {epic.id} serves {epic.goal}; "
+                            "a human confirms which goal is right", _loc(row)))
+        if _cell(row, "Priority").lower() == "must" and epic.priority.lower() in ("could", "wont"):
+            found.append(_r("analysis.epic-consistency", CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]} is must but its epic {epic.id} is {epic.priority.lower()}; "
+                            "a human confirms the priority", _loc(row)))
+    return _verdict("analysis.epic-consistency", found, "stories agree with their epics", path)
 
 
 def _user_stories(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     path = art.path
     stories, criteria = table_rows(path, "stories"), table_rows(path, "acceptance-criteria")
     results = _id_checks(stories, "US") + _id_checks(criteria, "AC")
-    from . import epics  # epics imports this module's helpers, so import it late
-    real = {e.line for e in epics.load_epics(path)}  # real rows only: the EP-NNN placeholder is not checked
-    results += _id_checks([r for r in table_rows(path, "epics") if r.line in real], "EP")
+    epic_rows = _epic_rows(path)  # real rows only: the EP-NNN placeholder is not checked
+    results += _id_checks(epic_rows, "EP")
     results += _story_roles(stories, root, path)
     covered = {s for c in criteria for s in _numbers(_cell(c, "Story"), "US")}
     missing = [_r("analysis.story-criteria", CheckStatus.FAILED,
@@ -167,10 +251,11 @@ def _user_stories(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     results += _verdict("analysis.criterion-gwt", gwt, "every criterion has Given, When and Then", path)
     results += _path_checks(stories, criteria, path)
     results += _goal_checks(stories, root, path, "analysis.story-goal", empty_is_open=True)
-    results += _priority(stories, path)
-    results += _source(stories + criteria, path)
+    results += _priority(stories + epic_rows, path)
+    results += _source(stories + criteria + epic_rows, path)
     results += _epic_checks(art, root, lang)
     items = [(s, _cell(s, n)) for s in stories for n in ("I want", "So that")]
+    items += [(e, _cell(e, n)) for e in epic_rows for n in ("Epic", "Outcome")]
     items += [(c, _cell(c, n)) for c in criteria for n in ("Given", "When", "Then")]
     return results + _terms(items, lang, path)
 
