@@ -51,3 +51,20 @@ Not run: Codex is not installed on the owner's machine. The Plus-plan capacity e
 ## Recommendation
 
 Fix 1, 2 and 4 in code and cases (no cost), run native with 3 runs per case or re-judge native answers with claude-batch (3), then repeat this pilot (about 1.5 USD, new consent) before the full series.
+
+## Repeat pilot (after the fixes)
+
+Fixes `e4f0c04..3c417b6`: the without arm sees no plugin files; the `disc-row` and `story-row-must` graders accept the correct phrasings and reject answers that pick a side; native answers are judged again by the primary judge and native runs 3 times per case; plugin readiness needs every skill with cases in the series. New series at commit `3c417b6`, cap 3 USD.
+
+| Measure | Value |
+| --- | --- |
+| Queue runs | 42 done, 0 errors, 119 requests |
+| Native runs | 21 (7 cases x 3) |
+| Pass with / without | 100% / 14% (delta +86 pp) |
+| Critical failures | 0 |
+| Flaky cases | none |
+| Judge agreement | claude-batch vs ollama: 19 common grades, 95% agree (1 ollama error); claude-batch vs the runner's haiku on native answers: 21 grades, 86% agree |
+| Fidelity | 7 of 7 (100%), both sides judged by claude-batch |
+| Cost | 1.94 USD: executor batch 0.59, native 1.32, judge claude-batch 0.03, ollama 0 |
+
+Cost per run at pilot prices: queue about 0.014 USD, native about 0.063 USD, judge about 0.0005 USD per item. The `plan` estimate (3 turns x 0.02 USD) is about 4 times the real queue cost; it stays the cap basis because it is conservative.
