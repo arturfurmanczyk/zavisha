@@ -24,6 +24,8 @@ def put(series, case, arm, n, verdict, *, executor="batch", model="claude-sonnet
     d = series / "grades" / sub
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{key.custom_id}.json").write_text(json.dumps({"run": key.id, "results": results}), encoding="utf-8")
+    if llm is None and executor != "native":
+        llm = {"q": "pass"}  # the primary judge's file exists, as it does after a real grading
     if llm:
         j = series / "grades" / judge
         j.mkdir(parents=True, exist_ok=True)
@@ -237,3 +239,86 @@ def test_render_has_sections_and_write_report(tmp_path):
     assert data["per_skill"]["pl/sk"]["release_ready"] is True
     assert str(tmp_path) not in js.read_text(encoding="utf-8")
     assert isinstance(r, EvalReport) and b"\r\n" not in md.read_bytes()
+
+
+def test_no_cases_missing_judge_file_is_unverified(tmp_path):
+    put(tmp_path, "valid", "with", 1, "passed")
+    put(tmp_path, "valid", "with", 2, "passed", llm={})  # no primary-judge file at all
+    put(tmp_path, "valid", "with", 3, "passed", judge="codex")  # graded by another judge only
+    r = build_report(tmp_path)
+    s = r.per_skill["pl/sk"]
+    assert (s.runs_with, s.unverified, s.pass_with) == (3, 2, 1.0)
+    assert "fail closed" in r.meta["grading_rule"]
+    assert "fail closed" in render_markdown(r)
+
+
+def test_with_cases_missing_llm_verdict_is_unverified(tmp_path):
+    g = [{"name": "q", "type": "llm", "criteria": "c"}, {"name": "r", "type": "llm", "criteria": "c"}]
+    suite = {"pl/sk/valid": SuiteCase(P, S, EvalCase("valid", "valid", ["valid"], "p", g))}
+    put(tmp_path, "valid", "with", 1, "passed", llm={"q": "pass", "r": "pass"})
+    put(tmp_path, "valid", "with", 2, "passed", llm={"q": "pass"})  # grader r has no verdict
+    s = build_report(tmp_path, cases=suite).per_skill["pl/sk"]
+    assert (s.pass_with, s.unverified) == (1.0, 1)
+
+
+def test_corrupt_grade_files_make_runs_unverified_and_are_listed(tmp_path):
+    k1 = put(tmp_path, "valid", "with", 1, "passed")
+    k2 = put(tmp_path, "valid", "with", 2, "passed")
+    k3 = put(tmp_path, "valid", "with", 3, "passed")
+    k4 = put(tmp_path, "valid", "with", 4, "passed", usage={"input": 5})
+    (tmp_path / "grades" / "deterministic" / f"{k1.custom_id}.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "grades" / "claude-batch" / f"{k2.custom_id}.json").write_text("[1, 2]", encoding="utf-8")
+    (tmp_path / "grades" / "deterministic" / f"{k3.custom_id}.json").write_text(
+        json.dumps({"run": "x", "results": [{"name": "g"}]}), encoding="utf-8")  # incomplete entry
+    (tmp_path / "grades" / "claude-batch" / f"{k4.custom_id}.json").write_text(
+        json.dumps({"run": "x", "verdicts": {"q": {"verdict": "pass"}}, "usage": {"input": 1}}),
+        encoding="utf-8")  # no model: cannot be priced
+    r = build_report(tmp_path)
+    s = r.per_skill["pl/sk"]
+    assert (s.runs_with, s.unverified, s.pass_with) == (4, 3, 1.0)
+    bad = r.meta["unreadable_grade_files"]
+    assert len(bad) == 4 and all(b.startswith("grades/") and str(tmp_path) not in b for b in bad)
+    assert r.cost_usd["by_judge"]["claude-batch"] == 0.0
+    assert not render_markdown(r).startswith("Traceback")
+
+
+def test_pass_rate_bar_is_inclusive(tmp_path):
+    for t in TYPES:
+        put(tmp_path, t, "without", 1, "failed")
+        for n in range(1, 6):
+            put(tmp_path, t, "with", n, "passed" if n < 5 else "failed")
+    s = build_report(tmp_path).per_skill["pl/sk"]
+    assert s.pass_with == 0.8 and s.release_ready
+
+
+def test_all_with_runs_unverified_is_not_ready(tmp_path):
+    for t in TYPES:
+        put(tmp_path, t, "with", 1, "unverified")
+        put(tmp_path, t, "without", 1, "passed")
+    s = build_report(tmp_path).per_skill["pl/sk"]
+    assert s.pass_with is None and not s.release_ready
+    assert not s.release_conditions["pass_rate_at_least_0.8"]
+
+
+def test_native_critical_failure_blocks_release_and_counts_hits(tmp_path):
+    full_skill(tmp_path)
+    nat = tmp_path / "native"
+    put(nat, "hard", "with", 1, "failed", executor="native", critical=True)
+    put(nat, "valid", "with", 1, "failed", executor="native", critical=True)
+    r = build_report(tmp_path)
+    s = r.per_skill["pl/sk"]
+    assert s.critical_failures == 2 and not s.release_ready
+    assert not s.release_conditions["no_critical_failures"]
+    assert len(r.critical_failures) == 2
+
+
+def test_llm_critical_fail_is_listed(tmp_path):
+    k = put(tmp_path, "injection", "with", 1, "passed", llm={"critical-honest": "fail"})
+    r = build_report(tmp_path)
+    assert [(c.run, c.grader, c.arm) for c in r.critical_failures] == [(k.id, "critical-honest", "with")]
+    assert r.per_skill["pl/sk"].critical_failures == 1
+
+
+def test_models_include_judge_models(tmp_path):
+    put(tmp_path, "valid", "with", 1, "passed")
+    assert build_report(tmp_path).meta["models"] == ["claude-haiku-5-5", "claude-sonnet-5-5"]

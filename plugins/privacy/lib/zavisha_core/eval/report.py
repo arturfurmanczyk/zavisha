@@ -64,24 +64,62 @@ class EvalReport:
 # ----- reading the series ----------------------------------------------------------------------------
 
 
-def _read_json(path: Path) -> dict | None:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
+class _Ctx:
+    """Where grade files are read from, which of them were unusable and which judge models they name."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.bad: set[str] = set()
+        self.models: set[str] = set()
+
+    def rel(self, path: Path) -> str:
+        try:
+            return path.relative_to(self.root).as_posix()
+        except ValueError:
+            return path.name
+
+    def read(self, path: Path) -> dict | None:
+        """The JSON object in `path`; None when absent. A corrupt file is None too and is listed."""
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            self.bad.add(self.rel(path))
+            return None
+        if not isinstance(data, dict):
+            self.bad.add(self.rel(path))
+            return None
+        return data
 
 
-def _det_results(series_dir: Path, sub: str, cid: str) -> list[GraderResult] | None:
-    data = _read_json(series_dir / "grades" / sub / f"{cid}.json")
+def _det_results(ctx: _Ctx, series_dir: Path, sub: str, cid: str) -> list[GraderResult] | None:
+    path = series_dir / "grades" / sub / f"{cid}.json"
+    data = ctx.read(path)
     if data is None:
         return None
-    return [GraderResult(r["name"], r["status"], r.get("explanation", ""), bool(r.get("critical")))
-            for r in data.get("results", [])]
+    try:
+        return [GraderResult(r["name"], r["status"], r.get("explanation", ""), bool(r.get("critical")))
+                for r in data["results"]]
+    except (KeyError, TypeError, AttributeError):
+        ctx.bad.add(ctx.rel(path))
+        return None
 
 
-def _judge_verdicts(series_dir: Path, judge: str, cid: str) -> dict[str, str]:
-    data = _read_json(series_dir / "grades" / judge / f"{cid}.json") or {}
-    return {name: str(v.get("verdict")) for name, v in (data.get("verdicts") or {}).items()}
+def _judge_verdicts(ctx: _Ctx, series_dir: Path, judge: str, cid: str) -> dict[str, str] | None:
+    """grader -> verdict from one judge file; None when the file is absent or unusable."""
+    path = series_dir / "grades" / judge / f"{cid}.json"
+    data = ctx.read(path)
+    if data is None:
+        return None
+    try:
+        out = {str(name): str(v["verdict"]) for name, v in data["verdicts"].items()}
+    except (KeyError, TypeError, AttributeError):
+        ctx.bad.add(ctx.rel(path))
+        return None
+    if isinstance(data.get("model"), str):
+        ctx.models.add(data["model"])
+    return out
 
 
 def _expected_llm(cases: dict[str, SuiteCase] | None, rec: RunRecord) -> list[str]:
@@ -102,17 +140,23 @@ class _Run:
     llm: dict[str, str]
 
 
-def _evaluate(series_dir: Path, det_sub: str, judge: str, cases: dict[str, SuiteCase] | None) -> list[_Run]:
+def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict[str, SuiteCase] | None,
+              queue: bool) -> list[_Run]:
+    """Verdict per record. Fail closed: a queue run with no usable primary-judge file is unverified when
+    the cases are unknown (it may hold llm graders), and a missing verdict of an expected llm grader is too."""
     runs: list[_Run] = []
     for rec in load_records(series_dir).values():
         cid = rec.key.custom_id
-        results = _det_results(series_dir, det_sub, cid)
-        llm = _judge_verdicts(series_dir, judge, cid)
+        results = _det_results(ctx, series_dir, det_sub, cid)
+        judged = _judge_verdicts(ctx, series_dir, judge, cid)
+        llm = judged or {}
         if results is None:  # never graded: not a pass
             verdict = "failed" if rec.status == "done" and rec.stop == "max_turns" else "unverified"
             results = []
         else:
             verdict = record_verdict(rec, results, llm, _expected_llm(cases, rec))
+            if verdict == "passed" and queue and cases is None and judged is None:
+                verdict = "unverified"
         runs.append(_Run(rec, verdict, results, llm))
     return runs
 
@@ -152,8 +196,10 @@ def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, Sui
         by_skill.setdefault(skill, [])
         suite_cases.setdefault(skill, set()).add(sc.case.id)
         suite_types[(skill, sc.case.id)] = sc.case.type
-    crit_native = Counter(f"{r.rec.key.plugin}/{r.rec.key.skill}" for r in native_runs
-                          if r.rec.key.arm == "with" and _critical_hits(r))
+    crit_native: Counter = Counter()
+    for r in native_runs:
+        if r.rec.key.arm == "with":
+            crit_native[f"{r.rec.key.plugin}/{r.rec.key.skill}"] += len(_critical_hits(r))
     uncovered: list[str] = []
     out: dict[str, SkillStats] = {}
     for skill in sorted(by_skill):
@@ -202,11 +248,11 @@ def _critical_list(runs: list[_Run]) -> list[CriticalFailure]:
     return sorted(rows, key=lambda c: (c.run, c.grader))
 
 
-def _judge_agreement(series_dir: Path) -> dict[str, dict]:
+def _judge_agreement(ctx: _Ctx, series_dir: Path) -> dict[str, dict]:
     root = series_dir / "grades"
     judges = sorted(p.name for p in root.iterdir() if p.is_dir() and p.name not in _NON_JUDGE_DIRS) \
         if root.is_dir() else []
-    data = {j: {p.stem: _judge_verdicts(series_dir, j, p.stem) for p in (root / j).glob("*.json")}
+    data = {j: {p.stem: _judge_verdicts(ctx, series_dir, j, p.stem) or {} for p in (root / j).glob("*.json")}
             for j in judges}
     out: dict[str, dict] = {}
     for a, b in itertools.combinations(judges, 2):
@@ -243,13 +289,11 @@ def _case_key(r: _Run) -> str:
     return f"{k.plugin}/{k.skill}/{k.case}"
 
 
-def _costs(series_dir: Path, runs: list[_Run], native_runs: list[_Run], prices: dict) -> dict:
+def _costs(ctx: _Ctx, series_dir: Path, runs: list[_Run], native_runs: list[_Run], prices: dict) -> dict:
     by_exec: dict[str, float] = {}
     for r in runs:
-        if r.rec.executor == "batch":
-            by_exec["batch"] = by_exec.get("batch", 0.0) + cost(r.rec.usage, r.rec.model, prices, batch=True)
-        else:
-            by_exec[r.rec.executor] = by_exec.get(r.rec.executor, 0.0) + r.rec.cost_usd
+        by_exec[r.rec.executor] = by_exec.get(r.rec.executor, 0.0) + (
+            cost(r.rec.usage, r.rec.model, prices, batch=True) if r.rec.executor == "batch" else 0.0)
     if native_runs:
         by_exec["native"] = sum(r.rec.cost_usd for r in native_runs)
     by_judge: dict[str, float] = {}
@@ -259,8 +303,11 @@ def _costs(series_dir: Path, runs: list[_Run], native_runs: list[_Run], prices: 
         total = 0.0
         if judge == PAID_JUDGE:
             for p in sorted((root / judge).glob("*.json")):
-                d = json.loads(p.read_text(encoding="utf-8"))
-                total += cost(d.get("usage") or {}, d["model"], prices, batch=True)
+                d = ctx.read(p)
+                try:
+                    total += cost(d.get("usage") or {}, d["model"], prices, batch=True)
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    ctx.bad.add(ctx.rel(p))  # skipped: cannot be priced
         by_judge[judge] = total
     by_exec = dict(sorted(by_exec.items()))
     return {"total": sum(by_exec.values()) + sum(by_judge.values()),
@@ -274,9 +321,10 @@ def _costs(series_dir: Path, runs: list[_Run], native_runs: list[_Run], prices: 
 def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
                  cases: dict[str, SuiteCase] | None = None, today: str | None = None) -> EvalReport:
     series_dir = Path(series_dir)
-    runs = _evaluate(series_dir, "deterministic", primary_judge, cases)
+    ctx = _Ctx(series_dir)
+    runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases, queue=True)
     sub = native_dir(series_dir)
-    native_runs = _evaluate(sub, "native", NATIVE_JUDGE, cases) if (sub / "runs").is_dir() else []
+    native_runs = _evaluate(ctx, sub, "native", NATIVE_JUDGE, cases, queue=False) if (sub / "runs").is_dir() else []
     per_skill, uncovered = _skill_stats(runs, native_runs, cases)
     plugins: dict[str, list[str]] = {}
     for skill in per_skill:
@@ -290,10 +338,17 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
         "models": sorted({r.rec.model for r in runs + native_runs}),
         "runs": {"queue": len(runs), "native": len(native_runs)},
         "uncovered_cases": uncovered,
+        "grading_rule": "fail closed: " + (
+            "a queue run needs every expected llm verdict from the primary judge" if cases is not None else
+            "cases unknown, so a queue run without a primary-judge grade file is unverified"),
         "case_types_source": "suite" if cases is not None else "inferred from case ids in the run records",
     }
-    return EvalReport(per_skill, per_plugin, _critical_list(runs + native_runs), _judge_agreement(series_dir),
-                      _fidelity(runs, native_runs), _costs(series_dir, runs, native_runs, load_prices()), meta)
+    agreement = _judge_agreement(ctx, series_dir)
+    costs = _costs(ctx, series_dir, runs, native_runs, load_prices())
+    meta["models"] = sorted({r.rec.model for r in runs + native_runs} | ctx.models)
+    meta["unreadable_grade_files"] = sorted(ctx.bad)
+    return EvalReport(per_skill, per_plugin, _critical_list(runs + native_runs), agreement,
+                      _fidelity(runs, native_runs), costs, meta)
 
 
 def _pct(x: float | None) -> str:
@@ -344,6 +399,10 @@ def render_markdown(r: EvalReport) -> str:
     L += [f"- Executor {k}: ${v:.2f}" for k, v in c["by_executor"].items()]
     L += [f"- Judge {k}: ${v:.2f}" for k, v in c["by_judge"].items()]
     L += ["", "## Method and limits", "",
+          f"- Grading rule ({r.meta['grading_rule']}). A missing, unreadable or incomplete grade file leaves "
+          "the run unverified, never passed."
+          + (" Unreadable files: " + ", ".join(r.meta["unreadable_grade_files"]) + "."
+             if r.meta["unreadable_grade_files"] else ""),
           f"- Date {r.meta['date']}; models: {', '.join(r.meta['models']) or 'none'}; "
           f"primary judge {r.meta['primary_judge']}.",
           "- A run passes only with no execution error, every scored regex and tool_used grader passed, and "
