@@ -871,3 +871,28 @@ def test_grade_claude_batch_budget_counts_native_items(tmp_path, env, monkeypatc
     assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd",
                      str(already + 1e-6), "--poll", "0"]) == 2
     assert "limit" in capsys.readouterr().err and fake.created == []
+
+
+# ----- post-pilot fix 4: the report judges a plugin against all its skills with cases -------------------------
+
+
+def test_report_names_a_plugin_ready_only_with_all_its_skills(tmp_path, env, monkeypatch, capsys):
+    import shutil as _sh
+    plugins = tmp_path / "plugins"
+    _sh.copytree(DEMO_PLUGINS, plugins)
+    _sh.copytree(plugins / "demo" / "evals" / "extract-terms", plugins / "demo" / "evals" / "other-skill")
+    series = tmp_path / "series"
+    assert cli.main(["plan", "--out", str(series), "--plugins-root", str(plugins), "--runs", "1",
+                     "--skills", "extract-terms"]) == 0
+    fake = FakeBatchClient(_script(series))
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 0
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"]) == 0
+    capsys.readouterr()
+    cli.main(["report", "--series", str(series)])
+    report = json.loads((series / "report.json").read_text(encoding="utf-8"))
+    assert report["per_skill"]["demo/extract-terms"]["release_ready"] is True
+    assert report["per_plugin"]["demo"]["release_ready"] is False
+    assert report["per_plugin"]["demo"]["missing_skills"] == ["other-skill"]
+    md = (series / "report.md").read_text(encoding="utf-8")
+    assert "Plugins ready for 1.0.0: none" in md and "1 of 2 skills with cases not in the series" in md

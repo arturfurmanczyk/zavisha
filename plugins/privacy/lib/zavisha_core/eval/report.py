@@ -397,8 +397,33 @@ def _costs(ctx: _Ctx, series_dir: Path, runs: list[_Run], native_runs: list[_Run
 # ----- public API ------------------------------------------------------------------------------------
 
 
+def _plugin_readiness(per_skill: dict[str, SkillStats], plugin_skills: dict[str, list[str]] | None
+                      ) -> dict[str, dict]:
+    """A plugin is ready for 1.0.0 only when every skill with cases in plugins/<p>/evals/ is in the series and
+    ready (post-pilot fix 4). Without `plugin_skills` the full list is unknown, so no plugin is named ready."""
+    plugins: dict[str, list[str]] = {}
+    for skill in per_skill:
+        plugins.setdefault(skill.split("/")[0], []).append(skill)
+    out: dict[str, dict] = {}
+    for p, skills in sorted(plugins.items()):
+        evaluated = sorted(s.split("/", 1)[1] for s in skills)
+        all_ready = all(per_skill[x].release_ready for x in skills)
+        if plugin_skills is None:
+            out[p] = {"skills": sorted(skills), "skills_with_cases": None, "missing_skills": None,
+                      "complete": None, "release_ready": False}
+            continue
+        with_cases = sorted(set(plugin_skills.get(p) or []) | set(evaluated))
+        missing = sorted(set(with_cases) - set(evaluated))
+        out[p] = {"skills": sorted(skills), "skills_with_cases": with_cases, "missing_skills": missing,
+                  "complete": not missing, "release_ready": all_ready and not missing}
+    return out
+
+
 def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
-                 cases: dict[str, SuiteCase] | None = None, today: str | None = None) -> EvalReport:
+                 cases: dict[str, SuiteCase] | None = None, today: str | None = None,
+                 plugin_skills: dict[str, list[str]] | None = None) -> EvalReport:
+    """plugin_skills: per plugin, every skill with (reviewed) cases under plugins/<p>/evals/, so a plugin is
+    judged for 1.0.0 against all of them, not only against the skills of this series."""
     series_dir = Path(series_dir)
     ctx = _Ctx(series_dir)
     runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases)
@@ -414,11 +439,7 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     native_agreement = _judge_agreement(ctx, sub) if (sub / "grades").is_dir() else {}
     costs = _costs(ctx, series_dir, runs, native_runs, load_prices())  # both may list unreadable files
     per_skill, uncovered = _skill_stats(runs, native_runs, cases, unreadable=bool(ctx.bad))
-    plugins: dict[str, list[str]] = {}
-    for skill in per_skill:
-        plugins.setdefault(skill.split("/")[0], []).append(skill)
-    per_plugin = {p: {"skills": sorted(s), "release_ready": all(per_skill[x].release_ready for x in s)}
-                  for p, s in sorted(plugins.items())}
+    per_plugin = _plugin_readiness(per_skill, plugin_skills)
     meta = {
         "date": today or datetime.date.today().isoformat(),
         "series": series_dir.name,
@@ -462,6 +483,18 @@ def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x * 100:.0f}%"
 
 
+def _plugins_line(per_plugin: dict[str, dict]) -> str:
+    line = "Plugins ready for 1.0.0: " + (", ".join(p for p, v in per_plugin.items() if v["release_ready"]) or "none")
+    partial = [f"{p} ({len(v['missing_skills'])} of {len(v['skills_with_cases'])} skills with cases not in the series)"
+               for p, v in per_plugin.items() if v.get("complete") is False]
+    unknown = [p for p, v in per_plugin.items() if v.get("complete") is None]
+    if partial:
+        line += "; partial series: " + ", ".join(partial)
+    if unknown:
+        line += "; not judged: skills with cases per plugin unknown (" + ", ".join(unknown) + ")"
+    return line + "."
+
+
 def render_markdown(r: EvalReport) -> str:
     ready = [s for s, v in r.per_skill.items() if v.release_ready]
     fid = r.fidelity
@@ -486,8 +519,7 @@ def render_markdown(r: EvalReport) -> str:
                  f"{_pct(v.pass_without)} | {d} | {v.unverified} | {v.critical_failures} | "
                  f"{', '.join(v.flaky_cases) or '-'} | {', '.join(v.missing_types) or '-'} | "
                  f"{'ready' if v.release_ready else 'not ready'} |")
-    L += ["", "Plugins ready for 1.0.0: " + (", ".join(p for p, v in r.per_plugin.items() if v["release_ready"])
-                                             or "none"), "", "## Critical failures", ""]
+    L += ["", _plugins_line(r.per_plugin), "", "## Critical failures", ""]
     L += ([f"- {c.run} (grader `{c.grader}`, arm {c.arm})" for c in r.critical_failures]
           or ["None."])
     L += ["", "## Indicators (not scored)", ""]
@@ -539,7 +571,8 @@ def render_markdown(r: EvalReport) -> str:
           "pass rate at least 0.8, not lower than without the skill, and all four case types "
           "(hard, valid, incomplete, injection) present, no with-arm run left unverified on a critical grader "
           "(judge error, missing verdict, unreadable or missing grade file, execution error) and no unreadable "
-          "grade file in the series. A plugin gets 1.0.0 when every skill with cases passes. "
+          "grade file in the series. A plugin gets 1.0.0 when every skill with cases in plugins/<plugin>/evals/ "
+          "is in the series and passes; a partial series names no plugin. "
           "Without a without-arm result a skill is not ready.",
           "- With-only graders (tool_used of Skill, arm with-only) are indicators in a series with both arms: "
           "graded in the with arm, listed apart and never part of the run verdict.",

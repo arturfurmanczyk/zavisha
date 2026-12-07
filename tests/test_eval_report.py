@@ -580,3 +580,30 @@ def test_fidelity_counts_runs_per_side_and_costs_native_rejudging(tmp_path):
     row = r.fidelity["cases"][0]
     assert (row["native_runs"], row["queue_runs"]) == (1, 3)
     assert r.cost_usd["by_judge"]["claude-batch"] > 0  # haiku input priced at batch rate
+
+
+# ----- post-pilot fix 4: a plugin is named ready only when every skill with cases is in the series -----------
+
+
+def test_plugin_ready_only_when_every_skill_with_cases_is_in_the_series(tmp_path):
+    full_skill(tmp_path, skill="a")
+    full_skill(tmp_path, skill="b")
+    r = build_report(tmp_path, plugin_skills={"pl": ["a", "b"]})
+    assert r.per_plugin["pl"]["release_ready"] is True and r.per_plugin["pl"]["missing_skills"] == []
+    assert "Plugins ready for 1.0.0: pl" in render_markdown(r)
+
+    r = build_report(tmp_path, plugin_skills={"pl": ["a", "b", "c", "d"]})
+    pl = r.per_plugin["pl"]
+    assert pl["release_ready"] is False and pl["complete"] is False
+    assert pl["missing_skills"] == ["c", "d"] and pl["skills_with_cases"] == ["a", "b", "c", "d"]
+    md = render_markdown(r)
+    assert "Plugins ready for 1.0.0: none" in md
+    assert "partial series: pl (2 of 4 skills with cases not in the series)" in md
+
+
+def test_plugin_readiness_unknown_without_the_list_of_skills_with_cases(tmp_path):
+    full_skill(tmp_path, skill="a")
+    r = build_report(tmp_path)
+    assert r.per_skill["pl/a"].release_ready and r.per_plugin["pl"]["release_ready"] is False
+    assert r.per_plugin["pl"]["complete"] is None
+    assert "not judged: skills with cases per plugin unknown" in render_markdown(r)

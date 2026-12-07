@@ -597,9 +597,22 @@ def cmd_local(args) -> int:
     return 0
 
 
+def _plugin_skills(meta: dict, cases: dict[str, SuiteCase]) -> dict[str, list[str]]:
+    """Per plugin of the series, every skill with reviewed cases under plugins/<p>/evals/ (not only the series'
+    skills), so the report names a plugin ready for 1.0.0 only when all of them were evaluated."""
+    plugins = sorted({sc.plugin for sc in cases.values()})
+    found = discover(Path(meta["plugins_root"]), plugins) if plugins else []
+    out: dict[str, set[str]] = {}
+    for sc in found:
+        if not sc.case.draft:
+            out.setdefault(sc.plugin, set()).add(sc.skill)
+    return {p: sorted(s) for p, s in out.items()}
+
+
 def cmd_report(args) -> int:
     series, meta = _load_series(args.series)
-    report = build_report(series, cases=_cases(meta))
+    cases = _cases(meta)
+    report = build_report(series, cases=cases, plugin_skills=_plugin_skills(meta, cases))
     md, js = write_report(report, Path(args.out).resolve() if args.out else series)
     print(render_markdown(report))
     print(f"Written {md} and {js}")
