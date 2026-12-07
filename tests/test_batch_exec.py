@@ -256,8 +256,8 @@ def test_guard_false_stops_before_submit(tmp_path, plugins):
     series = tmp_path / "series"
     asked = []
 
-    def guard(n):
-        asked.append(n)
+    def guard(pending):
+        asked.append(len(pending))
         return len(asked) == 1
 
     total = run_series(series, cases, client, MODEL, keys, plugins, guard=guard, sleep=_no_sleep)

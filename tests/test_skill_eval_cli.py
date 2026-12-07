@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from fakes.fake_batches import FakeBatchClient, errored, succeeded
-from zavisha_core.eval.budget import spent
+from zavisha_core.eval.budget import open_rounds_charge, spent
 from zavisha_core.eval.judges import _vote_id
 from zavisha_core.eval.native import ledger_path, native_dir
 from zavisha_core.eval.suite import RunKey, RunRecord, save_record
@@ -46,6 +46,7 @@ def env(monkeypatch):
 
     monkeypatch.setattr(cli, "make_client", refuse_client)
     monkeypatch.setattr(cli, "run_bounded", refuse_run)
+    monkeypatch.setattr(cli, "git_info", lambda path: {"git_commit": "c0ffee", "git_dirty": False})
     monkeypatch.setenv("ZAVISHA", FAKE_KEY)
     return made
 
@@ -474,7 +475,9 @@ def test_grade_counts_reasks_of_votes_that_failed_in_the_open_round(tmp_path, en
     fake.crash = True
     with pytest.raises(_Crash):
         cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"])
-    before = spent(series)
+    charge = open_rounds_charge(series)
+    assert charge > 0                                   # the open round counts at its estimate (C2)
+    before = spent(series) - charge                     # applied money only
     capsys.readouterr()
     # The open round is collected (always allowed); its failed vote must be asked again and that costs money.
     limit = before + 0.0000001
@@ -520,3 +523,223 @@ def test_native_cap_is_floored_to_4_decimals(tmp_path, env, monkeypatch):
     assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "1.23456789"]) == 0
     cmd = runner.calls[0]["cmd"]
     assert cmd[cmd.index("--max-cost-usd") + 1] == "1.2345"
+
+
+# ----- C2: an open round of the other kind counts against --max-usd -------------------------------------
+
+
+def _open_judge_round(series, votes=100, chars=300_000):
+    """A submitted, unapplied claude-batch judge round (a grade that crashed after submit)."""
+    d = series / "judge_rounds"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "1.json").write_text(json.dumps({
+        "batch_id": "msgbatch_open", "judge": "claude-batch", "model": "claude-haiku-5-5",
+        "votes": {f"j{i}": f"r__q{i}" for i in range(votes)}, "prompt_chars": [chars] * votes,
+        "submitted_at": "2026-12-07T00:00:00+00:00", "applied": False}), encoding="utf-8")
+    return open_rounds_charge(series)
+
+
+def _open_executor_round(series, n_tokens=1_000_000):
+    """A submitted, unapplied executor round (a run that crashed after submit) over runs with a big last turn."""
+    runs, state = {}, {}
+    for k in keys_of(series):
+        save_record(series, RunRecord(k, "batch", "claude-sonnet-5-5", "pending", 1, "tool_use", "", ["Read"], [],
+                                      {"input": n_tokens, "output": 0}, 0.0, None,
+                                      turn_usage=[{"input": n_tokens, "output": 0}]))
+        runs[k.custom_id], state[k.custom_id] = k.id, [1, 0]
+    d = series / "rounds"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "1.json").write_text(json.dumps({"batch_id": "msgbatch_exec", "runs": runs, "state": state,
+                                          "submitted_at": "2026-12-07T00:00:00+00:00", "applied": False}),
+                              encoding="utf-8")
+    return open_rounds_charge(series)
+
+
+def test_run_counts_an_open_judge_round(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    charge = _open_judge_round(series)
+    assert charge > 0.3 and spent(series) == pytest.approx(charge)
+    fake = FakeBatchClient(_script(series))
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    # without the open round 8 first turns x 0.02 = 0.16 would fit in charge
+    code = cli.main(["run", "--series", str(series), "--max-usd", str(charge + 0.1), "--poll", "0"])
+    assert code == 2 and "budget" in capsys.readouterr().err
+    assert fake.created == []
+    assert cli.main(["run", "--series", str(series), "--max-usd", str(charge + 0.2), "--poll", "0"]) == 0
+    assert len(fake.created) == 1
+
+
+def test_native_counts_an_open_judge_round(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    charge = _open_judge_round(series)
+    runner = FakeRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    argv = ["native", "--series", str(series), "--plugin", "demo", "--cases", "extract-terms/valid"]
+    assert cli.main([*argv, "--max-usd", str(charge)]) == 2  # nothing left once the open round is counted
+    assert runner.calls == [] and "budget" in capsys.readouterr().err
+    assert cli.main([*argv, "--max-usd", str(round(charge + 1, 4))]) == 0
+    cap = float(runner.calls[0]["cmd"][runner.calls[0]["cmd"].index("--max-cost-usd") + 1])
+    assert cap <= 1.0 + 1e-9
+
+
+def test_grade_counts_an_open_executor_round(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    k = next(k for k in keys_of(series) if k.case == "valid" and k.arm == "with")
+    save_record(series, RunRecord(k, "batch", "claude-sonnet-5-5", "done", 1, "end_turn", ANSWERS["valid"], [],
+                                  [], {"input": 10, "output": 10}, 0.0, None))
+    other = [x for x in keys_of(series) if x != k]
+    runs = {x.custom_id: x.id for x in other}
+    for x in other:
+        save_record(series, RunRecord(x, "batch", "claude-sonnet-5-5", "pending", 1, "tool_use", "", [], [],
+                                      {"input": 1_000_000, "output": 0}, 0.0, None,
+                                      turn_usage=[{"input": 1_000_000, "output": 0}]))
+    (series / "rounds").mkdir()
+    (series / "rounds" / "1.json").write_text(json.dumps({
+        "batch_id": "msgbatch_exec", "runs": runs, "state": {x.custom_id: [1, 0] for x in other},
+        "applied": False}), encoding="utf-8")
+    charge = open_rounds_charge(series)
+    assert charge == pytest.approx(7 * 1.5 * 1.0)  # 7 runs x last turn (1M input = 1.0 USD) x GROWTH
+    fake = FakeBatchClient(_script(series))
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    applied = spent(series) - charge
+    code = cli.main(["grade", "--series", str(series), "--judge", "claude-batch",
+                     "--max-usd", str(applied + 0.5), "--poll", "0"])
+    assert code == 2 and "budget" in capsys.readouterr().err and fake.created == []
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch",
+                     "--max-usd", str(spent(series) + 0.5), "--poll", "0"]) == 0
+    assert len(fake.created) == 1
+
+
+def test_native_counts_an_open_executor_round(tmp_path, env, monkeypatch, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    charge = _open_executor_round(series)
+    assert charge == pytest.approx(8 * 1.5)
+    runner = FakeRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    argv = ["native", "--series", str(series), "--plugin", "demo", "--cases", "extract-terms/valid"]
+    applied = spent(series) - charge
+    assert cli.main([*argv, "--max-usd", str(applied + charge)]) == 2
+    assert runner.calls == []
+    assert cli.main([*argv, "--max-usd", str(applied + charge + 2)]) == 0
+    cap = float(runner.calls[0]["cmd"][runner.calls[0]["cmd"].index("--max-cost-usd") + 1])
+    assert cap <= 2.0 + 1e-9
+
+
+def test_status_shows_open_round_charge(tmp_path, env, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    charge = _open_judge_round(series, votes=2, chars=10)
+    capsys.readouterr()
+    assert cli.main(["status", "--series", str(series)]) == 0
+    out = capsys.readouterr().out
+    assert f"open rounds not yet priced, at their estimate: {cli._usd(charge)}" in out
+    assert "open judge rounds: 1 (1.json)" in out
+
+
+def test_chain_crash_run_grade_native_run_never_passes_max_usd(tmp_path, env, monkeypatch, capsys):
+    """run crashes after submit -> grade -> native -> run: the cumulative cap holds at every step."""
+    series = plan(tmp_path, "--runs", "1")
+    big = {"input_tokens": 200_000, "output_tokens": 0}
+    read = {"type": "tool_use", "id": "toolu_1", "name": "Read",
+            "input": {"file_path": "C:/plugins/demo/skills/extract-terms/SKILL.md"}}
+    script = _script(series)
+    for k in keys_of(series):
+        text = ANSWERS[k.case] if k.arm == "with" else "I cannot help with that."
+        script[k.custom_id] = [succeeded([read], "tool_use", big),
+                               succeeded([{"type": "text", "text": text}], "end_turn", big)]
+    fake = CrashOnFirstPoll(script)
+    fake.crash = False
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    runner = FakeRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: {"claude": "C:/fake/claude.exe"}.get(name, cli.shutil.which(name)))
+    cap = 4.0
+    # round 1 (8 x 0.2 = 1.6 USD) applied; round 2 submitted, then the process dies
+    real_status = fake.status
+    calls = {"n": 0}
+
+    def status(batch_id):
+        calls["n"] += 1
+        if batch_id == "msgbatch_fake_2" and calls.setdefault("crashed", 0) == 0:
+            calls["crashed"] = 1
+            raise _Crash()
+        return real_status(batch_id)
+    monkeypatch.setattr(fake, "status", status)
+    with pytest.raises(_Crash):
+        cli.main(["run", "--series", str(series), "--max-usd", str(cap), "--poll", "0"])
+    assert calls["crashed"] == 1 and open_rounds_charge(series) > 0
+    assert spent(series) <= cap + 1e-9
+    for argv in (["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", str(cap), "--poll", "0"],
+                 ["native", "--series", str(series), "--plugin", "demo", "--max-usd", str(cap)],
+                 ["run", "--series", str(series), "--max-usd", str(cap), "--poll", "0"],
+                 ["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", str(cap), "--poll", "0"]):
+        cli.main(argv)
+        assert spent(series) <= cap + 1e-9, argv
+    assert open_rounds_charge(series) == 0.0
+
+
+# ----- I5: what a series evaluated is recorded at plan time ---------------------------------------------
+
+
+def test_tree_digest_stable_and_content_sensitive(tmp_path):
+    from zavisha_core.eval.suite import tree_digest
+    a, b = tmp_path / "a", tmp_path / "b"
+    for d, order in ((a, ("x.md", "sub/y.md")), (b, ("sub/y.md", "x.md"))):
+        for name in order:
+            (d / name).parent.mkdir(parents=True, exist_ok=True)
+            (d / name).write_bytes(b"same " + name.encode())
+    assert tree_digest(a) == tree_digest(b) and len(tree_digest(a)) == 64
+    (b / "x.md").write_bytes(b"changed")
+    assert tree_digest(a) != tree_digest(b)
+    (a / "__pycache__").mkdir()
+    (a / "__pycache__" / "m.pyc").write_bytes(b"cache")
+    assert tree_digest(a) == tree_digest(tmp_path / "a")
+    assert tree_digest(tmp_path / "missing") is None
+
+
+def test_plan_records_skill_digests_and_commit_and_report_shows_them(tmp_path, env, capsys):
+    series = plan(tmp_path, "--runs", "1")
+    meta = json.loads((series / "series.json").read_text(encoding="utf-8"))
+    ev = meta["evaluated"]
+    assert set(ev["skills"]) == {"demo/extract-terms"} and len(ev["skills"]["demo/extract-terms"]) == 64
+    assert set(ev["cases"]) == {"demo/extract-terms"} and ev["git_commit"] == "c0ffee"
+    assert "git commit c0ffee" in capsys.readouterr().out
+    cli.main(["report", "--series", str(series)])
+    report = json.loads((series / "report.json").read_text(encoding="utf-8"))
+    assert report["meta"]["evaluated"]["skills"] == ev["skills"]
+    assert ev["skills"]["demo/extract-terms"][:12] in (series / "report.md").read_text(encoding="utf-8")
+    assert cli.main(["status", "--series", str(series)]) == 0
+    assert "evaluated: git commit c0ffee; 1 skill digest(s)" in capsys.readouterr().out
+
+
+def test_run_refuses_when_a_skill_changed_since_plan(tmp_path, env, monkeypatch, capsys):
+    import shutil
+    root = tmp_path / "plugins"
+    shutil.copytree(DEMO_PLUGINS, root)
+    series = tmp_path / "series"
+    assert cli.main(["plan", "--out", str(series), "--plugins-root", str(root), "--runs", "1"]) == 0
+    skill_md = root / "demo" / "skills" / "extract-terms" / "SKILL.md"
+    skill_md.write_text(skill_md.read_text(encoding="utf-8") + "\nOne more line.\n", encoding="utf-8")
+    fake = FakeBatchClient(_script(series))
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    capsys.readouterr()
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 2
+    err = capsys.readouterr().err
+    assert "changed since plan" in err and "skill demo/extract-terms" in err
+    assert fake.created == []
+
+
+def test_git_info_reads_head_and_dirty_flag(tmp_path, monkeypatch):
+    real = cli.git_info  # this test does not use the env fixture, so it is the real function
+    monkeypatch.setattr(cli, "which", lambda name: "git" if name == "git" else None)
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append(cmd[3:])
+        out = "abc123\n" if cmd[3] == "rev-parse" else " M plugins/x/SKILL.md\n"
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+    assert real(tmp_path, run=run) == {"git_commit": "abc123", "git_dirty": True}
+    assert seen[0] == ["rev-parse", "HEAD"]
+    monkeypatch.setattr(cli, "which", lambda name: None)
+    assert real(tmp_path) == {"git_commit": None, "git_dirty": None}

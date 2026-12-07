@@ -200,8 +200,10 @@ USAGE_FIELDS = (("input", "input_tokens"), ("output", "output_tokens"),
 
 
 def _add_usage(rec: RunRecord, usage: dict) -> None:
-    for ours, theirs in USAGE_FIELDS:
-        rec.usage[ours] = rec.usage.get(ours, 0) + int(usage.get(theirs) or 0)
+    turn = {ours: int(usage.get(theirs) or 0) for ours, theirs in USAGE_FIELDS}
+    for ours, n in turn.items():
+        rec.usage[ours] = rec.usage.get(ours, 0) + n
+    rec.turn_usage.append(turn)
 
 
 def _apply_succeeded(rec: RunRecord, message: dict, case: SuiteCase, plugins_root: Path) -> None:
@@ -301,9 +303,9 @@ def _add(total: RoundResult, r: RoundResult) -> None:
 
 
 def run_series(series_dir: Path, cases: dict[str, SuiteCase], client: BatchClient, model: str,
-               keys: list[RunKey], plugins_root: Path, guard: Callable[[int], bool], poll_s: float = 60,
+               keys: list[RunKey], plugins_root: Path, guard: Callable[[list[RunRecord]], bool], poll_s: float = 60,
                sleep=time.sleep) -> RoundResult:
-    """Repeat rounds until no run is pending. ``guard(n_requests)`` is asked before every submission;
+    """Repeat rounds until no run is pending. ``guard(pending_records)`` is asked before every submission;
     False stops the series with ``budget_stopped=True``. Finishing an unapplied batch needs no guard.
     Raises OrphanedSubmission (the CLI maps it to exit 2) when a submission was interrupted."""
     series_dir = Path(series_dir)
@@ -313,7 +315,7 @@ def run_series(series_dir: Path, cases: dict[str, SuiteCase], client: BatchClien
             pending = _pending(_ensure_records(series_dir, cases, keys, model, plugins_root), keys)
             if not pending:
                 return total
-            if not guard(len(pending)):
+            if not guard(pending):
                 total.budget_stopped = True
                 return total
         _add(total, run_round(series_dir, cases, client, model, keys, plugins_root, poll_s, sleep))

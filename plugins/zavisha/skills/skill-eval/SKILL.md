@@ -13,7 +13,9 @@ to the real plugin path (never print the variable unresolved).
 
 Money is spent only by `run`, `grade --judge claude-batch` and `native`. Each needs `--max-usd N`: the ceiling for
 the whole series, so what the series already spent counts against it. Without it the command stops with exit
-code 2 and sends nothing.
+code 2 and sends nothing. A batch that was sent but not yet collected (a command stopped after submitting) counts
+at its estimate until it is collected. Estimates are cautious, but one round can still cost more than estimated
+(for example after a large file read), so tell the owner to leave a margin under the amount they can afford.
 
 ## Steps
 
@@ -21,6 +23,8 @@ code 2 and sends nothing.
    (default 3) and where the series folder goes. It must be outside any git repository, because run data holds
    model outputs (for example `<workspace>/eval-results/<plan>/<series-id>`). Run
    `plan --out <dir> [--plugins a,b] [--skills x,y] [--runs 3]` and show the owner the estimate it prints.
+   `plan` records the git commit and a digest of every evaluated skill and its cases, so the report can prove
+   which version was evaluated; commit skill changes before planning.
 2. **Ask for approval of an amount.** Quote the estimate and ask the owner which amount in USD you may spend
    (`--max-usd`). Wait for an explicit number. Never pick, round up or raise the amount yourself.
 3. **Run in the background.** Start `run --series <dir> --max-usd <approved amount>` as a background command
@@ -32,6 +36,8 @@ code 2 and sends nothing.
      themselves and restart the app; never type, ask for or print the key.
    - Exit 2 about an interrupted submission: show the message; the owner checks the console. Do not delete or
      edit round files yourself.
+   - Exit 2 with `changed since plan`: a skill or its cases changed after `plan`. Do not run; plan a new series
+     for the changed skills.
    - Exit 2 naming `.paid.lock`: another paid command is running on this series. Wait for it; if the owner says
      none is running, show them the path and let them delete the stale lock themselves.
 4. **Grade.** Run `grade --series <dir> --judge claude-batch --max-usd <approved amount>`. It runs the

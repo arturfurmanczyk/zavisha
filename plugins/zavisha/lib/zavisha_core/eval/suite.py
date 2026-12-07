@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -53,6 +53,7 @@ class RunRecord:
     cost_usd: float
     error: str | None
     retries: int = 0
+    turn_usage: list[dict[str, int]] = field(default_factory=list)  # usage of each applied turn (I3 estimates)
 
 
 def discover(plugins_root: Path, plugins: list[str] | None = None,
@@ -114,3 +115,28 @@ def series_both_arms(series_dir: Path) -> bool:
         return {"with", "without"} <= set(arms)
     found = {rec.key.arm for rec in load_records(series_dir).values()}
     return {"with", "without"} <= found
+
+
+def tree_digest(folder: Path) -> str | None:
+    """SHA-256 over the sorted relative paths and bytes of every file under `folder` (bytecode caches
+    left out); None when the folder does not exist. The skill digest rule of the attestation (Task 16)."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return None
+    h = hashlib.sha256()
+    files = sorted((p.relative_to(folder).as_posix(), p) for p in folder.rglob("*")
+                   if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
+    for rel, path in files:
+        data = path.read_bytes()
+        h.update(f"{rel}\0{len(data)}\0".encode("utf-8"))
+        h.update(data)
+    return h.hexdigest()
+
+
+def evaluated_digests(plugins_root: Path, cases: list[SuiteCase]) -> dict[str, dict[str, str | None]]:
+    """{"skills": {"<plugin>/<skill>": digest of skills/<skill>/}, "cases": {...: digest of evals/<skill>/}}
+    for the skills of `cases` (I5: what a series evaluated, so an attestation can prove it later)."""
+    root = Path(plugins_root)
+    pairs = sorted({(c.plugin, c.skill) for c in cases})
+    return {"skills": {f"{p}/{s}": tree_digest(root / p / "skills" / s) for p, s in pairs},
+            "cases": {f"{p}/{s}": tree_digest(root / p / "evals" / s) for p, s in pairs}}

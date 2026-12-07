@@ -5,8 +5,10 @@ and only the judge's own answer in the agreed JSON shape counts. Anything else (
 a failed or missing call) is an `error` vote, never `pass`.
 
 Grade files: `grades/<judge>/<run custom_id>.json` with
-`{"run", "judge", "model", "verdicts": {<grader>: {"verdict", "votes", "reason"}}, "usage"}`. A grader
-whose stored verdict is `error` is graded again on the next call; `pass` and `fail` are final.
+`{"run", "judge", "model", "verdicts": {<grader>: {"verdict", "votes", "reason", "criteria_sha"}}, "usage"}`.
+A grader whose stored verdict is `error` is graded again on the next call; `pass` and `fail` are final while the
+grader's criteria stay the same (`criteria_sha`); changed criteria are judged again, and stored batch votes of
+other criteria are never reused.
 
 The batch judge keeps `judge_rounds/<k>.json` like the executor's rounds (submission marker, batch id
 recorded before polling, OrphanedSubmission on an interrupted submission). Every succeeded result is
@@ -94,6 +96,16 @@ def judge_prompt(criteria: str, answer: str, nonce: str) -> str:
     )
 
 
+def criteria_sha(criteria: str) -> str:
+    """Short digest of an llm grader's criteria: a stored vote or verdict counts only for the same criteria."""
+    return hashlib.sha256(criteria.strip().encode("utf-8")).hexdigest()[:16]
+
+
+def prompt_chars(item: JudgeItem) -> int:
+    """Length of the judge prompt for `item` (the nonce has a fixed length), to price a vote."""
+    return len(judge_prompt(item.criteria, item.answer, "0" * 16))
+
+
 def _fresh_prompt(item: JudgeItem) -> str:
     while True:
         nonce = secrets.token_hex(8)
@@ -159,6 +171,15 @@ def _sum_usage(total: dict[str, int], add: dict[str, int]) -> dict[str, int]:
     return total
 
 
+def _reusable(stored: dict | None, item: JudgeItem) -> bool:
+    """A stored vote counts for `item` unless it was asked under other criteria (a round from before the
+    criteria digest was recorded has none and still counts)."""
+    if stored is None:
+        return False
+    sha = stored.get("criteria_sha")
+    return sha is None or sha == criteria_sha(item.criteria)
+
+
 class ClaudeBatchJudge:
     name = "claude-batch"
 
@@ -203,7 +224,12 @@ class ClaudeBatchJudge:
         included. Call `collect_open` first so the open round's results count."""
         stored, _ = self._stored()
         return [cid for item in items for cid in (_vote_id(item.id, v) for v in range(1, self.votes + 1))
-                if cid not in stored]
+                if not _reusable(stored.get(cid), item)]
+
+    def votes_to_send_by_item(self, items: list[JudgeItem]) -> list[JudgeItem]:
+        """One entry per vote `grade(items)` would submit now: the item it asks about (to price it)."""
+        send = set(self.votes_to_send(items))
+        return [item for item in items for v in range(1, self.votes + 1) if _vote_id(item.id, v) in send]
 
     def _stored(self) -> tuple[dict[str, dict], dict[str, str]]:
         """Succeeded results of every applied round of this model, and the last failure kind per vote."""
@@ -212,7 +238,9 @@ class ClaudeBatchJudge:
         for _, path in _round_paths(self.rounds_dir):
             data = _read_round(path)
             if data.get("applied") is True and data.get("model") == self.model:
-                results.update(data.get("results") or {})
+                shas = data.get("criteria_sha") or {}
+                results.update({cid: {**r, "criteria_sha": shas.get(cid)}
+                                for cid, r in (data.get("results") or {}).items()})
                 failed.update(data.get("failed") or {})
         return results, failed
 
@@ -224,20 +252,23 @@ class ClaudeBatchJudge:
             self._apply(*open_round)
         stored, _ = self._stored()
         ids = {item.id: [_vote_id(item.id, v) for v in range(1, self.votes + 1)] for item in items}
-        todo = [(item, cid) for item in items for cid in ids[item.id] if cid not in stored]
+        todo = [(item, cid) for item in items for cid in ids[item.id] if not _reusable(stored.get(cid), item)]
         if todo:
             requests = [{"custom_id": cid, "params": {
                 "model": self.model, "max_tokens": JUDGE_MAX_TOKENS,
                 "messages": [{"role": "user", "content": _fresh_prompt(item)}]}} for item, cid in todo]
             path, data = _submit_round(self.rounds_dir, self.client, requests, {
-                "judge": self.name, "model": self.model, "votes": {cid: item.id for item, cid in todo}})
+                "judge": self.name, "model": self.model, "votes": {cid: item.id for item, cid in todo},
+                "criteria_sha": {cid: criteria_sha(item.criteria) for item, cid in todo},
+                # prompt lengths price this round while it is open (budget.spent, C2)
+                "prompt_chars": [len(r["params"]["messages"][0]["content"]) for r in requests]})
             self._apply(path, data)
         stored, failed = self._stored()
         out: dict[str, JudgeVerdict] = {}
         for item in items:
             votes, reasons, usage = [], [], {}
             for cid in ids[item.id]:
-                if cid in stored:
+                if _reusable(stored.get(cid), item):
                     v, r = parse_verdict(stored[cid]["text"])
                     _sum_usage(usage, stored[cid].get("usage") or {})
                 else:
@@ -334,7 +365,7 @@ def _collect(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sam
         done = _read_grade(_grade_path(series_dir, judge_name, k.custom_id)).get("verdicts") or {}
         for g in scored_graders(sc.case.graders, k.arm, both_arms=both_arms):
             name = str(g.get("name"))
-            if g.get("type") != "llm" or (done.get(name) or {}).get("verdict") in VERDICTS:
+            if g.get("type") != "llm" or verdict_current(done.get(name), str(g.get("criteria") or "")):
                 continue
             item = JudgeItem(f"{k.custom_id}__{name}", str(g.get("criteria") or ""), rec.last_message)
             items.append(item)
@@ -343,6 +374,14 @@ def _collect(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sam
     if sample is not None and sample < len(items):
         items = sorted(random.Random(seed).sample(items, sample), key=lambda i: i.id)
     return items, {i.id: owner[i.id] for i in items}
+
+
+def verdict_current(stored: dict | None, criteria: str) -> bool:
+    """A stored pass/fail verdict that still applies: given under these criteria (or before digests existed)."""
+    if not isinstance(stored, dict) or stored.get("verdict") not in VERDICTS:
+        return False
+    sha = stored.get("criteria_sha")
+    return sha is None or sha == criteria_sha(criteria)
 
 
 def collect_items(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sample: int | None = None,
@@ -369,19 +408,21 @@ def grade_series(series_dir: Path, judge: EvalJudge, sample: int | None = None, 
         verdicts = judge.grade(items)
     except JudgePaused as exc:
         verdicts, paused, message = exc.partial, True, str(exc)
-    by_run: dict[str, list[tuple[str, str, JudgeVerdict]]] = {}
+    by_run: dict[str, list[tuple[str, str, JudgeVerdict, str]]] = {}
+    item_crit = {i.id: criteria_sha(i.criteria) for i in items}
     for item_id, verdict in verdicts.items():
         if item_id in owner:
             cid, run_id, name = owner[item_id]
-            by_run.setdefault(cid, []).append((run_id, name, verdict))
+            by_run.setdefault(cid, []).append((run_id, name, verdict, item_crit[item_id]))
     for cid, entries in by_run.items():
         path = _grade_path(series_dir, judge.name, cid)
         data = _read_grade(path) or {"run": entries[0][0], "judge": judge.name, "verdicts": {}, "usage": {}}
         model = getattr(judge, "model", None)
         if model:
             data["model"] = model
-        for _, name, v in entries:
-            data["verdicts"][name] = {"verdict": v.verdict, "votes": list(v.votes), "reason": v.reason}
+        for _, name, v, sha in entries:
+            data["verdicts"][name] = {"verdict": v.verdict, "votes": list(v.votes), "reason": v.reason,
+                                      "criteria_sha": sha}
             _sum_usage(data.setdefault("usage", {}), v.usage)
         _atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     graded = sum(1 for i in verdicts if i in owner)

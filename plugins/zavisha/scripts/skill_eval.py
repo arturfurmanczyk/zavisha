@@ -45,16 +45,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from zavisha_core.eval.batch_exec import (ROUNDS_DIR, AnthropicBatchClient, OrphanedSubmission,  # noqa: E402
                                           _read_round, _round_paths, run_series)
 from zavisha_core.eval.budget import (DEFAULT_AVG_TURNS, BudgetRequired, estimate_series,  # noqa: E402
-                                      judge_request_estimate, load_prices, make_guard, per_request_estimate,
-                                      spent)
+                                      first_turn_estimate, judge_request_estimate, load_prices, make_guard,
+                                      next_request_estimate, open_rounds_charge, per_request_estimate, spent)
 from zavisha_core.eval.graders import grade_series_deterministic, scored_graders  # noqa: E402
 from zavisha_core.eval.judges import (JUDGE_ROUNDS_DIR, ClaudeBatchJudge, CodexJudge, OllamaJudge,  # noqa: E402
-                                      collect_items, grade_series)
+                                      collect_items, grade_series, prompt_chars)
 from zavisha_core.eval.ollama_exec import OllamaUnavailable, run_local  # noqa: E402
 from zavisha_core.eval.native import (MissingKey, aggregate_cost, import_native, ledger_finish,  # noqa: E402
                                       ledger_start, native_command, native_dir, native_env, scratch_copy)
 from zavisha_core.eval.report import build_report, render_markdown, write_report  # noqa: E402
-from zavisha_core.eval.suite import RunKey, SuiteCase, discover, load_records, run_keys  # noqa: E402
+from zavisha_core.eval.suite import (RunKey, SuiteCase, discover, evaluated_digests,  # noqa: E402
+                                     load_records, run_keys)
 from zavisha_core.ollama import OllamaClient, OllamaError, is_local_host  # noqa: E402
 from zavisha_core.spec_engine import run_bounded  # noqa: E402
 
@@ -192,6 +193,48 @@ def _llm_items(cases: dict[str, SuiteCase], keys: list[RunKey]) -> int:
     return n
 
 
+def git_info(path: Path, run=None) -> dict:
+    """{"git_commit": sha or None, "git_dirty": bool or None} of the repository holding `path` (free, local)."""
+    out: dict = {"git_commit": None, "git_dirty": None}
+    git = which("git")
+    run = run or run_bounded
+    if not git:
+        return out
+    try:
+        head = run([git, "-C", str(path), "rev-parse", "HEAD"], timeout=30)
+        if head.returncode == 0 and head.stdout.strip():
+            out["git_commit"] = head.stdout.strip()
+            st = run([git, "-C", str(path), "status", "--porcelain", "--", "."], timeout=30)
+            out["git_dirty"] = bool(st.stdout.strip()) if st.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return out
+
+
+def _check_digests(meta: dict, cases: dict[str, SuiteCase]) -> None:
+    """Refuse a paid run when a skill or its cases changed since `plan` (I5): the series would mix versions."""
+    recorded = meta.get("evaluated")
+    if not isinstance(recorded, dict):
+        print("Warning: series.json records no skill digests (made before they existed); the evaluated version "
+              "cannot be proven later.")
+        return
+    now = evaluated_digests(Path(meta["plugins_root"]), list(cases.values()))
+    changed = sorted(f"{kind[:-1]} {name}" for kind in ("skills", "cases")
+                     for name, digest in (recorded.get(kind) or {}).items()
+                     if name in now[kind] and now[kind][name] != digest)
+    if changed:
+        raise Stop(f"changed since plan: {', '.join(changed)}. A series must evaluate one version; make a new "
+                   "series with `plan` for the changed skills. Nothing was sent.")
+
+
+def _pending_estimate(series: Path, keys: list[RunKey], prices: dict) -> float:
+    """Estimate of the next executor round for these keys (runs without a record start at turn 1)."""
+    records = load_records(series)
+    batch = [r for r in records.values() if r.executor == "batch"]
+    first = first_turn_estimate(batch, prices)
+    return sum(next_request_estimate(records[k.id], prices, first) if k.id in records else first for k in keys)
+
+
 def _need_node(cases: dict[str, SuiteCase]) -> None:
     if any(g.get("type") == "regex" for sc in cases.values() for g in sc.case.graders) and not which("node"):
         raise Stop("node is not installed; regex graders need Node.js. Install Node.js yourself (nodejs.org), "
@@ -226,11 +269,12 @@ def cmd_plan(args) -> int:
     executor = estimate_series(len(keys), DEFAULT_AVG_TURNS, per_req)
     items = _llm_items(cases, keys)
     judge = items * JUDGE_VOTES * judge_request_estimate(args.judge_model, prices)
+    evaluated = {**evaluated_digests(plugins_root, found), **git_info(plugins_root)}
     meta = {
         "version": 1, "id": out.name, "created": datetime.date.today().isoformat(),
         "model": args.model, "judge_model": args.judge_model, "judge_votes": JUDGE_VOTES,
         "runs": args.runs, "arms": arms, "plugins": plugins, "skills": skills,
-        "plugins_root": plugins_root.as_posix(),
+        "plugins_root": plugins_root.as_posix(), "evaluated": evaluated,
         "estimate_usd": {"executor": executor, "judge_claude_batch": judge, "total": executor + judge},
         "keys": [asdict(k) for k in keys],
     }
@@ -246,6 +290,9 @@ def cmd_plan(args) -> int:
     print(f"  judge {args.judge_model}: {items} llm grader item(s) x {JUDGE_VOTES} votes x "
           f"{_usd(judge_request_estimate(args.judge_model, prices))} USD = {_usd(judge)} USD")
     print(f"  total about {_usd(executor + judge)} USD (native fidelity runs are extra; codex and ollama cost 0)")
+    print(f"Evaluated version: git commit {evaluated['git_commit'] or 'unknown'}"
+          + (" (uncommitted changes)" if evaluated["git_dirty"] else "")
+          + f"; {len(evaluated['skills'])} skill digest(s) recorded in series.json")
     print("Nothing was sent. The paid commands need --max-usd approved by the owner.")
     return 0
 
@@ -267,19 +314,22 @@ def _run(args, max_usd: float, series: Path, meta: dict) -> int:
     missing = sorted({f"{k.plugin}/{k.skill}/{k.case}" for k in keys} - set(cases))
     if missing:
         raise Stop(f"cases in series.json no longer exist under {meta['plugins_root']}: {', '.join(missing[:5])}")
+    _check_digests(meta, cases)
     model, prices = meta["model"], load_prices()
     records = load_records(series)
     pending = [k for k in keys if k.id not in records or records[k.id].status == "pending"]
     per_req = per_request_estimate(series, model, prices)
     already = spent(series, prices)
+    first_round = _pending_estimate(series, pending, prices)
     print(f"Estimate: {len(pending)} unfinished run(s) x {DEFAULT_AVG_TURNS:g} turns x {_usd(per_req)} USD = "
-          f"{_usd(estimate_series(len(pending), DEFAULT_AVG_TURNS, per_req))} USD; spent so far "
-          f"{_usd(already)} of the {_usd(max_usd)} USD limit")
-    guard = make_guard(series, max_usd, lambda: per_request_estimate(series, model, prices))
+          f"{_usd(estimate_series(len(pending), DEFAULT_AVG_TURNS, per_req))} USD; next round about "
+          f"{_usd(first_round)} USD; spent so far {_usd(already)} (open rounds counted at their estimate) of the "
+          f"{_usd(max_usd)} USD limit")
+    guard = make_guard(series, max_usd, lambda pend: _pending_estimate(series, [r.key for r in pend], prices), prices)
     # An already submitted round is paid for and can always be collected, so the check waits for the next one.
-    if pending and not _open_rounds(series / ROUNDS_DIR) and not guard(len(pending)):
-        raise Stop(f"budget: the next round ({len(pending)} request(s) x {_usd(per_req)} USD) would pass the "
-                   f"limit; spent {_usd(already)} of {_usd(max_usd)} USD. Nothing was sent.")
+    if pending and not _open_rounds(series / ROUNDS_DIR) and already + first_round > max_usd:
+        raise Stop(f"budget: the next round ({len(pending)} request(s), about {_usd(first_round)} USD) would pass "
+                   f"the limit; spent {_usd(already)} of {_usd(max_usd)} USD. Nothing was sent.")
     client = make_client(key)
     result = run_series(series, cases, client, model, keys, Path(meta["plugins_root"]), guard,
                         poll_s=args.poll, sleep=sleep)
@@ -325,7 +375,6 @@ def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
         prices = load_prices()
         model, votes = meta.get("judge_model", JUDGE_MODEL), int(meta.get("judge_votes", JUDGE_VOTES))
         items = collect_items(series, ClaudeBatchJudge.name, cases, args.sample, args.seed)
-        per_vote = judge_request_estimate(model, prices)
         judge = None
         if _open_rounds(series / JUDGE_ROUNDS_DIR):
             # An already submitted round is paid: collect it first (always allowed), so that spent() includes
@@ -336,11 +385,12 @@ def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
             print("Collected the open judge round.")
         probe = judge or ClaudeBatchJudge(None, model=model, votes=votes)  # type: ignore[arg-type]
         probe.bind(series)
-        to_send = probe.votes_to_send(items)
-        estimate = len(to_send) * per_vote
+        to_send = probe.votes_to_send_by_item(items)
+        estimate = sum(judge_request_estimate(model, prices, prompt_chars(item)) for item in to_send)
         already = spent(series, prices)
-        print(f"Estimate: {len(items)} item(s) x {votes} votes; {len(to_send)} vote(s) to send x {_usd(per_vote)} "
-              f"USD = {_usd(estimate)} USD; spent so far {_usd(already)} of the {_usd(max_usd)} USD limit")
+        print(f"Estimate: {len(items)} item(s) x {votes} votes; {len(to_send)} vote(s) to send, priced by prompt "
+              f"length = {_usd(estimate)} USD; spent so far {_usd(already)} (open rounds counted at their "
+              f"estimate) of the {_usd(max_usd)} USD limit")
         if to_send and already + estimate > max_usd:
             raise Stop(f"budget: judging would pass the limit (spent {_usd(already)} + estimate "
                        f"{_usd(estimate)} > {_usd(max_usd)} USD). Nothing new was sent.")
@@ -548,7 +598,11 @@ def cmd_status(args) -> int:
     if (sub / "runs").is_dir():
         native = Counter(r.status for r in load_records(sub).values())
         print("native runs: " + " ".join(f"{s}={native[s]}" for s in ("done", "error")))
-    print(f"spent_usd: {_usd(spent(series))}")
+    prices = load_prices()
+    print(f"spent_usd: {_usd(spent(series, prices))} (of which open rounds not yet priced, at their estimate: "
+          f"{_usd(open_rounds_charge(series, prices))})")
+    ev = meta.get("evaluated") or {}
+    print(f"evaluated: git commit {ev.get('git_commit') or 'unknown'}; {len(ev.get('skills') or {})} skill digest(s)")
     for label, d in (("executor", ROUNDS_DIR), ("judge", JUDGE_ROUNDS_DIR)):
         open_ = _open_rounds(series / d)
         print(f"open {label} rounds: {len(open_)}" + (f" ({', '.join(open_)})" if open_ else ""))

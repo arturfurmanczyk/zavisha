@@ -11,7 +11,8 @@ from zavisha_core.codex_cli import run_codex
 from zavisha_core.eval.batch_exec import OrphanedSubmission
 from zavisha_core.eval.cases import EvalCase
 from zavisha_core.eval.judges import (ClaudeBatchJudge, CodexJudge, JudgeItem, JudgePaused, OllamaJudge,
-                                      collect_items, grade_series, judge_prompt, parse_verdict)
+                                      _vote_id, collect_items, criteria_sha, grade_series, judge_prompt,
+                                      parse_verdict)
 from zavisha_core.eval.suite import RunKey, RunRecord, SuiteCase, save_record
 from zavisha_core.ollama import OllamaError
 
@@ -309,7 +310,8 @@ def test_grade_series_skips_already_graded_and_samples_deterministically(tmp_pat
     capped = RunKey("demo", "skill", "c0", "with", 3)
     data = json.loads((tmp_path / "one" / "grades" / "fake" / f"{capped.custom_id}.json").read_text(encoding="utf-8"))
     assert data["run"] == capped.id
-    assert data["verdicts"]["q"] == {"verdict": "pass", "votes": ["pass"], "reason": "ok"}
+    assert data["verdicts"]["q"] == {"verdict": "pass", "votes": ["pass"], "reason": "ok",
+                                     "criteria_sha": criteria_sha("Lists the terms.")}
     without = RunKey("demo", "skill", "c1", "without", 1)
     data = json.loads((tmp_path / "one" / "grades" / "fake" / f"{without.custom_id}.json").read_text(encoding="utf-8"))
     assert set(data["verdicts"]) == {"q"} and data["usage"]["output"] == 2
@@ -366,3 +368,33 @@ def test_with_only_llm_grader_is_judged_only_in_a_with_only_series(tmp_path):
     assert not any(i.id.endswith("__s") for i in collect_items(tmp_path, "fake", cases))
     (tmp_path / "series.json").write_text(json.dumps({"arms": ["with"]}), encoding="utf-8")
     assert sum(i.id.endswith("__s") for i in collect_items(tmp_path, "fake", cases)) == 5  # 4 with + capped
+
+
+# ----- grade files are bound to grader definitions (Task 15 minor) --------------------------------------
+
+
+def test_changed_criteria_are_judged_again(tmp_path):
+    cases = _series(tmp_path)
+    judge = RecordingJudge()
+    grade_series(tmp_path, judge, cases=cases)
+    assert grade_series(tmp_path, judge, cases=cases).graded == 0
+    changed = {}
+    for key, sc in cases.items():
+        gs = [dict(g, criteria="Lists every term with a definition.") if g["name"] == "q" else g
+              for g in sc.case.graders]
+        changed[key] = SuiteCase(sc.plugin, sc.skill, EvalCase(sc.case.id, sc.case.type, sc.case.tags, "p", gs))
+    again = grade_series(tmp_path, judge, cases=changed)
+    assert again.graded == 9 and all(i.endswith("__q") for i in judge.seen[-1])
+
+
+def test_batch_votes_of_other_criteria_are_not_reused(tmp_path):
+    item = JudgeItem("r1__q", "old criteria", "answer")
+    ok = '{"verdict": "pass", "reason": "r"}'
+    client = FakeBatchClient({_vote_id(item.id, v): [succeeded([{"type": "text", "text": ok}])] * 2 for v in (1, 2, 3)})
+    judge = ClaudeBatchJudge(client, votes=3, poll_s=0, sleep=lambda s: None)
+    judge.bind(tmp_path)
+    judge.grade([item])
+    assert judge.votes_to_send([item]) == []
+    new = JudgeItem("r1__q", "new criteria", "answer")
+    assert len(judge.votes_to_send([new])) == 3
+    assert judge.grade([new])["r1__q"].verdict == "pass" and len(client.created) == 2
