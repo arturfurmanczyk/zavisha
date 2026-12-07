@@ -730,6 +730,39 @@ def test_run_refuses_when_a_skill_changed_since_plan(tmp_path, env, monkeypatch,
     assert fake.created == []
 
 
+def _planned_copy(tmp_path):
+    import shutil
+    root = tmp_path / "plugins"
+    shutil.copytree(DEMO_PLUGINS, root)
+    series = tmp_path / "series"
+    assert cli.main(["plan", "--out", str(series), "--plugins-root", str(root), "--runs", "1"]) == 0
+    return root, series
+
+
+def test_native_refuses_when_a_skill_changed_since_plan(tmp_path, env, monkeypatch, capsys):
+    root, series = _planned_copy(tmp_path)
+    skill_md = root / "demo" / "skills" / "extract-terms" / "SKILL.md"
+    skill_md.write_text(skill_md.read_text(encoding="utf-8") + "\nOne more line.\n", encoding="utf-8")
+    runner = FakeRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    capsys.readouterr()
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "3"]) == 2
+    err = capsys.readouterr().err
+    assert "changed since plan" in err and "skill demo/extract-terms" in err
+    assert runner.calls == []
+    assert not ledger_path(series).exists() and not (native_dir(series) / "runs").exists()
+
+
+def test_native_proceeds_when_nothing_changed_since_plan(tmp_path, env, monkeypatch):
+    _, series = _planned_copy(tmp_path)
+    runner = FakeRunner()
+    monkeypatch.setattr(cli, "run_bounded", runner)
+    monkeypatch.setattr(cli, "which", lambda name: "C:/fake/claude.exe" if name == "claude" else None)
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "3"]) == 0
+    assert len(runner.calls) == 1
+
+
 def test_git_info_reads_head_and_dirty_flag(tmp_path, monkeypatch):
     real = cli.git_info  # this test does not use the env fixture, so it is the real function
     monkeypatch.setattr(cli, "which", lambda name: "git" if name == "git" else None)

@@ -422,6 +422,7 @@ def _native(args, max_usd: float, series: Path, meta: dict) -> int:
     plugin_dir = Path(meta["plugins_root"]) / args.plugin
     if not (plugin_dir / "evals").is_dir():
         raise Stop(f"no plugin with evals at {plugin_dir}")
+    _check_digests(meta, _cases(meta))  # same refusal as `run`: a series must evaluate one version
     wanted = _csv(args.cases)
     env = native_env(os.environ, key_var=KEY_VAR)  # a missing key is reported before a missing tool
     claude = which("claude")
