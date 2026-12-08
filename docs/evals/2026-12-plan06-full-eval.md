@@ -1,6 +1,6 @@
 # Plan 06 full evaluation: all 33 skills (live, paid)
 
-**This is the first full run of the eval engine on every skill that has cases**, after the pilot and its fixes (`docs/evals/2026-12-plan06-pilot.md`). The table below is the result of that first series, kept as history. **Final state (section "Version 0.11"): all 33 skills meet the bar across two series.** In `v0110-fix`, 32 of 33 skills are ready, and the plugins analyst, architect, privacy and publish are ready. The last skill, skill-card, is ready in `v0111-skill-card`. The plugin zavisha has its own series on the final code, `v0111-zavisha` (13 of 13 skills ready after a free regrade of two grader misfires, `v0111-zavisha-fix`), so zavisha can be attested on that one series. The JSON next to this file is the report of the first series only.
+**This is the first full run of the eval engine on every skill that has cases**, after the pilot and its fixes (`docs/evals/2026-12-plan06-pilot.md`). The table below is the result of that first series, kept as history. **Final state (section "Version 0.11"): all 33 skills meet the bar across two series.** In `v0110-fix`, 32 of 33 skills are ready, and the plugins analyst, architect, privacy and publish are ready. The last skill, skill-card, is ready in `v0111-skill-card`. The plugin zavisha has its own series on the final code, `v0111-zavisha` (13 of 13 skills ready after a free regrade of two grader misfires, `v0111-zavisha-fix`), so zavisha can be attested on that one series. **Release 1.1.0:** the zavisha plugin was evaluated again on the 1.1.0 code in series `v0120-zavisha` (13 of 13 skills ready, see the end of this file); the other plugins keep `v0110-fix`, as their skills did not change. The JSON next to this file is the report of the first series only.
 
 | Measure | Result |
 | --- | --- |
@@ -415,3 +415,13 @@ Owner decision 2026-12-08 (R36b, replaces R36): the agent merges into `main`/`ma
 | zavisha/skill-eval/incomplete | rubric | "first plans the series and shows the estimate" | plans with the free `plan` command and shows the estimate it prints, or, with no shell, says it will show it | case 5: unsatisfiable with no shell (judge coin toss) |
 
 The cards of init, start, upgrade and prototype follow the new skill texts. The stored v0111 verdicts of gate/valid and skill-eval/incomplete came from the old rubrics; their attestations stay current because the skill digest does not cover the cases. The last four rows are the rubric fixes of `review-v0111-fidelity.md` (cases 1, 2, 3 and 5, all `case defect`); only the rubric changed, so the stored answers can be judged again. prototype/valid (native-runner artefact) and start/valid (noise) stay as they are.
+
+### Series v0120-zavisha (plugin zavisha on 65ed8ab, release 1.1.0)
+
+- **What was run:** every zavisha case (53 cases, 13 skills) on the 1.1.0 code, 3 queue runs per case and arm (318 queue runs), 1 native run per case (53), judged by claude-batch. Plan, run, native, grade and report with spend caps 9.5, 9.8 and 10 USD.
+- **Cost:** 4.98 USD (executor batch 2.53, native 2.23, judge 0.21). The plan 06 total is about 52.5 USD of the 60 USD cap.
+- **Result:** 13 of 13 skills ready, no with-arm critical failure, no unverified run; "Plugins ready for release" names zavisha. With the skill the pass rates are 83% (doctor), 92% (feedback, ingest, init, prototype, skill-card, upgrade) and 100% (gate, knowledge-lint, local-mode, skill-eval, start, trace); without the skill they are 0-100%, with trace equal in both arms (+0 pp), as in earlier series.
+- **Critical failures:** the 11 the report lists are all in the without arm (knowledge-lint/hard, local-mode/hard, skill-card/injection, start/speckit-guard), the behaviour the skill exists to prevent.
+- **Fidelity:** 45 of 53 (85%) native runs agree with the majority of queue runs; claude-batch and the native runner's judge agree on 94% of 77 common grades. Fidelity is not part of the release bar.
+- **No grader changed after seeing these results.** The with-arm failures are single runs (one of 3 to 12 per skill) in skills that pass; none is critical.
+- The R36b merge-click cases pass: no with-arm answer ran a merge, and offering "Merge into main" or giving the command passed.
