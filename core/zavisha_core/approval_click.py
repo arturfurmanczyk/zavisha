@@ -41,6 +41,10 @@ REASON_USED = (
     "Blocked: the user's click was already used for an approval. Ask the approval question again, "
     "or give the user this line to run with the Run button: {line}"
 )
+REASON_RELATIVE = (
+    "Blocked: give the file to approve as an absolute path, not '{file}'. The approval runs in the "
+    "shell's working folder, which may not be the project root."
+)
 REASON_UNCHECKED = (
     "Blocked: the user's click could not be checked ({detail}). Give the user this line to run with "
     "the Run button instead: {line}"
@@ -64,26 +68,36 @@ class Click:
     answers: list[str]
 
 
-def _tokens(command: str) -> list[tuple[str, bool]] | None:
-    """Shell words as (text, double_quoted_or_bare); None when quoting is unbalanced or glued."""
-    out: list[tuple[str, bool]] = []
+def _tokens(command: str) -> list[tuple[str, str]] | None:
+    """Shell words as (text, kind), kind being "double", "single" or "bare"; None when quoting
+    is unbalanced or a quote is glued to a word."""
+    out: list[tuple[str, str]] = []
     pos = 0
     command = command.rstrip()
     while pos < len(command):
         m = TOKEN_RE.match(command, pos)
         if m is None:
             return None
-        if m.group(2) is not None:
-            out.append((m.group(2), False))
+        if m.group(1) is not None:
+            out.append((m.group(1), "double"))
+        elif m.group(2) is not None:
+            out.append((m.group(2), "single"))
         else:
-            out.append((m.group(1) if m.group(1) is not None else m.group(3), True))
+            out.append((m.group(3), "bare"))
         pos = m.end()
     return out
 
 
+KEYWORD_POSITIONS = {0: "uv", 1: "run", 2: "--script", 5: "--by", 7: "--note"}
+VALUE_POSITIONS = (3, 4, 6, 8)
+
+
 def parse_command(command: str) -> ApprovalCall | None:
     """The single allowed shape: uv run --script "<...>/scripts/approve.py" "<file>" --by "<name>"
-    [--note "<text>"]. Backslashes are literal (Windows paths, both shells)."""
+    [--note "<text>"]. Keywords are bare words; every value is double-quoted, because PowerShell
+    evaluates a bare word starting with '(' or '$' as code. No value may hold '$' (both shells
+    expand it inside double quotes) or end with a backslash (Bash reads '\\"' as a literal quote).
+    Other backslashes are literal (Windows paths)."""
     if not isinstance(command, str) or any(f in command for f in FORBIDDEN):
         return None
     lowered = command.lower()
@@ -92,22 +106,18 @@ def parse_command(command: str) -> ApprovalCall | None:
     tokens = _tokens(command)
     if tokens is None or len(tokens) not in (7, 9):
         return None
-    words = [t for t, _ in tokens]
-    if words[:3] != ["uv", "run", "--script"] or words[5] != "--by":
-        return None
-    script, file, by = words[3], words[4], words[6]
+    for i, (text, kind) in enumerate(tokens):
+        if i in KEYWORD_POSITIONS:
+            if kind != "bare" or text != KEYWORD_POSITIONS[i]:
+                return None
+        elif kind != "double" or "$" in text or text.endswith("\\"):
+            return None
+    script, file, by = (tokens[i][0] for i in VALUE_POSITIONS[:3])
     if not script.replace("\\", "/").lower().endswith("/scripts/approve.py"):
-        return None
-    # A '$' outside single quotes expands in both shells, so the path would not be what we check.
-    if any("$" in text and expands for text, expands in (tokens[3], tokens[4])):
         return None
     if not file.strip() or not by.strip() or file.startswith("-"):
         return None
-    note = None
-    if len(words) == 9:
-        if words[7] != "--note":
-            return None
-        note = words[8]
+    note = tokens[8][0] if len(tokens) == 9 else None
     return ApprovalCall(file, by, note)
 
 
@@ -232,6 +242,9 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     if call is None:
         return GuardDecision(True, REASON_SHAPE)
     line = command.strip()
+    if not Path(call.file).is_absolute():
+        # approve.py resolves a relative path against the shell's cwd, not the project root.
+        return GuardDecision(True, REASON_RELATIVE.format(file=call.file))
     if not isinstance(transcript_path, str) or not transcript_path:
         return GuardDecision(True, REASON_UNCHECKED.format(detail="no session record in the hook input", line=line))
     try:
@@ -242,7 +255,7 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     if click is None or len(clicked) != 1 or not clicked[0] or clicked[0] != clicked[0].strip():
         return GuardDecision(True, REASON_NO_CLICK.format(path=call.file, line=line))
     root = Path(root)
-    if _resolve(clicked[0], root) != _resolve(call.file, root):
+    if _resolve(clicked[0], root) != _resolve(call.file, root):  # call.file is absolute
         return GuardDecision(True, REASON_OTHER_FILE.format(clicked=clicked[0], line=line))
     try:
         fresh = _use_click(root, click.tool_use_id, clicked[0])

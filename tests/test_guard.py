@@ -261,8 +261,8 @@ def click_transcript(tmp_path: Path, label: str = "Approve knowledge/product.md"
     return path
 
 
-def approval_input(tool: str, transcript: Path | None) -> dict:
-    command = f'uv run --script "{CLICK_SCRIPT}" "knowledge/product.md" --by "Ann"'
+def approval_input(tool: str, transcript: Path | None, root: Path) -> dict:
+    command = f'uv run --script "{CLICK_SCRIPT}" "{root / "knowledge" / "product.md"}" --by "Ann"'
     data: dict = {"tool_name": tool, "tool_input": {"command": command}}
     if transcript is not None:
         data["transcript_path"] = str(transcript)
@@ -274,7 +274,7 @@ def test_approval_with_click_is_allowed(tmp_path):
     put(root, "knowledge/product.md", DRAFT)
     for tool, label in (("Bash", "Approve knowledge/product.md"), ("PowerShell", "Zatwierdź knowledge/product.md")):
         t = click_transcript(tmp_path / tool, label, f"toolu_{tool}")
-        d = decide(approval_input(tool, t), root)
+        d = decide(approval_input(tool, t, root), root)
         assert d.allow and not d.block, tool
 
 
@@ -282,10 +282,10 @@ def test_approval_without_click_still_blocks(tmp_path):
     root = tmp_path / "proj"
     put(root, "knowledge/product.md", DRAFT)
     for tool in ("Bash", "PowerShell"):
-        d = decide(approval_input(tool, None), root)
+        d = decide(approval_input(tool, None, root), root)
         assert d.block and not d.allow
     t = click_transcript(tmp_path, "Skip knowledge/product.md")
-    assert decide(approval_input("Bash", t), root).block
+    assert decide(approval_input("Bash", t, root), root).block
 
 
 def test_ordinary_decisions_do_not_allow(tmp_path):

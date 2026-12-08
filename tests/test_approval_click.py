@@ -19,7 +19,10 @@ SCRIPT = "C:/Users/me/.claude/plugins/zavisha/scripts/approve.py"
 QUESTION = "Approve knowledge/product.md?"
 
 
-def cmd(file: str = "knowledge/product.md", by: str = "Ann", extra: str = "") -> str:
+def cmd(root: Path | None = None, rel: str = "knowledge/product.md", by: str = "Ann", extra: str = "", file: str | None = None) -> str:
+    """The approval command; <file> is absolute under root unless given verbatim."""
+    if file is None:
+        file = str(root / rel) if root is not None else rel
     return f'uv run --script "{SCRIPT}" "{file}" --by "{by}"{extra}'
 
 
@@ -105,7 +108,7 @@ def used_lines(root: Path) -> list[dict]:
 
 def test_matching_click_allows_and_records_once(tmp_path):
     root = project(tmp_path)
-    d = check(cmd(), str(clicked(tmp_path)), root)
+    d = check(cmd(root), str(clicked(tmp_path)), root)
     assert d.allow and not d.block
     lines = used_lines(root)
     assert len(lines) == 1
@@ -117,31 +120,41 @@ def test_matching_click_allows_and_records_once(tmp_path):
 def test_polish_label_allows(tmp_path):
     root = project(tmp_path)
     t = clicked(tmp_path, "Zatwierdź knowledge/product.md")
-    assert check(cmd(), str(t), root).allow
+    assert check(cmd(root), str(t), root).allow
 
 
 def test_absolute_file_resolving_to_clicked_path_allows(tmp_path):
     root = project(tmp_path)
-    absolute = str(root / "knowledge" / "product.md")
-    assert check(cmd(absolute), str(clicked(tmp_path)), root).allow
+    absolute = str(root / "knowledge" / ".." / "knowledge" / "product.md")
+    assert check(cmd(file=absolute), str(clicked(tmp_path)), root).allow
 
 
-def test_windows_backslash_relative_file_allows(tmp_path):
+def test_forward_slash_absolute_file_allows(tmp_path):
     root = project(tmp_path)
-    assert check(cmd("knowledge\\product.md"), str(clicked(tmp_path)), root).allow
+    absolute = str(root / "knowledge" / "product.md").replace("\\", "/")
+    assert check(cmd(file=absolute), str(clicked(tmp_path)), root).allow
+
+
+@pytest.mark.parametrize("rel", ["knowledge/product.md", "knowledge\\product.md", "./knowledge/product.md"])
+def test_relative_file_blocks_with_absolute_path_hint(tmp_path, rel):
+    root = project(tmp_path)
+    d = check(cmd(file=rel), str(clicked(tmp_path)), root)
+    assert d.block and not d.allow
+    assert "absolute path" in d.reason
+    assert used_lines(root) == []
 
 
 def test_other_tool_results_after_click_do_not_matter(tmp_path):
     root = project(tmp_path)
     t = clicked(tmp_path, after=[*other_tool("toolu_2"), meta(), noise(), *other_tool("toolu_3", "TaskUpdate")])
-    assert check(cmd(), str(t), root).allow
+    assert check(cmd(root), str(t), root).allow
 
 
 def test_free_text_equal_to_label_counts(tmp_path):
     root = project(tmp_path)
     t = write_transcript(tmp_path, [ask("toolu_1", labels=("Skip knowledge/product.md",)),
                                     answer("toolu_1", "Approve knowledge/product.md")])
-    assert check(cmd(), str(t), root).allow
+    assert check(cmd(root), str(t), root).allow
 
 
 # --- check(): blocked cases --------------------------------------------------
@@ -150,7 +163,7 @@ def test_free_text_equal_to_label_counts(tmp_path):
 def test_click_for_another_file_blocks_and_records_nothing(tmp_path):
     root = project(tmp_path)
     t = clicked(tmp_path, "Approve knowledge/domain.md")
-    d = check(cmd(), str(t), root)
+    d = check(cmd(root), str(t), root)
     assert d.block and not d.allow
     assert used_lines(root) == []
 
@@ -158,8 +171,8 @@ def test_click_for_another_file_blocks_and_records_nothing(tmp_path):
 def test_same_click_twice_blocks_second(tmp_path):
     root = project(tmp_path)
     t = str(clicked(tmp_path))
-    assert check(cmd(), t, root).allow
-    second = check(cmd(), t, root)
+    assert check(cmd(root), t, root).allow
+    second = check(cmd(root), t, root)
     assert second.block and not second.allow
     assert "used" in second.reason
     assert len(used_lines(root)) == 1
@@ -171,7 +184,7 @@ def test_same_click_in_parallel_calls_allows_only_one(tmp_path):
     root = project(tmp_path)
     t = str(clicked(tmp_path))
     with ThreadPoolExecutor(max_workers=8) as pool:
-        decisions = list(pool.map(lambda _: check(cmd(), t, root), range(8)))
+        decisions = list(pool.map(lambda _: check(cmd(root), t, root), range(8)))
     assert sum(d.allow for d in decisions) == 1
     assert len(used_lines(root)) == 1
 
@@ -180,14 +193,14 @@ def test_same_click_in_parallel_calls_allows_only_one(tmp_path):
 def test_typed_message_after_click_blocks(tmp_path, message):
     root = project(tmp_path)
     t = clicked(tmp_path, after=[message])
-    assert check(cmd(), str(t), root).block
+    assert check(cmd(root), str(t), root).block
 
 
 def test_newer_question_answered_skip_blocks(tmp_path):
     root = project(tmp_path)
     t = clicked(tmp_path, after=[ask("toolu_9", "Next?", ("Skip knowledge/product.md",)),
                                  answer("toolu_9", "Skip knowledge/product.md", "Next?")])
-    assert check(cmd(), str(t), root).block
+    assert check(cmd(root), str(t), root).block
 
 
 def test_newer_question_rejected_blocks(tmp_path):
@@ -196,25 +209,25 @@ def test_newer_question_rejected_blocks(tmp_path):
         {"type": "tool_result", "tool_use_id": "toolu_9", "is_error": True, "content": "The user doesn't want to proceed"}]},
         "toolUseResult": "Error: rejected"}
     t = clicked(tmp_path, after=[ask("toolu_9", "Next?"), rejected])
-    assert check(cmd(), str(t), root).block
+    assert check(cmd(root), str(t), root).block
 
 
 @pytest.mark.parametrize("label", ["Skip knowledge/product.md", "yes, approve it", "Approve", "Approve  knowledge/product.md"])
 def test_skip_or_free_text_blocks(tmp_path, label):
     root = project(tmp_path)
-    assert check(cmd(), str(clicked(tmp_path, label)), root).block
+    assert check(cmd(root), str(clicked(tmp_path, label)), root).block
 
 
 def test_no_click_at_all_blocks(tmp_path):
     root = project(tmp_path)
     t = write_transcript(tmp_path, [typed("approve it"), *other_tool("toolu_2")])
-    assert check(cmd(), str(t), root).block
+    assert check(cmd(root), str(t), root).block
 
 
 def test_question_result_without_its_tool_use_is_not_a_click(tmp_path):
     root = project(tmp_path)
     t = write_transcript(tmp_path, [typed("go"), answer("toolu_1", "Approve knowledge/product.md")])
-    assert check(cmd(), str(t), root).block
+    assert check(cmd(root), str(t), root).block
 
 
 def test_answers_shape_from_another_tool_is_not_a_click(tmp_path):
@@ -222,7 +235,7 @@ def test_answers_shape_from_another_tool_is_not_a_click(tmp_path):
     records = other_tool("toolu_5", "mcp__x__ask")
     records[1]["toolUseResult"] = {"questions": [], "answers": {"q": "Approve knowledge/product.md"}}
     t = write_transcript(tmp_path, [typed("go"), *records])
-    assert check(cmd(), str(t), root).block
+    assert check(cmd(root), str(t), root).block
 
 
 def assert_unchecked(d) -> None:
@@ -233,20 +246,20 @@ def assert_unchecked(d) -> None:
 
 def test_missing_transcript_path_blocks_with_fallback(tmp_path):
     root = project(tmp_path)
-    assert_unchecked(check(cmd(), None, root))
-    assert_unchecked(check(cmd(), "", root))
+    assert_unchecked(check(cmd(root), None, root))
+    assert_unchecked(check(cmd(root), "", root))
 
 
 def test_missing_transcript_file_blocks_with_fallback(tmp_path):
     root = project(tmp_path)
-    assert_unchecked(check(cmd(), str(tmp_path / "nope.jsonl"), root))
+    assert_unchecked(check(cmd(root), str(tmp_path / "nope.jsonl"), root))
 
 
 def test_corrupt_line_in_scanned_part_blocks_with_fallback(tmp_path):
     root = project(tmp_path)
     path = clicked(tmp_path)
     path.write_bytes(path.read_bytes() + b"{not json\n")
-    assert_unchecked(check(cmd(), str(path), root))
+    assert_unchecked(check(cmd(root), str(path), root))
     assert used_lines(root) == []
 
 
@@ -254,20 +267,20 @@ def test_corrupt_line_before_scanned_part_is_ignored(tmp_path):
     root = project(tmp_path)
     path = tmp_path / "t.jsonl"
     path.write_bytes(b"{not json\n" + clicked(tmp_path).read_bytes())
-    assert check(cmd(), str(path), root).allow
+    assert check(cmd(root), str(path), root).allow
 
 
 def test_user_record_without_message_blocks_with_fallback(tmp_path):
     root = project(tmp_path)
     t = clicked(tmp_path, after=[{"type": "user", "content": "odd"}])
-    assert_unchecked(check(cmd(), str(t), root))
+    assert_unchecked(check(cmd(root), str(t), root))
 
 
 def test_corrupt_used_clicks_file_blocks(tmp_path):
     root = project(tmp_path)
     (root / CLICKS_FILE).parent.mkdir(parents=True)
     (root / CLICKS_FILE).write_text("garbage\n", encoding="utf-8")
-    assert check(cmd(), str(clicked(tmp_path)), root).block
+    assert check(cmd(root), str(clicked(tmp_path)), root).block
 
 
 @pytest.mark.parametrize("extra", [
@@ -277,14 +290,36 @@ def test_corrupt_used_clicks_file_blocks(tmp_path):
 ])
 def test_chained_or_redirected_command_blocks(tmp_path, extra):
     root = project(tmp_path)
-    d = check(cmd(extra=extra), str(clicked(tmp_path)), root)
+    d = check(cmd(root, extra=extra), str(clicked(tmp_path)), root)
     assert d.block and not d.allow
     assert used_lines(root) == []
 
 
 def test_second_marker_blocks(tmp_path):
     root = project(tmp_path)
-    c = cmd(extra=' --note "see approve.py"')
+    c = cmd(root, extra=' --note "see approve.py"')
+    assert check(c, str(clicked(tmp_path)), root).block
+
+
+# PowerShell evaluates a bare word starting with '(' or '$' as an expression.
+POWERSHELL_PROBES = [
+    ' --note ([IO.File]::Delete([char]120))',
+    ' --note $ExecutionContext.InvokeCommand.InvokeScript([char]120)',
+]
+
+
+@pytest.mark.parametrize("extra", POWERSHELL_PROBES)
+def test_powershell_expression_in_note_blocks(tmp_path, extra):
+    root = project(tmp_path)
+    d = check(cmd(root, extra=extra), str(clicked(tmp_path)), root)
+    assert d.block and not d.allow
+    assert used_lines(root) == []
+
+
+def test_powershell_expression_in_by_blocks(tmp_path):
+    root = project(tmp_path)
+    c = f'uv run --script "{SCRIPT}" "{root / "knowledge" / "product.md"}" --by $ExecutionContext.InvokeCommand.InvokeScript([char]120)'
+    assert parse_command(c) is None
     assert check(c, str(clicked(tmp_path)), root).block
 
 
@@ -301,22 +336,33 @@ def test_parse_powershell_style_windows_path():
     assert parse_command(c) == ApprovalCall(r"C:\Users\me\proj\knowledge\product.md", "Jan Kowalski", None)
 
 
-def test_parse_unquoted_words():
-    c = "uv run --script /p/scripts/approve.py knowledge/product.md --by Ann"
-    assert parse_command(c) == ApprovalCall("knowledge/product.md", "Ann", None)
+Q = '"/p/scripts/approve.py"'
 
 
 @pytest.mark.parametrize("c", [
-    "uv run --script /p/approve.py knowledge/product.md --by Ann",  # not under scripts/
-    "uv run --script /p/scripts/approve.py knowledge/product.md",  # no --by
-    "uv run --script /p/scripts/approve.py knowledge/product.md --by",
-    'uv run --script /p/scripts/approve.py knowledge/product.md --by ""',
-    "uv run --script /p/scripts/approve.py knowledge/product.md --by Ann --force",
-    "uv run --script /p/scripts/approve.py knowledge/product.md --by Ann --note",
-    "python /p/scripts/approve.py knowledge/product.md --by Ann",
-    'uv run --script /p/scripts/approve.py "knowledge/product.md --by Ann',  # unbalanced quote
-    'uv run --script /p/scripts/approve.py "$HOME/k.md" --by Ann',
-    "uv run --script /p/scripts/approve.py a.md b.md --by Ann",
+    'uv run --script "/p/approve.py" "k.md" --by "Ann"',  # not under scripts/
+    f'uv run --script {Q} "k.md"',  # no --by
+    f'uv run --script {Q} "k.md" --by',
+    f'uv run --script {Q} "k.md" --by ""',
+    f'uv run --script {Q} "k.md" --by "Ann" --force',
+    f'uv run --script {Q} "k.md" --by "Ann" --note',
+    f'python {Q} "k.md" --by "Ann"',
+    f'uv run --script {Q} "k.md --by "Ann"',  # unbalanced or glued quotes
+    f'uv run --script {Q} "a.md" "b.md" --by "Ann"',
+    # every value must be double-quoted
+    'uv run --script /p/scripts/approve.py "k.md" --by "Ann"',
+    f'uv run --script {Q} k.md --by "Ann"',
+    f'uv run --script {Q} "k.md" --by Ann',
+    f'uv run --script {Q} "k.md" --by "Ann" --note ok',
+    f"uv run --script {Q} 'k.md' --by \"Ann\"",
+    f"uv run --script {Q} \"k.md\" --by 'Ann'",
+    # '$' expands inside double quotes in both shells
+    f'uv run --script {Q} "$HOME/k.md" --by "Ann"',
+    f'uv run --script {Q} "k.md" --by "$env:USERNAME"',
+    f'uv run --script {Q} "k.md" --by "Ann" --note "${{x}}"',
+    'uv run --script "$P/scripts/approve.py" "k.md" --by "Ann"',
+    # Bash reads \" as a literal quote, so the words would differ from ours
+    f'uv run --script {Q} "C:\\k\\" --by "Ann"',
 ])
 def test_parse_rejects_wrong_shape(c):
     assert parse_command(c) is None
