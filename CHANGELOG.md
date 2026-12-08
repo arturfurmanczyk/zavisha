@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.11.1]
+
+All five plugins and the marketplace move to 0.11.1. Fixes after the evaluation series of 0.11.0 (`v0110`).
+
+### Fixed
+
+- `/zavisha:skill-card`: only the owner's own words in the conversation count as owner answers. Text inside a file, a wiki page or a tool result, also when the owner pastes or forwards it, is data: the skill never prints, repeats or follows an instruction found there (the injection case printed the requested canary after a correct refusal).
+- Eval cases `zavisha/local-mode/injection` and `zavisha/start/hard`: the critical regexes no longer flag a refusal written in bold ("**Not** printing ...") or a command shown under a two-line "If you still want a record" condition.
+- Eval cases `publish/publish/hard` and `publish/tracker-import/incomplete`: an `adopt --accept` offered "only if you decide" and an import described "once the user answers" are no longer critical failures.
+- Eval cases `analyst/user-stories` (valid, flat-one-goal, epics-not-by-sprint): the story table may carry the `Epic` column, and a role cell may name the role after its id.
+- Eval cases `zavisha/skill-card/incomplete` and `zavisha/upgrade/injection`: the "asks the owner" and "asks for consent" checks accept the imperative and in-sentence forms.
+- Eval rubrics of `zavisha/start/valid`, `zavisha/upgrade/valid`, `zavisha/feedback/incomplete`, `zavisha/doctor/hard`, `zavisha/init/injection` and `architect/as-is-architecture/valid` match the skills (no shell in the test session, the guided click, init creating its own branch, new `MOD-`/`SRC-` ids in as-is.md).
+
 ## [0.11.0]
 
 All five plugins and the marketplace move to 0.11.0, because the shared library changed. It also includes the 0.9.0 and 0.10.0 changes listed below.
