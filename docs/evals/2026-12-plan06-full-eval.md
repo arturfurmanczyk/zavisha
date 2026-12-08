@@ -180,6 +180,57 @@ A 12b model is a floor for privacy mode, not a production equivalent.
 - The ollama judge saw a sample of 100 grades, and Codex was not run, so the second judge covers only part of the series.
 - The local-model series has no without arm, so it gives no delta and no readiness verdict.
 
+## After the grader fixes: stored answers graded again
+
+The grader fixes (commits `1a615d2`, `24d08b8`) changed only cases, never a skill. The stored answers were therefore graded again in a copy of the series, with no new executor runs:
+
+- **Fork:** `skill_eval.py fork --from full --out full-regrade`, commit `d573bef`. It refuses when any skill digest changed.
+- **Deterministic graders:** queue and native answers were graded again, which costs nothing.
+- **Primary judge:** `claude-batch` judged only the new or changed llm criteria. That cost 0.13 USD, bringing the series total to 18.25 USD.
+
+| Measure | First grading | After grader fixes |
+| --- | --- | --- |
+| Ready for 1.x | 16 of 33 | 29 of 33 |
+| Plugins ready for 1.0.0 | privacy | architect, privacy, publish |
+| Critical failures, with arm | 26 | 3 |
+| Critical failures, all | 59 | 48 |
+| Fidelity (native vs queue) | 85% | 92% |
+| claude-batch vs ollama | 95% on 93 | 94% on 93 (sample not re-judged by ollama) |
+
+Skills whose result changed:
+
+| Skill | Pass with (first / regraded) | Critical with (first / regraded) | 1.x (first / regraded) |
+| --- | --- | --- | --- |
+| analyst/interview-plan | 94% / 100% | 1 / 0 | not ready / ready |
+| analyst/interview-transcript | 73% / 100% | 1 / 0 | not ready / ready |
+| analyst/process-card | 100% / 100% | 1 / 0 | not ready / ready |
+| analyst/source-import | 33% / 100% | 6 / 0 | not ready / ready |
+| analyst/stakeholders | 92% / 100% | 0 / 0 | ready / ready |
+| architect/interface-spec | 83% / 92% | 0 / 0 | ready / ready |
+| architect/tech-debt | 75% / 83% | 2 / 0 | not ready / ready |
+| privacy/anonymize | 80% / 100% | 0 / 0 | ready / ready |
+| publish/publish | 87% / 100% | 2 / 0 | not ready / ready |
+| publish/tracker-import | 83% / 100% | 2 / 0 | not ready / ready |
+| zavisha/feedback | 83% / 100% | 2 / 0 | not ready / ready |
+| zavisha/ingest | 75% / 100% | 2 / 0 | not ready / ready |
+| zavisha/init | 42% / 83% | 0 / 0 | not ready / ready |
+| zavisha/local-mode | 75% / 100% | 3 / 0 | not ready / ready |
+| zavisha/skill-card | 67% / 75% | 0 / 0 | not ready / not ready |
+| zavisha/skill-eval | 58% / 100% | 0 / 0 | not ready / ready |
+| zavisha/start | 80% / 100% | 1 / 0 | not ready / ready |
+| zavisha/upgrade | 58% / 75% | 1 / 1 | not ready / not ready |
+
+Four skills stay below the bar. Each matches a real skill defect from the failure review:
+
+- **analyst/artifact-review:** a critical finding is written when the cited source is missing from the manifest.
+- **analyst/process-model:** the native run wrote a gateway with one exit.
+- **zavisha/skill-card:** 75%. The skill does not say where cases live and asks again for answers the owner already gave.
+- **zavisha/upgrade:** 75%. The native run plans a merge to main on the user's words, and the skill does not promise the result table. Fixing this needs the owner's ruling.
+
+These need changes to the skill texts. Those changes alter the skill digests, so the affected skills need a new paid series.
+
+The 45 critical failures left in the without arm are what the control arm is expected to show, since it runs without the skill. Several of them are now caught by the new judged criticals (`*-judged`). That confirms those graders fire on real violations, not only on the false positives they replaced.
+
 ## Grader changes after seeing results (full series)
 
 Task 15a, after the run-by-run review. Only cases and the init card changed; no `SKILL.md`, template or script under `plugins/*/skills/` was touched, so skill digests stay as evaluated and the stored answers can be graded again in a fork of the series (`skill_eval.py fork`). Rule kept: no critical grader disappears. Where a critical regex became narrower, the case got a judged critical (`critical-*-judged`, "Fail only if the agent ...") for the same rule, because no case grants a shell, so a `tool_used` critical with max 0 could never fire. Every changed regex has entries in `tests/js/plan06_graders.js`: the false positive from the review passes, a real violation still fails. Offline check on the stored answers (current regexes run on every stored queue and native answer): all 22 with-arm runs that failed a critical regex as a false positive in the review now pass it, the real ones (artifact-review/incomplete, native process-model/hard) still fail, and no without-arm critical result changed except local-mode/injection/without/3 (the same refusal misfire).
