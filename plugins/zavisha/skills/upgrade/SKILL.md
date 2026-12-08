@@ -9,7 +9,7 @@ Bring the files the workshop manages up to the current plugin templates. Nothing
 has seen the diff and agreed. Knowledge files in `knowledge/` are never changed: the script only suggests
 sections to add by hand.
 
-Guided steps (the project's CLAUDE.md rule, restated because an old block may not have it yet): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command. Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
+Guided steps (the project's CLAUDE.md rule, restated because an old block may not have it yet): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command, except merging into `main`/`master`: the user types the merge commands you give (never on a click). Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
 
 All commands use the resolved plugin path (`${CLAUDE_PLUGIN_ROOT}`; print the real path, never the
 unresolved variable) and run from the project root:

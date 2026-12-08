@@ -55,7 +55,7 @@ def test_r36_hard_rule_in_init_upgrade_and_start():
 
 
 def test_init_and_upgrade_never_touch_the_users_uncommitted_changes():
-    # 0.10.0 guided steps allow a commit of named files only after the user's click; R36 keeps stash,
+    # 0.8.0 guided steps (main) allow a commit of named files only after the user's click; R36 keeps stash,
     # reset and discard forbidden even when the user asks.
     upgrade = _flat(_text("upgrade"))
     assert "Never commit the user's own files without their click on that option" in upgrade
@@ -86,3 +86,21 @@ def test_skill_card_names_the_evals_folder_and_reuses_answers():
 def test_ingest_assumed_answer_never_closes_a_question():
     text = _flat(_text("ingest"))
     assert "never closes or answers a `Q-` row" in text
+
+
+GUIDED_STEPS = ("Never ask the user to type or run a command", "Never ask the user to type git commands")
+MERGE_EXCEPTION = ("except merging into `main`/`master`: the user types the merge commands you give "
+                   "(never on a click)")
+
+
+def test_guided_steps_sentence_always_carries_the_r36_merge_exception():
+    files = [REPO / "plugins" / "zavisha" / "templates" / "project" / "claude-md-block.md",
+             *sorted((REPO / "plugins").glob("*/skills/*/SKILL.md"))]
+    carriers = 0
+    for f in files:
+        text = re.sub(r"\s+", " ", f.read_text(encoding="utf-8"))
+        for sentence in GUIDED_STEPS:
+            for m in re.finditer(re.escape(sentence), text):
+                carriers += 1
+                assert text[m.end():m.end() + 2 + len(MERGE_EXCEPTION)] == ", " + MERGE_EXCEPTION, (f, sentence)
+    assert carriers >= 5

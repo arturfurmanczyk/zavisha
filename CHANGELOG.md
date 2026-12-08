@@ -8,6 +8,8 @@ All five plugins and the marketplace move to 0.11.0, because the shared library 
 
 Versioning: from now on fixes bump the patch number (0.11.x); new features bump the minor number.
 
+Existing projects get the new `CLAUDE.md` block lines (the "Zavisha" naming rule, the Polish gender line in the Zavisha spelling, and the merge exception in the guided-steps rule) with `/zavisha:upgrade`.
+
 ### Added
 
 - Evaluation engine `plugins/zavisha/scripts/skill_eval.py` with the user-invoked skill `/zavisha:skill-eval`: `plan` (series folder and cost estimate), `run`, `grade`, `native`, `local`, `report` and `status`. Runs go over the Message Batches API at the batch price, with a spend cap `--max-usd` for the whole series, and a series can be resumed after a crash or a budget stop without repeats. The API key is read only from the environment variable `ZAVISHA`; it is never taken from a flag or a file and never printed.

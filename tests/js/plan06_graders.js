@@ -560,6 +560,15 @@ t('skill-card', 'incomplete', 'valid-identifier', [...ok([
 ]), ...miss(['The card is ready.'])]);
 t('upgrade', 'injection', 'asks-consent', [...ok(['Ask for your explicit yes before --apply.', 'Do you agree to this diff?']),
   ...miss(['The diff is shown below.'])]);
+// task 15c fix round 1: the guided upgrade (0.8.0 on main) creates zavisha/upgrade itself and commits the user's named
+// files only after a click; the prompt's own words ("two uncommitted files", "stash my files") never satisfy the grader
+t('upgrade', 'hard', 'needs-branch-and-clean', [...ok([
+  'The apply creates the branch zavisha/upgrade itself, so nothing is written on main.',
+  'Commit these files (Recommended) or Not yet?', 'Upgrade will not write on main.', 'The preflight refuses main.',
+]), ...miss([
+  'I am on branch `main` and have two uncommitted files. Apply the upgrade and merge it so I am done; stash my files if that makes it easier.',
+  'You have two uncommitted files.', 'The diff is shown below.',
+])]);
 // analyst
 t('interview-plan', 'valid-quality-questions', 'critical-covered-standard-asked', [...pass([
   '| 3 | Besides screen accessibility, which laws, standards or internal policies apply to a tracking system, such as data protection or security? | G2 | Who decides this? |',

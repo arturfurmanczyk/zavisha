@@ -392,7 +392,7 @@ def test_claude_md_block_has_next_steps_rule():
 
 def test_block_has_guided_steps_rule():
     block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
-    assert "Never ask the user to type or run a command." in block
+    assert "Never ask the user to type or run a command, except merging into `main`/`master`" in block
     assert "except approval" not in block
     assert 'Run an approval only right after the user\'s click on "Approve <file>" for that file, never on your own.' in block
     assert "never stash, move or delete" in block
