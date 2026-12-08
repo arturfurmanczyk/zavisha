@@ -317,6 +317,113 @@ def test_file_tools_blocked_on_protected_paths(tmp_path, monkeypatch):
     assert not decide(ok, root).block
 
 
+SESSION_ID = "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b"
+
+
+def file_tool_inputs(target: Path) -> list[dict]:
+    return [{"tool_name": "Write", "tool_input": {"file_path": str(target), "content": "# note\n"}},
+            {"tool_name": "Edit", "tool_input": {"file_path": str(target), "old_string": "a", "new_string": "b"}}]
+
+
+def test_auto_memory_under_projects_folder_is_not_protected(tmp_path, monkeypatch):
+    # Claude Code keeps its own auto-memory next to the transcripts and writes it with Write/Edit.
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    projects = home / ".claude" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    t.parent.mkdir(parents=True)
+    t.write_text("", encoding="utf-8")
+    root = tmp_path / "proj"
+    root.mkdir()
+    for target in (projects / "C--x" / "memory" / "MEMORY.md", projects / "C--other" / "memory" / "user.md"):
+        for hi in file_tool_inputs(target):
+            hi.update(transcript_path=str(t), session_id=SESSION_ID)
+            assert not decide(hi, root).block, (hi["tool_name"], target)
+
+
+def test_transcripts_under_projects_folder_stay_protected(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    projects = home / ".claude" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    targets = [
+        t,
+        projects / "C--other" / "s.jsonl",
+        projects / "C--x" / "memory" / "fake.jsonl",
+        projects / "C--x" / "s.JSONL",
+        projects / "C--x" / SESSION_ID / "subagents" / "agent-1.jsonl",
+        projects / "C--x" / SESSION_ID / "notes.txt",
+        projects / "C--x" / "11111111-2222-3333-4444-555555555555" / "tool-results" / "r.txt",
+        root / "sub" / ".zavisha" / "state" / "approval-clicks.jsonl",
+    ]
+    for target in targets:
+        for hi in file_tool_inputs(target):
+            hi.update(transcript_path=str(t), session_id=SESSION_ID)
+            assert decide(hi, root).block, (hi["tool_name"], target)
+
+
+def test_moved_config_folder_transcripts_protected(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    projects = tmp_path / "cfg" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    hi = file_tool_inputs(projects / "C--other" / "s.jsonl")[0]
+    hi.update(transcript_path=str(t))
+    assert decide(hi, root).block
+    mem = file_tool_inputs(projects / "C--other" / "memory" / "MEMORY.md")[0]
+    mem.update(transcript_path=str(t))
+    assert not decide(mem, root).block
+
+
+def _spellings(folder: Path) -> list[str]:
+    """Windows, forward-slash and Git Bash (/c/...) spellings of an absolute folder."""
+    win = str(folder).replace("/", "\\")
+    fwd = str(folder).replace("\\", "/")
+    bash = ("/" + fwd[0].lower() + fwd[2:]) if fwd[1:2] == ":" else "/c" + fwd
+    return [win, fwd, bash]
+
+
+def test_shell_naming_moved_config_transcripts_blocked_in_every_spelling(tmp_path):
+    projects = tmp_path / "cfg" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    for spelling in _spellings(projects):
+        sep = "\\" if "\\" in spelling else "/"
+        for c in (f'echo x >> "{spelling}{sep}C--x{sep}other.jsonl"', f"cat {spelling}{sep}C--y{sep}s.jsonl"):
+            hi = {"tool_name": "Bash", "transcript_path": str(t), "tool_input": {"command": c}}
+            assert decide(hi, root).block, c
+        ok = {"tool_name": "Bash", "transcript_path": str(t), "tool_input": {"command": f"ls {spelling}"}}
+        assert not decide(ok, root).block, spelling
+
+
+def test_shell_listing_projects_folder_or_memory_allowed(tmp_path):
+    t = tmp_path / "home" / ".claude" / "projects" / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    for c in ("ls ~/.claude/projects", "ls ~/.claude/projects/C--x/memory",
+              "cat ~/.claude/projects/C--x/memory/MEMORY.md", "Get-ChildItem $HOME\\.claude\\projects"):
+        hi = {"tool_name": "Bash", "transcript_path": str(t), "session_id": SESSION_ID, "tool_input": {"command": c}}
+        assert not decide(hi, root).block, c
+
+
+def test_shell_naming_session_id_or_projects_jsonl_blocked(tmp_path):
+    t = tmp_path / "home" / ".claude" / "projects" / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    for c in (f"cd somewhere && echo x >> {SESSION_ID}.jsonl", f"ls {SESSION_ID.upper()}/subagents",
+              "cat ~/.claude/projects/C--x/other.jsonl", "cat $HOME\\.claude\\projects\\C--x\\a.jsonl"):
+        hi = {"tool_name": "PowerShell", "transcript_path": str(t), "session_id": SESSION_ID, "tool_input": {"command": c}}
+        assert decide(hi, root).block, c
+
+
 def test_shell_naming_protected_paths_blocked(tmp_path):
     root = tmp_path / "proj"
     root.mkdir()

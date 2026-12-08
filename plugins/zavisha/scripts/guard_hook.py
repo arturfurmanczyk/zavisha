@@ -2,7 +2,14 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6"]
 # ///
-"""PreToolUse hook: blocks agent routes to approval. Exit 2 = block; anything else = allow."""
+"""PreToolUse hook: blocks agent routes to approval and writes to the session records.
+
+Exit 2 with the reason on stderr = block. Exit 0 with a PreToolUse JSON on stdout holding
+`permissionDecision: "allow"` = an approval call checked against the user's click, let through without
+a second permission dialog. Exit 0 with no JSON = no objection (the normal permission flow applies).
+Fail closed for approvals: when the input mentions an approval marker and cannot be parsed, or the
+check raises, the hook blocks; for any other input those errors allow, so a broken hook does not
+stop ordinary work."""
 from __future__ import annotations
 
 import json

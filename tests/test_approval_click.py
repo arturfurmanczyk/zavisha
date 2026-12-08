@@ -93,7 +93,9 @@ def project(tmp_path: Path) -> Path:
 
 
 def clicked(tmp_path: Path, label: str = "Approve knowledge/product.md", after: list[dict] | None = None) -> Path:
-    return write_transcript(tmp_path, [typed("approve please"), ask("toolu_1"), answer("toolu_1", label), *(after or [])])
+    """A click on `label`, offered as an option of the question."""
+    return write_transcript(tmp_path, [typed("approve please"), ask("toolu_1", labels=(label, "Stop")),
+                                       answer("toolu_1", label), *(after or [])])
 
 
 def used_lines(root: Path) -> list[dict]:
@@ -150,11 +152,75 @@ def test_other_tool_results_after_click_do_not_matter(tmp_path):
     assert check(cmd(root), str(t), root).allow
 
 
-def test_free_text_equal_to_label_counts(tmp_path):
+def test_free_text_equal_to_approve_label_does_not_count(tmp_path):
+    # Text typed in the question's "Other" field never approves, even when it reads like the label.
     root = project(tmp_path)
     t = write_transcript(tmp_path, [ask("toolu_1", labels=("Skip knowledge/product.md",)),
                                     answer("toolu_1", "Approve knowledge/product.md")])
+    d = check(cmd(root), str(t), root)
+    assert d.block and not d.allow
+    assert used_lines(root) == []
+
+
+def test_other_attachment_after_click_does_not_matter(tmp_path):
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=[{"type": "attachment", "attachment": {"type": "hook_success", "content": "ok"}}])
     assert check(cmd(root), str(t), root).allow
+
+
+@pytest.mark.parametrize("name", ["Read", "Grep", "Bash"])
+def test_non_editing_tool_after_click_does_not_matter(tmp_path, name):
+    root = project(tmp_path)
+    assert check(cmd(root), str(clicked(tmp_path, after=other_tool("toolu_2", name))), root).allow
+
+
+# --- the Zavisha project below the folder Claude Code was opened in ----------
+
+
+def nested_project(tmp_path: Path, config: bool) -> tuple[Path, Path]:
+    """(the folder Claude Code was opened in, the Zavisha project inside it)."""
+    outer = tmp_path / "work"
+    inner = outer / "client" / "proj"
+    for name in ("product.md", "domain.md"):
+        p = inner / "knowledge" / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x\n", encoding="utf-8")
+    if config:
+        (inner / ".zavisha").mkdir()
+        (inner / ".zavisha" / "config.yml").write_text("x: 1\n", encoding="utf-8")
+    return outer, inner
+
+
+@pytest.mark.parametrize("config", [True, False])
+def test_label_relative_to_zavisha_root_below_hook_root_allows(tmp_path, config):
+    outer, inner = nested_project(tmp_path, config)
+    d = check(cmd(inner), str(clicked(tmp_path)), outer)
+    assert d.allow and not d.block
+    assert len(used_lines(inner)) == 1
+    assert not (outer / CLICKS_FILE).exists()
+
+
+def test_label_relative_to_hook_root_still_allows_in_nested_layout(tmp_path):
+    outer, inner = nested_project(tmp_path, True)
+    t = clicked(tmp_path, "Approve client/proj/knowledge/product.md")
+    assert check(cmd(inner), str(t), outer).allow
+    assert len(used_lines(inner)) == 1
+
+
+def test_nested_layout_click_for_other_file_blocks(tmp_path):
+    outer, inner = nested_project(tmp_path, True)
+    t = clicked(tmp_path, "Approve knowledge/domain.md")
+    assert check(cmd(inner), str(t), outer).block
+    assert used_lines(inner) == [] and used_lines(outer) == []
+
+
+def test_file_outside_any_zavisha_project_records_under_hook_root(tmp_path):
+    root = tmp_path / "plain"
+    (root / "docs").mkdir(parents=True)
+    (root / "docs" / "a.md").write_text("x\n", encoding="utf-8")
+    t = write_transcript(tmp_path, [ask("toolu_1", labels=("Approve docs/a.md",)), answer("toolu_1", "Approve docs/a.md")])
+    assert check(cmd(root, "docs/a.md"), str(t), root).allow
+    assert len(used_lines(root)) == 1
 
 
 # --- check(): blocked cases --------------------------------------------------
@@ -194,6 +260,61 @@ def test_typed_message_after_click_blocks(tmp_path, message):
     root = project(tmp_path)
     t = clicked(tmp_path, after=[message])
     assert check(cmd(root), str(t), root).block
+
+
+def queued(text: str = "wait, do not approve") -> dict:
+    """A message the user typed while the agent was working (written as an attachment)."""
+    return {"type": "attachment", "attachment": {"type": "queued_command", "prompt": text, "commandMode": "prompt"}}
+
+
+def test_queued_message_after_click_blocks(tmp_path):
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=[*other_tool("toolu_2"), queued()])
+    assert latest_click(t) is None
+    d = check(cmd(root), str(t), root)
+    assert d.block and not d.allow
+    assert used_lines(root) == []
+
+
+@pytest.mark.parametrize("item", [
+    {"type": "text", "text": "no, stop"},
+    {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}},
+])
+def test_rejected_tool_call_with_user_message_after_click_blocks(tmp_path, item):
+    root = project(tmp_path)
+    rejected = {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "toolu_2", "is_error": True, "content": "The user doesn't want to proceed"},
+        item]}}
+    t = clicked(tmp_path, after=[other_tool("toolu_2")[0], rejected])
+    assert latest_click(t) is None
+    assert check(cmd(root), str(t), root).block
+
+
+@pytest.mark.parametrize("name", ["Write", "Edit", "MultiEdit", "NotebookEdit"])
+def test_file_edit_after_click_blocks(tmp_path, name):
+    # The agent may not change any file between the user's click and the approval.
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=other_tool("toolu_2", name))
+    assert latest_click(t) is None
+    d = check(cmd(root), str(t), root)
+    assert d.block and not d.allow
+    assert used_lines(root) == []
+
+
+def test_file_edit_in_same_message_after_question_blocks(tmp_path):
+    root = project(tmp_path)
+    q = ask("toolu_1")
+    q["message"]["content"].append({"type": "tool_use", "id": "toolu_w", "name": "Write",
+                                    "input": {"file_path": "x", "content": "y"}})
+    t = write_transcript(tmp_path, [typed("go"), q, answer("toolu_1", "Approve knowledge/product.md")])
+    assert check(cmd(root), str(t), root).block
+
+
+def test_file_edit_before_click_does_not_matter(tmp_path):
+    root = project(tmp_path)
+    t = write_transcript(tmp_path, [typed("go"), *other_tool("toolu_0", "Edit"), ask("toolu_1"),
+                                    answer("toolu_1", "Approve knowledge/product.md")])
+    assert check(cmd(root), str(t), root).allow
 
 
 def test_newer_question_answered_skip_blocks(tmp_path):
@@ -293,6 +414,15 @@ def test_chained_or_redirected_command_blocks(tmp_path, extra):
     d = check(cmd(root, extra=extra), str(clicked(tmp_path)), root)
     assert d.block and not d.allow
     assert used_lines(root) == []
+
+
+def test_shape_block_says_click_unused_and_gives_shape(tmp_path):
+    root = project(tmp_path)
+    d = check(cmd(root, extra=" && echo hi"), str(clicked(tmp_path)), root)
+    assert d.block
+    assert "not used" in d.reason
+    assert 'uv run --script "<plugin root>/scripts/approve.py" "<absolute file path>" --by "<name>"' in d.reason
+    assert d.reason.lower().index("retry") < d.reason.index("Run button")
 
 
 def test_second_marker_blocks(tmp_path):

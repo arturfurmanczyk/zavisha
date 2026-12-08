@@ -25,10 +25,13 @@ REASON_SETS_APPROVED = (
     "approve.py themselves (CLI: '!' prefix; desktop app or IDE: in a terminal)."
 )
 REASON_PROTECTED = (
-    "Blocked: the session record and .zavisha/state/ hold the user's approval clicks; agents "
-    "cannot write, change or name them."
+    "Blocked: the session records (.jsonl transcripts and session folders under the Claude projects "
+    "folder) and .zavisha/state/ hold the user's approval clicks; agents cannot write, change or name "
+    "them. Other files there, such as memory/, are not affected."
 )
 STATE_DIR = Path(".zavisha/state")
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+DRIVE_RE = re.compile(r"^[a-z]:(?=/)")
 
 
 @dataclass
@@ -38,15 +41,34 @@ class GuardDecision:
     allow: bool = False  # explicit allow: the user's approval click was checked
 
 
-def _protected_dirs(hook_input: dict, project_root: Path) -> list[Path]:
-    dirs = [Path(project_root) / STATE_DIR]
+def _session_id(hook_input: dict) -> str | None:
+    """The current session id (from the hook input, else the transcript's name), lower case."""
+    sid = hook_input.get("session_id")
+    if isinstance(sid, str) and (UUID_RE.fullmatch(sid.strip()) or len(sid.strip()) >= 16):
+        return sid.strip().lower()
+    transcript = hook_input.get("transcript_path")
+    if isinstance(transcript, str) and transcript and UUID_RE.fullmatch(Path(transcript).stem):
+        return Path(transcript).stem.lower()
+    return None
+
+
+def _transcript_dirs(hook_input: dict) -> list[Path]:
+    """Folders that hold session transcripts: ~/.claude/projects, $CLAUDE_CONFIG_DIR/projects and the
+    projects folder of the transcript the hook received (its own folder when the layout is unknown)."""
+    dirs: list[Path] = []
     try:
         dirs.append(Path.home() / ".claude" / "projects")
     except RuntimeError:  # no home directory known; the text check still covers the name
         pass
+    config = os.environ.get("CLAUDE_CONFIG_DIR")
+    if config:
+        dirs.append(Path(config) / "projects")
     transcript = hook_input.get("transcript_path")
     if isinstance(transcript, str) and transcript:
-        dirs.append(Path(transcript).parent)
+        parents = Path(transcript).parents
+        # <projects>/<project>/<session>.jsonl, or <projects>/<project>/<session>/subagents/<agent>.jsonl
+        found = [parents[i] for i in (1, 3) if i < len(parents) and parents[i].name.lower() == "projects"]
+        dirs.append(found[0] if found else parents[0])
     return dirs
 
 
@@ -58,24 +80,79 @@ def _norm(p: Path) -> str:
     return os.path.normcase(str(p))
 
 
+def _real_name(name: str) -> str:
+    """The name the filesystem will really create (Windows drops trailing dots/spaces and ignores
+    NTFS stream suffixes such as '::$DATA')."""
+    name = name.split(":", 1)[0]
+    while True:
+        stripped = name.rstrip(". ")
+        if stripped == name:
+            return name
+        name = stripped
+
+
+def _is_session_record(parts: list[str], sid: str | None) -> bool:
+    """`parts`: the path below a transcripts folder. Transcripts are .jsonl files; a session's folder
+    (named by its id) holds its subagents' transcripts and tool results. Other files, such as the
+    auto-memory in <project>/memory/, are not session records."""
+    if not parts:
+        return True  # the transcripts folder itself
+    if _real_name(parts[-1]).lower().endswith(".jsonl"):
+        return True
+    return any(UUID_RE.fullmatch(p) or (sid is not None and p.lower() == sid) for p in parts[:-1])
+
+
 def _under_protected(target: Path, hook_input: dict, project_root: Path) -> bool:
     t = _norm(target)
-    for d in _protected_dirs(hook_input, project_root):
+    parts = [p.lower() for p in Path(t).parts]
+    if any(a == ".zavisha" and b == "state" for a, b in zip(parts, parts[1:])):
+        return True
+    state = _norm(Path(project_root) / STATE_DIR)
+    if t == state or t.startswith(state.rstrip(os.sep) + os.sep):
+        return True
+    sid = _session_id(hook_input)
+    for d in _transcript_dirs(hook_input):
         n = _norm(d)
-        if t == n or t.startswith(n.rstrip(os.sep) + os.sep):
+        if t == n:
             return True
+        if t.startswith(n.rstrip(os.sep) + os.sep):
+            if _is_session_record([p for p in t[len(n.rstrip(os.sep)) + 1:].split(os.sep) if p], sid):
+                return True
     return False
 
 
+def _folder_spellings(folder: Path) -> list[str]:
+    """Lower-case spellings of an absolute folder that match it as Windows (C:\\...), forward-slash
+    (C:/...) and Git Bash (/c/...) text, once backslashes are turned into '/': the path without its
+    drive, and the part below the home folder (for ~/..., $HOME/... and $env:USERPROFILE\\...)."""
+    text = str(folder).lower().replace("\\", "/").rstrip("/")
+    out = [DRIVE_RE.sub("", text)]
+    try:
+        home = str(Path.home()).lower().replace("\\", "/").rstrip("/")
+    except RuntimeError:
+        home = ""
+    if home and text.startswith(home + "/"):
+        out.append(text[len(home):])
+    return [s for s in out if s.strip("/")]
+
+
 def _names_protected(command: str, hook_input: dict) -> bool:
+    """Text check on a shell command: .zavisha/state, the current session id, or a .jsonl path after
+    a transcripts folder. Listing a projects folder or reading its memory/ files stays allowed."""
     text = command.lower().replace("\\", "/")
-    needles = [".zavisha/state", ".claude/projects"]
-    transcript = hook_input.get("transcript_path")
-    if isinstance(transcript, str) and transcript:
-        folder = str(Path(transcript).parent).lower().replace("\\", "/").rstrip("/")
-        if folder not in ("", "."):
-            needles.append(folder)
-    return any(n in text for n in needles)
+    if ".zavisha/state" in text:
+        return True
+    sid = _session_id(hook_input)
+    if sid and sid in text:
+        return True
+    needles = {".claude/projects", "claude_config_dir"}
+    for d in _transcript_dirs(hook_input):
+        needles.update(_folder_spellings(d))
+    for needle in needles:
+        at = text.find(needle)
+        if at != -1 and ".jsonl" in text[at:]:
+            return True
+    return False
 
 
 def _new_contents(tool: str, tool_input: dict) -> list[str]:
@@ -96,13 +173,7 @@ def _new_contents(tool: str, tool_input: dict) -> list[str]:
 def _is_markdown(path: Path) -> bool:
     """Markdown test on the name the filesystem will really create (Windows drops
     trailing dots/spaces and ignores NTFS stream suffixes such as '::$DATA')."""
-    name = path.name.split(":", 1)[0]
-    while True:
-        stripped = name.rstrip(". ")
-        if stripped == name:
-            break
-        name = stripped
-    return name.lower().endswith(MARKDOWN_SUFFIXES)
+    return _real_name(path.name).lower().endswith(MARKDOWN_SUFFIXES)
 
 
 def _resolve(raw: str, base: Path) -> Path:

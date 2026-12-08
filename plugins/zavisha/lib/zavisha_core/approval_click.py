@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .approval import find_project_root
 from .guard import BASH_MARKERS, GuardDecision
 
 APPROVE_PREFIXES = ("Approve ", "Zatwierdź ")
@@ -24,12 +25,14 @@ FORBIDDEN = (";", "&", "|", "<", ">", "`", "$(", "\n", "\r")
 # PowerShell treats these as string delimiters too, so a value could end early and run code.
 TYPOGRAPHIC_QUOTES = frozenset(chr(c) for c in range(0x2018, 0x2020))
 TOKEN_RE = re.compile(r"""\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))(?=\s|$)""")
-RUN_LINE = 'uv run --script "<plugin root>/scripts/approve.py" "<file>" --by "<name>"'
+RUN_LINE = 'uv run --script "<plugin root>/scripts/approve.py" "<absolute file path>" --by "<name>"'
+EDIT_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 
 REASON_SHAPE = (
-    "Blocked: an approval call must be exactly " + RUN_LINE + ' with an optional --note "<text>", '
-    "and nothing chained, piped or redirected. Without the user's click, approval is human-only: "
-    "give the user that line to run with the Run button."
+    "Blocked: this command is not in the allowed shape for an approval, so the user's click was not "
+    "used and still counts. Retry with exactly " + RUN_LINE + ' (optionally ending with --note "<text>"): '
+    "one command, every value in double quotes, the real plugin path, no $, nothing chained, piped or "
+    "redirected. Only if that cannot work, give the user the same line to run with the Run button."
 )
 REASON_NO_CLICK = (
     "Blocked: approval needs the user's click on 'Approve {path}' as the latest answer, with no "
@@ -137,9 +140,23 @@ def _answers(record: dict) -> list[str]:
     return values
 
 
+def _offered_labels(tool_use: dict) -> set[str]:
+    """The option labels the question offered; an answer outside them was typed ("Other")."""
+    questions = tool_use.get("input", {}).get("questions") if isinstance(tool_use.get("input"), dict) else None
+    labels: set[str] = set()
+    for q in questions if isinstance(questions, list) else []:
+        options = q.get("options") if isinstance(q, dict) else None
+        for o in options if isinstance(options, list) else []:
+            if isinstance(o, dict) and isinstance(o.get("label"), str):
+                labels.add(o["label"])
+    return labels
+
+
 def latest_click(transcript: Path) -> Click | None:
-    """The latest answered question, read from the end. None when a message typed by the user
-    comes first, or when there is no answered question at all."""
+    """The latest answered question, read from the end, with only the answers that are option
+    labels it offered. None when something cancels it first: a message from the user (typed,
+    queued while the agent worked, or sent with a rejected tool call) or a file-editing tool call
+    after the question; also None when there is no answered question at all."""
     try:
         text = Path(transcript).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -156,6 +173,11 @@ def latest_click(transcript: Path) -> Click | None:
         if not isinstance(record, dict):
             raise ClickError("a line of the session record is not a JSON object")
         kind = record.get("type")
+        if kind == "attachment":
+            attachment = record.get("attachment")
+            if isinstance(attachment, dict) and attachment.get("type") == "queued_command":
+                return None  # a message the user typed while the agent was working
+            continue
         if kind not in ("user", "assistant") or record.get("isMeta") is True:
             continue
         message = record.get("message")
@@ -167,9 +189,12 @@ def latest_click(transcript: Path) -> Click | None:
                 return None  # typed by the user
             if not isinstance(content, list):
                 raise ClickError("a user record has unknown content")
-            ids = [i.get("tool_use_id") for i in content if isinstance(i, dict) and i.get("type") == "tool_result"]
+            items = [i for i in content if isinstance(i, dict)]
+            if any(i.get("type") in ("text", "image") for i in items):
+                return None  # typed by the user, alone or with a rejected tool call
+            ids = [i.get("tool_use_id") for i in items if i.get("type") == "tool_result"]
             if not ids:
-                return None  # typed by the user (text or image items)
+                return None  # a user message with no tool result
             for tool_use_id in ids:
                 if isinstance(tool_use_id, str):
                     results.setdefault(tool_use_id, record)
@@ -179,11 +204,16 @@ def latest_click(transcript: Path) -> Click | None:
         if not isinstance(content, list):
             raise ClickError("an assistant record has unknown content")
         for item in reversed(content):
-            if not isinstance(item, dict) or item.get("type") != "tool_use" or item.get("name") != QUESTION_TOOL:
+            if not isinstance(item, dict) or item.get("type") != "tool_use":
+                continue
+            if item.get("name") in EDIT_TOOLS:
+                return None  # a file changed after the question: the user approved other content
+            if item.get("name") != QUESTION_TOOL:
                 continue
             tool_use_id = item.get("id")
             if isinstance(tool_use_id, str) and tool_use_id in results:
-                return Click(tool_use_id, _answers(results[tool_use_id]))
+                offered = _offered_labels(item)
+                return Click(tool_use_id, [a for a in _answers(results[tool_use_id]) if a in offered])
     return None
 
 
@@ -261,10 +291,17 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     if click is None or len(clicked) != 1 or not clicked[0] or clicked[0] != clicked[0].strip():
         return GuardDecision(True, REASON_NO_CLICK.format(path=call.file, line=line))
     root = Path(root)
-    if _resolve(clicked[0], root) != _resolve(call.file, root):  # call.file is absolute
+    # The skill writes the label relative to the Zavisha project root, found from the file the same
+    # way the approval script finds it; Claude Code may be opened in a folder above that project.
+    try:
+        project_root = find_project_root(Path(call.file))
+    except (OSError, ValueError):
+        project_root = None
+    target = _resolve(call.file, root)  # call.file is absolute
+    if not any(_resolve(clicked[0], r) == target for r in (root, project_root) if r is not None):
         return GuardDecision(True, REASON_OTHER_FILE.format(clicked=clicked[0], line=line))
     try:
-        fresh = _use_click(root, click.tool_use_id, clicked[0])
+        fresh = _use_click(project_root or root, click.tool_use_id, clicked[0])
     except (OSError, ValueError) as exc:
         return GuardDecision(True, REASON_UNCHECKED.format(detail=f"cannot record the click as used: {exc}", line=line))
     if not fresh:
