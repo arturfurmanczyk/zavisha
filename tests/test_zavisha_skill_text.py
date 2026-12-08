@@ -23,13 +23,34 @@ def test_no_skill_allows_a_merge_to_the_default_branch_on_the_users_choice():
     offenders = []
     for path in sorted(PLUGINS.glob("*/skills/*/SKILL.md")):
         flat = _flat(path.read_text(encoding="utf-8"))
-        for m in re.finditer(r"merg[^.]{0,200}?explicit choice|explicit choice[^.]{0,80}?merg", flat, re.I):
-            offenders.append(f"{path.relative_to(REPO)}: {m.group(0)}")
+        for pattern in R36_ALLOWANCES:
+            for m in re.finditer(pattern, flat, re.I):
+                offenders.append(f"{path.relative_to(REPO)}: {m.group(0)}")
     assert not offenders, offenders
 
 
+# wordings that would let the agent merge after all: "on the user's explicit choice", "never merged automatically"
+# (a manual merge by the agent stays open), "merge when the user asks", "merge on the user's request"
+R36_ALLOWANCES = (
+    r"merg[^.]{0,200}?explicit choice|explicit choice[^.]{0,80}?merg",
+    r"merged? automatically",
+    r"merg\w*[^.]{0,120}?(?<!even )\b(?:when|if|once|after) the user (?:asks|chooses|says|agrees|confirms|wants|clicks)",
+    r"merg\w*[^.]{0,120}?\b(?:on|at|with) the user's (?:request|choice|say-so|click|confirmation|agreement)",
+)
+
+
+def test_r36_allowance_patterns_catch_the_old_wordings():
+    old = ("merge into the default branch only on the user's explicit choice",
+           "The branch is never merged automatically.",
+           "merge `zavisha/init` into main when the user asks",
+           "merge it into main on the user's request")
+    for text in old:
+        assert any(re.search(p, text, re.I) for p in R36_ALLOWANCES), text
+    assert not any(re.search(p, R36, re.I) for p in R36_ALLOWANCES)
+
+
 def test_r36_hard_rule_in_init_upgrade_and_start():
-    for skill in ("init", "upgrade", "start"):
+    for skill in ("init", "upgrade", "start", "prototype"):
         assert R36 in _flat(_text(skill)), skill
 
 

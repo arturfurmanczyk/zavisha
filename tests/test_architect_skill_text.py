@@ -202,3 +202,21 @@ def test_as_is_systems_see_sys_and_unknown_not_assumption():
     assert "never tagged `ASSUMPTION`" in text
     tpl = (PLUGIN / "templates" / "architecture" / "as-is-architecture.md").read_text(encoding="utf-8")
     assert "| see SYS-NNN |" in tpl
+
+
+def _flat(name: str) -> str:
+    return re.sub(r"\s+", " ", _text(name))
+
+
+def test_tech_debt_size_is_a_proposal_and_empty_register_is_header_only():
+    text = _flat("tech-debt")
+    assert "A size is a relative proposal that you derive from the consequence or the scope the evidence states" in text
+    assert "Only when the evidence states no consequence and no scope at all" in text
+    assert "the register is the table header only" in text
+    assert "never guess a size" not in text
+
+
+def test_interface_spec_no_success_code_is_default_no_data():
+    text = _flat("interface-spec")
+    assert "write a `default:` response with `description: no data` and add an open question" in text
+    assert "Never invent `200`" in text

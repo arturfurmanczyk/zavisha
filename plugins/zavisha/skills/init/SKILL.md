@@ -7,7 +7,8 @@ description: Zavisha workshop (the user may write Zawisza). Initialise a project
 
 Set up `.zavisha/`, the knowledge scaffold and the plugin hooks in the current project.
 Nothing is written until the user has seen a preview and agreed. Never write init's files on `main`/`master`
-directly (the only route to the default branch is the branch choice in step 8, after the user's click),
+directly: the files reach the default branch only through the user (a pull request after the push chosen in step 8,
+or the merge commands the user types when there is no remote),
 and never overwrite user content: the scripts only touch the block between
 `<!-- zavisha:begin -->` and `<!-- zavisha:end -->` (Markdown) or merge keys (JSON).
 

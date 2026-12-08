@@ -91,7 +91,10 @@ Columns: `Step | Type | Name | Lane | Next | Source`. Replace the sample row of 
 
 A decision needs every exit from a source. When a source states only one exit, write the step as a `task`, even if
 the user asks for a gateway, and say in the summary that the second exit is an open question (add it to
-`open-questions`). Never write a `gateway-xor` with one exit.
+`open-questions`). Never write a `gateway-xor` with one exit. An `if ...` in the source whose other branch is
+simply the next step in the source's sequence ("if the label is wrong, relabel it", then the next step) counts as
+two exits: write the gateway with both; the stated exit keeps the source's words and the implied one is its plain
+negation (for example `S5 (label wrong), S6 (label correct)`).
 
 Rework loops (an XOR gateway whose exit leads back to an earlier step) are allowed and checked as valid. Do not
 remove a loop that a source describes.
