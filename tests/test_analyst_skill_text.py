@@ -90,3 +90,22 @@ def test_user_stories_stops_without_a_real_role():
     stop = text.index("holds no real role")
     assert stop < text.index("analysis_new.py")
     assert "create no file" in text[stop:stop + 300] and "/analyst:stakeholders" in text[stop:stop + 300]
+
+
+def test_user_stories_groups_into_epics():
+    text = _text("user-stories")
+    desc = _description(text)
+    assert "epic" in desc and "epiki" in desc
+    assert "EP-" in text and "analysis.epic-defined" in text
+    assert "technical layer, team or sprint" in text
+    group = text.index("Group into epics")
+    assert text.index("Create the file and write the stories") < group < text.index("Write the acceptance criteria")
+    rules = text[text.index("## Hard rules"):]
+    assert "Never invent an epic" in rules and "technical layer, team or sprint" in rules
+
+
+def test_start_specify_keeps_criterion_ids_in_scenarios():
+    text = (REPO / "plugins" / "zavisha" / "skills" / "start" / "SKILL.md").read_text(encoding="utf-8")
+    specify = text[text.index("- **specify**"):text.index("- **plan**")]
+    assert "stories.py\" scenarios" in specify or "stories.py scenarios" in specify
+    assert "--ids" in specify and "AC-NNN" in specify

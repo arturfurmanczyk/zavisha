@@ -50,7 +50,7 @@ TEMPLATE_ROLE = "| ROLE-001 | Example: support agent | Decides on return request
 ROLE = "| ROLE-001 | organizator spotkania | Rezerwuje sale dla zespołu |"
 
 STORY = ("| US-001 | ROLE-001 | zarezerwować salę na wybrany termin | uniknąć konfliktu terminów | GOAL-001 "
-         "| must | S-001#page-1 |")
+         "|  | must | S-001#page-1 |")
 AC_HAPPY = ("| AC-001 | US-001 | happy | sala jest wolna w wybranym terminie | organizator potwierdza rezerwację "
             "| rezerwacja ma status potwierdzona | S-001#page-1 |")
 AC_NEGATIVE = ("| AC-002 | US-001 | negative | sala jest zajęta w wybranym terminie | organizator próbuje ją zarezerwować "

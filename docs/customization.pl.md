@@ -94,6 +94,8 @@ Skille `analyst` tworzą łańcuch, ale żadna organizacja nie potrzebuje każde
 
 Cały łańcuch zadaje wam najwyżej pięć pytań; `chain.py new` zaczyna nowy budżet dla nowego tematu.
 
+Epiki są opcjonalne. Jeśli wasze historyjki użytkownika należą do większych celów, dodajcie sekcję `## Epics` (wiersze `EP-NNN` z celem, priorytetem i źródłem) i wypełnijcie kolumnę `Epic` w tabeli historyjek; `/analyst:user-stories` najpierw używa istniejących epików, a nowy proponuje tylko przy więcej niż jednym celu lub procesie albo na wasze życzenie. Wygenerowany widok grupuje wtedy historyjki według epików, opublikowana historyjka ma wiersz `**Epic:**`, a raport celów w `/zavisha:trace` prowadzi każdy cel przez epiki, historyjki, kryteria, scenariusze, zadania i testy. Epiki nie są publikowane w trackerze jako osobne pozycje; widać je tylko w wierszu `Epic:` opublikowanej historyjki. Plik bez epików jest sprawdzany i publikowany tak jak dotąd.
+
 ## 4. Język i słownictwo
 
 - Trzy osobne ustawienia: `conversation_language` (jak Zavisha z wami rozmawia), `language` (co pisze w `knowledge/`) i `publish_language` (co trafia do trackera). Komendy, nazwy plików i wartości konfiguracji są po angielsku w każdym języku.

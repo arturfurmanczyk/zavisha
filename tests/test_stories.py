@@ -223,3 +223,78 @@ def test_undecodable_file_is_an_error(project):
     run = subprocess.run([sys.executable, str(SCRIPT), "render", str(project), "--root", str(project.parents[3])],
                          capture_output=True, text=True, encoding="utf-8")
     assert run.returncode == 2 and "stories.load" in run.stderr and "Traceback" not in run.stderr
+
+
+def _epic(eid, name, outcome="Orders are visible", priority="must"):
+    from zavisha_core.epics import Epic
+    return Epic(eid, name, outcome, "", priority, "S-001", Path("x.md"), 1)
+
+
+def _two_stories():
+    a = st.Story("US-001", "shift manager", "to see orders", "I can plan", "must", "S-001", epic="EP-001")
+    b = st.Story("US-002", "shift manager", "to export", "it is filed", "could", "S-001")
+    return [a, b]
+
+
+def test_render_unchanged_without_epics(project):
+    stories, _ = st.load_stories(project)
+    assert st.render(stories, "en", I18N, None) == st.render(stories, "en", I18N)
+    assert not any(l.startswith("## ") for l in st.render(stories, "en", I18N).splitlines())
+    # epics given but no story cites one: still today's output
+    assert st.render(stories, "en", I18N, [_epic("EP-001", "Board")]) == st.render(stories, "en", I18N)
+
+
+def test_render_groups_by_epic_en():
+    text = st.render(_two_stories(), "en", I18N, [_epic("EP-001", "Order board")])
+    assert text.index("## EP-001 Order board (must)\n\nOutcome: Orders are visible") < text.index("### US-001")
+    assert text.index("### US-001") < text.index("## No epic") < text.index("### US-002")
+
+
+def test_render_groups_by_epic_pl():
+    text = st.render(_two_stories(), "pl", I18N, [_epic("EP-001", "Order board")])
+    assert "## Bez epiku" in text and "Rezultat: Orders are visible" in text
+
+
+def test_render_epic_name_plain(tmp_path):
+    from zavisha_core.epics import load_epics
+    p = tmp_path / "e.md"
+    p.write_text("<!-- section: epics -->\n## Epics\n\n| ID | Epic | Outcome | Goal | Priority | Source |\n"
+                 "|----|------|---------|------|----------|--------|\n"
+                 r"| EP-001 | **Order** \| board | o | G-1 | must | S-001 |" "\n", encoding="utf-8")
+    text = st.render(_two_stories(), "en", I18N, load_epics(p))
+    assert "## EP-001 Order | board (must)" in text
+
+
+def test_render_epic_order_and_no_empty_group():
+    stories = _two_stories()
+    stories[1].epic = "EP-002"
+    epics = [_epic("EP-002", "Second"), _epic("EP-001", "First"), _epic("EP-003", "Unused")]
+    text = st.render(stories, "en", I18N, epics)
+    assert text.index("## EP-002") < text.index("## EP-001")
+    assert "EP-003" not in text and "No epic" not in text
+
+
+def test_render_cited_epic_defined_elsewhere_after_table_epics():
+    stories = _two_stories()
+    stories[0].epic = "EP-009"
+    stories[1].epic = "EP-001"
+    text = st.render(stories, "en", I18N, [_epic("EP-001", "Here")], )
+    assert text.index("## EP-001") < text.index("## EP-009")
+
+
+def test_cli_render_groups_by_epic_from_other_file(project, tmp_path):
+    folder = project.parent
+    (folder / "epics.md").write_text(
+        "<!-- section: epics -->\n## Epics\n\n| ID | Epic | Outcome | Goal | Priority | Source |\n"
+        "|----|------|---------|------|----------|--------|\n"
+        "| EP-001 | Order board | Orders are visible | G-1 | must | S-001 |\n", encoding="utf-8", newline="\n")
+    project.write_text(STORIES.replace("| US-001 | ROLE-001 |", "| US-001 | ROLE-001 |", 1)
+                       .replace("| Priority | Source |\n|----|------|--------|---------|----------|--------|",
+                                "| Priority | Source | Epic |\n|----|------|--------|---------|----------|--------|------|")
+                       .replace("S-001#page-2 |\n| US-002", "S-001#page-2 | EP-001 |\n| US-002")
+                       .replace("S-001#page-3 |\n\n<!-- section: acc", "S-001#page-3 |  |\n\n<!-- section: acc"),
+                       encoding="utf-8", newline="\n")
+    root = project.parents[3]
+    run = subprocess.run([sys.executable, str(SCRIPT), "render", str(project), "--root", str(root)],
+                         capture_output=True, text=True, encoding="utf-8")
+    assert "## EP-001 Order board (must)" in run.stdout and "## No epic" in run.stdout, run.stdout + run.stderr

@@ -110,6 +110,11 @@ subagent (AI-Assist); `none` for a skipped stage.
   frontmatter). Without it `/zavisha:approve` cannot approve the change. Never `/opsx:apply` and never
   `/opsx:archive` (archiving promotes delta specs into the approved specs: a human decision). Anything not
   in the sources is an open question, not a requirement.
+  When the change comes from user stories (`knowledge/analysis/user-stories/<slug>.md`, analyst plugin),
+  generate the scenarios with the analyst plugin's `stories.py scenarios <file> --ids US-001,US-002` (section 7
+  of `/analyst:user-stories`) instead of writing them by hand, and keep the `AC-NNN` at the start of every
+  scenario name (`#### Scenario: AC-003 ...`): `/zavisha:trace` finds the criterion by it. Other wording of the
+  name may be edited.
   With `spec_engine: speckit` the change is the feature directory `specs/<NNN-slug>/` and its status file is
   `specs/<id>/spec.md` (put the frontmatter at the very top of it, the same way; Spec Kit has no spec
   validator, so it does not mind). Drive this stage with `/speckit.specify` (or `/speckit-specify`), then

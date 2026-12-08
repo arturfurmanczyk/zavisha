@@ -22,12 +22,21 @@ Which part of the product these stories cover and why.
 
 <context>
 
+<!-- section: epics -->
+## Epics
+
+Optional. Group stories that together deliver one business capability. Delete this section and the Epic column if you do not use epics.
+
+| ID | Epic | Outcome | Goal | Priority | Source |
+|----|------|---------|------|----------|--------|
+| EP-NNN | <capability name> | <business outcome when all its stories are done> | <GOAL-NNN from product.md, or empty with an open question> | <must, should, could or wont> | ASSUMPTION |
+
 <!-- section: stories -->
 ## Stories
 
-| ID | As a | I want | So that | Goal | Priority | Source |
-|----|------|--------|---------|------|----------|--------|
-| US-NNN | <role> | <capability> | <benefit> | <GOAL-NNN from product.md, or empty with an open question> | <must, should or could> | ASSUMPTION |
+| ID | As a | I want | So that | Goal | Epic | Priority | Source |
+|----|------|--------|---------|------|------|----------|--------|
+| US-NNN | <role> | <capability> | <benefit> | <GOAL-NNN from product.md, or empty with an open question> | EP-NNN | <must, should, could or wont> | ASSUMPTION |
 
 <!-- section: acceptance-criteria -->
 ## Acceptance criteria

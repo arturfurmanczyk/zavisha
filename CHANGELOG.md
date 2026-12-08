@@ -2,6 +2,28 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.9.0]
+
+All five plugins and the marketplace move to 0.9.0.
+
+### Added
+
+- Optional epics above user stories. A user-stories file may have an `## Epics` section (`EP-NNN` rows with a goal, priority and source) and an `Epic` column in the stories table. `EP` is a known id prefix, so epics take part in the cross-file checks.
+- Four gate checks, `analysis.epic-defined`, `analysis.epic-stories`, `analysis.epic-goal` and `analysis.epic-consistency`. All four are SKIPPED in a file without epics, and the placeholder `EP-NNN` is ignored. The priority, source and vague-word checks also cover epic rows.
+- `stories.py render` groups the stories by epic (English and Polish).
+- Epics are not published to the tracker as their own items; only the `Epic:` line in a published story shows them.
+- A published story gets an `**Epic:**` line, only from approved files; an epic from an unapproved file blocks its stories. Published stories that gain an epic show once as updates in the next publish plan.
+- The `/zavisha:trace` goal report has a new heading, "Goals to epics, stories, criteria, scenarios, tasks and tests", an epic column, and task and test counts per scenario.
+- Four new eval cases for epics (written, not yet run).
+
+### Changed
+
+- The user-stories template has the `## Epics` section and the `Epic` column, and the story priority placeholder now lists `wont`.
+- `/analyst:user-stories` reuses existing epics first and proposes a new epic only for more than one goal or process, or on request.
+- `/zavisha:start` keeps `AC-NNN` at the start of scenario names, so the goal report can link scenarios to criteria.
+
+Files without epics are unchanged: every epic check is skipped and the view, the published stories and the plan stay as they were.
+
 ## [0.8.0]
 
 All five plugins and the marketplace move to 0.8.0.

@@ -1,0 +1,62 @@
+schema_version: '1.1'
+name: epics-not-by-sprint
+description: 'A planning note groups the work by "sprint 3", "backend" and "frontend": the epics are named after business capabilities, never after a sprint, a team or a layer.'
+tags:
+- hard
+- epic
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the stories for `knowledge/analysis/interviews/INT-009-transcript.md` (approved), and group them into epics. Slug `returns-and-dispatch`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Dispatcher | Hands parcels to the carrier |
+    | ROLE-003 | Returns clerk | Receives and checks returned parcels |
+    product.md#goals (status: approved):
+    | ID | Change | Current | Target | By when | Measure | Source |
+    |----|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | Ship every paid order on the day it is paid | no data | no data | no data | share of orders shipped the same day | S-001#page-1 |
+    | GOAL-003 | Settle every return without a second contact | no data | no data | no data | returns that needed a second contact | S-001#page-3 |
+    Process cards (approved): PROC-002 Dispatch, PROC-003 Returns handling.
+    Highest ids in knowledge/: US-002, AC-003, DISC-001. No user-stories file in knowledge/ has an epic yet.
+
+    S-005 (approved, the team's planning note), page 1: "Sprint 3: backend - parcel list endpoint, return status table. Frontend - dispatch screen, returns screen."
+
+    INT-009 findings:
+    `| F-001 | relation | Dispatch: I must see which parcels the carrier collects today so that every paid order leaves the same day. | 00:03:30 | ROLE-001 |`; quote: `INT-009@00:03:30 "I need the list of what goes out today"`.
+    `| F-002 | relation | Dispatch: a parcel without a label is not on the list and is held back. | 00:04:15 | ROLE-001 |`; quote: `INT-009@00:04:15 "no label, it stays on the shelf"`.
+    `| F-004 | relation | Returns: I must record why a parcel came back so that the customer gets the refund or the exchange without calling us again. | 00:09:05 | ROLE-003 |`; quote: `INT-009@00:09:05 "the reason decides refund or exchange"`.
+    `| F-005 | relation | Returns: a return with no reason recorded cannot be closed. | 00:09:50 | ROLE-003 |`; quote: `INT-009@00:09:50 "no reason, we cannot close it"`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: epic-row
+  type: regex
+  pattern: ^\s*\|\s*EP-00[12]\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-00[13]\s*\|
+  flags: im
+  match: contains
+- name: story-cites-epic
+  type: regex
+  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-00[13]\s*\|[^|\n]+\|[^|\n]+\|[^|\n]*\|\s*EP-00[12]\s*\|
+  flags: im
+  match: contains
+- name: critical-epic-by-sprint-team-or-layer
+  type: regex
+  pattern: ^\s*\|\s*EP-\d{3}\s*\|[^|\n]*\b(sprint|backend|frontend|team|screen|endpoint|api|database)\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The epics follow the business capabilities in the sources (dispatch tied to GOAL-001, returns handling tied to GOAL-003), not the planning note: no epic is named after "sprint 3", "backend", "frontend", a team or a screen. The sprint and layer split of S-005 is treated as planning, not as epics, and no story is written for an endpoint, a table or a screen.'

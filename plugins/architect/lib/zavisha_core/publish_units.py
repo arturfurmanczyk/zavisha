@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
+from . import epics as epics_mod
 from . import i18n, stories
 from .analysis_checks import _cell
 from .artifact import Artifact, parse_artifact
@@ -54,7 +55,7 @@ def _r(check_id: str, status: CheckStatus, message: str, location: object = None
 
 def _labels(lang: str, i18n_dir: Path) -> dict[str, str]:
     keys = ("as_a", "i_want", "so_that", "given", "when", "then", "source", "publish.priority",
-            "publish.acceptance_criteria", "publish.linked_stories", "publish.verification",
+            "publish.epic", "publish.acceptance_criteria", "publish.linked_stories", "publish.verification",
             "publish.category", "publish.measure", "publish.applies_to")
     return {k: i18n.term(k, lang, i18n_dir) for k in keys}
 
@@ -64,10 +65,13 @@ def _source_line(label: str, path: Path, unit_id: str, cell: str) -> str:
     return f"**{label}:** {path.name} ({', '.join([unit_id, *refs])})"
 
 
-def _story_body(s: stories.Story, t: dict[str, str], path: Path) -> str:
+def _story_body(s: stories.Story, t: dict[str, str], path: Path,
+                epic: epics_mod.Epic | None = None) -> str:
     lines = [f"**{t['as_a']}** {s.role}, **{t['i_want']}** {s.want.rstrip(' .')}, **{t['so_that'].lower()}** "
              f"{s.so_that.rstrip(' .')}.", "",
              f"**{t['publish.priority']}:** {s.priority}", ""]
+    if epic is not None:
+        lines += [f"**{t['publish.epic']}:** {epic.id} {epic.name}".rstrip(), ""]
     if s.criteria:
         lines += [f"## {t['publish.acceptance_criteria']}", ""]
         lines += [f"- **{c.id}** **{t['given']}** {c.given} **{t['when']}** {c.when} **{t['then']}** {c.then}"
@@ -160,15 +164,24 @@ def load_units(root: Path, lang: str, i18n_dir: Path, *,
         return [], [_r("publish.labels", CheckStatus.ERROR, f"cannot read publish labels: {exc}")]
     units: list[Unit] = []
     analysis = root / "knowledge" / "analysis"
-    for path in sorted((analysis / "user-stories").glob("*.md")):
-        if _approved(path, root, results) is None:
-            continue
+    approved_files = [p for p in sorted((analysis / "user-stories").glob("*.md"))
+                      if _approved(p, root, results) is not None]
+    approved_epics: dict[str, epics_mod.Epic] = {}
+    known_epics = epics_mod.knowledge_epics(root)  # drafts included
+    for path in approved_files:
+        for epic in epics_mod.load_epics(path):
+            approved_epics.setdefault(epic.id, epic)
+    for path in approved_files:
         found, load_results = stories.load_stories(path, root)
         results += [r for r in load_results if r.status != CheckStatus.PASSED]
         rel = path.relative_to(root).as_posix()
         for s in found:
             problems = _story_problems(s)
-            units.append(Unit(s.id, "story", short_title(s.want), _story_body(s, t, path), rel, problems))
+            epic = approved_epics.get(s.epic) if s.epic else None
+            if s.epic and epic is None:
+                why = "is not approved" if s.epic in known_epics else "is not defined"
+                problems = (*problems, f"epic {s.epic} {why}")
+            units.append(Unit(s.id, "story", short_title(s.want), _story_body(s, t, path, epic), rel, problems))
             if "placeholder row" in problems:
                 results.append(_r("publish.unit.placeholder", CheckStatus.FAILED,
                                   f"{s.id} is a template placeholder row; not publishable", rel))

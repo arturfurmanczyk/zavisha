@@ -51,9 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         rows, results = run_trace(root, args.change)
         text = format_matrix(rows) + "\n" if rows else ""
-        goals = goal_rows(root, [r.scenario for r in rows if not r.orphan])
+        goals = goal_rows(root, [r.scenario for r in rows if not r.orphan], rows)
         if goals:
-            text += "Goals to stories, criteria and scenarios:\n\n" + format_goal_rows(goals) + "\n"
+            text += "Goals to epics, stories, criteria, scenarios, tasks and tests:\n\n" + format_goal_rows(goals) + "\n"
     sys.stdout.write(text)
     if results:
         sys.stdout.write(format_results(results))

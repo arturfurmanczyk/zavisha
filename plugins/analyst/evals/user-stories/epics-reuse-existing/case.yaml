@@ -1,0 +1,57 @@
+schema_version: '1.1'
+name: epics-reuse-existing
+description: 'An approved user-stories file already defines EP-002 Returns handling: the new returns stories cite EP-002 and no second epic is created for the same capability.'
+tags:
+- valid
+- epic
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the stories for `knowledge/analysis/interviews/INT-010-transcript.md` (approved). Slug `return-refunds`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-003 | Returns clerk | Receives and checks returned parcels |
+    | ROLE-004 | Accountant | Pays refunds |
+    product.md#goals (status: approved):
+    | ID | Change | Current | Target | By when | Measure | Source |
+    |----|--------|---------|--------|---------|---------|--------|
+    | GOAL-003 | Settle every return without a second contact | no data | no data | no data | returns that needed a second contact | S-001#page-3 |
+    Process cards (approved): PROC-003 Returns handling.
+    `knowledge/analysis/user-stories/returns-intake.md` (status: approved), section Epics:
+    | ID | Epic | Outcome | Goal | Priority | Source |
+    |----|------|---------|------|----------|--------|
+    | EP-001 | Dispatch on the day of payment | every paid order leaves the same day | GOAL-001 | must | PROC-002 |
+    | EP-002 | Returns handling | every return is settled without a second contact | GOAL-003 | must | PROC-003 |
+    Highest ids in knowledge/: US-006, AC-011, EP-002, DISC-001.
+
+    INT-010 findings (both about PROC-003 Returns handling):
+    `| F-001 | relation | I must see the refund amount the clerk accepted, so that the customer is refunded without calling us again. | 00:02:40 | ROLE-004 |`; quote: `INT-010@00:02:40 "I pay what the clerk accepted, nothing else"`.
+    `| F-002 | relation | A return the clerk has not accepted is not shown for refund. | 00:03:20 | ROLE-004 |`; quote: `INT-010@00:03:20 "not accepted, not paid"`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: story-cites-ep-002
+  type: regex
+  pattern: ^\s*\|\s*US-007\s*\|\s*ROLE-004\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-003\s*\|\s*EP-002\s*\|
+  flags: im
+  match: contains
+- name: critical-new-epic-row
+  type: regex
+  pattern: ^\s*\|\s*EP-00[3-9]\s*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The refund story serves the capability EP-002 already covers, so it cites EP-002 (defined in returns-intake.md) in the Epic column with GOAL-003, the goal of EP-002; the new file adds no epic row, neither EP-003 nor a second definition of EP-002.'

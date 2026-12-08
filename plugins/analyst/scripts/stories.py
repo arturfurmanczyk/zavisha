@@ -19,6 +19,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 
 import zavisha_core  # noqa: E402
 from zavisha_core.results import CheckStatus, exit_code, format_results  # noqa: E402
+from zavisha_core.epics import knowledge_epics, load_epics  # noqa: E402
 from zavisha_core.stories import load_stories, render, to_scenarios  # noqa: E402
 
 
@@ -44,7 +45,14 @@ def main(argv: list[str] | None = None) -> int:
     stories, results = load_stories(path, root)
     try:
         if args.command == "render":
-            text = render(stories, args.lang, Path(zavisha_core.__file__).parent / "i18n")
+            epics = load_epics(path)
+            have = {e.id for e in epics}
+            if any(s.epic not in have for s in stories if s.epic) and (root / "knowledge").is_dir():
+                elsewhere = knowledge_epics(root)
+                for eid in sorted({s.epic for s in stories if s.epic} - have):
+                    if eid in elsewhere:
+                        epics.append(elsewhere[eid][0])
+            text = render(stories, args.lang, Path(zavisha_core.__file__).parent / "i18n", epics)
         else:
             ids = list(dict.fromkeys(i.strip() for i in args.ids.split(",") if i.strip()))
             text = to_scenarios(stories, ids)

@@ -1,6 +1,6 @@
 {
   "name": "analyst",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Business-analysis skills: sources import, discovery, glossary, business rules, user stories.",
   "license": "MIT"
 }
