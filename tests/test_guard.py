@@ -240,6 +240,97 @@ def test_powershell_blocks_approve_and_core_approval(tmp_path):
     assert not decide({"tool_name": "PowerShell", "tool_input": {"command": "Get-ChildItem"}}, tmp_path).block
 
 
+CLICK_SCRIPT = "C:/plug/zavisha/scripts/approve.py"
+CLICK_Q = "Approve knowledge/product.md?"
+
+
+def click_transcript(tmp_path: Path, label: str = "Approve knowledge/product.md", tool_id: str = "toolu_1") -> Path:
+    records = [
+        {"type": "user", "message": {"role": "user", "content": "approve it"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{
+            "type": "tool_use", "id": tool_id, "name": "AskUserQuestion",
+            "input": {"questions": [{"question": CLICK_Q, "header": "H", "multiSelect": False,
+                                     "options": [{"label": label, "description": "d"}]}]}}]}},
+        {"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": tool_id, "content": "answered"}]},
+         "toolUseResult": {"questions": [{"question": CLICK_Q}], "answers": {CLICK_Q: label}}},
+    ]
+    path = tmp_path / "claude-projects" / "proj" / "session.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    return path
+
+
+def approval_input(tool: str, transcript: Path | None) -> dict:
+    command = f'uv run --script "{CLICK_SCRIPT}" "knowledge/product.md" --by "Ann"'
+    data: dict = {"tool_name": tool, "tool_input": {"command": command}}
+    if transcript is not None:
+        data["transcript_path"] = str(transcript)
+    return data
+
+
+def test_approval_with_click_is_allowed(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    for tool, label in (("Bash", "Approve knowledge/product.md"), ("PowerShell", "Zatwierdź knowledge/product.md")):
+        t = click_transcript(tmp_path / tool, label, f"toolu_{tool}")
+        d = decide(approval_input(tool, t), root)
+        assert d.allow and not d.block, tool
+
+
+def test_approval_without_click_still_blocks(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    for tool in ("Bash", "PowerShell"):
+        d = decide(approval_input(tool, None), root)
+        assert d.block and not d.allow
+    t = click_transcript(tmp_path, "Skip knowledge/product.md")
+    assert decide(approval_input("Bash", t), root).block
+
+
+def test_ordinary_decisions_do_not_allow(tmp_path):
+    assert not decide({"tool_name": "Bash", "tool_input": {"command": "ls"}}, tmp_path).allow
+    assert not decide({}, tmp_path).allow
+
+
+def test_file_tools_blocked_on_protected_paths(tmp_path, monkeypatch):
+    root = tmp_path / "proj"
+    root.mkdir()
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    t = click_transcript(tmp_path)
+    targets = [
+        root / ".zavisha" / "state" / "approval-clicks.jsonl",
+        ".zavisha/state/approval-clicks.jsonl",
+        t,
+        t.parent / "other.jsonl",
+        home / ".claude" / "projects" / "x" / "s.jsonl",
+    ]
+    for target in targets:
+        for tool, key, extra in (("Write", "file_path", {"content": "x"}), ("Edit", "file_path", {"old_string": "a", "new_string": "b"}),
+                                 ("MultiEdit", "file_path", {"edits": []}), ("NotebookEdit", "notebook_path", {"new_source": "x"})):
+            hi = {"tool_name": tool, "transcript_path": str(t), "tool_input": {key: str(target), **extra}}
+            d = decide(hi, root)
+            assert d.block, (tool, target)
+    ok = {"tool_name": "Write", "transcript_path": str(t), "tool_input": {"file_path": str(root / "notes.txt"), "content": "x"}}
+    assert not decide(ok, root).block
+
+
+def test_shell_naming_protected_paths_blocked(tmp_path):
+    root = tmp_path / "proj"
+    root.mkdir()
+    t = click_transcript(tmp_path)
+    folder = str(t.parent)
+    for tool in ("Bash", "PowerShell"):
+        for c in ("rm .zavisha/state/approval-clicks.jsonl", "Remove-Item .ZAVISHA\\State -Recurse",
+                  f'echo x >> "{folder}/session.jsonl"', f"cat {folder.replace('/', chr(92))}\\session.jsonl",
+                  "cat ~/.claude/projects/p/s.jsonl"):
+            hi = {"tool_name": tool, "transcript_path": str(t), "tool_input": {"command": c}}
+            assert decide(hi, root).block, (tool, c)
+    assert not decide({"tool_name": "Bash", "transcript_path": str(t), "tool_input": {"command": "git status"}}, root).block
+
+
 def test_hooks_matcher_contains_powershell():
     data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     assert "PowerShell" in data["hooks"]["PreToolUse"][0]["matcher"].split("|")

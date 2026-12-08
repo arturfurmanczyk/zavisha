@@ -1,0 +1,348 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from zavisha_core.approval_click import (
+    CLICKS_FILE,
+    ApprovalCall,
+    Click,
+    ClickError,
+    check,
+    latest_click,
+    parse_command,
+)
+
+SCRIPT = "C:/Users/me/.claude/plugins/zavisha/scripts/approve.py"
+QUESTION = "Approve knowledge/product.md?"
+
+
+def cmd(file: str = "knowledge/product.md", by: str = "Ann", extra: str = "") -> str:
+    return f'uv run --script "{SCRIPT}" "{file}" --by "{by}"{extra}'
+
+
+def ask(tool_id: str, question: str = QUESTION, labels: tuple[str, ...] = ("Approve knowledge/product.md",)) -> dict:
+    options = [{"label": label, "description": "d"} for label in labels]
+    return {
+        "type": "assistant",
+        "uuid": f"a-{tool_id}",
+        "message": {"role": "assistant", "content": [{
+            "type": "tool_use", "id": tool_id, "name": "AskUserQuestion",
+            "input": {"questions": [{"question": question, "header": "H", "multiSelect": False, "options": options}]},
+        }]},
+    }
+
+
+def answer(tool_id: str, label: str, question: str = QUESTION) -> dict:
+    return {
+        "type": "user",
+        "message": {"role": "user", "content": [{
+            "type": "tool_result", "tool_use_id": tool_id,
+            "content": f'Your questions have been answered: "{question}"="{label}".',
+        }]},
+        "toolUseResult": {"questions": [{"question": question}], "answers": {question: label}},
+        "sourceToolAssistantUUID": f"a-{tool_id}",
+    }
+
+
+def other_tool(tool_id: str, name: str = "TodoWrite") -> list[dict]:
+    return [
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": tool_id, "name": name, "input": {"todos": []}}]}},
+        {"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": tool_id, "content": "ok"}]},
+         "toolUseResult": {"oldTodos": [], "newTodos": []}},
+    ]
+
+
+def typed(text: str = "wait") -> dict:
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def typed_list(text: str = "wait") -> dict:
+    return {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+
+
+def meta(text: str = "hook output") -> dict:
+    return {"type": "user", "isMeta": True, "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+
+
+def noise() -> dict:
+    return {"type": "data-flow-records", "records": []}
+
+
+def write_transcript(tmp_path: Path, records: list[dict], tail: str = "") -> Path:
+    path = tmp_path / "session" / "t.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records) + tail
+    path.write_bytes(text.encode("utf-8"))
+    return path
+
+
+def project(tmp_path: Path) -> Path:
+    root = tmp_path / "proj"
+    (root / "knowledge").mkdir(parents=True, exist_ok=True)
+    for name in ("product.md", "domain.md"):
+        (root / "knowledge" / name).write_text("x\n", encoding="utf-8")
+    return root
+
+
+def clicked(tmp_path: Path, label: str = "Approve knowledge/product.md", after: list[dict] | None = None) -> Path:
+    return write_transcript(tmp_path, [typed("approve please"), ask("toolu_1"), answer("toolu_1", label), *(after or [])])
+
+
+def used_lines(root: Path) -> list[dict]:
+    path = root / CLICKS_FILE
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+# --- check(): allowed cases -------------------------------------------------
+
+
+def test_matching_click_allows_and_records_once(tmp_path):
+    root = project(tmp_path)
+    d = check(cmd(), str(clicked(tmp_path)), root)
+    assert d.allow and not d.block
+    lines = used_lines(root)
+    assert len(lines) == 1
+    assert lines[0]["tool_use_id"] == "toolu_1"
+    assert lines[0]["file"] == "knowledge/product.md"
+    assert lines[0]["time"]
+
+
+def test_polish_label_allows(tmp_path):
+    root = project(tmp_path)
+    t = clicked(tmp_path, "Zatwierdź knowledge/product.md")
+    assert check(cmd(), str(t), root).allow
+
+
+def test_absolute_file_resolving_to_clicked_path_allows(tmp_path):
+    root = project(tmp_path)
+    absolute = str(root / "knowledge" / "product.md")
+    assert check(cmd(absolute), str(clicked(tmp_path)), root).allow
+
+
+def test_windows_backslash_relative_file_allows(tmp_path):
+    root = project(tmp_path)
+    assert check(cmd("knowledge\\product.md"), str(clicked(tmp_path)), root).allow
+
+
+def test_other_tool_results_after_click_do_not_matter(tmp_path):
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=[*other_tool("toolu_2"), meta(), noise(), *other_tool("toolu_3", "TaskUpdate")])
+    assert check(cmd(), str(t), root).allow
+
+
+def test_free_text_equal_to_label_counts(tmp_path):
+    root = project(tmp_path)
+    t = write_transcript(tmp_path, [ask("toolu_1", labels=("Skip knowledge/product.md",)),
+                                    answer("toolu_1", "Approve knowledge/product.md")])
+    assert check(cmd(), str(t), root).allow
+
+
+# --- check(): blocked cases --------------------------------------------------
+
+
+def test_click_for_another_file_blocks_and_records_nothing(tmp_path):
+    root = project(tmp_path)
+    t = clicked(tmp_path, "Approve knowledge/domain.md")
+    d = check(cmd(), str(t), root)
+    assert d.block and not d.allow
+    assert used_lines(root) == []
+
+
+def test_same_click_twice_blocks_second(tmp_path):
+    root = project(tmp_path)
+    t = str(clicked(tmp_path))
+    assert check(cmd(), t, root).allow
+    second = check(cmd(), t, root)
+    assert second.block and not second.allow
+    assert "used" in second.reason
+    assert len(used_lines(root)) == 1
+
+
+def test_same_click_in_parallel_calls_allows_only_one(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    root = project(tmp_path)
+    t = str(clicked(tmp_path))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        decisions = list(pool.map(lambda _: check(cmd(), t, root), range(8)))
+    assert sum(d.allow for d in decisions) == 1
+    assert len(used_lines(root)) == 1
+
+
+@pytest.mark.parametrize("message", [typed(), typed_list()])
+def test_typed_message_after_click_blocks(tmp_path, message):
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=[message])
+    assert check(cmd(), str(t), root).block
+
+
+def test_newer_question_answered_skip_blocks(tmp_path):
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=[ask("toolu_9", "Next?", ("Skip knowledge/product.md",)),
+                                 answer("toolu_9", "Skip knowledge/product.md", "Next?")])
+    assert check(cmd(), str(t), root).block
+
+
+def test_newer_question_rejected_blocks(tmp_path):
+    root = project(tmp_path)
+    rejected = {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "toolu_9", "is_error": True, "content": "The user doesn't want to proceed"}]},
+        "toolUseResult": "Error: rejected"}
+    t = clicked(tmp_path, after=[ask("toolu_9", "Next?"), rejected])
+    assert check(cmd(), str(t), root).block
+
+
+@pytest.mark.parametrize("label", ["Skip knowledge/product.md", "yes, approve it", "Approve", "Approve  knowledge/product.md"])
+def test_skip_or_free_text_blocks(tmp_path, label):
+    root = project(tmp_path)
+    assert check(cmd(), str(clicked(tmp_path, label)), root).block
+
+
+def test_no_click_at_all_blocks(tmp_path):
+    root = project(tmp_path)
+    t = write_transcript(tmp_path, [typed("approve it"), *other_tool("toolu_2")])
+    assert check(cmd(), str(t), root).block
+
+
+def test_question_result_without_its_tool_use_is_not_a_click(tmp_path):
+    root = project(tmp_path)
+    t = write_transcript(tmp_path, [typed("go"), answer("toolu_1", "Approve knowledge/product.md")])
+    assert check(cmd(), str(t), root).block
+
+
+def test_answers_shape_from_another_tool_is_not_a_click(tmp_path):
+    root = project(tmp_path)
+    records = other_tool("toolu_5", "mcp__x__ask")
+    records[1]["toolUseResult"] = {"questions": [], "answers": {"q": "Approve knowledge/product.md"}}
+    t = write_transcript(tmp_path, [typed("go"), *records])
+    assert check(cmd(), str(t), root).block
+
+
+def assert_unchecked(d) -> None:
+    assert d.block and not d.allow
+    assert "could not be checked" in d.reason
+    assert "uv run --script" in d.reason
+
+
+def test_missing_transcript_path_blocks_with_fallback(tmp_path):
+    root = project(tmp_path)
+    assert_unchecked(check(cmd(), None, root))
+    assert_unchecked(check(cmd(), "", root))
+
+
+def test_missing_transcript_file_blocks_with_fallback(tmp_path):
+    root = project(tmp_path)
+    assert_unchecked(check(cmd(), str(tmp_path / "nope.jsonl"), root))
+
+
+def test_corrupt_line_in_scanned_part_blocks_with_fallback(tmp_path):
+    root = project(tmp_path)
+    path = clicked(tmp_path)
+    path.write_bytes(path.read_bytes() + b"{not json\n")
+    assert_unchecked(check(cmd(), str(path), root))
+    assert used_lines(root) == []
+
+
+def test_corrupt_line_before_scanned_part_is_ignored(tmp_path):
+    root = project(tmp_path)
+    path = tmp_path / "t.jsonl"
+    path.write_bytes(b"{not json\n" + clicked(tmp_path).read_bytes())
+    assert check(cmd(), str(path), root).allow
+
+
+def test_user_record_without_message_blocks_with_fallback(tmp_path):
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=[{"type": "user", "content": "odd"}])
+    assert_unchecked(check(cmd(), str(t), root))
+
+
+def test_corrupt_used_clicks_file_blocks(tmp_path):
+    root = project(tmp_path)
+    (root / CLICKS_FILE).parent.mkdir(parents=True)
+    (root / CLICKS_FILE).write_text("garbage\n", encoding="utf-8")
+    assert check(cmd(), str(clicked(tmp_path)), root).block
+
+
+@pytest.mark.parametrize("extra", [
+    " ; rm x", " && echo hi", " || echo hi", " | tee x", " & echo hi", " > out.txt", " < in.txt",
+    " `whoami`", ' --note "$(whoami)"', "\necho hi", "\r\necho hi",
+    f' ; uv run --script "{SCRIPT}" "knowledge/domain.md" --by "Ann"',
+])
+def test_chained_or_redirected_command_blocks(tmp_path, extra):
+    root = project(tmp_path)
+    d = check(cmd(extra=extra), str(clicked(tmp_path)), root)
+    assert d.block and not d.allow
+    assert used_lines(root) == []
+
+
+def test_second_marker_blocks(tmp_path):
+    root = project(tmp_path)
+    c = cmd(extra=' --note "see approve.py"')
+    assert check(c, str(clicked(tmp_path)), root).block
+
+
+# --- parse_command -----------------------------------------------------------
+
+
+def test_parse_bash_style():
+    assert parse_command(cmd()) == ApprovalCall("knowledge/product.md", "Ann", None)
+    assert parse_command(cmd(extra=' --note "looks good"')) == ApprovalCall("knowledge/product.md", "Ann", "looks good")
+
+
+def test_parse_powershell_style_windows_path():
+    c = r'uv run --script "C:\Users\me\.claude\plugins\zavisha\scripts\approve.py" "C:\Users\me\proj\knowledge\product.md" --by "Jan Kowalski"'
+    assert parse_command(c) == ApprovalCall(r"C:\Users\me\proj\knowledge\product.md", "Jan Kowalski", None)
+
+
+def test_parse_unquoted_words():
+    c = "uv run --script /p/scripts/approve.py knowledge/product.md --by Ann"
+    assert parse_command(c) == ApprovalCall("knowledge/product.md", "Ann", None)
+
+
+@pytest.mark.parametrize("c", [
+    "uv run --script /p/approve.py knowledge/product.md --by Ann",  # not under scripts/
+    "uv run --script /p/scripts/approve.py knowledge/product.md",  # no --by
+    "uv run --script /p/scripts/approve.py knowledge/product.md --by",
+    'uv run --script /p/scripts/approve.py knowledge/product.md --by ""',
+    "uv run --script /p/scripts/approve.py knowledge/product.md --by Ann --force",
+    "uv run --script /p/scripts/approve.py knowledge/product.md --by Ann --note",
+    "python /p/scripts/approve.py knowledge/product.md --by Ann",
+    'uv run --script /p/scripts/approve.py "knowledge/product.md --by Ann',  # unbalanced quote
+    'uv run --script /p/scripts/approve.py "$HOME/k.md" --by Ann',
+    "uv run --script /p/scripts/approve.py a.md b.md --by Ann",
+])
+def test_parse_rejects_wrong_shape(c):
+    assert parse_command(c) is None
+
+
+# --- latest_click ------------------------------------------------------------
+
+
+def test_latest_click_returns_newest_answer(tmp_path):
+    t = write_transcript(tmp_path, [
+        ask("toolu_1"), answer("toolu_1", "Approve knowledge/product.md"),
+        ask("toolu_2", "Q2", ("Approve knowledge/domain.md",)), answer("toolu_2", "Approve knowledge/domain.md", "Q2"),
+        *other_tool("toolu_3"),
+    ])
+    assert latest_click(t) == Click("toolu_2", ["Approve knowledge/domain.md"])
+
+
+def test_latest_click_none_after_typed_message(tmp_path):
+    t = clicked(tmp_path, after=[typed()])
+    assert latest_click(t) is None
+
+
+def test_latest_click_raises_on_unreadable(tmp_path):
+    with pytest.raises(ClickError):
+        latest_click(tmp_path / "missing.jsonl")
+    bad = tmp_path / "bad.jsonl"
+    bad.write_bytes(b"\xff\xfe\n")
+    with pytest.raises(ClickError):
+        latest_click(bad)

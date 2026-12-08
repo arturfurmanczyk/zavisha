@@ -1,6 +1,8 @@
-"""PreToolUse guard: agents write drafts only; approval is a human shell command."""
+"""PreToolUse guard: agents write drafts only; approval is a human decision, given by running
+approve.py or by clicking "Approve <path>" right before the agent's bare approval call."""
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,12 +28,58 @@ REASON_BASH = (
     "Blocked: approve.py is human-only. Ask the user to run it themselves "
     "(CLI: '!' prefix; desktop app or IDE: in a terminal, e.g. the Terminal panel)."
 )
+REASON_PROTECTED = (
+    "Blocked: the session record and .zavisha/state/ hold the user's approval clicks; agents "
+    "cannot write, change or name them."
+)
+STATE_DIR = Path(".zavisha/state")
 
 
 @dataclass
 class GuardDecision:
     block: bool
     reason: str = ""
+    allow: bool = False  # explicit allow: the user's approval click was checked
+
+
+def _protected_dirs(hook_input: dict, project_root: Path) -> list[Path]:
+    dirs = [Path(project_root) / STATE_DIR]
+    try:
+        dirs.append(Path.home() / ".claude" / "projects")
+    except RuntimeError:  # no home directory known; the text check still covers the name
+        pass
+    transcript = hook_input.get("transcript_path")
+    if isinstance(transcript, str) and transcript:
+        dirs.append(Path(transcript).parent)
+    return dirs
+
+
+def _norm(p: Path) -> str:
+    try:
+        p = p.resolve()
+    except OSError:
+        pass
+    return os.path.normcase(str(p))
+
+
+def _under_protected(target: Path, hook_input: dict, project_root: Path) -> bool:
+    t = _norm(target)
+    for d in _protected_dirs(hook_input, project_root):
+        n = _norm(d)
+        if t == n or t.startswith(n.rstrip(os.sep) + os.sep):
+            return True
+    return False
+
+
+def _names_protected(command: str, hook_input: dict) -> bool:
+    text = command.lower().replace("\\", "/")
+    needles = [".zavisha/state", ".claude/projects"]
+    transcript = hook_input.get("transcript_path")
+    if isinstance(transcript, str) and transcript:
+        folder = str(Path(transcript).parent).lower().replace("\\", "/").rstrip("/")
+        if folder not in ("", "."):
+            needles.append(folder)
+    return any(n in text for n in needles)
 
 
 def _new_contents(tool: str, tool_input: dict) -> list[str]:
@@ -123,9 +171,13 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
 
     if tool in SHELL_TOOLS:
         command = tool_input.get("command")
-        lowered = command.lower() if isinstance(command, str) else ""
-        if any(m in lowered for m in BASH_MARKERS):
-            return GuardDecision(True, REASON_BASH)
+        if not isinstance(command, str):
+            return GuardDecision(False)
+        if _names_protected(command, hook_input):
+            return GuardDecision(True, REASON_PROTECTED)
+        if any(m in command.lower() for m in BASH_MARKERS):
+            from . import approval_click  # late import: approval_click imports this module
+            return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
         return GuardDecision(False)
 
     if tool not in FILE_TOOLS:
@@ -136,6 +188,8 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     cwd = hook_input.get("cwd")
     base = Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root)
     target = _resolve(raw, base)
+    if _under_protected(target, hook_input, project_root):
+        return GuardDecision(True, REASON_PROTECTED)
 
     current_text = _read(target) if target.is_file() else None
     if current_text is not None:
