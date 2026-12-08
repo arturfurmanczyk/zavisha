@@ -12,16 +12,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core.guard import decide  # noqa: E402
+from zavisha_core.guard import BASH_MARKERS, decide  # noqa: E402
+
+
+def _mentions_approval(raw: bytes) -> bool:
+    """Marker check on the raw bytes, case-insensitive, before any parsing (fail-closed basis)."""
+    text = raw.decode("utf-8", errors="replace").lower()
+    return any(m in text for m in BASH_MARKERS)
 
 
 def main() -> int:
     try:
-        raw = sys.stdin.buffer.read().decode("utf-8")
-        data = json.loads(raw)
+        raw_bytes = sys.stdin.buffer.read()
+    except OSError as exc:
+        sys.stderr.write(f"zavisha guard: cannot read hook input ({exc}); allowing\n")
+        return 0
+    approval = _mentions_approval(raw_bytes)
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
         if not isinstance(data, dict):
             raise ValueError("hook input is not a JSON object")
-    except (ValueError, OSError) as exc:  # includes UnicodeDecodeError and JSONDecodeError
+    except ValueError as exc:  # includes UnicodeDecodeError and JSONDecodeError
+        if approval:
+            sys.stderr.write(f"zavisha guard: cannot parse hook input that mentions approval ({exc}); blocking\n")
+            return 2
         sys.stderr.write(f"zavisha guard: cannot parse hook input ({exc}); allowing\n")
         return 0
     cwd = data.get("cwd")
@@ -29,12 +43,22 @@ def main() -> int:
     root = Path(env_root) if env_root else (Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd())
     try:
         decision = decide(data, root)
-    except Exception as exc:  # deliberate, visible fail-open: a broken hook must not stop work
+    except Exception as exc:  # visible fail-open for ordinary commands; approvals fail closed
+        if approval:
+            sys.stderr.write(f"zavisha guard: internal error ({exc!r}); blocking an approval command\n")
+            return 2
         sys.stderr.write(f"zavisha guard: internal error ({exc!r}); allowing\n")
         return 0
     if decision.block:
         sys.stderr.write(decision.reason + "\n")
         return 2
+    if decision.allow:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "permissionDecisionReason": " ".join(decision.reason.split()),
+        }}) + "\n")
+        return 0
     if decision.reason:
         sys.stderr.write(f"zavisha guard: {decision.reason}\n")
     return 0

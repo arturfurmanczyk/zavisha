@@ -334,3 +334,63 @@ def test_shell_naming_protected_paths_blocked(tmp_path):
 def test_hooks_matcher_contains_powershell():
     data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     assert "PowerShell" in data["hooks"]["PreToolUse"][0]["matcher"].split("|")
+
+
+def _approval_payload(command: str, transcript: Path | None = None) -> bytes:
+    data: dict = {"tool_name": "Bash", "tool_input": {"command": command}}
+    if transcript is not None:
+        data["transcript_path"] = str(transcript)
+    return json.dumps(data).encode()
+
+
+def test_hook_allows_after_click_with_permission_json(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    t = click_transcript(tmp_path)
+    proc = run_hook(json.dumps(approval_input("Bash", t, root)).encode(), root)
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout)["hookSpecificOutput"]
+    assert out["hookEventName"] == "PreToolUse"
+    assert out["permissionDecision"] == "allow"
+    assert "click" in out["permissionDecisionReason"] and "\n" not in out["permissionDecisionReason"]
+
+
+def test_hook_unparseable_input_with_marker_fails_closed(tmp_path):
+    for payload in (b"{not json APPROVE.PY", "{ zavisha_core.approval \xff".encode("latin-1"), b'["approve.py"]'):
+        proc = run_hook(payload, tmp_path)
+        assert proc.returncode == 2, payload
+        assert proc.stderr
+
+
+def test_hook_unparseable_input_without_marker_fails_open(tmp_path):
+    for payload in (b"{not json", b"\xff\xfe", b'["ls"]'):
+        assert run_hook(payload, tmp_path).returncode == 0, payload
+
+
+def test_hook_decide_error_on_approval_command_fails_closed(tmp_path):
+    root = tmp_path / "proj"
+    root.mkdir()
+    bad = tmp_path / "transcript-dir"
+    bad.mkdir()  # a directory where a transcript file is expected
+    proc = run_hook(json.dumps(approval_input("Bash", bad, root)).encode(), root)
+    assert proc.returncode == 2
+    other = {"tool_name": "Bash", "transcript_path": str(bad), "tool_input": {"command": "ls"}}
+    assert run_hook(json.dumps(other).encode(), root).returncode == 0
+
+
+def test_hook_main_fails_closed_when_decide_raises(monkeypatch):
+    import importlib.util
+    import io
+
+    spec = importlib.util.spec_from_file_location("guard_hook_under_test", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def boom(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(mod, "decide", boom)
+    for command, expected in (('uv run --script "x/approve.py" f --by a', 2), ("ls", 0)):
+        payload = _approval_payload(command)
+        monkeypatch.setattr(sys, "stdin", type("S", (), {"buffer": io.BytesIO(payload)})())
+        assert mod.main() == expected, command
