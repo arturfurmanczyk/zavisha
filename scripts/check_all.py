@@ -49,6 +49,10 @@ def case_checks(skill_dir: Path) -> list[CheckResult]:
         return [CheckResult(f"cases.{plugin}.{skill}", CheckStatus.SKIPPED,
                             "human-only approval; covered by tests/test_approval.py",
                             f"plugins/{plugin}/evals/{skill}")]
+    if (plugin, skill) == ("zavisha", "skill-release"):
+        return [CheckResult(f"cases.{plugin}.{skill}", CheckStatus.SKIPPED,
+                            "human-only release, runs nothing; covered by tests/test_eval_release.py",
+                            f"plugins/{plugin}/evals/{skill}")]
     if not any(eval_dir.glob("*/case.yaml")):
         return [CheckResult(f"cases.{plugin}.{skill}", CheckStatus.SKIPPED, "no eval cases yet",
                             f"plugins/{plugin}/evals/{skill}")]

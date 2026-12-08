@@ -1,5 +1,6 @@
 """PreToolUse guard: agents write drafts only; approval is a human decision, given by running
-approve.py or by clicking "Approve <path>" right before the agent's bare approval call."""
+approve.py or by clicking "Approve <path>" right before the agent's bare approval call. The release
+script (skill attestation) is human-only too and has no click route: agents are always blocked."""
 from __future__ import annotations
 
 import os
@@ -10,7 +11,10 @@ from pathlib import Path
 from .artifact import Artifact, parse_artifact, parse_text
 
 APPROVED_LINE_RE = re.compile(r"""^\s*status:\s*["'“”‘’]?approved["'“”‘’]?\s*$""", re.MULTILINE)
-BASH_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval")
+APPROVAL_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval")
+# The release (skill attestation) is human-only like approval, but has no click route: always blocked.
+RELEASE_MARKERS = ("release.py", "zavisha_core.eval.release", "from zavisha_core.eval import release")
+BASH_MARKERS = APPROVAL_MARKERS + RELEASE_MARKERS
 MARKDOWN_SUFFIXES = (".md", ".markdown")
 SHELL_TOOLS = {"Bash", "PowerShell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -23,6 +27,11 @@ REASON_APPROVED_FILE = (
 REASON_SETS_APPROVED = (
     "Blocked: agents cannot set 'status: approved'. Only a human approves, by running "
     "approve.py themselves (CLI: '!' prefix; desktop app or IDE: in a terminal)."
+)
+REASON_RELEASE = (
+    "Blocked: the release script (skill attestation) is human-only, like approve.py, and agents never run "
+    "it, not even after a click. The human types the command themselves (CLI: '!' prefix; desktop app or "
+    "IDE: in a terminal); /zavisha:skill-release shows which command to type."
 )
 REASON_PROTECTED = (
     "Blocked: the session records (.jsonl transcripts and session folders under the Claude projects "
@@ -242,7 +251,9 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(False)
         if _names_protected(command, hook_input):
             return GuardDecision(True, REASON_PROTECTED)
-        if any(m in command.lower() for m in BASH_MARKERS):
+        if any(m in command.lower() for m in RELEASE_MARKERS):
+            return GuardDecision(True, REASON_RELEASE)
+        if any(m in command.lower() for m in APPROVAL_MARKERS):
             from . import approval_click  # late import: approval_click imports this module
             return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
         return GuardDecision(False)

@@ -12,6 +12,8 @@
       privacy:anonymize] [--runs 1]   (free; runs the arm 'with' on a local Ollama model in DIR/local/<model>/)
   uv run --script skill_eval.py report --series DIR [--out DIR]
   uv run --script skill_eval.py status --series DIR
+  uv run --script skill_eval.py status --attestations   (free; current and stale skill attestations, and which
+      plugins may get 1.0.0: every skill with cases has a current attestation)
   uv run --script skill_eval.py fork --from DIR --out DIR2   (free; copy a series to grade its stored answers again
       after case edits; refused when a skill changed)
 
@@ -58,10 +60,12 @@ from zavisha_core.eval.judges import (JUDGE_ROUNDS_DIR, ClaudeBatchJudge, CodexJ
 from zavisha_core.eval.ollama_exec import OllamaUnavailable, run_local  # noqa: E402
 from zavisha_core.eval.native import (MissingKey, aggregate_cost, import_native, ledger_finish,  # noqa: E402
                                       ledger_start, native_command, native_dir, native_env, scratch_copy)
+from zavisha_core.eval.release import plugin_release_status, stale  # noqa: E402
 from zavisha_core.eval.report import build_report, render_markdown, write_report  # noqa: E402
 from zavisha_core.eval.suite import (RunKey, SuiteCase, discover, evaluated_digests,  # noqa: E402
                                      load_records, run_keys)
 from zavisha_core.ollama import OllamaClient, OllamaError, is_local_host  # noqa: E402
+from zavisha_core.results import format_results  # noqa: E402
 from zavisha_core.spec_engine import run_bounded  # noqa: E402
 
 KEY_VAR = "ZAVISHA"
@@ -694,7 +698,30 @@ def _open_rounds(rounds_dir: Path) -> list[str]:
     return names
 
 
+def _status_attestations(plugins_root: Path) -> int:
+    """Free: every attestation, current (passed) or stale (unverified, the skill changed since), and per plugin
+    whether it may get 1.0.0: every skill with cases has a current attestation."""
+    print(f"attestations under {plugins_root.name}/:")
+    rows = stale(plugins_root)
+    if rows:
+        sys.stdout.write(format_results(rows))
+    else:
+        print("none")
+    for plugin, st in plugin_release_status(plugins_root).items():
+        if st["ready_for_1_0_0"]:
+            print(f"{plugin}: 1.0.0 allowed (all {len(st['skills_with_cases'])} skills with cases attested)")
+        else:
+            print(f"{plugin}: not yet 1.0.0 ({len(st['current'])} of {len(st['skills_with_cases'])} skills attested"
+                  + (f"; stale: {', '.join(st['stale'])}" if st["stale"] else "")
+                  + (f"; missing: {', '.join(st['missing'])}" if st["missing"] else "") + ")")
+    return 0
+
+
 def cmd_status(args) -> int:
+    if args.attestations:
+        return _status_attestations(Path(args.plugins_root).resolve())
+    if not args.series:
+        raise Stop("status needs --series DIR or --attestations")
     series, meta = _load_series(args.series)
     keys = _keys(meta)
     records = load_records(series)
@@ -779,8 +806,11 @@ def build_parser() -> argparse.ArgumentParser:
     series_arg(rp)
     rp.add_argument("--out", default=None, help="report folder (default: the series directory)")
 
-    st = sub.add_parser("status", help="runs per state, spent USD and open batches (free)")
-    series_arg(st)
+    st = sub.add_parser("status", help="runs per state, spent USD and open batches; or attestations (free)")
+    st.add_argument("--series", default=None, help="series directory made by plan")
+    st.add_argument("--attestations", action="store_true", help="list current and stale skill attestations "
+                    "and which plugins may get 1.0.0")
+    st.add_argument("--plugins-root", default=str(DEFAULT_PLUGINS_ROOT), help="folder holding the plugins")
 
     fk = sub.add_parser("fork", help="copy a series to grade its stored answers again after case edits (free; "
                         "refused when a skill changed)")

@@ -288,6 +288,36 @@ def test_approval_without_click_still_blocks(tmp_path):
     assert decide(approval_input("Bash", t, root), root).block
 
 
+def test_guard_blocks_release_py_for_agents(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    commands = (
+        'uv run --script "C:/plug/zavisha/scripts/release.py" attest --plugin analyst --skill adr '
+        '--report r.json --version 1.0.0 --by Ann',
+        "uv run --script RELEASE.PY attest",
+        "python -m zavisha_core.eval.release",
+        "python -c \"from zavisha_core.eval.release import attest\"",
+        "& .\\release.py attest --plugin p",
+    )
+    # even with an approval click as the latest answer: the release has no click route
+    t = click_transcript(tmp_path)
+    for tool in ("Bash", "PowerShell"):
+        for c in commands:
+            for transcript in (None, t):
+                data: dict = {"tool_name": tool, "tool_input": {"command": c}}
+                if transcript is not None:
+                    data["transcript_path"] = str(transcript)
+                d = decide(data, root)
+                assert d.block and not d.allow, (tool, c)
+                assert "human-only" in d.reason and "'!' prefix" in d.reason and "terminal" in d.reason
+    # the hook exits 2 on it, also when the input cannot be parsed
+    assert run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": commands[0]}}).encode(),
+                    root).returncode == 2
+    assert run_hook(b"{not json release.py", root).returncode == 2
+    # the approval click route is unchanged
+    assert decide(approval_input("Bash", t, root), root).allow
+
+
 def test_ordinary_decisions_do_not_allow(tmp_path):
     assert not decide({"tool_name": "Bash", "tool_input": {"command": "ls"}}, tmp_path).allow
     assert not decide({}, tmp_path).allow

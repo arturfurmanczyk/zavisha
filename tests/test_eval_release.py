@@ -1,0 +1,263 @@
+"""Skill attestation (Task 16): digest, attest against the report's release bar, stale attestations, CLI."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+import yaml
+
+from zavisha_core.eval.release import (AttestationRefused, attest, attestation_path, plugin_release_status,
+                                       skill_digest, stale)
+from zavisha_core.eval.report import SkillStats
+from zavisha_core.eval.suite import evaluated_digests, discover, tree_digest
+from zavisha_core.results import CheckStatus
+
+REPO = Path(__file__).resolve().parents[1]
+NOW = datetime(2026, 12, 8, 10, 30, 0)
+CASE = """schema_version: '1.1'
+name: {t}
+description: a {t} case
+tags:
+- {t}
+execution:
+  prompt: Do the thing.
+graders:
+- name: g
+  type: regex
+  pattern: x
+  match: contains
+"""
+
+
+def make_plugins(root: Path, plugin: str = "pl", skill: str = "sk") -> Path:
+    sd = root / plugin / "skills" / skill
+    sd.mkdir(parents=True)
+    (sd / "SKILL.md").write_text("---\nname: sk\ndescription: d. Do not use x.\n---\nbody\n", encoding="utf-8")
+    (sd / "references").mkdir()
+    (sd / "references" / "a.md").write_text("ref\n", encoding="utf-8")
+    ev = root / plugin / "evals" / skill
+    ev.mkdir(parents=True)
+    (ev / "card.md").write_text("# card\n", encoding="utf-8")
+    return root
+
+
+def stats(ready: bool = True, critical: int = 0) -> dict:
+    conditions = {"no_critical_failures": critical == 0, "pass_rate_at_least_0.8": ready,
+                  "not_worse_than_without": True, "all_case_types_present": True,
+                  "no_unverified_critical_graders": True, "no_unreadable_grade_files": True}
+    return asdict(SkillStats(cases=4, runs_with=12, runs_without=12, pass_with=0.92 if ready else 0.5,
+                             pass_without=0.4, delta=0.52 if ready else 0.1, unverified=0,
+                             critical_failures=critical, flaky_cases=[], missing_types=[],
+                             release_ready=ready and critical == 0, release_conditions=conditions))
+
+
+def write_report(path: Path, plugins_root: Path, *, ready: bool = True, digest: str | None = "current",
+                 forked: bool = False, skill_key: str = "pl/sk") -> Path:
+    if digest == "current":
+        digest = skill_digest(plugins_root / "pl" / "skills" / "sk")
+    evaluated = {"skills": {skill_key: digest} if digest else {}, "cases": {}, "git_commit": "abc123",
+                 "git_dirty": False}
+    meta = {"date": "2026-12-08", "series": "v0111-test", "evaluated": evaluated}
+    if forked:
+        meta.update({"forked_from": {"path": "C:/Users/someone/eval-results/plan06/v0111",
+                                     "git_commit": "abc000", "cases": {}}, "cases_changed": ["pl/sk"]})
+    report = {"per_skill": {skill_key: stats(ready)}, "per_plugin": {}, "critical_failures": [],
+              "judge_agreement": {}, "fidelity": {}, "cost_usd": {}, "meta": meta}
+    path.mkdir(parents=True, exist_ok=True)
+    out = path / "report.json"
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return out
+
+
+# ----- digest ------------------------------------------------------------------------------------------
+
+
+def test_digest_stable_and_order_independent(tmp_path):
+    a = make_plugins(tmp_path / "a") / "pl" / "skills" / "sk"
+    # the same files written in another order (and with a bytecode cache) give the same digest
+    b = tmp_path / "b" / "pl" / "skills" / "sk"
+    (b / "references").mkdir(parents=True)
+    (b / "references" / "a.md").write_text("ref\n", encoding="utf-8")
+    (b / "SKILL.md").write_text((a / "SKILL.md").read_text(encoding="utf-8"), encoding="utf-8")
+    (b / "__pycache__").mkdir()
+    (b / "__pycache__" / "x.cpython-314.pyc").write_bytes(b"\0")
+    assert skill_digest(a) == skill_digest(b) == skill_digest(a)
+    assert len(skill_digest(a)) == 64
+    # the same rule the series records in series.json (evaluated.skills), so attestations can match it
+    assert skill_digest(a) == tree_digest(a)
+    # a byte change, or a moved file, changes the digest
+    (b / "references" / "a.md").write_text("ref!\n", encoding="utf-8")
+    assert skill_digest(a) != skill_digest(b)
+    (b / "references" / "a.md").write_text("ref\n", encoding="utf-8")
+    (b / "references" / "a.md").rename(b / "a.md")
+    assert skill_digest(a) != skill_digest(b)
+
+
+def test_digest_matches_series_record(tmp_path):
+    root = make_plugins(tmp_path)
+    for t in ("hard", "valid", "incomplete", "injection"):
+        (root / "pl" / "evals" / "sk" / t).mkdir()
+        (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
+    recorded = evaluated_digests(root, discover(root))
+    assert recorded["skills"]["pl/sk"] == skill_digest(root / "pl" / "skills" / "sk")
+    # an attestation written into evals/<skill>/ is not part of the cases a series recorded
+    (root / "pl" / "evals" / "sk" / "attestation.yml").write_text("skill: sk\n", encoding="utf-8")
+    assert evaluated_digests(root, discover(root))["cases"] == recorded["cases"]
+
+
+def test_skill_digest_of_missing_folder_is_an_error(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        skill_digest(tmp_path / "nope")
+
+
+# ----- attest ------------------------------------------------------------------------------------------
+
+
+def test_attest_writes_attestation(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    report = write_report(tmp_path / "series", root)
+    path = attest(root, "pl", "sk", report, "1.0.0", "Ann", NOW)
+    assert path == attestation_path(root, "pl", "sk") == root / "pl" / "evals" / "sk" / "attestation.yml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert data["skill"] == "sk" and data["plugin"] == "pl" and data["version"] == "1.0.0"
+    assert data["skill_sha256"] == skill_digest(root / "pl" / "skills" / "sk")
+    assert data["report"] == {"series": "v0111-test",
+                              "sha256": hashlib.sha256(report.read_bytes()).hexdigest(),
+                              "git_commit": "abc123"}
+    assert data["pass_with"] == 0.92 and data["pass_without"] == 0.4 and data["critical_failures"] == 0
+    assert data["decided_by"] == "Ann" and data["decided_at"] == "2026-12-08T10:30:00"
+    # no local path is stored (it would hold the user's name)
+    assert str(tmp_path) not in path.read_text(encoding="utf-8")
+    assert stale(root)[0].status == CheckStatus.PASSED
+
+
+def test_attest_refuses_below_threshold(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    report = write_report(tmp_path / "series", root, ready=False)
+    with pytest.raises(AttestationRefused) as exc:
+        attest(root, "pl", "sk", report, "1.0.0", "Ann", NOW)
+    assert exc.value.result.status == CheckStatus.FAILED
+    assert "release bar" in exc.value.result.message and "pass_rate_at_least_0.8" in exc.value.result.message
+    assert not attestation_path(root, "pl", "sk").exists()
+    # a skill the report does not hold is refused too
+    other = write_report(tmp_path / "other", root, skill_key="pl/else")
+    with pytest.raises(AttestationRefused) as exc:
+        attest(root, "pl", "sk", other, "1.0.0", "Ann", NOW)
+    assert "not in the report" in exc.value.result.message
+    assert not attestation_path(root, "pl", "sk").exists()
+
+
+def test_attest_refuses_digest_mismatch(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    report = write_report(tmp_path / "series", root)
+    (root / "pl" / "skills" / "sk" / "SKILL.md").write_text("---\nname: sk\n---\nedited\n", encoding="utf-8")
+    with pytest.raises(AttestationRefused) as exc:
+        attest(root, "pl", "sk", report, "1.0.0", "Ann", NOW)
+    assert exc.value.result.status == CheckStatus.FAILED
+    assert "changed since the series" in exc.value.result.message
+    assert not attestation_path(root, "pl", "sk").exists()
+    # a series that recorded no digest cannot prove the evaluated version
+    bare = write_report(tmp_path / "bare", root, digest=None)
+    with pytest.raises(AttestationRefused) as exc:
+        attest(root, "pl", "sk", bare, "1.0.0", "Ann", NOW)
+    assert "no skill digest" in exc.value.result.message
+
+
+def test_attest_accepts_forked_report_when_digests_match(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    report = write_report(tmp_path / "series", root, forked=True)
+    path = attest(root, "pl", "sk", report, "1.0.0", "Ann", NOW)
+    text = path.read_text(encoding="utf-8")
+    assert "someone" not in text  # forked_from.path of the report is never copied
+    assert yaml.safe_load(text)["report"]["series"] == "v0111-test"
+
+
+def test_attest_refuses_bad_input(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    report = write_report(tmp_path / "series", root)
+    for version, by in (("1.0", "Ann"), ("1.0.0", " ")):
+        with pytest.raises(AttestationRefused):
+            attest(root, "pl", "sk", report, version, by, NOW)
+    with pytest.raises(AttestationRefused):
+        attest(root, "pl", "nope", report, "1.0.0", "Ann", NOW)
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    with pytest.raises(AttestationRefused):
+        attest(root, "pl", "sk", broken, "1.0.0", "Ann", NOW)
+
+
+# ----- stale -------------------------------------------------------------------------------------------
+
+
+def test_stale_detected_after_skill_edit(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    attest(root, "pl", "sk", write_report(tmp_path / "series", root), "1.0.0", "Ann", NOW)
+    assert [r.status for r in stale(root)] == [CheckStatus.PASSED]
+    (root / "pl" / "skills" / "sk" / "references" / "a.md").write_text("changed\n", encoding="utf-8")
+    rows = stale(root)
+    assert [r.status for r in rows] == [CheckStatus.UNVERIFIED]
+    assert rows[0].check_id == "attestation.pl.sk" and "changed since" in rows[0].message
+    assert rows[0].location == "pl/evals/sk/attestation.yml"
+    # an unreadable attestation is unverified too
+    attestation_path(root, "pl", "sk").write_text(": [", encoding="utf-8")
+    assert [r.status for r in stale(root)] == [CheckStatus.UNVERIFIED]
+
+
+def test_plugin_release_status_needs_every_skill_with_cases(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    for t in ("hard", "valid", "incomplete", "injection"):
+        (root / "pl" / "evals" / "sk" / t).mkdir()
+        (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
+    assert plugin_release_status(root) == {"pl": {"skills_with_cases": ["sk"], "current": [],
+                                                  "stale": [], "missing": ["sk"], "ready_for_1_0_0": False}}
+    attest(root, "pl", "sk", write_report(tmp_path / "series", root), "1.0.0", "Ann", NOW)
+    assert plugin_release_status(root)["pl"]["ready_for_1_0_0"] is True
+    (root / "pl" / "skills" / "sk" / "SKILL.md").write_text("edited\n", encoding="utf-8")
+    st = plugin_release_status(root)["pl"]
+    assert st["stale"] == ["sk"] and st["ready_for_1_0_0"] is False
+
+
+# ----- CLI ---------------------------------------------------------------------------------------------
+
+
+def _load(name: str):
+    path = REPO / "plugins" / "zavisha" / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"{name}_under_test", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_release_cli_attest_and_refusal(tmp_path, capsys):
+    cli = _load("release")
+    root = make_plugins(tmp_path / "plugins")
+    good = write_report(tmp_path / "series", root)
+    args = ["attest", "--plugin", "pl", "--skill", "sk", "--version", "1.0.0", "--by", "Ann",
+            "--plugins-root", str(root)]
+    assert cli.main(args + ["--report", str(write_report(tmp_path / "low", root, ready=False))]) == 1
+    assert "release bar" in capsys.readouterr().out
+    assert cli.main(args + ["--report", str(good)]) == 0
+    assert "attestation.yml" in capsys.readouterr().out
+    assert attestation_path(root, "pl", "sk").is_file()
+
+
+def test_skill_eval_status_attestations(tmp_path, capsys):
+    cli = _load("skill_eval")
+    root = make_plugins(tmp_path / "plugins")
+    for t in ("hard", "valid", "incomplete", "injection"):
+        (root / "pl" / "evals" / "sk" / t).mkdir()
+        (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
+    attest(root, "pl", "sk", write_report(tmp_path / "series", root), "1.0.0", "Ann", NOW)
+    assert cli.main(["status", "--attestations", "--plugins-root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "attestation.pl.sk" in out and "pl: 1.0.0 allowed" in out
+    (root / "pl" / "skills" / "sk" / "SKILL.md").write_text("edited\n", encoding="utf-8")
+    assert cli.main(["status", "--attestations", "--plugins-root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "unverified" in out and "pl: not yet 1.0.0" in out and "stale: sk" in out
+    assert cli.main(["status"]) == 2  # neither --series nor --attestations

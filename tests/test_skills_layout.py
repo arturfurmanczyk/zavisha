@@ -19,6 +19,7 @@ SKILLS = [
     "zavisha:approve",
     "zavisha:skill-card",
     "zavisha:skill-eval",
+    "zavisha:skill-release",
     "analyst:source-import",
     "analyst:interview-plan",
     "analyst:interview-transcript",

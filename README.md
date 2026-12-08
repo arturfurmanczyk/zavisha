@@ -58,6 +58,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Check the knowledge base for gaps and contradictions | `/zavisha:knowledge-lint` |
 | Report a problem with the workshop | `/zavisha:feedback` |
 | Write the card and eval cases for a skill | `/zavisha:skill-card` |
+| Get the commands to attest skills for a release (you type them) | `/zavisha:skill-release` |
 | Import a PDF, Word, Excel, PowerPoint, image, audio or video file | `/analyst:source-import` |
 | Plan interviews, or turn an interview into a transcript with findings | `/analyst:interview-plan`, `/analyst:interview-transcript` |
 | List stakeholders and their roles | `/analyst:stakeholders` |
@@ -164,6 +165,8 @@ uv run --script plugins/zavisha/scripts/skill_eval.py grade --series <folder> --
 uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
 uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
 ```
+
+After a series, `/zavisha:skill-release` reads the report and gives the commands you type yourself to attest each ready skill (`release.py attest --plugin <p> --skill <s> --report <series>/report.json --version 1.0.0 --by <name>`; agents are blocked from it, like approval); `skill_eval.py status --attestations` lists current and stale attestations. A plugin gets 1.0.0 only when every skill with eval cases has a current attestation.
 
 Also: `native` (fidelity check against `claude plugin eval`, `--runs N`; run `grade --judge claude-batch` afterwards so both sides are judged alike) `local` (the same skills on a local Ollama model) and `fork` (a copy of a series whose stored answers are graded again after case edits; free, refused when a skill changed). `grade --judge codex` and `--judge ollama` cost nothing in API money; `grade --judge none` runs only the deterministic graders (no key, no network, no `--max-usd`).
 

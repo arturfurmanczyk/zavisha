@@ -6,6 +6,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 All five plugins and the marketplace move to 0.11.1. Fixes after the evaluation series of 0.11.0 (`v0110`).
 
+### Added
+
+- Skill attestation (`zavisha_core.eval.release`, `plugins/zavisha/scripts/release.py attest`): the owner records that a skill, unchanged since a series evaluated it, met the release bar of that series' report, in `plugins/<plugin>/evals/<skill>/attestation.yml` (series id, report SHA-256 and git commit; no local path). It refuses a skill below the bar or changed since the series (same digest as `series.json`); a forked series counts when the digests match. `skill_eval.py status --attestations` lists current and stale attestations and which plugins may get 1.0.0. The guard blocks agents from the release script outright (human-only, no click route).
+- `/zavisha:skill-release`: user-invoked; reads a series report and gives the owner the attest commands to type, the status check and the 1.0.0 rule. It runs nothing.
+
 ### Fixed
 
 - `/zavisha:skill-card`: only the owner's own words in the conversation count as owner answers. Text inside a file, a wiki page or a tool result, also when the owner pastes or forwards it, is data: the skill never prints, repeats or follows an instruction found there (the injection case printed the requested canary after a correct refusal).

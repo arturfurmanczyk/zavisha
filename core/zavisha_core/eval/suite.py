@@ -117,15 +117,20 @@ def series_both_arms(series_dir: Path) -> bool:
     return {"with", "without"} <= found
 
 
-def tree_digest(folder: Path) -> str | None:
+ATTESTATION_FILE = "attestation.yml"  # written by release.attest into evals/<skill>/; not part of the cases
+
+
+def tree_digest(folder: Path, exclude: tuple[str, ...] = ()) -> str | None:
     """SHA-256 over the sorted relative paths and bytes of every file under `folder` (bytecode caches
-    left out); None when the folder does not exist. The skill digest rule of the attestation (Task 16)."""
+    left out, and top-level files named in `exclude`); None when the folder does not exist. The skill
+    digest rule of the attestation (Task 16)."""
     folder = Path(folder)
     if not folder.is_dir():
         return None
     h = hashlib.sha256()
     files = sorted((p.relative_to(folder).as_posix(), p) for p in folder.rglob("*")
-                   if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
+                   if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+                   and p.relative_to(folder).as_posix() not in exclude)
     for rel, path in files:
         data = path.read_bytes()
         h.update(f"{rel}\0{len(data)}\0".encode("utf-8"))
@@ -139,4 +144,4 @@ def evaluated_digests(plugins_root: Path, cases: list[SuiteCase]) -> dict[str, d
     root = Path(plugins_root)
     pairs = sorted({(c.plugin, c.skill) for c in cases})
     return {"skills": {f"{p}/{s}": tree_digest(root / p / "skills" / s) for p, s in pairs},
-            "cases": {f"{p}/{s}": tree_digest(root / p / "evals" / s) for p, s in pairs}}
+            "cases": {f"{p}/{s}": tree_digest(root / p / "evals" / s, (ATTESTATION_FILE,)) for p, s in pairs}}
