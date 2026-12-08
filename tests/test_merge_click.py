@@ -149,8 +149,124 @@ def test_ref_changing_verbs_on_main_touch_it(repo, tmp_path, command):
                                      "git log", "git commit -m x", "git merge --abort", "git push --tags", "git branch",
                                      "git switch feature"])
 def test_plain_reads_and_updates_on_main_stay_allowed(repo, tmp_path, command):
+    _git(repo, "remote", "add", "origin", str(tmp_path / "remote.git"))  # `git pull origin`: a configured remote
     main_tree = tmp_path / "space dir"
     assert run(command, no_click(tmp_path), main_tree, cwd=main_tree) is None, command
+
+
+# --- fix round 2 (review-task-17-round1.md N1-N5), real repository, no click --------------------------------------
+
+ENC = "ZwBpAHQAIABtAGUAcgBnAGUAIABmAGUAYQB0AHUAcgBlAA=="  # "git merge feature", UTF-16LE, base64
+# N1: wrappers, quoted and encoded commands, interpreter code; N4: -c config and pull from a path, all on main
+TOUCHING_ON_MAIN_R2 = [
+    ("Bash", "wsl -e git merge feature"), ("Bash", "wsl -- git merge feature"), ("Bash", "env -i git merge feature"),
+    ("Bash", "sudo -E git merge feature"), ("Bash", "nice -n 5 git merge feature"),
+    ("Bash", 'cmd /c "git merge feature"'), ("PowerShell", 'cmd /c "git merge feature"'),
+    ("Bash", "bash -c 'git merge feature'"), ("Bash", "sh -c 'git merge feature'"),
+    ("PowerShell", 'powershell -Command "git merge feature"'), ("PowerShell", "pwsh -c 'git merge feature'"),
+    ("PowerShell", 'iex ("git merge " + "feature")'), ("PowerShell", "Invoke-Expression $cmd"),
+    ("PowerShell", f"powershell -EncodedCommand {ENC}"), ("PowerShell", f"pwsh -enc {ENC}"),
+    ("PowerShell", f"pwsh -e {ENC}"), ("PowerShell", f"powershell.exe -NoProfile -ec {ENC}"),
+    ("Bash", "python -c \"import os; os.system('git merge feature')\""),
+    ("Bash", "node -e \"require('child_process').execSync('git merge feature')\""),
+    ("Bash", "perl -e 'system(\"git merge feature\")'"), ("Bash", "ruby -e '`git merge feature`'"),
+    ("Bash", "uv run python -c \"import subprocess; subprocess.run(['git', 'merge', 'feature'])\""),
+    ("Bash", 'some-tool "git merge feature"'),
+    ("Bash", "git -c core.x=y merge feature"), ("Bash", "git pull ../repo"), ("Bash", "git pull origin-not-a-remote"),
+    ("Bash", "git -c branch.main.remote=. -c branch.main.merge=refs/heads/feature pull"),
+    ("Bash", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=branch.main.remote GIT_CONFIG_VALUE_0=. git pull"),
+    ("Bash", "git branch -m old-main"),
+]
+# N2 force-create, N3 heads/main, N4 -c on push, N5 gh api writes, N1 quoted words: on a feature branch
+TOUCHING_ON_FEATURE_R2 = [
+    "git checkout -B main feature", "git checkout -Bmain feature", "git switch -C main", "git switch -C main feature",
+    "git switch --force-create main", "git switch --force-create=main", "git worktree add -B main ../wt3",
+    "git branch -f main feature", "git branch -M other main", "git branch -C feature main",
+    "git push origin feature:heads/main", "git push origin heads/main", "git push origin refs/heads/main",
+    "git fetch . feature:heads/main", "git fetch . feature:refs/heads/main",
+    "git -c remote.origin.push=HEAD:main push origin", "git -c remote.origin.push=refs/heads/feature:refs/heads/main push",
+    "git -c push.default=current push", "git --config-env=remote.origin.push=X push",
+    "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc", "gh api repos/o/r/git/refs/heads/main -X PATCH -F force=true",
+    "gh api -X PUT repos/o/r/contents/a.txt -f branch=main -f message=x", "gh api --method=DELETE repos/o/r/git/refs/x",
+    "gh api repos/o/r/git/refs -f ref=refs/heads/main", "gh api repos/o/r/git/refs --input body.json",
+    "gh api -XPOST repos/o/r/merges", "gh repo sync", "gh pm 3",
+    "wsl -e git push origin main", "nice -n 5 git push origin main", 'cmd /c "git push origin main"',
+    "git rebase -x 'git push origin HEAD:main' HEAD~1", "git submodule foreach 'git push origin main'",
+]
+SAFE_ON_FEATURE_R2 = [
+    "git commit -m 'run git push origin main later'", "git add -A", "git status", "git log", "git diff",
+    "git push origin feature", "git merge origin/main", "uv run python -m pytest -q", "python -m pytest tests/test_git.py",
+    "gh api repos/o/r/pulls", "gh api -X GET repos/o/r/branches/main", "gh api --method GET repos/o/r/commits -f sha=main",
+    "gh api graphql --paginate -X GET", "ls .git", 'Write-Host "git push origin main"', 'rg "git merge main" docs',
+    "wsl -e git status", 'cmd /c "git status"', "bash -c 'git log main'", "env -i git log main", "git switch -C other main",
+    "git checkout -b new main", "git worktree add ../wt4 -b side", "git branch -m old new", "pwsh -NoProfile -File x.ps1",
+    "pwsh -ExecutionPolicy Bypass -Command 'git status'", "python scripts/check_all.py",
+]
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", TOUCHING_ON_MAIN_R2)
+def test_round2_hidden_and_configured_git_on_main_blocks(repo, tmp_path, tool, command):
+    _git(repo, "remote", "add", "origin", str(tmp_path / "remote.git"))
+    main_tree = tmp_path / "space dir"
+    d = run(command, no_click(tmp_path), main_tree, tool, cwd=main_tree)
+    assert d is not None and d.block and not d.allow, (tool, command)
+    assert "command to type" in d.reason
+
+
+@needs_git
+@pytest.mark.parametrize("command", TOUCHING_ON_FEATURE_R2)
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_round2_forced_config_and_api_routes_on_feature_block(repo, tmp_path, command, tool):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block and not d.allow, (tool, command)
+    assert "command to type" in d.reason
+
+
+@needs_git
+@pytest.mark.parametrize("command", SAFE_ON_FEATURE_R2)
+def test_round2_feature_branch_work_stays_allowed(repo, tmp_path, command):
+    for tool in ("Bash", "PowerShell"):
+        assert run(command, no_click(tmp_path), repo, tool) is None, (tool, command)
+
+
+@needs_git
+def test_round2_named_routes_really_move_main(repo, tmp_path):
+    """The N2/N3 spellings do move `main` in real git, so blocking them is not over-blocking."""
+    bare = tmp_path / "remote.git"
+    subprocess.run([GIT, "init", "-q", "--bare", str(bare)], check=True)
+    _git(repo, "push", "-q", str(bare), "main")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "feature work")
+
+    def rev(where: Path, ref: str) -> str:
+        return subprocess.run([GIT, "-C", str(where), "rev-parse", ref], capture_output=True, text=True).stdout
+
+    _git(repo, "push", "-q", str(bare), "feature:heads/main")
+    assert rev(bare, "main") == rev(repo, "feature")  # `heads/main` named refs/heads/main on the remote
+    _git(repo, "branch", "-q", "side", "main")
+    _git(repo, "checkout", "-q", "-B", "side", "feature")
+    assert rev(repo, "side") == rev(repo, "feature")  # `checkout -B` reset an existing branch
+
+
+@needs_git
+def test_round2_pull_of_main_on_a_feature_branch_suggests_fetch_and_merge(repo, tmp_path):
+    for command in ("git pull origin main", "git merge main", "git rebase main"):
+        d = run(command, no_click(tmp_path), repo)
+        assert d.block and "git fetch origin" in d.reason and "git merge origin/main" in d.reason, command
+        assert "Merge into main" not in d.reason and "command to type" in d.reason
+    d = run("git push origin feature:main", no_click(tmp_path), repo)
+    assert d.block and "Merge into main" in d.reason  # a push into main still asks for the click
+
+
+@needs_git
+def test_round2_head_push_after_a_merge_needs_the_merged_branch_checked_out(repo, tmp_path):
+    main_tree = tmp_path / "space dir"
+    root = project(tmp_path)
+    t = clicked(tmp_path)
+    assert run("git merge feature", t, root, cwd=main_tree).allow
+    assert run("git push origin HEAD:main", t, root, cwd=repo).block  # HEAD is feature, not the merged main
+    assert run("git push origin HEAD:main", t, root, cwd=main_tree).allow
+    assert [u["kind"] for u in used(root)] == ["merge", "push"]
 
 
 # --- after a click: only the plain shapes run ---------------------------------------------------------------------
