@@ -12,6 +12,8 @@
       privacy:anonymize] [--runs 1]   (free; runs the arm 'with' on a local Ollama model in DIR/local/<model>/)
   uv run --script skill_eval.py report --series DIR [--out DIR]
   uv run --script skill_eval.py status --series DIR
+  uv run --script skill_eval.py fork --from DIR --out DIR2   (free; copy a series to grade its stored answers again
+      after case edits; refused when a skill changed)
 
 `grade --judge claude-batch` also judges the answers imported by `native` again (in DIR/native), so fidelity
 compares native and queue verdicts under one judge; run it after `native`.
@@ -624,6 +626,53 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_fork(args) -> int:
+    """Free: copy a series to a new folder so its stored answers can be graded again after case edits, without
+    touching the original. Refused when a skill changed (that needs a new paid series), when the source has an
+    open batch round or a paid command running, or when the target exists. Cost files are copied as they are:
+    the fork reports the money the source spent (the same money, not new spend)."""
+    src, meta = _load_series(args.source)
+    out = Path(args.out).resolve()
+    repo = _git_root(out)
+    if repo is not None:
+        raise Stop(f"--out {out} is inside the git repository {repo}; run data must stay outside any repository")
+    if out.exists():
+        raise Stop(f"{out} already exists; give a new --out for the fork")
+    if (src / LOCK_FILE).exists():
+        raise Stop(f"a paid command holds {src / LOCK_FILE}; wait for it to end, then fork")
+    folders = [src, native_dir(src), *sorted(p for p in (src / "local").glob("*") if p.is_dir())]
+    open_ = [f"{(d / sub).relative_to(src).as_posix()}/{name}" for d in folders
+             for sub in (ROUNDS_DIR, JUDGE_ROUNDS_DIR) for name in _open_rounds(d / sub)]
+    if open_:
+        raise Stop(f"the series has open batch rounds ({', '.join(open_)}); collect them with run or grade "
+                   "first, so no batch is counted or collected in two series")
+    recorded = meta.get("evaluated")
+    if not isinstance(recorded, dict) or not recorded.get("skills"):
+        raise Stop("series.json records no skill digests, so unchanged skills cannot be proven; a fork needs them")
+    plugins_root = Path(meta["plugins_root"])
+    cases = _cases(meta)
+    now = evaluated_digests(plugins_root, list(cases.values()))
+    skills_changed = sorted(name for name, digest in recorded["skills"].items() if now["skills"].get(name) != digest)
+    if skills_changed:
+        raise Stop(f"skills changed since the series was planned: {', '.join(skills_changed)}. Stored answers "
+                   "show the old skill text; skill edits need a new paid series (plan, run). Nothing was copied.")
+    old_cases = recorded.get("cases") or {}
+    cases_changed = sorted(name for name, digest in now["cases"].items() if old_cases.get(name) != digest)
+    shutil.copytree(src, out, ignore=shutil.ignore_patterns(LOCK_FILE, "__pycache__"))
+    new_meta = dict(meta)
+    new_meta["id"] = out.name
+    new_meta["forked_from"] = {"path": src.as_posix(), "git_commit": recorded.get("git_commit"), "cases": old_cases}
+    new_meta["cases_changed"] = cases_changed
+    new_meta["evaluated"] = {**recorded, "cases": now["cases"], **git_info(plugins_root)}
+    (out / SERIES_FILE).write_text(json.dumps(new_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+                                   newline="\n")
+    print(f"Forked {src} into {out}; case changes in: {', '.join(cases_changed) or 'none'}; skills unchanged. "
+          "Cost data is copied as it is (the money the source spent, nothing new).")
+    print(f"Next: grade --series {out} --judge ... grades the stored answers again; only graders whose definition "
+          "changed are graded anew. No run was made.")
+    return 0
+
+
 def _open_rounds(rounds_dir: Path) -> list[str]:
     names = []
     for _, path in _round_paths(rounds_dir):
@@ -720,11 +769,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     st = sub.add_parser("status", help="runs per state, spent USD and open batches (free)")
     series_arg(st)
+
+    fk = sub.add_parser("fork", help="copy a series to grade its stored answers again after case edits (free; "
+                        "refused when a skill changed)")
+    fk.add_argument("--from", dest="source", required=True, help="series directory to copy (left unchanged)")
+    fk.add_argument("--out", required=True, help="new directory for the copy, outside any git repository")
     return p
 
 
 COMMANDS = {"plan": cmd_plan, "run": cmd_run, "grade": cmd_grade, "native": cmd_native, "local": cmd_local,
-            "report": cmd_report, "status": cmd_status}
+            "report": cmd_report, "status": cmd_status, "fork": cmd_fork}
 
 
 def main(argv: list[str] | None = None) -> int:

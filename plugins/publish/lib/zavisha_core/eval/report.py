@@ -457,6 +457,7 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
     meta["unknown_cases"] = sorted(ctx.unknown)
     meta["stale_grades"] = sorted(ctx.stale)
     meta["evaluated"] = _evaluated(series_dir)
+    meta.update(_fork_origin(series_dir))
     meta["draft_cases"] = drafts
     meta["indicator_failures"] = sorted(
         ({"run": r.rec.key.id, "grader": x.name, "arm": r.rec.key.arm}
@@ -477,6 +478,20 @@ def _evaluated(series_dir: Path) -> dict:
         return {}
     ev = meta.get("evaluated") if isinstance(meta, dict) else None
     return ev if isinstance(ev, dict) else {}
+
+
+def _fork_origin(series_dir: Path) -> dict:
+    """{"forked_from", "cases_changed"} as `fork` recorded them in series.json; empty for a series that was
+    planned and run itself (or when series.json is unreadable)."""
+    try:
+        meta = json.loads((series_dir / "series.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    origin = meta.get("forked_from") if isinstance(meta, dict) else None
+    if not isinstance(origin, dict):
+        return {}
+    changed = meta.get("cases_changed")
+    return {"forked_from": origin, "cases_changed": list(changed) if isinstance(changed, list) else []}
 
 
 def _pct(x: float | None) -> str:
@@ -591,6 +606,11 @@ def render_markdown(r: EvalReport) -> str:
                  + ", ".join(f"{k} {v[:12]}" for k, v in sorted((ev.get("skills") or {}).items())) + ".")
     else:
         L.append("- Evaluated: no skill digests recorded in series.json (the series predates them).")
+    origin = r.meta.get("forked_from")
+    if isinstance(origin, dict):
+        L.append(f"- Forked from {origin.get('path')} (commit {origin.get('git_commit') or 'unknown'}): stored answers "
+                 f"graded again after case changes in: {', '.join(r.meta.get('cases_changed') or []) or 'none'}; "
+                 "skills unchanged.")
     if r.meta.get("stale_grades"):
         L.append("- Grades made with other grader definitions than the suite's (left out, run `grade` again): "
                  + ", ".join(r.meta["stale_grades"]) + ".")

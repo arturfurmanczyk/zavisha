@@ -32,6 +32,10 @@ All five plugins and the marketplace move to 0.8.0, because the shared library c
 - Fidelity compares like with like: `grade --judge claude-batch` also judges the answers imported by `native`, the report uses those verdicts and names the judge it used, and `native --runs N` runs each case N times.
 - The report names a plugin ready for 1.0.0 only when every skill with cases in that plugin was evaluated and is ready; a partial series says how many skills are missing.
 
+### Fixed (after the full evaluation)
+
+- `skill_eval.py fork --from DIR --out DIR2` copies a series so its stored answers can be graded again after case edits, without touching the original or paying for new runs. It refuses when a skill changed since the series was planned (that needs a new paid series), when the target exists or when a batch round is open. The fork records where it came from and which cases changed, keeps the source's cost (the same money, not new spend), and its report says it was forked.
+
 ## [0.7.0]
 
 All five plugins and the marketplace move to 0.7.0.
