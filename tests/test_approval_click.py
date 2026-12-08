@@ -323,6 +323,37 @@ def test_powershell_expression_in_by_blocks(tmp_path):
     assert check(c, str(clicked(tmp_path)), root).block
 
 
+# PowerShell ends a string at any typographic quote (U+2018-U+201F), so the
+# parenthesised part would run as code.
+CURLY_PROBE = "x” (Write-Output INJECTED) “y"
+
+
+@pytest.mark.parametrize("position", ["script", "file", "by", "note"])
+@pytest.mark.parametrize("quote", ["‘", "’", "‚", "‛", "“", "”", "„", "‟"])
+def test_typographic_quote_in_any_value_blocks(tmp_path, position, quote):
+    root = project(tmp_path)
+    probe = CURLY_PROBE.replace("”", quote)
+    values = {"script": SCRIPT, "file": str(root / "knowledge" / "product.md"), "by": "Ann", "note": "ok"}
+    values[position] = probe if position != "script" else probe + "/scripts/approve.py"
+    c = f'uv run --script "{values["script"]}" "{values["file"]}" --by "{values["by"]}" --note "{values["note"]}"'
+    assert parse_command(c) is None
+    assert check(c, str(clicked(tmp_path)), root).block
+    assert used_lines(root) == []
+
+
+@pytest.mark.parametrize("char", ["\t", "\x00", "\x1b", "\x7f", "\x85"])
+def test_control_character_blocks(tmp_path, char):
+    root = project(tmp_path)
+    assert parse_command(cmd(root, by=f"A{char}nn")) is None
+
+
+def test_non_ascii_name_allowed(tmp_path):
+    root = project(tmp_path)
+    c = cmd(root, by="Artur Furmańczyk", extra=' --note "zgoda, żółć"')
+    assert parse_command(c).by == "Artur Furmańczyk"
+    assert check(c, str(clicked(tmp_path)), root).allow
+
+
 # --- parse_command -----------------------------------------------------------
 
 

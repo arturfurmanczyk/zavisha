@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +21,8 @@ CLICKS_FILE = Path(".zavisha/state/approval-clicks.jsonl")
 QUESTION_TOOL = "AskUserQuestion"
 
 FORBIDDEN = (";", "&", "|", "<", ">", "`", "$(", "\n", "\r")
+# PowerShell treats these as string delimiters too, so a value could end early and run code.
+TYPOGRAPHIC_QUOTES = frozenset(chr(c) for c in range(0x2018, 0x2020))
 TOKEN_RE = re.compile(r"""\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))(?=\s|$)""")
 RUN_LINE = 'uv run --script "<plugin root>/scripts/approve.py" "<file>" --by "<name>"'
 
@@ -97,8 +100,11 @@ def parse_command(command: str) -> ApprovalCall | None:
     [--note "<text>"]. Keywords are bare words; every value is double-quoted, because PowerShell
     evaluates a bare word starting with '(' or '$' as code. No value may hold '$' (both shells
     expand it inside double quotes) or end with a backslash (Bash reads '\\"' as a literal quote).
-    Other backslashes are literal (Windows paths)."""
+    The command may hold no typographic quote (U+2018-U+201F, string delimiters in PowerShell)
+    and no control character. Non-ASCII letters are fine. Other backslashes are literal."""
     if not isinstance(command, str) or any(f in command for f in FORBIDDEN):
+        return None
+    if any(c in TYPOGRAPHIC_QUOTES or unicodedata.category(c) == "Cc" for c in command):
         return None
     lowered = command.lower()
     if sum(lowered.count(m) for m in BASH_MARKERS) != 1:
