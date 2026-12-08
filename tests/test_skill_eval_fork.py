@@ -305,3 +305,27 @@ def test_native_record_without_a_stored_answer_keeps_the_runner_results(tmp_path
     save_record(sub, type(rec)(**{**rec.__dict__, "last_message": ""}))
     assert grade_series_deterministic(sub, cli._cases(_meta(series)), native=True) == 0
     assert not _det_file(series).exists()
+
+
+def test_fork_does_not_copy_the_source_report(tmp_path, env, monkeypatch):
+    _, series, _ = _series_with_grades(tmp_path, monkeypatch)
+    cli.main(["report", "--series", str(series)])
+    assert (series / "report.md").exists() and (series / "report.json").exists()
+    out = tmp_path / "fork"
+    assert cli.main(["fork", "--from", str(series), "--out", str(out)]) == 0
+    assert not (out / "report.md").exists() and not (out / "report.json").exists()
+    assert (series / "report.md").exists()  # the source keeps its own
+    cli.main(["report", "--series", str(out)])
+    assert (out / "report.md").exists()
+
+
+def test_fork_counts_a_case_removed_since_plan_as_changed(tmp_path, env, monkeypatch):
+    _, series, _ = _series_with_grades(tmp_path, monkeypatch)
+    # the plan recorded a case digest that the plugin tree no longer has (its evals were removed)
+    meta = _meta(series)
+    meta["evaluated"]["cases"]["demo/removed-skill"] = "0" * 64
+    (series / "series.json").write_text(json.dumps(meta), encoding="utf-8")
+    out = tmp_path / "fork"
+    assert cli.main(["fork", "--from", str(series), "--out", str(out)]) == 0
+    assert _meta(out)["cases_changed"] == ["demo/removed-skill"]
+    assert "demo/removed-skill" not in _meta(out)["evaluated"]["cases"]

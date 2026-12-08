@@ -660,8 +660,10 @@ def cmd_fork(args) -> int:
         raise Stop(f"skills changed since the series was planned: {', '.join(skills_changed)}. Stored answers "
                    "show the old skill text; skill edits need a new paid series (plan, run). Nothing was copied.")
     old_cases = recorded.get("cases") or {}
-    cases_changed = sorted(name for name, digest in now["cases"].items() if old_cases.get(name) != digest)
-    shutil.copytree(src, out, ignore=shutil.ignore_patterns(LOCK_FILE, "__pycache__"))
+    cases_changed = sorted(name for name in set(now["cases"]) | set(old_cases)
+                           if old_cases.get(name) != now["cases"].get(name))
+    # report.md/report.json show the source's verdicts under the fork's name until `report` runs again
+    shutil.copytree(src, out, ignore=shutil.ignore_patterns(LOCK_FILE, "__pycache__", "report.md", "report.json"))
     new_meta = dict(meta)
     new_meta["id"] = out.name
     new_meta["forked_from"] = {"path": src.as_posix(), "git_commit": recorded.get("git_commit"), "cases": old_cases}
