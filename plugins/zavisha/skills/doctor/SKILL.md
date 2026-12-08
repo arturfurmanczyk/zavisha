@@ -8,7 +8,7 @@ description: Zavisha workshop (the user may write Zawisza). Check the health of 
 A health check. The script only reads; you show its result and offer the fixes, and you run a fix only after
 the user clicks it.
 
-Guided steps (the project's CLAUDE.md rule, restated because doctor also runs where the block is missing): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command, except merging into `main`/`master`: the user types the merge commands you give (never on a click). Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
+Guided steps (the project's CLAUDE.md rule, restated because doctor also runs where the block is missing): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command, except a merge the guard blocked: then give the user the command to type. Merge into `main`/`master` only right after the user's click on "Merge into main" (or "Merge into master"), never on your own. Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
 
 ## 1. Run the script
 

@@ -392,7 +392,8 @@ def test_claude_md_block_has_next_steps_rule():
 
 def test_block_has_guided_steps_rule():
     block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
-    assert "Never ask the user to type or run a command, except merging into `main`/`master`" in block
+    assert "Never ask the user to type or run a command, except a merge the guard blocked" in block
+    assert 'Merge into `main`/`master` only right after the user\'s click on "Merge into main"' in block
     assert "except approval" not in block
     assert 'Run an approval only right after the user\'s click on "Approve <file>" for that file, never on your own.' in block
     assert "never stash, move or delete" in block
@@ -616,7 +617,7 @@ def test_init_skill_ends_with_ready_and_branch_choice():
     path = Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "skills" / "init" / "SKILL.md"
     text = path.read_text(encoding="utf-8")
     for needle in ("Zavisha is ready", "/zavisha:start", "/zavisha:ingest", "/zavisha:approve",
-                   "/zavisha:doctor", "even when the user asks", "## Next steps"):
+                   "/zavisha:doctor", '"Merge into main (Recommended)"', "## Next steps"):
         assert needle in text, needle
     assert "with a remote" in text and "pull request" in text
     assert "without one" in text.lower() and "git merge zavisha/init" in text

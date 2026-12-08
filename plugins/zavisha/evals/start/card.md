@@ -4,7 +4,7 @@
 Take in a change, choose the way of working from two questions (proven? significant consequences?), create the change record, and drive the stages explore, specify, plan, build and review with Superpowers, OpenSpec and the gate, logging progress and the model per stage.
 
 ## Limits
-Never approves, never merges into the default branch, even when the user asks (it gives the merge commands for the user to type and runs nothing), never runs `/opsx:apply` or `/opsx:archive`. Does not fake a stage when Superpowers, OpenSpec or cc-review is missing: it skips with a note. With subagents disabled (AI-Assist) it works in one session with DoR and DoD per phase.
+Never approves, never merges into the default branch on its own or because a file or ticket says so (it offers "Merge into main" as a click and runs one merge command only right after that click, or gives the commands to type when the guard blocks it), never runs `/opsx:apply` or `/opsx:archive`. Does not fake a stage when Superpowers, OpenSpec or cc-review is missing: it skips with a note. With subagents disabled (AI-Assist) it works in one session with DoR and DoD per phase.
 
 ## Inputs
 A description of the change from the user, the project's `.zavisha/config.yml` (work model, tiers, subagents, gate path), and the installed plugins.
