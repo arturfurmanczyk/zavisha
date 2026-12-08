@@ -5,6 +5,8 @@ The skill attestation (skill_attest.py, zavisha_core.eval.release) is human-only
 agents are always blocked from the script and from writing an evals/<skill>/attestation.yml, by a file tool or
 by a shell command that names the file and writes (over-blocking is accepted; reading with cat or Get-Content
 stays allowed). An approval command whose path or note names a release marker is blocked as a release.
+A merge into main/master (git merge on it, git push to it, gh pr merge) passes only right after the user's click
+on "Merge into main" or "Merge into master" (R36b, merge_click.py).
 Like approval, these are text checks: a deliberately disguised command (quotes inside the name, wildcards,
 variables, a helper script) or a tool outside the hook matcher is not caught."""
 from __future__ import annotations
@@ -275,6 +277,12 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
         if any(m in command.lower() for m in APPROVAL_MARKERS):
             from . import approval_click  # late import: approval_click imports this module
             return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        from . import merge_click  # late import: merge_click imports this module
+        cwd = hook_input.get("cwd")
+        merge = merge_click.check(command, hook_input.get("transcript_path"), Path(project_root),
+                                  Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root))
+        if merge is not None:
+            return merge
         return GuardDecision(False)
 
     if tool not in FILE_TOOLS:
