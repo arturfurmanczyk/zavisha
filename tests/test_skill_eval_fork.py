@@ -208,3 +208,100 @@ def test_report_of_a_fork_names_its_origin_and_claims_no_new_runs(tmp_path, env,
     assert report["meta"]["runs"] == source["meta"]["runs"]  # the same stored runs, no new ones
     assert report["cost_usd"] == source["cost_usd"]
     assert "Forked from" not in (series / "report.md").read_text(encoding="utf-8")
+
+
+# ----- fix round 1: native answers are graded deterministically like queue answers -------------------------------
+
+from test_skill_eval_cli import NATIVE_ANSWER, LlmRunner  # noqa: E402
+from zavisha_core.eval.native import native_dir  # noqa: E402
+
+NATIVE_KEY = RunKey("demo", "extract-terms", "valid", "with", 1)
+
+
+def _series_with_native(tmp_path, monkeypatch):
+    root = tmp_path / "plugins"
+    shutil.copytree(DEMO_PLUGINS, root)
+    series = tmp_path / "series"
+    assert cli.main(["plan", "--out", str(series), "--plugins-root", str(root), "--runs", "1",
+                     "--skills", "extract-terms"]) == 0
+    script = _script(series)
+    for v in (1, 2, 3):
+        script[_vote_id(f"{NATIVE_KEY.custom_id}__rubric", v)].append(
+            succeeded([{"type": "text", "text": '{"verdict": "pass", "reason": "ok"}'}]))
+    fake = FakeBatchClient(script)
+    monkeypatch.setattr(cli, "make_client", lambda api_key: fake)
+    monkeypatch.setattr(cli, "run_bounded", LlmRunner())
+    monkeypatch.setattr(cli, "which", lambda name: {"claude": "C:/fake/claude.exe"}.get(name, cli.shutil.which(name)))
+    assert cli.main(["run", "--series", str(series), "--max-usd", "5", "--poll", "0"]) == 0
+    assert cli.main(["native", "--series", str(series), "--plugin", "demo", "--max-usd", "5",
+                     "--cases", "extract-terms/valid"]) == 0
+    assert cli.main(["grade", "--series", str(series), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"]) == 0
+    return root, series
+
+
+def _native_fidelity(series):
+    cli.main(["report", "--series", str(series)])
+    report = json.loads((series / "report.json").read_text(encoding="utf-8"))
+    return report, next(c for c in report["fidelity"]["cases"] if c["case"].endswith("valid"))
+
+
+def _det_file(series):
+    return native_dir(series) / "grades" / "deterministic" / f"{NATIVE_KEY.custom_id}.json"
+
+
+def test_grade_regrades_native_answers_deterministically(tmp_path, env, monkeypatch):
+    _, series = _series_with_native(tmp_path, monkeypatch)
+    data = json.loads(_det_file(series).read_text(encoding="utf-8"))
+    names = {r["name"]: r["status"] for r in data["results"]}
+    # every regex grader of the case, not only the ones the runner reported, graded on the stored answer
+    assert names == {"first-line-format": "passed", "has-backorder": "passed", "has-return-window": "passed"}
+    assert data["graders_digest"]
+    _, fid = _native_fidelity(series)
+    assert fid["native"] == "passed"
+    assert "Native regex results come from `grade`" in (series / "report.md").read_text(encoding="utf-8")
+
+
+def test_native_answer_flips_under_a_changed_regex_in_a_fork(tmp_path, env, monkeypatch, capsys):
+    root, series = _series_with_native(tmp_path, monkeypatch)
+    _edit_case(root, old="pattern: 'backorder'", new="pattern: 'backorder-that-never-appears'")
+    out = tmp_path / "fork"
+    assert cli.main(["fork", "--from", str(series), "--out", str(out)]) == 0
+    # before the regrade the native grade file is stale: listed, and the run is not counted as passed
+    report, fid = _native_fidelity(out)
+    assert any(s.startswith("native/grades/deterministic/") for s in report["meta"]["stale_grades"])
+    assert fid["native"] != "passed"
+    capsys.readouterr()
+    assert cli.main(["grade", "--series", str(out), "--judge", "claude-batch", "--max-usd", "5", "--poll", "0"]) == 0
+    assert "native" in capsys.readouterr().out
+    data = json.loads(_det_file(out).read_text(encoding="utf-8"))
+    assert {r["name"]: r["status"] for r in data["results"]}["has-backorder"] == "failed"
+    report, fid = _native_fidelity(out)
+    assert fid["native"] == "failed" and report["meta"]["stale_grades"] == []
+    # the source series keeps the runner's result and its own regraded file
+    assert json.loads(_det_file(series).read_text(encoding="utf-8"))["results"][1]["status"] == "passed"
+
+
+def test_report_prefers_the_regraded_native_file_and_falls_back_to_the_runner(tmp_path, env, monkeypatch):
+    _, series = _series_with_native(tmp_path, monkeypatch)
+    runner_file = native_dir(series) / "grades" / "native" / f"{NATIVE_KEY.custom_id}.json"
+    data = json.loads(runner_file.read_text(encoding="utf-8"))
+    for r in data["results"]:
+        r["status"] = "failed"  # the runner said fail; the regraded file says pass
+    runner_file.write_text(json.dumps(data), encoding="utf-8")
+    _, fid = _native_fidelity(series)
+    assert fid["native"] == "passed"
+    _det_file(series).unlink()  # no regraded file: the runner's results are used
+    _, fid = _native_fidelity(series)
+    assert fid["native"] == "failed"
+
+
+def test_native_record_without_a_stored_answer_keeps_the_runner_results(tmp_path, env, monkeypatch):
+    from zavisha_core.eval.graders import grade_series_deterministic
+    from zavisha_core.eval.suite import load_records, save_record
+    _, series = _series_with_native(tmp_path, monkeypatch)
+    sub = native_dir(series)
+    _det_file(series).unlink()
+    rec = load_records(sub)[NATIVE_KEY.id]
+    save_record(sub, type(rec)(**{**rec.__dict__, "last_message": ""}))
+    assert grade_series_deterministic(sub, cli._cases(_meta(series)), native=True) == 0
+    assert not _det_file(series).exists()

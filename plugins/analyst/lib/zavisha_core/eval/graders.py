@@ -216,13 +216,27 @@ def _stored_digest(path: Path) -> str | None:
     return data.get("graders_digest") if isinstance(data, dict) else None
 
 
+def _runner_results(series_dir: Path, custom_id: str) -> dict[str, dict]:
+    """grader name -> result row the native runner reported (grades/native/<custom_id>.json); {} when absent."""
+    try:
+        data = json.loads((series_dir / "grades" / "native" / f"{custom_id}.json").read_text(encoding="utf-8"))
+        return {str(r["name"]): r for r in data["results"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
-                               both_arms: bool | None = None) -> int:
+                               both_arms: bool | None = None, native: bool = False) -> int:
     """Grade every done record whose grades/deterministic/<custom_id>.json is missing or was made with other
     grader definitions (`graders_digest`); return how many were graded.
 
     `both_arms` defaults to the series' own arms (series.json, else the arms of its records). Indicator
-    graders (R27) are graded too and stored with `indicator: true`."""
+    graders (R27) are graded too and stored with `indicator: true`.
+
+    `native=True` grades the imported native answers (the `native/` sub-series) the same way, so a changed
+    regex applies to them too. A native record keeps no tool calls, so a `tool_used` row is the runner's own
+    result (marked `source: runner`, left out when the runner did not report it), and a record without a
+    stored answer is skipped: the report then keeps using the runner's results for it."""
     series_dir = Path(series_dir)
     if both_arms is None:
         both_arms = series_both_arms(series_dir)
@@ -230,7 +244,7 @@ def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
     for rec in load_records(series_dir).values():
         k = rec.key
         sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
-        if rec.status != "done" or sc is None:
+        if rec.status != "done" or sc is None or (native and not rec.last_message):
             continue
         digest = current_det_digest(sc, k.arm, both_arms)
         if _stored_digest(series_dir / "grades" / "deterministic" / f"{k.custom_id}.json") == digest:
@@ -242,14 +256,22 @@ def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
             prefix = f"{rec.key.custom_id}::{g['name']}"
             if g.get("type") == "regex":
                 regex_items.append((prefix, g, rec.last_message))
-            elif g.get("type") == "tool_used":
+            elif g.get("type") == "tool_used" and not native:
                 regex_items += input_match_items(rec, g, prefix)
     regex = grade_regex(regex_items) if regex_items else {}  # type: ignore[arg-type]
     for rec, gs, digest in pending:
         rows: list[dict] = []
+        runner = _runner_results(series_dir, rec.key.custom_id) if native else {}
         for g, indicator in gs:
             t = g.get("type")
             prefix = f"{rec.key.custom_id}::{g['name']}"
+            if t == "tool_used" and native:
+                if g["name"] in runner:
+                    row = runner[g["name"]]
+                    rows.append({"name": g["name"], "status": row.get("status"),
+                                 "explanation": str(row.get("explanation", "")), "critical": bool(row.get("critical")),
+                                 "source": "runner", **({"indicator": True} if indicator else {})})
+                continue
             if t == "regex":
                 r = regex[prefix]
             elif t == "tool_used":

@@ -375,6 +375,9 @@ def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
 
     n = grade_series_deterministic(series, cases)
     print(f"Deterministic graders: {n} run(s) graded")
+    if (native_dir(series) / "runs").is_dir():
+        n_native = grade_series_deterministic(native_dir(series), cases, native=True)
+        print(f"Deterministic graders (native answers): {n_native} run(s) graded")
 
     if paid:
         return _grade_claude_batch(args, max_usd, series, meta, cases, key)

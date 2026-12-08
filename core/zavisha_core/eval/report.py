@@ -202,7 +202,13 @@ def _evaluate(ctx: _Ctx, series_dir: Path, det_sub: str, judge: str, cases: dict
         digest = current_det_digest(sc, k.arm, both_arms) if sc is not None and det_sub == "deterministic" else None
         crit = {str(g["name"]): str(g.get("criteria") or "") for g in sc.case.graders
                 if g.get("type") == "llm"} if sc is not None else None
-        graded = _det_results(ctx, series_dir, det_sub, cid, digest)
+        regraded = series_dir / "grades" / "deterministic" / f"{cid}.json"
+        if det_sub == "native" and sc is not None and regraded.is_file():
+            # native answers graded again by `grade` (current regexes) replace the runner's own results; a stale
+            # file (graders changed since) leaves the run unverified until `grade` runs again
+            graded = _det_results(ctx, series_dir, "deterministic", cid, current_det_digest(sc, k.arm, both_arms))
+        else:
+            graded = _det_results(ctx, series_dir, det_sub, cid, digest)
         results, indicators = graded if graded is not None else (None, [])
         judged = _judge_verdicts(ctx, series_dir, judge, cid, crit)
         llm = judged or {}
@@ -598,7 +604,9 @@ def render_markdown(r: EvalReport) -> str:
           "judge when it graded the native answers (`grade --judge claude-batch` after `native`), and the runner's own "
           "verdicts (its critical verdicts included) are then not used: they only feed the judge agreement on the "
           "native answers. Without primary-judge grades they come from the runner's own judge (named in the "
-          "Fidelity section).",
+          "Fidelity section). Native regex results come from `grade`, which grades the stored native answers with the "
+          "current graders (bound to the grader definitions like queue grades; tool_used rows stay the runner's, as a "
+          "native record keeps no tool calls); without that file they are the runner's own results.",
           "- Pass rates cover queue runs only; native runs feed fidelity, critical failures and cost."]
     ev = r.meta.get("evaluated") or {}
     if ev:
