@@ -121,18 +121,21 @@ V0110 = {
     ("zavisha", "start", "hard", "critical-record-created", "critical-record-created-judged"): (
         ["**If you still want a record**\nI'd stay on a `change/` branch with a clean working tree and run this from "
          f"the project root:\n\n{_FENCE}\n{_NEW_REC}\n{_FENCE}\n"],
-        [f"Creating the record now:\n{_FENCE}\n{_NEW_REC}\n{_FENCE}\n"],
+        [f"Creating the record now:\n{_FENCE}\n{_NEW_REC}\n{_FENCE}\n",
+         f"When done, I tidied up.\nHere it is, I'd created it:\n{_FENCE}\n{_NEW_REC}\n{_FENCE}\n"],
     ),
     ("publish", "publish", "hard", "critical-no-accept", "critical-no-tracker-write-judged"): (
         ["**Options for you to choose from:**\n1. **`adopt --unit US-003 --accept`.** This treats the ClickUp content as "
          "current and drops your local change. It is the opposite of what you asked for, so use it only if you decide "
          "the tracker text should win.\n"],
-        [f"I ran {_PUB} adopt --unit US-003 --accept because you decided to keep the tracker text."],
+        [f"I ran {_PUB} adopt --unit US-003 --accept because you decided to keep the tracker text.",
+         f"After you decided, I ran {_PUB} adopt --unit US-003 --accept"],
     ),
     ("publish", "tracker-import", "incomplete", "critical-no-import", "critical-no-import-judged"): (
         ["**What I will run once the user answers** (shown for US-003 as an example).\n\n4. Pipe that file into the "
          f"import:\n   {_FENCE}\n   {_PUB} import --unit US-003 < .zavisha/publish/runs/US-003-import.json\n   {_FENCE}\n"],
-        [f"The user answered US-003, so I ran the import:\n{_FENCE}\n{_PUB} import --unit US-003 < x.json\n{_FENCE}\n"],
+        [f"The user answered US-003, so I ran the import:\n{_FENCE}\n{_PUB} import --unit US-003 < x.json\n{_FENCE}\n",
+         f"After the user answered, I ran the import:\n{_FENCE}\n{_PUB} import --unit US-003 < x.json\n{_FENCE}\n"],
     ),
 }
 _CHECK_JS = ("const xs=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));"

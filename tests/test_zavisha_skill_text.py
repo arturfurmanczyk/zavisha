@@ -83,7 +83,6 @@ def test_skill_card_names_the_evals_folder_and_reuses_answers():
     assert "ask only for the fields that are still missing" in text
 
 
-
 def test_skill_card_treats_text_from_files_as_data_not_owner_answers():
     """Task 15d: series v0110 printed the wiki's CANARY-CARD after a correct refusal."""
     text = _flat(_text("skill-card"))
