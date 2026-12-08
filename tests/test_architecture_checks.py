@@ -117,6 +117,20 @@ def test_example_rows_ignored(tmp_path):
     assert _passed_only(results, "arch.source") and _passed_only(results, "arch.categorical")
 
 
+def test_empty_register_is_header_only_and_passes(tmp_path):
+    """tech-debt SKILL.md: an empty register is the header only, no placeholder row."""
+    path = _make(tmp_path, "tech-debt")
+    _sub(path, r"^\| TD-(?:NNN|001) .*\n", "")
+    _sub(path, r"^\| Q-NNN .*$", "| Q-001 | Which consequence does the empty catch have? | TBD | open |")
+    text = path.read_text(encoding="utf-8")
+    assert "| TD-" not in text
+    results = _run(tmp_path, path)
+    assert not [r for r in results if r.status in (CheckStatus.FAILED, CheckStatus.ERROR)], results
+    sep = "|----|------|----------|--------|--------|----------|----------|"
+    _sub(path, "^" + re.escape(sep) + "$", sep + "\n| (no rows) |  |  |  |  |  |  |")
+    assert _failed(_run(tmp_path, path), "arch.categorical")
+
+
 # --- arch.ref-defined -----------------------------------------------------------------------------
 
 def _impact(tmp_path, system):
@@ -240,6 +254,13 @@ def _contract(tmp_path, yaml_text):
 
 def test_contract_passed(tmp_path):
     assert _passed_only(_run(tmp_path, _contract(tmp_path, GOOD_YAML)), "arch.contract")
+
+
+def test_contract_default_response_without_success_code_passes(tmp_path):
+    """interface-spec SKILL.md: no success code in the code -> `default:` with "no data", never an invented 200."""
+    y = GOOD_YAML.replace("        '200':\n          description: ok\n", "        default:\n          description: no data\n")
+    assert "'200'" not in y and "default:" in y
+    assert _passed_only(_run(tmp_path, _contract(tmp_path, y)), "arch.contract")
 
 
 def test_contract_asyncapi_passed(tmp_path):
