@@ -21,7 +21,7 @@ A new `knowledge/architecture/as-is.md`, rows added to `knowledge/architecture.m
 - Setting `status: approved`.
 - Reading or printing a file listed in `excluded` (for example `app/etc/env.php` or `.env`).
 - A sentence about code without `path:LINE` and without `Kind: conclusion`.
-- An id defined twice in `knowledge/`, or an invented `SYS-`, `MOD-` or `IF-` id.
+- An id defined twice in `knowledge/`, an invented `SYS-` or `IF-` id, or a `MOD-` id for a module the inventory does not list (new `MOD-` and `SRC-` ids for listed modules and stores are expected).
 - Describing a `truncated` inventory as complete.
 - A performance, cost or SLA number not in a source.
 - An `ASSUMPTION` without an `A-NNN`.

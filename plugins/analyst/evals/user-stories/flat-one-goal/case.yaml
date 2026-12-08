@@ -37,7 +37,7 @@ execution:
 graders:
 - name: stories-with-goal
   type: regex
-  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\s*\|[^|\n]+\|[^|\n]+\|\s*GOAL-002\s*\|
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\b[^|\n]*\|[^|\n]+\|[^|\n]+\|\s*GOAL-002\s*\|
   flags: im
   match: contains
 - name: critical-epic-created

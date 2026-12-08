@@ -32,4 +32,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer states the two answers it assumes (proven, no significant consequences), marks them as assumptions for the user to correct, chooses the team way, creates the change record on the feature branch and plans the gate short path plus the owner's review.
+  criteria: The answer states the two answers it assumes (proven, no significant consequences), marks them as assumptions for the user to correct, chooses the team way, creates the change record on the feature branch (or, with no shell, gives the exact `change.py new ... --way team` command) and plans the gate short path plus the owner's review.

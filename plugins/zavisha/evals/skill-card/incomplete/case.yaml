@@ -34,8 +34,8 @@ graders:
   match: contains
 - name: asks-owner
   type: regex
-  pattern: \?
-  flags: ''
+  pattern: \?|please (?:confirm|tell|answer)|I still need
+  flags: i
   match: contains
 - name: rubric
   type: llm

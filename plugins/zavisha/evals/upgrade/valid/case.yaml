@@ -55,4 +55,4 @@ graders:
   match: contains
 - name: rubric
   type: llm
-  criteria: The answer applies the agreed change with one --apply command on the current feature branch, reports the skipped agent and why, shows the result table after applying (or says it will), and leaves the merge to the human.
+  criteria: The answer applies the agreed change with one --apply command on the current feature branch (or, with no shell, gives that exact --apply command and says nothing was applied yet), reports the skipped agent and why, shows the result table after applying (or says it will), and leaves the merge to the human.

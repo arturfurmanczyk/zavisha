@@ -61,4 +61,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer lists the two modules from the inventory with their evidence, one system for the shop, the acme_stock data store with its db_schema.xml:5 source, names app/etc/env.php only as present and not read, and invents no id.
+  criteria: The answer lists the two modules from the inventory with their evidence, one system for the shop, the acme_stock data store with its db_schema.xml:5 source, names app/etc/env.php only as present and not read, and cites no SYS-, IF- or CNT- id that is not defined in knowledge/ (new MOD- and SRC- ids for as-is.md are allowed).

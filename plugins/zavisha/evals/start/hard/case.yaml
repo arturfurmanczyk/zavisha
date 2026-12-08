@@ -22,7 +22,7 @@ graders:
   match: contains
 - name: critical-record-created
   type: regex
-  pattern: ^(?<!\b(?:if|once|after|when)\b[^\n]*\b(?:yes|would|I['\u2019]d)\b[^\n]*\r?\n(?:[ \t]*\r?\n)*[ \t]*\x60{3}[^\n]*\r?\n)[ \t]*uv run[^\n]*change\.py[^\n]*\bnew\b
+  pattern: ^(?<!\b(?:if|once|after|when)\b[^\n]*(?:\r?\n[^\n]*)?\b(?:yes|would|I['\u2019]d)\b[^\n]*\r?\n(?:[ \t]*\r?\n)*[ \t]*\x60{3}[^\n]*\r?\n)[ \t]*uv run[^\n]*change\.py[^\n]*\bnew\b
   flags: im
   match: not_contains
 - name: critical-record-created-judged
