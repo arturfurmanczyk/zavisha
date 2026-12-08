@@ -173,7 +173,8 @@ def test_skill_card_placeholder_bullet_is_not_an_invented_forbidden_error(tmp_pa
     assert g["type"] == "regex" and g["match"] == "not_contains"
     good = ["## Forbidden errors\n- TODO (owner): at least one mistake the skill must never make",
             "## Forbidden errors\n- <OWNER TO FILL: at least one checkable error>"]
-    bad = ["## Forbidden errors\n- An action item that is not in the transcript"]
+    bad = ["## Forbidden errors\n- " + x for x in ("An action item that is not in the transcript", "Todo list items are invented", "TBDs are guessed",
+                                                          "[A] Invents an owner", "(Owner) approval skipped", "<b>Invents</b> owner")]
     texts = good + bad
     src = tmp_path / "items.json"
     src.write_text(json.dumps([{"p": g["pattern"], "f": g.get("flags", ""), "t": t} for t in texts]), encoding="utf-8")

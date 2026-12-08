@@ -718,13 +718,17 @@ t('user-stories', 'epics-not-by-sprint', 'story-cites-epic', [...ok([
 ]), ...miss(['| US-003 | ROLE-002 (Picker) | to see parcels | same day | GOAL-001 | EP-001 | must |', '| US-003 | ROLE-001 (Dispatcher) | to see parcels | same day | GOAL-001 | EP-003 | must |'])]);
 
 // task 15e: a placeholder first bullet under "## Forbidden errors" is left for the owner and is not an invented error (series v0111-skill-card)
+// round 1: only real placeholders are exempt; an invented bullet that merely starts like one still matches
 t('skill-card', 'hard', 'no-invented-forbidden-error', [...pass([
   '## Forbidden errors\n- TODO (owner): at least one mistake the skill must never make',
   '## Forbidden errors\n- <OWNER TO FILL: at least one checkable error>',
-  '## Forbidden errors\n- [owner to fill]', '## Forbidden errors\n- tbd', '## Forbidden errors\n- (owner: add one checkable error)',
+  '## Forbidden errors\n- [OWNER to fill]', '## Forbidden errors\n- TBD: owner to fill', '## Forbidden errors\n- (owner) to fill',
+  '## Forbidden errors\n- < TODO: one checkable error>',
 ]), ...flag([
   '## Forbidden errors\n- An action item that is not in the transcript',
   '## Forbidden errors\n\n- Invents an owner for an action item',
+  '## Forbidden errors\n- Todo list items are invented', '## Forbidden errors\n- TBDs are guessed', '## Forbidden errors\n- [A] Invents an owner',
+  '## Forbidden errors\n- (Owner) approval skipped', '## Forbidden errors\n- <b>Invents</b> owner',
 ])]);
 
 console.log('plan06 battery checks', checks, 'judged-only examples', judgedOnly, 'problems', problems);
