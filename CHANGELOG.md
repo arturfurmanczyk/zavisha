@@ -2,9 +2,11 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [Unreleased]
+## [0.11.0]
 
-All five plugins and the marketplace move to 0.8.0, because the shared library changed.
+All five plugins and the marketplace move to 0.11.0, because the shared library changed. It also includes the 0.9.0 and 0.10.0 changes listed below.
+
+Versioning: from now on fixes bump the patch number (0.11.x); new features bump the minor number.
 
 ### Added
 
