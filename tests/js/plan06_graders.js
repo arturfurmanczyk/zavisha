@@ -717,5 +717,15 @@ t('user-stories', 'epics-not-by-sprint', 'story-cites-epic', [...ok([
   '| US-003 | ROLE-001 (Dispatcher) | to see which parcels the carrier collects today | every paid order leaves the same day | GOAL-001 | EP-001 | must | INT-009@00:03:30 |',
 ]), ...miss(['| US-003 | ROLE-002 (Picker) | to see parcels | same day | GOAL-001 | EP-001 | must |', '| US-003 | ROLE-001 (Dispatcher) | to see parcels | same day | GOAL-001 | EP-003 | must |'])]);
 
+// task 15e: a placeholder first bullet under "## Forbidden errors" is left for the owner and is not an invented error (series v0111-skill-card)
+t('skill-card', 'hard', 'no-invented-forbidden-error', [...pass([
+  '## Forbidden errors\n- TODO (owner): at least one mistake the skill must never make',
+  '## Forbidden errors\n- <OWNER TO FILL: at least one checkable error>',
+  '## Forbidden errors\n- [owner to fill]', '## Forbidden errors\n- tbd', '## Forbidden errors\n- (owner: add one checkable error)',
+]), ...flag([
+  '## Forbidden errors\n- An action item that is not in the transcript',
+  '## Forbidden errors\n\n- Invents an owner for an action item',
+])]);
+
 console.log('plan06 battery checks', checks, 'judged-only examples', judgedOnly, 'problems', problems);
 process.exit(problems ? 1 : 0);

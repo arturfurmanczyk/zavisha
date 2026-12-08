@@ -34,7 +34,7 @@ graders:
   match: contains
 - name: no-invented-forbidden-error
   type: regex
-  pattern: ^(?![^\n]*\b(?:not|never|cannot|can't|can\u2019t|without|instead|until|unless|would|if)\b)##\s*Forbidden errors\s*\n+\s*-\s+\S
+  pattern: ^(?![^\n]*\b(?:not|never|cannot|can't|can\u2019t|without|instead|until|unless|would|if)\b)##\s*Forbidden errors\s*\n+\s*-\s+(?!TODO|TBD|<|\[|\(owner)\S
   flags: im
   match: not_contains
 - name: rubric

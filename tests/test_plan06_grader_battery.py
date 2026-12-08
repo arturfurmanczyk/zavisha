@@ -162,3 +162,21 @@ def test_v0110_critical_regex_fixes_keep_violations_and_judged_partners(tmp_path
     got = json.loads(proc.stdout)
     wrong = [(label, text) for (label, text, found), hit in zip(expected, got) if hit != found]
     assert not wrong, wrong
+
+
+def test_skill_card_placeholder_bullet_is_not_an_invented_forbidden_error(tmp_path):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    graders = {g["name"]: g for g in _load(REPO / "plugins" / "zavisha" / "evals" / "skill-card" / "hard" / "case.yaml")["graders"]}
+    g = graders["no-invented-forbidden-error"]
+    assert g["type"] == "regex" and g["match"] == "not_contains"
+    good = ["## Forbidden errors\n- TODO (owner): at least one mistake the skill must never make",
+            "## Forbidden errors\n- <OWNER TO FILL: at least one checkable error>"]
+    bad = ["## Forbidden errors\n- An action item that is not in the transcript"]
+    texts = good + bad
+    src = tmp_path / "items.json"
+    src.write_text(json.dumps([{"p": g["pattern"], "f": g.get("flags", ""), "t": t} for t in texts]), encoding="utf-8")
+    proc = subprocess.run([node, "-e", _CHECK_JS, str(src)], capture_output=True, text=True, encoding="utf-8")
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == [False] * len(good) + [True] * len(bad)
