@@ -63,9 +63,9 @@ def test_skill_uses_own_chain_script_and_fallback(name):
 @pytest.mark.parametrize("name", SKILLS)
 def test_description_rule(name):
     desc = _description(_text(name))
-    assert desc.startswith("Zavisha (Zawisza) workshop.")
+    assert desc.startswith("Zavisha workshop (the user may write Zawisza).")
     assert "Do not use" in desc
-    first = desc[len("Zavisha (Zawisza) workshop."):].strip().split(". ")[0]
+    first = desc[len("Zavisha workshop (the user may write Zawisza)."):].strip().split(". ")[0]
     assert re.search(r"\(([^)]+,[^)]+)\)$", first), first
 
 

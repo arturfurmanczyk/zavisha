@@ -1,6 +1,6 @@
 ---
 name: tech-debt
-description: Zavisha (Zawisza) workshop. Write a technical debt register in knowledge/architecture/tech-debt.md where every item has evidence, an impact and effort size S, M or L and a MoSCoW priority, taken from the as-is architecture and the code (dług techniczny, rejestr, priorytet, dowody). Use when the user runs /architect:tech-debt or wants the weak spots of a codebase listed. Do not use to fix or change code, to estimate hours or costs, to list an item without evidence, to read files that hold secrets, or to approve the register.
+description: Zavisha workshop (the user may write Zawisza). Write a technical debt register in knowledge/architecture/tech-debt.md where every item has evidence, an impact and effort size S, M or L and a MoSCoW priority, taken from the as-is architecture and the code (dług techniczny, rejestr, priorytet, dowody). Use when the user runs /architect:tech-debt or wants the weak spots of a codebase listed. Do not use to fix or change code, to estimate hours or costs, to list an item without evidence, to read files that hold secrets, or to approve the register.
 ---
 
 # Technical debt register

@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Zavisha (Zawisza) workshop. Run the idea-check way - record the assumption, evaluation criterion and budget, build a quick prototype on a separate proto branch, then extract a draft OpenSpec spec from the result and let the human decide to continue, change direction or stop. Use when the user runs /zavisha:prototype or a change was started with the explore way. Do not use for proven work with known shape (use /zavisha:start with the team way), to merge a prototype, or to approve anything.
+description: Zavisha workshop (the user may write Zawisza). Run the idea-check way - record the assumption, evaluation criterion and budget, build a quick prototype on a separate proto branch, then extract a draft OpenSpec spec from the result and let the human decide to continue, change direction or stop. Use when the user runs /zavisha:prototype or a change was started with the explore way. Do not use for proven work with known shape (use /zavisha:start with the team way), to merge a prototype, or to approve anything.
 ---
 
 # Prototype an idea

@@ -1,6 +1,6 @@
 ---
 name: ingest
-description: Zavisha (Zawisza) workshop. Turn imported sources into draft knowledge - have the user put files in raw/, import each through /analyst:source-import, read only sources/, and propose draft entries for knowledge/ (status draft, ai_generated true) with a source for every claim, Q- questions for gaps and DISC- rows for conflicts between sources, then run the knowledge lint. Use when the user runs /zavisha:ingest, adds documents to raw/, or wants a knowledge base drafted from documents. Do not use to read, quote or search raw/, to resolve conflicts between sources, to approve knowledge, or to pass --images-reviewed without the user's explicit yes.
+description: Zavisha workshop (the user may write Zawisza). Turn imported sources into draft knowledge - have the user put files in raw/, import each through /analyst:source-import, read only sources/, and propose draft entries for knowledge/ (status draft, ai_generated true) with a source for every claim, Q- questions for gaps and DISC- rows for conflicts between sources, then run the knowledge lint. Use when the user runs /zavisha:ingest, adds documents to raw/, or wants a knowledge base drafted from documents. Do not use to read, quote or search raw/, to resolve conflicts between sources, to approve knowledge, or to pass --images-reviewed without the user's explicit yes.
 ---
 
 # Ingest sources into draft knowledge

@@ -1,6 +1,6 @@
 ---
 name: trace
-description: Zavisha (Zawisza) workshop. Build the traceability matrix of a spec change (requirement, scenario, task, test) and report which scenarios have no task or no test, which tags point at nothing, and which models did the work per stage. Use when the user runs /zavisha:trace or asks whether every scenario is covered before review. Do not use to write tests, to add tags without the user's consent, or to approve a change.
+description: Zavisha workshop (the user may write Zawisza). Build the traceability matrix of a spec change (requirement, scenario, task, test) and report which scenarios have no task or no test, which tags point at nothing, and which models did the work per stage. Use when the user runs /zavisha:trace or asks whether every scenario is covered before review. Do not use to write tests, to add tags without the user's consent, or to approve a change.
 ---
 
 # Trace scenarios to tasks and tests

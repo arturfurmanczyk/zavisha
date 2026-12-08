@@ -1,6 +1,6 @@
 ---
 name: knowledge-lint
-description: Zavisha (Zawisza) workshop. Check the project's knowledge base - run the deterministic lint script, then look for contradicting rules and inconsistencies between the product, domain and architecture layers, and report what you find without resolving it. Use when the user runs /zavisha:knowledge-lint or asks whether the knowledge base is consistent. Do not use to fix or approve knowledge files, to decide which of two conflicting rules is right, or to lint skills.
+description: Zavisha workshop (the user may write Zawisza). Check the project's knowledge base - run the deterministic lint script, then look for contradicting rules and inconsistencies between the product, domain and architecture layers, and report what you find without resolving it. Use when the user runs /zavisha:knowledge-lint or asks whether the knowledge base is consistent. Do not use to fix or approve knowledge files, to decide which of two conflicting rules is right, or to lint skills.
 ---
 
 # Lint the knowledge base

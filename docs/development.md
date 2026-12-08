@@ -1,6 +1,6 @@
 # Zavisha development guide
 
-Zavisha is a spec-driven development workshop distributed as a Claude Code plugin marketplace. The name comes from Zawisza the Black (Polish spelling Zawisza is accepted as an alias in skill descriptions); identifiers (`zavisha`, `.zavisha/`, `zavisha_core`) are kept in few places so a rename is a search-and-replace.
+Zavisha is a spec-driven development workshop distributed as a Claude Code plugin marketplace. The name comes from Zawisza the Black (the Polish spelling Zawisza is accepted as an input alias in skill descriptions, but the plugins always call the workshop Zavisha); identifiers (`zavisha`, `.zavisha/`, `zavisha_core`) are kept in few places so a rename is a search-and-replace.
 
 ## Repository layout
 

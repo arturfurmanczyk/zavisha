@@ -1,6 +1,6 @@
 ---
 name: impact-analysis
-description: Zavisha (Zawisza) workshop. Write an impact analysis of a change in knowledge/architecture/impact/ with the affected systems and interfaces and the kind of impact, data and migrations, risks and the tests to run, taken from the as-is architecture and interfaces (analiza wpływu, zmiana, systemy i interfejsy, migracje). Use when the user runs /architect:impact-analysis or wants to know what a change touches. Do not use to claim a system is unaffected without a check, to invent a system or interface id, to write a performance, cost or SLA number the sources do not give, to read files that hold secrets, or to approve the analysis.
+description: Zavisha workshop (the user may write Zawisza). Write an impact analysis of a change in knowledge/architecture/impact/ with the affected systems and interfaces and the kind of impact, data and migrations, risks and the tests to run, taken from the as-is architecture and interfaces (analiza wpływu, zmiana, systemy i interfejsy, migracje). Use when the user runs /architect:impact-analysis or wants to know what a change touches. Do not use to claim a system is unaffected without a check, to invent a system or interface id, to write a performance, cost or SLA number the sources do not give, to read files that hold secrets, or to approve the analysis.
 ---
 
 # Impact analysis

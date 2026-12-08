@@ -1,6 +1,6 @@
 ---
 name: business-rules
-description: Zavisha (Zawisza) workshop. Add business rules to knowledge/domain.md as testable sentences with an Applies to reference, a source and a quote for every rule with a number, and log conflicting rules as DISC rows (reguły biznesowe, warunki, wyjątki). Use when the user runs /analyst:business-rules or wants rules extracted from documents or interviews. Do not use to turn an observed practice into a rule without confirmation, to settle a conflict between rules, to write a number the sources do not give, or to approve the rules.
+description: Zavisha workshop (the user may write Zawisza). Add business rules to knowledge/domain.md as testable sentences with an Applies to reference, a source and a quote for every rule with a number, and log conflicting rules as DISC rows (reguły biznesowe, warunki, wyjątki). Use when the user runs /analyst:business-rules or wants rules extracted from documents or interviews. Do not use to turn an observed practice into a rule without confirmation, to settle a conflict between rules, to write a number the sources do not give, or to approve the rules.
 ---
 
 # Extract business rules

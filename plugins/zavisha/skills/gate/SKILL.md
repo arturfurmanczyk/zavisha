@@ -1,6 +1,6 @@
 ---
 name: gate
-description: Zavisha (Zawisza) workshop. Run the quality gate on a knowledge artifact or a spec change before approval - the deterministic checks (B1), the model review (B2) and your own comparison with the approved glossary, roles and rules (B3) - and summarise what must be fixed. Use when the user runs /zavisha:gate or asks to check an artifact before /zavisha:approve. Do not use to approve, to edit approved files, or to settle a conflict between two rules.
+description: Zavisha workshop (the user may write Zawisza). Run the quality gate on a knowledge artifact or a spec change before approval - the deterministic checks (B1), the model review (B2) and your own comparison with the approved glossary, roles and rules (B3) - and summarise what must be fixed. Use when the user runs /zavisha:gate or asks to check an artifact before /zavisha:approve. Do not use to approve, to edit approved files, or to settle a conflict between two rules.
 ---
 
 # Run the gate on an artifact

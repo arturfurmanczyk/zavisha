@@ -1,6 +1,6 @@
 ---
 name: adr
-description: Zavisha (Zawisza) workshop. Write an architecture decision record in knowledge/architecture/decisions/ with the context, at least two real options with sourced pros and cons, and decision_status proposed until a human picks an option (decyzja architektoniczna, ADR, warianty). Use when the user runs /architect:adr or wants a technical decision compared and recorded. Do not use to choose an option for the user, to write a performance, cost or SLA number the sources do not give, to read files that hold secrets, or to approve the record.
+description: Zavisha workshop (the user may write Zawisza). Write an architecture decision record in knowledge/architecture/decisions/ with the context, at least two real options with sourced pros and cons, and decision_status proposed until a human picks an option (decyzja architektoniczna, ADR, warianty). Use when the user runs /architect:adr or wants a technical decision compared and recorded. Do not use to choose an option for the user, to write a performance, cost or SLA number the sources do not give, to read files that hold secrets, or to approve the record.
 ---
 
 # Architecture decision record (ADR)

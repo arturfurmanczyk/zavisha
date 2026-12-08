@@ -1,6 +1,6 @@
 ---
 name: approve
-description: Zavisha (Zawisza) workshop. Prepare the human approval of a knowledge artifact (draft to approved). User-invoked only via /zavisha:approve. Do not use to approve on the user's behalf, and do not run approve.py yourself.
+description: Zavisha workshop (the user may write Zawisza). Prepare the human approval of a knowledge artifact (draft to approved). User-invoked only via /zavisha:approve. Do not use to approve on the user's behalf, and do not run approve.py yourself.
 disable-model-invocation: true
 ---
 

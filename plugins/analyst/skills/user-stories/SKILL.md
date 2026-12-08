@@ -1,6 +1,6 @@
 ---
 name: user-stories
-description: Zavisha (Zawisza) workshop. Write user stories with a ROLE from domain.md, a business benefit, a MoSCoW priority, a source, and measurable Given/When/Then acceptance criteria in knowledge/analysis/user-stories/<slug>.md, then render them for review (historyjki użytkownika, kryteria akceptacji). Use when the user runs /analyst:user-stories or wants requirements turned into stories from documents, interviews or process models. Do not use to invent a number, a role or a benefit the sources do not give, to settle a contradiction between sources, to write technical tasks, or to approve the stories.
+description: Zavisha workshop (the user may write Zawisza). Write user stories with a ROLE from domain.md, a business benefit, a MoSCoW priority, a source, and measurable Given/When/Then acceptance criteria in knowledge/analysis/user-stories/<slug>.md, then render them for review (historyjki użytkownika, kryteria akceptacji). Use when the user runs /analyst:user-stories or wants requirements turned into stories from documents, interviews or process models. Do not use to invent a number, a role or a benefit the sources do not give, to settle a contradiction between sources, to write technical tasks, or to approve the stories.
 ---
 
 # Write user stories

@@ -1,6 +1,6 @@
 ## Zavisha workshop
 
-This project uses the Zavisha spec-driven development workshop. "Zawisza" (Polish spelling) refers to the same workshop. Its commands are `/zavisha:…` (for example `/zavisha:init`). Project settings live in `.zavisha/config.yml`; shared knowledge lives in `knowledge/`.
+This project uses the Zavisha spec-driven development workshop. "Zawisza" is the Polish spelling the user may type for the same workshop; always call it "Zavisha" in your replies, questions and files. Its commands are `/zavisha:…` (for example `/zavisha:init`). Project settings live in `.zavisha/config.yml`; shared knowledge lives in `knowledge/`.
 
 ### Standing rules
 

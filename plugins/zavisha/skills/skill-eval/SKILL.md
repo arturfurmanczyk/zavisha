@@ -1,6 +1,6 @@
 ---
 name: skill-eval
-description: "Zavisha (Zawisza) workshop. Run an evaluation series of workshop skills with skill_eval.py - plan and cost estimate, the owner's approval of an amount, runs over the Message Batches API, grading with a judge, report and summary (ewaluacja skilli, kosztorys, sędzia). User-invoked only via /zavisha:skill-eval. Do not use to start a paid command without --max-usd and the owner's approval of that amount, to raise --max-usd on your own, to type, ask for or print an API key, or to approve a release."
+description: "Zavisha workshop (the user may write Zawisza). Run an evaluation series of workshop skills with skill_eval.py - plan and cost estimate, the owner's approval of an amount, runs over the Message Batches API, grading with a judge, report and summary (ewaluacja skilli, kosztorys, sędzia). User-invoked only via /zavisha:skill-eval. Do not use to start a paid command without --max-usd and the owner's approval of that amount, to raise --max-usd on your own, to type, ask for or print an API key, or to approve a release."
 disable-model-invocation: true
 ---
 

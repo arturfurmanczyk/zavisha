@@ -1,6 +1,6 @@
 ---
 name: start
-description: Zavisha (Zawisza) workshop. Take in a change and choose how to work on it - team change, idea check (explore) or change with extra agreements (full) - from two questions, create the change record and drive the stages (explore, specify, plan, build, review) with Superpowers, OpenSpec and the gate, logging progress and the model per stage. Use when the user runs /zavisha:start or describes a change to build. Do not use for a one-line fix or small bug (use Superpowers directly), for one-off experiments or helper scripts, or to approve anything.
+description: Zavisha workshop (the user may write Zawisza). Take in a change and choose how to work on it - team change, idea check (explore) or change with extra agreements (full) - from two questions, create the change record and drive the stages (explore, specify, plan, build, review) with Superpowers, OpenSpec and the gate, logging progress and the model per stage. Use when the user runs /zavisha:start or describes a change to build. Do not use for a one-line fix or small bug (use Superpowers directly), for one-off experiments or helper scripts, or to approve anything.
 ---
 
 # Start a change

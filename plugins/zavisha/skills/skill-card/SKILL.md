@@ -1,6 +1,6 @@
 ---
 name: skill-card
-description: "Zavisha (Zawisza) workshop. Guide the skill owner through the skill card (purpose, limits, inputs, output, forbidden errors, three hard cases, Do not use when) and propose four eval case skeletons. User-invoked only via /zavisha:skill-card. Do not use to write the skill itself or to run evals."
+description: "Zavisha workshop (the user may write Zawisza). Guide the skill owner through the skill card (purpose, limits, inputs, output, forbidden errors, three hard cases, Do not use when) and propose four eval case skeletons. User-invoked only via /zavisha:skill-card. Do not use to write the skill itself or to run evals."
 disable-model-invocation: true
 ---
 

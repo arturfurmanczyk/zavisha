@@ -57,7 +57,7 @@ def test_skill_never_writes_approved(name):
 def test_description_has_polish_keywords_in_parentheses(name):
     """The first sentence after the prefix ends with a parenthesised list of Polish keywords."""
     desc = _description(_text(name))
-    first = desc[len("Zavisha (Zawisza) workshop."):].strip().split(". ")[0]
+    first = desc[len("Zavisha workshop (the user may write Zawisza)."):].strip().split(". ")[0]
     match = re.search(r"\(([^)]+,[^)]+)\)$", first)
     assert match, f"first sentence must end with (keyword, keyword): {first!r}"
 
@@ -65,7 +65,7 @@ def test_description_has_polish_keywords_in_parentheses(name):
 @pytest.mark.parametrize("name", ALL_SKILLS)
 def test_description_prefix_and_negative(name):
     desc = _description(_text(name))
-    assert desc.startswith("Zavisha (Zawisza) workshop.")
+    assert desc.startswith("Zavisha workshop (the user may write Zawisza).")
     assert "Do not use" in desc
 
 

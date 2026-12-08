@@ -1,6 +1,6 @@
 ---
 name: interface-spec
-description: Zavisha (Zawisza) workshop. Write an interface specification in knowledge/architecture/interfaces/ as an OpenAPI contract for a synchronous API or an AsyncAPI contract for events, with errors and security, every field, type and error code taken only from a source or existing code (specyfikacja interfejsu, kontrakt API, OpenAPI, AsyncAPI). Use when the user runs /architect:interface-spec or wants an interface between systems described. Do not use to invent fields or error codes, to guess authentication, to put real data or secrets in examples, to generate client or server code, to read files that hold secrets, or to approve the specification.
+description: Zavisha workshop (the user may write Zawisza). Write an interface specification in knowledge/architecture/interfaces/ as an OpenAPI contract for a synchronous API or an AsyncAPI contract for events, with errors and security, every field, type and error code taken only from a source or existing code (specyfikacja interfejsu, kontrakt API, OpenAPI, AsyncAPI). Use when the user runs /architect:interface-spec or wants an interface between systems described. Do not use to invent fields or error codes, to guess authentication, to put real data or secrets in examples, to generate client or server code, to read files that hold secrets, or to approve the specification.
 ---
 
 # Interface specification

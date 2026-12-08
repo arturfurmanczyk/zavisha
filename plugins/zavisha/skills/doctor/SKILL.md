@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: Zavisha (Zawisza) workshop. Check the health of this project's Zavisha setup - required and optional tools, the pinned spec engine version, the gate judge, Ollama, the NER worker for privacy level full, Whisper, code review (cc-review) and drift from the plugin templates - and report every row with the command a human runs to fix it. Use when the user runs /zavisha:doctor, when a Zavisha command fails for an unclear reason, or before starting work on a new machine. Do not use to install, pull, download or delete anything, to change the configuration, or to fix a failed row yourself.
+description: Zavisha workshop (the user may write Zawisza). Check the health of this project's Zavisha setup - required and optional tools, the pinned spec engine version, the gate judge, Ollama, the NER worker for privacy level full, Whisper, code review (cc-review) and drift from the plugin templates - and report every row with the command a human runs to fix it. Use when the user runs /zavisha:doctor, when a Zavisha command fails for an unclear reason, or before starting work on a new machine. Do not use to install, pull, download or delete anything, to change the configuration, or to fix a failed row yourself.
 ---
 
 # Zavisha doctor

@@ -18,6 +18,7 @@ All five plugins and the marketplace move to 0.8.0, because the shared library c
 
 ### Changed
 
+- The workshop is called Zavisha toward the user everywhere. Skill descriptions start with "Zavisha workshop (the user may write Zawisza).", the plugin description no longer carries the Polish spelling, and the CLAUDE.md block tells the model to always answer as "Zavisha". The Polish spelling still triggers the skills.
 - Every paid evaluation command needs the owner's approval of an amount, passed as `--max-usd`. Run data stays outside any repository.
 - `tool_used` graders honour `input_match` like the native runner (only calls whose input matches count). In a series with both arms, with-only graders (a `tool_used` of `Skill`, `arm: with-only`) are indicators: graded in the with arm, reported apart, never part of the run verdict.
 - The release bar also fails when a with-arm run is left unverified on a critical grader (judge error, missing verdict, unreadable or missing grade file, execution error) and when any grade file of the series is unreadable. Triage drafts count for neither coverage nor scoring.

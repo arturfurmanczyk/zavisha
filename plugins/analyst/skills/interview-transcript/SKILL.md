@@ -1,6 +1,6 @@
 ---
 name: interview-transcript
-description: Zavisha (Zawisza) workshop. Turn an interview recording source or interview notes from sources/ into a cleaned, time-marked transcript with speaker roles and typed findings (relation, observation, conclusion, proposal) in knowledge/analysis/interviews/, and log contradictions as DISC rows (transkrypcja wywiadu, ustalenia z rozmowy, sprzeczności). Use when the user runs /analyst:interview-transcript or has a source of an interview to analyse. Do not use to plan an interview (use /analyst:interview-plan), to read anything in the raw folder, to guess who is speaking, or to settle a disagreement between interviewees.
+description: Zavisha workshop (the user may write Zawisza). Turn an interview recording source or interview notes from sources/ into a cleaned, time-marked transcript with speaker roles and typed findings (relation, observation, conclusion, proposal) in knowledge/analysis/interviews/, and log contradictions as DISC rows (transkrypcja wywiadu, ustalenia z rozmowy, sprzeczności). Use when the user runs /analyst:interview-transcript or has a source of an interview to analyse. Do not use to plan an interview (use /analyst:interview-plan), to read anything in the raw folder, to guess who is speaking, or to settle a disagreement between interviewees.
 ---
 
 # Transcribe an interview

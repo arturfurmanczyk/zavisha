@@ -1,6 +1,6 @@
 ---
 name: feedback
-description: Zavisha (Zawisza) workshop. Record the user's experience with the workshop (a skill error, a missed defect, a false alarm, a template gap or a process problem) as one feedback record, preview an anonymised export of all records and signal counts, and send it only after the user says yes. User-invoked via /zavisha:feedback. Do not use to send anything on your own initiative, to paste client data or raw text into a record, or to answer questions about the project.
+description: Zavisha workshop (the user may write Zawisza). Record the user's experience with the workshop (a skill error, a missed defect, a false alarm, a template gap or a process problem) as one feedback record, preview an anonymised export of all records and signal counts, and send it only after the user says yes. User-invoked via /zavisha:feedback. Do not use to send anything on your own initiative, to paste client data or raw text into a record, or to answer questions about the project.
 disable-model-invocation: true
 ---
 

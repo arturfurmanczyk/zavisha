@@ -1,6 +1,6 @@
 ---
 name: requirements-spec
-description: Zavisha (Zawisza) workshop. Write the requirements specification with scope, REQ- functional requirements with priority, stories and verification, NFR- requirements with a measurable threshold taken from sources, constraints and a traceability matrix in knowledge/analysis/requirements.md (specyfikacja wymagań, wymagania niefunkcjonalne). Use when the user runs /analyst:requirements-spec or wants user stories, rules and sources consolidated into requirements. Do not use to invent a requirement, a threshold or a number the sources do not give, to widen the scope beyond the sources, to write stories (use /analyst:user-stories), or to approve the specification.
+description: Zavisha workshop (the user may write Zawisza). Write the requirements specification with scope, REQ- functional requirements with priority, stories and verification, NFR- requirements with a measurable threshold taken from sources, constraints and a traceability matrix in knowledge/analysis/requirements.md (specyfikacja wymagań, wymagania niefunkcjonalne). Use when the user runs /analyst:requirements-spec or wants user stories, rules and sources consolidated into requirements. Do not use to invent a requirement, a threshold or a number the sources do not give, to widen the scope beyond the sources, to write stories (use /analyst:user-stories), or to approve the specification.
 ---
 
 # Write the requirements specification

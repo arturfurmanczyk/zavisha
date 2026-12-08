@@ -1,6 +1,6 @@
 ---
 name: upgrade
-description: Zavisha (Zawisza) workshop. Preview as a diff how this project's workshop-managed files (the Zavisha block in CLAUDE.md and .gitignore, the permission rules in .claude/settings.json, zavisha-managed agents) would change to match the newer plugin templates, and apply the change only after the user agrees, all or nothing, on a feature branch. Use when the user runs /zavisha:upgrade or when /zavisha:doctor reports drift. Do not use to change knowledge files, to edit the configuration, to merge to main, or to overwrite an agent the user modified.
+description: Zavisha workshop (the user may write Zawisza). Preview as a diff how this project's workshop-managed files (the Zavisha block in CLAUDE.md and .gitignore, the permission rules in .claude/settings.json, zavisha-managed agents) would change to match the newer plugin templates, and apply the change only after the user agrees, all or nothing, on a feature branch. Use when the user runs /zavisha:upgrade or when /zavisha:doctor reports drift. Do not use to change knowledge files, to edit the configuration, to merge to main, or to overwrite an agent the user modified.
 ---
 
 # Upgrade a project

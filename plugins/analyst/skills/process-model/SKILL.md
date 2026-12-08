@@ -1,6 +1,6 @@
 ---
 name: process-model
-description: Zavisha (Zawisza) workshop. Model a business process as a flow table of steps, lanes and gateway conditions in knowledge/analysis/processes/PROC-NNN-model.md, add the PROC row to domain.md, and generate the BPMN file and a Mermaid diagram from the table (model procesu, diagram BPMN, przepływ pracy). Use when the user runs /analyst:process-model or wants a process drawn from documents or interviews. Do not use to hand-edit the .bpmn file or the diagram, to invent a step or an exception path the sources do not show, to describe the process in prose (use /analyst:process-card), or to approve the model.
+description: Zavisha workshop (the user may write Zawisza). Model a business process as a flow table of steps, lanes and gateway conditions in knowledge/analysis/processes/PROC-NNN-model.md, add the PROC row to domain.md, and generate the BPMN file and a Mermaid diagram from the table (model procesu, diagram BPMN, przepływ pracy). Use when the user runs /analyst:process-model or wants a process drawn from documents or interviews. Do not use to hand-edit the .bpmn file or the diagram, to invent a step or an exception path the sources do not show, to describe the process in prose (use /analyst:process-card), or to approve the model.
 ---
 
 # Model a process

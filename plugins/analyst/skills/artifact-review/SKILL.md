@@ -1,6 +1,6 @@
 ---
 name: artifact-review
-description: Zavisha (Zawisza) workshop. Gate B3, a semantic review of one analysis artifact against the approved knowledge and the sources, with findings that each carry a quote from the artifact and a quote from the context, recorded into the gate report (przegląd artefaktu, sprzeczność z regułą). Use when the user runs /analyst:artifact-review or wants an analysis artifact checked before approval. Do not use to edit or fix the artifact, to approve it, to run the gate B1 or B2 checks (use /zavisha:gate), or to review a file without a source to compare it with.
+description: Zavisha workshop (the user may write Zawisza). Gate B3, a semantic review of one analysis artifact against the approved knowledge and the sources, with findings that each carry a quote from the artifact and a quote from the context, recorded into the gate report (przegląd artefaktu, sprzeczność z regułą). Use when the user runs /analyst:artifact-review or wants an analysis artifact checked before approval. Do not use to edit or fix the artifact, to approve it, to run the gate B1 or B2 checks (use /zavisha:gate), or to review a file without a source to compare it with.
 ---
 
 # Review an artifact (gate B3)

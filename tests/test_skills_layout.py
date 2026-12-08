@@ -5,7 +5,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGINS = REPO / "plugins"
-PREFIX = "Zavisha (Zawisza) workshop."
+PREFIX = "Zavisha workshop (the user may write Zawisza)."
 
 SKILLS = [
     "zavisha:init",
