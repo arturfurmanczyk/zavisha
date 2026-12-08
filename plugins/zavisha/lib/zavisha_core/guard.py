@@ -24,10 +24,6 @@ REASON_SETS_APPROVED = (
     "Blocked: agents cannot set 'status: approved'. Only a human approves, by running "
     "approve.py themselves (CLI: '!' prefix; desktop app or IDE: in a terminal)."
 )
-REASON_BASH = (
-    "Blocked: approve.py is human-only. Ask the user to run it themselves "
-    "(CLI: '!' prefix; desktop app or IDE: in a terminal, e.g. the Terminal panel)."
-)
 REASON_PROTECTED = (
     "Blocked: the session record and .zavisha/state/ hold the user's approval clicks; agents "
     "cannot write, change or name them."
