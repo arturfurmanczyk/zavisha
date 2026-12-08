@@ -8,7 +8,8 @@ All five plugins and the marketplace move to 0.11.1. Fixes after the evaluation 
 
 ### Added
 
-- Skill attestation (`zavisha_core.eval.release`, `plugins/zavisha/scripts/release.py attest`): the owner records that a skill, unchanged since a series evaluated it, met the release bar of that series' report, in `plugins/<plugin>/evals/<skill>/attestation.yml` (series id, report SHA-256 and git commit; no local path). It refuses a skill below the bar or changed since the series (same digest as `series.json`); a forked series counts when the digests match. `skill_eval.py status --attestations` lists current and stale attestations and which plugins may get 1.0.0. The guard blocks agents from the release script outright (human-only, no click route).
+- Skill attestation (`zavisha_core.eval.release`, `plugins/zavisha/scripts/skill_attest.py attest`, typed from the repository root): the owner records that a skill, unchanged since a series evaluated it, met the release bar of that series' report, in `plugins/<plugin>/evals/<skill>/attestation.yml` (series id, report SHA-256 and git commit; no local path). It refuses a skill below the bar, a partial series (a case of the skill without any run) or a skill changed since the series (same digest as `series.json`); a forked series counts when the digests match. `skill_eval.py status --attestations` lists current and stale attestations and which plugins may get 1.0.0. The guard blocks agents from the attestation script and from writing `attestation.yml` outright (human-only, no click route).
+- Release bar in `report.py`: a new condition `all_cases_run` (every case of the skill has a run), so a partial series never makes a skill ready.
 - `/zavisha:skill-release`: user-invoked; reads a series report and gives the owner the attest commands to type, the status check and the 1.0.0 rule. It runs nothing.
 
 ### Fixed

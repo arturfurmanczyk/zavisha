@@ -12,8 +12,9 @@
       privacy:anonymize] [--runs 1]   (free; runs the arm 'with' on a local Ollama model in DIR/local/<model>/)
   uv run --script skill_eval.py report --series DIR [--out DIR]
   uv run --script skill_eval.py status --series DIR
-  uv run --script skill_eval.py status --attestations   (free; current and stale skill attestations, and which
-      plugins may get 1.0.0: every skill with cases has a current attestation)
+  uv run --script plugins/zavisha/scripts/skill_eval.py status --attestations   (free, from the repository root;
+      current and stale skill attestations, and which plugins may get 1.0.0: every skill with cases has a current
+      attestation for 1.0.0; --plugins-root defaults to ./plugins)
   uv run --script skill_eval.py fork --from DIR --out DIR2   (free; copy a series to grade its stored answers again
       after case edits; refused when a skill changed)
 
@@ -700,7 +701,10 @@ def _open_rounds(rounds_dir: Path) -> list[str]:
 
 def _status_attestations(plugins_root: Path) -> int:
     """Free: every attestation, current (passed) or stale (unverified, the skill changed since), and per plugin
-    whether it may get 1.0.0: every skill with cases has a current attestation."""
+    whether it may get 1.0.0: every skill with cases has a current attestation for 1.0.0."""
+    if not plugins_root.is_dir() or not any(plugins_root.glob("*/skills/*/SKILL.md")):
+        raise Stop("no plugins folder with skills here; run from the repository root (the folder holding plugins/) "
+                   "or give --plugins-root <repository>/plugins")
     print(f"attestations under {plugins_root.name}/:")
     rows = stale(plugins_root)
     if rows:
@@ -713,13 +717,17 @@ def _status_attestations(plugins_root: Path) -> int:
         else:
             print(f"{plugin}: not yet 1.0.0 ({len(st['current'])} of {len(st['skills_with_cases'])} skills attested"
                   + (f"; stale: {', '.join(st['stale'])}" if st["stale"] else "")
-                  + (f"; missing: {', '.join(st['missing'])}" if st["missing"] else "") + ")")
+                  + (f"; other version: {', '.join(st['other_version'])}" if st["other_version"] else "")
+                  + (f"; missing: {', '.join(st['missing'])}" if st["missing"] else "")
+                  + (f"; cases unreadable: {', '.join(st['unreadable_cases'])}" if st["unreadable_cases"] else "")
+                  + ")")
     return 0
 
 
 def cmd_status(args) -> int:
     if args.attestations:
-        return _status_attestations(Path(args.plugins_root).resolve())
+        root = Path(args.plugins_root) if args.plugins_root else Path.cwd() / "plugins"
+        return _status_attestations(root.resolve())
     if not args.series:
         raise Stop("status needs --series DIR or --attestations")
     series, meta = _load_series(args.series)
@@ -810,7 +818,8 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--series", default=None, help="series directory made by plan")
     st.add_argument("--attestations", action="store_true", help="list current and stale skill attestations "
                     "and which plugins may get 1.0.0")
-    st.add_argument("--plugins-root", default=str(DEFAULT_PLUGINS_ROOT), help="folder holding the plugins")
+    st.add_argument("--plugins-root", default=None, help="with --attestations: the repository's plugins folder "
+                    "(default: ./plugins, so run from the repository root)")
 
     fk = sub.add_parser("fork", help="copy a series to grade its stored answers again after case edits (free; "
                         "refused when a skill changed)")

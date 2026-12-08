@@ -5,7 +5,7 @@ import hashlib
 import importlib.util
 import json
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -18,7 +18,7 @@ from zavisha_core.eval.suite import evaluated_digests, discover, tree_digest
 from zavisha_core.results import CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
-NOW = datetime(2026, 12, 8, 10, 30, 0)
+NOW = datetime(2026, 12, 8, 10, 30, 0, tzinfo=timezone.utc)
 CASE = """schema_version: '1.1'
 name: {t}
 description: a {t} case
@@ -57,12 +57,13 @@ def stats(ready: bool = True, critical: int = 0) -> dict:
 
 
 def write_report(path: Path, plugins_root: Path, *, ready: bool = True, digest: str | None = "current",
-                 forked: bool = False, skill_key: str = "pl/sk") -> Path:
+                 forked: bool = False, skill_key: str = "pl/sk", uncovered: list | None = None) -> Path:
     if digest == "current":
         digest = skill_digest(plugins_root / "pl" / "skills" / "sk")
     evaluated = {"skills": {skill_key: digest} if digest else {}, "cases": {}, "git_commit": "abc123",
                  "git_dirty": False}
-    meta = {"date": "2026-12-08", "series": "v0111-test", "evaluated": evaluated}
+    meta = {"date": "2026-12-08", "series": "v0111-test", "evaluated": evaluated,
+            "uncovered_cases": list(uncovered or [])}
     if forked:
         meta.update({"forked_from": {"path": "C:/Users/someone/eval-results/plan06/v0111",
                                      "git_commit": "abc000", "cases": {}}, "cases_changed": ["pl/sk"]})
@@ -130,7 +131,7 @@ def test_attest_writes_attestation(tmp_path):
                               "sha256": hashlib.sha256(report.read_bytes()).hexdigest(),
                               "git_commit": "abc123"}
     assert data["pass_with"] == 0.92 and data["pass_without"] == 0.4 and data["critical_failures"] == 0
-    assert data["decided_by"] == "Ann" and data["decided_at"] == "2026-12-08T10:30:00"
+    assert data["decided_by"] == "Ann" and data["decided_at"] == "2026-12-08T10:30:00+00:00"
     # no local path is stored (it would hold the user's name)
     assert str(tmp_path) not in path.read_text(encoding="utf-8")
     assert stale(root)[0].status == CheckStatus.PASSED
@@ -213,8 +214,9 @@ def test_plugin_release_status_needs_every_skill_with_cases(tmp_path):
     for t in ("hard", "valid", "incomplete", "injection"):
         (root / "pl" / "evals" / "sk" / t).mkdir()
         (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
-    assert plugin_release_status(root) == {"pl": {"skills_with_cases": ["sk"], "current": [],
-                                                  "stale": [], "missing": ["sk"], "ready_for_1_0_0": False}}
+    assert plugin_release_status(root) == {"pl": {"skills_with_cases": ["sk"], "current": [], "other_version": [],
+                                                  "stale": [], "missing": ["sk"], "unreadable_cases": [],
+                                                  "ready_for_1_0_0": False}}
     attest(root, "pl", "sk", write_report(tmp_path / "series", root), "1.0.0", "Ann", NOW)
     assert plugin_release_status(root)["pl"]["ready_for_1_0_0"] is True
     (root / "pl" / "skills" / "sk" / "SKILL.md").write_text("edited\n", encoding="utf-8")
@@ -234,7 +236,7 @@ def _load(name: str):
 
 
 def test_release_cli_attest_and_refusal(tmp_path, capsys):
-    cli = _load("release")
+    cli = _load("skill_attest")
     root = make_plugins(tmp_path / "plugins")
     good = write_report(tmp_path / "series", root)
     args = ["attest", "--plugin", "pl", "--skill", "sk", "--version", "1.0.0", "--by", "Ann",
@@ -261,3 +263,101 @@ def test_skill_eval_status_attestations(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "unverified" in out and "pl: not yet 1.0.0" in out and "stale: sk" in out
     assert cli.main(["status"]) == 2  # neither --series nor --attestations
+
+
+def test_attest_refuses_partial_series(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    report = write_report(tmp_path / "series", root, uncovered=["pl/sk/hard", "pl/other/valid"])
+    with pytest.raises(AttestationRefused) as exc:
+        attest(root, "pl", "sk", report, "1.0.0", "Ann", NOW)
+    assert "partial" in exc.value.result.message and "pl/sk/hard" in exc.value.result.message
+    assert "pl/other" not in exc.value.result.message
+    assert not attestation_path(root, "pl", "sk").exists()
+    # another skill's uncovered case does not block this one
+    ok = write_report(tmp_path / "ok", root, uncovered=["pl/other/valid", "pl/sk2/valid"])
+    assert attest(root, "pl", "sk", ok, "1.0.0", "Ann", NOW).is_file()
+
+
+def test_report_bar_has_all_cases_run(tmp_path):
+    from zavisha_core.eval.cases import EvalCase
+    from zavisha_core.eval.report import build_report
+    from zavisha_core.eval.suite import RunKey, RunRecord, SuiteCase, save_record
+
+    cases = {}
+    for t in ("hard", "valid", "incomplete", "injection", "valid-2"):
+        typ = t.split("-")[0]
+        cases[f"pl/sk/{t}"] = SuiteCase("pl", "sk", EvalCase(t, typ, [typ], "p", [{"name": "g", "type": "regex"}]))
+    series = tmp_path / "s"
+    for t in ("hard", "valid", "incomplete", "injection"):  # valid-2 never runs
+        for arm, verdict in (("with", "passed"), ("without", "failed")):
+            key = RunKey("pl", "sk", t, arm, 1)
+            save_record(series, RunRecord(key, "batch", "claude-sonnet-5-5", "done", 1, "end_turn", "x", [], [], {}, 0.0, None))
+            d = series / "grades" / "deterministic"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{key.custom_id}.json").write_text(json.dumps({"run": key.id, "results": [
+                {"name": "g", "status": verdict, "explanation": "", "critical": False}]}), encoding="utf-8")
+    s = build_report(series, cases=cases).per_skill["pl/sk"]
+    assert s.release_conditions["all_cases_run"] is False and not s.release_ready
+
+
+def test_attest_refuses_unsafe_names_and_malformed_reports(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    report = write_report(tmp_path / "series", root)
+    for plugin, skill in (("pl", "../../x/skills/y"), ("..", "sk"), ("PL", "sk"), ("pl", "sk/..")):
+        with pytest.raises(AttestationRefused):
+            attest(root, plugin, skill, report, "1.0.0", "Ann", NOW)
+    good = json.loads(report.read_text(encoding="utf-8"))
+    bad_shapes = [
+        {**good, "meta": []},
+        {**good, "meta": {**good["meta"], "evaluated": {"skills": ["x"]}}},
+        {**good, "meta": {**good["meta"], "evaluated": {"skills": {"pl/sk": 5}}}},
+        {**good, "meta": {**good["meta"], "uncovered_cases": None}},
+        {**good, "per_skill": {"pl/sk": {**good["per_skill"]["pl/sk"], "release_ready": False,
+                                         "release_conditions": ["x"]}}},
+        [],
+    ]
+    for i, data in enumerate(bad_shapes):
+        path = tmp_path / f"bad{i}.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(AttestationRefused):
+            attest(root, "pl", "sk", path, "1.0.0", "Ann", NOW)
+    assert not attestation_path(root, "pl", "sk").exists()
+
+
+def test_decided_at_is_utc(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    local = datetime(2026, 12, 8, 12, 30, 0, tzinfo=timezone(timedelta(hours=2)))
+    path = attest(root, "pl", "sk", write_report(tmp_path / "series", root), "1.0.0", "Ann", local)
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["decided_at"] == "2026-12-08T10:30:00+00:00"
+
+
+def test_release_status_honours_version_and_unreadable_cases(tmp_path):
+    root = make_plugins(tmp_path / "plugins")
+    for t in ("hard", "valid", "incomplete", "injection"):
+        (root / "pl" / "evals" / "sk" / t).mkdir()
+        (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
+    attest(root, "pl", "sk", write_report(tmp_path / "series", root), "0.11.2", "Ann", NOW)
+    st = plugin_release_status(root)["pl"]
+    assert st["other_version"] == ["sk"] and st["ready_for_1_0_0"] is False
+    bad = root / "pl" / "evals" / "broken" / "valid"
+    bad.mkdir(parents=True)
+    (bad / "case.yaml").write_text("schema_version: '9'\n", encoding="utf-8")
+    st = plugin_release_status(root)["pl"]
+    assert st["unreadable_cases"] == ["broken"] and st["ready_for_1_0_0"] is False
+
+
+def test_clis_refuse_without_plugins_folder(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    report = tmp_path / "report.json"
+    report.write_text("{}", encoding="utf-8")
+    assert _load("skill_attest").main(["attest", "--plugin", "pl", "--skill", "sk", "--report", str(report),
+                                       "--version", "1.0.0", "--by", "Ann"]) == 2
+    assert "repository root" in capsys.readouterr().err
+    assert _load("skill_eval").main(["status", "--attestations"]) == 2
+    assert "repository root" in capsys.readouterr().err
+    # from a folder holding plugins/, the default is ./plugins
+    make_plugins(tmp_path / "plugins")
+    good = write_report(tmp_path / "series", tmp_path / "plugins")
+    assert _load("skill_attest").main(["attest", "--plugin", "pl", "--skill", "sk", "--report", str(good),
+                                       "--version", "1.0.0", "--by", "Ann"]) == 0
+    assert attestation_path(tmp_path / "plugins", "pl", "sk").is_file()

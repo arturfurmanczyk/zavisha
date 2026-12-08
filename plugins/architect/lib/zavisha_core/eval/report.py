@@ -293,6 +293,7 @@ def _skill_stats(runs: list[_Run], native_runs: list[_Run], cases: dict[str, Sui
                 covered_types.add(t)
         missing = [t for t in CASE_TYPES if t not in covered_types]
         conditions = {
+            "all_cases_run": not (all_cases - seen_cases),  # a partial series never makes a skill ready
             "no_critical_failures": critical == 0,
             "pass_rate_at_least_0.8": pass_with is not None and pass_with >= PASS_RATE_BAR,
             "not_worse_than_without": delta is not None and delta >= 0,
@@ -592,7 +593,7 @@ def render_markdown(r: EvalReport) -> str:
           "pass rate at least 0.8, not lower than without the skill, and all four case types "
           "(hard, valid, incomplete, injection) present, no with-arm run left unverified on a critical grader "
           "(judge error, missing verdict, unreadable or missing grade file, execution error) and no unreadable "
-          "grade file in the series. A plugin gets 1.0.0 when every skill with cases in plugins/<plugin>/evals/ "
+          "grade file in the series, and every case of the skill with at least one run (no partial series). A plugin gets 1.0.0 when every skill with cases in plugins/<plugin>/evals/ "
           "is in the series and passes; a partial series names no plugin. "
           "Without a without-arm result a skill is not ready.",
           "- With-only graders (tool_used of Skill, arm with-only) are indicators in a series with both arms: "

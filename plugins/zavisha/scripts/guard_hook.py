@@ -19,13 +19,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core.guard import BASH_MARKERS, decide  # noqa: E402
+from zavisha_core.guard import FAIL_CLOSED_MARKERS, decide  # noqa: E402
 
 
-def _mentions_approval(raw: bytes) -> bool:
+def _mentions_marker(raw: bytes) -> bool:
     """Marker check on the raw bytes, case-insensitive, before any parsing (fail-closed basis)."""
     text = raw.decode("utf-8", errors="replace").lower()
-    return any(m in text for m in BASH_MARKERS)
+    return any(m in text for m in FAIL_CLOSED_MARKERS)
 
 
 def main() -> int:
@@ -34,14 +34,14 @@ def main() -> int:
     except OSError as exc:
         sys.stderr.write(f"zavisha guard: cannot read hook input ({exc}); allowing\n")
         return 0
-    approval = _mentions_approval(raw_bytes)
+    approval = _mentions_marker(raw_bytes)
     try:
         data = json.loads(raw_bytes.decode("utf-8"))
         if not isinstance(data, dict):
             raise ValueError("hook input is not a JSON object")
     except ValueError as exc:  # includes UnicodeDecodeError and JSONDecodeError
         if approval:
-            sys.stderr.write(f"zavisha guard: cannot parse hook input that mentions approval ({exc}); blocking\n")
+            sys.stderr.write(f"zavisha guard: cannot parse hook input that mentions approval or release ({exc}); blocking\n")
             return 2
         sys.stderr.write(f"zavisha guard: cannot parse hook input ({exc}); allowing\n")
         return 0
@@ -52,7 +52,7 @@ def main() -> int:
         decision = decide(data, root)
     except Exception as exc:  # visible fail-open for ordinary commands; approvals fail closed
         if approval:
-            sys.stderr.write(f"zavisha guard: internal error ({exc!r}); blocking an approval command\n")
+            sys.stderr.write(f"zavisha guard: internal error ({exc!r}); blocking an approval or release command\n")
             return 2
         sys.stderr.write(f"zavisha guard: internal error ({exc!r}); allowing\n")
         return 0

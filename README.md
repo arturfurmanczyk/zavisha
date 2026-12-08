@@ -166,7 +166,7 @@ uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
 uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
 ```
 
-After a series, `/zavisha:skill-release` reads the report and gives the commands you type yourself to attest each ready skill (`release.py attest --plugin <p> --skill <s> --report <series>/report.json --version 1.0.0 --by <name>`; agents are blocked from it, like approval); `skill_eval.py status --attestations` lists current and stale attestations. A plugin gets 1.0.0 only when every skill with eval cases has a current attestation.
+After a series, `/zavisha:skill-release` reads the report and gives the commands you type yourself to attest each ready skill (from the repository root: `uv run --script plugins/zavisha/scripts/skill_attest.py attest --plugin <p> --skill <s> --report <series>/report.json --version 1.0.0 --by <name>`; agents are blocked from it and from writing `attestation.yml`, like approval); `skill_eval.py status --attestations` lists current and stale attestations. A plugin gets 1.0.0 only when every skill with eval cases has a current attestation for 1.0.0.
 
 Also: `native` (fidelity check against `claude plugin eval`, `--runs N`; run `grade --judge claude-batch` afterwards so both sides are judged alike) `local` (the same skills on a local Ollama model) and `fork` (a copy of a series whose stored answers are graded again after case edits; free, refused when a skill changed). `grade --judge codex` and `--judge ollama` cost nothing in API money; `grade --judge none` runs only the deterministic graders (no key, no network, no `--max-usd`).
 

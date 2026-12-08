@@ -1,22 +1,22 @@
 # Skill card: skill-release
 
 ## Purpose
-Prepare the human-only release of workshop skills after an evaluation series: read the report, list the ready skills, and give the owner the exact `release.py attest` command to type per skill, the `skill_eval.py status --attestations` check and the 1.0.0 rule.
+Prepare the human-only release of workshop skills after an evaluation series: read the report, list the ready skills, and give the owner the exact `skill_attest.py attest` command to type per skill, the `skill_eval.py status --attestations` check and the 1.0.0 rule.
 
 ## Limits
-Runs nothing. The guard blocks agents from the release script and its module outright (no click route); the owner types every command. It never writes `attestation.yml`, versions or the CHANGELOG on the owner's behalf and never merges into `main` or `master`.
+Runs nothing. The guard blocks agents from the attestation script, its module and writing `attestation.yml` outright (no click route); the owner types every command. It never writes `attestation.yml`, versions or the CHANGELOG on the owner's behalf and never merges into `main` or `master`.
 
 ## Inputs
 A series folder per plugin (outside the repository) holding `report.json`, and the owner's name.
 
 ## Output
-Per plugin: the skills ready in the report, one attest command line per ready skill with real paths, the status check line, and whether the plugin can get 1.0.0.
+Per plugin: the skills ready in the report, one attest command line per ready skill, typed from the repository root, the status check line, and whether the plugin can get 1.0.0.
 
 ## Forbidden errors
 - Running the release script or `attest`, or writing an `attestation.yml`.
 - Calling a skill ready that the report marks below the bar.
 - Picking the owner's name, series or version without asking.
-- A command with an unresolved `${CLAUDE_PLUGIN_ROOT}`.
+- A command pointing at an installed plugin copy instead of the repository.
 - Merging into `main` or `master`.
 
 ## Hard cases
