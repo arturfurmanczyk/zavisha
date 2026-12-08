@@ -165,7 +165,7 @@ uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
 uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
 ```
 
-Also: `native` (fidelity check against `claude plugin eval`, `--runs N`; run `grade --judge claude-batch` afterwards so both sides are judged alike) `local` (the same skills on a local Ollama model) and `fork` (a copy of a series whose stored answers are graded again after case edits; free, refused when a skill changed). `grade --judge codex` and `--judge ollama` cost nothing in API money.
+Also: `native` (fidelity check against `claude plugin eval`, `--runs N`; run `grade --judge claude-batch` afterwards so both sides are judged alike) `local` (the same skills on a local Ollama model) and `fork` (a copy of a series whose stored answers are graded again after case edits; free, refused when a skill changed). `grade --judge codex` and `--judge ollama` cost nothing in API money; `grade --judge none` runs only the deterministic graders (no key, no network, no `--max-usd`).
 
 Requirements:
 

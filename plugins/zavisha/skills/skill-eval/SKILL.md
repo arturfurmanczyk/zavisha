@@ -36,15 +36,19 @@ at its estimate until it is collected. Estimates are cautious, but one round can
      themselves and restart the app; never type, ask for or print the key.
    - Exit 2 about an interrupted submission: show the message; the owner checks the console. Do not delete or
      edit round files yourself.
-   - Exit 2 with `changed since plan`: a skill or its cases changed after `plan`. Do not run; plan a new series
-     for the changed skills.
+   - Exit 2 with `changed since plan`: a skill or its cases changed after `plan`. Do not run. If only cases
+     changed (no `SKILL.md`), the free route is `fork --from <dir> --out <dir2>`, then `grade` on the fork: it
+     copies the stored answers (not the old report) and refuses when a skill changed. Only a changed skill needs
+     a new series for it.
    - Exit 2 naming `.paid.lock`: another paid command is running on this series. Wait for it; if the owner says
      none is running, show them the path and let them delete the stale lock themselves.
 4. **Grade.** Run `grade --series <dir> --judge claude-batch --max-usd <approved amount>`. It runs the
    deterministic graders first, prints the judge estimate and refuses when spent plus the estimate passes the
    limit; then ask the owner for a new series ceiling (spent so far plus the estimate) as in step 2. Other judges on the owner's request:
    `--judge codex` or `--judge ollama` (free, optionally `--sample N`). Exit 2 with `paused` means the judge hit
-   a usage limit: run it again later.
+   a usage limit: run it again later. `--judge none` is free and needs no key, no network and no `--max-usd`: it
+   grades only the deterministic graders (queue and native answers) and judges nothing, so rubric verdicts stay
+   as they are; use it to reproduce deterministic numbers or after a regex change.
 5. **Report.** Run `report --series <dir> [--out <folder>]`. Exit 1 means a critical failure or a skill below
    the release bar.
 6. **Summarise** for the owner: runs per state, money spent, pass rate with and without each skill, critical

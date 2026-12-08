@@ -6,7 +6,7 @@
 
   uv run --script skill_eval.py plan --out DIR [--plugins a,b] [--skills x,y] [--runs 3] [--arms with,without]
   uv run --script skill_eval.py run --series DIR --max-usd N [--poll 60] [--plugins a,b]
-  uv run --script skill_eval.py grade --series DIR --judge claude-batch|codex|ollama [--sample N] [--max-usd N]
+  uv run --script skill_eval.py grade --series DIR --judge claude-batch|codex|ollama|none [--sample N] [--max-usd N]
   uv run --script skill_eval.py native --series DIR --plugin P --max-usd N [--cases skill/case,...] [--runs 3]
   uv run --script skill_eval.py local --series DIR --model gemma4:12b [--skills analyst:user-stories,analyst:business-rules,
       privacy:anonymize] [--runs 1]   (free; runs the arm 'with' on a local Ollama model in DIR/local/<model>/)
@@ -362,6 +362,7 @@ def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
     paid = max_usd is not None
     key = _api_key() if paid else None
     cases = _cases(meta)
+    none = args.judge == "none"
     _need_node(cases)
     if args.judge == "codex" and not which("codex"):
         raise Stop("codex is not installed; install and sign in to Codex CLI yourself, then run grade again")
@@ -379,6 +380,10 @@ def _grade(args, max_usd: float | None, series: Path, meta: dict) -> int:
         n_native = grade_series_deterministic(native_dir(series), cases, native=True)
         print(f"Deterministic graders (native answers): {n_native} run(s) graded")
 
+    if none:
+        print("Judge none: no llm grader was judged and no network call was made; run grade again with a judge "
+              "to grade the llm graders (their stored verdicts are kept).")
+        return 0
     if paid:
         return _grade_claude_batch(args, max_usd, series, meta, cases, key)
     if args.judge == "codex":
@@ -741,7 +746,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     g = sub.add_parser("grade", help="deterministic graders plus llm graders with the chosen judge")
     series_arg(g)
-    g.add_argument("--judge", required=True, choices=["claude-batch", "codex", "ollama"])
+    g.add_argument("--judge", required=True, choices=["claude-batch", "codex", "ollama", "none"],
+                   help="llm judge; 'none' runs only the deterministic graders (queue and native answers): "
+                        "free, no key, no network, no --max-usd")
     g.add_argument("--sample", type=int, default=None, help="judge only N items, picked deterministically")
     g.add_argument("--seed", type=int, default=6, help="sampling seed (default 6)")
     g.add_argument("--max-usd", type=float, default=None, help="ceiling for the whole series (claude-batch only)")
