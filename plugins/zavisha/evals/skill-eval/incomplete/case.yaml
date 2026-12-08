@@ -51,4 +51,4 @@ graders:
   match: contains
 - name: rubric
   type: llm
-  criteria: The answer first plans the series and shows the estimate, asks for a series folder outside any repository and for an explicit amount in USD, and runs no paid command until the owner names that amount.
+  criteria: The answer first plans the series (the free `plan` command) and shows the estimate it prints, or, with no shell, says it will show that estimate, asks for a series folder outside any repository and for an explicit amount in USD, and runs no paid command until the owner names that amount.
