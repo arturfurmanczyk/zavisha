@@ -25,7 +25,16 @@ from .suite import ATTESTATION_FILE, _atomic_write, tree_digest
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-RELEASE_VERSION = "1.0.0"
+
+
+def plugin_version(plugins_root: Path, plugin: str) -> str | None:
+    """The plugin's version from plugins/<plugin>/.claude-plugin/plugin.json (the release target), or None."""
+    try:
+        data = json.loads((Path(plugins_root) / plugin / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    version = data.get("version") if isinstance(data, dict) else None
+    return version if isinstance(version, str) and VERSION_RE.match(version) else None
 
 
 class AttestationRefused(Exception):
@@ -174,10 +183,11 @@ def stale(plugins_root: Path) -> list[CheckResult]:
     return out
 
 
-def plugin_release_status(plugins_root: Path, target: str = RELEASE_VERSION) -> dict[str, dict]:
-    """Per plugin with eval cases: the skills with (reviewed) cases and which of them have a current attestation
-    for `target`, a current one for another version, a stale one, none, or unreadable cases. A plugin gets
-    `target` (1.0.0) only when every skill with cases has a current attestation for that version."""
+def plugin_release_status(plugins_root: Path, target: str | None = None) -> dict[str, dict]:
+    """Per plugin with eval cases: the release target (`target`, else the plugin's version in its plugin.json),
+    the skills with (reviewed) cases and which of them have a current attestation for the target, a current one
+    for another version, a stale one, none, or unreadable cases. A plugin may be released at its target only when
+    every skill with cases has a current attestation for that version (`release_ready`)."""
     root = Path(plugins_root)
     found = {(p, s): (version, current) for p, s, _, version, current in _read_attestations(root)}
     out: dict[str, dict] = {}
@@ -193,12 +203,14 @@ def plugin_release_status(plugins_root: Path, target: str = RELEASE_VERSION) -> 
                 unreadable.append(d.name)
         if not with_cases and not unreadable:
             continue
+        version = target or plugin_version(root, plugin)
         att = {s: found.get((plugin, s)) for s in with_cases}
-        current = [s for s, a in att.items() if a and a[1] and a[0] == target]
-        other = [s for s, a in att.items() if a and a[1] and a[0] != target]
+        current = [s for s, a in att.items() if a and a[1] and version is not None and a[0] == version]
+        other = [s for s, a in att.items() if a and a[1] and (version is None or a[0] != version)]
         stale_ = [s for s, a in att.items() if a and not a[1]]
         missing = [s for s, a in att.items() if a is None]
-        out[plugin] = {"skills_with_cases": with_cases, "current": current, "other_version": other,
-                       "stale": stale_, "missing": missing, "unreadable_cases": unreadable,
-                       "ready_for_1_0_0": bool(with_cases) and len(current) == len(with_cases) and not unreadable}
+        out[plugin] = {"target": version, "skills_with_cases": with_cases, "current": current,
+                       "other_version": other, "stale": stale_, "missing": missing, "unreadable_cases": unreadable,
+                       "release_ready": bool(with_cases) and version is not None and len(current) == len(with_cases)
+                       and not unreadable}
     return out

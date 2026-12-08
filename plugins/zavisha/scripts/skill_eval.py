@@ -13,8 +13,8 @@
   uv run --script skill_eval.py report --series DIR [--out DIR]
   uv run --script skill_eval.py status --series DIR
   uv run --script plugins/zavisha/scripts/skill_eval.py status --attestations   (free, from the repository root;
-      current and stale skill attestations, and which plugins may get 1.0.0: every skill with cases has a current
-      attestation for 1.0.0; --plugins-root defaults to ./plugins)
+      current and stale skill attestations, and which plugins may be released at the version in their plugin.json:
+      every skill with cases has a current attestation for that version; --plugins-root defaults to ./plugins)
   uv run --script skill_eval.py fork --from DIR --out DIR2   (free; copy a series to grade its stored answers again
       after case edits; refused when a skill changed)
 
@@ -614,7 +614,7 @@ def cmd_local(args) -> int:
 
 def _plugin_skills(meta: dict, cases: dict[str, SuiteCase]) -> dict[str, list[str]]:
     """Per plugin of the series, every skill with reviewed cases under plugins/<p>/evals/ (not only the series'
-    skills), so the report names a plugin ready for 1.0.0 only when all of them were evaluated."""
+    skills), so the report names a plugin ready for release only when all of them were evaluated."""
     plugins = sorted({sc.plugin for sc in cases.values()})
     found = discover(Path(meta["plugins_root"]), plugins) if plugins else []
     out: dict[str, set[str]] = {}
@@ -701,7 +701,7 @@ def _open_rounds(rounds_dir: Path) -> list[str]:
 
 def _status_attestations(plugins_root: Path) -> int:
     """Free: every attestation, current (passed) or stale (unverified, the skill changed since), and per plugin
-    whether it may get 1.0.0: every skill with cases has a current attestation for 1.0.0."""
+    whether it may be released at its plugin.json version: every skill with cases has a current attestation for it."""
     if not plugins_root.is_dir() or not any(plugins_root.glob("*/skills/*/SKILL.md")):
         raise Stop("no plugins folder with skills here; run from the repository root (the folder holding plugins/) "
                    "or give --plugins-root <repository>/plugins")
@@ -712,10 +712,11 @@ def _status_attestations(plugins_root: Path) -> int:
     else:
         print("none")
     for plugin, st in plugin_release_status(plugins_root).items():
-        if st["ready_for_1_0_0"]:
-            print(f"{plugin}: 1.0.0 allowed (all {len(st['skills_with_cases'])} skills with cases attested)")
+        target = st["target"] or "its version (plugin.json unreadable)"
+        if st["release_ready"]:
+            print(f"{plugin}: {target} allowed (all {len(st['skills_with_cases'])} skills with cases attested)")
         else:
-            print(f"{plugin}: not yet 1.0.0 ({len(st['current'])} of {len(st['skills_with_cases'])} skills attested"
+            print(f"{plugin}: not yet {target} ({len(st['current'])} of {len(st['skills_with_cases'])} skills attested"
                   + (f"; stale: {', '.join(st['stale'])}" if st["stale"] else "")
                   + (f"; other version: {', '.join(st['other_version'])}" if st["other_version"] else "")
                   + (f"; missing: {', '.join(st['missing'])}" if st["missing"] else "")
@@ -817,7 +818,7 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("status", help="runs per state, spent USD and open batches; or attestations (free)")
     st.add_argument("--series", default=None, help="series directory made by plan")
     st.add_argument("--attestations", action="store_true", help="list current and stale skill attestations "
-                    "and which plugins may get 1.0.0")
+                    "and which plugins may be released at their plugin.json version")
     st.add_argument("--plugins-root", default=None, help="with --attestations: the repository's plugins folder "
                     "(default: ./plugins, so run from the repository root)")
 

@@ -895,4 +895,4 @@ def test_report_names_a_plugin_ready_only_with_all_its_skills(tmp_path, env, mon
     assert report["per_plugin"]["demo"]["release_ready"] is False
     assert report["per_plugin"]["demo"]["missing_skills"] == ["other-skill"]
     md = (series / "report.md").read_text(encoding="utf-8")
-    assert "Plugins ready for 1.0.0: none" in md and "1 of 2 skills with cases not in the series" in md
+    assert "Plugins ready for release: none" in md and "1 of 2 skills with cases not in the series" in md

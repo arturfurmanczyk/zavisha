@@ -1,34 +1,60 @@
-"""R36b: the guard lets a merge into main/master through only right after the user's click on "Merge into main"."""
+"""R36b and ruling R44: a git or gh command that may change main/master is blocked unless it is clearly safe; right
+after the user's click on "Merge into main" only a short allow-list of plain shapes runs."""
 from __future__ import annotations
 
 import json
 import shutil
 import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from zavisha_core import merge_click
 from zavisha_core.guard import decide
-from zavisha_core.merge_click import ANY, CLICKS_FILE, check, find_merges, is_plain, mentions_merge
+from zavisha_core.merge_click import ANY, CLICKS_FILE, allowed_shape, check, find_touches, is_plain, mentions_merge
 from test_approval_click import answer, ask, meta, other_tool, queued, typed, typed_list, write_transcript
 
 QUESTION = "Merge zavisha/upgrade into main?"
+GIT = shutil.which("git")
+needs_git = pytest.mark.skipif(GIT is None, reason="git is not installed")
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def on_branch(monkeypatch):
-    """The checked-out branch, as git would report it; tests set `branch["name"]` (None: git cannot tell)."""
+    """Opt-in fake of the checked-out branch; tests set `on_branch["name"]` (None: git cannot tell)."""
     state = {"name": "main"}
     monkeypatch.setattr(merge_click, "current_branch", lambda folder: state["name"])
     return state
 
 
-def clicked(tmp_path: Path, label: str = "Merge into main (Recommended)", after: list[dict] | None = None,
-            labels: tuple[str, ...] | None = None) -> str:
-    labels = labels or (label, "Leave the branch")
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run([GIT, "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True,
+                   capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path) -> Path:
+    """A real repository on branch `feature`, with `main` checked out in a worktree at "<tmp>/space dir"."""
+    if GIT is None:
+        pytest.skip("git is not installed")
+    r = tmp_path / "repo"
+    r.mkdir()
+    subprocess.run([GIT, "init", "-q", "-b", "main", str(r)], check=True)
+    _git(r, "commit", "-q", "--allow-empty", "-m", "x")
+    _git(r, "switch", "-q", "-c", "feature")
+    _git(r, "worktree", "add", "-q", str(tmp_path / "space dir"), "main")
+    return r
+
+
+def clicked(tmp_path: Path, label: str = "Merge into main (Recommended)", after: list[dict] | None = None) -> str:
+    labels = (label, "Leave the branch")
     return str(write_transcript(tmp_path, [typed("merge it"), ask("toolu_m", QUESTION, labels),
                                            answer("toolu_m", label, QUESTION), *(after or [])]))
+
+
+def no_click(tmp_path: Path) -> str:
+    return str(write_transcript(tmp_path, [typed("please merge it into main"), *other_tool("toolu_2")]))
 
 
 def project(tmp_path: Path) -> Path:
@@ -44,77 +70,144 @@ def used(root: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
 
 
-def run(command: str, transcript: str | None, root: Path):
-    return check(command, transcript, root, root)
+def run(command: str, transcript: str | None, root: Path, tool: str = "Bash", cwd: Path | None = None):
+    return check(command, transcript, root, cwd or root, tool)
 
 
-# --- the brief's cases --------------------------------------------------------
+# --- review probes on a real repository (feature checked out, main in a worktree) ------------------------------
+
+TOUCHING_ON_FEATURE = [
+    # C1: a branch switch before a merge or push
+    "git checkout main && git merge feature", "git switch main; git merge feature", "git checkout main && git push",
+    "git checkout main && git push origin", "git switch main\ngit merge feature", "git worktree add ../w main && git merge x",
+    "gh pr checkout 3 && git merge feature", "cd ../other && git merge feature", "Set-Location ..; git merge feature",
+    "pushd ../x; git push",
+    # I2: quoted -C values; -C, --git-dir and --work-tree make the branch unknown
+    'git -C "../space dir" merge feature', "git -C ../nodir merge feature", "git --git-dir=../r/.git merge x",
+    "git --work-tree ../w merge x",
+    # I3
+    "git -c alias.m=merge m feature", "git -c alias.p=push p origin main", "GIT_DIR=/other/.git git merge feature",
+    "$env:GIT_DIR='x'; git merge feature", "export GIT_WORK_TREE=/x; git merge feature", "git fetch . feature:main",
+    "git fetch origin +feature:refs/heads/master", "git branch -f main feature", "git branch -M master",
+    "git update-ref refs/heads/main feature", "gh api -X PUT repos/o/r/pulls/1/merge",
+    "gh api graphql -f query=mutation{mergePullRequest}", "git reset --hard main", "git rebase main", "git cherry-pick main",
+    "git merge main", "git pull origin main", "git revert main", "git am --onto main x",
+    # M6 and wrappers
+    "git.cmd push origin main", "git.bat push origin main", '& "C:/Program Files/Git/cmd/git.exe" push origin main',
+    "Start-Process git -ArgumentList 'push','origin','main'", "bash -c 'git push origin main'",
+    "powershell -Command \"git push origin master\"", "cmd /c git push origin main", "sudo git push origin main",
+    "env X=1 git merge main", "wsl git push origin main",
+    # pushes and the PR merge
+    "gh pr merge 10 --squash --delete-branch", "gh -R me/repo pr merge 3", "git push origin +HEAD:main",
+    "git push --force origin main", "git push origin feature:refs/heads/master", "git push origin :main",
+    "git push --delete origin main", "git push --all origin", "git push --mirror", "git push origin HEAD:main",
+    # unknown subcommands and unbalanced quoting
+    "git flow release finish", "git m feature", 'git merge "unbalanced',
+]
+SAFE_ON_FEATURE = [
+    "git push origin feature", "git push", "git push -u origin feature", "git merge other", "git pull",
+    "git pull . other", "git reset --hard HEAD~1", "git rebase origin/main", "git merge origin/main", "git log main",
+    "git diff main...feature", "git status", "git fetch origin", "git fetch origin main", "git show main:README.md",
+    "git branch", "git branch -d old", "git checkout -- file.txt", "git switch -c new",
+    "git commit -m 'note: git push origin main later'", 'rg "gh pr merge" docs', "echo merge into main",
+    "gh pr create --base main", "gh pr view 12", "git worktree list", "git merge-base main HEAD", "git stash",
+    "Start-Process git -ArgumentList 'merge','other'", "git --version", "git",
+]
 
 
-@pytest.mark.parametrize("command", ["git merge zavisha/upgrade", "git push origin main", "gh pr merge 12 --squash"])
-def test_blocked_without_a_click(tmp_path, command):
+@needs_git
+@pytest.mark.parametrize("command", TOUCHING_ON_FEATURE)
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_probe_touches_the_default_branch_and_blocks_without_a_click(repo, tmp_path, command, tool):
+    if tool == "PowerShell" and "\\" in command:
+        pytest.skip("Bash only")
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block and not d.allow, (tool, command)
+    assert "command to type" in d.reason
+
+
+@needs_git
+@pytest.mark.parametrize("command", SAFE_ON_FEATURE)
+def test_reads_and_feature_branch_work_stay_allowed(repo, tmp_path, command):
+    for tool in ("Bash", "PowerShell"):
+        assert run(command, no_click(tmp_path), repo, tool) is None, (tool, command)
+        assert not decide({"tool_name": tool, "cwd": str(repo), "tool_input": {"command": command}}, repo).block
+
+
+@needs_git
+@pytest.mark.parametrize("command", ["git pull . feature", "git pull origin feature", "git push origin feature",
+                                     "git reset --hard feature", "git merge --continue", "git push", "git rebase x",
+                                     "git merge feature", "git cherry-pick abc", "git am p.patch", "git revert HEAD"])
+def test_ref_changing_verbs_on_main_touch_it(repo, tmp_path, command):
+    main_tree = tmp_path / "space dir"
+    d = run(command, no_click(tmp_path), main_tree, cwd=main_tree)
+    assert d is not None and d.block, command
+
+
+@needs_git
+@pytest.mark.parametrize("command", ["git pull", "git pull origin", "git pull --ff-only", "git fetch origin", "git status",
+                                     "git log", "git commit -m x", "git merge --abort", "git push --tags", "git branch",
+                                     "git switch feature"])
+def test_plain_reads_and_updates_on_main_stay_allowed(repo, tmp_path, command):
+    main_tree = tmp_path / "space dir"
+    assert run(command, no_click(tmp_path), main_tree, cwd=main_tree) is None, command
+
+
+# --- after a click: only the plain shapes run ---------------------------------------------------------------------
+
+
+@needs_git
+def test_merge_on_the_clicked_branch_is_allowed_in_a_real_repo(repo, tmp_path):
+    main_tree = tmp_path / "space dir"
     root = project(tmp_path)
-    t = str(write_transcript(tmp_path, [typed("please merge it into main"), *other_tool("toolu_2")]))
-    d = run(command, t, root)
+    d = run("git merge --no-ff feature", clicked(tmp_path), root, cwd=main_tree)
+    assert d.allow and not d.block
+    assert used(root)[0]["kind"] == "merge" and used(root)[0]["target"] == "main"
+
+
+@needs_git
+def test_merge_on_a_feature_branch_after_the_click_is_not_a_merge_into_main(repo, tmp_path):
+    # `git merge other` on feature does not touch main at all; `git merge main` does, and is not an allowed shape
+    root = project(tmp_path)
+    assert run("git merge other", clicked(tmp_path), root, cwd=repo) is None
+    d = run("git merge main", clicked(tmp_path), root, cwd=repo)
+    assert d.block and "not one of them" in d.reason
+
+
+@needs_git
+def test_chained_switch_and_merge_stays_blocked_after_the_click(repo, tmp_path):
+    root = project(tmp_path)
+    d = run("git switch main && git merge feature", clicked(tmp_path), root, cwd=repo)
     assert d.block and not d.allow
-    assert "Merge into main" in d.reason and "command to type" in d.reason
     assert used(root) == []
 
 
-@pytest.mark.parametrize("command", ["git merge zavisha/upgrade", "git push origin main", "gh pr merge 12 --squash",
-                                     "git push origin HEAD:main"])
-def test_allowed_right_after_the_click(tmp_path, command):
+@pytest.mark.parametrize("command", ["git push origin main", "git push main", "git push origin HEAD:main",
+                                     "gh pr merge", "gh pr merge 12", "gh pr merge 12 --squash --delete-branch",
+                                     "gh pr merge https://github.com/o/r/pull/3 --rebase"])
+def test_allowed_shapes_after_a_click(tmp_path, on_branch, command):
+    on_branch["name"] = "feature/x"
     root = project(tmp_path)
     d = run(command, clicked(tmp_path), root)
-    assert d.allow and not d.block
-    rows = used(root)
-    assert len(rows) == 1 and rows[0]["tool_use_id"] == "toolu_m" and rows[0]["target"] == "main"
-    assert rows[0]["command"] == command and rows[0]["time"]
+    assert d.allow and not d.block, command
+    assert len(used(root)) == 1 and used(root)[0]["command"] == command
 
 
-@pytest.mark.parametrize("label", ["Merge into main", "Scal do main", "Scal do main (zalecane)", "Merge into main: zavisha/upgrade"])
-def test_english_and_polish_labels(tmp_path, label):
+@pytest.mark.parametrize("command", [
+    "git push --force origin main", "git push -f origin main", "git push --force-with-lease origin main",
+    "git push origin :main", "git push origin --delete main", "git push -d origin main", "git push --mirror origin",
+    "git push --all origin", "git push --prune origin main", "git push origin +feature:main", "git push origin +HEAD:main",
+    "git push origin feature:main", "git push upstream main", "git push -u origin main", "git push origin main master",
+    "git merge -X theirs feature", "git merge a b", "git merge", "git reset --hard feature", "git branch -f main x",
+    "git update-ref refs/heads/main x", "git fetch . feature:main", "gh pr merge 3 --admin", "gh pr merge 3 --squash --merge",
+    "gh api -X PUT repos/o/r/pulls/1/merge", "git -C ../x merge feature", "git -c alias.m=merge m x",
+    "bash -c 'git push origin main'", "git.exe push origin main",
+])
+def test_other_shapes_stay_blocked_after_a_click(tmp_path, on_branch, command):
     root = project(tmp_path)
-    assert run("git merge zavisha/upgrade", clicked(tmp_path, label), root).allow
-
-
-def test_the_click_is_used_once(tmp_path):
-    root = project(tmp_path)
-    t = clicked(tmp_path)
-    assert run("git merge zavisha/upgrade", t, root).allow
-    second = run("git push origin main", t, root)
-    assert second.block and "already used" in second.reason
-    assert len(used(root)) == 1
-
-
-def test_same_click_in_parallel_calls_allows_only_one(tmp_path):
-    from concurrent.futures import ThreadPoolExecutor
-
-    root = project(tmp_path)
-    t = clicked(tmp_path)
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        decisions = list(pool.map(lambda _: run("git merge zavisha/upgrade", t, root), range(8)))
-    assert sum(d.allow for d in decisions) == 1
-
-
-@pytest.mark.parametrize("message", [typed("wait"), typed_list("no, stop"), queued("do not merge")])
-def test_a_typed_message_after_the_click_blocks(tmp_path, message):
-    root = project(tmp_path)
-    d = run("git merge zavisha/upgrade", clicked(tmp_path, after=[*other_tool("toolu_2"), message]), root)
-    assert d.block and not d.allow
+    d = run(command, clicked(tmp_path), root)
+    assert d.block and not d.allow, command
     assert used(root) == []
-
-
-@pytest.mark.parametrize("name", ["Write", "Edit"])
-def test_a_file_edit_after_the_click_blocks(tmp_path, name):
-    root = project(tmp_path)
-    assert run("git merge zavisha/upgrade", clicked(tmp_path, after=other_tool("toolu_2", name)), root).block
-
-
-def test_other_tools_after_the_click_do_not_matter(tmp_path):
-    root = project(tmp_path)
-    t = clicked(tmp_path, after=[*other_tool("toolu_2", "Bash"), meta(), *other_tool("toolu_3", "Read")])
-    assert run("git merge zavisha/upgrade", t, root).allow
 
 
 @pytest.mark.parametrize("command", [
@@ -123,14 +216,106 @@ def test_other_tools_after_the_click_do_not_matter(tmp_path):
     "git merge $(git branch --show-current)", "git merge $branch", "git merge `echo x`", "git merge x\necho hi",
     "cd ../other && git merge zavisha/upgrade", "& git push origin main",
 ])
-def test_a_chained_command_blocks(tmp_path, command):
+def test_a_chained_command_blocks(tmp_path, on_branch, command):
     root = project(tmp_path)
     d = run(command, clicked(tmp_path), root)
     assert d.block and not d.allow
     assert used(root) == []
 
 
-def test_a_click_on_approve_does_not_allow_a_merge(tmp_path):
+# --- the click --------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", ["git merge zavisha/upgrade", "git push origin main", "gh pr merge 12 --squash"])
+def test_blocked_without_a_click(tmp_path, on_branch, command):
+    root = project(tmp_path)
+    d = run(command, no_click(tmp_path), root)
+    assert d.block and not d.allow
+    assert "Merge into main" in d.reason and "command to type" in d.reason
+    assert used(root) == []
+
+
+@pytest.mark.parametrize("label", ["Merge into main", "Scal do main", "Scal do main (zalecane)", "Merge into main: zavisha/upgrade"])
+def test_english_and_polish_labels(tmp_path, on_branch, label):
+    root = project(tmp_path)
+    assert run("git merge zavisha/upgrade", clicked(tmp_path, label), root).allow
+
+
+def test_the_click_is_used_once(tmp_path, on_branch):
+    root = project(tmp_path)
+    t = clicked(tmp_path)
+    assert run("gh pr merge 3", t, root).allow
+    second = run("gh pr merge 3", t, root)
+    assert second.block and "already used" in second.reason
+    assert run("git push origin main", t, root).block  # a push after a PR merge is not part of the click
+    assert len(used(root)) == 1
+
+
+def test_one_merge_then_one_push_of_the_same_branch(tmp_path, on_branch):
+    root = project(tmp_path)
+    t = clicked(tmp_path)
+    assert run("git merge zavisha/upgrade", t, root).allow
+    assert run("git push origin master", t, root).block  # another branch
+    assert run("git push origin main", t, root).allow
+    assert run("git push origin main", t, root).block
+    assert run("git merge zavisha/upgrade", t, root).block
+    assert [u["kind"] for u in used(root)] == ["merge", "push"]
+
+
+def test_push_first_then_merge_is_not_allowed(tmp_path, on_branch):
+    root = project(tmp_path)
+    t = clicked(tmp_path)
+    assert run("git push origin main", t, root).allow
+    assert run("git merge zavisha/upgrade", t, root).block
+
+
+def test_the_push_after_the_merge_must_come_within_ten_minutes(tmp_path, on_branch):
+    root = project(tmp_path)
+    t = clicked(tmp_path)
+    old = (datetime.now(timezone.utc) - timedelta(minutes=11)).isoformat(timespec="seconds")
+    (root / CLICKS_FILE).parent.mkdir(parents=True)
+    (root / CLICKS_FILE).write_text(json.dumps({"tool_use_id": "toolu_m", "target": "main", "kind": "merge",
+                                                "command": "git merge x", "time": old}) + "\n", encoding="utf-8")
+    assert run("git push origin main", t, root).block
+
+
+def test_a_user_message_between_merge_and_push_blocks_the_push(tmp_path, on_branch):
+    root = project(tmp_path)
+    assert run("git merge zavisha/upgrade", clicked(tmp_path), root).allow
+    assert run("git push origin main", clicked(tmp_path, after=[typed("wait")]), root).block
+
+
+def test_same_click_in_parallel_calls_allows_only_one(tmp_path, on_branch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    root = project(tmp_path)
+    t = clicked(tmp_path)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        decisions = list(pool.map(lambda _: run("gh pr merge 3", t, root), range(8)))
+    assert sum(d.allow for d in decisions) == 1
+
+
+@pytest.mark.parametrize("message", [typed("wait"), typed_list("no, stop"), queued("do not merge")])
+def test_a_typed_message_after_the_click_blocks(tmp_path, on_branch, message):
+    root = project(tmp_path)
+    d = run("git merge zavisha/upgrade", clicked(tmp_path, after=[*other_tool("toolu_2"), message]), root)
+    assert d.block and not d.allow
+    assert used(root) == []
+
+
+@pytest.mark.parametrize("name", ["Write", "Edit"])
+def test_a_file_edit_after_the_click_blocks(tmp_path, on_branch, name):
+    root = project(tmp_path)
+    assert run("git merge zavisha/upgrade", clicked(tmp_path, after=other_tool("toolu_2", name)), root).block
+
+
+def test_other_tools_after_the_click_do_not_matter(tmp_path, on_branch):
+    root = project(tmp_path)
+    t = clicked(tmp_path, after=[*other_tool("toolu_2", "Bash"), meta(), *other_tool("toolu_3", "Read")])
+    assert run("git merge zavisha/upgrade", t, root).allow
+
+
+def test_a_click_on_approve_does_not_allow_a_merge(tmp_path, on_branch):
     root = project(tmp_path)
     t = str(write_transcript(tmp_path, [ask("toolu_a", "Approve knowledge/product.md?", ("Approve knowledge/product.md",)),
                                         answer("toolu_a", "Approve knowledge/product.md", "Approve knowledge/product.md?")]))
@@ -141,38 +326,16 @@ def test_a_click_on_approve_does_not_allow_a_merge(tmp_path):
 
 @pytest.mark.parametrize("label", ["Leave the branch", "Merge into maintenance", "Merge into", "merge into main",
                                    "Merge into mainline", "Merge into main/x"])
-def test_other_or_lookalike_labels_do_not_allow(tmp_path, label):
+def test_other_or_lookalike_labels_do_not_allow(tmp_path, on_branch, label):
     root = project(tmp_path)
     assert run("git merge zavisha/upgrade", clicked(tmp_path, label), root).block
 
 
-def test_free_text_equal_to_the_merge_label_does_not_count(tmp_path):
+def test_free_text_equal_to_the_merge_label_does_not_count(tmp_path, on_branch):
     root = project(tmp_path)
     t = str(write_transcript(tmp_path, [ask("toolu_m", QUESTION, ("Leave the branch",)),
                                         answer("toolu_m", "Merge into main", QUESTION)]))
     assert run("git merge zavisha/upgrade", t, root).block
-
-
-@pytest.mark.parametrize("command", ["gh pr merge 12 --squash", "gh pr merge", "gh -R me/repo pr merge 3", "gh.exe pr merge 4 --merge"])
-def test_gh_pr_merge_is_matched(command):
-    assert find_merges(command, Path(".")) == [merge_click.Merge("gh", ANY)]
-
-
-@pytest.mark.parametrize("command", ["git push origin HEAD:main", "git push origin main", "git push -f origin x:refs/heads/main",
-                                     "git push origin +HEAD:main", "git push --set-upstream origin main", "git push origin :main",
-                                     "git push --delete origin main", 'git push "origin" "HEAD:main"'])
-def test_git_push_to_main_is_matched(on_branch, command):
-    on_branch["name"] = "feature/x"
-    merges = find_merges(command, Path("."))
-    assert [m.targets for m in merges] == [frozenset({"main"})], command
-
-
-def test_git_merge_on_a_feature_branch_is_not_matched(tmp_path, on_branch):
-    on_branch["name"] = "zavisha/upgrade"
-    root = project(tmp_path)
-    assert find_merges("git merge main", root) == []
-    assert run("git merge main", None, root) is None
-    assert not decide({"tool_name": "Bash", "cwd": str(root), "tool_input": {"command": "git merge main"}}, root).block
 
 
 def test_a_merge_to_master_after_a_main_click_is_blocked(tmp_path, on_branch):
@@ -183,10 +346,21 @@ def test_a_merge_to_master_after_a_main_click_is_blocked(tmp_path, on_branch):
     on_branch["name"] = "master"
     assert run("git merge zavisha/upgrade", t, root).block
     assert used(root) == []
-    # and the other way round
     t2 = clicked(tmp_path, "Merge into master")
     assert run("git push origin main", t2, root).block
     assert run("git merge zavisha/upgrade", t2, root).allow
+
+
+def test_merge_needs_the_clicked_branch_checked_out(tmp_path, on_branch):
+    root = project(tmp_path)
+    on_branch["name"] = None  # unknown: touches main, but the merge needs main checked out
+    assert run("git merge zavisha/upgrade", clicked(tmp_path), root).block
+    on_branch["name"] = "feature/x"  # a merge into the feature branch does not touch main at all
+    assert run("git merge zavisha/upgrade", clicked(tmp_path), root) is None
+    assert used(root) == []
+
+
+# --- errors -------------------------------------------------------------------------------------------------------
 
 
 def assert_unchecked(d) -> None:
@@ -194,7 +368,7 @@ def assert_unchecked(d) -> None:
     assert "could not be checked" in d.reason and "command to type" in d.reason
 
 
-def test_every_transcript_error_blocks(tmp_path):
+def test_every_transcript_error_blocks(tmp_path, on_branch):
     root = project(tmp_path)
     command = "git merge zavisha/upgrade"
     assert_unchecked(run(command, None, root))
@@ -206,8 +380,7 @@ def test_every_transcript_error_blocks(tmp_path):
     bad_bytes = tmp_path / "bad.jsonl"
     bad_bytes.write_bytes(b"\xff\xfe\n")
     assert_unchecked(run(command, str(bad_bytes), root))
-    no_message = clicked(tmp_path, after=[{"type": "user", "content": "odd"}])
-    assert_unchecked(run(command, no_message, root))
+    assert_unchecked(run(command, clicked(tmp_path, after=[{"type": "user", "content": "odd"}]), root))
     not_object = Path(clicked(tmp_path))
     not_object.write_bytes(not_object.read_bytes() + b"[1, 2]\n")
     assert_unchecked(run(command, str(not_object), root))
@@ -217,14 +390,14 @@ def test_every_transcript_error_blocks(tmp_path):
     assert used(root) == []
 
 
-def test_a_broken_used_clicks_file_blocks(tmp_path):
+def test_a_broken_used_clicks_file_blocks(tmp_path, on_branch):
     root = project(tmp_path)
     (root / CLICKS_FILE).parent.mkdir(parents=True)
     (root / CLICKS_FILE).write_text("garbage\n", encoding="utf-8")
     assert_unchecked(run("git merge zavisha/upgrade", clicked(tmp_path), root))
 
 
-def test_an_internal_error_blocks_a_merge(tmp_path, monkeypatch):
+def test_an_internal_error_blocks_a_merge(tmp_path, on_branch, monkeypatch):
     root = project(tmp_path)
 
     def boom(*_a, **_k):
@@ -232,62 +405,33 @@ def test_an_internal_error_blocks_a_merge(tmp_path, monkeypatch):
 
     monkeypatch.setattr(merge_click, "latest_click", boom)
     assert_unchecked(run("git merge zavisha/upgrade", clicked(tmp_path), root))
-    monkeypatch.setattr(merge_click, "find_merges", boom)
-    assert_unchecked(run("git push origin main", clicked(tmp_path), root))
+    monkeypatch.setattr(merge_click, "find_touches", boom)
+    assert_unchecked(run("git status", clicked(tmp_path), root))
     assert run("ls -la", clicked(tmp_path), root) is None
 
 
-# --- what is and is not a merge -------------------------------------------------
+# --- units --------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("command", [
-    "git pull", "git pull origin main", "git status", "git switch main", "git merge-base main HEAD", "git log main",
-    "git push origin feature/x", "git push -u origin zavisha/upgrade", "git push origin main:feature/x", "git fetch origin main",
-    "gh pr create --base main", "gh pr view 12", "git commit -m 'feat(guard): merge only after a click'", "git merge --abort",
-    "git diff main...HEAD", "echo merge into main",
-])
-def test_not_a_merge(command, on_branch):
-    on_branch["name"] = "main" if "pull" in command or "abort" in command else "feature/x"
-    assert find_merges(command, Path(".")) == [], command
-
-
-@pytest.mark.parametrize("command", ["git push", "git push origin", "git push origin HEAD", "git push -u origin"])
-def test_a_bare_push_on_main_is_a_merge_and_on_a_feature_branch_is_not(command, on_branch):
-    assert [m.targets for m in find_merges(command, Path("."))] == [frozenset({"main"})]
-    on_branch["name"] = "feature/x"
-    assert find_merges(command, Path(".")) == []
-
-
-def test_unknown_branch_counts_as_a_merge_and_either_click_fits(tmp_path, on_branch):
+def test_unknown_branch_counts_and_either_click_fits_a_pr_merge(tmp_path, on_branch):
     on_branch["name"] = None
+    assert [t.targets for t in find_touches("git merge x", Path("."))] == [ANY]
     root = project(tmp_path)
-    assert [m.targets for m in find_merges("git merge x", root)] == [ANY]
-    assert run("git merge x", clicked(tmp_path, "Merge into master"), root).allow
+    assert run("gh pr merge 4", clicked(tmp_path, "Merge into master"), root).allow
 
 
-@pytest.mark.parametrize("command", ["git push --all origin", "git push --mirror", "GIT PUSH ORIGIN MAIN", "git.exe push origin main",
-                                     "C:/Program Files/Git/cmd/git.exe merge x", "git -C ../repo merge x", "git -c core.x=1 push origin main",
-                                     "git --git-dir=../r/.git merge x", "bash -c 'git push origin main'",
-                                     "powershell -Command \"git push origin master\""])
-def test_conservative_matches(command):
-    assert find_merges(command, Path(".")), command
-
-
-def test_git_dir_option_makes_the_branch_unknown(on_branch):
-    on_branch["name"] = "feature/x"
-    assert [m.targets for m in find_merges("git --git-dir=../r/.git merge x", Path("."))] == [ANY]
-    assert find_merges("git merge x", Path(".")) == []
-
-
-def test_cd_before_the_merge_makes_the_branch_unknown(on_branch):
-    on_branch["name"] = "feature/x"
-    assert [m.targets for m in find_merges("cd ../main-repo; git merge x", Path("."))] == [ANY]
+def test_allowed_shape_unit():
+    assert allowed_shape("git merge --no-ff --no-edit feature") == ("merge", None)
+    assert allowed_shape('git push origin "HEAD:master"') == ("push", "master")
+    assert allowed_shape("gh pr merge 3 --merge") == ("gh", None)
+    for c in ("git merge main", "git push origin main:main", "git push", "gh pr merge 3 4", "git merge x && y"):
+        assert allowed_shape(c) is None, c
 
 
 def test_is_plain():
     assert is_plain("git merge zavisha/upgrade")
     assert is_plain('git push origin "HEAD:main"')
-    for c in ("git merge a && x", "git merge a\u201d", "git merge a\tb", "git merge (x)", "git merge $x"):
+    for c in ("git merge a && x", "git merge a\u201d", "git merge a\tb", "git merge (x)", "git merge $x", 'git merge "a'):
         assert not is_plain(c), c
 
 
@@ -297,11 +441,11 @@ def test_mentions_merge():
     assert not mentions_merge("git status")
 
 
-# --- wired into the guard --------------------------------------------------------
+# --- wired into the guard -----------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
-def test_guard_blocks_and_allows_through_the_click(tmp_path, tool):
+def test_guard_blocks_and_allows_through_the_click(tmp_path, on_branch, tool):
     root = project(tmp_path)
     hook = {"tool_name": tool, "cwd": str(root), "tool_input": {"command": "git push origin main"}}
     assert decide({**hook, "transcript_path": str(write_transcript(tmp_path, [typed("merge")]))}, root).block
@@ -319,20 +463,10 @@ def test_guard_approval_route_is_unchanged_by_a_merge_click(tmp_path):
     assert d.block and "Approve" in d.reason
 
 
-def test_real_git_branch_detection(tmp_path, monkeypatch):
-    git = shutil.which("git")
-    if git is None:
-        pytest.skip("git is not installed")
-    monkeypatch.undo()  # the real current_branch
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run([git, "init", "-q", "-b", "main", str(repo)], check=True)
-    subprocess.run([git, "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"],
-                   check=True)
-    assert merge_click.current_branch(repo) == "main"
-    assert find_merges("git merge x", repo)
-    subprocess.run([git, "-C", str(repo), "switch", "-q", "-c", "feature/x"], check=True)
-    assert find_merges("git merge x", repo) == []
+@needs_git
+def test_real_git_branch_detection(repo, tmp_path):
+    assert merge_click.current_branch(repo) == "feature"
+    assert merge_click.current_branch(tmp_path / "space dir") == "main"
     assert merge_click.current_branch(tmp_path / "not-a-repo") is None
 
 

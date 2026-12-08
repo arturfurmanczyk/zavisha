@@ -167,6 +167,8 @@ uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
 
 Dodatkowo: `native` (sprawdzenie zgodności z `claude plugin eval`, `--runs N`; potem uruchom `grade --judge claude-batch`, żeby obie strony ocenił ten sam sędzia) `local` (te same skille na lokalnym modelu Ollama) i `fork` (kopia serii, w której zapisane odpowiedzi ocenia się ponownie po zmianie przypadków; bezpłatny, odmawia, gdy zmienił się skill). `grade --judge codex` i `--judge ollama` nie kosztują pieniędzy za API; `grade --judge none` uruchamia tylko oceny deterministyczne (bez klucza, bez sieci, bez `--max-usd`).
 
+Po serii `/zavisha:skill-release` czyta raport i podaje polecenia, które wpisujesz sam, aby poświadczyć każdy gotowy skill (z katalogu głównego repozytorium: `uv run --script plugins/zavisha/scripts/skill_attest.py attest --plugin <p> --skill <s> --report <seria>/report.json --version <wersja pluginu> --by <imię>`, gdzie wersja to ta z `plugins/<p>/.claude-plugin/plugin.json`; agenci mają zablokowany ten skrypt i zapis `attestation.yml`, tak jak zatwierdzanie); `skill_eval.py status --attestations` pokazuje aktualne i nieaktualne poświadczenia. Plugin wychodzi w swojej wersji dopiero wtedy, gdy każdy skill z przypadkami ewaluacji ma aktualne poświadczenie dla tej wersji.
+
 Wymagania:
 
 - Klucz API Anthropic w zmiennej środowiskowej użytkownika `ZAVISHA`. Nie ustawiaj globalnie `ANTHROPIC_API_KEY`: przełączyłoby to samego Claude Code na rozliczanie przez API. Skrypty czytają klucz tylko z `ZAVISHA` i nigdy go nie wypisują; nie wklejaj go do czatu.

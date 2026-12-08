@@ -393,7 +393,7 @@ def test_claude_md_block_has_next_steps_rule():
 def test_block_has_guided_steps_rule():
     block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
     assert "Never ask the user to type or run a command, except a merge the guard blocked" in block
-    assert 'Merge into `main`/`master` only right after the user\'s click on "Merge into main"' in block
+    assert 'offer the merge as a click: an option "Merge into main"' in block
     assert "except approval" not in block
     assert 'Run an approval only right after the user\'s click on "Approve <file>" for that file, never on your own.' in block
     assert "never stash, move or delete" in block

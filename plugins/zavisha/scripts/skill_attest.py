@@ -4,7 +4,7 @@
 # ///
 """Human-only skill attestation, typed from the repository root:
   uv run --script plugins/zavisha/scripts/skill_attest.py attest --plugin <p> --skill <s>
-      --report <eval-results>/<plan>/<series>/report.json --version 1.0.0 --by <name>
+      --report <eval-results>/<plan>/<series>/report.json --version <the plugin version in plugin.json> --by <name>
 
 Type it yourself, like the approval script: in the Claude Code CLI with the '!' prefix, in the desktop app or
 an IDE in a terminal. Agents are blocked from it. It writes plugins/<p>/evals/<s>/attestation.yml only when the
@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--plugin", required=True)
     a.add_argument("--skill", required=True)
     a.add_argument("--report", required=True, help="report.json of a series that evaluated this skill")
-    a.add_argument("--version", required=True, help="plugin version the attestation is for, e.g. 1.0.0")
+    a.add_argument("--version", required=True, help="plugin version the attestation is for: the version in the plugin's plugin.json, e.g. 1.1.0")
     a.add_argument("--by", required=True, help="name of the person who decides")
     a.add_argument("--plugins-root", default=None,
                    help="the repository's plugins folder (default: ./plugins, so run from the repository root)")

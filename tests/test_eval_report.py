@@ -590,14 +590,14 @@ def test_plugin_ready_only_when_every_skill_with_cases_is_in_the_series(tmp_path
     full_skill(tmp_path, skill="b")
     r = build_report(tmp_path, plugin_skills={"pl": ["a", "b"]})
     assert r.per_plugin["pl"]["release_ready"] is True and r.per_plugin["pl"]["missing_skills"] == []
-    assert "Plugins ready for 1.0.0: pl" in render_markdown(r)
+    assert "Plugins ready for release: pl" in render_markdown(r)
 
     r = build_report(tmp_path, plugin_skills={"pl": ["a", "b", "c", "d"]})
     pl = r.per_plugin["pl"]
     assert pl["release_ready"] is False and pl["complete"] is False
     assert pl["missing_skills"] == ["c", "d"] and pl["skills_with_cases"] == ["a", "b", "c", "d"]
     md = render_markdown(r)
-    assert "Plugins ready for 1.0.0: none" in md
+    assert "Plugins ready for release: none" in md
     assert "partial series: pl (2 of 4 skills with cases not in the series)" in md
 
 

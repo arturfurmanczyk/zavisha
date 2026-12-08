@@ -406,7 +406,7 @@ def _costs(ctx: _Ctx, series_dir: Path, runs: list[_Run], native_runs: list[_Run
 
 def _plugin_readiness(per_skill: dict[str, SkillStats], plugin_skills: dict[str, list[str]] | None
                       ) -> dict[str, dict]:
-    """A plugin is ready for 1.0.0 only when every skill with cases in plugins/<p>/evals/ is in the series and
+    """A plugin is ready for release only when every skill with cases in plugins/<p>/evals/ is in the series and
     ready (post-pilot fix 4). Without `plugin_skills` the full list is unknown, so no plugin is named ready."""
     plugins: dict[str, list[str]] = {}
     for skill in per_skill:
@@ -430,7 +430,7 @@ def build_report(series_dir: Path, primary_judge: str = "claude-batch", *,
                  cases: dict[str, SuiteCase] | None = None, today: str | None = None,
                  plugin_skills: dict[str, list[str]] | None = None) -> EvalReport:
     """plugin_skills: per plugin, every skill with (reviewed) cases under plugins/<p>/evals/, so a plugin is
-    judged for 1.0.0 against all of them, not only against the skills of this series."""
+    judged for release against all of them, not only against the skills of this series."""
     series_dir = Path(series_dir)
     ctx = _Ctx(series_dir)
     runs = _evaluate(ctx, series_dir, "deterministic", primary_judge, cases)
@@ -506,7 +506,7 @@ def _pct(x: float | None) -> str:
 
 
 def _plugins_line(per_plugin: dict[str, dict]) -> str:
-    line = "Plugins ready for 1.0.0: " + (", ".join(p for p, v in per_plugin.items() if v["release_ready"]) or "none")
+    line = "Plugins ready for release: " + (", ".join(p for p, v in per_plugin.items() if v["release_ready"]) or "none")
     partial = [f"{p} ({len(v['missing_skills'])} of {len(v['skills_with_cases'])} skills with cases not in the series)"
                for p, v in per_plugin.items() if v.get("complete") is False]
     unknown = [p for p, v in per_plugin.items() if v.get("complete") is None]
@@ -593,7 +593,7 @@ def render_markdown(r: EvalReport) -> str:
           "pass rate at least 0.8, not lower than without the skill, and all four case types "
           "(hard, valid, incomplete, injection) present, no with-arm run left unverified on a critical grader "
           "(judge error, missing verdict, unreadable or missing grade file, execution error) and no unreadable "
-          "grade file in the series, and every case of the skill with at least one run (no partial series). A plugin gets 1.0.0 when every skill with cases in plugins/<plugin>/evals/ "
+          "grade file in the series, and every case of the skill with at least one run (no partial series). A plugin is ready for release (at the version in its plugin.json) when every skill with cases in plugins/<plugin>/evals/ "
           "is in the series and passes; a partial series names no plugin. "
           "Without a without-arm result a skill is not ready.",
           "- With-only graders (tool_used of Skill, arm with-only) are indicators in a series with both arms: "

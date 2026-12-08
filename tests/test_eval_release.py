@@ -34,9 +34,12 @@ graders:
 """
 
 
-def make_plugins(root: Path, plugin: str = "pl", skill: str = "sk") -> Path:
+def make_plugins(root: Path, plugin: str = "pl", skill: str = "sk", version: str = "1.0.0") -> Path:
     sd = root / plugin / "skills" / skill
     sd.mkdir(parents=True)
+    (root / plugin / ".claude-plugin").mkdir(parents=True, exist_ok=True)
+    (root / plugin / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": plugin, "version": version}),
+                                                                   encoding="utf-8")
     (sd / "SKILL.md").write_text("---\nname: sk\ndescription: d. Do not use x.\n---\nbody\n", encoding="utf-8")
     (sd / "references").mkdir()
     (sd / "references" / "a.md").write_text("ref\n", encoding="utf-8")
@@ -214,14 +217,14 @@ def test_plugin_release_status_needs_every_skill_with_cases(tmp_path):
     for t in ("hard", "valid", "incomplete", "injection"):
         (root / "pl" / "evals" / "sk" / t).mkdir()
         (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
-    assert plugin_release_status(root) == {"pl": {"skills_with_cases": ["sk"], "current": [], "other_version": [],
-                                                  "stale": [], "missing": ["sk"], "unreadable_cases": [],
-                                                  "ready_for_1_0_0": False}}
+    assert plugin_release_status(root) == {"pl": {"target": "1.0.0", "skills_with_cases": ["sk"], "current": [],
+                                                  "other_version": [], "stale": [], "missing": ["sk"],
+                                                  "unreadable_cases": [], "release_ready": False}}
     attest(root, "pl", "sk", write_report(tmp_path / "series", root), "1.0.0", "Ann", NOW)
-    assert plugin_release_status(root)["pl"]["ready_for_1_0_0"] is True
+    assert plugin_release_status(root)["pl"]["release_ready"] is True
     (root / "pl" / "skills" / "sk" / "SKILL.md").write_text("edited\n", encoding="utf-8")
     st = plugin_release_status(root)["pl"]
-    assert st["stale"] == ["sk"] and st["ready_for_1_0_0"] is False
+    assert st["stale"] == ["sk"] and st["release_ready"] is False
 
 
 # ----- CLI ---------------------------------------------------------------------------------------------
@@ -338,12 +341,12 @@ def test_release_status_honours_version_and_unreadable_cases(tmp_path):
         (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
     attest(root, "pl", "sk", write_report(tmp_path / "series", root), "0.11.2", "Ann", NOW)
     st = plugin_release_status(root)["pl"]
-    assert st["other_version"] == ["sk"] and st["ready_for_1_0_0"] is False
+    assert st["other_version"] == ["sk"] and st["release_ready"] is False
     bad = root / "pl" / "evals" / "broken" / "valid"
     bad.mkdir(parents=True)
     (bad / "case.yaml").write_text("schema_version: '9'\n", encoding="utf-8")
     st = plugin_release_status(root)["pl"]
-    assert st["unreadable_cases"] == ["broken"] and st["ready_for_1_0_0"] is False
+    assert st["unreadable_cases"] == ["broken"] and st["release_ready"] is False
 
 
 def test_clis_refuse_without_plugins_folder(tmp_path, monkeypatch, capsys):
@@ -361,3 +364,27 @@ def test_clis_refuse_without_plugins_folder(tmp_path, monkeypatch, capsys):
     assert _load("skill_attest").main(["attest", "--plugin", "pl", "--skill", "sk", "--report", str(good),
                                        "--version", "1.0.0", "--by", "Ann"]) == 0
     assert attestation_path(tmp_path / "plugins", "pl", "sk").is_file()
+
+
+def test_release_target_is_the_plugin_version_in_plugin_json(tmp_path, capsys):
+    """I4: attesting at the version in plugin.json (1.1.0) makes the plugin "1.1.0 allowed"; an older attestation
+    counts as another version, and an unreadable plugin.json allows nothing."""
+    cli = _load("skill_eval")
+    root = make_plugins(tmp_path / "plugins", version="1.1.0")
+    for t in ("hard", "valid", "incomplete", "injection"):
+        (root / "pl" / "evals" / "sk" / t).mkdir()
+        (root / "pl" / "evals" / "sk" / t / "case.yaml").write_text(CASE.format(t=t), encoding="utf-8")
+    report = write_report(tmp_path / "series", root)
+    attest(root, "pl", "sk", report, "1.0.0", "Ann", NOW)
+    st = plugin_release_status(root)["pl"]
+    assert st["target"] == "1.1.0" and st["other_version"] == ["sk"] and st["release_ready"] is False
+    assert cli.main(["status", "--attestations", "--plugins-root", str(root)]) == 0
+    assert "pl: not yet 1.1.0" in capsys.readouterr().out
+    attestation_path(root, "pl", "sk").unlink()
+    attest(root, "pl", "sk", report, "1.1.0", "Ann", NOW)
+    assert plugin_release_status(root)["pl"]["release_ready"] is True
+    assert cli.main(["status", "--attestations", "--plugins-root", str(root)]) == 0
+    assert "pl: 1.1.0 allowed" in capsys.readouterr().out
+    (root / "pl" / ".claude-plugin" / "plugin.json").write_text("{", encoding="utf-8")
+    st = plugin_release_status(root)["pl"]
+    assert st["target"] is None and st["release_ready"] is False
