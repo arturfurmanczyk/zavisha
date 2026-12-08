@@ -48,7 +48,7 @@ claude plugin eval ./plugins/<plugin>
 - A skill with no cases yet is reported as `skipped` by the full check, not passed.
 - A skill with `disable-model-invocation: true` (for example `feedback`) cannot be called through the Skill tool: start its case prompts with the slash form (`/zavisha:feedback ...`).
 - `--case` matches the case name only, and names repeat across skills; to re-run one case, point the runner at a scratch copy of the plugin that holds only that case.
-- First results: `docs/evals/2026-12-plan02-early-eval.md` and `docs/evals/2026-12-plan03-early-eval.md` (analyst skills), `docs/evals/2026-12-plan04-early-eval.md` (architect, Spec Kit, local mode, privacy `full`, doctor and upgrade skills), and `docs/evals/2026-12-new-rules-early-eval.md` (cases for the analyst rules added after 0.3.0).
+- First results: `docs/evals/2026-12-plan02-early-eval.md` and `docs/evals/2026-12-plan03-early-eval.md` (analyst skills), `docs/evals/2026-12-plan04-early-eval.md` (architect, Spec Kit, local mode, privacy `full`, doctor and upgrade skills), `docs/evals/2026-12-new-rules-early-eval.md` (cases for the analyst rules added after 0.3.0), and `docs/evals/2026-12-epics-early-eval.md` (epic cases of `user-stories`).
 
 ## Spec engines
 
