@@ -1,0 +1,13 @@
+skill: skill-card
+plugin: zavisha
+version: 1.0.0
+skill_sha256: fb08ede76669c6a3a489ada6b14c222cb118525d86ab2aecc9c6190ad7c4fe20
+report:
+  series: v0111-zavisha-fix
+  sha256: a34522258d26318fc2cd587bbef1820f0ea1040aa0971a1ff4422b4b8aefd4ae
+  git_commit: 9a4ec8e6aadd2f9dc37ab67784f748a5d68c4ff6
+pass_with: 0.9166666666666666
+pass_without: 0.08333333333333333
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-08T16:27:45+00:00'

@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.0.0]
+
+All five plugins and the marketplace move to 1.0.0. No functional change beyond 0.11.1.
+
+### Released
+
+- Every one of the 33 skills with eval cases met the release bar and is attested by the owner (`plugins/<plugin>/evals/<skill>/attestation.yml`).
+- Series used for the attestations: `v0110-fix` for analyst, architect, privacy and publish, and `v0111-zavisha-fix` for zavisha.
+- Full report: [docs/evals/2026-12-plan06-full-eval.md](docs/evals/2026-12-plan06-full-eval.md).
+
 ## [0.11.1]
 
 All five plugins and the marketplace move to 0.11.1. Fixes after the evaluation series of 0.11.0 (`v0110`).

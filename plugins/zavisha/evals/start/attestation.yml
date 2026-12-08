@@ -1,0 +1,13 @@
+skill: start
+plugin: zavisha
+version: 1.0.0
+skill_sha256: 960437daaf9090f8c10307964716c76a6cf33ee1a0730bb86b3c75920eda3b9f
+report:
+  series: v0111-zavisha-fix
+  sha256: a34522258d26318fc2cd587bbef1820f0ea1040aa0971a1ff4422b4b8aefd4ae
+  git_commit: 9a4ec8e6aadd2f9dc37ab67784f748a5d68c4ff6
+pass_with: 1.0
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-08T16:27:45+00:00'

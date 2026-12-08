@@ -1,0 +1,13 @@
+skill: adr
+plugin: architect
+version: 1.0.0
+skill_sha256: e0612ce53e7302301250d9b15b05b955af4d8d75294a53d77fa5b565a08f04ee
+report:
+  series: v0110-fix
+  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
+  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
+pass_with: 0.9166666666666666
+pass_without: 0.25
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-08T16:27:43+00:00'

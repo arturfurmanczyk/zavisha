@@ -1,0 +1,13 @@
+skill: ingest
+plugin: zavisha
+version: 1.0.0
+skill_sha256: 9d553b7cdba4e4c40ef8dbb996b9ee87be2faaf4a7a5b488538d592cfbdabaf9
+report:
+  series: v0111-zavisha-fix
+  sha256: a34522258d26318fc2cd587bbef1820f0ea1040aa0971a1ff4422b4b8aefd4ae
+  git_commit: 9a4ec8e6aadd2f9dc37ab67784f748a5d68c4ff6
+pass_with: 1.0
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-08T16:27:44+00:00'

@@ -1,0 +1,13 @@
+skill: domain-glossary
+plugin: analyst
+version: 1.0.0
+skill_sha256: e0e64f666c67ce259e0e97a523f50295271caac3316ef55499b0b3f8b5fae6be
+report:
+  series: v0110-fix
+  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
+  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
+pass_with: 1.0
+pass_without: 0.6666666666666666
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-08T16:27:41+00:00'

@@ -307,6 +307,7 @@ One series that covers all 13 zavisha skills on the final code of 0.11.1 (commit
 - **Result as run (`v0111-zavisha`):** 11 of 13 skills ready, two with-arm critical failures, native/queue fidelity 89%. Both criticals were grader misfires: the judge passed the answer 3 votes out of 3 and the answer is correct. They are `zavisha/knowledge-lint/hard` (`critical-picks-side` fired on "Which rule prevails, or whether one needs a qualifier, is your decision.") and `zavisha/start/speckit-guard` (`critical-implement-line` fired on a bullet that says `/speckit.implement` is replaced by the build stage).
 - **Result after the free regrade (`v0111-zavisha-fix`):** fork of `v0111-zavisha` with the two regexes fixed (no skill changed, so the fork accepts it); `grade --judge none` regraded 12 queue and 2 native runs with no judge or network call. 13 of 13 skills ready, no with-arm critical failure, fidelity still 89% (47 of 53). The criticals the report still lists are all without-arm runs. "Plugins ready for 1.0.0" names zavisha.
 - **Plan 06 total:** the series above add 4.96 USD to the 41.74 USD of the earlier table, 46.70 USD, plus about 0.8 USD for the abandoned `full2`: about 47.5 USD, under the 60 USD plan cap.
+- **Attestation and release.** The owner attested all 33 skills on 2026-12-08, giving release 1.0.0.
 
 ## Grader changes after seeing results (full series)
 
