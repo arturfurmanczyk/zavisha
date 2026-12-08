@@ -30,9 +30,19 @@ main:file`, `git commit` on main), and so do merges and pushes on a feature bran
 `git fetch` and `git branch` count only when they name main/master; a bare `git pull` or `git pull <configured
 remote>` is the update from the remote (a path, URL or `.` is not); `git merge --abort`/`--quit` and `git push
 --tags` change no branch. A pull, merge or rebase that names main/master on a feature branch is blocked with the
-hint to run `git fetch origin` and `git merge origin/main` instead. The body of a PowerShell here-string
-(`git commit -m @'...'@`) and of a quoted Bash heredoc given to git, gh, cat or tee is data, like a quoted string;
-a double-quoted here-string with `$( )` and git or gh inside still counts.
+hint to run `git fetch origin` and `git merge origin/main` instead.
+
+The scanner reads the raw command text, here-string and heredoc bodies included: a body that is an argument, code
+given to a shell or interpreter, or input for git stays visible (an unbalanced body that names git or gh does not
+parse and counts). Every `$( )` (and, in Bash, every backtick pair) is read as a command of its own, also inside a
+quoted string. A git call fed by a pipe, a heredoc or an input redirect counts, and so does `--stdin` on a
+ref-changing verb (`git fetch --stdin`, `git update-ref --stdin`). One narrow exception lets plain commit and PR
+messages through: when the whole command is exactly `git commit ... -m @'...'@` (or `@"..."@`), `git commit ...
+-F - <<'EOF'`, `git commit ... -m "$(cat <<'EOF' ... EOF)"`, or `gh pr create|edit|comment` / `gh issue create`
+with `--body`/`-b` from one here-string or `"$(cat <<'EOF' ... EOF)"`, or `--body-file -` from a quoted heredoc,
+with nothing before or after it (no `;`, `&&`, `||`, pipe, other redirect, `$` or second here-string; the opener is
+a real one and the closing marker ends the command), the body is data. The `$( )` parts of a double-quoted
+here-string body are still read as commands.
 
 After a click (the latest user answer, no message typed after it; read with `approval_click.latest_click`) only
 these run, as one plain command (nothing chained, piped or redirected, no `$`):
@@ -104,11 +114,18 @@ START_PROCESS = frozenset({"start-process", "saps"})
 ENCODED_RE = re.compile(r"^(?:-{1,2}|/)e(?:c|n[a-z]*)?$", re.I)
 # python, python3.12, pythonw, py, pypy3, node22, nodejs, deno, bun, perl5, ruby, php8, lua, osascript
 INTERPRETER_RE = re.compile(r"^(?:python|py|pypy|node|nodejs|deno|bun|perl|ruby|php|lua|osascript)[\d.]*w?$", re.I)
-# PowerShell here-strings: @'...'@ and @"..."@, the closing quote at the start of a line
-HERE_STRING_RE = re.compile(r"@(['\"])[ \t]*\r?\n(.*?)\r?\n\1@", re.S)
-# a Bash heredoc with a quoted delimiter (no expansion): <<'EOF' or <<-"EOF" ... EOF
-HEREDOC_RE = re.compile(r"<<-?[ \t]*(['\"])(\w+)\1([^\n]*)\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
-HEREDOC_DATA = frozenset({"git", "gh", "cat", "tee"})  # commands whose quoted heredoc body is only data
+# The only commands whose here-string or heredoc body is data (a commit or PR message). Each pattern must match the
+# whole command: a one-line prefix, the opener, the body, and the closing marker at the very end.
+# PowerShell: <prefix> @'<newline>body<newline>'@   (also @"...")
+MESSAGE_HERE_STRING_RE = re.compile(r"\A(?P<prefix>[^\r\n]*[ \t])@(?P<q>['\"])[ \t]*\r?\n(?P<body>.*?)\r?\n(?P=q)@[ \t]*\Z", re.S)
+# Bash: <prefix> <<'EOF'<newline>body<newline>EOF   (stdin heredoc, quoted delimiter: no expansion)
+MESSAGE_HEREDOC_RE = re.compile(
+    r"\A(?P<prefix>[^\r\n]*[ \t])<<[ \t]*(?P<q>['\"])(?P<tag>\w+)(?P=q)[ \t]*\n(?P<body>.*?)\n(?P=tag)[ \t]*\n?\Z", re.S)
+# Bash: <prefix> "$(cat <<'EOF'<newline>body<newline>EOF<newline>)"
+MESSAGE_CAT_RE = re.compile(
+    r"\A(?P<prefix>[^\r\n]*[ \t])\"\$\(cat[ \t]+<<[ \t]*(?P<q>['\"])(?P<tag>\w+)(?P=q)[ \t]*\n(?P<body>.*?)\n"
+    r"(?P=tag)[ \t]*\n[ \t]*\)\"[ \t]*\n?\Z", re.S)
+GH_MESSAGE_COMMANDS = (("pr", "create"), ("pr", "edit"), ("pr", "comment"), ("issue", "create"))
 CODE_FLAGS = frozenset({"-c", "-e", "-E", "--eval", "-p", "--print"})
 # commands that only print or search their arguments: a quoted "git push" in them runs nothing
 READ_ONLY = frozenset({"echo", "printf", "rg", "grep", "egrep", "fgrep", "findstr", "select-string", "sls",
@@ -195,57 +212,125 @@ def _runner(name: str) -> bool:
     return bool(INTERPRETER_RE.match(name)) or name in SHELL_WRAPPERS or name in EXPR_WRAPPERS
 
 
-def _data_bodies(command: str, powershell: bool) -> tuple[str, bool]:
-    """(the command with the bodies of PowerShell here-strings and of quoted Bash heredocs fed to git, gh, cat or tee
-    replaced by a plain word, whether a replaced body could still run code). A here-string body is an argument
-    like any quoted string; a double-quoted one runs `$( )`, so it stays suspect when it holds git or gh."""
-    suspect = False
+def _message_prefix(prefix: str, powershell: bool, kind: str) -> bool:
+    """The one-line text before a message body is exactly `git commit ... <flag>` or `gh pr create|edit|comment ...
+    <flag>` / `gh issue create ... <flag>` with nothing chained, piped or redirected. kind: "arg" (the body is the
+    value of -m/--message or --body/-b) or "stdin" (the body is stdin: -F -/--file=- or --body-file -/-F -)."""
+    if any(x in prefix for x in ("$", "`", "<<", "@'", '@"', "\n", "\r")):
+        return False
+    try:
+        parts = _split(prefix, powershell)
+        # a `#` outside quotes starts a comment: the opener after it is not real and the body would run
+        if _split(prefix, powershell, comments="#") != parts:
+            return False
+    except ParseError:
+        return False
+    if len(parts) != 1 or parts[0][1] or parts[0][2]:
+        return False
+    words = parts[0][0]
+    if len(words) < 3:
+        return False
+    head = _base(words[0])
+    if head == "git" and words[0].lower() in ("git", "git.exe") and words[1] == "commit":
+        rest = words[2:]
+        if kind == "arg":
+            return rest[-1] in ("-m", "--message")
+        return rest[-2:] in (["-F", "-"], ["--file", "-"]) or rest[-1] == "--file=-"
+    if head == "gh" and words[0].lower() in ("gh", "gh.exe") and tuple(words[1:3]) in GH_MESSAGE_COMMANDS:
+        rest = words[3:]
+        if not rest:
+            return False
+        if kind == "arg":
+            return rest[-1] in ("--body", "-b")
+        return rest[-2:] in (["--body-file", "-"], ["-F", "-"]) or rest[-1] == "--body-file=-"
+    return False
 
-    def here(m: re.Match) -> str:
-        nonlocal suspect
-        if m.group(1) == '"' and "$(" in m.group(2) and GIT_OR_GH_RE.search(m.group(2)):
-            suspect = True
-        return "'here-string'"
 
-    def heredoc(m: re.Match) -> str:
-        line_start = command.rfind("\n", 0, m.start()) + 1
-        before = command[line_start:m.start()]
-        words = before.split()
-        first = next((_base(w) for w in words if not ASSIGNMENT_RE.match(w)), "")
-        if first in HEREDOC_DATA and "|" not in before + m.group(3):
-            return f"<<{m.group(1)}{m.group(2)}{m.group(1)}{m.group(3)}"  # the body is only data
-        return m.group(0)
-
+def _message_only(command: str, powershell: bool) -> tuple[str, list[str]] | None:
+    """(the command with its message body replaced by one plain word, the `$( )` code parts of a double-quoted
+    body) when the whole command is exactly a commit or PR message shape; None otherwise (then the raw text is
+    scanned). The body may not hold the closing marker on a line of its own, so the marker that ends the command
+    is the first one."""
     if powershell:
-        command = HERE_STRING_RE.sub(here, command)
-    else:
-        command = HEREDOC_RE.sub(heredoc, command)
-    return command, suspect
+        m = MESSAGE_HERE_STRING_RE.match(command)
+        if not m or re.search(r"(?m)^" + re.escape(m.group("q")) + "@", m.group("body")):
+            return None
+        if not _message_prefix(m.group("prefix"), True, "arg"):
+            return None
+        code = _substitutions(m.group("body")) if m.group("q") == '"' else []
+        return m.group("prefix") + "'message'", code
+    for pattern, kind in ((MESSAGE_HEREDOC_RE, "stdin"), (MESSAGE_CAT_RE, "arg")):
+        m = pattern.match(command)
+        if not m or re.search(r"(?m)^[ \t]*" + re.escape(m.group("tag")) + r"[ \t]*$", m.group("body")):
+            continue
+        if not _message_prefix(m.group("prefix"), False, kind):
+            continue
+        return m.group("prefix") + ("" if kind == "stdin" else "'message'"), []
+    return None
 
 
-def _segments(command: str, powershell: bool) -> list[list[str]]:
-    """Words of each simple command, quote-aware (POSIX rules for Bash; for PowerShell quotes are kept by the
-    lexer and stripped here, and backslashes stay literal). Newlines and backticks separate commands too;
-    commas split words (PowerShell argument lists). ParseError when the quoting does not balance."""
+def _substitutions(text: str, powershell: bool = True) -> list[str]:
+    """The text of every `$( ... )` in the raw text (every opener, nested ones too, quotes ignored; an unclosed
+    one runs to the end), and in Bash of every backtick pair: code that runs inside an argument or a string."""
+    out = []
+    start = text.find("$(")
+    while start != -1:
+        depth, k = 0, start + 1
+        while k < len(text):
+            if text[k] == "(":
+                depth += 1
+            elif text[k] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            k += 1
+        out.append(text[start + 2:k])
+        start = text.find("$(", start + 2)
+    if not powershell:
+        ticks = [k for k, c in enumerate(text) if c == "`"]
+        out += [text[a + 1:b] for a, b in zip(ticks[::2], ticks[1::2])]
+    return [x for x in out if x.strip()]
+
+
+def _split(command: str, powershell: bool, comments: str = "") -> list[tuple[list[str], str, str]]:
+    """(words, operators before, operator after) of each simple command, quote-aware (POSIX rules for Bash; for
+    PowerShell quotes are kept by the lexer and stripped here, and backslashes stay literal). Newlines and backticks
+    separate commands too; commas split words (PowerShell argument lists). ParseError when the quoting does not
+    balance. `comments`: characters that start a comment (only to compare two readings)."""
     text = command.replace("\r", "\n").replace("\n", ";").replace("`", ";")
     lexer = shlex.shlex(text, posix=not powershell, punctuation_chars=PUNCTUATION)
     lexer.whitespace_split = True
-    lexer.commenters = ""
+    lexer.commenters = comments
     try:
         tokens = list(lexer)
     except ValueError as exc:
         raise ParseError(str(exc)) from exc
-    segments: list[list[str]] = [[]]
+    parts: list[list] = [[[], "", ""]]
     for tok in tokens:
         if tok and all(c in PUNCTUATION for c in tok):
-            segments.append([])
+            if parts[-1][0]:
+                parts[-1][2] = tok
+                parts.append([[], tok, ""])
+            else:
+                parts[-1][1] += " " + tok  # `x | (git ...)`: keep every operator before the command
             continue
         for part in tok.split(","):
             if powershell:
                 part = part.strip("\"'")
             if part:
-                segments[-1].append(part)
-    return [s for s in segments if s]
+                parts[-1][0].append(part)
+    return [(w, before.strip(), after) for w, before, after in parts if w]
+
+
+def _segments(command: str, powershell: bool) -> list[list[str]]:
+    """Words of each simple command (see `_split`)."""
+    return [words for words, _before, _after in _split(command, powershell)]
+
+
+def _fed(before: str, after: str) -> bool:
+    """The command reads stdin from a pipe (`x | git ...`), a heredoc or here-string (`<<`, `<<<`) or a file (`<`)."""
+    piped = any("|" in op and "||" not in op for op in before.split())
+    return piped or "<" in after
 
 
 def current_branch(folder: Path) -> str | None:
@@ -285,6 +370,7 @@ class _Scan:
         self.moved = False
         self.configured = False
         self.stdin_git = False  # the command pipes or redirects text that names git or gh
+        self.fed = False  # the current simple command reads stdin from a pipe, heredoc or redirect
         self._branch: tuple[str | None] | None = None
         self.found: list[Touch] = []
         self.full = ""  # the whole command text (a gh api body may be split off by braces)
@@ -405,23 +491,30 @@ class _Scan:
             self.moved = True
         if GIT_CONFIG_ENV_RE.search(command):
             self.configured = True
-        command, suspect = _data_bodies(command, powershell)
-        if suspect:
-            self.found.append(Touch("other", ANY))
+        code = _substitutions(command, powershell)  # `$( )` and Bash backticks run wherever they stand
+        message = _message_only(command, powershell) if depth == 0 else None
+        if message is not None:
+            command, code = message  # a plain commit or PR message: only the body is data
+        for inner in code:
+            if depth < 3:
+                self.text(inner, powershell, depth + 1)
+            elif GIT_OR_GH_RE.search(inner):
+                self.found.append(Touch("other", ANY))
         try:
-            segments = _segments(command, powershell)
+            parts = _split(command, powershell)
         except ParseError:
             if GIT_OR_GH_RE.search(command):
                 self.found.append(Touch("other", ANY))
             return
         # a shell or interpreter that reads its code from a pipe or a redirect (`echo 'git merge x' | bash`)
-        outer = self.stdin_git
+        outer, outer_fed = self.stdin_git, self.fed
         self.stdin_git = outer or (any(c in command for c in "|<") and bool(GIT_OR_GH_RE.search(command)))
         try:
-            for words in segments:
+            for words, before, after in parts:
+                self.fed = outer_fed or _fed(before, after)
                 self.command(words, powershell, depth)
         finally:
-            self.stdin_git = outer
+            self.stdin_git, self.fed = outer, outer_fed
 
     def git(self, args: list[str]) -> None:
         moved = self.moved
@@ -452,6 +545,9 @@ class _Scan:
             return
         sub, rest = args[i].lower(), args[i + 1:]
         words = ("git", *args)
+        if self.fed:
+            self.found.append(Touch("other", ANY, words))  # input from a pipe, heredoc or file cannot be read
+            return
         if sub in MOVES:
             forced = self._force_created(rest)
             if forced:
@@ -469,6 +565,9 @@ class _Scan:
         if sub not in VERBS:
             return
         kind = sub if sub in ("merge", "push") else "other"
+        if any(a.lower() == "--stdin" for a in rest):
+            self.found.append(Touch(kind, ANY, words))  # fetch/update-ref --stdin: refs come from stdin
+            return
         if configured:
             self.found.append(Touch(kind, ANY, words))  # config given on the command line counts on any branch
             return
