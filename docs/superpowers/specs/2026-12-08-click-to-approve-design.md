@@ -86,9 +86,11 @@ A shell command (Bash or PowerShell) that mentions an approval marker (`approve.
 1. **Shape.** The command is a single approval call: `uv run --script "<...>/scripts/approve.py"
    "<file>" --by "<name>"` with an optional `--note "<text>"`, and no other command: no `;`, `&&`, `||`,
    `|`, `&`, redirection, backticks, `$(`, newline or second marker.
-2. **Click.** The hook input has a readable `transcript_path`. Reading backwards from the end, the last
-   `tool_result` in the transcript belongs to an `AskUserQuestion` call, and its `answers` contain exactly
-   one value that is `Approve <path>` or `Zatwierdź <path>`.
+2. **Click.** The hook input has a readable `transcript_path`. Reading backwards from the end, the guard
+   finds the latest `AskUserQuestion` result, with no message typed by the user after it. Its `answers`
+   contain exactly one value that is `Approve <path>` or `Zatwierdź <path>`. Other tool results between the
+   click and the approval call (for example the task list the desktop app asks for with every call) do not
+   matter; a newer question or a newer user message does. *(Changed after the spike: see below.)*
 3. **Same file.** `<path>`, resolved against the project root, is the same file as the command's
    `<file>`.
 4. **Single use.** The question's `tool_use_id` has not been used for an approval before. The guard records
@@ -142,6 +144,15 @@ same strength the guard has today.
 - Docs: `README`, `docs/customization` (EN/PL) describe approval as a click with a guard check.
 - Version 0.10.0 in all manifests, with a CHANGELOG entry saying that existing projects need
   `/zavisha:upgrade` to remove the old deny rules.
+
+## Spike result (2026-12-08, desktop app)
+
+Two question clicks in this session. Right after the second, a command read the transcript: the latest
+`tool_result` was the question's, with `toolUseResult.answers` holding the exact clicked label, written
+about 4 seconds before the next tool ran. After the first click, another tool ran before the read, and its
+result was the latest one. So the click is in the record in time, but "the last tool result" is too strict;
+rule 2 looks for the latest question answer instead. Whether `permissionDecision: "allow"` suppresses the
+permission dialog is checked in the last task, in a session with the default permission mode.
 
 ## Risks
 
