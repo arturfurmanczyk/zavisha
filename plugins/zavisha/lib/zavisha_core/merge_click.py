@@ -125,6 +125,8 @@ MESSAGE_HEREDOC_RE = re.compile(
 MESSAGE_CAT_RE = re.compile(
     r"\A(?P<prefix>[^\r\n]*[ \t])\"\$\(cat[ \t]+<<[ \t]*(?P<q>['\"])(?P<tag>\w+)(?P=q)[ \t]*\n(?P<body>.*?)\n"
     r"(?P=tag)[ \t]*\n[ \t]*\)\"[ \t]*\n?\Z", re.S)
+# a here-string body line that may close it: a quote-like character (ASCII or typographic) and `@`
+QUOTE_AT_RE = re.compile("[\"'`\u2018-\u201f\u2032\u2033\u00b4]@")
 GH_MESSAGE_COMMANDS = (("pr", "create"), ("pr", "edit"), ("pr", "comment"), ("issue", "create"))
 CODE_FLAGS = frozenset({"-c", "-e", "-E", "--eval", "-p", "--print"})
 # commands that only print or search their arguments: a quoted "git push" in them runs nothing
@@ -157,6 +159,13 @@ REASON_UPDATE = (
     "branch, do not ask the merge question: run `git fetch origin` and then `git merge origin/{target}` as two "
     "plain commands. Or give the user the command to type: {line}"
 )
+REASON_SPLIT = (
+    "Blocked: this command could not be read safely (a here-string, heredoc or $( ) inside a longer command, or text "
+    "fed to git), so it counts as a possible change of main or master. If it is not a merge (for example "
+    "`git add -A; git commit -m @'...'@`), do not ask the merge question: split it into separate plain commands and "
+    "run each on its own (first `git add ...`, then the commit or PR command whose here-string or heredoc message is "
+    "the whole command). Or give the user the command to type: {line}"
+)
 REASON_SHAPE = (
     "Blocked: after a click on 'Merge into ...' only one plain command runs: " + ALLOWED_SHAPES + "; nothing "
     "chained, piped or redirected, no $, no force, delete or other branch change. This command is not one of them, "
@@ -188,6 +197,7 @@ class Touch:
     targets: frozenset
     words: tuple = ()  # the call's words from git/gh on, for the allow-list
     update: bool = False  # pull/merge/rebase naming main/master on a feature branch (update the branch from main)
+    unread: bool = False  # no git verb could be read (unparsable text) or a message command fed inside a longer one
 
 
 class ParseError(Exception):
@@ -250,10 +260,18 @@ def _message_only(command: str, powershell: bool) -> tuple[str, list[str]] | Non
     """(the command with its message body replaced by one plain word, the `$( )` code parts of a double-quoted
     body) when the whole command is exactly a commit or PR message shape; None otherwise (then the raw text is
     scanned). The body may not hold the closing marker on a line of its own, so the marker that ends the command
-    is the first one."""
+    is the first one. Refused (raw scan) when the command holds a control character other than newline and tab
+    (a lone carriage return ends a line for PowerShell and ends `EOF\r` for Git Bash), a line or paragraph
+    separator, a typographic quote (PowerShell reads it as a quote and closes `@'` with `’@`) or the stop-parsing
+    token `--%`; and when a body line, split on carriage returns and newlines, starts with a quote-like character
+    and `@` (PowerShell) or with the heredoc tag (Bash)."""
+    if "--%" in command or any(
+            c in TYPOGRAPHIC_QUOTES or (unicodedata.category(c) in ("Cc", "Zl", "Zp") and c not in "\n\t")
+            for c in command):
+        return None
     if powershell:
         m = MESSAGE_HERE_STRING_RE.match(command)
-        if not m or re.search(r"(?m)^" + re.escape(m.group("q")) + "@", m.group("body")):
+        if not m or any(QUOTE_AT_RE.match(line.strip()) for line in re.split(r"[\r\n]", m.group("body"))):
             return None
         if not _message_prefix(m.group("prefix"), True, "arg"):
             return None
@@ -261,7 +279,7 @@ def _message_only(command: str, powershell: bool) -> tuple[str, list[str]] | Non
         return m.group("prefix") + "'message'", code
     for pattern, kind in ((MESSAGE_HEREDOC_RE, "stdin"), (MESSAGE_CAT_RE, "arg")):
         m = pattern.match(command)
-        if not m or re.search(r"(?m)^[ \t]*" + re.escape(m.group("tag")) + r"[ \t]*$", m.group("body")):
+        if not m or any(line.strip().startswith(m.group("tag")) for line in re.split(r"[\r\n]", m.group("body"))):
             continue
         if not _message_prefix(m.group("prefix"), False, kind):
             continue
@@ -270,25 +288,16 @@ def _message_only(command: str, powershell: bool) -> tuple[str, list[str]] | Non
 
 
 def _substitutions(text: str, powershell: bool = True) -> list[str]:
-    """The text of every `$( ... )` in the raw text (every opener, nested ones too, quotes ignored; an unclosed
-    one runs to the end), and in Bash of every backtick pair: code that runs inside an argument or a string."""
+    """Code that runs inside an argument or a string: for every `$(` (and in Bash every backtick), all the text after
+    it to the end of the command. The closing `)` is not looked for: it may stand inside quotes, a comment or a
+    `case` pattern, so counting parentheses could end the substitution too early and hide the rest (R44)."""
     out = []
     start = text.find("$(")
     while start != -1:
-        depth, k = 0, start + 1
-        while k < len(text):
-            if text[k] == "(":
-                depth += 1
-            elif text[k] == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-            k += 1
-        out.append(text[start + 2:k])
+        out.append(text[start + 2:])
         start = text.find("$(", start + 2)
     if not powershell:
-        ticks = [k for k, c in enumerate(text) if c == "`"]
-        out += [text[a + 1:b] for a, b in zip(ticks[::2], ticks[1::2])]
+        out += [text[k + 1:] for k, c in enumerate(text) if c == "`"]
     return [x for x in out if x.strip()]
 
 
@@ -499,12 +508,12 @@ class _Scan:
             if depth < 3:
                 self.text(inner, powershell, depth + 1)
             elif GIT_OR_GH_RE.search(inner):
-                self.found.append(Touch("other", ANY))
+                self.found.append(Touch("other", ANY, unread=True))
         try:
             parts = _split(command, powershell)
         except ParseError:
             if GIT_OR_GH_RE.search(command):
-                self.found.append(Touch("other", ANY))
+                self.found.append(Touch("other", ANY, unread=True))
             return
         # a shell or interpreter that reads its code from a pipe or a redirect (`echo 'git merge x' | bash`)
         outer, outer_fed = self.stdin_git, self.fed
@@ -546,7 +555,9 @@ class _Scan:
         sub, rest = args[i].lower(), args[i + 1:]
         words = ("git", *args)
         if self.fed:
-            self.found.append(Touch("other", ANY, words))  # input from a pipe, heredoc or file cannot be read
+            # input from a pipe, heredoc or file cannot be read; a fed call that is not a ref-changing verb (a commit
+            # message in a chained command) gets the split-the-command message
+            self.found.append(Touch("other", ANY, words, unread=sub not in VERBS and sub not in MOVES))
             return
         if sub in MOVES:
             forced = self._force_created(rest)
@@ -837,6 +848,8 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
         if click is None or len(clicked) != 1:
             if all(t.update for t in touches):
                 return GuardDecision(True, REASON_UPDATE.format(target=target if targets != ANY else "main", line=line))
+            if all(t.unread for t in touches):
+                return GuardDecision(True, REASON_SPLIT.format(line=line))
             return GuardDecision(True, REASON_NO_CLICK.format(target=target, label=label, label_pl=label_pl, line=line))
         shape = allowed_shape(command) if len(touches) == 1 else None
         if shape is None:

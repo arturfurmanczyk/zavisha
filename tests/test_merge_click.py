@@ -422,6 +422,117 @@ def test_round4_update_ref_from_stdin_really_moves_main(repo, tmp_path):
     assert rev("main") == rev("feature")
 
 
+# fix round 5 (review-task-17-round4.md N-1, N-2, N-3, I-4, M-1)
+LSQ, RSQ, LDQ, RDQ = "\u2018", "\u2019", "\u201c", "\u201d"
+TOUCHING_ON_FEATURE_R5 = [
+    # N-1: PowerShell closes a here-string on a typographic quote or after a lone CR
+    ("PowerShell", f"git commit -m @'\nx\n{RSQ}@\n{PUSH}\nWrite-Output @'\n'@"),
+    ("PowerShell", f'git commit -m @"\nx\n{RDQ}@\n{PUSH}\nWrite-Output @"\n"@'),
+    ("PowerShell", f"gh pr create --title t --body @'\nx\n{LSQ}@\n{PUSH}\nWrite-Output @'\n'@"),
+    ("PowerShell", f'git commit -m @"\nx\n{LDQ}@\n{PUSH}\nWrite-Output @"\n"@'),
+    ("PowerShell", f"git commit -m @'\nx\r'@\r{PUSH}\rWrite-Output @'\n'@"),
+    ("PowerShell", f"git commit -m @'\nx\n '@\n{PUSH}\n'@"),
+    # N-2: the stop-parsing token and typographic quotes in the prefix
+    ("PowerShell", f"git commit --% -m @'\n{PUSH}\nWrite-Output @'\n'@"),
+    ("PowerShell", f"git commit --% -m @'\n{PUSH}\n'@"),
+    ("PowerShell", f"git commit {LSQ} -m @'\n{PUSH}\nWrite-Output @'\n'@"),
+    ("PowerShell", f'git commit -m {LDQ}x -m @"\n{PUSH}\nWrite-Output @"\n"@'),
+    # N-3: Git Bash ends a quoted heredoc at `EOF\r`
+    ("Bash", f"git commit -F - <<'EOF'\nx\nEOF\r\n{PUSH}\nEOF"),
+    ("Bash", f"gh pr create --title t --body-file - <<'EOF'\nx\nEOF\r\n{PUSH}\nEOF"),
+    ("Bash", f"git commit -m \"$(cat <<'EOF'\nx\nEOF\r\n)\"\n{PUSH}\nEOF\n)\""),
+    ("Bash", f"git commit -F - <<'EOF'\nx\n EOF\n{PUSH}\nEOF"), ("Bash", f"git commit -F - <<'EOF'\nx\nEOF \n{PUSH}\nEOF"),
+    # I-4: a `)` inside quotes, a comment or a case pattern does not end the substitution
+    ("Bash", f"echo \"$(echo ')'; {PUSH})\""), ("Bash", f"git commit -m \"$(echo ')'; {PUSH})\""),
+    ("Bash", f'echo "$(case x in x) {PUSH};; esac)"'), ("Bash", f'echo "$( (echo) ; {PUSH})"'),
+    ("Bash", f'echo "$(echo \\)); {PUSH})"'),
+    ("PowerShell", f"echo \"$(echo ')'; {PUSH})\""), ("PowerShell", f"git commit -m @\"\n$(echo ')'; {PUSH})\n\"@"),
+    ("PowerShell", f'git commit -m @"\n$(Write-Output ")"; {PUSH})\n"@'),
+    ("PowerShell", f'git commit -m @"\n$(# )\n{PUSH}\n)\n"@'),
+    ("PowerShell", f'git commit -m @"\n$(<# ) #> {PUSH})\n"@'), ("PowerShell", f'echo "$(<# ) #> {PUSH})"'),
+    ("PowerShell", f"gh pr create --title t --body @\"\n$(echo ')'; {PUSH})\n\"@"),
+]
+TOUCHING_ON_MAIN_R5 = [
+    ("PowerShell", "git commit -m @'\nx\r'@\rgit merge feature\rWrite-Output @'\n'@"),
+    ("PowerShell", f"git commit -m @'\nx\n{RSQ}@\ngit merge feature\nWrite-Output @'\n'@"),
+    ("PowerShell", "git commit --% -m @'\ngit merge feature\necho '\n'@"),
+    ("Bash", "git commit -F - <<'EOF'\nx\nEOF\r\ngit merge feature\nEOF"),
+    ("Bash", "echo \"$(echo ')'; git merge feature)\""),
+    ("PowerShell", "git commit -m @\"\n$(echo ')'; git merge feature)\n\"@"),
+]
+SAFE_ON_FEATURE_R5 = [
+    ("Bash", "git add core/a.py tests/b.py"), ("PowerShell", 'git commit -m "fix: msg"'),
+    ("PowerShell", "git commit -m @'\nfix: guard\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n'@"),
+    ("PowerShell", 'git commit -m @"\nfix: guard\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n"@'),
+    ("PowerShell", "git commit -m @'\nfix: merge origin/main into feature; then git push origin main after click\n'@"),
+    ("Bash", "git commit -m \"$(cat <<'EOF'\nfix: guard\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nEOF\n)\""),
+    ("Bash", "git commit -m \"$(cat <<'EOF'\nfix: then git push origin main after the click\nEOF\n)\""),
+    ("Bash", "git commit -F - <<'EOF'\nfix: guard\nEOF"),
+    ("Bash", "git add -A && git commit -m \"$(cat <<'EOF'\nfix: guard\nEOF\n)\""),
+    ("Bash", "gh pr create --title t --body \"$(cat <<'EOF'\n## Summary\n- x\n\nGenerated with Claude Code\nEOF\n)\""),
+    ("Bash", "gh pr create --base main --title t --body \"$(cat <<'EOF'\nx\nEOF\n)\""),
+    ("PowerShell", "gh pr create --title t --body @'\n## Summary\n- x\n'@"),
+    ("Bash", 'gh pr create --title "t" --body "short body"'), ("Bash", "git diff --staged"),
+    ("Bash", "git log $(git merge-base HEAD origin/main)..HEAD --oneline"), ("Bash", "cd /c/x && git status"),
+    ("Bash", 'git log --format="%H %s" -5'), ("PowerShell", "git push -u origin feature"),
+]
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", TOUCHING_ON_FEATURE_R5)
+def test_round5_closers_prefixes_and_substitutions_on_feature_block(repo, tmp_path, tool, command):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", TOUCHING_ON_MAIN_R5)
+def test_round5_closers_prefixes_and_substitutions_on_main_block(repo, tmp_path, tool, command):
+    main_tree = tmp_path / "space dir"
+    d = run(command, no_click(tmp_path), main_tree, tool, cwd=main_tree)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", SAFE_ON_FEATURE_R5)
+def test_round5_daily_work_passes(repo, tmp_path, tool, command):
+    assert run(command, no_click(tmp_path), repo, tool) is None, (tool, command)
+    assert not decide({"tool_name": tool, "cwd": str(repo), "tool_input": {"command": command}}, repo).block
+
+
+@pytest.mark.parametrize("tool,command", [
+    ("PowerShell", f"git commit -m @'\nx\n{RSQ}@\n'@"), ("PowerShell", "git commit -m @'\nx\r'@\r'@"),
+    ("PowerShell", "git commit --% -m @'\nx\n'@"), ("PowerShell", f"git commit {LSQ} -m @'\nx\n'@"),
+    ("PowerShell", "git commit -m @'\nx\u2028y\n'@"), ("PowerShell", "git commit -m @'\nx\x0by\n'@"),
+    ("Bash", "git commit -F - <<'EOF'\nx\nEOF\r\nEOF"), ("Bash", "git commit -F - <<'EOF'\nx\r\nEOF"),
+    ("Bash", "git commit -m \"$(cat <<'EOF'\nx\n EOF\nEOF\n)\""),
+])
+def test_round5_message_exception_refuses_control_characters_and_near_closers(tool, command):
+    assert merge_click._message_only(command, tool == "PowerShell") is None, repr(command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [
+    ("PowerShell", "git add -A; git commit -m @'\nfix: guard\n\nCo-Authored-By: X <x@y>\n'@"),
+    ("Bash", "git add -A && git commit -m \"$(cat <<'EOF'\nfix: run git push origin main after click\nEOF\n)\""),
+    ("Bash", "git add -A && git commit -F - <<'EOF'\nfix: guard\nEOF"),
+])
+def test_round5_a_chained_message_command_is_told_to_split_not_to_ask_for_a_merge(repo, tmp_path, tool, command):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block and not d.allow
+    assert "split it into separate plain commands" in d.reason and "do not ask the merge question" in d.reason
+    assert "Ask the merge question" not in d.reason and "command to type" in d.reason
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [("Bash", "git push origin main"), ("Bash", "git push origin feature:main"),
+                                          ("PowerShell", "git merge main"), ("Bash", "gh pr merge 3")])
+def test_round5_real_main_targets_keep_the_merge_click_message(repo, tmp_path, tool, command):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block
+    assert "split it into separate plain commands" not in d.reason
+
+
 @needs_git
 @pytest.mark.parametrize("tool,command", TOUCHING_ON_MAIN_R2)
 def test_round2_hidden_and_configured_git_on_main_blocks(repo, tmp_path, tool, command):
