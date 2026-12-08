@@ -392,7 +392,9 @@ def test_claude_md_block_has_next_steps_rule():
 
 def test_block_has_guided_steps_rule():
     block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
-    assert "Never ask the user to type or run a command, except approval" in block
+    assert "Never ask the user to type or run a command." in block
+    assert "except approval" not in block
+    assert 'Run an approval only right after the user\'s click on "Approve <file>" for that file, never on your own.' in block
     assert "never stash, move or delete" in block
 
 
@@ -401,8 +403,29 @@ def test_shared_next_steps_line_updated():
     assert len(files) > 30
     for f in files:
         text = f.read_text(encoding="utf-8")
-        assert "offered as text to type, with one sentence on why" in text, f
+        assert "Approval is a click too: offer `/zavisha:approve` as an option" in text, f
+        assert "offered as text to type" not in text, f
         assert "given as one ready line with a Run button" not in text, f
+
+
+APPROVE_SKILL = REPO / "plugins" / "zavisha" / "skills" / "approve" / "SKILL.md"
+
+
+def test_approve_skill_is_click_based():
+    text = APPROVE_SKILL.read_text(encoding="utf-8")
+    assert "disable-model-invocation" not in text
+    assert "User-invoked only" not in text
+    for label in ("Approve <path>", "Zatwierdź <path>", "Skip <path>", "Pomiń <path>", "`Stop`", "`Zakończ`"):
+        assert label in text, label
+    assert "Update Zavisha in this project (Recommended)" in text
+    assert "Approve with the Run button this time" in text
+    assert "Bash(*approve.py*)" in text
+
+
+def test_gate_skill_offers_approval_click():
+    text = (REPO / "plugins" / "zavisha" / "skills" / "gate" / "SKILL.md").read_text(encoding="utf-8")
+    assert "Approve the checked files (Recommended)" in text
+    assert "Never run the approval script except inside `/zavisha:approve`, right after the user's click on that file" in text
 
 
 def _git(root, *args):

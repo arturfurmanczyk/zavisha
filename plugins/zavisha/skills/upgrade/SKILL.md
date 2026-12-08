@@ -9,7 +9,7 @@ Bring the files the workshop manages up to the current plugin templates. Nothing
 has seen the diff and agreed. Knowledge files in `knowledge/` are never changed: the script only suggests
 sections to add by hand.
 
-Guided steps (the project's CLAUDE.md rule, restated because an old block may not have it yet): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command, except approval.
+Guided steps (the project's CLAUDE.md rule, restated because an old block may not have it yet): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command. Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
 
 All commands use the resolved plugin path (`${CLAUDE_PLUGIN_ROOT}`; print the real path, never the
 unresolved variable) and run from the project root:
@@ -78,7 +78,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.py" [--apply]
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, with one sentence on why only the user runs it; inside `/zavisha:approve` the approval command is one ready `powershell` line with a Run button. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - When step 7 asks the branch question, that question is upgrade's What next: ask no extra question. After
   the push or merge, `/zavisha:doctor` (recommended) to confirm the drift row passes.
