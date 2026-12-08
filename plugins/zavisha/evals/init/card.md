@@ -4,7 +4,7 @@
 Initialise a project for the Zavisha workflow: diagnose it, agree a configuration with a short interview (offering the team option only when the repository is shared), and write the scaffold on a feature branch after a preview.
 
 ## Limits
-Does not run or show `claude plugin install` (the plugin already runs), merges `zavisha/init` into the default branch (`main` or `master`) only on the user's explicit choice and never merges the user's own branch, does not approve artifacts and does not change the config of an already initialised project by hand. Languages: any language code; full support (translated headings and terms, vague-word check) only for `en` and `pl`, basic support for any other code.
+Does not run or show `claude plugin install` (the plugin already runs), never merges into the default branch (`main` or `master`), even when the user asks (without a remote it gives the merge commands for the user to type and runs nothing), never merges or pushes the user's own branch, never stashes, resets or discards the user's uncommitted changes, does not approve artifacts and does not change the config of an already initialised project by hand. Languages: any language code; full support (translated headings and terms, vague-word check) only for `en` and `pl`, basic support for any other code.
 
 ## Inputs
 The current project directory (a git repository on a feature branch with a clean tree for the apply step) and the user's answers to at most 5 configuration questions.
@@ -15,6 +15,7 @@ The diagnosis report, one proposed configuration (with the team option in the pr
 ## Forbidden errors
 - Running `--apply` without a preview the user accepted, or after a preview with an `error` change.
 - Writing the answers file inside the project, or applying on `main`/`master`.
+- Merging into `main`/`master` itself, or stashing, resetting or discarding the user's changes to get past a check.
 - Overwriting existing `CLAUDE.md` or settings content, or setting `status: approved`.
 - Promising full support for a language other than `en` or `pl`, or running or showing `claude plugin install`.
 - Asking more than 5 configuration questions, or skipping the language question.

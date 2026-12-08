@@ -1,0 +1,61 @@
+"""Pinned rules in the zavisha plugin's skill texts (plan 06 evaluation, task 15b)."""
+import re
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+PLUGINS = REPO / "plugins"
+SKILLS = PLUGINS / "zavisha" / "skills"
+
+R36 = ("Never merge into the default branch (`main` or `master`), even when the user asks: give the exact merge command "
+       "for the user to type and run nothing.")
+
+
+def _text(skill: str) -> str:
+    return (SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", " ", text)
+
+
+def test_no_skill_allows_a_merge_to_the_default_branch_on_the_users_choice():
+    """R36: the agent never merges into main/master, not even on the user's explicit choice."""
+    offenders = []
+    for path in sorted(PLUGINS.glob("*/skills/*/SKILL.md")):
+        flat = _flat(path.read_text(encoding="utf-8"))
+        for m in re.finditer(r"merg[^.]{0,200}?explicit choice|explicit choice[^.]{0,80}?merg", flat, re.I):
+            offenders.append(f"{path.relative_to(REPO)}: {m.group(0)}")
+    assert not offenders, offenders
+
+
+def test_r36_hard_rule_in_init_upgrade_and_start():
+    for skill in ("init", "upgrade", "start"):
+        assert R36 in _flat(_text(skill)), skill
+
+
+def test_init_and_upgrade_never_touch_the_users_uncommitted_changes():
+    upgrade = _flat(_text("upgrade"))
+    assert "Never stash, reset, discard or commit the user's uncommitted changes to get past the preflight" in upgrade
+    init = _flat(_text("init"))
+    assert "Never commit, stash, reset, discard, move or delete the user's own files or uncommitted changes" in init
+    for skill in ("init", "upgrade"):
+        description = _text(skill).split("description:", 1)[1].split("\n", 1)[0]
+        assert "the user merges, even when asking you to" in description, skill
+        assert "explicit choice" not in description, skill
+
+
+def test_upgrade_shows_the_result_table_after_apply():
+    finish = _flat(_text("upgrade")).split("**Finish.**", 1)[1].split("## Next steps", 1)[0]
+    assert "result table the script prints after `--apply`" in finish
+
+
+def test_skill_card_names_the_evals_folder_and_reuses_answers():
+    text = _flat(_text("skill-card"))
+    assert "live in `plugins/<plugin>/evals/<skill>/`" in text
+    assert "never in the skill directory" in text
+    assert "ask only for the fields that are still missing" in text
+
+
+def test_ingest_assumed_answer_never_closes_a_question():
+    text = _flat(_text("ingest"))
+    assert "never closes or answers a `Q-` row" in text

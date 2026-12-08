@@ -1,6 +1,6 @@
 ---
 name: init
-description: Zavisha workshop (the user may write Zawisza). Initialise a project for the Zavisha workflow - diagnose it, agree a configuration with at most 5 configuration questions (optionally enabling the plugins for the whole team), then write the scaffold on a feature branch after a preview and one click. Use when the user runs /zavisha:init or asks to set up Zavisha in a project. Do not use to change an already initialised project's config by hand, to merge to main without the user's explicit choice, or to approve knowledge artifacts.
+description: Zavisha workshop (the user may write Zawisza). Initialise a project for the Zavisha workflow - diagnose it, agree a configuration with at most 5 configuration questions (optionally enabling the plugins for the whole team), then write the scaffold on a feature branch after a preview and one click. Use when the user runs /zavisha:init or asks to set up Zavisha in a project. Do not use to change an already initialised project's config by hand, to merge into main or master (the user merges, even when asking you to), or to approve knowledge artifacts.
 ---
 
 # Initialise a project
@@ -138,11 +138,11 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
    - `/zavisha:doctor` for problems.
 
    Name the default branch as the repository has it (`main` or `master`), never assume `main`.
-   - Init created `zavisha/init` itself and its files are committed: ask the branch question with the
-     question tool and act only after the user's click: with a remote, push `zavisha/init` and open a pull
-     request; without one (no remote, so no pull request), merge `zavisha/init` into the default branch
-     locally, and say that this is the only way the files reach it here. Leaving the branch as it is stays
-     one of the options.
+   - Init created `zavisha/init` itself and its files are committed: with a remote, ask the branch question
+     with the question tool and act only after the user's click: push `zavisha/init` and open a pull request,
+     or leave the branch as it is. Without one (no remote, so no pull request), merging is the user's: give
+     the exact commands to type (for example `git switch main` and `git merge zavisha/init`, with the real
+     default branch name), say that this is the only way the files reach it here, and run nothing.
    - Init applied on the user's own feature branch: say the files are on that branch and offer no push,
      merge or pull request. Never push or merge the user's own branch.
    - The user chose to leave the files for review: say they are uncommitted on the branch and offer no
@@ -155,7 +155,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - When step 8 asks the branch question, that question is init's What next: ask no extra question. After
-  the push or merge, one line points at `/zavisha:start` for the first change.
+  the push, one line points at `/zavisha:start` for the first change.
+- No remote, merge commands given for the user to type: `/zavisha:start` for a change (recommended),
+  `/zavisha:ingest` for documents.
 - Init ran on the user's own feature branch: `/zavisha:start` for a change (recommended), `/zavisha:ingest`
   for documents.
 - Files left uncommitted for review: review and commit them (recommended); `/zavisha:doctor` if anything
@@ -166,9 +168,11 @@ End with "What next": one line on where the work stands, the recommended next co
 - At most 5 configuration questions; every question has a default; the language question is always asked.
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
 - Never write the answers file inside the project, and never run `claude plugin install` yourself.
-- Never commit, stash, move or delete the user's own files; commit only the files init wrote and the drafts
+- Never commit, stash, reset, discard, move or delete the user's own files or uncommitted changes (not even to
+  get past a preflight check, and not even when the user asks); commit only the files init wrote and the drafts
   from step 6, and only after the user chose it.
-- Never merge into the default branch (`main` or `master`) without the user's explicit choice, never push or
-  merge the user's own feature branch, and never set `status: approved`.
+- Never merge into the default branch (`main` or `master`), even when the user asks: give the exact merge command
+  for the user to type and run nothing.
+- Never push or merge the user's own feature branch, and never set `status: approved`.
 - Talk in the user's language, English when unclear; never start in another language on your own.
 - Never promise full support for a language other than `en` or `pl`: say it is basic support.

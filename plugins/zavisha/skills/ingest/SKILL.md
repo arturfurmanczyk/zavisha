@@ -99,7 +99,8 @@ default the user can accept. Pick the questions that block the most entries.
 
 - `question_mode: ask`: ask them one by one and wait for each answer.
 - `question_mode: defaults`: state the answers you assume, ask the user to correct them, and register each
-  assumed answer as an `A-` row (`unverified`) until confirmed.
+  assumed answer as an `A-` row (`unverified`) until confirmed. An assumed answer (`A-` row) never closes or
+  answers a `Q-` row: the `Q-` stays `open`, and never write that an assumption settles or answers it.
 
 Questions you do not ask stay as open `Q-` rows. An answer from the user becomes an `A-` row until a source
 backs it, then the user decides whether to close the `Q-`.
@@ -127,6 +128,7 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - Never Read, Grep, Glob, quote or summarise anything in `raw/`, `raw/_work/` or `raw/_quarantine/`.
 - Never print, open or decode the pseudonym map or key.
-- Never pass `--images-reviewed` without the user's explicit yes for that file.
+- Never pass `--images-reviewed`, or print a command containing it, without the user's explicit yes for that file.
+- An assumed answer (`A-` row) never closes or answers a `Q-` row; only the user closes a `Q-`.
 - Never set `status: approved`, never resolve a `DISC-`, never state an unsourced claim as fact.
 - At most 5 questions in the whole chain.
