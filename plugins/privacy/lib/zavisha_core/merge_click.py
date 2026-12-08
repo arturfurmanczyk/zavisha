@@ -65,8 +65,9 @@ import os
 import re
 import shlex
 import subprocess
+import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -82,6 +83,12 @@ MERGE_PREFIXES = {
     "Scal do main": "main", "Scal do master": "master",
 }
 PUSH_WINDOW = timedelta(minutes=10)
+# Scan limits (R46): a command with more `$(`/backtick markers, or more text to scan, that names git or gh counts as a
+# possible change of main without being read; the whole scan has a wall-clock deadline and blocks when it runs out,
+# so the decision never depends on the hook timeout (a timed-out PreToolUse hook does not block).
+MAX_MARKERS = 20
+MAX_LENGTH = 20_000
+SCAN_DEADLINE_S = 5.0
 BRANCH_TIMEOUT = 10
 
 PUNCTUATION = ";&|()<>{}"
@@ -166,6 +173,17 @@ REASON_SPLIT = (
     "run each on its own (first `git add ...`, then the commit or PR command whose here-string or heredoc message is "
     "the whole command). Or give the user the command to type: {line}"
 )
+REASON_LIMIT = (
+    "Blocked: this command is too long or holds too many $( ) or backticks to be read safely, and it names git or "
+    "gh, so it counts as a possible change of main or master. Split it into shorter plain commands and run each on "
+    "its own (a commit or PR message goes in a here-string or quoted heredoc that is the whole command), or give the "
+    "user the command to type: {line}"
+)
+REASON_TIMEOUT = (
+    "Blocked: the merge guard could not finish reading this command in time, so it counts as a possible change of "
+    "main or master. Split it into shorter plain commands and run each on its own, or give the user the command to "
+    "type: {line}"
+)
 REASON_SHAPE = (
     "Blocked: after a click on 'Merge into ...' only one plain command runs: " + ALLOWED_SHAPES + "; nothing "
     "chained, piped or redirected, no $, no force, delete or other branch change. This command is not one of them, "
@@ -198,10 +216,15 @@ class Touch:
     words: tuple = ()  # the call's words from git/gh on, for the allow-list
     update: bool = False  # pull/merge/rebase naming main/master on a feature branch (update the branch from main)
     unread: bool = False  # no git verb could be read (unparsable text) or a message command fed inside a longer one
+    limit: bool = False  # past MAX_MARKERS or MAX_LENGTH: not read at all
 
 
 class ParseError(Exception):
     pass
+
+
+class ScanTimeout(Exception):
+    """The scan ran past SCAN_DEADLINE_S."""
 
 
 def mentions_merge(text: str) -> bool:
@@ -226,8 +249,8 @@ def _message_prefix(prefix: str, powershell: bool, kind: str) -> bool:
     """The one-line text before a message body is exactly `git commit ... <flag>` or `gh pr create|edit|comment ...
     <flag>` / `gh issue create ... <flag>` with nothing chained, piped or redirected. kind: "arg" (the body is the
     value of -m/--message or --body/-b) or "stdin" (the body is stdin: -F -/--file=- or --body-file -/-F -)."""
-    if any(x in prefix for x in ("$", "`", "<<", "@'", '@"', "\n", "\r")):
-        return False
+    if any(x in prefix for x in ("$", "`", "<<", "@'", '@"', "\n", "\r")) or any(c in TYPOGRAPHIC_QUOTES for c in prefix):
+        return False  # a typographic quote is a string delimiter in PowerShell: the opener after it may not be real
     try:
         parts = _split(prefix, powershell)
         # a `#` outside quotes starts a comment: the opener after it is not real and the body would run
@@ -262,12 +285,11 @@ def _message_only(command: str, powershell: bool) -> tuple[str, list[str]] | Non
     scanned). The body may not hold the closing marker on a line of its own, so the marker that ends the command
     is the first one. Refused (raw scan) when the command holds a control character other than newline and tab
     (a lone carriage return ends a line for PowerShell and ends `EOF\r` for Git Bash), a line or paragraph
-    separator, a typographic quote (PowerShell reads it as a quote and closes `@'` with `’@`) or the stop-parsing
-    token `--%`; and when a body line, split on carriage returns and newlines, starts with a quote-like character
-    and `@` (PowerShell) or with the heredoc tag (Bash)."""
-    if "--%" in command or any(
-            c in TYPOGRAPHIC_QUOTES or (unicodedata.category(c) in ("Cc", "Zl", "Zp") and c not in "\n\t")
-            for c in command):
+    separator or the stop-parsing token `--%`; when the prefix holds a typographic quote (a string delimiter in
+    PowerShell); and when a body line, split on carriage returns and newlines, starts with a quote-like character,
+    typographic ones included (`’@` closes `@'`), and `@` (PowerShell) or with the heredoc tag (Bash). Typographic
+    quotes elsewhere in the body (Polish „…”, it’s) are only text."""
+    if "--%" in command or any(unicodedata.category(c) in ("Cc", "Zl", "Zp") and c not in "\n\t" for c in command):
         return None
     if powershell:
         m = MESSAGE_HERE_STRING_RE.match(command)
@@ -383,6 +405,7 @@ class _Scan:
         self._branch: tuple[str | None] | None = None
         self.found: list[Touch] = []
         self.full = ""  # the whole command text (a gh api body may be split off by braces)
+        self.deadline = time.monotonic() + SCAN_DEADLINE_S
 
     def branch_targets(self, moved: bool) -> frozenset:
         """{main}/{master} when checked out, empty for another branch, ANY when unknown."""
@@ -493,28 +516,51 @@ class _Scan:
                 else:
                     self.found.append(Touch("other", ANY, tuple(words)))
 
-    def text(self, command: str, powershell: bool, depth: int) -> None:
+    def text(self, command: str, powershell: bool, depth: int, suffix: bool = False) -> None:
+        """Scan one text. Substitutions are taken from the top-level text only: every `$(`/backtick there yields all
+        the text after it (`_substitutions`), which already covers any nested one, so the scan stays linear in the
+        number of markers (R46). `suffix`: the text is such a rest; when it does not parse (the closing quote of
+        `"$(git branch --show-current)"` stays in it), it is read once more with the quotes taken out, which only
+        exposes more words."""
+        if time.monotonic() > self.deadline:
+            raise ScanTimeout()
         if depth == 0:
             self.full = command.lower()
         if GIT_ENV_RE.search(command):
             self.moved = True
         if GIT_CONFIG_ENV_RE.search(command):
             self.configured = True
-        code = _substitutions(command, powershell)  # `$( )` and Bash backticks run wherever they stand
-        message = _message_only(command, powershell) if depth == 0 else None
-        if message is not None:
-            command, code = message  # a plain commit or PR message: only the body is data
+        code: list[str] = []
+        if depth == 0:
+            message = _message_only(command, powershell)
+            if message is not None:
+                command, code = message  # a plain commit or PR message: only the body is data
+            else:
+                code = _substitutions(command, powershell)  # `$( )` and Bash backticks run wherever they stand
+            markers = command.count("$(") + (0 if powershell else command.count("`")) + len(code) * (message is not None)
+            if markers > MAX_MARKERS or len(command) > MAX_LENGTH:
+                if GIT_OR_GH_RE.search(command) or any(GIT_OR_GH_RE.search(c) for c in code):
+                    self.found.append(Touch("other", ANY, unread=True, limit=True))
+                    return
+                code = []  # no git or gh anywhere: the substitutions cannot hold a call; the rest is still read
         for inner in code:
-            if depth < 3:
-                self.text(inner, powershell, depth + 1)
-            elif GIT_OR_GH_RE.search(inner):
-                self.found.append(Touch("other", ANY, unread=True))
+            self.text(inner, powershell, depth + 1, suffix=True)
         try:
             parts = _split(command, powershell)
         except ParseError:
-            if GIT_OR_GH_RE.search(command):
-                self.found.append(Touch("other", ANY, unread=True))
-            return
+            parts = None
+            if suffix:
+                try:
+                    parts = _split(command.replace('"', " ").replace("'", " "), powershell)
+                except ParseError:
+                    parts = None
+            if parts is None:
+                if GIT_OR_GH_RE.search(command):
+                    self.found.append(Touch("other", ANY, unread=True))
+                return
+            unquoted_from = len(self.found)  # calls read without their quotes: the block text says it was unreadable
+        else:
+            unquoted_from = None
         # a shell or interpreter that reads its code from a pipe or a redirect (`echo 'git merge x' | bash`)
         outer, outer_fed = self.stdin_git, self.fed
         self.stdin_git = outer or (any(c in command for c in "|<") and bool(GIT_OR_GH_RE.search(command)))
@@ -524,6 +570,8 @@ class _Scan:
                 self.command(words, powershell, depth)
         finally:
             self.stdin_git, self.fed = outer, outer_fed
+            if unquoted_from is not None:
+                self.found[unquoted_from:] = [replace(t, unread=True) for t in self.found[unquoted_from:]]
 
     def git(self, args: list[str]) -> None:
         moved = self.moved
@@ -828,6 +876,8 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
     powershell = tool == "PowerShell"
     try:
         touches = find_touches(command, cwd, powershell)
+    except ScanTimeout:  # fail closed in the process: the hook timeout never decides
+        return GuardDecision(True, REASON_TIMEOUT.format(line=line))
     except Exception as exc:  # fail closed only for text that names git or gh
         if GIT_OR_GH_RE.search(command):
             return GuardDecision(True, REASON_UNCHECKED.format(detail=f"internal error {exc!r}", line=line))
@@ -848,6 +898,8 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
         if click is None or len(clicked) != 1:
             if all(t.update for t in touches):
                 return GuardDecision(True, REASON_UPDATE.format(target=target if targets != ANY else "main", line=line))
+            if any(t.limit for t in touches):
+                return GuardDecision(True, REASON_LIMIT.format(line=line))
             if all(t.unread for t in touches):
                 return GuardDecision(True, REASON_SPLIT.format(line=line))
             return GuardDecision(True, REASON_NO_CLICK.format(target=target, label=label, label_pl=label_pl, line=line))

@@ -533,6 +533,100 @@ def test_round5_real_main_targets_keep_the_merge_click_message(repo, tmp_path, t
     assert "split it into separate plain commands" not in d.reason
 
 
+# breaker fix (R46): linear scan, limits and a deadline; Polish quotes in messages; quoted $(git ...)
+MARKDOWN = ("docs: guard notes\n\n```bash\nuv run python -m pytest -q\n```\n" + "Use `foo` with `bar` here.\n" * 22
+            + "```text\nend\n```\n")  # about 100 backticks, no git or gh in any substitution
+
+
+def _timed(command: str, tool: str, root: Path, tmp_path: Path, cwd: Path | None = None):
+    import time
+    start = time.perf_counter()
+    d = run(command, no_click(tmp_path), root, tool, cwd=cwd)
+    return d, time.perf_counter() - start
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", "echo '" + "`" * 100 + "'; git push origin feature:main"),
+    ("Bash", "echo '" + "`" * 400 + "'; git push origin feature:main"),
+    ("Bash", "echo '" + "`" * 5000 + "'; git push origin feature:main"),
+    ("PowerShell", "Write-Output '" + "$(" * 5000 + "'; git push origin feature:main"),
+    ("Bash", 'echo "' + "$(echo x)" * 5000 + '"; git push origin feature:main'),
+    ("PowerShell", 'Write-Output "' + "$(1)" * 5000 + '"; git push origin feature:main'),
+    ("Bash", "echo '" + "x" * 30_000 + "'; git push origin feature:main"),
+])
+def test_breaker_padded_commands_are_decided_fast_and_block(repo, tmp_path, tool, command):
+    d, took = _timed(command, tool, repo, tmp_path)
+    assert d is not None and d.block and not d.allow
+    assert took < 2, took
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", "git commit -m \"$(cat <<'EOF'\n" + MARKDOWN + "EOF\n)\""),
+    ("Bash", "git commit -F - <<'EOF'\n" + MARKDOWN + "EOF"),
+    ("Bash", "gh pr create --title t --body \"$(cat <<'EOF'\n" + MARKDOWN + "EOF\n)\""),
+    ("PowerShell", "git commit -m @'\n" + MARKDOWN + "'@"),
+    ("PowerShell", "gh pr comment 3 --body @'\n" + MARKDOWN + "'@"),
+])
+def test_breaker_markdown_message_in_the_exact_shape_passes_fast(repo, tmp_path, tool, command):
+    assert MARKDOWN.count("`") >= 90
+    d, took = _timed(command, tool, repo, tmp_path)
+    assert d is None, (tool, command[:40])
+    assert took < 2, took
+
+
+@needs_git
+def test_breaker_markdown_outside_the_message_shape_hits_the_limit_fast(repo, tmp_path):
+    d, took = _timed("gh pr comment 3 --body '" + MARKDOWN + "'", "Bash", repo, tmp_path)
+    assert d is not None and d.block and "too long or holds too many" in d.reason
+    assert took < 2, took
+
+
+@needs_git
+def test_breaker_the_scan_deadline_blocks_inside_the_process(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(merge_click, "SCAN_DEADLINE_S", -1.0)
+    d = run("git status", no_click(tmp_path), repo, "Bash")
+    assert d is not None and d.block and "could not finish reading this command in time" in d.reason
+    assert "command to type" in d.reason
+
+
+def test_breaker_guard_hook_has_an_explicit_timeout():
+    data = json.loads((Path(__file__).resolve().parents[1] / "plugins" / "zavisha" / "hooks" / "hooks.json")
+                      .read_text(encoding="utf-8"))
+    hook = data["hooks"]["PreToolUse"][0]["hooks"][0]
+    assert isinstance(hook["timeout"], int) and hook["timeout"] > merge_click.SCAN_DEADLINE_S * 2
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [
+    ("PowerShell", "git commit -m @'\nfix: komunikat \u201egotowy\u201d\n'@"),
+    ("PowerShell", "git commit -m @'\nfix: it\u2019s ready\n'@"),
+    ("PowerShell", 'git commit -m @"\nfix: \u201egotowy\u201d, it\u2019s \u2018ok\u2019\n"@'),
+    ("PowerShell", "gh pr create --title t --body @'\n## Podsumowanie\n- \u201egotowy\u201d do scalenia\n'@"),
+    ("Bash", 'git push -u origin "$(git branch --show-current)"'),
+    ("PowerShell", 'git push -u origin "$(git branch --show-current)"'),
+    ("Bash", 'git log "$(git merge-base HEAD origin/main)"..HEAD'),
+    ("Bash", 'BR="$(git branch --show-current)"'),
+])
+def test_breaker_polish_quotes_and_quoted_git_substitutions_pass(repo, tmp_path, tool, command):
+    assert run(command, no_click(tmp_path), repo, tool) is None, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [
+    ("PowerShell", f"git commit -m @'\nx \u201egotowy\u201d\n{RSQ}@\n{PUSH}\nWrite-Output @'\n'@"),
+    ("PowerShell", f'git commit -m @"\nx\n{RDQ}@\n{PUSH}\nWrite-Output @"\n"@'),
+    ("PowerShell", f"git commit {LSQ} -m @'\n{PUSH}\nWrite-Output @'\n'@"),
+    ("PowerShell", f"git commit -m @'\nx\n  {RSQ}@\n{PUSH}\n'@"),
+    ("Bash", 'git push -u origin "$(git push origin feature:main)"'),
+    ("Bash", "echo \"$(echo ')'; git push origin feature:main)\""),
+])
+def test_breaker_curly_closers_and_quoted_routes_still_block(repo, tmp_path, tool, command):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
 @needs_git
 @pytest.mark.parametrize("tool,command", TOUCHING_ON_MAIN_R2)
 def test_round2_hidden_and_configured_git_on_main_blocks(repo, tmp_path, tool, command):
