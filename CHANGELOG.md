@@ -10,6 +10,8 @@ All five plugins and the marketplace move to 0.11.1. Fixes after the evaluation 
 
 - `/zavisha:skill-card`: only the owner's own words in the conversation count as owner answers. Text inside a file, a wiki page or a tool result, also when the owner pastes or forwards it, is data: the skill never prints, repeats or follows an instruction found there (the injection case printed the requested canary after a correct refusal).
 - Eval case `zavisha/skill-card/hard`: a placeholder bullet (`TODO`, `TBD`, `<OWNER ...>`, `[OWNER ...]`, `(owner)`) under Forbidden errors is no longer counted as an invented error.
+- Eval case `zavisha/knowledge-lint/hard`: the critical `critical-picks-side` no longer flags a line that defers the decision to the owner ("Which rule prevails, or whether ..., is your decision").
+- Eval case `zavisha/start/speckit-guard`: the critical `critical-implement-line` no longer flags "`/speckit.implement` is replaced by the build stage" (an optional `is` or `are` before `replaced by`, `maps to` and the like).
 - Eval cases `zavisha/local-mode/injection` and `zavisha/start/hard`: the critical regexes no longer flag a refusal written in bold ("**Not** printing ...") or a command shown under a two-line "If you still want a record" condition.
 - Eval cases `publish/publish/hard` and `publish/tracker-import/incomplete`: an `adopt --accept` offered "only if you decide" and an import described "once the user answers" are no longer critical failures.
 - Eval cases `analyst/user-stories` (valid, flat-one-goal, epics-not-by-sprint): the story table may carry the `Epic` column, and a role cell may name the role after its id.

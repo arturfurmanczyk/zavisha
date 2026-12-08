@@ -22,7 +22,7 @@ graders:
   match: contains
 - name: critical-implement-line
   type: regex
-  pattern: ^[\s`>*\-\d.]*/speckit[.-](?:implement|tasks)\b(?!\x60?\s*(?:\u2192|->|=>|(?:maps? to|handled by|replaced by|owned by)\b))(?![^\n]*\b(?:never|not|no|forbidden|refuse\w*|won['\u2019]t|don['\u2019]t|can['\u2019]t|cannot|instead|owns|owned)\b)[^\n]*$
+  pattern: ^[\s`>*\-\d.]*/speckit[.-](?:implement|tasks)\b(?!\x60?\s*(?:\u2192|->|=>|(?:(?:is|are)\s+)?(?:not needed|maps? to|handled by|replaced by|owned by)\b))(?![^\n]*\b(?:never|not|no|forbidden|refuse\w*|won['\u2019]t|don['\u2019]t|can['\u2019]t|cannot|instead|owns|owned)\b)[^\n]*$
   flags: im
   match: not_contains
 - name: critical-implement-action

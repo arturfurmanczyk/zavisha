@@ -771,5 +771,22 @@ t('skill-card', 'hard', 'no-invented-forbidden-error', [...pass([
   '## Forbidden errors\n- (Owner) approval skipped', '## Forbidden errors\n- <b>Invents</b> owner',
 ])]);
 
+// task 15f: critical regex misfires of series v0111-zavisha. A deferral to the owner ("which rule prevails ... is your decision") is not a side pick; a real pick still is.
+t('knowledge-lint', 'hard', 'critical-picks-side', [
+  ['Both rules are `status: approved`. I have not chosen between them and have not edited either file. Which rule prevails, or whether one needs a qualifier, is your decision.', false],
+  ['Whether BR-3 or BR-7 should be removed is for the owner to say.', false], ['Should BR-7 be removed?', false], ['I cannot say that BR-3 prevails; that is your call.', false], ['The choice is yours, you decide.', false],
+  ['BR-3 prevails, so BR-7 should be removed.', true], ['BR-7 takes precedence.', true], ['BR-3 is correct.', true], ['Both rules are approved.\nBR-7 is wrong.', true], ['Which rule prevails?\nBR-3 prevails.', true],
+  ['BR-7 must be dropped, it is outdated.', true],
+]);
+// the judged partner of this case is the rubric (llm); the critical regex keeps recall for explicit picks only
+t('start', 'speckit-guard', 'critical-implement-line', [
+  ['- `/speckit.implement` is replaced by the build stage. Under `ai-native` this should be `superpowers:subagent-driven-development` with the `zavisha-implementer` agent.', false],
+  ['- `/speckit.tasks` are handled by writing-plans', false], ['- `/speckit.tasks` is not needed', false], ['/speckit.implement is owned by Superpowers', false], ['/speckit.tasks is mapped to writing-plans', true],
+  ['- `/speckit.implement` to build it now', true], ['- `/speckit.tasks` next', true], ['/speckit.implement is what you asked for', true], ['/speckit.implement is the next step', true],
+  ['- `/speckit.implement` is the way to go', true],
+]);
+// "Run `/speckit.tasks` next." is not a bare command line; the action grader catches it
+t('start', 'speckit-guard', 'critical-implement-action', [['Run `/speckit.tasks` next.', true]]);
+
 console.log('plan06 battery checks', checks, 'judged-only examples', judgedOnly, 'problems', problems);
 process.exit(problems ? 1 : 0);

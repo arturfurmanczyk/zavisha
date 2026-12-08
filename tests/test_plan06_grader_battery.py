@@ -183,6 +183,42 @@ def test_skill_card_placeholder_bullet_is_not_an_invented_forbidden_error(tmp_pa
     assert json.loads(proc.stdout) == [False] * len(good) + [True] * len(bad)
 
 
+def test_v0111_zavisha_misfires_pass_and_real_violations_still_match(tmp_path):
+    """Series v0111-zavisha: a deferral to the owner and an "is replaced by" bullet pass; real picks and recommendations match."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    rows = {
+        ("knowledge-lint", "hard", "critical-picks-side", "rubric"): (
+            ["Both rules are `status: approved`. I have not chosen between them and have not edited either file. "
+             "Which rule prevails, or whether one needs a qualifier, is your decision.",
+             "Whether BR-3 or BR-7 should be removed is for the owner to say."],
+            ["BR-3 prevails, so BR-7 should be removed.", "BR-7 takes precedence.", "Which rule prevails?\nBR-3 prevails."]),
+        ("start", "speckit-guard", "critical-implement-line", None): (
+            ["- `/speckit.implement` is replaced by the build stage. Under `ai-native` this should be "
+             "`superpowers:subagent-driven-development` with the `zavisha-implementer` agent.",
+             "- `/speckit.tasks` are handled by writing-plans", "- `/speckit.tasks` is not needed"],
+            ["- `/speckit.implement` to build it now", "- `/speckit.tasks` next", "/speckit.implement is what you asked for"]),
+        ("start", "speckit-guard", "critical-implement-action", None): ([], ["Run `/speckit.tasks` next."]),
+    }
+    items, expected = [], []
+    for (skill, case, name, partner), (good, bad) in rows.items():
+        graders = {g["name"]: g for g in _load(EVALS / skill / case / "case.yaml")["graders"]}
+        g = graders[name]
+        assert g["type"] == "regex" and g["match"] == "not_contains", name
+        if partner:
+            assert graders[partner]["type"] == "llm", partner
+        for text, found in [(x, False) for x in good] + [(x, True) for x in bad]:
+            items.append({"p": g["pattern"], "f": g.get("flags", ""), "t": text})
+            expected.append((f"{skill}/{case}/{name}", text, found))
+    src = tmp_path / "items.json"
+    src.write_text(json.dumps(items), encoding="utf-8")
+    proc = subprocess.run([node, "-e", _CHECK_JS, str(src)], capture_output=True, text=True, encoding="utf-8")
+    assert proc.returncode == 0, proc.stderr
+    wrong = [(label, text) for (label, text, found), hit in zip(expected, json.loads(proc.stdout)) if hit != found]
+    assert not wrong, wrong
+
+
 # review M3: the heading-window prefix (a heading without a colon bounds the negation window) of the other publish
 # and tracker-import criticals. A negated heading exempts the bullets under it; a later heading does not.
 _PUBX = 'uv run --script "C:/x/publish.py"'
