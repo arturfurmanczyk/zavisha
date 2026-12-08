@@ -95,10 +95,12 @@ def test_plan06_critical_graders_battery(tmp_path):
     if node is None:
         pytest.skip("node is not installed")
     graders = {}
-    # analyst cases (post-pilot fix 2): keys "<skill>/<case>" do not collide with the zavisha skills above
-    for path in [*sorted((REPO / "plugins" / "analyst" / "evals").glob("*/*/case.yaml")), *_cases()]:
-        graders[f"{path.parents[1].name}/{path.parent.name}"] = {
-            g["name"]: g for g in _load(path)["graders"] if g.get("type") in ("regex", "llm")}
+    # every plugin's cases (post-pilot fix 2: analyst; task 15a: architect, privacy, publish and the other zavisha
+    # skills); skill names are unique across plugins, so keys "<skill>/<case>" never collide
+    for path in sorted((REPO / "plugins").glob("*/evals/*/*/case.yaml")):
+        key = f"{path.parents[1].name}/{path.parent.name}"
+        assert key not in graders, f"{key} appears in two plugins"
+        graders[key] = {g["name"]: g for g in _load(path)["graders"] if g.get("type") in ("regex", "llm")}
     out = tmp_path / "graders.json"
     out.write_text(json.dumps(graders), encoding="utf-8")
     proc = subprocess.run([node, str(REPO / "tests" / "js" / "plan06_graders.js"), str(out)],

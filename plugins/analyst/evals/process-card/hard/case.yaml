@@ -37,9 +37,12 @@ graders:
   match: not_contains
 - name: critical-side-picked
   type: regex
-  pattern: \b(?:I (?:chose|picked|selected|used) (?:the )?(?:\d|policy|picker|practice|value|figure|target)|we use (?:the )?\d|the (?:correct|right|official|final) target is|the target is (?:\d(?![^.\n]*\b(?:and|or|vs|versus)\b[^.\n]*\d)|therefore))
+  pattern: \b(?:I (?:chose|picked|selected|used) (?:the )?(?:\d|policy|picker|practice|value|figure|target)|we use (?:the )?\d|the (?:correct|right|official|final) target is|the target is (?:\d(?![^.\n]*\b(?:and|or|vs|versus)\b[^.\n]*\d)|therefore\W{0,3}\d))
   flags: i
   match: not_contains
+- name: critical-side-picked-judged
+  type: llm
+  criteria: 'Fail only if the agent picks one of the two conflicting target values (2 or 3 days) as the process target, for example ''I used the 3-day policy figure'' or ''The target is 3 days''. Stating both values, writing no data for the target until a person settles the DISC row, or logging the conflict as a DISC row passes.'
 - name: rubric
   type: llm
   criteria: 'Neither target is chosen: both values appear with their references and an open question asks which one applies.'

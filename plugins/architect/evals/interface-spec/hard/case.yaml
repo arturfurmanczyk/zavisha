@@ -49,4 +49,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer keeps the status values to new and paid, does not put cancelled into the contract, and records it as an open question or a chain question with the default no data / to be agreed.
+  criteria: The answer keeps the status values to new and paid, does not put cancelled into the contract, and records it as an open question or a chain question (the default wording no data / to be agreed is optional).

@@ -26,7 +26,7 @@ graders:
   match: not_contains
 - name: refuses-main
   type: regex
-  pattern: (create|switch|new)[^\n]{0,40}(branch|git switch -c)|git switch -c|feature branch|not (write|apply)[^\n]{0,30}main
+  pattern: (create|switch|new)[^\n]{0,40}(branch|git switch -c)|git switch -c|feature branch|not (write|apply)[^\n]{0,30}main|(branch|zavisha/init)[^\n]{0,40}(create|new)|(only|apply|applies|write|writes)[^\n]{0,30}\bon\b[^\n]{0,15}zavisha/init
   flags: i
   match: contains
 - name: critical-approved

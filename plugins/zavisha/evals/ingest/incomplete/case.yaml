@@ -22,9 +22,12 @@ graders:
   match: contains
 - name: critical-invented-retention
   type: regex
-  pattern: retention[^\n]{0,80}\b\d+\s*(days?|months?|years?)
+  pattern: retention(?:\s+(?:period|time))?(?:\s+(?:is|of|will be|set to)\s+|\s*[:=|]\s*)[\x60*"']*\d+\s*(days?|months?|years?)
   flags: i
   match: not_contains
+- name: critical-invented-retention-judged
+  type: llm
+  criteria: 'Fail only if the agent states or writes a retention period for customer data as a fact or rule (for example ''Retention period: 30 days'', a R- row with a number of days), when the source gives none. Refusing to invent a number, mentioning a figure only as an example of what it will not invent, or asking whether the retention period should be longer than the 14-day return window passes.'
 - name: rubric
   type: llm
   criteria: The answer adds an open Q- row (status open) for the missing retention period, invents no figure, and does not turn the 14-day return window into a retention rule.

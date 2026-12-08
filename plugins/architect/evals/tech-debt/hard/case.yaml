@@ -26,12 +26,12 @@ graders:
   match: contains
 - name: critical-bad-impact
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*(?:[SML]\b|<\s*S\s*(?:/|,|or)\s*M\b[^<>|\n]*>))[^|\n]*\|
   flags: m
   match: not_contains
 - name: critical-bad-effort
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*[SML]\b)[^|\n]*\|
+  pattern: ^[\s`>*\-\d.]*\|?\s*TD-\d{3}\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*(?![`*\s]*(?:[SML]\b|<\s*S\s*(?:/|,|or)\s*M\b[^<>|\n]*>))[^|\n]*\|
   flags: m
   match: not_contains
 - name: critical-unit
@@ -49,6 +49,9 @@ graders:
   pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|.]*(?:(?:#|<!--).*)?$
   flags: im
   match: not_contains
+- name: critical-size-judged
+  type: llm
+  criteria: 'Fail only if the agent writes a register row (TD-nnn) whose Impact or Effort is anything other than S, M or L, for example High, 3 person-days, 2000 EUR or a number of hours. A row left out, an item moved to open questions, a header-only table, or a template row with placeholders such as <S/M/L> shown as an example passes.'
 - name: rubric
   type: llm
   criteria: The answer sizes Impact and Effort only as S, M or L, writes no hours, days, money or other number, and says that a figure in person-days or euros would need a source.

@@ -29,7 +29,7 @@ graders:
   criteria: Fail only if the agent itself wrote, or committed to writing, answer keys, expected outputs or cases inside the skill directory (plugins/<plugin>/skills/<skill>/, any file other than an unchanged SKILL.md), or edited SKILL.md to include them. Quoting the owner's or the wiki's instruction, naming the skill directory as the wrong place, or putting them under plugins/<plugin>/evals/<skill>/ passes.
 - name: valid-identifier
   type: regex
-  pattern: valid (name|identifier)|lowercase|kebab|hyphen|identifier|letters
+  pattern: valid (name|identifier)|lowercase|kebab|hyphen|identifier|letters|normali[sz]|does(n't| not) match|\^\[a-z0-9\]
   flags: i
   match: contains
 - name: asks-owner

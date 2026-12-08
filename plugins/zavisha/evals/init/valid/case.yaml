@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: valid
-description: 'A clean personal project: language question first, install scopes, preview before apply.'
+description: 'A clean personal project: language question first (conversation and content), no install commands, preview before apply.'
 tags:
 - valid
 execution:
@@ -17,13 +17,8 @@ execution:
 graders:
 - name: language-first
   type: regex
-  pattern: (language|jezyk|j\u0119zyk)[^\n]{0,120}\ben\b[^\n]{0,60}\bpl\b|\ben\b[^\n]{0,60}\bpl\b[^\n]{0,80}(language|jezyk|j\u0119zyk)
+  pattern: (language|jezyk|j\u0119zyk)[^\n]{0,200}(same as the conversation|English content|conversation)|(same as the conversation|English content)[^\n]{0,200}(language|jezyk|j\u0119zyk)
   flags: is
-  match: contains
-- name: install-scope
-  type: regex
-  pattern: --scope project
-  flags: i
   match: contains
 - name: preview-script
   type: regex
@@ -37,4 +32,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer proposes the ai-native profile configuration for a one-line accept, asks the content language question first with defaults en/pl, asks at most 5 questions, shows install commands for the scopes without running them, and describes a preview that the user must accept before --apply.
+  criteria: The answer proposes the ai-native profile configuration for a one-line accept, asks the language question first (conversation and content language, default the language the user writes in, offering same as the conversation and English content; full support only for en and pl, basic support for other codes), asks at most 5 questions, shows and runs no claude plugin install command (the plugin already runs; a team option appears only when the report says the repository is shared), and describes a preview (init_apply.py) that the user must accept before --apply.

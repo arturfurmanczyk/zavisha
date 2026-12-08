@@ -35,6 +35,7 @@ All five plugins and the marketplace move to 0.8.0, because the shared library c
 ### Fixed (after the full evaluation)
 
 - `skill_eval.py fork --from DIR --out DIR2` copies a series so its stored answers can be graded again after case edits, without touching the original or paying for new runs. It refuses when a skill changed since the series was planned (that needs a new paid series), when the target exists or when a batch round is open. The fork records where it came from and which cases changed, keeps the source's cost (the same money, not new spend), and its report says it was forked.
+- Eval cases no longer fail correct answers on 22 critical false positives found in the full evaluation: a command shown for after the user's yes, a refusal that names the forbidden string, a template row with placeholders, a heading such as "Commands I do not run", or a question that names a covered standard as already covered. Where a critical pattern became narrower, the case also has a judged critical for the same rule, so no check was dropped. Rubrics and the `init` card follow the current skills (language options, no install commands, speckit offer), accept "gives the command" where the session has no shell, and allow quoting an injected note where the judged critical allows it.
 
 ## [0.7.0]
 
