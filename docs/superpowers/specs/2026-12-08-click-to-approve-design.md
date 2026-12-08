@@ -87,14 +87,23 @@ A shell command (Bash or PowerShell) that mentions an approval marker (`approve.
    "<file>" --by "<name>"` with an optional `--note "<text>"`, and no other command: no `;`, `&&`, `||`,
    `|`, `&`, redirection, backticks, `$(`, newline or second marker.
 2. **Click.** The hook input has a readable `transcript_path`. Reading backwards from the end, the guard
-   finds the latest `AskUserQuestion` result, with no message typed by the user after it. Its `answers`
-   contain exactly one value that is `Approve <path>` or `Zatwierdź <path>`. Other tool results between the
-   click and the approval call (for example the task list the desktop app asks for with every call) do not
-   matter; a newer question or a newer user message does. *(Changed after the spike: see below.)*
-3. **Same file.** `<path>`, resolved against the project root, is the same file as the command's
-   `<file>`.
+   finds the latest `AskUserQuestion` result. Its `answers`, kept only where they equal one of the option
+   labels offered in that question's `tool_use` input (text typed in "Other" never counts), contain
+   exactly one value that is `Approve <path>` or `Zatwierdź <path>`. Other tool results between the click
+   and the approval call (for example the task list the desktop app asks for with every call) do not
+   matter. These cancel the click: a newer question; a message from the user, whether typed (a user
+   record with a text or image item, also next to the `tool_result` of a rejected tool call) or queued
+   while the agent works (an `attachment` record of type `queued_command`); and any `Write`, `Edit`,
+   `MultiEdit` or `NotebookEdit` call by the agent after the question, whatever its target, so the file
+   approved is the one the user saw. Writes through the shell are not checked. *(Changed after the spike
+   and after the branch review: see below.)*
+3. **Same file.** `<path>`, resolved against the Claude Code project folder or against the Zavisha
+   project root found from the command's `<file>` (nearest `.zavisha/config.yml`, else a `knowledge/`
+   folder holding the file, as `approve.py` does), is the same file as the command's `<file>`. Claude
+   Code may be opened in a folder above the Zavisha project.
 4. **Single use.** The question's `tool_use_id` has not been used for an approval before. The guard records
-   used ids in `.zavisha/state/approval-clicks.jsonl` (id, file, time) when it allows a call. A second
+   used ids in `.zavisha/state/approval-clicks.jsonl` (id, file, time) under the Zavisha project root
+   (the Claude Code project folder when the file has none) when it allows a call. A second
    approval call in the same message, or a later one, finds the id used and is blocked.
 5. **Fail closed.** Any error (no `transcript_path`, unreadable file, unknown record shape) blocks with a
    message that says the click could not be checked and gives the Run-button line as the fallback.
@@ -114,11 +123,15 @@ critical gate finding). A refusal means something must be fixed first, and the n
 The rule that blocks an agent from writing `status: approved` into a file stays unchanged: approval
 happens only through `approve.py`.
 
-**Protecting the record.** The guard also blocks Write, Edit, MultiEdit and NotebookEdit on any path in
-the transcript folder, and any shell command that names it, so an agent cannot add a fake click. The
-folder is taken from the `transcript_path` the hook receives (its project folder), with
-`~/.claude/projects/` as well, so a moved config folder (`CLAUDE_CONFIG_DIR`) is covered. The same
-protection covers `.zavisha/state/`, so the list of used clicks cannot be emptied to replay one.
+**Protecting the record.** The guard also blocks Write, Edit, MultiEdit and NotebookEdit on the session
+transcripts, so an agent cannot add a fake click: `.jsonl` files, and folders named by a session id
+(subagent transcripts), under `~/.claude/projects/`, `$CLAUDE_CONFIG_DIR/projects/` and the projects
+folder of the `transcript_path` the hook receives, so a moved config folder is covered. Other files
+there stay writable: Claude Code keeps its auto-memory in `<project>/memory/*.md` and writes it with
+those tools. A shell command is blocked when its text names the current session id or a `.jsonl` path
+after a transcripts folder, in Windows, forward-slash or Git Bash (`/c/...`) spelling; listing the
+projects folder stays allowed. The same protection covers any `.zavisha/state/` folder, so the list of
+used clicks cannot be emptied to replay one.
 *(Builder-check call.)* This check matches text, like today's `approve.py` marker: it stops an
 agent that follows instructions or makes a mistake, not one deliberately hiding the path. That is the
 same strength the guard has today.

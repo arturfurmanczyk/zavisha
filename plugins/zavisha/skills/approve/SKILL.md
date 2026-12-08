@@ -9,7 +9,7 @@ Only a human approves. Agents write drafts, and approval is the moment a person 
 what a draft says. The person does it with one click on "Approve <file>" in your question; right after
 that click you run the approval script for that one file. A guard hook checks the click: it lets the
 approval call through only when the latest answer in the session is that click, for that file, used once,
-with no message typed after it. Without the click it blocks the call, and it always blocks setting
+with no message from the user and no file edit after it. Without the click it blocks the call, and it always blocks setting
 `status: approved` by any other route.
 
 The user names the files (for example `knowledge/product.md`), or the gate passes the files that passed.
@@ -29,8 +29,13 @@ If there are none, ask which ones.
    `<that name> (Recommended)` and `Stop` (`Zakończ` in Polish); the question's "Other" field takes another
    name. Never start this option's label with "Approve" or "Zatwierdź". If git has no name, ask for it
    plainly. The `--by` value is the chosen name without " (Recommended)". If a name holds `$`, a backtick,
-   a double quote, a typographic quote (`‘ ’ ‚ ‛ “ ” „ ‟`), `;`, `&`, `|`, `<` or `>`, ask the user to give
-   it without those characters: the guard blocks them.
+   a double quote, a typographic quote (`‘ ’ ‚ ‛ “ ” „ ‟`), `;`, `&`, `|`, `<`, `>`, a line break, a tab
+   or another control character, or ends with a backslash (`\`), ask the user to give it without those
+   characters: the guard blocks them.
+3. **Reason (optional).** If the user wants a reason recorded with an approval (`--note`), collect it now
+   or before that file's question, never after the click: a message after the click cancels it. A reason
+   of several lines is joined into one line; the characters not allowed in a name are not allowed here
+   either, so ask for it without them.
 
 ## For each file
 
@@ -51,10 +56,10 @@ Steps 1-5 are the summary the user reads before deciding.
    Write the label exactly, for example `Approve knowledge/product.md`. In Polish approval is "zatwierdź";
    a commit is "zapisz w git", never "zatwierdź". A text typed in the "Other" field never approves: answer
    it, then ask the question again.
-7. **After `Approve <path>`**, run the approval as your very next step. Ask no other question and wait for no
-   message between the click and the command (a newer question or a message from the user cancels the
-   click). Run exactly this one command, with nothing before or after it (no `;`, `&&`, `|`, redirection
-   or second command):
+7. **After `Approve <path>`**, run the approval as your very next step. Ask no other question, wait for no
+   message and change no file between the click and the command (a newer question, a message from the
+   user, even one sent while you work, or a `Write`/`Edit` call cancels the click). Run exactly this one
+   command, with nothing before or after it (no `;`, `&&`, `|`, redirection or second command):
 
    ```
    uv run --script "<plugin root>/scripts/approve.py" "<absolute file path>" --by "<name>"
@@ -64,16 +69,18 @@ Steps 1-5 are the summary the user reads before deciding.
      so never leave the variable in it.
    - Always the absolute file path (the guard blocks a relative one), written with `/`.
    - Every value in double quotes; `<name>` is the name settled before the first file.
-   - Optional, at the end: `--note "<why this is approved>"`, only when the user gave a reason. The same
-     characters as in a name are not allowed; ask for the note without them.
+   - Optional, at the end: `--note "<why this is approved>"`, only with the reason collected before the
+     question (see "Reason" above), as one line.
    - Each click works once: one click, one command, one file.
 8. Report the result in one plain line: approved, approved with the gate unverified (exit code 2, name the
    check), or refused with the script's reason. Then move to the next file.
 9. **After `Skip <path>`**, the file stays a draft; move to the next file. **After `Stop`**, end the round.
 
 If the guard blocks the call, relay its message in plain words. When the block is caused by the old deny
-rules, offer the two options from "Before the first file". When the click no longer counts (for example a
-message came in between), ask the question for that file again.
+rules, offer the two options from "Before the first file". When the guard says the command was not in the
+allowed shape, the click still counts: retry once with exactly the shape above. When the click no longer
+counts (for example a message came in between), ask the question for that file again. If the guard blocks
+a file whose path holds one of the blocked characters, use the Run button fallback for that file.
 
 ## Run button fallback
 

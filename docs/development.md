@@ -124,13 +124,15 @@ The `PreToolUse` guard (`guard_hook.py`, matcher `Write|Edit|MultiEdit|NotebookE
 
 - it blocks agent edits (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) to any existing file whose frontmatter has `status: approved`, whatever the extension and whether the file is inside or outside the project;
 - it blocks new Markdown content that sets `status: approved`;
-- it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `zavisha_core.approval`, except right after the human's click (below). This is a best-effort text match, not a guarantee.
+- it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `zavisha_core.approval`, except right after the human's click (below). This is a best-effort text match, not a guarantee;
+- it protects the records the click check relies on. File tools may not write the session transcripts: `.jsonl` files, and folders named by a session id (subagent transcripts, tool results), under `~/.claude/projects`, `$CLAUDE_CONFIG_DIR/projects` and the projects folder of the hook's `transcript_path`. Other files there stay writable, so Claude Code's auto-memory (`<project>/memory/*.md`) works. Any `.zavisha/state/` folder is protected as a whole. Shell commands are blocked when their text names `.zavisha/state`, the current session id, or a `.jsonl` path after a transcripts folder (matched in Windows, forward-slash and Git Bash `/c/...` spellings, and as `~/...` or `$HOME/...`); `ls ~/.claude/projects` stays allowed. This too is a text match.
 
 Approving is a click. `/zavisha:approve` asks one question per file in the question tool, with the option "Approve <path>" or "Zatwierdź <path>". The guard allows the approval command only when:
 
-- the session transcript shows that the user chose that option for that file (the click);
-- the click has not been used yet (used clicks are recorded in `.zavisha/state/approval-clicks.jsonl`, which is git-ignored), so each click works once;
-- the command is the approval script alone (nothing chained), with an absolute path and double-quoted values.
+- the session transcript shows that the user chose that option for that file (the click): the answer must be one of the option labels the question offered, so text typed in "Other" never approves. The path in the label is resolved against the Claude Code project folder or against the Zavisha project root found from the command's file (the same rule as `approve.py`, below), so Claude Code may be opened in a folder above the project;
+- nothing cancelled the click: reading back from the end, a message from the user (typed, queued while the agent works, or sent together with a rejected tool call), a newer question, or any `Write`, `Edit`, `MultiEdit` or `NotebookEdit` call after the question cancels it (other tool calls do not; edits made through the shell are not checked);
+- the click has not been used yet (used clicks are recorded in `.zavisha/state/approval-clicks.jsonl` under the Zavisha project root, git-ignored), so each click works once;
+- the command is the approval script alone (nothing chained), with an absolute file path and double-quoted values. A command in the wrong shape is blocked without using the click, and the message gives the exact shape to retry.
 
 The hook then returns `permissionDecision: allow`, so the user sees no second "Allow this command?" dialog. For approvals the guard fails closed: if the transcript or the state cannot be read, it blocks. Anything else that names the script stays blocked.
 
