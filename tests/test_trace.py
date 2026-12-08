@@ -324,8 +324,49 @@ def test_goal_rows_trace_up_to_scenarios(tmp_path):
         ("", "US-002", "AC-003", "happy", []),
     ]
     text = format_goal_rows(rows)
-    assert "| GOAL-002 | (no story) | - | - | - |" in text
-    assert "| (no goal) | US-002 | AC-003 | happy | - |" in text
+    assert "| goal | epic | story | criterion | path | scenario |" in text
+    assert "| GOAL-002 | - | (no story) | - | - | - |" in text
+    assert "| (no goal) | - | US-002 | AC-003 | happy | - |" in text
+
+
+def _epic_knowledge(root, epic_cell):
+    _goal_knowledge(root)
+    path = root / "knowledge" / "analysis" / "user-stories" / "reminders.md"
+    text = path.read_text(encoding="utf-8")
+    text = text.replace("| ID | As a | Goal | Priority |\n|----|----|----|----|\n"
+                        "| US-001 | ROLE-001 | GOAL-001 | must |",
+                        "| ID | As a | Goal | Epic | Priority |\n|----|----|----|----|----|\n"
+                        f"| US-001 | ROLE-001 | GOAL-001 | {epic_cell} | must |")
+    text = text.replace("| US-002 | ROLE-001 |  | could |", "| US-002 | ROLE-001 |  |  | could |")
+    path.write_text(text, encoding="utf-8")
+
+
+def test_goal_rows_epic_column(tmp_path):
+    from zavisha_core.trace import format_goal_rows, goal_rows
+    _epic_knowledge(tmp_path, "EP-002")
+    rows = goal_rows(tmp_path, [])
+    assert [(r.story, r.epic) for r in rows if r.story] == [
+        ("US-001", "EP-002"), ("US-001", "EP-002"), ("US-002", "")]
+    assert "| GOAL-001 | EP-002 | US-001 | AC-001 | happy | - |" in format_goal_rows(rows)
+
+
+def test_goal_rows_placeholder_epic_is_dash(tmp_path):
+    from zavisha_core.trace import format_goal_rows, goal_rows
+    _epic_knowledge(tmp_path, "EP-NNN")
+    rows = goal_rows(tmp_path, [])
+    assert all(r.epic == "" for r in rows)
+    assert "| GOAL-001 | - | US-001 | AC-001 | happy | - |" in format_goal_rows(rows)
+
+
+def test_goal_rows_task_test_counts(tmp_path):
+    from zavisha_core.trace import TraceRow, format_goal_rows, goal_rows
+    _goal_knowledge(tmp_path)
+    matrix = [TraceRow("R1", "ac-001-reminder-sent", ["t1", "t2"], ["a.py:1"]),
+              TraceRow("R2", "ac-001-reminder-sent", ["t2", "t3"], ["a.py:1"])]
+    rows = goal_rows(tmp_path, ["ac-001-reminder-sent"], matrix)
+    assert rows[0].coverage == {"ac-001-reminder-sent": (3, 1)}
+    assert "ac-001-reminder-sent (tasks 3, tests 1)" in format_goal_rows(rows)
+    assert goal_rows(tmp_path, ["ac-001-reminder-sent"])[0].coverage == {}
 
 
 def test_goal_rows_empty_without_analysis(tmp_path):
@@ -337,5 +378,5 @@ def test_cli_prints_goal_table(project):
     _goal_knowledge(project)
     out = _run("--root", str(project), "--change", CHANGE)
     assert out.returncode == 0, out.stderr
-    assert "Goals to stories, criteria and scenarios:" in out.stdout
-    assert "| GOAL-001 | US-001 | AC-002 | negative | - |" in out.stdout
+    assert "Goals to epics, stories, criteria, scenarios, tasks and tests:" in out.stdout
+    assert "| GOAL-001 | - | US-001 | AC-002 | negative | - |" in out.stdout

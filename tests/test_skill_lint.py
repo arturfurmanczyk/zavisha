@@ -4,8 +4,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from zavisha_core.results import CheckStatus
-from zavisha_core.skill_lint import _next_steps_section, lint_next_steps, lint_skill, repo_commands
+from zavisha_core.skill_lint import _next_steps_section, lint_next_steps, lint_skill, lint_user_commands, repo_commands
 
 REPO = Path(__file__).resolve().parents[1]
 DEMO = Path(__file__).parent / "fixtures" / "demo-plugin"
@@ -164,3 +166,47 @@ def test_every_skill_next_steps_starts_with_shared_line():
         if first != shared:
             drifted.append(str(md.relative_to(REPO)))
     assert not drifted, drifted
+
+
+def test_user_commands_flags_phrase(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nrelay the command for the user to run\n")
+    (result,) = lint_user_commands(skill)
+    assert result.check_id == "skill.user-commands"
+    assert result.status is CheckStatus.FAILED
+    assert "line" in result.message
+
+
+@pytest.mark.parametrize("line", [
+    "Local tools missing: a human installs it.",
+    "Never install anything; print the command for the user.",
+    "stop and tell the user to install it",
+])
+def test_user_commands_flags_install_phrases(tmp_path, line):
+    skill = _skill_with_body(tmp_path, f"## Steps\n\n{line}\n")
+    (result,) = lint_user_commands(skill)
+    assert result.status is CheckStatus.FAILED, line
+
+
+def test_user_commands_allows_approve_lines(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nthen a human runs it: /zavisha:approve\n")
+    (result,) = lint_user_commands(skill)
+    assert result.status is CheckStatus.PASSED, result.message
+
+
+def test_user_commands_word_approved_is_not_exempt(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nonce the file is approved, a human runs it\n")
+    (result,) = lint_user_commands(skill)
+    assert result.status is CheckStatus.FAILED, result.message
+
+
+def test_cli_runs_user_commands_check(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nrelay the command for the user to run\n")
+    out = _cli(skill, tmp_path / "evals")
+    assert out.returncode == 1
+    assert "skill.user-commands" in out.stdout
+
+
+def test_user_commands_clean_passes(tmp_path):
+    skill = _skill_with_body(tmp_path, "## Steps\n\nRun the check yourself after the click.\n")
+    (result,) = lint_user_commands(skill)
+    assert result.status is CheckStatus.PASSED, result.message

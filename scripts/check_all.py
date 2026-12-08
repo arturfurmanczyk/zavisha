@@ -17,7 +17,7 @@ from zavisha_core.eval.cases import CaseError, check_case_coverage, load_cases  
 from zavisha_core.i18n import lint_i18n  # noqa: E402
 from zavisha_core.paths import DEFAULT_I18N_DIR  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
-from zavisha_core.skill_lint import lint_next_steps, lint_skill, repo_commands  # noqa: E402
+from zavisha_core.skill_lint import lint_next_steps, lint_skill, lint_user_commands, repo_commands  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("sync_core", REPO / "scripts" / "sync_core.py")
 sync_core = importlib.util.module_from_spec(_spec)
@@ -69,6 +69,7 @@ def collect(with_pytest: bool = True) -> list[CheckResult]:
     for sd in skill_dirs():
         results += lint_skill(sd)
         results += lint_next_steps(sd, commands)
+        results += lint_user_commands(sd)
         results += case_checks(sd)
     return results
 

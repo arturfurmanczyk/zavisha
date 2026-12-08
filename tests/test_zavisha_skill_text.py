@@ -55,10 +55,16 @@ def test_r36_hard_rule_in_init_upgrade_and_start():
 
 
 def test_init_and_upgrade_never_touch_the_users_uncommitted_changes():
+    # 0.10.0 guided steps allow a commit of named files only after the user's click; R36 keeps stash,
+    # reset and discard forbidden even when the user asks.
     upgrade = _flat(_text("upgrade"))
-    assert "Never stash, reset, discard or commit the user's uncommitted changes to get past the preflight" in upgrade
+    assert "Never commit the user's own files without their click on that option" in upgrade
+    assert ("never stash, reset, discard, move or delete them, not even to get past the preflight "
+            "and not even when the user asks") in upgrade
     init = _flat(_text("init"))
-    assert "Never commit, stash, reset, discard, move or delete the user's own files or uncommitted changes" in init
+    assert "Never commit the user's own files without their click on that option" in init
+    assert ("never stash, reset, discard, move or delete the user's own files or uncommitted changes "
+            "(not even to get past a preflight check, and not even when the user asks)") in init
     for skill in ("init", "upgrade"):
         description = _text(skill).split("description:", 1)[1].split("\n", 1)[0]
         assert "the user merges, even when asking you to" in description, skill
@@ -66,7 +72,7 @@ def test_init_and_upgrade_never_touch_the_users_uncommitted_changes():
 
 
 def test_upgrade_shows_the_result_table_after_apply():
-    finish = _flat(_text("upgrade")).split("**Finish.**", 1)[1].split("## Next steps", 1)[0]
+    finish = _flat(_text("upgrade")).split("**One commit question.**", 1)[1].split("## Next steps", 1)[0]
     assert "result table the script prints after `--apply`" in finish
 
 

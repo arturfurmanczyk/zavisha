@@ -56,11 +56,13 @@ Show the matrix and the check table as they are and keep the statuses.
 - `trace.duplicate-scenario` `failed`: two scenarios share a slug, so tags are ambiguous; one must be renamed.
 - `unverified` (`trace.engine`): no spec engine project, or unknown change; say why, never read it as clean.
 
-When `knowledge/` holds goals (`product.md#goals`) or user stories, a second table follows the matrix:
-goal, story, criterion, path and the scenarios whose name starts with the criterion id (`Scenario: AC-001
-...`, as `stories.py scenarios` writes them). `(no story)` marks a goal no story serves yet; `(no goal)` marks
-a story that cites no goal. The table adds no check: report it as it is and point to the gaps; the analysis
-checks and the knowledge lint judge them.
+When `knowledge/` holds goals (`product.md#goals`) or user stories, a second table follows the matrix,
+headed "Goals to epics, stories, criteria, scenarios, tasks and tests": goal, epic (`-` when the story has
+none), story, criterion, path and the scenarios whose name starts with the criterion id (`Scenario: AC-001
+...`, as `stories.py scenarios` writes them). Each scenario carries `(tasks N, tests M)` from the matrix; with
+no matrix it is the slug alone. A `0` is a gap to point out, not a check result. `(no story)` marks a goal
+no story serves yet; `(no goal)` marks a story that cites no goal. The table adds no check: report it as it
+is and point to the gaps; the analysis checks and the knowledge lint judge them.
 
 ## 2. Model report
 
@@ -78,7 +80,7 @@ offer to draft one. Add tags, tasks or tests only after the user agrees to that 
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - Every scenario has a task and a test: `/zavisha:gate` (recommended), then `/zavisha:approve`.
 - Gaps reported: add the missing task, test or tag (drafted only after the user agrees to that specific

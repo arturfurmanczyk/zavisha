@@ -4,7 +4,7 @@
 Gate B3: review one analysis artifact against the approved knowledge and its sources, write findings with a quote from the artifact and a quote from the context, and record them into the gate report with `review_record.py`.
 
 ## Limits
-Never edits the artifact, the knowledge base or a source. Never approves anything: a `critical` finding blocks `/zavisha:approve`, which a human runs. Does not run the B1 or B2 checks (that is `/zavisha:gate`). Asks the user only through `chain.py ask`.
+Never edits the artifact, the knowledge base or a source. Never approves anything: a `critical` finding blocks `/zavisha:approve`, where a human approves with a click. Does not run the B1 or B2 checks (that is `/zavisha:gate`). Asks the user only through `chain.py ask`.
 
 ## Inputs
 The artifact, approved `knowledge/` (glossary, roles, rules, product), the cited sources in `sources/`, interview transcripts, `analyst_check.py` output, and the standing rules.

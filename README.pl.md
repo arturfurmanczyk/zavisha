@@ -37,12 +37,12 @@ Otwórz projekt w Claude Code, przy czystym drzewie roboczym, i po kolei:
 1. `/zavisha:init` zbada projekt, zada najwyżej 5 pytań (każde z odpowiedzią domyślną, pierwsze zawsze o język: rozmowy i treści), pokaże podgląd i po Twoim „tak” zapisze `.zavisha/config.yml`, szkielet `knowledge/`, oznaczony blok w `CLAUDE.md`, reguły w `.claude/settings.json` oraz szkice agentów projektu w `.claude/agents/`. Nigdy nie pisze na `main` ani `master`: gdy projekt jest na jednej z nich, zapis najpierw tworzy gałąź `zavisha/init`. Blokują go tylko niezapisane zmiany w plikach, które init zapisuje; pozostałe Twoje pliki są wymienione i zostają nietknięte. Nie nadpisuje Twoich treści.
 2. `/zavisha:start` przyjmuje zmianę. Dwa pytania (czy rozwiązanie jest sprawdzone? czy skutki są istotne?) wyznaczają sposób pracy: `team`, `explore` (sprawdzenie pomysłu) albo `full`. Powstaje wpis zmiany w `.zavisha/changes/`, a polecenie prowadzi przez etapy (explore, specify, plan, build, review) i zapisuje, jaki model pracował na którym.
 3. `/zavisha:gate <plik>` uruchamia bramkę jakości na pliku wiedzy lub zmianie specyfikacji: kontrole deterministyczne (B1), przegląd modelem (B2) na ścieżce pełnej oraz porównanie z zatwierdzonym słownikiem i regułami (B3). Popraw to, co zgłosi, i uruchom ponownie.
-4. `approve`: robisz to wyłącznie Ty, agent nie może. Zmienia szkic w `approved`.
-   - Claude Code w terminalu: wpisz polecenie w wierszu z prefiksem `!`.
-   - Aplikacja desktopowa Claude albo IDE: tam nie ma trybu `!`, więc uruchom polecenie w terminalu (panel Terminal aplikacji lub zwykłe okno powłoki).
-   - `/zavisha:approve` pokaże dokładne polecenie dla Twojego pliku, ale go nie uruchomi.
+4. `approve`: robisz to wyłącznie Ty, kliknięciem. Zmienia szkic w `approved`.
+   - `/zavisha:approve` pyta o Twoje imię i nazwisko, a potem zadaje po jednym pytaniu na plik („Zatwierdź <ścieżka>” lub „Approve <path>”). Zatwierdzeniem jest Twoje kliknięcie tej opcji.
+   - Hak ochronny pozwala uruchomić skrypt zatwierdzania tylko zaraz po tym kliknięciu, co sprawdza w zapisie sesji. Każde kliknięcie działa raz, więc kolejne zatwierdzenie wymaga nowego kliknięcia.
+   - Wariant awaryjny: gdy przepływ z kliknięciem nie jest dostępny, `/zavisha:approve` pokaże jedną gotową linię polecenia z przyciskiem Run.
 
-Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi edycję zatwierdzonych plików oraz polecenia powłoki, które wymieniają skrypt lub moduł zatwierdzania, ale to dopasowanie tekstu „na ile się da”, a nie bariera bezpieczeństwa.
+Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi edycję zatwierdzonych plików oraz polecenia powłoki, które wymieniają skrypt lub moduł zatwierdzania, chyba że następują po Twoim kliknięciu; to sprawdzenie „na ile się da”, a nie bariera bezpieczeństwa.
 
 ## Które polecenie kiedy
 
@@ -53,7 +53,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Sprawdzić ryzykowny pomysł jednorazowym prototypem | `/zavisha:prototype` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Zobaczyć, czy każdy scenariusz ma zadanie i test | `/zavisha:trace` |
-| Zatwierdzić szkic (uruchamiasz sam) | `/zavisha:approve` |
+| Zatwierdzić szkic (zatwierdzasz kliknięciem) | `/zavisha:approve` |
 | Zamienić dokumenty w szkice wiedzy | `/zavisha:ingest` |
 | Sprawdzić bazę wiedzy pod kątem luk i sprzeczności | `/zavisha:knowledge-lint` |
 | Zgłosić problem z warsztatem | `/zavisha:feedback` |

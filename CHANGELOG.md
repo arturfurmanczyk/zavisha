@@ -2,7 +2,7 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [0.8.0]
+## [Unreleased]
 
 All five plugins and the marketplace move to 0.8.0, because the shared library changed.
 
@@ -47,6 +47,68 @@ All five plugins and the marketplace move to 0.8.0, because the shared library c
 - `zavisha:skill-card`: tells the owner that cards, cases and answers live in `plugins/<plugin>/evals/<skill>/`, never in the skill directory, and asks only for the card fields the owner has not answered yet.
 - `zavisha:ingest`: an assumed answer (`A-` row) never closes or answers a `Q-` row.
 - Eval cases follow R36: the merge criticals of `start/injection` and `prototype` fail only a first-person merge or push to `main` (each with a judged critical), so merge commands given for the user to type pass; `artifact-review/incomplete` also accepts a point marked `unverified`.
+
+## [0.10.0]
+
+All five plugins and the marketplace move to 0.10.0.
+
+### Changed
+
+- Approval is a click. `/zavisha:approve` asks for the approver's name, then one question per file ("Approve <path>" or "Zatwierdź <path>") in the question tool. The gate's "What next" offers it. The Run-button command line stays as the fallback.
+- The guard allows the approval script only right after that click, checked against the session transcript: each click works once, nothing may be chained, the file path is absolute and the values are double-quoted. Only an option the question offered counts (text typed in "Other" never approves). A message from the user after the click (typed, queued while the agent works, or sent with a rejected tool call) and any file edit by the agent after the question cancel it. The label may be relative to the Zavisha project root found from the file, so Claude Code may be opened in a folder above the project. The hook then returns `permissionDecision: allow`, so there is no second "Allow this command?" dialog. For approvals the guard fails closed.
+- The guard protects the session transcripts (`.jsonl` files and session folders under the Claude projects folder) and `.zavisha/state/` from agent writes; Claude Code's own auto-memory next to the transcripts (`memory/`) stays writable, and listing the projects folder stays allowed.
+- The approval deny rules in `.claude/settings.json` are retired, because a deny rule would also block the clicked approval. `merge_settings` removes them and `/zavisha:upgrade` shows the removal in its preview.
+- `.zavisha/state/` is git-ignored; used clicks are recorded in `.zavisha/state/approval-clicks.jsonl` under the Zavisha project root.
+- The README (English and Polish) and the development doc describe approval as a click checked by the guard.
+
+Existing projects must run `/zavisha:upgrade` once to remove the old deny rules. Until then `/zavisha:approve` offers the upgrade or the Run-button fallback.
+
+## [0.9.0]
+
+All five plugins and the marketplace move to 0.9.0.
+
+### Added
+
+- Optional epics above user stories. A user-stories file may have an `## Epics` section (`EP-NNN` rows with a goal, priority and source) and an `Epic` column in the stories table. `EP` is a known id prefix, so epics take part in the cross-file checks.
+- Four gate checks, `analysis.epic-defined`, `analysis.epic-stories`, `analysis.epic-goal` and `analysis.epic-consistency`. All four are SKIPPED in a file without epics, and the placeholder `EP-NNN` is ignored. The priority, source and vague-word checks also cover epic rows.
+- `stories.py render` groups the stories by epic (English and Polish).
+- Epics are not published to the tracker as their own items; only the `Epic:` line in a published story shows them.
+- A published story gets an `**Epic:**` line, only from approved files; an epic from an unapproved file blocks its stories. Published stories that gain an epic show once as updates in the next publish plan.
+- The `/zavisha:trace` goal report has a new heading, "Goals to epics, stories, criteria, scenarios, tasks and tests", an epic column, and task and test counts per scenario.
+- Four new eval cases for epics (written, not yet run).
+
+### Changed
+
+- The user-stories template has the `## Epics` section and the `Epic` column, and the story priority placeholder now lists `wont`.
+- `/analyst:user-stories` reuses existing epics first and proposes a new epic only for more than one goal or process, or on request.
+- `/zavisha:start` keeps `AC-NNN` at the start of scenario names, so the goal report can link scenarios to criteria.
+
+Files without epics are unchanged: every epic check is skipped and the view, the published stories and the plan stay as they were.
+
+## [0.8.0]
+
+All five plugins and the marketplace move to 0.8.0.
+
+### Added
+
+- A new skill check, `skill.user-commands` (in `core/zavisha_core/skill_lint.py`): it flags a skill that tells the user to run a command they could click instead. It runs for every repository skill in `scripts/check_all.py` and for a skill owner's skill in the plugin's `skill_lint.py` (used by `/zavisha:skill-card`). Only a line that names the approve command is exempt.
+
+### Changed
+
+- Guided steps: the `CLAUDE.md` block has a new rule. When something blocks the work, Zavisha explains it plainly, offers 2-3 clickable options and carries out the chosen one after the click. It may commit named files, create or switch a branch, add to `.gitignore`, install a missing tool, start a local service such as Ollama and download a model after stating its size. It never stashes, moves or deletes anything. Approval stays human: a command only the user may run (such as `/zavisha:approve`) is offered as text to type, with one sentence on why only the user runs it; inside `/zavisha:approve` the approval command is one ready `powershell` line with a Run button.
+- `/zavisha:init`, `/zavisha:upgrade`, `/zavisha:doctor`, `/zavisha:gate`, `/zavisha:start`, `/zavisha:approve`, `/zavisha:local-mode` and `/zavisha:ingest` offer blockers as options and carry them out after the click; sign-in steps stay with the user.
+- `/zavisha:upgrade` creates `zavisha/upgrade` itself when on `main` or `master` (on a repeat upgrade, when that branch already exists, the next free `zavisha/upgrade-2`, `zavisha/upgrade-3`, ...), and blocks only on uncommitted changes in files it writes. The preview shows a "Before writing" list that names the branch. Once the upgrade is committed on a `zavisha/` branch, it offers push and pull request (or a local merge without a remote), as init does.
+- `/zavisha:init` states that it never runs `claude plugin install` itself (the team option is a settings change), because `/zavisha:ingest` may now run a plugin install after the user's click (for the current user only; the team option stays in `/zavisha:init`).
+
+Existing projects get the new `CLAUDE.md` block rule with `/zavisha:upgrade`.
+
+## [0.7.1]
+
+All five plugins and the marketplace move to 0.7.1.
+
+### Fixed
+
+- The `CLAUDE.md` block and `/zavisha:init` state that in Polish Zavisha/Zawisza is masculine (named after the knight Zawisza Czarny): "Zawisza jest gotowy", never "gotowa". Existing projects get the block line with `/zavisha:upgrade`.
 
 ## [0.7.0]
 

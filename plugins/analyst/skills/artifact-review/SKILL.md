@@ -99,7 +99,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/review_record.py" <artifact> --fi
 
 The script merges the findings into the current gate report (B3 findings carry `"gate": "b3"`, earlier B3
 findings are replaced, B1 and B2 stay). When the report is for an older version of the file, it creates a new
-one and returns `unverified`: tell the user to run `/zavisha:gate`. Show the output unchanged.
+one and returns `unverified`: say in plain words that the gate has to check this version first, and make
+`/zavisha:gate` the recommended option of "What next". Show the output unchanged.
 
 ## 5. Hand over
 
@@ -109,7 +110,7 @@ after every change the gate and this review run again, because a report is valid
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - No findings, or the findings are recorded in the gate report: `/zavisha:gate` (recommended), then `/zavisha:approve`; a human approves.
 - Findings that need a fix: go back to the skill that wrote the artifact (for example `/analyst:user-stories` or `/analyst:requirements-spec`), fix it, then run `/analyst:artifact-review` again.

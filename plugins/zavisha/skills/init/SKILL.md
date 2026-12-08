@@ -15,6 +15,10 @@ and never overwrite user content: the scripts only touch the block between
 Talk to the user in the language they write in; when they have written nothing yet (a bare
 `/zavisha:init`) or it is unclear, use English. This covers your messages, the task list, the questions
 and their options. Commands, file names, config keys and values stay in English in every language.
+In Polish, Zavisha is masculine (named after the knight Zawisza Czarny): "Zavisha jest gotowy",
+never "gotowa".
+
+Guided steps (the project's CLAUDE.md rule, restated because init runs before it exists): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command. Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
 
 All commands use the resolved plugin path (`${CLAUDE_PLUGIN_ROOT}`; print the real path, never the
 unresolved variable) and run from the project root:
@@ -38,8 +42,10 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      (`codex login`, never asked for or stored by Zavisha). `codex` is
      not proposed when `sensitive_tasks` is `local` (it sends material to OpenAI). Otherwise `claude` is the default. Run `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/models.py" detect`
      (read-only): when it reports a running Ollama, offer `ollama` as the judge, run `models.py recommend` and
-     propose its model as `models.local: ollama:<model>` (if the model is not pulled, show the `hint` command
-     for the user to run; never pull it yourself). With `claude` alone, say honestly that independence is
+     propose its model as `models.local: ollama:<model>`. If the model is not pulled, say its name and download
+     size (say plainly when the output gives no size) and ask with the question tool: "Download <model> now
+     (Recommended)" or "Use claude as the judge"; run the `hint` command only after that click, never on your
+     own. With `claude` alone, say honestly that independence is
      lower: the judge is the same model family as the author;
      privacy: `level: rules`, `mode: ask`; publish target: `none`.
 3. **Ask at most 5 configuration questions** (hard cap), each with a default the user can accept. Order:
@@ -113,9 +119,19 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      created when the project is on `main`/`master`), and the uncommitted files init leaves untouched.
    - Exit code 2 means either an `error` change in the plan (show the error and stop) or an invalid answers
      file (the message names the bad key: fix the answers and preview again). Never apply after exit 2.
-   - A failed "Before writing" line (not a git repository, or uncommitted changes in a file init writes)
-     blocks the apply: say which file and that the user commits or stashes it, then preview again. Never
-     commit, stash or move the user's files yourself.
+   - A failed "Before writing" line blocks the apply. Uncommitted changes in a file init writes: name the
+     files, say in one plain sentence that init would overwrite unsaved work (a commit saves files in the
+     project history), and ask with the question tool: "Commit these files (Recommended)" with the
+     consequence that they are committed on the current branch, named (for example `main`, before
+     `zavisha/init` exists), and then init can write; or "Not yet" (nothing is written; init stops here). On
+     the click, commit exactly the named files on the current branch, nothing else, then preview again.
+   - Not a git repository: say in plain words that init needs git (version history) to keep its changes on a
+     separate branch, and that the user sets git up for this folder (for example "Initialize repository" in
+     GitHub Desktop or their editor). Then ask with the question tool: "Check again (Recommended)" (preview
+     again once git is set up) or "Stop here" (nothing is written; `/zavisha:doctor` shows what is missing).
+   - Script messages may suggest stashing or name git commands (`git init`, `git commit`): do not repeat
+     those suggestions or commands to the user, only their plain meaning. Never stash, move or delete the
+     user's files.
    - Otherwise ask one question with the question tool: "Apply on branch zavisha/init?" (name the real
      branch when the project is already on a feature branch) with the options "Apply (Recommended)",
      "Show the planned file contents" and "Not yet". Never ask the user to type git commands.
@@ -135,7 +151,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 8. **Say "Zavisha is ready"**, give a map of at most five lines, then settle the branch:
    - `/zavisha:start` for a change;
    - `/zavisha:ingest` for documents;
-   - `/zavisha:approve` for drafts (the user types it);
+   - `/zavisha:approve` for drafts (the user approves each one with a click);
    - `/zavisha:doctor` for problems.
 
    Name the default branch as the repository has it (`main` or `master`), never assume `main`.
@@ -153,7 +169,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - When step 8 asks the branch question, that question is init's What next: ask no extra question. After
   the push, one line points at `/zavisha:start` for the first change.
@@ -168,10 +184,11 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - At most 5 configuration questions; every question has a default; the language question is always asked.
 - Never run `--apply` before a preview the user has seen and accepted, or after a preview with an error.
-- Never write the answers file inside the project, and never run `claude plugin install` yourself.
-- Never commit, stash, reset, discard, move or delete the user's own files or uncommitted changes (not even to
-  get past a preflight check, and not even when the user asks); commit only the files init wrote and the drafts
-  from step 6, and only after the user chose it.
+- Never write the answers file inside the project, and never run `claude plugin install` yourself in init: the team option is a settings change.
+- Never commit the user's own files without their click on that option; never stash, reset, discard, move or
+  delete the user's own files or uncommitted changes (not even to get past a preflight check, and not even when
+  the user asks). Commit only the files named in that option, the files init wrote and the drafts from step 6,
+  each only after the user chose it.
 - Never merge into the default branch (`main` or `master`), even when the user asks: give the exact merge command
   for the user to type and run nothing.
 - Never push or merge the user's own feature branch, and never set `status: approved`.

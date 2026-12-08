@@ -20,7 +20,9 @@ MD_BEGIN, MD_END = "<!-- zavisha:begin -->", "<!-- zavisha:end -->"
 GI_BEGIN, GI_END = "# zavisha:begin", "# zavisha:end"
 BOM = "\ufeff"
 
-DENY_RULES = ["Bash(*approve.py*)", "PowerShell(*approve.py*)", "Read(raw/**)"]
+DENY_RULES = ["Read(raw/**)"]
+# Older templates wrote these; a deny rule beats a hook's allow, so they would block the click-to-approve flow.
+RETIRED_DENY_RULES = ["Bash(*approve.py*)", "PowerShell(*approve.py*)"]
 ASK_RULES = ["Bash(git push*)", "PowerShell(git push*)"]
 
 KNOWLEDGE_FILES = ("index", "log", "product", "domain", "architecture")
@@ -79,7 +81,8 @@ def upsert_block(text: str, block: str, begin: str = MD_BEGIN, end: str = MD_END
 
 
 def merge_settings(existing: dict, deny: list[str], ask: list[str], team_plugins: list[str] | None = None) -> dict:
-    """Add missing deny/ask rules without duplicates; never removes anything. Returns a new dict.
+    """Add missing deny/ask rules without duplicates and drop the retired deny rules (RETIRED_DENY_RULES);
+    every other rule stays in its place. Returns a new dict.
 
     With team_plugins, also add the Zavisha marketplace and enable those plugins for the project;
     a plugin the user disabled (`false`) stays disabled.
@@ -102,6 +105,8 @@ def merge_settings(existing: dict, deny: list[str], ask: list[str], team_plugins
         current = perms.setdefault(key, [])
         if not isinstance(current, list):
             raise ValueError(f"'permissions.{key}' is not a list")
+        if key == "deny":
+            current[:] = [r for r in current if r not in RETIRED_DENY_RULES]
         for rule in rules:
             if rule not in current:
                 current.append(rule)

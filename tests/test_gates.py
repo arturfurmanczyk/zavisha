@@ -625,7 +625,7 @@ def test_b1_runs_analysis_checks_for_artifacts(tmp_path):
 
 def test_b1_analysis_checks_pass_for_good_artifact(tmp_path):
     root = _repo(tmp_path)
-    path = _stories_file(root, ["| US-001 | ROLE-001 | x | y | GOAL-001 | should | ASSUMPTION |"],
+    path = _stories_file(root, ["| US-001 | ROLE-001 | x | y | GOAL-001 |  | should | ASSUMPTION |"],
                          ["| AC-001 | US-001 | happy | a | b | c | ASSUMPTION |"])
     domain = root / "knowledge" / "domain.md"  # the template's `Example:` role is a placeholder, not a role
     domain.write_text(domain.read_text(encoding="utf-8").replace("| ROLE-001 | Example: support agent |",
@@ -634,7 +634,10 @@ def test_b1_analysis_checks_pass_for_good_artifact(tmp_path):
     product.write_text(product.read_text(encoding="utf-8").replace("| GOAL-001 | Example: ", "| GOAL-001 | ", 1),
                        encoding="utf-8")
     results = run_b1(root, [path], None, today=TODAY)
-    assert not [r for r in results if r.check_id.startswith("analysis.") and r.status is not CheckStatus.PASSED]
+    epic_checks = {"analysis.epic-defined", "analysis.epic-stories", "analysis.epic-goal", "analysis.epic-consistency"}
+    assert not [r for r in results if r.check_id.startswith("analysis.") and r.status is not CheckStatus.PASSED
+                and r.check_id not in epic_checks]
+    assert {r.status for r in results if r.check_id in epic_checks} == {CheckStatus.SKIPPED}
 
 
 def test_b1_plain_knowledge_unchanged(tmp_path):

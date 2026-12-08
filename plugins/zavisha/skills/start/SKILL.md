@@ -110,6 +110,11 @@ subagent (AI-Assist); `none` for a skipped stage.
   frontmatter). Without it `/zavisha:approve` cannot approve the change. Never `/opsx:apply` and never
   `/opsx:archive` (archiving promotes delta specs into the approved specs: a human decision). Anything not
   in the sources is an open question, not a requirement.
+  When the change comes from user stories (`knowledge/analysis/user-stories/<slug>.md`, analyst plugin),
+  generate the scenarios with the analyst plugin's `stories.py scenarios <file> --ids US-001,US-002` (section 7
+  of `/analyst:user-stories`) instead of writing them by hand, and keep the `AC-NNN` at the start of every
+  scenario name (`#### Scenario: AC-003 ...`): `/zavisha:trace` finds the criterion by it. Other wording of the
+  name may be edited.
   With `spec_engine: speckit` the change is the feature directory `specs/<NNN-slug>/` and its status file is
   `specs/<id>/spec.md` (put the frontmatter at the very top of it, the same way; Spec Kit has no spec
   validator, so it does not mind). Drive this stage with `/speckit.specify` (or `/speckit-specify`), then
@@ -145,8 +150,16 @@ subagent (AI-Assist); `none` for a skipped stage.
   findings are saved in `.zavisha/gates/code-review.json` as `gate: code`, keyed by the sha of the diff. While a
   `critical` finding is open do not proceed and do not ask the human to approve: fix it or hand it over
   (the script exits 1). When the table says `skipped` (cc-review, `jq`, `yq`, `bash` or `gh` is not
-  installed), say so plainly, relay the printed install commands for the user to run (never run them) and do
-  not pretend a review happened; `unverified` means no verdict, never "clean".
+  installed), say plainly that no code review happened and why, and do not pretend one did. Offer the printed
+  install commands with the question tool: "Install <tool> (Recommended)" (then the review runs again) and
+  "Continue without code review" (the review stays `skipped`). After the click, run the install command
+  yourself and run the code review again; an install that is only a download page gets the link instead.
+  Pick the one command for this operating system when the message offers alternatives (`winget …` or
+  `brew …`), and resolve every placeholder such as `<path>` first (choose a sensible folder and say which) or
+  ask. A plugin install (cc-review) needs a restart of Claude Code afterwards: say so; the user restarts it.
+  A sign-in step (`gh auth login`) is the user's: never run it yourself; explain it, give it as one ready
+  single-line `powershell` block (Run button) and offer "Check again" for after they signed in.
+  `unverified` means no verdict, never "clean".
   Fix rounds: after each fix re-run the gate and the code review. At most 3 fix rounds: rounds 1 and 2 on the stage's model, round 3 on
   the escalated model (section 5). If it still fails after round 3, stop: hand over to the human with a
   summary of the open findings and never keep looping. Then the human runs
@@ -190,7 +203,7 @@ stage (for example `--task="way change: team to full"`).
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - Stage done: continue to the next stage (explore, specify, plan, build, review); a stage that wrote a knowledge file: `/zavisha:gate`, then `/zavisha:approve`.
 - Solution not proven: `/zavisha:prototype`; coverage unclear: `/zavisha:trace`.

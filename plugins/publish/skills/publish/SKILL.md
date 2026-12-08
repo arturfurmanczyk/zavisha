@@ -157,12 +157,12 @@ removes the entry, so the next plan creates it. A known remote id is always read
 
 ## Next steps
 
-End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. A command only the user may run (such as `/zavisha:approve`) is offered as text to type, not run on click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
+End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - Plan shown (dry run): the user reads it; apply only after their clear yes.
 - Applied: `/publish:tracker-import` later, when someone changes a published unit in the tracker.
 - Setup missing: `/publish:publish` in setup mode (once per project), then plan again.
-- A unit refused (not approved, no gate): `/zavisha:gate`, then the user types `/zavisha:approve`, then run `/publish:publish` again.
+- A unit refused (not approved, no gate): `/zavisha:gate`, then `/zavisha:approve` (the user approves with a click), then run `/publish:publish` again.
 
 ## Hard rules
 

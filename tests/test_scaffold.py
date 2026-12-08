@@ -75,6 +75,27 @@ def test_merge_settings_keeps_user_rules():
     assert existing == {"env": {"FOO": "1"}, "permissions": {"deny": ["Bash(rm -rf*)"]}}  # not mutated
 
 
+def test_merge_settings_removes_only_retired_approval_rules():
+    from zavisha_core.scaffold import DENY_RULES, RETIRED_DENY_RULES
+    assert DENY_RULES == ["Read(raw/**)"]
+    assert RETIRED_DENY_RULES == ["Bash(*approve.py*)", "PowerShell(*approve.py*)"]
+    existing = {"permissions": {"deny": ["Bash(*approve.py*)", "Bash(rm *)", "PowerShell(*approve.py*)"]}}
+    merged = merge_settings(existing, DENY_RULES, [])
+    assert merged["permissions"]["deny"] == ["Bash(rm *)", "Read(raw/**)"]
+    assert len(existing["permissions"]["deny"]) == 3  # not mutated
+
+
+def test_new_project_has_no_approval_deny_rule(tmp_path):
+    change = _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".claude/settings.json"]
+    deny = json.loads(change.content)["permissions"]["deny"]
+    assert deny == ["Read(raw/**)"]
+
+
+def test_gitignore_block_ignores_state_folder(tmp_path):
+    change = _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".gitignore"]
+    assert ".zavisha/state/" in change.content.splitlines()
+
+
 def test_render_agent_substitutes_model_in_frontmatter():
     tpl = "---\nname: x\nmodel: {{model}}\n---\nBody mentions {{model}} literally.\n"
     out = render_agent(tpl, "opus")
@@ -352,6 +373,13 @@ def test_plan_init_rejects_malformed_language_before_writing(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_polish_gender_of_zavisha_is_stated():
+    block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    init = (TEMPLATES.parent / "skills" / "init" / "SKILL.md").read_text(encoding="utf-8")
+    for text in (block, init):
+        assert "masculine" in text and "Zavisha jest gotowy" in text
+
+
 def test_claude_md_block_names_conversation_language():
     block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
     assert "conversation_language" in block and "English when that is unclear" in block
@@ -360,6 +388,44 @@ def test_claude_md_block_names_conversation_language():
 def test_claude_md_block_has_next_steps_rule():
     block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
     assert "What next" in block and 'never "approve"' in block
+
+
+def test_block_has_guided_steps_rule():
+    block = (TEMPLATES / "project" / "claude-md-block.md").read_text(encoding="utf-8")
+    assert "Never ask the user to type or run a command." in block
+    assert "except approval" not in block
+    assert 'Run an approval only right after the user\'s click on "Approve <file>" for that file, never on your own.' in block
+    assert "never stash, move or delete" in block
+
+
+def test_shared_next_steps_line_updated():
+    files = [TEMPLATES / "project" / "claude-md-block.md", *sorted((REPO / "plugins").glob("*/skills/*/SKILL.md"))]
+    assert len(files) > 30
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        assert "Approval is a click too: offer `/zavisha:approve` as an option" in text, f
+        assert "offered as text to type" not in text, f
+        assert "given as one ready line with a Run button" not in text, f
+
+
+APPROVE_SKILL = REPO / "plugins" / "zavisha" / "skills" / "approve" / "SKILL.md"
+
+
+def test_approve_skill_is_click_based():
+    text = APPROVE_SKILL.read_text(encoding="utf-8")
+    assert "disable-model-invocation" not in text
+    assert "User-invoked only" not in text
+    for label in ("Approve <path>", "Zatwierdź <path>", "Skip <path>", "Pomiń <path>", "`Stop`", "`Zakończ`"):
+        assert label in text, label
+    assert "Update Zavisha in this project (Recommended)" in text
+    assert "Approve with the Run button this time" in text
+    assert "Bash(*approve.py*)" in text
+
+
+def test_gate_skill_offers_approval_click():
+    text = (REPO / "plugins" / "zavisha" / "skills" / "gate" / "SKILL.md").read_text(encoding="utf-8")
+    assert "Approve the checked files (Recommended)" in text
+    assert "Never run the approval script except inside `/zavisha:approve`, right after the user's click on that file" in text
 
 
 def _git(root, *args):
