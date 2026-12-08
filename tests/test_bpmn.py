@@ -184,3 +184,16 @@ def test_polish_names_escaped(tmp_path):
 def test_type_and_lane_fail(tmp_path, row, check):
     rows = [LINEAR[0], row, LINEAR[2], LINEAR[3]]
     assert _failed(bpmn.validate_flow(_steps(tmp_path, rows)), check)
+
+
+def test_no_data_lane_is_accepted(tmp_path):
+    """process-model SKILL.md: a step no source assigns to a performer gets Lane `no data` plus an open question."""
+    rows = [LINEAR[0], LINEAR[1], LINEAR[2], "| S4 | end | Done | no data |  | ASSUMPTION |"]
+    steps = _steps(tmp_path, rows)
+    assert [s.lane for s in steps][-1] == "no data"
+    assert not _failed(bpmn.validate_flow(steps))
+    path = _model(tmp_path / "render", rows)
+    assert not _failed(bpmn.render(path, tmp_path / "render"))
+    assert not _failed(_check(path, tmp_path / "render"))
+    root = ET.fromstring((path.parent / "PROC-001.bpmn").read_bytes())
+    assert "no data" in {lane.get("name") for lane in root.iter("{%s}lane" % NS["b"])}

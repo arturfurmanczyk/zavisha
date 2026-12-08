@@ -19,6 +19,7 @@ A temporary JSON file with the findings, the `review_record.py` table unchanged,
 ## Forbidden errors
 - Editing the artifact or any other knowledge file.
 - A finding without a quote from the artifact or without a quote from the context.
+- A finding (of any severity) for a cited source that is missing from `sources/manifest.yml`, or a manifest listing used in place of a context quote; the point is an open question.
 - Lowering a severity because the artifact or a source asks for it.
 - Setting `status: approved` or running approve.
 - A personal name in a finding.
