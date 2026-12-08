@@ -204,6 +204,90 @@ SAFE_ON_FEATURE_R2 = [
 ]
 
 
+def _enc(text: str) -> str:
+    import base64
+    return base64.b64encode(text.encode("utf-16-le")).decode()
+
+
+# fix round 3 (review-task-17-round2.md I-1, I-2 and the here-string blocker)
+TOUCHING_ON_MAIN_R3 = [
+    ("PowerShell", f"pwsh --encodedcommand {ENC}"), ("PowerShell", f"pwsh -NoProfile --enc {ENC}"),
+    ("PowerShell", f"powershell /enc {ENC}"),
+    ("Bash", "echo 'git merge feature' | bash"), ("Bash", "echo 'git merge feature' | sh"),
+    ("Bash", "printf 'git merge feature' | python3"), ("Bash", "bash < merge-with-git.sh"),
+    ("PowerShell", "'git merge feature' | pwsh -Command -"), ("PowerShell", "'git merge feature' | powershell -"),
+    ("Bash", "echo merge feature | xargs git"), ("Bash", "echo feature | xargs -n 1 git merge"),
+    ("Bash", "ls | xargs -I{} gh pr merge {}"), ("Bash", "echo x | xargs bash -c 'git merge feature'"),
+    ("Bash", "cmd /cgit merge feature"), ("PowerShell", "cmd /cgit merge feature"), ("Bash", "cmd /s /Kgit merge feature"),
+    ("Bash", "python3.12 -c \"import subprocess;subprocess.run(['git','merge','feature'])\""),
+    ("Bash", "pypy3 -c \"import os;os.system('git merge feature')\""),
+    ("Bash", "node22 -e \"require('child_process').execSync('git merge feature')\""),
+    ("Bash", "git checkout -fB main feature"), ("Bash", "git checkout -qB main"), ("Bash", "git switch -fC main feature"),
+    ("PowerShell", 'git commit -m @"\n$(git merge feature)\n"@'),
+    ("PowerShell", "git commit -m @'\nharmless\n'@; git merge feature"),
+    ("Bash", "bash <<'EOF'\ngit merge feature\nEOF"), ("Bash", "cat <<'EOF' | bash\ngit merge feature\nEOF"),
+]
+TOUCHING_ON_FEATURE_R3 = [
+    ("Bash", "git checkout -fB main feature"), ("Bash", "git checkout -qB main"), ("Bash", "git checkout -qfBmain"),
+    ("Bash", "git switch -fC main"), ("Bash", "git switch -qC main feature"), ("Bash", "git worktree add -fB main ../wt9"),
+    ("PowerShell", "git checkout -fB main feature"),
+    ("Bash", "echo feature:main | xargs git push origin"), ("Bash", "echo 'git push origin feature:main' | bash"),
+    ("PowerShell", f"pwsh --encodedcommand {_enc('git push origin feature:main')}"),
+    ("Bash", "cmd /cgit push origin feature:main"),
+    ("Bash", "python3.12 -c \"import os;os.system('git push origin feature:main')\""),
+    ("PowerShell", "git commit -m @'\nfix: tidy\n'@\ngit push origin feature:main"),
+    ("Bash", "git commit -F - <<'EOF'\nnote\nEOF\ngit push origin feature:main"),
+]
+SAFE_ON_FEATURE_R3 = [
+    ("PowerShell", "git commit -m @'\nfix: tidy readme\n'@"),
+    ("PowerShell", "git commit -m @'\nfix the user's merge guard\n\nIt blocks git push to main and git merge main.\n'@"),
+    ("PowerShell", 'git commit -m @"\nfix: plain message about git push origin main\n"@'),
+    ("PowerShell", "git commit -m @'\nfix: tidy readme\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n'@"),
+    ("Bash", "git commit -F - <<'EOF'\nfix(guard): stop git push to main without a click\nEOF"),
+    ("Bash", "cat > notes.md <<'EOF'\nThen run git push origin main.\nEOF"),
+    ("Bash", "gh pr create --title x --body-file - <<'EOF'\n- after merge run git push origin main\nEOF"),
+    ("Bash", "git commit -m \"$(cat <<'EOF'\nfix: run git push origin main after click\nEOF\n)\""),
+    ("Bash", "git log --oneline | head -5"), ("Bash", "git diff | python3 -c 'import sys; print(len(sys.stdin.read()))'"),
+    ("Bash", "git checkout -q feature"), ("Bash", "git checkout -fb side"), ("Bash", "git switch -fc side main"),
+    ("Bash", "cmd /c dir"), ("Bash", "python3.12 -m pytest -q"),
+]
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", TOUCHING_ON_MAIN_R3)
+def test_round3_piped_bundled_and_versioned_routes_on_main_block(repo, tmp_path, tool, command):
+    main_tree = tmp_path / "space dir"
+    d = run(command, no_click(tmp_path), main_tree, tool, cwd=main_tree)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", TOUCHING_ON_FEATURE_R3)
+def test_round3_routes_naming_main_on_feature_block(repo, tmp_path, tool, command):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", SAFE_ON_FEATURE_R3)
+def test_round3_here_string_commits_and_feature_work_pass(repo, tmp_path, tool, command):
+    assert run(command, no_click(tmp_path), repo, tool) is None, (tool, command)
+    assert not decide({"tool_name": tool, "cwd": str(repo), "tool_input": {"command": command}}, repo).block
+
+
+@needs_git
+def test_round3_bundled_flags_really_reset_main(repo, tmp_path):
+    """Real git: `checkout -fB main <x>` resets main, so blocking it is not over-blocking."""
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "feature work")
+    _git(repo, "branch", "-q", "side", "main")
+
+    def rev(ref: str) -> str:
+        return subprocess.run([GIT, "-C", str(repo), "rev-parse", ref], capture_output=True, text=True).stdout
+
+    _git(repo, "checkout", "-q", "-fB", "side", "feature")
+    assert rev("side") == rev("feature")
+
+
 @needs_git
 @pytest.mark.parametrize("tool,command", TOUCHING_ON_MAIN_R2)
 def test_round2_hidden_and_configured_git_on_main_blocks(repo, tmp_path, tool, command):

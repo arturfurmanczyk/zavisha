@@ -8,7 +8,7 @@ default branch when it invokes `git` (also `git.exe`, `git.cmd`, a full path, th
 - (a) a ref-changing verb (merge, push, pull, branch, update-ref, reset, rebase, cherry-pick, revert, am,
   filter-branch) names `main`/`master` as a word or ref (`HEAD:main`, `refs/heads/main`, `heads/main`, `:main`,
   `+x:main`), or `git fetch` has a refspec whose destination is `main`/`master` (`fetch . x:main`), or `checkout -B`,
-  `switch -C`/`--force-create` or `worktree add -B` names it; or
+  `switch -C`/`--force-create` or `worktree add -B` names it (also bundled: `-fB`, `-qBmain`); or
 - (b) such a verb runs while the current branch is `main`/`master` or cannot be told, or after the command changes
   branch or folder (checkout, switch, worktree, `gh pr checkout`, cd, Set-Location, pushd, `-C`, `--git-dir`,
   `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`) (`git branch -m <new>` on main renames it); or
@@ -18,17 +18,21 @@ default branch when it invokes `git` (also `git.exe`, `git.cmd`, a full path, th
 - it uses a git alias (`-c alias.*`) or a subcommand this module does not know, or `rebase --exec`, `bisect run`
   or `submodule foreach` with git in the command; or
 - git or gh hides behind a wrapper (any later word of an unknown command that is git or gh: `wsl -e`, `env -i`,
-  `sudo -E`, `nice -n 5`), inside one quoted word (`cmd /c "git merge x"`), in interpreter code (`python -c`,
-  `node -e`, `perl -e`, `ruby -e` mentioning git or gh), or the command is `iex`/`Invoke-Expression` or an encoded
-  PowerShell command (`-EncodedCommand`, `-enc`, `-ec`, `-e`); commands that only print or search (echo, rg, grep,
-  Write-Host, ...) are left alone; or
+  `sudo -E`, `nice -n 5`, `cmd /cgit`), inside one quoted word (`cmd /c "git merge x"`), in interpreter code
+  (`python3.12 -c`, `node -e`, `perl -e`, `ruby -e` mentioning git or gh), after `xargs` (which adds arguments at
+  run time), in a shell or interpreter that reads code from a pipe or redirect while the command mentions git or gh
+  (`echo 'git merge x' | bash`), or the command is `iex`/`Invoke-Expression` or an encoded PowerShell command
+  (`-EncodedCommand`, `--encodedcommand`, `-enc`, `-ec`, `-e`); commands that only print or search (echo, rg,
+  grep, Write-Host, ...) are left alone; or
 - the command cannot be parsed and mentions git or gh.
 Plain reads stay allowed (`git log main`, `git diff main...x`, `git status`, `git fetch origin`, `git show
 main:file`, `git commit` on main), and so do merges and pushes on a feature branch that name no main/master ref.
 `git fetch` and `git branch` count only when they name main/master; a bare `git pull` or `git pull <configured
 remote>` is the update from the remote (a path, URL or `.` is not); `git merge --abort`/`--quit` and `git push
 --tags` change no branch. A pull, merge or rebase that names main/master on a feature branch is blocked with the
-hint to run `git fetch origin` and `git merge origin/main` instead.
+hint to run `git fetch origin` and `git merge origin/main` instead. The body of a PowerShell here-string
+(`git commit -m @'...'@`) and of a quoted Bash heredoc given to git, gh, cat or tee is data, like a quoted string;
+a double-quoted here-string with `$( )` and git or gh inside still counts.
 
 After a click (the latest user answer, no message typed after it; read with `approval_click.latest_click`) only
 these run, as one plain command (nothing chained, piped or redirected, no `$`):
@@ -90,15 +94,21 @@ KNOWN = VERBS | MOVES | frozenset({
     "hash-object", "maintenance", "mergetool", "cherry", "show-branch", "verify-commit", "verify-tag", "whatchanged",
 })
 CD_WORDS = frozenset({"cd", "chdir", "pushd", "popd", "set-location", "sl", "push-location", "pop-location"})
-SKIP_WRAPPERS = frozenset({"sudo", "env", "command", "exec", "nohup", "time", "nice", "xargs", "wsl", "wsl.exe",
+SKIP_WRAPPERS = frozenset({"sudo", "env", "command", "exec", "nohup", "time", "nice", "wsl", "wsl.exe",
                            "call", "start"})
 SHELL_WRAPPERS = {"bash": False, "sh": False, "zsh": False, "bash.exe": False, "sh.exe": False,
                   "pwsh": True, "pwsh.exe": True, "powershell": True, "powershell.exe": True}
 EXPR_WRAPPERS = frozenset({"iex", "invoke-expression"})
 START_PROCESS = frozenset({"start-process", "saps"})
-ENCODED_RE = re.compile(r"^[-/]e(?:c|n[a-z]*)?$", re.I)  # pwsh -e, -ec, -enc, -EncodedCommand (not -ExecutionPolicy)
-INTERPRETERS = frozenset({"python", "python3", "py", "pythonw", "node", "deno", "bun", "perl", "ruby", "php", "lua",
-                          "osascript"})
+# pwsh -e, -ec, -enc, -EncodedCommand, --encodedcommand, /enc (not -ExecutionPolicy)
+ENCODED_RE = re.compile(r"^(?:-{1,2}|/)e(?:c|n[a-z]*)?$", re.I)
+# python, python3.12, pythonw, py, pypy3, node22, nodejs, deno, bun, perl5, ruby, php8, lua, osascript
+INTERPRETER_RE = re.compile(r"^(?:python|py|pypy|node|nodejs|deno|bun|perl|ruby|php|lua|osascript)[\d.]*w?$", re.I)
+# PowerShell here-strings: @'...'@ and @"..."@, the closing quote at the start of a line
+HERE_STRING_RE = re.compile(r"@(['\"])[ \t]*\r?\n(.*?)\r?\n\1@", re.S)
+# a Bash heredoc with a quoted delimiter (no expansion): <<'EOF' or <<-"EOF" ... EOF
+HEREDOC_RE = re.compile(r"<<-?[ \t]*(['\"])(\w+)\1([^\n]*)\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+HEREDOC_DATA = frozenset({"git", "gh", "cat", "tee"})  # commands whose quoted heredoc body is only data
 CODE_FLAGS = frozenset({"-c", "-e", "-E", "--eval", "-p", "--print"})
 # commands that only print or search their arguments: a quoted "git push" in them runs nothing
 READ_ONLY = frozenset({"echo", "printf", "rg", "grep", "egrep", "fgrep", "findstr", "select-string", "sls",
@@ -108,7 +118,6 @@ GH_COMMANDS = frozenset({"auth", "browse", "codespace", "cs", "gist", "issue", "
                          "cache", "run", "workflow", "alias", "api", "attestation", "completion", "config", "extension",
                          "ext", "gpg-key", "label", "ruleset", "rs", "search", "secret", "ssh-key", "status",
                          "variable", "help", "version", "copilot", "agent-task", "preview"})
-FORCE_CREATE = ("-B", "-C", "--force-create")
 GIT_VALUE_OPTIONS = frozenset({"-c", "--namespace", "--exec-path", "--config-env", "--super-prefix"})
 MOVE_OPTIONS = ("-C", "--git-dir", "--work-tree")
 
@@ -181,6 +190,39 @@ def _base(word: str) -> str:
     return name
 
 
+def _runner(name: str) -> bool:
+    """A command word that runs code: an interpreter, a shell or Invoke-Expression."""
+    return bool(INTERPRETER_RE.match(name)) or name in SHELL_WRAPPERS or name in EXPR_WRAPPERS
+
+
+def _data_bodies(command: str, powershell: bool) -> tuple[str, bool]:
+    """(the command with the bodies of PowerShell here-strings and of quoted Bash heredocs fed to git, gh, cat or tee
+    replaced by a plain word, whether a replaced body could still run code). A here-string body is an argument
+    like any quoted string; a double-quoted one runs `$( )`, so it stays suspect when it holds git or gh."""
+    suspect = False
+
+    def here(m: re.Match) -> str:
+        nonlocal suspect
+        if m.group(1) == '"' and "$(" in m.group(2) and GIT_OR_GH_RE.search(m.group(2)):
+            suspect = True
+        return "'here-string'"
+
+    def heredoc(m: re.Match) -> str:
+        line_start = command.rfind("\n", 0, m.start()) + 1
+        before = command[line_start:m.start()]
+        words = before.split()
+        first = next((_base(w) for w in words if not ASSIGNMENT_RE.match(w)), "")
+        if first in HEREDOC_DATA and "|" not in before + m.group(3):
+            return f"<<{m.group(1)}{m.group(2)}{m.group(1)}{m.group(3)}"  # the body is only data
+        return m.group(0)
+
+    if powershell:
+        command = HERE_STRING_RE.sub(here, command)
+    else:
+        command = HEREDOC_RE.sub(heredoc, command)
+    return command, suspect
+
+
 def _segments(command: str, powershell: bool) -> list[list[str]]:
     """Words of each simple command, quote-aware (POSIX rules for Bash; for PowerShell quotes are kept by the
     lexer and stripped here, and backslashes stay literal). Newlines and backticks separate commands too;
@@ -242,6 +284,7 @@ class _Scan:
         self.cwd = cwd
         self.moved = False
         self.configured = False
+        self.stdin_git = False  # the command pipes or redirects text that names git or gh
         self._branch: tuple[str | None] | None = None
         self.found: list[Touch] = []
         self.full = ""  # the whole command text (a gh api body may be split off by braces)
@@ -273,8 +316,22 @@ class _Scan:
             if name in ("cmd", "cmd.exe"):
                 i += 1
                 while i < len(words) and words[i].startswith("/"):
+                    if words[i][:2].lower() in ("/c", "/k") and len(words[i]) > 2:
+                        words = words[:i] + [words[i][2:]] + words[i + 1:]  # `cmd /cgit merge x`
+                        break
                     i += 1
                 continue
+            if name == "xargs":
+                # xargs appends arguments read at run time: git or gh after it cannot be read, so it counts
+                after = words[i + 1:]
+                at = next((k for k, x in enumerate(after) if _base(x) in ("git", "gh")), None)
+                if at is not None:
+                    self.found.append(Touch("other", ANY, tuple(words[i:])))
+                    return
+                at = next((k for k, x in enumerate(after) if _runner(_base(x))), None)
+                if at is not None:
+                    self.command(after[at:], powershell, depth + 1)
+                return
             if name in EXPR_WRAPPERS:
                 # Invoke-Expression runs a string built at run time: it cannot be read, so it counts
                 self.found.append(Touch("other", ANY, tuple(words[i:])))
@@ -289,6 +346,8 @@ class _Scan:
                               SHELL_WRAPPERS[name], depth + 1)
                 elif inner and GIT_OR_GH_RE.search(" ".join(inner)):
                     self.found.append(Touch("other", ANY, tuple(words[i:])))
+                elif not inner and self.stdin_git:
+                    self.found.append(Touch("other", ANY, tuple(words[i:])))  # `echo 'git merge x' | bash`
                 return
             if name in START_PROCESS:
                 rest = [x for x in words[i + 1:] if x.lower() not in (
@@ -318,15 +377,18 @@ class _Scan:
         if name in READ_ONLY:
             return
         rest = words[1:]
-        if name in INTERPRETERS and any(x in CODE_FLAGS or x.startswith("--eval") for x in rest) \
-                and any(GIT_OR_GH_RE.search(x) for x in rest):
-            self.found.append(Touch("other", ANY, tuple(words)))
-            return
+        if INTERPRETER_RE.match(name):
+            if any(x in CODE_FLAGS or x.startswith("--eval") for x in rest) and any(GIT_OR_GH_RE.search(x) for x in rest):
+                self.found.append(Touch("other", ANY, tuple(words)))
+                return
+            if self.stdin_git and not [x for x in rest if not x.startswith("-")]:
+                self.found.append(Touch("other", ANY, tuple(words)))  # code read from a pipe or file that names git
+                return
         for k, w in enumerate(rest):
             if _base(w) in ("git", "gh"):
                 self.command(rest[k:], powershell, depth + 1)  # a wrapper ran git or gh with options of its own
                 return
-            if _base(w) in INTERPRETERS or _base(w) in SHELL_WRAPPERS or _base(w) in EXPR_WRAPPERS:
+            if _runner(_base(w)) or _base(w) == "xargs":
                 self.command(rest[k:], powershell, depth + 1)
                 return
         for w in words:
@@ -343,14 +405,23 @@ class _Scan:
             self.moved = True
         if GIT_CONFIG_ENV_RE.search(command):
             self.configured = True
+        command, suspect = _data_bodies(command, powershell)
+        if suspect:
+            self.found.append(Touch("other", ANY))
         try:
             segments = _segments(command, powershell)
         except ParseError:
             if GIT_OR_GH_RE.search(command):
                 self.found.append(Touch("other", ANY))
             return
-        for words in segments:
-            self.command(words, powershell, depth)
+        # a shell or interpreter that reads its code from a pipe or a redirect (`echo 'git merge x' | bash`)
+        outer = self.stdin_git
+        self.stdin_git = outer or (any(c in command for c in "|<") and bool(GIT_OR_GH_RE.search(command)))
+        try:
+            for words in segments:
+                self.command(words, powershell, depth)
+        finally:
+            self.stdin_git = outer
 
     def git(self, args: list[str]) -> None:
         moved = self.moved
@@ -435,15 +506,23 @@ class _Scan:
     @staticmethod
     def _force_created(rest: list[str]) -> set[str]:
         """main/master given to `checkout -B`, `switch -C`/`--force-create` or `worktree add -B`, which reset the
-        branch to another commit whether or not it is checked out."""
+        branch to another commit whether or not it is checked out. Short flags may be bundled (`-fB main`, `-qBmain`):
+        the branch is the rest of the cluster after B/C, or the next word."""
         out: set[str] = set()
         for k, a in enumerate(rest):
-            if a in FORCE_CREATE or a.lower() == "--force-create":
-                out |= _named(rest[k + 1]) if k + 1 < len(rest) else set()
+            nxt = rest[k + 1] if k + 1 < len(rest) else ""
+            if a.lower() == "--force-create":
+                out |= _named(nxt)
             elif a.lower().startswith("--force-create="):
                 out |= _named(a.split("=", 1)[1])
-            elif a[:2] in ("-B", "-C") and len(a) > 2:
-                out |= _named(a[2:])
+            elif a.startswith("-") and not a.startswith("--") and len(a) > 1:
+                cluster = a[1:]
+                for at, ch in enumerate(cluster):
+                    if ch in "BC":
+                        out |= _named(cluster[at + 1:] or nxt)
+                        break
+                    if not ch.isalpha():
+                        break
         return out
 
     @staticmethod
