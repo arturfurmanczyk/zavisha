@@ -124,12 +124,17 @@ The `PreToolUse` guard (`guard_hook.py`, matcher `Write|Edit|MultiEdit|NotebookE
 
 - it blocks agent edits (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) to any existing file whose frontmatter has `status: approved`, whatever the extension and whether the file is inside or outside the project;
 - it blocks new Markdown content that sets `status: approved`;
-- it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `zavisha_core.approval`. This is a best-effort text match, not a guarantee.
+- it blocks `Bash` and `PowerShell` commands whose text mentions `approve.py` or `zavisha_core.approval`, except right after the human's click (below). This is a best-effort text match, not a guarantee.
 
-Approving is done only by the human, outside the agent's tools, so the guard never sees it:
+Approving is a click. `/zavisha:approve` asks one question per file in the question tool, with the option "Approve <path>" or "Zatwierdź <path>". The guard allows the approval command only when:
 
-- Claude Code CLI: type the command in the prompt with the `!` prefix (bash mode).
-- Claude desktop app or IDE: there is no `!` bash mode (a message starting with `!` goes to the agent, which the guard then blocks). Run the command in a terminal: the app's Terminal panel or any PowerShell/shell window.
+- the session transcript shows that the user chose that option for that file (the click);
+- the click has not been used yet (used clicks are recorded in `.zavisha/state/approval-clicks.jsonl`, which is git-ignored), so each click works once;
+- the command is the approval script alone (nothing chained), with an absolute path and double-quoted values.
+
+The hook then returns `permissionDecision: allow`, so the user sees no second "Allow this command?" dialog. For approvals the guard fails closed: if the transcript or the state cannot be read, it blocks. Anything else that names the script stays blocked.
+
+The deny rules that used to block the approval command in `.claude/settings.json` are retired, because a deny rule would also block the clicked approval. `merge_settings` removes them, and `/zavisha:upgrade` shows the removal in its preview; existing projects run `/zavisha:upgrade` once. Until then `/zavisha:approve` offers the upgrade or the fallback: one ready command line with a Run button.
 
 `approve.py` finds the project root by walking up from the artifact: the nearest ancestor that holds `.zavisha/config.yml`, else the nearest ancestor whose `knowledge` directory contains the artifact (`zavisha_core.approval.find_project_root`). If neither exists it stops with an `approval.root` error and writes nothing; it never falls back to the current directory, so it never creates `knowledge/` there. Spec changes are approvable because they carry the Zavisha frontmatter (`layer`, `version`, `date`, `owner`, `review_by`, `status`, `ai_generated`, `sources`): the `start` and `prototype` skills copy `plugins/zavisha/templates/change/proposal-frontmatter.md` to the top of an OpenSpec `proposal.md`, and `change.py new` writes it into `change.md`. A change made before this needs the frontmatter added once. It appends a row to `knowledge/log.md` with the columns `Date | Action | File | By | Commit | Note`; `Commit` is the short git HEAD of the project (`-` outside a git repo). A log that still has the old five-column header keeps getting five-column rows.
 

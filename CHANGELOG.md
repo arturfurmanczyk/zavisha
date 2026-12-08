@@ -2,6 +2,20 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [0.10.0]
+
+All five plugins and the marketplace move to 0.10.0.
+
+### Changed
+
+- Approval is a click. `/zavisha:approve` asks for the approver's name, then one question per file ("Approve <path>" or "Zatwierdź <path>") in the question tool. The gate's "What next" offers it. The Run-button command line stays as the fallback.
+- The guard allows the approval script only right after that click, checked against the session transcript: each click works once, nothing may be chained, the script path is absolute and the values are double-quoted. The hook then returns `permissionDecision: allow`, so there is no second "Allow this command?" dialog. For approvals the guard fails closed.
+- The approval deny rules in `.claude/settings.json` are retired, because a deny rule would also block the clicked approval. `merge_settings` removes them and `/zavisha:upgrade` shows the removal in its preview.
+- `.zavisha/state/` is git-ignored; used clicks are recorded in `.zavisha/state/approval-clicks.jsonl`.
+- README, customization and development docs (English and Polish) describe approval as a click checked by the guard.
+
+Existing projects must run `/zavisha:upgrade` once to remove the old deny rules. Until then `/zavisha:approve` offers the upgrade or the Run-button fallback.
+
 ## [0.9.0]
 
 All five plugins and the marketplace move to 0.9.0.

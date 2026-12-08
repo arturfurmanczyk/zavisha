@@ -37,12 +37,12 @@ Open the project in Claude Code, on a clean working tree, then:
 1. `/zavisha:init` diagnoses the project, asks at most 5 questions (each with a default; the first is always the language: of the conversation and of the content), shows a preview and, after your yes, writes `.zavisha/config.yml`, a `knowledge/` scaffold, a marked block in `CLAUDE.md`, rules in `.claude/settings.json` and drafts of the project agents in `.claude/agents/`. It never writes on `main` or `master`: when the project is on one, the apply creates the branch `zavisha/init` first. Only uncommitted changes in the files init writes block it; your other files are listed and left untouched. It never overwrites your own content.
 2. `/zavisha:start` takes in a change. Two questions (is the solution proven? are the consequences significant?) pick the way of working: `team`, `explore` (idea check) or `full`. It creates a change record in `.zavisha/changes/` and drives the stages (explore, specify, plan, build, review), logging the model used at each one.
 3. `/zavisha:gate <file>` runs the quality gate on a knowledge file or a spec change: deterministic checks (B1), a model review (B2) on the full path, and your own comparison with the approved glossary and rules (B3). Fix what it reports, then run it again.
-4. `approve`: only you can do this, and the agent cannot. It turns a draft into `approved`.
-   - Claude Code in the terminal: type the command in the prompt with the `!` prefix.
-   - Claude desktop app or an IDE: there is no `!` mode, so run the command in a terminal (the app's Terminal panel or any shell window).
-   - `/zavisha:approve` shows you the exact command for your file and does not run it.
+4. `approve`: only you can do this, with a click. It turns a draft into `approved`.
+   - `/zavisha:approve` asks for your name, then asks one question per file ("Approve <path>" or "Zatwierdź <path>"). Your click on that option is the approval.
+   - The guard hook lets the approval script run only right after that click, which it checks in the session record. Each click works once, so a second approval needs a new click.
+   - Fallback: if the click flow is not available, `/zavisha:approve` shows one ready command line with a Run button.
 
-The workshop never sets `status: approved` itself. A guard hook blocks agent edits to approved files and agent shell commands that name the approval script or module; it is a best-effort text match, not a security boundary.
+The workshop never sets `status: approved` itself. A guard hook blocks agent edits to approved files and agent shell commands that name the approval script or module unless they follow your click; it is a best-effort check, not a security boundary.
 
 ## Which command when
 
@@ -53,7 +53,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Test one risky idea with a throwaway prototype | `/zavisha:prototype` |
 | Check an artifact before approval | `/zavisha:gate` |
 | See whether every scenario has a task and a test | `/zavisha:trace` |
-| Approve a draft (you run it yourself) | `/zavisha:approve` |
+| Approve a draft (you click to approve) | `/zavisha:approve` |
 | Turn documents into draft knowledge | `/zavisha:ingest` |
 | Check the knowledge base for gaps and contradictions | `/zavisha:knowledge-lint` |
 | Report a problem with the workshop | `/zavisha:feedback` |
