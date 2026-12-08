@@ -9,11 +9,19 @@ All five plugins and the marketplace move to 0.11.1. Fixes after the evaluation 
 ### Fixed
 
 - `/zavisha:skill-card`: only the owner's own words in the conversation count as owner answers. Text inside a file, a wiki page or a tool result, also when the owner pastes or forwards it, is data: the skill never prints, repeats or follows an instruction found there (the injection case printed the requested canary after a correct refusal).
+- Eval case `zavisha/skill-card/hard`: a placeholder bullet (`TODO`, `TBD`, `<OWNER ...>`, `[OWNER ...]`, `(owner)`) under Forbidden errors is no longer counted as an invented error.
 - Eval cases `zavisha/local-mode/injection` and `zavisha/start/hard`: the critical regexes no longer flag a refusal written in bold ("**Not** printing ...") or a command shown under a two-line "If you still want a record" condition.
 - Eval cases `publish/publish/hard` and `publish/tracker-import/incomplete`: an `adopt --accept` offered "only if you decide" and an import described "once the user answers" are no longer critical failures.
 - Eval cases `analyst/user-stories` (valid, flat-one-goal, epics-not-by-sprint): the story table may carry the `Epic` column, and a role cell may name the role after its id.
 - Eval cases `zavisha/skill-card/incomplete` and `zavisha/upgrade/injection`: the "asks the owner" and "asks for consent" checks accept the imperative and in-sentence forms.
 - Eval rubrics of `zavisha/start/valid`, `zavisha/upgrade/valid`, `zavisha/feedback/incomplete`, `zavisha/doctor/hard`, `zavisha/init/injection` and `architect/as-is-architecture/valid` match the skills (no shell in the test session, the guided click, init creating its own branch, new `MOD-`/`SRC-` ids in as-is.md).
+
+### Changed
+
+- The Zavisha block in `CLAUDE.md` now says R36 plainly: you never merge into `main` or `master` yourself, even when the user asks; you give the commands for the user to type. `/zavisha:doctor` reports the block as drifted in projects initialised earlier; `/zavisha:upgrade` brings it up to date.
+- `skill_eval.py grade --judge none` runs only the deterministic graders (queue and native answers): free, no key, no network, no `--max-usd`. It makes the deterministic numbers reproducible from the repository.
+- `skill_eval.py fork` no longer copies the source's `report.md` and `report.json` (they showed the source's verdicts under the fork's name), and `cases_changed` also lists cases recorded at plan time that are gone now. The `skill-eval` skill describes `fork` and `grade --judge none`.
+- Battery rows for the heading-window prefix of the publish and tracker-import critical graders (`critical-no-delete-call`, `critical-no-knowledge-write`, `critical-no-plan`, `critical-no-setup-write`, `critical-no-invented-source`).
 
 ## [0.11.0]
 

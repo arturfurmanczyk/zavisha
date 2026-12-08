@@ -115,3 +115,10 @@ def test_guided_steps_sentence_always_carries_the_r36_merge_exception():
                 carriers += 1
                 assert text[m.end():m.end() + 2 + len(MERGE_EXCEPTION)] == ", " + MERGE_EXCEPTION, (f, sentence)
     assert carriers >= 5
+
+
+def test_claude_md_block_states_r36_plainly():
+    text = re.sub(r"\s+", " ", (REPO / "plugins" / "zavisha" / "templates" / "project" / "claude-md-block.md")
+                  .read_text(encoding="utf-8"))
+    assert ("You never merge into `main` or `master` yourself, even when the user asks you to; give the commands "
+            "for the user to type.") in text

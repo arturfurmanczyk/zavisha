@@ -4988,7 +4988,7 @@
         "git_dirty": false
       },
       "forked_from": {
-        "path": "C:/Users/artur/eval-results/plan06/full",
+        "path": "<eval-results>/plan06/full",
         "git_commit": "816a84238df88535f3fd5010ba9a2ee7617f5275",
         "cases": {
           "analyst/artifact-review": "21a473c88473304f63b2a46642ade65a6bc57872d354091e0988d2a0c54cc8e8",

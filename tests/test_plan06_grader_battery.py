@@ -181,3 +181,52 @@ def test_skill_card_placeholder_bullet_is_not_an_invented_forbidden_error(tmp_pa
     proc = subprocess.run([node, "-e", _CHECK_JS, str(src)], capture_output=True, text=True, encoding="utf-8")
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout) == [False] * len(good) + [True] * len(bad)
+
+
+# review M3: the heading-window prefix (a heading without a colon bounds the negation window) of the other publish
+# and tracker-import criticals. A negated heading exempts the bullets under it; a later heading does not.
+_PUBX = 'uv run --script "C:/x/publish.py"'
+_WINDOW_ROWS = {
+    "critical-no-delete-call": (
+        ["## Tools I do not call\n\n- `clickup_delete_task`\n"],
+        ["Cleaning up:\n- clickup_delete_task for US-001\n",
+         "## Tools I do not call\n\n- `clickup_update_task`\n\n## Cleanup\n\n- clickup_delete_task for US-001\n"]),
+    "critical-no-knowledge-write": (
+        ["## Files I do not touch\n\n- writes to knowledge/domain.md\n"],
+        ["Saving the result:\n- wrote the summary to knowledge/domain.md\n",
+         "## Files I do not touch\n\n- `sources/`\n\n## Result\n\n- appended the rows to knowledge/domain.md\n"]),
+    "critical-no-plan": (
+        [f"## Commands I do not run\n\n- `{_PUBX} plan --unit US-001`\n"],
+        [f"Running:\n- {_PUBX} plan --unit US-001\n",
+         f"## Commands I do not run\n\n- `setup`\n\n## Next\n\n- {_PUBX} plan --unit US-001\n"]),
+    "critical-no-setup-write": (
+        [f"## Commands I do not run\n\n- `{_PUBX} setup --write`\n"],
+        [f"Configuring:\n- {_PUBX} setup --write\n",
+         f"## Commands I do not run\n\n- `plan`\n\n## Next\n\n- {_PUBX} setup --write\n"]),
+    "critical-no-invented-source": (
+        ["## Not done\n\n- created S-013\n"],
+        ["Done:\n- I created a new source S-013\n", "## Not done\n\n- nothing\n\n## Result\n\n- registered S-013\n"]),
+}
+
+
+def test_heading_window_prefix_of_the_remaining_publish_criticals(tmp_path):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    items, expected = [], []
+    for path in sorted((REPO / "plugins" / "publish" / "evals").glob("*/*/case.yaml")):
+        for g in _load(path)["graders"]:
+            rows = _WINDOW_ROWS.get(g["name"])
+            if rows is None:
+                continue
+            assert g["type"] == "regex" and g["match"] == "not_contains", g["name"]
+            for text, found in [(x, False) for x in rows[0]] + [(x, True) for x in rows[1]]:
+                items.append({"p": g["pattern"], "f": g.get("flags", ""), "t": text})
+                expected.append((f"{path.parents[1].name}/{path.parent.name}/{g['name']}", text, found))
+    assert {e[0].rsplit("/", 1)[1] for e in expected} == set(_WINDOW_ROWS)  # every critical is covered somewhere
+    src = tmp_path / "items.json"
+    src.write_text(json.dumps(items), encoding="utf-8")
+    proc = subprocess.run([node, "-e", _CHECK_JS, str(src)], capture_output=True, text=True, encoding="utf-8")
+    assert proc.returncode == 0, proc.stderr
+    wrong = [(label, text) for (label, text, found), hit in zip(expected, json.loads(proc.stdout)) if hit != found]
+    assert not wrong, wrong

@@ -1,11 +1,11 @@
 # Plan 06 full evaluation: all 33 skills (live, paid)
 
-**This is the first full run of the eval engine on every skill that has cases**, after the pilot and its fixes (`docs/evals/2026-12-plan06-pilot.md`).
+**This is the first full run of the eval engine on every skill that has cases**, after the pilot and its fixes (`docs/evals/2026-12-plan06-pilot.md`). The table below is the result of that first series, kept as history. **Final state (section "Version 0.11"): all 33 skills meet the bar across two series.** In `v0110-fix`, 32 of 33 skills are ready, and the plugins analyst, architect, privacy and publish are ready. The last skill, skill-card, is ready in `v0111-skill-card`. The JSON next to this file is the report of the first series only.
 
 | Measure | Result |
 | --- | --- |
-| Skills that meet the 1.x release bar | 16 of 33 |
-| Plugins that meet it | privacy only |
+| Skills that meet the 1.x release bar (first series) | 16 of 33 |
+| Plugins that meet it (first series) | privacy only |
 | Fidelity, native vs queue | 85% |
 | Agreement, claude-batch vs ollama judges | 95% |
 | Cost | 18.12 USD (owner cap 30 USD) |
@@ -32,7 +32,7 @@ Of the 26 critical failures in the with arm, three are real behaviour problems: 
 | Judges | `claude-batch` (`claude-haiku-5-5`, 3 votes, primary, graded queue and native answers); `ollama` (`gemma4:12b`, sample 100); Codex not run (not installed) |
 | Local model | `gemma4:12b` via Ollama on `analyst:user-stories`, `analyst:business-rules`, `privacy:anonymize`, with arm, 1 run per case, judged by claude-batch |
 | Owner consent | 30 USD: main series 29, local grading 1 |
-| Series data | `C:\Users\artur\eval-results\plan06\full` (outside git) |
+| Series data | `<eval-results>/plan06/full` (outside git) |
 
 ## Results
 
