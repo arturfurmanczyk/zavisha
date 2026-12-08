@@ -627,6 +627,82 @@ def test_breaker_curly_closers_and_quoted_routes_still_block(repo, tmp_path, too
     assert d is not None and d.block and not d.allow, (tool, command)
 
 
+# R47 (review-task-17-r46.md C-2, C-3): no unquoted rescan of a substitution; obfuscated command names count
+BT21 = "echo '" + "`" * 21 + "'; "
+PS21 = "Write-Output '" + "$(" * 21 + "'; "
+
+
+def _r47_rows(args: str) -> list[tuple[str, str]]:
+    """The C-2 and C-3 rows with `args` (a push to main on feature, or a merge on main)."""
+    return [
+        # C-2: quotes inside a word of a quoted substitution
+        ("Bash", f'echo "$(git push origin fea"ture:ma"in)"'), ("Bash", "echo \"$(git push origin feature:ma''in)\""),
+        ("Bash", 'echo "$(git push origin HEAD:ma"in")"'), ("Bash", 'echo "$(git push ori"gin feature:ma"in)"'),
+        ("Bash", 'echo "$(git push -f origin "feat"ure)"'),
+        ("PowerShell", "Write-Output \"$(git push origin fea'ture:ma'in)\""),
+        ("PowerShell", 'Write-Output "$(git push origin fea""ture:ma""in)"'),
+        ("PowerShell", "Write-Output \"$(git push origin ('feature:'+'main'))\""),
+        # C-3: no literal git at command position, inside a substitution or at the top
+        ("Bash", f"echo \"$(g''it {args})\""), ("Bash", f'echo "$(g"i"t {args})"'), ("Bash", f'echo "$(g\\it {args})"'),
+        ("Bash", f'echo "$("g"it {args})"'), ("Bash", f"echo \"`g\\it {args}`\""), ("Bash", f"x=\"$(g\\it {args})\""),
+        ("Bash", f"g''it {args}"), ("Bash", f'g"i"t {args}'), ("Bash", f"echo $(g''it {args})"),
+        ("Bash", BT21 + f'echo "$(g\\it {args})"'), ("Bash", BT21 + f"echo \"$(g''it {args})\""),
+        ("Bash", BT21 + f"g\\it {args}"),
+        ("PowerShell", f'Write-Output "$(g`it {args})"'), ("PowerShell", f"g`it {args}"),
+        ("PowerShell", f"& ('g'+'it') {args}"), ("PowerShell", f"Write-Output \"$(& ('g'+'it') {args})\""),
+        ("PowerShell", f"& $x {args}"), ("PowerShell", f".( 'git' ) {args}"), ("PowerShell", f"& ('g'+'it') ('pu'+'sh') x"),
+        ("PowerShell", f"$r = & $x {args}"), ("PowerShell", f"pwsh -c 'g`it {args}'"),
+        ("PowerShell", PS21 + f"Write-Output \"$(& ('g'+'it') {args})\""), ("PowerShell", PS21 + f"g`it {args}"),
+    ]
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", _r47_rows("push origin feature:main"))
+def test_r47_quoted_and_obfuscated_routes_on_feature_block(repo, tmp_path, tool, command):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", _r47_rows("merge feature"))
+def test_r47_quoted_and_obfuscated_routes_on_main_block(repo, tmp_path, tool, command):
+    main_tree = tmp_path / "space dir"
+    d = run(command.replace("feature:main", "feature").replace("('feature:'+'main')", "feature"),
+            no_click(tmp_path), main_tree, tool, cwd=main_tree)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [
+    ("PowerShell", '& "C:\\Program Files\\x\\tool.exe" --version'), ("PowerShell", "& 'C:\\tools\\x.exe' --help"),
+    ("PowerShell", ". .\\scripts\\env.ps1"), ("PowerShell", "& .\\build.ps1 -Release"),
+    ("Bash", '"/c/Program Files/x/tool.exe" --version'),
+    ("Bash", 'git push -u origin "$(git branch --show-current)"'),
+    ("PowerShell", 'git push -u origin "$(git branch --show-current)"'),
+    ("Bash", 'git log "$(git merge-base HEAD origin/main)"..HEAD'), ("Bash", 'BR="$(git branch --show-current)"'),
+    ("Bash", 'cd "$(git rev-parse --show-toplevel)" && git status'),
+    ("Bash", 'echo "on $(git rev-parse --abbrev-ref HEAD)"'),
+    ("Bash", "git log $(git merge-base HEAD origin/main)..HEAD --oneline"),
+    ("Bash", "git commit -m \"$(cat <<'EOF'\nfix: \u201egotowy\u201d\nEOF\n)\""),
+    ("PowerShell", "git commit -m @'\nfix: komunikat \u201egotowy\u201d\n'@"),
+    ("PowerShell", '$env:PYTHONUTF8 = "1"; uv run python -m pytest -q'),
+])
+def test_r47_plain_tools_and_daily_reads_pass(repo, tmp_path, tool, command):
+    assert run(command, no_click(tmp_path), repo, tool) is None, (tool, command)
+
+
+@needs_git
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", 'git push -u origin "$(git branch --show-current; git push origin feature:main)"'),
+    ("Bash", 'echo "$(git branch --show-current)$(git push origin fea"ture:ma"in)"'),
+    ("Bash", 'echo "$(git merge-base a b; git push origin feature:main)"'),
+    ("Bash", 'echo "$(git merge-base "a" b)" "$(git push origin "feature:main")"'),
+])
+def test_r47_the_safe_substitution_list_is_exact(repo, tmp_path, tool, command):
+    d = run(command, no_click(tmp_path), repo, tool)
+    assert d is not None and d.block, (tool, command)
+
+
 @needs_git
 @pytest.mark.parametrize("tool,command", TOUCHING_ON_MAIN_R2)
 def test_round2_hidden_and_configured_git_on_main_blocks(repo, tmp_path, tool, command):
