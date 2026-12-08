@@ -96,6 +96,22 @@ def test_settings_keys_are_merged_not_replaced(project):
     assert any(r.startswith("Read(") for r in new["permissions"]["deny"]) and new["env"] == {"KEEP": "1"}
 
 
+def test_upgrade_removes_retired_approval_rules(project):
+    path = project / ".claude" / "settings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["permissions"]["deny"] = ["Bash(*approve.py*)", "PowerShell(*approve.py*)", "Bash(rm *)", "Read(raw/**)"]
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    change = _by_path(changes)[".claude/settings.json"]
+    assert change.action == "update"
+    assert json.loads(change.content)["permissions"]["deny"] == ["Bash(rm *)", "Read(raw/**)"]
+    diff = render_diff(project, changes)
+    removed = [ln for ln in diff.splitlines() if ln.startswith("-") and not ln.startswith("---")]
+    assert any("Bash(*approve.py*)" in ln for ln in removed)
+    assert any("PowerShell(*approve.py*)" in ln for ln in removed)
+    assert not any("approve.py" in ln for ln in diff.splitlines() if ln.startswith("+"))
+
+
 def test_user_modified_agent_skipped(project):
     agent = project / ".claude" / "agents" / "zavisha-implementer.md"
     agent.write_text("---\nname: zavisha-implementer\nmodel: haiku\n---\nMy own agent.\n", encoding="utf-8")

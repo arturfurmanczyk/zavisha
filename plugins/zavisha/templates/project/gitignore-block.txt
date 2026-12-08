@@ -4,3 +4,4 @@ raw/
 .zavisha/secrets/
 .zavisha/local-llm.log
 .zavisha/publish/runs/
+.zavisha/state/

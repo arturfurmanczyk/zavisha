@@ -75,6 +75,27 @@ def test_merge_settings_keeps_user_rules():
     assert existing == {"env": {"FOO": "1"}, "permissions": {"deny": ["Bash(rm -rf*)"]}}  # not mutated
 
 
+def test_merge_settings_removes_only_retired_approval_rules():
+    from zavisha_core.scaffold import DENY_RULES, RETIRED_DENY_RULES
+    assert DENY_RULES == ["Read(raw/**)"]
+    assert RETIRED_DENY_RULES == ["Bash(*approve.py*)", "PowerShell(*approve.py*)"]
+    existing = {"permissions": {"deny": ["Bash(*approve.py*)", "Bash(rm *)", "PowerShell(*approve.py*)"]}}
+    merged = merge_settings(existing, DENY_RULES, [])
+    assert merged["permissions"]["deny"] == ["Bash(rm *)", "Read(raw/**)"]
+    assert len(existing["permissions"]["deny"]) == 3  # not mutated
+
+
+def test_new_project_has_no_approval_deny_rule(tmp_path):
+    change = _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".claude/settings.json"]
+    deny = json.loads(change.content)["permissions"]["deny"]
+    assert deny == ["Read(raw/**)"]
+
+
+def test_gitignore_block_ignores_state_folder(tmp_path):
+    change = _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".gitignore"]
+    assert ".zavisha/state/" in change.content.splitlines()
+
+
 def test_render_agent_substitutes_model_in_frontmatter():
     tpl = "---\nname: x\nmodel: {{model}}\n---\nBody mentions {{model}} literally.\n"
     out = render_agent(tpl, "opus")
