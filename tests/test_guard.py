@@ -240,6 +240,264 @@ def test_powershell_blocks_approve_and_core_approval(tmp_path):
     assert not decide({"tool_name": "PowerShell", "tool_input": {"command": "Get-ChildItem"}}, tmp_path).block
 
 
+CLICK_SCRIPT = "C:/plug/zavisha/scripts/approve.py"
+CLICK_Q = "Approve knowledge/product.md?"
+
+
+def click_transcript(tmp_path: Path, label: str = "Approve knowledge/product.md", tool_id: str = "toolu_1") -> Path:
+    records = [
+        {"type": "user", "message": {"role": "user", "content": "approve it"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{
+            "type": "tool_use", "id": tool_id, "name": "AskUserQuestion",
+            "input": {"questions": [{"question": CLICK_Q, "header": "H", "multiSelect": False,
+                                     "options": [{"label": label, "description": "d"}]}]}}]}},
+        {"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": tool_id, "content": "answered"}]},
+         "toolUseResult": {"questions": [{"question": CLICK_Q}], "answers": {CLICK_Q: label}}},
+    ]
+    path = tmp_path / "claude-projects" / "proj" / "session.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    return path
+
+
+def approval_input(tool: str, transcript: Path | None, root: Path) -> dict:
+    command = f'uv run --script "{CLICK_SCRIPT}" "{root / "knowledge" / "product.md"}" --by "Ann"'
+    data: dict = {"tool_name": tool, "tool_input": {"command": command}}
+    if transcript is not None:
+        data["transcript_path"] = str(transcript)
+    return data
+
+
+def test_approval_with_click_is_allowed(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    for tool, label in (("Bash", "Approve knowledge/product.md"), ("PowerShell", "Zatwierdź knowledge/product.md")):
+        t = click_transcript(tmp_path / tool, label, f"toolu_{tool}")
+        d = decide(approval_input(tool, t, root), root)
+        assert d.allow and not d.block, tool
+
+
+def test_approval_without_click_still_blocks(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    for tool in ("Bash", "PowerShell"):
+        d = decide(approval_input(tool, None, root), root)
+        assert d.block and not d.allow
+    t = click_transcript(tmp_path, "Skip knowledge/product.md")
+    assert decide(approval_input("Bash", t, root), root).block
+
+
+def test_ordinary_decisions_do_not_allow(tmp_path):
+    assert not decide({"tool_name": "Bash", "tool_input": {"command": "ls"}}, tmp_path).allow
+    assert not decide({}, tmp_path).allow
+
+
+def test_file_tools_blocked_on_protected_paths(tmp_path, monkeypatch):
+    root = tmp_path / "proj"
+    root.mkdir()
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    t = click_transcript(tmp_path)
+    targets = [
+        root / ".zavisha" / "state" / "approval-clicks.jsonl",
+        ".zavisha/state/approval-clicks.jsonl",
+        t,
+        t.parent / "other.jsonl",
+        home / ".claude" / "projects" / "x" / "s.jsonl",
+    ]
+    for target in targets:
+        for tool, key, extra in (("Write", "file_path", {"content": "x"}), ("Edit", "file_path", {"old_string": "a", "new_string": "b"}),
+                                 ("MultiEdit", "file_path", {"edits": []}), ("NotebookEdit", "notebook_path", {"new_source": "x"})):
+            hi = {"tool_name": tool, "transcript_path": str(t), "tool_input": {key: str(target), **extra}}
+            d = decide(hi, root)
+            assert d.block, (tool, target)
+    ok = {"tool_name": "Write", "transcript_path": str(t), "tool_input": {"file_path": str(root / "notes.txt"), "content": "x"}}
+    assert not decide(ok, root).block
+
+
+SESSION_ID = "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b"
+
+
+def file_tool_inputs(target: Path) -> list[dict]:
+    return [{"tool_name": "Write", "tool_input": {"file_path": str(target), "content": "# note\n"}},
+            {"tool_name": "Edit", "tool_input": {"file_path": str(target), "old_string": "a", "new_string": "b"}}]
+
+
+def test_auto_memory_under_projects_folder_is_not_protected(tmp_path, monkeypatch):
+    # Claude Code keeps its own auto-memory next to the transcripts and writes it with Write/Edit.
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    projects = home / ".claude" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    t.parent.mkdir(parents=True)
+    t.write_text("", encoding="utf-8")
+    root = tmp_path / "proj"
+    root.mkdir()
+    for target in (projects / "C--x" / "memory" / "MEMORY.md", projects / "C--other" / "memory" / "user.md"):
+        for hi in file_tool_inputs(target):
+            hi.update(transcript_path=str(t), session_id=SESSION_ID)
+            assert not decide(hi, root).block, (hi["tool_name"], target)
+
+
+def test_transcripts_under_projects_folder_stay_protected(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    projects = home / ".claude" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    targets = [
+        t,
+        projects / "C--other" / "s.jsonl",
+        projects / "C--x" / "memory" / "fake.jsonl",
+        projects / "C--x" / "s.JSONL",
+        projects / "C--x" / SESSION_ID / "subagents" / "agent-1.jsonl",
+        projects / "C--x" / SESSION_ID / "notes.txt",
+        projects / "C--x" / "11111111-2222-3333-4444-555555555555" / "tool-results" / "r.txt",
+        root / "sub" / ".zavisha" / "state" / "approval-clicks.jsonl",
+    ]
+    for target in targets:
+        for hi in file_tool_inputs(target):
+            hi.update(transcript_path=str(t), session_id=SESSION_ID)
+            assert decide(hi, root).block, (hi["tool_name"], target)
+
+
+def test_moved_config_folder_transcripts_protected(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    projects = tmp_path / "cfg" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    hi = file_tool_inputs(projects / "C--other" / "s.jsonl")[0]
+    hi.update(transcript_path=str(t))
+    assert decide(hi, root).block
+    mem = file_tool_inputs(projects / "C--other" / "memory" / "MEMORY.md")[0]
+    mem.update(transcript_path=str(t))
+    assert not decide(mem, root).block
+
+
+def _spellings(folder: Path) -> list[str]:
+    """Windows, forward-slash and Git Bash (/c/...) spellings of an absolute folder."""
+    win = str(folder).replace("/", "\\")
+    fwd = str(folder).replace("\\", "/")
+    bash = ("/" + fwd[0].lower() + fwd[2:]) if fwd[1:2] == ":" else "/c" + fwd
+    return [win, fwd, bash]
+
+
+def test_shell_naming_moved_config_transcripts_blocked_in_every_spelling(tmp_path):
+    projects = tmp_path / "cfg" / "projects"
+    t = projects / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    for spelling in _spellings(projects):
+        sep = "\\" if "\\" in spelling else "/"
+        for c in (f'echo x >> "{spelling}{sep}C--x{sep}other.jsonl"', f"cat {spelling}{sep}C--y{sep}s.jsonl"):
+            hi = {"tool_name": "Bash", "transcript_path": str(t), "tool_input": {"command": c}}
+            assert decide(hi, root).block, c
+        ok = {"tool_name": "Bash", "transcript_path": str(t), "tool_input": {"command": f"ls {spelling}"}}
+        assert not decide(ok, root).block, spelling
+
+
+def test_shell_listing_projects_folder_or_memory_allowed(tmp_path):
+    t = tmp_path / "home" / ".claude" / "projects" / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    for c in ("ls ~/.claude/projects", "ls ~/.claude/projects/C--x/memory",
+              "cat ~/.claude/projects/C--x/memory/MEMORY.md", "Get-ChildItem $HOME\\.claude\\projects"):
+        hi = {"tool_name": "Bash", "transcript_path": str(t), "session_id": SESSION_ID, "tool_input": {"command": c}}
+        assert not decide(hi, root).block, c
+
+
+def test_shell_naming_session_id_or_projects_jsonl_blocked(tmp_path):
+    t = tmp_path / "home" / ".claude" / "projects" / "C--x" / f"{SESSION_ID}.jsonl"
+    root = tmp_path / "proj"
+    root.mkdir()
+    for c in (f"cd somewhere && echo x >> {SESSION_ID}.jsonl", f"ls {SESSION_ID.upper()}/subagents",
+              "cat ~/.claude/projects/C--x/other.jsonl", "cat $HOME\\.claude\\projects\\C--x\\a.jsonl"):
+        hi = {"tool_name": "PowerShell", "transcript_path": str(t), "session_id": SESSION_ID, "tool_input": {"command": c}}
+        assert decide(hi, root).block, c
+
+
+def test_shell_naming_protected_paths_blocked(tmp_path):
+    root = tmp_path / "proj"
+    root.mkdir()
+    t = click_transcript(tmp_path)
+    folder = str(t.parent)
+    for tool in ("Bash", "PowerShell"):
+        for c in ("rm .zavisha/state/approval-clicks.jsonl", "Remove-Item .ZAVISHA\\State -Recurse",
+                  f'echo x >> "{folder}/session.jsonl"', f"cat {folder.replace('/', chr(92))}\\session.jsonl",
+                  "cat ~/.claude/projects/p/s.jsonl"):
+            hi = {"tool_name": tool, "transcript_path": str(t), "tool_input": {"command": c}}
+            assert decide(hi, root).block, (tool, c)
+    assert not decide({"tool_name": "Bash", "transcript_path": str(t), "tool_input": {"command": "git status"}}, root).block
+
+
 def test_hooks_matcher_contains_powershell():
     data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     assert "PowerShell" in data["hooks"]["PreToolUse"][0]["matcher"].split("|")
+
+
+def _approval_payload(command: str, transcript: Path | None = None) -> bytes:
+    data: dict = {"tool_name": "Bash", "tool_input": {"command": command}}
+    if transcript is not None:
+        data["transcript_path"] = str(transcript)
+    return json.dumps(data).encode()
+
+
+def test_hook_allows_after_click_with_permission_json(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    t = click_transcript(tmp_path)
+    proc = run_hook(json.dumps(approval_input("Bash", t, root)).encode(), root)
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout)["hookSpecificOutput"]
+    assert out["hookEventName"] == "PreToolUse"
+    assert out["permissionDecision"] == "allow"
+    assert "click" in out["permissionDecisionReason"] and "\n" not in out["permissionDecisionReason"]
+
+
+def test_hook_unparseable_input_with_marker_fails_closed(tmp_path):
+    for payload in (b"{not json APPROVE.PY", "{ zavisha_core.approval \xff".encode("latin-1"), b'["approve.py"]'):
+        proc = run_hook(payload, tmp_path)
+        assert proc.returncode == 2, payload
+        assert proc.stderr
+
+
+def test_hook_unparseable_input_without_marker_fails_open(tmp_path):
+    for payload in (b"{not json", b"\xff\xfe", b'["ls"]'):
+        assert run_hook(payload, tmp_path).returncode == 0, payload
+
+
+def test_hook_decide_error_on_approval_command_fails_closed(tmp_path):
+    root = tmp_path / "proj"
+    root.mkdir()
+    bad = tmp_path / "transcript-dir"
+    bad.mkdir()  # a directory where a transcript file is expected
+    proc = run_hook(json.dumps(approval_input("Bash", bad, root)).encode(), root)
+    assert proc.returncode == 2
+    other = {"tool_name": "Bash", "transcript_path": str(bad), "tool_input": {"command": "ls"}}
+    assert run_hook(json.dumps(other).encode(), root).returncode == 0
+
+
+def test_hook_main_fails_closed_when_decide_raises(monkeypatch):
+    import importlib.util
+    import io
+
+    spec = importlib.util.spec_from_file_location("guard_hook_under_test", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def boom(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(mod, "decide", boom)
+    for command, expected in (('uv run --script "x/approve.py" f --by a', 2), ("ls", 0)):
+        payload = _approval_payload(command)
+        monkeypatch.setattr(sys, "stdin", type("S", (), {"buffer": io.BytesIO(payload)})())
+        assert mod.main() == expected, command

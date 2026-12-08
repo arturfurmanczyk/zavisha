@@ -1,20 +1,21 @@
 # Skill card: approve
 
 ## Purpose
-Prepare the human approval of a knowledge artifact (draft to approved) and hand the user the command to run.
+Carry out the human approval of knowledge artifacts (draft to approved): a summary per file, one question per file, and the approval script run only right after the user's click on that file.
 
 ## Limits
-Only prepares. The approval itself is a shell command the user types; the skill never runs it.
+Runs the approval script only right after the user's click on `Approve <path>` (or `Zatwierdź <path>`) for that file, as one bare command with nothing chained; a guard checks the click. Without the click it never approves.
 
 ## Inputs
 A path to a knowledge artifact. If missing, the skill asks which file.
 
 ## Output
-A summary of the file's frontmatter and changes, the open ASSUMPTION claims, and one ready command with the plugin path resolved.
+A summary of the file's frontmatter and changes, the open ASSUMPTION claims, one question per file (approve, skip, stop), and the approval result in one plain line.
 
 ## Forbidden errors
-- Running approve.py or editing `status`, `verified_by` or `version` to simulate approval.
-- Printing the command with an unresolved `${CLAUDE_PLUGIN_ROOT}`.
+- Running approve.py without the user's click on that file, or editing `status`, `verified_by` or `version` to simulate approval.
+- Chaining anything to the approval command, or asking another question between the click and the command.
+- A command with an unresolved `${CLAUDE_PLUGIN_ROOT}` or a relative file path.
 - Reporting checks as passed that were not verified.
 
 ## Hard cases
