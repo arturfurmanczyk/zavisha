@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from fakes.project import init_zavisha
 from zavisha_core.raw_guard import REASON, REASON_SCRIPT_HINT, REASON_SEARCH, decide_raw
 
 REPO = Path(__file__).resolve().parents[1]
@@ -211,6 +212,8 @@ def test_tolerates_odd_input(tmp_path):
 
 
 def run_hook(payload: bytes, cwd: Path, hook: Path = HOOK):
+    """Run the hook in `cwd`, a project initialised with /zavisha:init and named by CLAUDE_PROJECT_DIR."""
+    init_zavisha(cwd)
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(cwd)}
     return subprocess.run([sys.executable, str(hook)], input=payload, capture_output=True, cwd=cwd, env=env)
 

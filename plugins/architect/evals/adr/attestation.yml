@@ -1,6 +1,6 @@
 skill: adr
 plugin: architect
-version: 1.1.0
+version: 1.1.1
 skill_sha256: e0612ce53e7302301250d9b15b05b955af4d8d75294a53d77fa5b565a08f04ee
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T06:10:07+00:00'
+decided_at: '2026-12-09T13:16:03+00:00'

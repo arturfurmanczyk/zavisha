@@ -1,6 +1,8 @@
 """Shared test safety nets."""
 import pytest
 
+from fakes.project import init_zavisha
+
 
 @pytest.fixture(autouse=True)
 def no_real_ner_worker(monkeypatch):
@@ -14,3 +16,10 @@ def no_real_ner_worker(monkeypatch):
         pytest.fail("a test tried to start the real NER worker; pass a fake run or ner_factory")
 
     monkeypatch.setattr(ner, "run_bounded", refuse)
+
+
+@pytest.fixture
+def zavisha_project(tmp_path, monkeypatch):
+    """An initialised project in tmp_path, named by CLAUDE_PROJECT_DIR as Claude Code does for hooks."""
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    return init_zavisha(tmp_path)

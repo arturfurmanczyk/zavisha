@@ -58,6 +58,43 @@ REASON_PROTECTED = (
     "folder) and .zavisha/state/ hold the user's approval clicks; agents cannot write, change or name "
     "them. Other files there, such as memory/, are not affected."
 )
+REASON_MARKER = (
+    "Blocked: .zavisha/config.yml marks this project as initialised with Zavisha, and the guards act only in "
+    "such projects; agents cannot delete, move or rename it or the .zavisha folder. Editing config.yml stays "
+    "allowed. If the user wants Zavisha removed from this project, they do it themselves: remove "
+    ".zavisha/config.yml and run `git config --local --unset zavisha.initialised` by hand."
+)
+REASON_GIT_MARKER = (
+    "Blocked: the local git config entry zavisha.initialised keeps this project in Zavisha's scope, so agents "
+    "cannot unset, change or remove it, and cannot write .git/config directly (reading it stays allowed). To take "
+    "a project out of Zavisha, a human removes .zavisha/config.yml and runs "
+    "`git config --local --unset zavisha.initialised` by hand."
+)
+# A delete, move or rename verb in command position (at the start, after ; & | ( or a newline, or after find's
+# -exec/-execdir, optionally after sudo, xargs or cmd /c), so a commit message such as "move .zavisha notes" does
+# not count; Python and .NET calls count anywhere.
+_REMOVE_RE = re.compile(
+    r"(?:^|[;&|(\n{]|-exec(?:dir)?\s)\s*(?:sudo\s+|xargs\s+(?:-\S+\s+)*|cmd(?:\.exe)?\s+/[ck]\s+|&\s*)?"
+    r"(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|remove-item|move-item|rename-item|ri|mi|rni|"
+    r"git(?:\s+-c\s+\S+)*\s+(?:rm|mv|clean))\b"
+    r"|\bos\.(?:remove|unlink|rename|replace|rmdir|removedirs)\b|\bshutil\.(?:rmtree|move)\b"
+    r"|\.(?:unlink|rename|replace|rmdir)\(|\[io\.(?:file|directory)\]::(?:delete|move)",
+    re.IGNORECASE)
+_ZAV_WORD_RE = re.compile(r"\.zav[a-z]*")
+_PATH_REST_RE = re.compile(r"/*([^\s\"'`;|&),]*)")
+_FIND_DELETE_RE = re.compile(r"\bfind\b[^;&|]*?(?:\s-delete\b|\s-exec(?:dir)?\s+(?:rm|del|shred|unlink)\b)")
+_GIT_MARKER_RE = re.compile(r"zavisha\.initiali[sz]ed")
+# Removing or changing the git-config marker: --unset*, --remove-section/--rename-section of [zavisha], or a value.
+_GIT_MARKER_DROP_RE = re.compile(r"--unset|--remove-section|--rename-section|--replace-all|--edit|\s-e\b"
+                                 r"|\bconfig\s+(?:-\S+\s+)*(?:unset|remove-section|rename-section|edit)\b")
+_GIT_MARKER_SECTION_RE = re.compile(r"(?:--|\bconfig\s+(?:-\S+\s+)*)(?:remove|rename)-section\s+[\"']?zavisha\b")
+_GIT_MARKER_VALUE_RE = re.compile(r"zavisha\.initiali[sz]ed[\"']?\s+[\"']?([^\s\"';|&)]+)")
+_DOT_GIT_RE = re.compile(r"(?<![\w.])\.git(?![\w.-])")
+_GIT_CONFIG_FILE_RE = re.compile(r"\.git/+config(?![\w.-])")
+_GIT_CONFIG_WRITE_RE = re.compile(
+    r">{1,2}\s*[\"']?[^\s;|&\"']*\.git/+config|\bsed\b[^|;&]*\s-[a-z]*i|\b(?:set-content|add-content|out-file|remove-item|rm|del|erase|tee|cp|copy|"
+    r"copy-item|mv|move|move-item|truncate|dd|ri|sc|ac)\b|\[io\.file\]|writealltext|\.write\(|open\([^)]*[\"'][wa+]",
+    re.IGNORECASE)
 STATE_DIR = Path(".zavisha/state")
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 DRIVE_RE = re.compile(r"^[a-z]:(?=/)")
@@ -184,6 +221,59 @@ def _names_protected(command: str, hook_input: dict) -> bool:
     return False
 
 
+def removes_marker(command: str) -> bool:
+    """Text check: a shell command that may delete, move or rename .zavisha/config.yml or the .zavisha folder.
+
+    Counts when a delete or move verb appears together with `.zavisha` and `config.y...`, with `.zavisha` as a
+    whole folder, its config or a wildcard over it, or with a wildcard over the name (`.zav*`). A deeper path such
+    as `.zavisha/changes/x` alone does not count. Best effort, like the other text checks."""
+    text = command.lower().replace("\\", "/")
+    if _FIND_DELETE_RE.search(text) and (".zav" in text or "config.y" in text):
+        return True  # find ... -delete / -exec rm naming .zavisha or config.yml
+    if ".zav" not in text or not _REMOVE_RE.search(text):
+        return False
+    if ".zavisha" in text and "config.y" in text:
+        return True
+    for m in _ZAV_WORD_RE.finditer(text):
+        rest = text[m.end():]
+        if m.group(0) != ".zavisha":
+            if rest[:1] in ("*", "?", "["):
+                return True
+            continue
+        segment = _PATH_REST_RE.match(rest).group(1).split("/")[0]
+        if segment in ("", ".") or segment.startswith("config") or any(c in segment for c in "*?[{"):
+            return True
+    return False
+
+
+def changes_git_marker(command: str) -> bool:
+    """Text check: a shell command that may unset, change or remove the `zavisha.initialised` entry in the local
+    git config, or write .git/config directly. `git config --get zavisha.initialised`, setting it to true and
+    reading .git/config stay allowed."""
+    text = command.lower().replace("\\", "/")
+    if _GIT_MARKER_SECTION_RE.search(text):
+        return True
+    if _GIT_MARKER_RE.search(text):
+        if _GIT_MARKER_DROP_RE.search(text):
+            return True
+        for value in _GIT_MARKER_VALUE_RE.findall(text):
+            if value != "true" and not value.startswith("-"):
+                return True
+    if _GIT_CONFIG_FILE_RE.search(text) and _GIT_CONFIG_WRITE_RE.search(text):
+        return True
+    if _REMOVE_RE.search(text):  # the whole .git folder (it holds the marker), not .gitignore or .github
+        for m in _DOT_GIT_RE.finditer(text):
+            segment = _PATH_REST_RE.match(text[m.end():]).group(1).split("/")[0]
+            if segment in ("", ".", "config") or any(c in segment for c in "*?[{"):
+                return True
+    return False
+
+
+def _is_git_config(target: Path) -> bool:
+    parts = [p.lower() for p in target.parts]
+    return len(parts) >= 2 and parts[-2] == ".git" and _real_name(parts[-1]) == "config"
+
+
 def _new_contents(tool: str, tool_input: dict) -> list[str]:
     values: list[object] = []
     if tool == "Write":
@@ -257,6 +347,103 @@ def _resulting_text(tool: str, tool_input: dict, current: str | None) -> str | N
     return None
 
 
+def _is_attestation(target: Path) -> bool:
+    return _real_name(target.name).lower() == ATTESTATION_FILE and target.parent.parent.name.lower() == "evals"
+
+
+def _shell_markers(command: str, hook_input: dict, project_root: Path) -> GuardDecision | None:
+    """The release, attestation and approval checks on a shell command; None when the command names none."""
+    if any(m in command.lower() for m in RELEASE_MARKERS):
+        return GuardDecision(True, REASON_RELEASE)
+    if ATTESTATION_FILE in command.lower() and _WRITE_RE.search(command):
+        return GuardDecision(True, REASON_RELEASE)
+    if any(m in command.lower() for m in APPROVAL_MARKERS):
+        from . import approval_click  # late import: approval_click imports this module
+        return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+    return None
+
+
+# Outside an initialised project only Zavisha's own forms count: the plugin's scripts/approve.py or
+# scripts/skill_attest.py under a path naming zavisha (plugin cache, plugin root, plugins/zavisha/) or under
+# $CLAUDE_PLUGIN_ROOT, and the zavisha_core modules. A project's own approve.py or test_approve.py is not Zavisha's.
+_ZAVISHA_SCRIPT_RE = re.compile(
+    r"(?:zavisha[^\s\"'`;|&<>]*|claude_plugin_root\}?)[/\\]+scripts[/\\]+(approve|skill_attest)\.py", re.IGNORECASE)
+_ZAVISHA_APPROVAL_MODULES = ("zavisha_core.approval", "from zavisha_core import approval")
+_ZAVISHA_RELEASE_MODULES = RELEASE_MARKERS[1:]  # the zavisha_core release module, imported either way
+_ATTESTATION_WORD_RE = re.compile(r"[^\s\"'`;|&<>]*attestation\.yml", re.IGNORECASE)
+_EVALS_ATTESTATION_RE = re.compile(r"evals[/\\]+[^/\\\s\"']+[/\\]+attestation\.yml", re.IGNORECASE)
+
+
+_ABS_PATH_RE = re.compile(r"(?:[a-z]:/|/)[^\s\"'`;|&<>]+", re.IGNORECASE)
+
+
+def _approves_project_file(text: str) -> bool:
+    """A bare `approve.py` with an absolute path argument that lies in an initialised project (for example a session
+    started outside the project that runs the plugin's script from its own folder)."""
+    if "approve.py" not in text.lower():
+        return False
+    from .project import path_in_project  # late import keeps this module's import light
+    flat = text.replace("\\\\", "/").replace("\\", "/")
+    return any(path_in_project(word) for word in _ABS_PATH_RE.findall(flat))
+
+
+def names_zavisha(text: str) -> bool:
+    """Loose check on raw hook input (fail-closed basis outside an initialised project): Zavisha's own approval or
+    release script, its modules, an attestation.yml under evals/<skill>/, or a bare approve.py run on a file in an
+    initialised project."""
+    low = text.lower()
+    return bool(_ZAVISHA_SCRIPT_RE.search(low) or _EVALS_ATTESTATION_RE.search(low)
+                or any(m in low for m in _ZAVISHA_APPROVAL_MODULES + _ZAVISHA_RELEASE_MODULES)
+                or _approves_project_file(text))
+
+
+def _in_zavisha_plugin(target: Path) -> bool:
+    """An evals/<skill>/attestation.yml inside a Zavisha plugin tree: the plugin folder has .claude-plugin/ and the
+    vendored lib/zavisha_core/."""
+    plugin = target.parent.parent.parent
+    return (plugin / ".claude-plugin").is_dir() and (plugin / "lib" / "zavisha_core").is_dir()
+
+
+def decide_zavisha_markers(hook_input: dict, project_root: Path) -> GuardDecision:
+    """The checks that act outside initialised projects too: Zavisha's own approval script, its release script
+    and an attestation.yml under evals/ in a Zavisha plugin tree. They match only Zavisha's own forms (not any file
+    called approve.py), so they do not fire on other work, and removing .zavisha/config.yml cannot switch them off.
+    Inside an initialised project `decide` applies the 1.1.0 checks, which match the bare names."""
+    if not isinstance(hook_input, dict):
+        return GuardDecision(False)
+    tool = hook_input.get("tool_name")
+    tool_input = hook_input.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return GuardDecision(False)
+    cwd = hook_input.get("cwd")
+    base = Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root)
+    if tool in SHELL_TOOLS:
+        command = tool_input.get("command")
+        if not isinstance(command, str):
+            return GuardDecision(False)
+        low = command.lower()
+        scripts = {m.group(1) for m in _ZAVISHA_SCRIPT_RE.finditer(low)}
+        if "skill_attest" in scripts or any(m in low for m in _ZAVISHA_RELEASE_MODULES):
+            return GuardDecision(True, REASON_RELEASE)
+        if ATTESTATION_FILE in low and _WRITE_RE.search(command):
+            for word in _ATTESTATION_WORD_RE.findall(command):
+                target = _resolve(word.replace("\\", "/"), base)
+                if _is_attestation(target) and _in_zavisha_plugin(target):
+                    return GuardDecision(True, REASON_RELEASE)
+        if ("approve" in scripts or any(m in low for m in _ZAVISHA_APPROVAL_MODULES)
+                or _approves_project_file(command)):
+            from . import approval_click  # late import: approval_click imports this module
+            return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        return GuardDecision(False)
+    if tool in FILE_TOOLS:
+        raw = next((tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str) and tool_input[k]), None)
+        if raw is not None:
+            target = _resolve(raw, base)
+            if _is_attestation(target) and _in_zavisha_plugin(target):
+                return GuardDecision(True, REASON_RELEASE)
+    return GuardDecision(False)
+
+
 def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     if not isinstance(hook_input, dict):
         return GuardDecision(False, "hook input is not a JSON object; allowing")
@@ -271,13 +458,13 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(False)
         if _names_protected(command, hook_input):
             return GuardDecision(True, REASON_PROTECTED)
-        if any(m in command.lower() for m in RELEASE_MARKERS):
-            return GuardDecision(True, REASON_RELEASE)
-        if ATTESTATION_FILE in command.lower() and _WRITE_RE.search(command):
-            return GuardDecision(True, REASON_RELEASE)
-        if any(m in command.lower() for m in APPROVAL_MARKERS):
-            from . import approval_click  # late import: approval_click imports this module
-            return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        if removes_marker(command):
+            return GuardDecision(True, REASON_MARKER)
+        if changes_git_marker(command):
+            return GuardDecision(True, REASON_GIT_MARKER)
+        marked = _shell_markers(command, hook_input, project_root)
+        if marked is not None:
+            return marked
         from . import merge_click  # late import: merge_click imports this module
         cwd = hook_input.get("cwd")
         merge = merge_click.check(command, hook_input.get("transcript_path"), Path(project_root),
@@ -296,8 +483,10 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     target = _resolve(raw, base)
     if _under_protected(target, hook_input, project_root):
         return GuardDecision(True, REASON_PROTECTED)
-    if _real_name(target.name).lower() == ATTESTATION_FILE and target.parent.parent.name.lower() == "evals":
+    if _is_attestation(target):
         return GuardDecision(True, REASON_RELEASE)
+    if _is_git_config(target):
+        return GuardDecision(True, REASON_GIT_MARKER)
 
     current_text = _read(target) if target.is_file() else None
     if current_text is not None:

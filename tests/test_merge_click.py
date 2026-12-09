@@ -1085,7 +1085,7 @@ def test_real_git_branch_detection(repo, tmp_path):
     assert merge_click.current_branch(tmp_path / "not-a-repo") is None
 
 
-def test_hook_fails_closed_for_a_merge_when_decide_raises_or_input_is_broken(monkeypatch):
+def test_hook_fails_closed_for_a_merge_when_decide_raises_or_input_is_broken(monkeypatch, zavisha_project):
     import importlib.util
     import io
     import sys

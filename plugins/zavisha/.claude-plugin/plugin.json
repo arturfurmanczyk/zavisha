@@ -1,6 +1,10 @@
 {
   "name": "zavisha",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zavisha core workflow: project init and diagnosis, work-model profiles, gates, traceability, knowledge base and human-only approval.",
+  "author": {
+    "name": "Artur Furmańczyk",
+    "url": "https://furmanczyk.net/en"
+  },
   "license": "MIT"
 }

@@ -170,7 +170,7 @@ def _run(stdin: str, project: Path | None, script: Path = SCRIPT):
 
 
 def test_hook_script_end_to_end(tmp_path):
-    root = _project(tmp_path, _op())
+    root = _project(_mk(tmp_path / "proj"), _op())
     ask = _run(json.dumps(_payload()), root)
     assert ask.returncode == 0, ask.stderr
     out = json.loads(ask.stdout)["hookSpecificOutput"]
@@ -181,7 +181,7 @@ def test_hook_script_end_to_end(tmp_path):
     allowed = _run(json.dumps(_payload("mcp__clickup__clickup_get_task", {})), root)
     assert allowed.returncode == 0 and allowed.stdout == b""
     assert _run("not json", root).returncode == 2
-    plain = tmp_path / "plain"
+    plain = tmp_path / "plain"  # a sibling of the project; a subfolder of it would count as the project
     plain.mkdir()
     free = _run("not json", plain)
     assert free.returncode == 0 and free.stdout == b"" and free.stderr == b""

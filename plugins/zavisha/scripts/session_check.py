@@ -1,6 +1,7 @@
 """SessionStart hook: prints environment warnings as session context. Standard library only.
 
-Silent when everything is fine. Always exits 0.
+Silent when everything is fine. Always exits 0. Outside a project initialised with /zavisha:init (no
+.zavisha/config.yml in the project directory, the input cwd or a parent of either) it prints nothing at all.
 """
 from __future__ import annotations
 
@@ -37,16 +38,60 @@ def environment_warnings(which: Callable[[str], str | None]) -> list[str]:
     return lines
 
 
-INIT_HINT = ("Zavisha is installed but this project is not initialised. "
-             "Run /zavisha:init when you are ready.")
+# Inline copy of zavisha_core.project.zavisha_active (this hook runs with plain python and does not import
+# zavisha_core for it); tests/test_hook_scope.py keeps the two equal.
+def zavisha_active(hook_input: object) -> bool:
+    """True when the project directory or the hook input `cwd` lies in a project initialised with Zavisha.
 
-
-def init_hint(project_dir: Path) -> str | None:
-    """The init hint for a git repository without .zavisha/config.yml, else None."""
-    project_dir = Path(project_dir)
-    if not (project_dir / ".git").exists() or (project_dir / ".zavisha" / "config.yml").is_file():
-        return None
-    return INIT_HINT
+    The project directory is $CLAUDE_PROJECT_DIR, else the hook input `cwd`. Both are checked, so an agent that
+    changes directory out of an initialised project is still guarded. A folder counts when it or a parent holds
+    `.zavisha/config.yml`, or when it lies in a git repository whose local git config sets `zavisha.initialised`
+    (the lasting marker the hooks write in an initialised project) or where HEAD or a branch (local or
+    remote-tracking) holds `.zavisha/config.yml`. Git runs only in a repository without the file (at most three
+    calls, 5 s timeout each; a timeout counts as initialised). Other errors count as not initialised.
+    """
+    try:
+        cwd = hook_input.get("cwd") if isinstance(hook_input, dict) else None
+        cwd = cwd if isinstance(cwd, str) and cwd else None
+        project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+        repos: list[Path] = []
+        for start in dict.fromkeys(s for s in (project, cwd) if s):
+            try:
+                here = Path(start).resolve()
+                nearest = None  # the nearest repository; its branches decide below
+                for folder in (here, *here.parents):
+                    if (folder / ".zavisha" / "config.yml").is_file():
+                        return True
+                    if nearest is None and (folder / ".git").exists():
+                        nearest = folder
+                if nearest is not None and nearest not in repos:
+                    repos.append(nearest)
+            except (OSError, ValueError, RuntimeError):
+                continue
+        for repo in repos:
+            try:
+                mark = subprocess.run(["git", "-C", str(repo), "config", "--local", "--get", "zavisha.initialised"],
+                                      capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+                if mark.returncode == 0 and mark.stdout.strip().lower() in ("true", "yes", "on", "1"):
+                    return True
+                refs = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)",
+                                       "refs/heads", "refs/remotes"], capture_output=True, text=True,
+                                      timeout=5, stdin=subprocess.DEVNULL)
+                if refs.returncode != 0:
+                    continue
+                names = ["HEAD"] + [r for r in refs.stdout.split() if r and not r.endswith("/HEAD")]
+                batch = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch-check"],
+                                       input="".join(f"{r}:.zavisha/config.yml\n" for r in names),
+                                       capture_output=True, text=True, timeout=5)
+                if any(line.split()[1:2] == ["blob"] for line in batch.stdout.splitlines()):
+                    return True
+            except subprocess.TimeoutExpired:
+                return True
+            except (OSError, ValueError, subprocess.SubprocessError):
+                continue
+    except Exception:
+        return False
+    return False
 
 
 CONVERSATION_RE = re.compile(r"""^conversation_language:[ \t]*["']?([a-z]{2,3}(?:-[A-Za-z]+)?)["']?[ \t]*(?:#.*)?$""",
@@ -102,19 +147,42 @@ def guard_self_test(plugin_root: Path, run: Callable = subprocess.run,
     return None
 
 
+def _hook_input() -> object:
+    try:
+        return json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def mark_project(hook_input: object) -> None:
+    """Write the lasting git-config marker (zavisha_core.project.mark_initialised) in an initialised project.
+    The vendored library is imported here only; any failure is ignored, so this hook stays standard-library safe."""
+    try:
+        lib = str(Path(__file__).resolve().parents[1] / "lib")
+        if lib not in sys.path:
+            sys.path.insert(0, lib)
+        from zavisha_core.project import mark_initialised
+        mark_initialised(hook_input)
+    except Exception:
+        pass
+
+
 def main() -> int:
+    hook_input = _hook_input()
+    if not zavisha_active(hook_input):
+        return 0
+    mark_project(hook_input)
     lines = environment_warnings(shutil.which)
     problem = guard_self_test(Path(__file__).resolve().parents[1])
     if problem:
         lines.append(problem)
     project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    for build in (init_hint, conversation_hint):
-        try:
-            hint = build(project_dir)
-        except OSError:
-            hint = None
-        if hint:
-            lines.append(hint)
+    try:
+        hint = conversation_hint(project_dir)
+    except OSError:
+        hint = None
+    if hint:
+        lines.append(hint)
     if lines:
         sys.stdout.write("\n".join(lines) + "\n")
     return 0
