@@ -1,6 +1,6 @@
 skill: source-import
 plugin: analyst
-version: 1.1.1
+version: 1.2.0
 skill_sha256: 7ec1881c1b6b8d4a491395f287c32e78acef9334da15a13f9b6cdc8ef18eb182
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.06666666666666667
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T13:16:03+00:00'
+decided_at: '2026-12-09T21:09:16+00:00'

@@ -39,7 +39,8 @@
       "additionalProperties": false,
       "properties": {
         "judge_model": {"enum": ["claude", "codex", "ollama"]},
-        "path_default": {"enum": ["short", "full"]}
+        "path_default": {"enum": ["short", "full"]},
+        "phased": {"type": "boolean"}
       }
     },
     "publish": {

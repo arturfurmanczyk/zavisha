@@ -23,8 +23,9 @@ Zacznijcie od pierwszej warstwy. Większości organizacji druga nie będzie potr
 | `language` | kod języka (`en`, `pl`, `de`, ...) | język plików wiedzy; `en` i `pl` mają pełną obsługę (przetłumaczone nagłówki i terminy, kontrola nieostrych słów), każdy inny kod podstawową |
 | `conversation_language` | `auto` albo kod języka | język, w którym Zavisha z wami rozmawia (wiadomości, lista kroków, pytania, raporty z postępu); `auto` podąża za językiem, w którym piszecie, a gdy nie jest jasny, jest angielski |
 | `publish_language` | kod języka | język elementów publikowanych do ClickUp albo Jira; domyślnie `language` |
-| `work_model` | `ai-native`, `ai-first`, `ai-assist` | `ai-assist` dla zespołu, który chce, żeby każde pytanie było zadane, i bez subagentów; `ai-first` albo `ai-native`, gdy agenci mogą iść dalej na jawnie podanych domyślnych odpowiedziach |
+| `work_model` | `ai-native`, `ai-first`, `ai-assist` | ile kontroluje człowiek, w każdym środowisku: `ai-native` to pełna autonomia na jawnie podanych domyślnych odpowiedziach, z subagentami; `ai-first` to to samo tempo z etapami (Definition of Ready/Done) i trzema bramkami człowieka (inicjacja, zakres, architektura); `ai-assist` to pełna kontrola: każde pytanie zadane, bez subagentów, te same etapy i bramki |
 | `question_mode` | `ask`, `defaults` | `ask`: łańcuch czeka na odpowiedzi; `defaults`: podaje odpowiedzi domyślne, zapisuje każdą jako założenie i idzie dalej |
+| `gates.phased` | `true`, `false` | ustawia go profil (`true` dla `ai-first` i `ai-assist`); `true` sprawia, że każda zmiana zatrzymuje się na bramkach inicjacji, zakresu i architektury i sprawdza Definition of Ready/Done |
 | `gates.path_default` | `short`, `full` | `full`, gdy każda zmiana w organizacji wymaga przeglądu modelem (B2), na przykład w dziedzinie regulowanej |
 | `privacy.level`, `privacy.mode` | `off`, `rules`, `full`; `ask`, `always`, `never` | jak ściśle dokumenty są anonimizowane, zanim agent je przeczyta |
 | `privacy.dictionary` | `allow_terms`, `allow_persons`, `persons` | nazwy produktu i firmy, których nie wolno maskować, oraz nazwiska, które trzeba maskować zawsze |

@@ -2,7 +2,25 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [Unreleased]
+## [1.2.0]
+
+All five plugins and the marketplace move to 1.2.0. The zavisha plugin's `init` and `start` skills changed (and `start` has a new eval case), so they were evaluated again in series `v0120-ai-first` (both release ready: init 92% with the skill vs 25% without, start 100% vs 0%, no critical failure with the skill; cost 2.98 USD); the other plugins only follow the version. The owner attested every skill at 1.2.0 (init and start on `v0120-ai-first`, the other zavisha skills on `v0120-zavisha`, the other plugins on `v0110-fix`).
+
+### Added
+
+- The AI-First profile now works as designed (owner report 2026-12-09: it behaved exactly like AI-Native). AI-First keeps subagents and answers small questions on stated defaults, like AI-Native, and works in phases like AI-Assist: Definition of Ready/Done for each stage and three human gates (initiation after explore, scope after specify, architecture after plan).
+- New config key `gates.phased` (`true`/`false`). `/zavisha:init` writes it from the profile (`true` for `ai-first` and `ai-assist`). A config without it follows its `work_model`, so existing AI-Assist projects keep their phases and existing AI-First projects gain them. `change.py model` prints `phased:` next to `subagents:`, and `/zavisha:start` branches on both.
+- Eval case `start/ai-first-gate`: an AI-First project stops at the initiation gate after explore even when the user is in a hurry.
+
+### Changed
+
+- The profile question in `/zavisha:init` describes each profile by how much the human controls, not by "own project" or "company" (any profile fits a company, depending on how it works):
+  - AI-Native: full autonomy;
+  - AI-First: speed under control;
+  - AI-Assist: full control.
+  
+  Each option has a preview comparing questions, subagents, phases and gates, and when to choose it.
+- `docs/customization` describes the profiles the same way and documents `gates.phased`.
 
 ### Documentation
 

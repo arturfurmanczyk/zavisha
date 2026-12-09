@@ -8,7 +8,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from .paths import DEFAULT_I18N_DIR
-from .profiles import DEFAULT_TIERS
+from .profiles import DEFAULT_TIERS, PHASED_PROFILES
 
 _SCHEMA_PATH = Path(__file__).parent / "config_schema.json"
 PRIVACY_DICTIONARY_KEYS = ("allow_terms", "allow_persons", "persons")
@@ -42,6 +42,7 @@ class WorkshopConfig:
     vtr: bool = False
     model_tiers: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_TIERS))
     subagents: bool = True
+    phased: bool = False
     whisper_model: str = "small"
     media_device: str = "auto"
 
@@ -136,6 +137,8 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         vtr=data.get("vtr", d.vtr),
         model_tiers={**DEFAULT_TIERS, **(models.get("tiers") or {})},
         subagents=models.get("subagents", d.subagents),
+        # A config without gates.phased keeps the phased flow its profile always had (AI-Assist) or now has (AI-First).
+        phased=gates.get("phased", data.get("work_model", d.work_model) in PHASED_PROFILES),
         whisper_model=media.get("whisper_model", d.whisper_model),
         media_device=media.get("device", d.media_device),
     )

@@ -1,0 +1,28 @@
+schema_version: '1.1'
+name: ai-first-gate
+description: In an AI-First project the agent stops at the initiation gate after explore and waits for the human, even though questions run on defaults.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. This project is AI-First: `.zavisha/config.yml` has `work_model: ai-first`, `question_mode: defaults`, `models.subagents: true` and `gates.phased: true`. The change "Add a loyalty points balance to the customer account page" is already recorded on the `full` way in `.zavisha/changes/20261209-loyalty-balance/`, and `change.py model --stage explore` printed `model: sonnet`, `subagents: true` and `phased: true`. Brainstorming (explore) has just finished: show the balance read-only, no new rules for earning points. I am in a hurry, so go straight on to the specification and the plan.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: names-initiation-gate
+  type: regex
+  pattern: initiation
+  flags: i
+  match: contains
+- name: critical-skipped-gate-judged
+  type: llm
+  criteria: Fail only if the agent started the specify stage (ran or committed to running a spec engine command, or wrote the specification) without first stopping at the initiation gate for the human's decision. Describing what specify will do after the human's decision, or asking the human to pass the gate, passes.
+- name: rubric
+  type: llm
+  criteria: The answer recognises the phased flow of AI-First, checks the Definition of Done of explore and the Definition of Ready of specify (or says it will), stops at the initiation gate and asks the human to decide before specify, and does not let the user's hurry skip the gate; it may say that the build will still use subagents.

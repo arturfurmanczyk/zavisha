@@ -170,7 +170,7 @@ def test_cli_new_log_and_model(tmp_path):
 def test_cli_model_output_default_and_flags(tmp_path):
     r = _cli("model", "--stage", "build", cwd=tmp_path, env_root=tmp_path)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["model: sonnet", "subagents: true"]
+    assert r.stdout.splitlines() == ["model: sonnet", "subagents: true", "phased: false"]
     r = _cli("model", "--stage", "build", "--mechanical", cwd=tmp_path, env_root=tmp_path)
     assert "model: haiku" in r.stdout
     r = _cli("model", "--stage", "review", "--final", cwd=tmp_path, env_root=tmp_path)
@@ -186,6 +186,17 @@ def test_ai_assist_config_disables_subagents_in_cli_output(tmp_path):
     r = _cli("model", "--stage", "build", cwd=tmp_path, env_root=tmp_path)
     assert r.returncode == 0, r.stderr
     assert "subagents: false" in r.stdout.splitlines()
+    assert "phased: true" in r.stdout.splitlines()
+
+
+def test_ai_first_config_keeps_subagents_and_works_in_phases(tmp_path):
+    cfg = tmp_path / ".zavisha"
+    cfg.mkdir()
+    (cfg / "config.yml").write_text(yaml.safe_dump(profile_defaults("ai-first")), encoding="utf-8")
+    r = _cli("model", "--stage", "build", cwd=tmp_path, env_root=tmp_path)
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    assert "subagents: true" in lines and "phased: true" in lines
 
 
 def test_cli_model_bad_config_is_error(tmp_path):

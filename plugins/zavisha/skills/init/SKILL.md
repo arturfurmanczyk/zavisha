@@ -30,9 +30,12 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 
 1. **Diagnose.** Run `diagnose.py` (read-only) and show the report as it is.
 2. **Propose a full configuration** in one block, so the user can accept it with a single "ok":
-   - profile (`work_model`): AI-Native (`ai-native`) by default; AI-First (`ai-first`) or AI-Assist
-     (`ai-assist`) for work inside a company (AI-Assist asks questions and keeps subagents off, with a phased
-     flow);
+   - profile (`work_model`): AI-Native (`ai-native`) by default. The profiles differ in how much the human
+     controls, not in where the work happens (any of them fits a company, depending on how it works):
+     AI-Native runs on stated defaults with subagents and no phase gates; AI-First (`ai-first`) adds phases
+     with Definition of Ready/Done and three human gates (initiation, scope, architecture) and keeps
+     subagents and defaults; AI-Assist (`ai-assist`) asks every question, keeps subagents off and has the
+     same phases and gates;
    - spec engine: `openspec`. Offer `speckit` when the report shows `.specify/` and no `openspec/`. When both
      directories exist, propose leaving both untouched and ask which engine to use (never both together);
    - judge model: order of proposals is `codex` (when present), then `ollama` (when running), then `claude`.
@@ -56,9 +59,20 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
       language, headings and terms in English, vague-word check reported as unverified). Write
       `conversation_language` as a code (for example `pl`), or `auto` when the user wants it to follow
       whatever language they write in;
-   2. profile, only when the report does not make it obvious (personal project vs work in a company). Show
-      the profiles to the user by their names `AI-Native`, `AI-First` and `AI-Assist` (option labels too);
-      write the config values in lower case (`ai-native`, `ai-first`, `ai-assist`);
+   2. profile, unless the user already named one. Show the profiles to the user by their names
+      `AI-Native`, `AI-First` and `AI-Assist` (option labels too; AI-Native marked Recommended); write the
+      config values in lower case (`ai-native`, `ai-first`, `ai-assist`). Describe each option by how it
+      works, never by "own project" or "company", in the conversation language:
+      - AI-Native: full autonomy; the agent settles small questions itself (and says what it assumed),
+        works with subagents and stops only at the quality gates and your approval;
+      - AI-First: speed under control; subagents and defaults as in AI-Native, but the work runs in phases
+        (Definition of Ready/Done) with three gates where you decide: initiation, scope, architecture;
+      - AI-Assist: full control; the agent asks about every decision, uses no subagents (everything is
+        visible in one session) and works in phases with the same three gates.
+      Give every option the same comparison as a preview (a small table: questions, subagents, phases and
+      gates, when to choose it: AI-Native when you trust the agent with small decisions, AI-First when
+      scope and architecture decisions must go through a human, AI-Assist when every step must be visible
+      and approved), with the chosen option's column marked;
    3. then let the profile's `question_mode` decide: `ask` (`ai-assist`) asks privacy and publish target one by
       one and states the judge model (`codex` or `ollama` when detected, else `claude`, see step 2); `defaults`
       (`ai-native`, `ai-first`) just shows those defaults for a yes/no.
@@ -89,6 +103,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      gates:
        judge_model: claude
        path_default: short
+       phased: false
      publish:
        target: none
      models:
@@ -110,8 +125,10 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      CLI signed in and optionally `models.codex_model`, and is not allowed with `sensitive_tasks: local`); keep `models.sensitive_tasks` at its default `cloud` unless the user says the
      project is sensitive: then `local` requires `gates.judge_model: ollama` and a localhost or `https://`
      `models.ollama_host` (with `claude` every B2 review would be `unverified`);
-     `publish.target` none|clickup|jira. For `ai-assist` use
-     `question_mode: ask` and `models.subagents: false`.
+     `publish.target` none|clickup|jira; `gates.phased` true|false. For `ai-assist` use
+     `question_mode: ask`, `models.subagents: false` and `gates.phased: true`; for `ai-first` use
+     `question_mode: defaults`, `models.subagents: true` and `gates.phased: true`; for `ai-native`
+     `gates.phased: false`.
 5. **Preview and one decision.**
    - Preview: `init_apply.py --config <answers.yml> [--team zavisha,analyst]`. It only reads. Show the table,
      the "Languages" lines and the "Before writing" lines in plain words: the branch (`zavisha/init` is

@@ -1,6 +1,6 @@
 skill: artifact-review
 plugin: analyst
-version: 1.1.1
+version: 1.2.0
 skill_sha256: 05ab03e1a563205284b26d6051861f053ba2c3ee71f2380b82a80ade350428f1
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.16666666666666666
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T13:16:01+00:00'
+decided_at: '2026-12-09T21:09:15+00:00'

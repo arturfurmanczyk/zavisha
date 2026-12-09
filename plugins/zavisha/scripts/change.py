@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             cfg = load_config(_root(args))
             value = model_for(cfg, args.stage, args.mechanical, args.failed_rounds, args.final)
-            sys.stdout.write(f"model: {value}\nsubagents: {str(cfg.subagents).lower()}\n")
+            sys.stdout.write(f"model: {value}\nsubagents: {str(cfg.subagents).lower()}\nphased: {str(cfg.phased).lower()}\n")
     except (ValueError, ConfigError, OSError) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2

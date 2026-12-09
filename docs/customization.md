@@ -23,8 +23,9 @@ Start with the first layer. Most organisations never need the second.
 | `language` | a language code (`en`, `pl`, `de`, ...) | the language of your knowledge files; `en` and `pl` have full support (translated headings and terms, vague-word check), any other code basic support |
 | `conversation_language` | `auto` or a language code | the language Zavisha talks to you in (messages, task lists, questions, progress notes); `auto` follows the language you write in, English when unclear |
 | `publish_language` | a language code | the language of items published to ClickUp or Jira; defaults to `language` |
-| `work_model` | `ai-native`, `ai-first`, `ai-assist` | `ai-assist` for a team that wants every question asked and no subagents; `ai-first` or `ai-native` when agents may proceed on stated defaults |
+| `work_model` | `ai-native`, `ai-first`, `ai-assist` | how much the human controls, in any setting: `ai-native` for full autonomy on stated defaults with subagents; `ai-first` for the same speed with phases (Definition of Ready/Done) and three human gates (initiation, scope, architecture); `ai-assist` for full control: every question asked, no subagents, the same phases and gates |
 | `question_mode` | `ask`, `defaults` | `ask`: the chain waits for your answers; `defaults`: it states its defaults, records each as an assumption and goes on |
+| `gates.phased` | `true`, `false` | set by the profile (`true` for `ai-first` and `ai-assist`); `true` makes every change stop at the initiation, scope and architecture gates and check Definition of Ready/Done |
 | `gates.path_default` | `short`, `full` | `full` when every change in your organisation needs the model review (B2), for example in a regulated domain |
 | `privacy.level`, `privacy.mode` | `off`, `rules`, `full`; `ask`, `always`, `never` | how strictly documents are anonymised before the agent reads them |
 | `privacy.dictionary` | `allow_terms`, `allow_persons`, `persons` | product and company names that must not be masked, and names that always must be |

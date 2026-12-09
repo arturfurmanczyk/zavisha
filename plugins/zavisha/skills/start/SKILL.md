@@ -64,7 +64,7 @@ It prints the change directory (`.zavisha/changes/<YYYYMMDD>-<slug>/`) containin
 `sources`; keep `status: draft`). An empty slug (title without letters or digits)
 is refused: ask for a better title. Then run once
 `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" model --stage explore` and read the `subagents:`
-line: it decides how the build stage runs (section 6).
+and `phased:` lines: they decide how the stages and the build run (section 6).
 
 ## 3. Check what is installed
 
@@ -75,6 +75,8 @@ skipped brainstorming; install it or do this stage by hand") and log it as skipp
 --result=skipped`). Never fake a stage and never write its output yourself as if the tool had run.
 
 ## 4. Stages
+
+With `phased: true` (AI-First, AI-Assist) every stage below runs as a phase: check its Definition of Ready before it and its Definition of Done after it, and stop at the human gates (section 6) before going on.
 
 Run the stages the way's `stages` list names, in order. After each stage, or after each task inside
 `build`, log it (use the `--option=value` form so values that start with `-` are accepted):
@@ -171,7 +173,7 @@ subagent (AI-Assist); `none` for a skipped stage.
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" model --stage <stage> [--mechanical] [--final] [--failed-rounds N]
 ```
 
-It prints `model: <value>` and `subagents: <true|false>`. The `plan` stage uses the `specify` tier. Use
+It prints `model: <value>`, `subagents: <true|false>` and `phased: <true|false>`. The `plan` stage uses the `specify` tier. Use
 `--mechanical` for purely mechanical build tasks, `--final` for the final review of the whole change, and
 `--failed-rounds N` with the number of failed review rounds for the task (2 or more escalates one tier: the third and last round runs on the escalated model).
 The same limit applies to every fix loop in `build` (per task: task review, final review): at most 3
@@ -179,19 +181,27 @@ rounds, then stop and hand over to the human with a summary.
 The value is `haiku`, `sonnet`, `opus` or a full model id: pass it as the subagent's model. The value
 `inherit` means "use the session model": do not pass a model override.
 
-## 6. Build: subagents or one session
+## 6. Build: subagents or one session, with or without phases
 
 Branch on the `subagents:` value read at the start:
 
 - `true` - invoke `superpowers:subagent-driven-development` with the project agents
   `.claude/agents/zavisha-implementer.md` and `zavisha-task-reviewer.md`, and `zavisha-final-reviewer.md`
   for the whole change, with the model from section 5.
-- `false` (AI-Assist) - dispatch no subagents. Work in one session with `superpowers:executing-plans`,
-  in phases that equal the stages. Copy `${CLAUDE_PLUGIN_ROOT}/templates/change/dor.md` and `dod.md` into
-  the change directory: check Definition of Ready before each stage and Definition of Done after it, and
-  mark each item with its evidence. Do not start a stage whose Ready items are open. Three human gates
-  map to the stages: the initiation gate after explore, the scope gate after specify, the architecture
-  gate after plan; stop at each and wait for the human's decision. Log with `--model=session`.
+- `false` (AI-Assist) - dispatch no subagents. Work in one session with `superpowers:executing-plans`.
+  Log with `--model=session`.
+
+Then branch on the `phased:` value (`true` for AI-First and AI-Assist):
+
+- `true` - work in phases that equal the stages. Copy `${CLAUDE_PLUGIN_ROOT}/templates/change/dor.md` and
+  `dod.md` into the change directory: check Definition of Ready before each stage and Definition of Done
+  after it, and mark each item with its evidence. Do not start a stage whose Ready items are open. Three
+  human gates map to the stages: the initiation gate after explore, the scope gate after specify, the
+  architecture gate after plan (when the way has no explore stage, the initiation gate comes before its
+  first stage); stop at each and wait for the human's decision, even when the questions
+  run on defaults (AI-First) and the build uses subagents.
+- `false` (AI-Native) - no phase gates: the stages run one after another, and the human decides at the
+  gate (`/zavisha:gate`) and at approval.
 
 ## 7. Change of way mid-flight
 
@@ -205,7 +215,7 @@ stage (for example `--task="way change: team to full"`).
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
-- Stage done: continue to the next stage (explore, specify, plan, build, review); a stage that wrote a knowledge file: `/zavisha:gate`, then `/zavisha:approve`.
+- Stage done: continue to the next stage (explore, specify, plan, build, review), or with `phased: true` stop at its gate first; a stage that wrote a knowledge file: `/zavisha:gate`, then `/zavisha:approve`.
 - Solution not proven: `/zavisha:prototype`; coverage unclear: `/zavisha:trace`.
 - A setup problem: `/zavisha:doctor`. Change finished: commit (zapisz w git) on the branch, then open a PR when the
   repository has a remote; without a remote the work stays committed on the branch. To bring it into the default branch (`main` or `master`), offer "Merge into main" (with the real branch name) as a click that says what goes in; right after that click run one merge command (`gh pr merge <number>` for a pull request), and give the command to type if the guard blocks it.

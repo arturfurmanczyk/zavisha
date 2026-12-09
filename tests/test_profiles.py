@@ -11,6 +11,29 @@ def test_profile_ai_assist():
     d = profile_defaults("ai-assist")
     assert d["question_mode"] == "ask"
     assert d["models"]["subagents"] is False
+    assert d["gates"]["phased"] is True
+
+
+@pytest.mark.parametrize(("p", "phased"), [("ai-native", False), ("ai-first", True), ("ai-assist", True)])
+def test_profile_phases(p, phased):
+    assert profile_defaults(p)["gates"]["phased"] is phased
+
+
+@pytest.mark.parametrize(("work_model", "phased"), [("ai-native", False), ("ai-first", True), ("ai-assist", True)])
+def test_config_without_phased_key_follows_profile(tmp_path, work_model, phased):
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text(f"work_model: {work_model}\n", encoding="utf-8")
+    assert load_config(tmp_path).phased is phased
+
+
+def test_config_phased_key_overrides_profile(tmp_path):
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text("work_model: ai-first\ngates: {phased: false}\n", encoding="utf-8")
+    assert load_config(tmp_path).phased is False
+
+
+def test_config_without_file_is_not_phased(tmp_path):
+    assert load_config(tmp_path).phased is False
 
 
 @pytest.mark.parametrize("p", ["ai-native", "ai-first"])
