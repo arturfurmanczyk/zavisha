@@ -3,11 +3,13 @@
 Exit 2 = block (reason on stderr). A matching publish write prints permissionDecision "ask" and exits 0.
 Anything else allows silently. Outside a Zavisha project it allows everything.
 
-Scope: a project is a Zavisha project when `.zavisha/config.yml` exists under $CLAUDE_PROJECT_DIR or under the
-payload `cwd`, or under a parent of either (the nearest one counts). Both roots are checked and the strictest
-verdict wins. Outside such a project the hook exits 0 at once, prints nothing and writes nothing. A current
-operation is single-use: it is marked as issued (runs/current-op.used) only when the final verdict is ask. The scope check and the parsing use the
-standard library only (no PEP 723 dependencies, run with plain python); zavisha_core is imported lazily, so a failed import inside a Zavisha project still blocks.
+Scope (as zavisha_core.project.zavisha_active): a project is a Zavisha project when `.zavisha/config.yml` exists
+in $CLAUDE_PROJECT_DIR or the payload `cwd`, or in a parent of either (the nearest one counts). Both roots are
+checked and the strictest verdict wins. With neither root, or no project under them, the hook exits 0 at once,
+prints nothing and writes nothing. A current operation is single-use: it is marked as issued
+(runs/current-op.used) only when the final verdict is ask. The scope check and the parsing use the standard library
+only (no PEP 723 dependencies, run with plain python); zavisha_core is imported lazily, so a failed import inside a
+Zavisha project still blocks.
 """
 from __future__ import annotations
 
@@ -24,42 +26,16 @@ def _is_project(root: Path) -> bool:
     return (root / ".zavisha" / "config.yml").is_file()
 
 
-# Inline copy of zavisha_core.project.zavisha_active (this hook runs with plain python and does not import
-# zavisha_core for it); tests/test_hook_scope.py keeps the two equal.
-def zavisha_active(hook_input: object) -> bool:
-    """True when `.zavisha/config.yml` exists in the project directory or the hook input `cwd`, or a parent of either.
-
-    The project directory is $CLAUDE_PROJECT_DIR, else the hook input `cwd`. Both are checked, so an agent that
-    changes directory out of an initialised project is still guarded. Errors count as not active.
-    """
-    try:
-        cwd = hook_input.get("cwd") if isinstance(hook_input, dict) else None
-        cwd = cwd if isinstance(cwd, str) and cwd else None
-        project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
-        for start in dict.fromkeys(s for s in (project, cwd) if s):
-            try:
-                here = Path(start).resolve()
-                for folder in (here, *here.parents):
-                    if (folder / ".zavisha" / "config.yml").is_file():
-                        return True
-            except (OSError, ValueError, RuntimeError):
-                continue
-    except Exception:
-        return False
-    return False
-
-
 def _project_root(start: Path) -> Path | None:
-    """`start` when it is a Zavisha project, else its nearest parent that is one, else None."""
-    if _is_project(start):
-        return start
+    """`start` when it is a Zavisha project, else its nearest parent that is one, else None (also on errors)."""
     try:
-        here = start.resolve()
-    except (OSError, RuntimeError):
-        return None
-    for folder in here.parents:
-        if _is_project(folder):
-            return folder
+        if _is_project(start):
+            return start
+        for folder in start.resolve().parents:
+            if _is_project(folder):
+                return folder
+    except (OSError, ValueError, RuntimeError):
+        pass
     return None
 
 
@@ -71,8 +47,6 @@ def _roots(data: object) -> list[Path]:
     cwd = data.get("cwd") if isinstance(data, dict) else None
     if isinstance(cwd, str) and cwd:
         roots.append(Path(cwd))
-    if not roots:
-        roots.append(Path.cwd())
     return roots
 
 
@@ -92,10 +66,8 @@ def _run() -> int:
             raise ValueError("hook input is not a JSON object")
     except Exception as exc:
         parse_error = exc
-    if not zavisha_active(data if parse_error is None else None):
-        return 0
-    scope: list[Path] = []
-    for start in _roots(data):
+    scope: list[Path] = []  # one walk up from each root; no project under them: no output at all
+    for start in _roots(data if parse_error is None else None):
         r = _project_root(start)
         if r is not None and all(_same(r, s) is False for s in scope):
             scope.append(r)

@@ -131,13 +131,12 @@ def main() -> int:
     if problem:
         lines.append(problem)
     project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    for build in (conversation_hint,):
-        try:
-            hint = build(project_dir)
-        except OSError:
-            hint = None
-        if hint:
-            lines.append(hint)
+    try:
+        hint = conversation_hint(project_dir)
+    except OSError:
+        hint = None
+    if hint:
+        lines.append(hint)
     if lines:
         sys.stdout.write("\n".join(lines) + "\n")
     return 0

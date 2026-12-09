@@ -58,6 +58,19 @@ REASON_PROTECTED = (
     "folder) and .zavisha/state/ hold the user's approval clicks; agents cannot write, change or name "
     "them. Other files there, such as memory/, are not affected."
 )
+REASON_MARKER = (
+    "Blocked: .zavisha/config.yml marks this project as initialised with Zavisha, and the guards act only in "
+    "such projects; agents cannot delete, move or rename it or the .zavisha folder. Editing config.yml stays "
+    "allowed. If the user wants Zavisha removed from this project, they do it themselves."
+)
+# A delete, move or rename verb in a shell command (shell, PowerShell, git, Python one-liners).
+_REMOVE_RE = re.compile(
+    r"\b(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|remove-item|move-item|rename-item|ri|mi|rni|"
+    r"git\s+(?:rm|mv|clean))\b|\bos\.(?:remove|unlink|rename|replace|rmdir|removedirs)\b|"
+    r"\bshutil\.(?:rmtree|move)\b|\.(?:unlink|rename|replace|rmdir)\(|\[io\.(?:file|directory)\]::(?:delete|move)",
+    re.IGNORECASE)
+_ZAV_WORD_RE = re.compile(r"\.zav[a-z]*")
+_PATH_REST_RE = re.compile(r"/*([^\s\"'`;|&),]*)")
 STATE_DIR = Path(".zavisha/state")
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 DRIVE_RE = re.compile(r"^[a-z]:(?=/)")
@@ -184,6 +197,29 @@ def _names_protected(command: str, hook_input: dict) -> bool:
     return False
 
 
+def removes_marker(command: str) -> bool:
+    """Text check: a shell command that may delete, move or rename .zavisha/config.yml or the .zavisha folder.
+
+    Counts when a delete or move verb appears together with `.zavisha` and `config.y...`, with `.zavisha` as a
+    whole folder, its config or a wildcard over it, or with a wildcard over the name (`.zav*`). A deeper path such
+    as `.zavisha/changes/x` alone does not count. Best effort, like the other text checks."""
+    text = command.lower().replace("\\", "/")
+    if ".zav" not in text or not _REMOVE_RE.search(text):
+        return False
+    if ".zavisha" in text and "config.y" in text:
+        return True
+    for m in _ZAV_WORD_RE.finditer(text):
+        rest = text[m.end():]
+        if m.group(0) != ".zavisha":
+            if rest[:1] in ("*", "?", "["):
+                return True
+            continue
+        segment = _PATH_REST_RE.match(rest).group(1).split("/")[0]
+        if segment in ("", ".") or segment.startswith("config") or any(c in segment for c in "*?[{"):
+            return True
+    return False
+
+
 def _new_contents(tool: str, tool_input: dict) -> list[str]:
     values: list[object] = []
     if tool == "Write":
@@ -257,6 +293,46 @@ def _resulting_text(tool: str, tool_input: dict, current: str | None) -> str | N
     return None
 
 
+def _is_attestation(target: Path) -> bool:
+    return _real_name(target.name).lower() == ATTESTATION_FILE and target.parent.parent.name.lower() == "evals"
+
+
+def _shell_markers(command: str, hook_input: dict, project_root: Path) -> GuardDecision | None:
+    """The release, attestation and approval checks on a shell command; None when the command names none."""
+    if any(m in command.lower() for m in RELEASE_MARKERS):
+        return GuardDecision(True, REASON_RELEASE)
+    if ATTESTATION_FILE in command.lower() and _WRITE_RE.search(command):
+        return GuardDecision(True, REASON_RELEASE)
+    if any(m in command.lower() for m in APPROVAL_MARKERS):
+        from . import approval_click  # late import: approval_click imports this module
+        return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+    return None
+
+
+def decide_zavisha_markers(hook_input: dict, project_root: Path) -> GuardDecision:
+    """The checks that act in every project, initialised or not: the approval script, the release script and
+    attestation.yml under evals/. They match only Zavisha's own names, so they never fire on other work, and
+    removing .zavisha/config.yml cannot switch them off."""
+    if not isinstance(hook_input, dict):
+        return GuardDecision(False)
+    tool = hook_input.get("tool_name")
+    tool_input = hook_input.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return GuardDecision(False)
+    if tool in SHELL_TOOLS:
+        command = tool_input.get("command")
+        if not isinstance(command, str):
+            return GuardDecision(False)
+        return _shell_markers(command, hook_input, project_root) or GuardDecision(False)
+    if tool in FILE_TOOLS:
+        raw = next((tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str) and tool_input[k]), None)
+        if raw is not None:
+            cwd = hook_input.get("cwd")
+            if _is_attestation(_resolve(raw, Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root))):
+                return GuardDecision(True, REASON_RELEASE)
+    return GuardDecision(False)
+
+
 def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     if not isinstance(hook_input, dict):
         return GuardDecision(False, "hook input is not a JSON object; allowing")
@@ -271,13 +347,11 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(False)
         if _names_protected(command, hook_input):
             return GuardDecision(True, REASON_PROTECTED)
-        if any(m in command.lower() for m in RELEASE_MARKERS):
-            return GuardDecision(True, REASON_RELEASE)
-        if ATTESTATION_FILE in command.lower() and _WRITE_RE.search(command):
-            return GuardDecision(True, REASON_RELEASE)
-        if any(m in command.lower() for m in APPROVAL_MARKERS):
-            from . import approval_click  # late import: approval_click imports this module
-            return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        if removes_marker(command):
+            return GuardDecision(True, REASON_MARKER)
+        marked = _shell_markers(command, hook_input, project_root)
+        if marked is not None:
+            return marked
         from . import merge_click  # late import: merge_click imports this module
         cwd = hook_input.get("cwd")
         merge = merge_click.check(command, hook_input.get("transcript_path"), Path(project_root),
@@ -296,7 +370,7 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     target = _resolve(raw, base)
     if _under_protected(target, hook_input, project_root):
         return GuardDecision(True, REASON_PROTECTED)
-    if _real_name(target.name).lower() == ATTESTATION_FILE and target.parent.parent.name.lower() == "evals":
+    if _is_attestation(target):
         return GuardDecision(True, REASON_RELEASE)
 
     current_text = _read(target) if target.is_file() else None
