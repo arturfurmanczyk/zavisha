@@ -1,13 +1,13 @@
 skill: init
 plugin: zavisha
-version: 1.1.1
-skill_sha256: 963e62d7303353025aac607bebe24a34eb128dc0b9a31b39daa99a6a31dcf5c9
+version: 1.2.0
+skill_sha256: a5e286e02df9c6d14975bf7db25602c59b435949b748f8d64c826a60e1984bcc
 report:
-  series: v0120-zavisha
-  sha256: 3331de9b3ae7ac0ef5586c085dc119f665b04139c9b8edafd217f96749fe37a5
-  git_commit: 65ed8ab4d53b848da774d64afd327be96aa4dc2f
+  series: v0120-ai-first
+  sha256: 30c078cd8b519a6e822b9c08832eff1309d35a6a684682b5e165d8501f8c7cbe
+  git_commit: b99c6072c8248246fc86d00c7822b19fc7c6c79f
 pass_with: 0.9166666666666666
-pass_without: 0.16666666666666666
+pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T13:16:06+00:00'
+decided_at: '2026-12-09T21:09:20+00:00'

@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.2.0]
 
-All five plugins and the marketplace move to 1.2.0. The zavisha plugin's `init` and `start` skills changed (and `start` has a new eval case), so they are evaluated again before the owner attests 1.2.0; the other plugins only follow the version.
+All five plugins and the marketplace move to 1.2.0. The zavisha plugin's `init` and `start` skills changed (and `start` has a new eval case), so they were evaluated again in series `v0120-ai-first` (both release ready: init 92% with the skill vs 25% without, start 100% vs 0%, no critical failure with the skill; cost 2.98 USD); the other plugins only follow the version. The owner attested every skill at 1.2.0 (init and start on `v0120-ai-first`, the other zavisha skills on `v0120-zavisha`, the other plugins on `v0110-fix`).
 
 ### Added
 

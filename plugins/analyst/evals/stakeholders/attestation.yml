@@ -1,6 +1,6 @@
 skill: stakeholders
 plugin: analyst
-version: 1.1.1
+version: 1.2.0
 skill_sha256: 448fd70b452d68b96a2c9475fec818ecd1767bf2b175a1ba910922070c720d0b
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T13:16:03+00:00'
+decided_at: '2026-12-09T21:09:17+00:00'
