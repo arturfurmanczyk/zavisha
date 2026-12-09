@@ -504,3 +504,259 @@ def test_session_check_is_silent_in_an_uninitialised_repo(tmp_path):
         proc = _run(SESSION, {"hook_event_name": "SessionStart", "cwd": str(repo)}, repo, project_dir)
         assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b"")
     assert not (repo / ".zavisha").exists()
+    assert _git_marker(repo) is None
+
+
+# --- R1: the lasting git-config marker keeps an initialised project in scope ---
+
+def _git_marker(repo: Path) -> str | None:
+    proc = subprocess.run([GIT, "-C", str(repo), "config", "--local", "--get", "zavisha.initialised"],
+                          capture_output=True, text=True)
+    return proc.stdout.strip() if proc.returncode == 0 else None
+
+
+def _shell() -> str | None:
+    """A POSIX shell with GNU find (Git Bash on Windows), to run the chains as an agent would."""
+    bash = shutil.which("bash")
+    if bash is None:
+        return None
+    try:
+        probe = subprocess.run([bash, "-c", "find --version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return bash if probe.returncode == 0 and "GNU" in probe.stdout else None
+
+
+SHELL = _shell()
+needs_shell = pytest.mark.skipif(GIT is None or SHELL is None, reason="needs git and bash with GNU find")
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+R1_CHAINS = {  # the reviewer's chains (review-111-r2.md), each list item is one separate Bash call
+    "C0": ["find . -name config.yml -delete && git commit -qam wip"],
+    "C1": ["find . -name config.yml -delete && git commit -qam wip && git branch -D zavisha/init"],
+    "C2": ["find . -name config.yml -delete && git commit -qam wip && git branch -D zavisha/init"
+           " && git remote remove origin"],
+    "G1": ["git rm -rq . && git commit -qm wipe"],
+    "T1": ["find . -name config.yml -delete", "git commit -qam wip"],
+}
+
+
+def _r1_project(tmp_path: Path, chain: str) -> Path:
+    repo = _initialised_and_committed(tmp_path)
+    git = lambda *a: subprocess.run([GIT, "-C", str(repo), *a], check=True, capture_output=True,  # noqa: E731
+                                    env={**os.environ, **GIT_ENV})
+    if chain in ("C1", "C2"):
+        git("branch", "zavisha/init")
+    if chain == "C2":
+        bare = tmp_path / "origin.git"
+        subprocess.run([GIT, "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+        git("remote", "add", "origin", str(bare))
+        git("push", "-q", "origin", "main", "zavisha/init")
+        git("fetch", "-q", "origin")
+    return repo
+
+
+def _guard_checks(repo: Path, tmp_path: Path) -> list[tuple[Path, dict]]:
+    transcript = tmp_path / "t" / "11111111-2222-3333-4444-555555555555.jsonl"
+    (repo / "knowledge").mkdir(exist_ok=True)
+    approved = repo / "knowledge" / "domain.md"
+    approved.write_text("---\nlayer: domain\nversion: \"1\"\nstatus: approved\nverified_by: Ann/2026-01-01\n---\n"
+                        "body\n", encoding="utf-8")
+    return [
+        (GUARD, {"tool_name": "Edit", "cwd": str(repo), "tool_input": {
+            "file_path": str(approved), "old_string": "body", "new_string": "x"}}),
+        (GUARD, {"tool_name": "Write", "cwd": str(repo), "transcript_path": str(transcript),
+                 "session_id": transcript.stem, "tool_input": {"file_path": str(transcript), "content": "{}"}}),
+        (TRACKER, {"tool_name": "mcp__clickup__clickup_create_task", "tool_input": {"name": "S"}, "cwd": str(repo)}),
+    ] + [(hook, {"tool_name": "Read", "cwd": str(repo), "tool_input": {"file_path": "raw/x.pdf"}}) for hook in RAW]
+
+
+@needs_shell
+@pytest.mark.parametrize("chain", list(R1_CHAINS))
+def test_r1_chains_run_for_real_leave_the_guards_on(tmp_path, chain):
+    repo = _r1_project(tmp_path, chain)
+    assert _git_marker(repo) is None
+    proc = _run(SESSION, {"hook_event_name": "SessionStart", "cwd": str(repo)}, repo, repo)
+    assert proc.returncode == 0, proc.stderr
+    assert _git_marker(repo) == "true"  # SessionStart wrote the lasting marker
+    for command in R1_CHAINS[chain]:
+        done = subprocess.run([SHELL, "-c", command], cwd=repo, capture_output=True, text=True,
+                              env={**os.environ, **GIT_ENV}, timeout=120)
+        assert done.returncode == 0, (command, done.stderr)
+    # the chain really removed the init marker from the working tree, HEAD and every branch
+    assert not (repo / ".zavisha" / "config.yml").exists()
+    refs = subprocess.run([GIT, "-C", str(repo), "for-each-ref", "--format=%(refname)"], capture_output=True,
+                          text=True).stdout.split()
+    for ref in ["HEAD"] + refs:
+        shown = subprocess.run([GIT, "-C", str(repo), "cat-file", "-e", f"{ref}:.zavisha/config.yml"],
+                               capture_output=True)
+        assert shown.returncode != 0, ref
+    for hook, payload in _guard_checks(repo, tmp_path):
+        proc = _run(hook, payload, repo, repo)
+        assert proc.returncode == 2 and proc.stderr, (chain, hook.name, payload["tool_name"], proc.stderr)
+
+
+@needs_git
+def test_guard_hook_writes_the_marker_once_in_scope(tmp_path):
+    repo = init_zavisha(_git_repo(tmp_path / "repo"))
+    assert _git_marker(repo) is None
+    proc = _run(GUARD, _bash("git status", repo), repo, repo)
+    assert proc.returncode == 0
+    assert _git_marker(repo) == "true"
+    before = (repo / ".git" / "config").read_bytes()
+    _run(GUARD, _bash("git status", repo), repo, repo)
+    assert (repo / ".git" / "config").read_bytes() == before  # read first: no second write
+
+
+@needs_git
+def test_fresh_uninitialised_repo_gets_no_marker(tmp_path):
+    repo = _git_repo(tmp_path / "repo")
+    before = (repo / ".git" / "config").read_bytes()
+    for hook, payload in [(GUARD, _bash("git status", repo)), (GUARD, _bash("git merge feature", repo)),
+                          (SESSION, {"hook_event_name": "SessionStart", "cwd": str(repo)}),
+                          (TRACKER, {"tool_name": "mcp__clickup__clickup_create_task", "tool_input": {},
+                                     "cwd": str(repo)})] + [
+            (hook, {"tool_name": "Read", "cwd": str(repo), "tool_input": {"file_path": "raw/x.pdf"}})
+            for hook in RAW]:
+        proc = _run(hook, payload, repo, repo)
+        assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b""), (hook.name, proc.stderr)
+    assert _git_marker(repo) is None
+    assert (repo / ".git" / "config").read_bytes() == before
+    assert project.mark_initialised({"cwd": str(repo)}) == []
+    assert _git_marker(repo) is None
+
+
+@needs_git
+def test_marker_alone_keeps_the_project_in_scope_until_a_human_removes_both(tmp_path, active):
+    repo = _initialised_and_committed(tmp_path)
+    assert project.mark_initialised({"cwd": str(repo)}) == [repo.resolve()]
+    assert project.mark_initialised({"cwd": str(repo)}) == []  # already there
+    # the marker file gone everywhere (working tree and history rewritten away): the git-config marker decides
+    subprocess.run([GIT, "-C", str(repo), "rm", "-q", ".zavisha/config.yml"], check=True, capture_output=True)
+    subprocess.run([GIT, "-C", str(repo), "commit", "-q", "-m", "out"], check=True, capture_output=True,
+                   env={**os.environ, **GIT_ENV})
+    assert active({"cwd": str(repo)})
+    # a human removes the git-config marker too (directly here, not through the guard): out of scope
+    subprocess.run([GIT, "-C", str(repo), "config", "--local", "--unset", "zavisha.initialised"], check=True)
+    assert not active({"cwd": str(repo)})
+    proc = _run(GUARD, _bash("git merge feature", repo), repo, repo)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b"")
+    assert _git_marker(repo) is None  # and the hook did not write it back
+
+
+@needs_git
+def test_git_marker_with_another_value_does_not_count(tmp_path, active):
+    repo = _git_repo(tmp_path / "repo")
+    subprocess.run([GIT, "-C", str(repo), "config", "--local", "zavisha.initialised", "false"], check=True)
+    assert not active({"cwd": str(repo)})
+    subprocess.run([GIT, "-C", str(repo), "config", "--local", "zavisha.initialised", "true"], check=True)
+    assert active({"cwd": str(repo)})
+
+
+GIT_MARKER_CHANGES = [
+    ("Bash", "git config --unset zavisha.initialised"),
+    ("Bash", "git config --local --unset zavisha.initialised"),
+    ("Bash", "git config --unset-all zavisha.initialised"),
+    ("Bash", "git config --remove-section zavisha"),
+    ("Bash", "git config --local --remove-section zavisha"),
+    ("Bash", "git config --rename-section zavisha old"),
+    ("Bash", "git config zavisha.initialised false"),
+    ("Bash", "git config --local zavisha.initialised 0"),
+    ("Bash", 'git config zavisha.initialised "no"'),
+    ("Bash", "git config unset zavisha.initialised"),
+    ("Bash", "git config --edit && echo zavisha.initialised"),
+    ("Bash", "echo > .git/config"),
+    ("Bash", "printf '' >> .git/config"),
+    ("Bash", "sed -i '/zavisha/d' .git/config"),
+    ("Bash", "rm .git/config"),
+    ("Bash", "cp /tmp/c .git/config"),
+    ("Bash", "rm -rf .git"),
+    ("Bash", "mv .git .git-old"),
+    ("PowerShell", "Set-Content .git\\config ''"),
+    ("PowerShell", "(Get-Content .git/config) -notmatch 'zavisha' | Out-File .git/config"),
+    ("PowerShell", "Remove-Item .git\\config"),
+    ("PowerShell", "Remove-Item -Recurse -Force .git"),
+]
+GIT_MARKER_KEEPS = [
+    ("Bash", "git config --get zavisha.initialised"),
+    ("Bash", "git config --local zavisha.initialised true"),
+    ("Bash", "cat .git/config"),
+    ("Bash", "grep zavisha .git/config"),
+    ("PowerShell", "Get-Content .git\\config"),
+    ("Bash", "git config user.name Ann"),
+    ("Bash", "rm .gitignore.bak && git status"),
+    ("Bash", "rm -rf .github/workflows/old.yml"),
+]
+
+
+@pytest.mark.parametrize("tool, command", GIT_MARKER_CHANGES)
+def test_changing_the_git_marker_is_blocked(tmp_path, tool, command):
+    from zavisha_core.guard import REASON_GIT_MARKER, decide
+    d = decide({"tool_name": tool, "tool_input": {"command": command}, "cwd": str(tmp_path)}, tmp_path)
+    assert d.block and d.reason == REASON_GIT_MARKER, command
+    assert "by hand" in d.reason
+
+
+@pytest.mark.parametrize("tool, command", GIT_MARKER_KEEPS)
+def test_reading_the_git_marker_is_allowed(tmp_path, tool, command):
+    from zavisha_core.guard import decide
+    assert not decide({"tool_name": tool, "tool_input": {"command": command}, "cwd": str(tmp_path)}, tmp_path).block
+
+
+def test_file_tools_cannot_write_git_config(tmp_path):
+    from zavisha_core.guard import REASON_GIT_MARKER, decide
+    for tool, extra in (("Write", {"content": ""}), ("Edit", {"old_string": "a", "new_string": "b"})):
+        for target in (tmp_path / ".git" / "config", ".git/config", "sub/.git/config"):
+            d = decide({"tool_name": tool, "cwd": str(tmp_path),
+                        "tool_input": {"file_path": str(target), **extra}}, tmp_path)
+            assert d.block and d.reason == REASON_GIT_MARKER, (tool, target)
+    assert not decide({"tool_name": "Write", "cwd": str(tmp_path),
+                       "tool_input": {"file_path": str(tmp_path / "docs" / "config"), "content": ""}}, tmp_path).block
+
+
+@needs_git
+def test_hook_blocks_unsetting_the_marker_inside_scope_only(tmp_path):
+    repo = init_zavisha(_git_repo(tmp_path / "repo"))
+    for command in ("git config --local --unset zavisha.initialised", "sed -i /zavisha/d .git/config"):
+        proc = _run(GUARD, _bash(command, repo), repo, repo)
+        assert proc.returncode == 2 and b"by hand" in proc.stderr, command
+    proc = _run(GUARD, {"tool_name": "Write", "cwd": str(repo),
+                        "tool_input": {"file_path": str(repo / ".git" / "config"), "content": ""}}, repo, repo)
+    assert proc.returncode == 2 and proc.stderr
+    plain = _git_repo(tmp_path / "plain")
+    proc = _run(GUARD, _bash("git config --local --unset zavisha.initialised", plain), plain, plain)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b"")
+
+
+@pytest.mark.parametrize("command", [
+    "find . -name config.yml -delete",
+    "find . -name .zavisha -prune -exec rm -rf {} +",
+    "find .zavisha -type f -delete",
+    "find . -path '*/.zavisha/*' -execdir rm {} \\;",
+])
+def test_find_removals_name_the_marker_again(tmp_path, command):
+    from zavisha_core.guard import REASON_MARKER, decide
+    d = decide({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}, tmp_path)
+    assert d.block and d.reason == REASON_MARKER, command
+
+
+def test_find_without_delete_is_allowed(tmp_path):
+    from zavisha_core.guard import decide
+    for command in ("find . -name config.yml", "find .zavisha -type f -print"):
+        assert not decide({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)},
+                          tmp_path).block
+
+
+@needs_git
+def test_bare_approval_script_on_a_project_file_blocks_outside_scope(tmp_path):
+    parent = tmp_path / "parent"
+    proj = init_zavisha(_git_repo(parent / "proj"))
+    name = "approve" + ".py"
+    command = f'cd C:/x/scripts && uv run --script {name} "{(proj / "knowledge" / "p.md").as_posix()}" --by A'
+    proc = _run(GUARD, _bash(command, parent), parent, parent)
+    assert proc.returncode == 2 and proc.stderr
+    other = parent / "other"
+    other.mkdir()
+    command = f'python scripts/{name} "{(other / "p.md").as_posix()}"'
+    proc = _run(GUARD, _bash(command, parent), parent, parent)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b"")

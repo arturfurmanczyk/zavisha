@@ -5,11 +5,11 @@ Anything else allows silently. Outside a Zavisha project it allows everything.
 
 Scope (zavisha_active, an inline copy of zavisha_core.project.zavisha_active): a project is a Zavisha project when
 `.zavisha/config.yml` exists in $CLAUDE_PROJECT_DIR or the payload `cwd`, or in a parent of either (the nearest one
-counts), or when a branch of its git repository holds that file. Both roots are checked and the strictest verdict
-wins. Outside such a project the hook exits 0 at once, prints nothing and writes nothing. A current operation is
-single-use: it is marked as issued (runs/current-op.used) only when the final verdict is ask. The scope check and the parsing use the standard library
-only (no PEP 723 dependencies, run with plain python); zavisha_core is imported lazily, so a failed import inside a
-Zavisha project still blocks.
+counts), or when its git repository's local config sets zavisha.initialised or a branch holds that file. Both
+roots are checked and the strictest verdict wins. Outside such a project the hook exits 0 at once, prints nothing
+and writes nothing. A current operation is single-use: it is marked as issued (runs/current-op.used) only when the
+final verdict is ask. The scope check and the parsing use the standard library only (no PEP 723 dependencies, run
+with plain python); zavisha_core is imported lazily, so a failed import inside a Zavisha project still blocks.
 """
 from __future__ import annotations
 
@@ -34,9 +34,10 @@ def zavisha_active(hook_input: object) -> bool:
 
     The project directory is $CLAUDE_PROJECT_DIR, else the hook input `cwd`. Both are checked, so an agent that
     changes directory out of an initialised project is still guarded. A folder counts when it or a parent holds
-    `.zavisha/config.yml`, or when it lies in a git repository where HEAD or a branch (local or remote-tracking)
-    holds `.zavisha/config.yml`. Git runs only in a repository without the file (two calls, 5 s timeout; a timeout
-    counts as initialised). Other errors count as not initialised.
+    `.zavisha/config.yml`, or when it lies in a git repository whose local git config sets `zavisha.initialised`
+    (the lasting marker the hooks write in an initialised project) or where HEAD or a branch (local or
+    remote-tracking) holds `.zavisha/config.yml`. Git runs only in a repository without the file (at most three
+    calls, 5 s timeout each; a timeout counts as initialised). Other errors count as not initialised.
     """
     try:
         cwd = hook_input.get("cwd") if isinstance(hook_input, dict) else None
@@ -58,6 +59,10 @@ def zavisha_active(hook_input: object) -> bool:
                 continue
         for repo in repos:
             try:
+                mark = subprocess.run(["git", "-C", str(repo), "config", "--local", "--get", "zavisha.initialised"],
+                                      capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+                if mark.returncode == 0 and mark.stdout.strip().lower() in ("true", "yes", "on", "1"):
+                    return True
                 refs = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)",
                                        "refs/heads", "refs/remotes"], capture_output=True, text=True,
                                       timeout=5, stdin=subprocess.DEVNULL)

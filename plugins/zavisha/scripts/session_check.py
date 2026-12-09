@@ -45,9 +45,10 @@ def zavisha_active(hook_input: object) -> bool:
 
     The project directory is $CLAUDE_PROJECT_DIR, else the hook input `cwd`. Both are checked, so an agent that
     changes directory out of an initialised project is still guarded. A folder counts when it or a parent holds
-    `.zavisha/config.yml`, or when it lies in a git repository where HEAD or a branch (local or remote-tracking)
-    holds `.zavisha/config.yml`. Git runs only in a repository without the file (two calls, 5 s timeout; a timeout
-    counts as initialised). Other errors count as not initialised.
+    `.zavisha/config.yml`, or when it lies in a git repository whose local git config sets `zavisha.initialised`
+    (the lasting marker the hooks write in an initialised project) or where HEAD or a branch (local or
+    remote-tracking) holds `.zavisha/config.yml`. Git runs only in a repository without the file (at most three
+    calls, 5 s timeout each; a timeout counts as initialised). Other errors count as not initialised.
     """
     try:
         cwd = hook_input.get("cwd") if isinstance(hook_input, dict) else None
@@ -69,6 +70,10 @@ def zavisha_active(hook_input: object) -> bool:
                 continue
         for repo in repos:
             try:
+                mark = subprocess.run(["git", "-C", str(repo), "config", "--local", "--get", "zavisha.initialised"],
+                                      capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+                if mark.returncode == 0 and mark.stdout.strip().lower() in ("true", "yes", "on", "1"):
+                    return True
                 refs = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)",
                                        "refs/heads", "refs/remotes"], capture_output=True, text=True,
                                       timeout=5, stdin=subprocess.DEVNULL)
@@ -149,9 +154,24 @@ def _hook_input() -> object:
         return None
 
 
+def mark_project(hook_input: object) -> None:
+    """Write the lasting git-config marker (zavisha_core.project.mark_initialised) in an initialised project.
+    The vendored library is imported here only; any failure is ignored, so this hook stays standard-library safe."""
+    try:
+        lib = str(Path(__file__).resolve().parents[1] / "lib")
+        if lib not in sys.path:
+            sys.path.insert(0, lib)
+        from zavisha_core.project import mark_initialised
+        mark_initialised(hook_input)
+    except Exception:
+        pass
+
+
 def main() -> int:
-    if not zavisha_active(_hook_input()):
+    hook_input = _hook_input()
+    if not zavisha_active(hook_input):
         return 0
+    mark_project(hook_input)
     lines = environment_warnings(shutil.which)
     problem = guard_self_test(Path(__file__).resolve().parents[1])
     if problem:

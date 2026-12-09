@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 from zavisha_core.guard import FAIL_CLOSED_MARKERS, decide, decide_zavisha_markers, names_zavisha  # noqa: E402
 from zavisha_core.merge_click import mentions_merge  # noqa: E402
-from zavisha_core.project import target_in_project, zavisha_active  # noqa: E402
+from zavisha_core.project import mark_initialised, target_in_project, zavisha_active  # noqa: E402
 
 
 def _fail_closed(text: str, scoped: bool) -> bool:
@@ -61,6 +61,8 @@ def main() -> int:
         sys.stderr.write(f"zavisha guard: cannot parse hook input ({exc}); allowing\n")
         return 0
     scoped = zavisha_active(data) or target_in_project(data)
+    if scoped:
+        mark_initialised(data)  # the lasting git-config marker; reads first, writes only if missing, never raises
     approval = _fail_closed(text, scoped)
     if not (scoped or approval):
         return 0

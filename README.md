@@ -30,6 +30,10 @@ The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`,
 
 Even with a user-scope install, the hooks act only in projects initialised with `/zavisha:init`. You can also enable the plugins only in chosen projects: run `claude plugin enable <name>@zavisha --scope local` in each of them (for example `claude plugin enable zavisha@zavisha --scope local`).
 
+### Taking a project out of Zavisha
+
+Once a project is initialised, the hooks also record it in the repository's local git config (`zavisha.initialised = true`), so the guards stay on even if `.zavisha/config.yml` is deleted and that deletion is committed. An agent cannot remove either marker. To stop Zavisha in a project, do both yourself: remove `.zavisha/config.yml` (and commit that; a branch that still holds it keeps the project in scope), then run `git config --local --unset zavisha.initialised`.
+
 `scripts/install.ps1` takes the same choice as `-Scope user|project|local` (with `-ProjectDir` for the last two). In a shared repository `/zavisha:init` asks whether the whole team should get Zavisha; on yes it adds the marketplace and the plugins to the project's `.claude/settings.json` (the same entries as `--scope project`), shown in the preview, so Claude Code offers them to everyone who opens the repository. It never runs `claude plugin install`.
 
 ## Quick start in a project

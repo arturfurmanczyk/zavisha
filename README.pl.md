@@ -30,6 +30,10 @@ Marketplace dodajesz raz, na poziomie użytkownika. Każdy plugin (`zavisha`, `a
 
 Nawet przy instalacji w zakresie użytkownika hooki działają tylko w projektach zainicjowanych przez `/zavisha:init`. Możesz też włączyć pluginy tylko w wybranych projektach: uruchom w każdym z nich `claude plugin enable <nazwa>@zavisha --scope local` (na przykład `claude plugin enable zavisha@zavisha --scope local`).
 
+### Wyłączenie Zavishy w projekcie
+
+Gdy projekt jest zainicjowany, hooki zapisują to także w lokalnej konfiguracji git repozytorium (`zavisha.initialised = true`), więc strażnicy działają dalej, nawet jeśli ktoś usunie `.zavisha/config.yml` i zatwierdzi to usunięcie w commicie. Agent nie może usunąć żadnego z tych znaczników. Aby wyłączyć Zavishę w projekcie, zrób obie rzeczy sam: usuń `.zavisha/config.yml` (i zatwierdź to w commicie; gałąź, która nadal ma ten plik, utrzymuje projekt w zakresie), a potem uruchom `git config --local --unset zavisha.initialised`.
+
 `scripts/install.ps1` przyjmuje ten sam wybór jako `-Scope user|project|local` (dla dwóch ostatnich z `-ProjectDir`). We wspólnym repozytorium `/zavisha:init` pyta, czy cały zespół ma dostać Zavishę; po „tak” dopisuje marketplace i wtyczki do `.claude/settings.json` projektu (te same wpisy co `--scope project`), widoczne w podglądzie, więc Claude Code zaproponuje je każdemu, kto otworzy repozytorium. Nigdy nie uruchamia `claude plugin install`.
 
 ## Szybki start w projekcie
