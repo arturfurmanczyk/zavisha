@@ -2,11 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: early preview (0.5.0, first evals only)
+## Status: 1.1.0 (every skill evaluated and attested)
 
-Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza; slash commands use `/zavisha:…`.
+Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Version 0.5.0 adds the publish plugin (approved stories and requirements go to ClickUp or Jira after a dry-run plan and your explicit consent; tested live on ClickUp; Jira not yet tested live). Version 0.4.0 added the architect plugin (the architecture chain), a Spec Kit adapter next to OpenSpec, working with local models (Ollama), privacy level `full` with local NER, a code review stage, and the `doctor` and `upgrade` commands to the core MVP (project setup, the three ways of working, gates, traceability, the analyst discovery chain, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) and [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
+Version 1.1.0 lets the agent merge into `main`/`master` only right after your click on "Merge into main" (the guard checks the click, as for approval); the zavisha plugin was evaluated again on the 1.1.0 code (13 of 13 skills meet the release bar), the other plugins did not change, and the owner attested every skill again at 1.1.0. The guard is a text check, so a merge hidden in a helper script, a variable or a shell alias is not seen. Version 1.0.0 is the first stable release: every skill was evaluated with and without the skill, with a native check, and attested by the owner. Version 0.11.1 fixes eval graders and the `skill-card` handling of instructions inside files. Version 0.11.0 adds an evaluation engine (a series of eval runs at half price with a spend cap, three kinds of judges, a local-model comparison and feedback triage) and eval cases for the `doctor`, `upgrade`, `skill-card` and `skill-eval` skills. Version 0.10.0 made approval a click checked by the guard, and 0.9.0 added optional epics above user stories. Version 0.7.0 added a "What next" step at the end of every command. Version 0.5.0 added the publish plugin (approved stories and requirements go to ClickUp or Jira after a dry-run plan and your explicit consent; tested live on ClickUp; Jira not yet tested live). Version 0.4.0 added the architect plugin (the architecture chain), a Spec Kit adapter next to OpenSpec, working with local models (Ollama), privacy level `full` with local NER, a code review stage, and the `doctor` and `upgrade` commands to the core MVP (project setup, the three ways of working, gates, traceability, the analyst discovery chain, a knowledge base fed from documents, anonymisation and feedback). The evals run so far are early and small (see [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) and [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)); treat results as a starting point, not a guarantee. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install (local)
 
@@ -58,6 +58,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Check the knowledge base for gaps and contradictions | `/zavisha:knowledge-lint` |
 | Report a problem with the workshop | `/zavisha:feedback` |
 | Write the card and eval cases for a skill | `/zavisha:skill-card` |
+| Get the commands to attest skills for a release (you type them) | `/zavisha:skill-release` |
 | Import a PDF, Word, Excel, PowerPoint, image, audio or video file | `/analyst:source-import` |
 | Plan interviews, or turn an interview into a transcript with findings | `/analyst:interview-plan`, `/analyst:interview-transcript` |
 | List stakeholders and their roles | `/analyst:stakeholders` |
@@ -133,6 +134,10 @@ The `publish` plugin sends approved user stories and requirements to ClickUp or 
 
 Facts worth knowing before you use it: it never deletes or merges a tracker item (the guard hook blocks deletes and merges) and never changes status, assignees, due date, priority or tags (an update touches only the name, the description and the identity field); a manual edit in the tracker is reported as a conflict, never overwritten, except one made between `plan` and `apply` (no re-read before an update); content that does not fit the supported Markdown subset or the length limit is blocked, never sent approximately; the ledger `.zavisha/publish/ledger.json` is committed. Tool results pass through the model context verbatim before the script reads them; `tracker-import` masks tracker content before the agent works with it. The guard hook runs `python`, so `python` must be on PATH (`/zavisha:doctor` checks it in `doctor.publish.guard_python`). Known limits: no translation, a Markdown subset, no deletes, an item deleted in the tracker needs a manual ledger step (see [CHANGELOG.md](CHANGELOG.md)), and a live test so far only for ClickUp on a test list (creates, an update and the guard hook; Jira not yet tested live). The flow is described in [docs/development.md](docs/development.md).
 
+## Choosing the gate judge
+
+The model review (B2) of the gate runs on the judge in `gates.judge_model`: `claude` (default), `codex` or `ollama`. `/zavisha:init` proposes `codex` when the Codex CLI is installed, because a different model family gives the most independent review. It uses your own `codex login`; Zavisha never installs it or handles a key. `codex` is not allowed with `models.sensitive_tasks: local` (it sends material to OpenAI). A missing CLI, no sign-in or a usage limit makes B2 `unverified`, never `passed` and never another judge. `/zavisha:doctor` checks it with `codex login status` only.
+
 ## Working locally
 
 Some material must not leave your computer. Three ways to handle it, from the mildest to the most experimental (run `/zavisha:local-mode` to choose):
@@ -148,6 +153,30 @@ Privacy level `full` adds local named-entity recognition (GLiNER2, `fastino/glin
 ## Privacy of sources
 
 Put raw documents in `raw/` (ignored by git). The import and anonymisation scripts turn them into text in `sources/`, with stable pseudonyms such as `⟦phone:abcd⟧`; the pseudonym map is kept outside the repository. The agent reads only `sources/`. The `analyst` and `privacy` plugins each add the same hook, so it is active when either is installed; it blocks the agent's attempts to read `raw/`. While `raw/` exists, a `Grep` or `Glob` without a path (or with the project root as its path) is blocked too, because it would search `raw/`: the agent searches `sources/` or another folder instead. Workshop script calls that name `raw/` together with `--root` or `--level` are blocked; run those yourself in a terminal. It is best-effort and does not cover every indirect route (see [docs/development.md](docs/development.md)), so keep sensitive files out of reach on your side too.
+
+## Evaluation
+
+`/zavisha:skill-eval` (or `skill_eval.py` directly) runs a series of eval cases against the workshop skills with and without the skill, grades the answers and writes a report with the pass rate, critical failures and whether each skill meets the release bar.
+
+```powershell
+uv run --script plugins/zavisha/scripts/skill_eval.py plan --out <folder outside the repository> --runs 3
+uv run --script plugins/zavisha/scripts/skill_eval.py run --series <folder> --max-usd <amount>
+uv run --script plugins/zavisha/scripts/skill_eval.py grade --series <folder> --judge claude-batch --max-usd <amount>
+uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
+uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
+```
+
+After a series, `/zavisha:skill-release` reads the report and gives the commands you type yourself to attest each ready skill (from the repository root: `uv run --script plugins/zavisha/scripts/skill_attest.py attest --plugin <p> --skill <s> --report <series>/report.json --version <the plugin's version> --by <name>`, where the version is the one in `plugins/<p>/.claude-plugin/plugin.json`; agents are blocked from it and from writing `attestation.yml`, like approval); `skill_eval.py status --attestations` lists current and stale attestations. A plugin is released at its version only when every skill with eval cases has a current attestation for that version.
+
+Also: `native` (fidelity check against `claude plugin eval`, `--runs N`; run `grade --judge claude-batch` afterwards so both sides are judged alike) `local` (the same skills on a local Ollama model) and `fork` (a copy of a series whose stored answers are graded again after case edits; free, refused when a skill changed). `grade --judge codex` and `--judge ollama` cost nothing in API money; `grade --judge none` runs only the deterministic graders (no key, no network, no `--max-usd`).
+
+Requirements:
+
+- An Anthropic API key in the user environment variable `ZAVISHA`. Do not set `ANTHROPIC_API_KEY` globally: it would switch Claude Code itself to API billing. The scripts read the key only from `ZAVISHA` and never print it; never paste it into a chat.
+- Node.js (the deterministic graders use JavaScript regular expressions).
+- Optionally the Codex CLI (`codex login`) and Ollama, for the other judges and the local comparison.
+
+Cost needs your approval: `plan` prints an estimate, and every paid command (`run`, `grade --judge claude-batch`, `native`) refuses to start without `--max-usd`, the ceiling for the whole series. Use only an amount you approved yourself; a stop at the limit never raises it. Releasing a skill (1.x) stays your decision. Details: [docs/development.md](docs/development.md).
 
 ## Adapting to your organisation
 

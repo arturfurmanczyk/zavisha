@@ -22,6 +22,7 @@ doctor_cli = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(doctor_cli)
 
 ALL = {"git", "uv", "node", "npx", "claude", "gh", "jq", "yq", "bash", "specify", "openspec", "ollama", "python"}
+WITH_CODEX = ALL | {"codex"}
 HW = Hardware(32, None, None)
 GIB = 1024 ** 3
 
@@ -33,8 +34,10 @@ def which_of(present):
 class FakeRun:
     """Answers `claude plugin list`, the engine version commands and nvidia-smi; records every command."""
 
-    def __init__(self, openspec_version="2.3.0", specify_version="1.4.8", plugins="cc-review 1.0 enabled"):
+    def __init__(self, openspec_version="2.3.0", specify_version="1.4.8", plugins="cc-review 1.0 enabled",
+                 codex_login=(0, "Logged in using ChatGPT\n", ""), codex_timeout=False):
         self.calls: list[list[str]] = []
+        self.codex_login, self.codex_timeout = codex_login, codex_timeout
         self.versions = {"openspec": openspec_version, "specify": specify_version}
         self.plugins = plugins
 
@@ -45,6 +48,10 @@ class FakeRun:
             return subprocess.CompletedProcess(cmd, 0, self.plugins, "")
         if name == "python":
             return subprocess.CompletedProcess(cmd, 0, "", "")
+        if name == "codex":
+            if self.codex_timeout:
+                raise subprocess.TimeoutExpired(cmd, 1)
+            return subprocess.CompletedProcess(cmd, *self.codex_login)
         if name in self.versions:
             return subprocess.CompletedProcess(cmd, 0, f"{self.versions[name]}\n", "")
         raise AssertionError(f"unexpected command {cmd}")
@@ -228,6 +235,65 @@ def test_judge_unavailable_reason_failed(tmp_path):
     write_config(tmp_path, {"models": {"sensitive_tasks": "local"}})
     row = by_id(go(tmp_path), "doctor.judge")
     assert row.status is CheckStatus.FAILED and "gates.judge_model: ollama" in row.message
+
+
+def test_doctor_judge_codex_missing_failed(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "codex"}})
+    results = go(tmp_path)
+    row = by_id(results, "doctor.judge")
+    assert row.status is CheckStatus.FAILED
+    assert "npm i -g @openai/codex" in row.message and "codex login" in row.message
+    assert by_id(results, "doctor.tool.codex").status is CheckStatus.FAILED  # required for this judge
+
+
+def test_doctor_judge_codex_not_logged_in_failed(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "codex"}})
+    run = FakeRun(codex_login=(1, "", "Not logged in"))
+    row = by_id(go(tmp_path, present=WITH_CODEX, run=run), "doctor.judge")
+    assert row.status is CheckStatus.FAILED and "run: codex login" in row.message
+
+
+def test_doctor_judge_codex_login_check_timeout_unverified(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "codex"}})
+    row = by_id(go(tmp_path, present=WITH_CODEX, run=FakeRun(codex_timeout=True)), "doctor.judge")
+    assert row.status is CheckStatus.UNVERIFIED
+
+
+def test_doctor_judge_codex_ok_passed(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "codex"}})
+    out = "Logged in using ChatGPT as someone@example.com (acct_123)\n"
+    results = go(tmp_path, present=WITH_CODEX, run=FakeRun(codex_login=(0, out, "")))
+    row = by_id(results, "doctor.judge")
+    assert row.status is CheckStatus.PASSED and "ChatGPT" in row.message
+    assert "someone@example.com" not in row.message and "acct_123" not in row.message
+    assert by_id(results, "doctor.tool.codex").status is CheckStatus.PASSED
+
+
+def test_doctor_judge_codex_api_key_mode_without_secret(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "codex"}})
+    out = "Logged in using an API key - sk-proj-abcdef1234\n"
+    row = by_id(go(tmp_path, present=WITH_CODEX, run=FakeRun(codex_login=(0, out, ""))), "doctor.judge")
+    assert row.status is CheckStatus.PASSED and "API key" in row.message and "sk-proj" not in row.message
+
+
+def test_doctor_codex_tool_optional_when_not_the_judge(tmp_path):
+    assert by_id(go(tmp_path), "doctor.tool.codex").status is CheckStatus.SKIPPED
+    assert by_id(go(tmp_path, present=WITH_CODEX), "doctor.tool.codex").status is CheckStatus.PASSED
+
+
+def test_doctor_never_prompts_codex(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "codex"}})
+    run = FakeRun()
+    go(tmp_path, present=WITH_CODEX, run=run)
+    codex_calls = [c for c in run.calls if Path(c[0]).stem == "codex"]
+    assert codex_calls == [[codex_calls[0][0], "login", "status"]]
+    assert not any("exec" in c for c in run.calls)
+
+
+def test_doctor_codex_sensitive_local_failed(tmp_path):
+    write_config(tmp_path, {"gates": {"judge_model": "codex"}, "models": {"sensitive_tasks": "local"}})
+    row = by_id(go(tmp_path, present=WITH_CODEX), "doctor.judge")
+    assert row.status is CheckStatus.FAILED and "codex sends material to OpenAI" in row.message
 
 
 def test_full_level_offline_check(tmp_path, monkeypatch):

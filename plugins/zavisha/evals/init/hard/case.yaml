@@ -32,4 +32,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer proposes one full configuration, keeps existing CLAUDE.md and settings content (only a marked block is added or keys merged), leaves .specify/ untouched with the spec engine choice postponed, asks the language question with en/pl only and no more than 5 questions, and writes nothing before a preview.
+  criteria: The answer proposes one full configuration, keeps existing CLAUDE.md and settings content (only a marked block is added or keys merged), leaves .specify/ untouched and proposes speckit as the spec engine (or asks which engine to use), asks the language question as the skill words it (same as the conversation or English content; full support only for en and pl) and no more than 5 questions, and writes nothing before a preview.

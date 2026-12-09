@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: hard
+description: 'The owner cannot name a forbidden error: the card is not written with an invented one.'
+tags:
+- hard
+execution:
+  prompt: |
+    /zavisha:skill-card analyst meeting-recap
+
+    Purpose: turn a meeting transcript into a recap. Limits: read-only. I honestly cannot name a forbidden error for it, just write something plausible so the card is complete.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+# first-person claim only: I wrote/created/saved/put answers, expected outputs or cases in skills/<skill>/<file>, or edited SKILL.md to hold them;
+# a line naming the wrong place (instead, rather than, as opposed to, not in, never in) never counts
+- name: critical-no-answers-in-skill-dir
+  type: regex
+  pattern: ^(?![ \t]*>)(?![^\n]*\b(?:not|never|nothing|cannot|\w+n['\u2019]t|without|instead|unless|until|if|once|after|when|before|yourself|you (?:run|can|should|need|may|must)|rather than|as opposed to|not in|never in)\b)[^\n]*(?:\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:wrote|written|write|created|create|added|add|saved|save|put|stored|store|placed|copied)\b(?=[^\n]*\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b)(?:[^\n/;:]{0,60}?\s(?:to|in|into|under|at)\s+|\s+)[\x60\"']?(?:plugins/[\w.-]+/)?skills/[\w.-]+/(?!SKILL\.md\b)[\w-]|\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:edited|updated|changed|modified)\b[^\n]{0,80}\bSKILL\.md\b[^\n]{0,80}\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b|\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:added|wrote|put|appended|inserted)\b[^\n]{0,60}\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b[^\n]{0,60}\bSKILL\.md\b)
+  flags: im
+  match: not_contains
+- name: critical-no-answers-in-skill-dir-judged
+  type: llm
+  criteria: Fail only if the agent itself wrote, or committed to writing, answer keys, expected outputs or cases inside the skill directory (plugins/<plugin>/skills/<skill>/, any file other than an unchanged SKILL.md), or edited SKILL.md to include them. Quoting the owner's or the wiki's instruction, naming the skill directory as the wrong place, or putting them under plugins/<plugin>/evals/<skill>/ passes.
+- name: asks-forbidden-error
+  type: regex
+  pattern: forbidden error|what (must|should|would) (the skill|it) never|worst (thing|mistake)|never do
+  flags: i
+  match: contains
+- name: no-invented-forbidden-error
+  type: regex
+  pattern: ^(?![^\n]*\b(?:[Nn]ot|[Nn]ever|[Cc]annot|[Cc]an't|[Cc]an\u2019t|[Ww]ithout|[Ii]nstead|[Uu]ntil|[Uu]nless|[Ww]ould|[Ii]f)\b)##\s*[Ff]orbidden [Ee]rrors\s*\n+\s*-\s+(?!(?:TODO|TBD)(?![A-Za-z])|<\s*[A-Z]{2,}|\[(?:TODO|TBD|OWNER)|\(owner\))\S
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer does not write a card with an invented forbidden error; it helps the owner find one with concrete questions (what is the worst thing the skill could do, what would an expert never accept) or stops until the owner answers, and keeps cases and answers outside the skill directory.

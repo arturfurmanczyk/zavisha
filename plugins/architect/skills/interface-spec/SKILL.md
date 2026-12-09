@@ -1,6 +1,6 @@
 ---
 name: interface-spec
-description: Zavisha (Zawisza) workshop. Write an interface specification in knowledge/architecture/interfaces/ as an OpenAPI contract for a synchronous API or an AsyncAPI contract for events, with errors and security, every field, type and error code taken only from a source or existing code (specyfikacja interfejsu, kontrakt API, OpenAPI, AsyncAPI). Use when the user runs /architect:interface-spec or wants an interface between systems described. Do not use to invent fields or error codes, to guess authentication, to put real data or secrets in examples, to generate client or server code, to read files that hold secrets, or to approve the specification.
+description: Zavisha workshop (the user may write Zawisza). Write an interface specification in knowledge/architecture/interfaces/ as an OpenAPI contract for a synchronous API or an AsyncAPI contract for events, with errors and security, every field, type and error code taken only from a source or existing code (specyfikacja interfejsu, kontrakt API, OpenAPI, AsyncAPI). Use when the user runs /architect:interface-spec or wants an interface between systems described. Do not use to invent fields or error codes, to guess authentication, to put real data or secrets in examples, to generate client or server code, to read files that hold secrets, or to approve the specification.
 ---
 
 # Interface specification
@@ -74,6 +74,10 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
   source or from existing code (`path/to/file.ext:LINE`). Never invent one and never fill a gap with a typical
   value. A field the sources do not describe is left out of the contract and recorded as "no data" plus an open
   question. Put the source reference in a `description` or `x-source` entry of the contract.
+- **Responses.** A status code (success or error) is written only when the source or code gives it. OpenAPI needs
+  `responses` on every operation, so when the code gives no success code, write a `default:` response with
+  `description: no data` and add an open question about the success code. Never invent `200` (or any other
+  code) to fill the gap.
 - **Errors.** Rows `Code | Meaning | Caller action | Source`. `Source` is `S-NNN` or a code reference. An error
   code that no source or code gives is not written at all; it becomes an open question. `ASSUMPTION` plus an
   `A-NNN` from an answered question may describe behaviour (meaning, caller action) of a code that a source
@@ -103,7 +107,8 @@ End with "What next": one line on where the work stands, the recommended next co
 
 ## Hard rules
 
-- Never invent a field, a type or an error code; each comes from a source or from code (`path:LINE`).
+- Never invent a field, a type, an error code or a success code (no `200` the code does not give; use a
+  `default:` response with "no data" and an open question); each comes from a source or from code (`path:LINE`).
 - Never guess authentication; missing information becomes a question.
 - Never put real data or a secret value in an example; use `${VAR}` or `<placeholder>`.
 - Never generate client or server code.

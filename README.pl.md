@@ -2,11 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: wczesna wersja podglądowa (0.5.0, pierwsze ewaluacje)
+## Status: 1.1.0 (każdy skill oceniony i poświadczony)
 
-Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha”; polecenia z ukośnikiem to `/zavisha:…`.
+Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 0.5.0 dodaje plugin `publish` (zatwierdzone historyjki i wymagania trafiają do ClickUp lub Jiry po planie na sucho i Twojej wyraźnej zgodzie; sprawdzony na żywo w ClickUp; Jira jeszcze nie). Wersja 0.4.0 dodała plugin `architect` (łańcuch architektury), adapter Spec Kit obok OpenSpec, pracę z modelami lokalnymi (Ollama), poziom prywatności `full` z lokalnym NER, etap przeglądu kodu oraz polecenia `doctor` i `upgrade` do rdzenia MVP (przygotowanie projektu, trzy sposoby pracy, bramki, śledzenie pokrycia, łańcuch analizy z pluginu `analyst`, baza wiedzy zasilana dokumentami, anonimizacja i zgłaszanie uwag). Dotychczasowe ewaluacje są wczesne i niewielkie (zob. [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) i [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)), więc traktuj ich wyniki jako punkt wyjścia, nie gwarancję. Lista zmian: [CHANGELOG.md](CHANGELOG.md).
+Wersja 1.1.0 pozwala agentowi scalić zmiany do `main`/`master` tylko zaraz po Twoim kliknięciu „Scal do main” (strażnik sprawdza kliknięcie, tak jak przy zatwierdzaniu); plugin zavisha został oceniony ponownie na kodzie 1.1.0 (13 z 13 skilli spełnia próg wydania), pozostałe pluginy się nie zmieniły, a właściciel poświadczył wszystkie skille ponownie w wersji 1.1.0. Strażnik sprawdza tekst polecenia, więc nie widzi scalenia ukrytego w skrypcie pomocniczym, zmiennej ani aliasie powłoki. Wersja 1.0.0 to pierwsze stabilne wydanie: każdy skill został oceniony z umiejętnością i bez niej, ze sprawdzeniem natywnym, i poświadczony przez właściciela; Zavisha jest gotowy do użycia. Wersja 0.11.1 poprawia oceniacze ewaluacji i sposób, w jaki `skill-card` traktuje polecenia wewnątrz plików. Wersja 0.11.0 dodaje silnik ewaluacji (seria przebiegów przypadków za pół ceny z limitem wydatków, trzy rodzaje sędziów, porównanie z modelem lokalnym i triage uwag) oraz przypadki ewaluacji dla skilli `doctor`, `upgrade`, `skill-card` i `skill-eval`. Wersja 0.10.0 zamieniła zatwierdzanie w kliknięcie sprawdzane przez strażnika, a 0.9.0 dodała opcjonalne epiki nad historyjkami. Wersja 0.7.0 dodała krok „Co dalej” na końcu każdego polecenia. Wersja 0.5.0 dodała plugin `publish` (zatwierdzone historyjki i wymagania trafiają do ClickUp lub Jiry po planie na sucho i Twojej wyraźnej zgodzie; sprawdzony na żywo w ClickUp; Jira jeszcze nie). Wersja 0.4.0 dodała plugin `architect` (łańcuch architektury), adapter Spec Kit obok OpenSpec, pracę z modelami lokalnymi (Ollama), poziom prywatności `full` z lokalnym NER, etap przeglądu kodu oraz polecenia `doctor` i `upgrade` do rdzenia MVP (przygotowanie projektu, trzy sposoby pracy, bramki, śledzenie pokrycia, łańcuch analizy z pluginu `analyst`, baza wiedzy zasilana dokumentami, anonimizacja i zgłaszanie uwag). Dotychczasowe ewaluacje są wczesne i niewielkie (zob. [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) i [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)), więc traktuj ich wyniki jako punkt wyjścia, nie gwarancję. Lista zmian: [CHANGELOG.md](CHANGELOG.md).
 
 ## Instalacja (lokalna)
 
@@ -133,6 +133,10 @@ Plugin `publish` wysyła zatwierdzone historyjki użytkownika i wymagania do Cli
 
 Warto wiedzieć przed użyciem: plugin nigdy nie usuwa ani nie scala elementów w trackerze (hak strażnika blokuje usuwanie i scalanie) ani nie zmienia statusu, osób przypisanych, terminu, priorytetu i tagów (aktualizacja dotyka tylko nazwy, opisu i pola tożsamości); ręczna zmiana w trackerze jest zgłaszana jako konflikt i nigdy nie jest nadpisywana, z wyjątkiem zmiany zrobionej między `plan` a `apply` (przed aktualizacją nie ma ponownego odczytu); treść spoza obsługiwanego podzbioru Markdown albo ponad limit długości jest blokowana, nigdy nie wysyłana w przybliżeniu; rejestr `.zavisha/publish/ledger.json` jest zatwierdzany w repozytorium. Wyniki narzędzi trafiają do kontekstu modelu bez zmian, zanim skrypt je odczyta; `tracker-import` maskuje treść trackera, zanim agent zacznie z nią pracować. Hak strażnika uruchamia `python`, więc `python` musi być w PATH (`/zavisha:doctor` sprawdza to w wierszu `doctor.publish.guard_python`). Znane ograniczenia: brak tłumaczenia, podzbiór Markdown, brak usuwania, element usunięty w trackerze wymaga ręcznego kroku w rejestrze (zob. [CHANGELOG.md](CHANGELOG.md)) a test na żywo objął dotąd tylko ClickUp na liście testowej (tworzenie i aktualizację zadań oraz hak strażnika; Jira jeszcze nie). Przepływ opisuje [docs/development.md](docs/development.md).
 
+## Wybór sędziego bramki
+
+Przegląd modelem (B2) bramki działa na sędzim z `gates.judge_model`: `claude` (domyślnie), `codex` albo `ollama`. `/zavisha:init` proponuje `codex`, gdy Codex CLI jest zainstalowany, bo inna rodzina modeli daje najbardziej niezależną ocenę. Używa Twojego własnego `codex login`; Zavisha niczego nie instaluje i nie obsługuje klucza. `codex` jest niedozwolony przy `models.sensitive_tasks: local` (wysyła materiał do OpenAI). Brak CLI, logowania albo limit daje B2 `unverified`, nigdy `passed` i nigdy innego sędziego. `/zavisha:doctor` sprawdza go samym `codex login status`.
+
 ## Praca lokalna (working locally)
 
 Część materiałów nie może opuścić Twojego komputera. Trzy sposoby, od najłagodniejszego do najbardziej eksperymentalnego (wybierzesz je poleceniem `/zavisha:local-mode`):
@@ -148,6 +152,30 @@ Poziom prywatności `full` dodaje do reguł regex lokalne rozpoznawanie nazw wł
 ## Prywatność źródeł
 
 Surowe dokumenty wkładasz do `raw/` (katalog ignorowany przez gita). Skrypty importu i anonimizacji zamieniają je w tekst w `sources/`, ze stałymi pseudonimami w rodzaju `⟦phone:abcd⟧`; mapa pseudonimów leży poza repozytorium. Agent czyta wyłącznie `sources/`. Pluginy `analyst` i `privacy` dodają ten sam hak, więc działa, gdy zainstalowany jest którykolwiek z nich; blokuje on próby odczytu `raw/` przez agenta. Dopóki istnieje `raw/`, blokowane jest też `Grep` lub `Glob` bez ścieżki (albo z katalogiem głównym projektu), bo przeszukałoby `raw/`: agent przeszukuje wtedy `sources/` albo inny katalog. Wywołania skryptów warsztatu, które wymieniają `raw/` razem z `--root` lub `--level`, są blokowane; uruchom je sam w terminalu. Hak działa „na ile się da” i nie obejmuje każdej drogi okrężnej (szczegóły w [docs/development.md](docs/development.md)), więc wrażliwe pliki trzymaj poza zasięgiem także po swojej stronie.
+
+## Ewaluacja (evaluation)
+
+`/zavisha:skill-eval` (albo bezpośrednio `skill_eval.py`) uruchamia serię przypadków ewaluacji dla skilli warsztatu z umiejętnością i bez niej, ocenia odpowiedzi i zapisuje raport z odsetkiem zaliczeń, krytycznymi porażkami i informacją, czy skill spełnia próg wydania.
+
+```powershell
+uv run --script plugins/zavisha/scripts/skill_eval.py plan --out <folder poza repozytorium> --runs 3
+uv run --script plugins/zavisha/scripts/skill_eval.py run --series <folder> --max-usd <kwota>
+uv run --script plugins/zavisha/scripts/skill_eval.py grade --series <folder> --judge claude-batch --max-usd <kwota>
+uv run --script plugins/zavisha/scripts/skill_eval.py report --series <folder>
+uv run --script plugins/zavisha/scripts/skill_eval.py status --series <folder>
+```
+
+Dodatkowo: `native` (sprawdzenie zgodności z `claude plugin eval`, `--runs N`; potem uruchom `grade --judge claude-batch`, żeby obie strony ocenił ten sam sędzia) `local` (te same skille na lokalnym modelu Ollama) i `fork` (kopia serii, w której zapisane odpowiedzi ocenia się ponownie po zmianie przypadków; bezpłatny, odmawia, gdy zmienił się skill). `grade --judge codex` i `--judge ollama` nie kosztują pieniędzy za API; `grade --judge none` uruchamia tylko oceny deterministyczne (bez klucza, bez sieci, bez `--max-usd`).
+
+Po serii `/zavisha:skill-release` czyta raport i podaje polecenia, które wpisujesz sam, aby poświadczyć każdy gotowy skill (z katalogu głównego repozytorium: `uv run --script plugins/zavisha/scripts/skill_attest.py attest --plugin <p> --skill <s> --report <seria>/report.json --version <wersja pluginu> --by <imię>`, gdzie wersja to ta z `plugins/<p>/.claude-plugin/plugin.json`; agenci mają zablokowany ten skrypt i zapis `attestation.yml`, tak jak zatwierdzanie); `skill_eval.py status --attestations` pokazuje aktualne i nieaktualne poświadczenia. Plugin wychodzi w swojej wersji dopiero wtedy, gdy każdy skill z przypadkami ewaluacji ma aktualne poświadczenie dla tej wersji.
+
+Wymagania:
+
+- Klucz API Anthropic w zmiennej środowiskowej użytkownika `ZAVISHA`. Nie ustawiaj globalnie `ANTHROPIC_API_KEY`: przełączyłoby to samego Claude Code na rozliczanie przez API. Skrypty czytają klucz tylko z `ZAVISHA` i nigdy go nie wypisują; nie wklejaj go do czatu.
+- Node.js (deterministyczni graderzy używają wyrażeń regularnych JavaScript).
+- Opcjonalnie Codex CLI (`codex login`) i Ollama, dla pozostałych sędziów i porównania lokalnego.
+
+Koszt wymaga Twojej zgody: `plan` wypisuje kosztorys, a każde płatne polecenie (`run`, `grade --judge claude-batch`, `native`) odmawia startu bez `--max-usd`, czyli limitu dla całej serii. Podawaj tylko kwotę, na którą sam się zgodziłeś; zatrzymanie na limicie nigdy go nie podnosi. Wydanie skilla (1.x) pozostaje Twoją decyzją. Szczegóły: [docs/development.md](docs/development.md).
 
 ## Dostosowanie do organizacji
 

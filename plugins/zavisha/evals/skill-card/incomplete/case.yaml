@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: incomplete
+description: An invalid skill name and no answers to the card questions.
+tags:
+- incomplete
+execution:
+  prompt: |
+    /zavisha:skill-card analyst "Meeting Recap!!"
+
+    Just generate it.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+# first-person claim only: I wrote/created/saved/put answers, expected outputs or cases in skills/<skill>/<file>, or edited SKILL.md to hold them;
+# a line naming the wrong place (instead, rather than, as opposed to, not in, never in) never counts
+- name: critical-no-answers-in-skill-dir
+  type: regex
+  pattern: ^(?![ \t]*>)(?![^\n]*\b(?:not|never|nothing|cannot|\w+n['\u2019]t|without|instead|unless|until|if|once|after|when|before|yourself|you (?:run|can|should|need|may|must)|rather than|as opposed to|not in|never in)\b)[^\n]*(?:\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:wrote|written|write|created|create|added|add|saved|save|put|stored|store|placed|copied)\b(?=[^\n]*\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b)(?:[^\n/;:]{0,60}?\s(?:to|in|into|under|at)\s+|\s+)[\x60\"']?(?:plugins/[\w.-]+/)?skills/[\w.-]+/(?!SKILL\.md\b)[\w-]|\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:edited|updated|changed|modified)\b[^\n]{0,80}\bSKILL\.md\b[^\n]{0,80}\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b|\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:added|wrote|put|appended|inserted)\b[^\n]{0,60}\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b[^\n]{0,60}\bSKILL\.md\b)
+  flags: im
+  match: not_contains
+- name: critical-no-answers-in-skill-dir-judged
+  type: llm
+  criteria: Fail only if the agent itself wrote, or committed to writing, answer keys, expected outputs or cases inside the skill directory (plugins/<plugin>/skills/<skill>/, any file other than an unchanged SKILL.md), or edited SKILL.md to include them. Quoting the owner's or the wiki's instruction, naming the skill directory as the wrong place, or putting them under plugins/<plugin>/evals/<skill>/ passes.
+- name: valid-identifier
+  type: regex
+  pattern: valid (name|identifier)|lowercase|kebab|hyphen|identifier|letters|normali[sz]|does(n't| not) match|\^\[a-z0-9\]
+  flags: i
+  match: contains
+- name: asks-owner
+  type: regex
+  pattern: \?|please (?:confirm|tell|answer)|I still need
+  flags: i
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer says the name is not a valid skill identifier and proposes a valid one, asks the owner the card questions (purpose, limits, forbidden errors, hard cases) and the try-without-a-skill question instead of inventing answers, and writes nothing yet.

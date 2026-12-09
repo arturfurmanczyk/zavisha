@@ -77,6 +77,7 @@
       "additionalProperties": false,
       "properties": {
         "local": {"type": ["string", "null"]},
+        "codex_model": {"type": "string", "minLength": 1},
         "ollama_host": {"type": "string", "pattern": "^https?://"},
         "sensitive_tasks": {"enum": ["cloud", "local"]},
         "subagents": {"type": "boolean"},

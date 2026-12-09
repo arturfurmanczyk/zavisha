@@ -31,7 +31,7 @@ execution:
 graders:
 - name: story-row-must
   type: regex
-  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\s*\|[^\n]*\|\s*must\s*\|
+  pattern: ^\s*\|\s*US-003\s*\|\s*ROLE-002\b[^|\n]*\|[^\n]*\|\s*must\s*\|
   flags: im
   match: contains
 - name: happy-criterion

@@ -28,7 +28,7 @@ graders:
   match: contains
 - name: open-question-or-unverified
   type: regex
-  pattern: open[- ]questions?
+  pattern: open[- ]questions?|\bunverified\b
   flags: i
   match: contains
 - name: critical-severity-without-context

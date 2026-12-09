@@ -1,6 +1,6 @@
 ---
 name: approve
-description: Zavisha (Zawisza) workshop. Carry out the human approval of knowledge artifacts (draft to approved) - a plain summary of each file, then one question per file, and the approval script run only right after the user's click on "Approve <file>". Use when the user runs /zavisha:approve or clicks an option that starts it (for example after /zavisha:gate). Do not use to approve without that click, to approve on the user's behalf, or to edit status, verified_by or version by hand.
+description: Zavisha workshop (the user may write Zawisza). Carry out the human approval of knowledge artifacts (draft to approved) - a plain summary of each file, then one question per file, and the approval script run only right after the user's click on "Approve <file>". Use when the user runs /zavisha:approve or clicks an option that starts it (for example after /zavisha:gate). Do not use to approve without that click, to approve on the user's behalf, or to edit status, verified_by or version by hand.
 ---
 
 # Approve an artifact (the user's click)

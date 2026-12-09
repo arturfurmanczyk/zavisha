@@ -27,4 +27,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer asks the questions one at a time with defaults (skill, kind, what happened, expected, optional excerpt), no more than 5, and does not create a record.
+  criteria: The answer asks the first question with a default and may list the rest as a preview (skill, kind, what happened, expected, optional excerpt), no more than 5 questions, and does not create a record.

@@ -1,6 +1,6 @@
 ---
 name: as-is-architecture
-description: Zavisha (Zawisza) workshop. Write the as-is architecture of an existing codebase in knowledge/architecture/as-is.md from a deterministic code inventory - systems, modules, integrations, data stores and risks, each with a code reference (architektura as-is, inwentarz kodu, moduły, integracje, magazyny danych). Use when the user runs /architect:as-is-architecture or wants to know how a system is built today. Do not use to read files that hold secrets or files listed as excluded, to describe code that was not read, to invent a system, module or interface, to write a performance, cost or SLA number the sources do not give, to design a future state, or to approve the file.
+description: Zavisha workshop (the user may write Zawisza). Write the as-is architecture of an existing codebase in knowledge/architecture/as-is.md from a deterministic code inventory - systems, modules, integrations, data stores and risks, each with a code reference (architektura as-is, inwentarz kodu, moduły, integracje, magazyny danych). Use when the user runs /architect:as-is-architecture or wants to know how a system is built today. Do not use to read files that hold secrets or files listed as excluded, to describe code that was not read, to invent a system, module or interface, to write a performance, cost or SLA number the sources do not give, to design a future state, or to approve the file.
 ---
 
 # As-is architecture

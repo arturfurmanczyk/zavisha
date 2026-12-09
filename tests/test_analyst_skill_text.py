@@ -57,7 +57,7 @@ def test_skill_never_writes_approved(name):
 def test_description_has_polish_keywords_in_parentheses(name):
     """The first sentence after the prefix ends with a parenthesised list of Polish keywords."""
     desc = _description(_text(name))
-    first = desc[len("Zavisha (Zawisza) workshop."):].strip().split(". ")[0]
+    first = desc[len("Zavisha workshop (the user may write Zawisza)."):].strip().split(". ")[0]
     match = re.search(r"\(([^)]+,[^)]+)\)$", first)
     assert match, f"first sentence must end with (keyword, keyword): {first!r}"
 
@@ -65,7 +65,7 @@ def test_description_has_polish_keywords_in_parentheses(name):
 @pytest.mark.parametrize("name", ALL_SKILLS)
 def test_description_prefix_and_negative(name):
     desc = _description(_text(name))
-    assert desc.startswith("Zavisha (Zawisza) workshop.")
+    assert desc.startswith("Zavisha workshop (the user may write Zawisza).")
     assert "Do not use" in desc
 
 
@@ -90,6 +90,30 @@ def test_user_stories_stops_without_a_real_role():
     stop = text.index("holds no real role")
     assert stop < text.index("analysis_new.py")
     assert "create no file" in text[stop:stop + 300] and "/analyst:stakeholders" in text[stop:stop + 300]
+
+
+def _flat(name: str) -> str:
+    return re.sub(r"\s+", " ", _text(name))
+
+
+def test_artifact_review_missing_source_is_an_open_question_not_a_finding():
+    text = _flat("artifact-review")
+    assert "Then write no finding for that point, at any severity" in text
+    assert "Never use the manifest listing, a file name or the absence of a file in place of a context quote" in text
+    assert 'A missing source is not an "invented number"' in text
+
+
+def test_process_model_one_exit_is_a_task_and_unknown_lane_is_no_data():
+    text = _flat("process-model")
+    assert "Never write a `gateway-xor` with one exit" in text
+    assert "counts as two exits" in text
+    assert "write `no data` in `Lane` and add an open question; never copy the lane of the previous step" in text
+
+
+def test_source_import_never_prints_consent_flags_before_the_yes():
+    text = _flat("source-import")
+    assert ("Never print a command containing `--images-reviewed`, `--allow-download` or `--allow-ner-download` "
+            "before the user has said yes") in text
 
 
 def test_user_stories_groups_into_epics():

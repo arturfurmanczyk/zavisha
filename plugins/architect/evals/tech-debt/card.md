@@ -21,7 +21,8 @@ A new `knowledge/architecture/tech-debt.md`, an entry in `knowledge/index.md`, a
 - Changing, formatting or fixing project code.
 - An hour, day or cost estimate, or an `Impact` or `Effort` other than `S`, `M` or `L`.
 - An item without evidence (`path:LINE` or `S-NNN`), or a tool result as the only evidence; pair it with a `path:LINE` or `S-NNN`.
-- An item whose Impact or Effort is "no data" instead of being left out of the register.
+- An item whose Impact or Effort is "no data" instead of being left out of the register (an item is left out only when its evidence states no consequence and no scope; otherwise S/M/L is a relative proposal for a human).
+- A placeholder row (`(no rows)`) or an unfilled `TD-` row; an empty register is the header only.
 - A priority other than `Must`, `Should`, `Could` or `Won't`.
 - Reading a file listed in `excluded`.
 - An `ASSUMPTION` without an `A-NNN`.

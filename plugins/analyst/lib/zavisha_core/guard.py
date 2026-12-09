@@ -1,5 +1,15 @@
 """PreToolUse guard: agents write drafts only; approval is a human decision, given by running
-approve.py or by clicking "Approve <path>" right before the agent's bare approval call."""
+approve.py or by clicking "Approve <path>" right before the agent's bare approval call.
+
+The skill attestation (skill_attest.py, zavisha_core.eval.release) is human-only too and has no click route:
+agents are always blocked from the script and from writing an evals/<skill>/attestation.yml, by a file tool or
+by a shell command that names the file and writes (over-blocking is accepted; reading with cat or Get-Content
+stays allowed). An approval command whose path or note names a release marker is blocked as a release.
+A git or gh command that may change main/master is blocked unless clearly safe; right after the user's click on
+"Merge into main" or "Merge into master" only a short list of plain merge and push shapes runs (R36b, R44,
+merge_click.py).
+Like approval, these are text checks: a deliberately disguised command (quotes inside the name, wildcards,
+variables, a helper script) or a tool outside the hook matcher is not caught."""
 from __future__ import annotations
 
 import os
@@ -10,7 +20,20 @@ from pathlib import Path
 from .artifact import Artifact, parse_artifact, parse_text
 
 APPROVED_LINE_RE = re.compile(r"""^\s*status:\s*["'“”‘’]?approved["'“”‘’]?\s*$""", re.MULTILINE)
-BASH_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval")
+APPROVAL_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval")
+# The release (skill attestation) is human-only like approval, but has no click route: always blocked.
+RELEASE_MARKERS = ("skill_attest.py", "zavisha_core.eval.release", "from zavisha_core.eval import release")
+BASH_MARKERS = APPROVAL_MARKERS + RELEASE_MARKERS
+ATTESTATION_FILE = "attestation.yml"  # same name as eval.suite.ATTESTATION_FILE (no eval import here)
+FAIL_CLOSED_MARKERS = BASH_MARKERS + (ATTESTATION_FILE,)  # the hook blocks unparseable input naming one
+# A shell command naming attestation.yml is blocked when it can write: redirection, copy/move, write cmdlets,
+# in-place sed, or an interpreter (python, uv run, node, ...) that could write the file.
+_WRITE_RE = re.compile(
+    r">|\b(?:cp|mv|tee|install|rsync|ln|dd|touch|copy|move|ren|rename|copy-item|move-item|rename-item|"
+    r"set-content|add-content|out-file|new-item|cpi|mi|rni|sc|ac|ni|python\d*(?:\.\d+)?|py|uv|uvx|pip|node|"
+    r"perl|ruby|pwsh|powershell|bash|sh|cmd|git\s+(?:mv|checkout|restore|apply|stash|reset))\b|"
+    r"\bsed\b[^|;&]*\s-[a-z]*i|\[io\.file\]|writealltext",
+    re.IGNORECASE)
 MARKDOWN_SUFFIXES = (".md", ".markdown")
 SHELL_TOOLS = {"Bash", "PowerShell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -23,6 +46,12 @@ REASON_APPROVED_FILE = (
 REASON_SETS_APPROVED = (
     "Blocked: agents cannot set 'status: approved'. Only a human approves, by running "
     "approve.py themselves (CLI: '!' prefix; desktop app or IDE: in a terminal)."
+)
+REASON_RELEASE = (
+    "Blocked: the release script (skill attestation) is human-only, like approve.py, and agents never run "
+    "it, not even after a click. The human types the command themselves (CLI: '!' prefix; desktop app or "
+    "IDE: in a terminal); /zavisha:skill-release shows which command to type. Agents also never write "
+    "or copy an attestation.yml under evals/."
 )
 REASON_PROTECTED = (
     "Blocked: the session records (.jsonl transcripts and session folders under the Claude projects "
@@ -242,9 +271,19 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(False)
         if _names_protected(command, hook_input):
             return GuardDecision(True, REASON_PROTECTED)
-        if any(m in command.lower() for m in BASH_MARKERS):
+        if any(m in command.lower() for m in RELEASE_MARKERS):
+            return GuardDecision(True, REASON_RELEASE)
+        if ATTESTATION_FILE in command.lower() and _WRITE_RE.search(command):
+            return GuardDecision(True, REASON_RELEASE)
+        if any(m in command.lower() for m in APPROVAL_MARKERS):
             from . import approval_click  # late import: approval_click imports this module
             return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        from . import merge_click  # late import: merge_click imports this module
+        cwd = hook_input.get("cwd")
+        merge = merge_click.check(command, hook_input.get("transcript_path"), Path(project_root),
+                                  Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root), tool)
+        if merge is not None:
+            return merge
         return GuardDecision(False)
 
     if tool not in FILE_TOOLS:
@@ -257,6 +296,8 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
     target = _resolve(raw, base)
     if _under_protected(target, hook_input, project_root):
         return GuardDecision(True, REASON_PROTECTED)
+    if _real_name(target.name).lower() == ATTESTATION_FILE and target.parent.parent.name.lower() == "evals":
+        return GuardDecision(True, REASON_RELEASE)
 
     current_text = _read(target) if target.is_file() else None
     if current_text is not None:

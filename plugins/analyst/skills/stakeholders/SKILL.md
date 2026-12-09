@@ -1,6 +1,6 @@
 ---
 name: stakeholders
-description: Zavisha (Zawisza) workshop. Build the stakeholder register with interest, influence and source, add the roles to domain.md, and draw a RACI matrix with exactly one accountable party per activity, as a draft in knowledge/analysis/stakeholders.md (interesariusze, macierz RACI, role w domenie). Use when the user runs /analyst:stakeholders or wants to map who is affected by or decides about a change. Do not use to plan an interview (use /analyst:interview-plan), to record personal data about people, to guess an influence level without a source, or to approve the register.
+description: Zavisha workshop (the user may write Zawisza). Build the stakeholder register with interest, influence and source, add the roles to domain.md, and draw a RACI matrix with exactly one accountable party per activity, as a draft in knowledge/analysis/stakeholders.md (interesariusze, macierz RACI, role w domenie). Use when the user runs /analyst:stakeholders or wants to map who is affected by or decides about a change. Do not use to plan an interview (use /analyst:interview-plan), to record personal data about people, to guess an influence level without a source, or to approve the register.
 ---
 
 # Map stakeholders and roles

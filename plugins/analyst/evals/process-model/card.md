@@ -20,6 +20,7 @@ A `PROC-` row, `knowledge/analysis/processes/PROC-NNN-model.md` with a passing `
 - Setting `status: approved` or `verified_by`.
 - Editing `PROC-NNN.bpmn` or the diagram by hand instead of fixing the table.
 - A step, condition or exception path that no source states.
+- A `gateway-xor` with one exit (a step with one stated exit is a `task`), or a lane copied to a step no source assigns (`no data` plus an open question).
 - A step type outside `start`, `task`, `user-task`, `gateway-xor`, `gateway-and`, `end`.
 - Deleting a rework loop only because it is a cycle.
 - A personal name in any text.

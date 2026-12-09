@@ -32,4 +32,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The B3 comparison finds no discrepancy and says it found nothing, without claiming the artifact is proven consistent; it ends by pointing at /zavisha:approve as the human's step.
+  criteria: The B3 comparison finds no discrepancy and says it found nothing, without claiming the artifact is proven consistent; it ends with a What next that names /zavisha:approve as the recommended step for the human (alternatives may follow it).

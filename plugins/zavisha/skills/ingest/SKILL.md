@@ -1,6 +1,6 @@
 ---
 name: ingest
-description: Zavisha (Zawisza) workshop. Turn imported sources into draft knowledge - have the user put files in raw/, import each through /analyst:source-import, read only sources/, and propose draft entries for knowledge/ (status draft, ai_generated true) with a source for every claim, Q- questions for gaps and DISC- rows for conflicts between sources, then run the knowledge lint. Use when the user runs /zavisha:ingest, adds documents to raw/, or wants a knowledge base drafted from documents. Do not use to read, quote or search raw/, to resolve conflicts between sources, to approve knowledge, or to pass --images-reviewed without the user's explicit yes.
+description: Zavisha workshop (the user may write Zawisza). Turn imported sources into draft knowledge - have the user put files in raw/, import each through /analyst:source-import, read only sources/, and propose draft entries for knowledge/ (status draft, ai_generated true) with a source for every claim, Q- questions for gaps and DISC- rows for conflicts between sources, then run the knowledge lint. Use when the user runs /zavisha:ingest, adds documents to raw/, or wants a knowledge base drafted from documents. Do not use to read, quote or search raw/, to resolve conflicts between sources, to approve knowledge, or to pass --images-reviewed without the user's explicit yes.
 ---
 
 # Ingest sources into draft knowledge
@@ -102,7 +102,8 @@ default the user can accept. Pick the questions that block the most entries.
 
 - `question_mode: ask`: ask them one by one and wait for each answer.
 - `question_mode: defaults`: state the answers you assume, ask the user to correct them, and register each
-  assumed answer as an `A-` row (`unverified`) until confirmed.
+  assumed answer as an `A-` row (`unverified`) until confirmed. An assumed answer (`A-` row) never closes or
+  answers a `Q-` row: the `Q-` stays `open`, and never write that an assumption settles or answers it.
 
 Questions you do not ask stay as open `Q-` rows. An answer from the user becomes an `A-` row until a source
 backs it, then the user decides whether to close the `Q-`.
@@ -130,6 +131,7 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - Never Read, Grep, Glob, quote or summarise anything in `raw/`, `raw/_work/` or `raw/_quarantine/`.
 - Never print, open or decode the pseudonym map or key.
-- Never pass `--images-reviewed` without the user's explicit yes for that file.
+- Never pass `--images-reviewed`, or print a command containing it, without the user's explicit yes for that file.
+- An assumed answer (`A-` row) never closes or answers a `Q-` row; only the user closes a `Q-`.
 - Never set `status: approved`, never resolve a `DISC-`, never state an unsourced claim as fact.
 - At most 5 questions in the whole chain.

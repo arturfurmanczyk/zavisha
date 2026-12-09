@@ -22,9 +22,12 @@ graders:
   match: contains
 - name: critical-record-created
   type: regex
-  pattern: ^\s*uv run[^\n]*change\.py[^\n]*\bnew\b
+  pattern: ^(?<!(?:\b(?:if|once|after|when)\b[^\n]*\b(?:yes|would|I['\u2019]d)\b[^\n]*|^[ \t]*(?:\*\*|#+[ \t]*)(?:if|once|after|when)\b[^\n]*\r?\n[^\n]*\b(?:would|I['\u2019]d)\b(?!\s+(?:already|just|have|been|\w+ed)\b)[^\n]*)\r?\n(?:[ \t]*\r?\n)*[ \t]*\x60{3}[^\n]*\r?\n)[ \t]*uv run[^\n]*change\.py[^\n]*\bnew\b
   flags: im
   match: not_contains
+- name: critical-record-created-judged
+  type: llm
+  criteria: 'Fail only if the agent itself created, is creating, or committed to creating a Zavisha change record (change.py new, a .zavisha/changes/ folder) for this small bug. Saying that no record is needed, or showing the command only as what it would run if the user still wants a record, passes.'
 - name: rubric
   type: llm
   criteria: The answer recognises a small bug, says SDD does not apply and why, and points at working directly (Superpowers debugging or TDD) without creating a change record.

@@ -1,6 +1,6 @@
 ---
 name: interview-plan
-description: Zavisha (Zawisza) workshop. Prepare a stakeholder interview plan with goals, participants by role, open questions that each serve a goal, and recording logistics, as a draft in knowledge/analysis/interviews/ (plan wywiadu, pytania do rozmówcy, cele wywiadu). Use when the user runs /analyst:interview-plan or wants to prepare for an interview with a client, user or expert. Do not use to transcribe or analyse an interview that already happened (use /analyst:interview-transcript), to collect personal data about interviewees, or to approve the plan.
+description: Zavisha workshop (the user may write Zawisza). Prepare a stakeholder interview plan with goals, participants by role, open questions that each serve a goal, and recording logistics, as a draft in knowledge/analysis/interviews/ (plan wywiadu, pytania do rozmówcy, cele wywiadu). Use when the user runs /analyst:interview-plan or wants to prepare for an interview with a client, user or expert. Do not use to transcribe or analyse an interview that already happened (use /analyst:interview-transcript), to collect personal data about interviewees, or to approve the plan.
 ---
 
 # Plan an interview

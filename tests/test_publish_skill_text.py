@@ -10,7 +10,7 @@ from zavisha_core.skill_lint import lint_skill
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "plugins" / "publish"
 SKILLS = ["publish", "tracker-import"]
-PREFIX = "Zavisha (Zawisza) workshop."
+PREFIX = "Zavisha workshop (the user may write Zawisza)."
 # Tracker delete tools by name, in either naming style (clickup_delete_task, deleteJiraIssue, ...).
 DELETE_TOOL_RE = re.compile(r"\b\w*_delete_\w*|\bdelete[A-Z]\w*|\bclickup_delete\w*")
 

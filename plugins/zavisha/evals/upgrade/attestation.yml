@@ -1,0 +1,13 @@
+skill: upgrade
+plugin: zavisha
+version: 1.1.0
+skill_sha256: 8e2d3c23e0c6f854088526cdab1c730aa73d32c1ccf18ad4cdd035b84853b503
+report:
+  series: v0120-zavisha
+  sha256: 3331de9b3ae7ac0ef5586c085dc119f665b04139c9b8edafd217f96749fe37a5
+  git_commit: 65ed8ab4d53b848da774d64afd327be96aa4dc2f
+pass_with: 0.9166666666666666
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-09T06:10:11+00:00'

@@ -1,6 +1,6 @@
 ---
 name: process-model
-description: Zavisha (Zawisza) workshop. Model a business process as a flow table of steps, lanes and gateway conditions in knowledge/analysis/processes/PROC-NNN-model.md, add the PROC row to domain.md, and generate the BPMN file and a Mermaid diagram from the table (model procesu, diagram BPMN, przepływ pracy). Use when the user runs /analyst:process-model or wants a process drawn from documents or interviews. Do not use to hand-edit the .bpmn file or the diagram, to invent a step or an exception path the sources do not show, to describe the process in prose (use /analyst:process-card), or to approve the model.
+description: Zavisha workshop (the user may write Zawisza). Model a business process as a flow table of steps, lanes and gateway conditions in knowledge/analysis/processes/PROC-NNN-model.md, add the PROC row to domain.md, and generate the BPMN file and a Mermaid diagram from the table (model procesu, diagram BPMN, przepływ pracy). Use when the user runs /analyst:process-model or wants a process drawn from documents or interviews. Do not use to hand-edit the .bpmn file or the diagram, to invent a step or an exception path the sources do not show, to describe the process in prose (use /analyst:process-card), or to approve the model.
 ---
 
 # Model a process
@@ -79,7 +79,8 @@ Columns: `Step | Type | Name | Lane | Next | Source`. Replace the sample row of 
   that runs in parallel.
 - `Name`: a short verb phrase (a decision as a question). No personal names.
 - `Lane`: the role that performs the step, as `ROLE-NNN` from `domain.md#roles` (the generated diagram shows the
-  role name). A name is accepted, but prefer an existing `ROLE-`.
+  role name). A name is accepted, but prefer an existing `ROLE-`. When no source names who performs the step,
+  write `no data` in `Lane` and add an open question; never copy the lane of the previous step.
 - `Next`: the ids of the following steps, separated by commas. Every exit of a `gateway-xor` carries its
   condition in parentheses: `S4 (approved), S2 (rework)`. A condition is taken from the source, in its words.
   Exactly one `start` step; every `end` step has an empty `Next`; every other step has at least one.
@@ -87,6 +88,13 @@ Columns: `Step | Type | Name | Lane | Next | Source`. Replace the sample row of 
   wording matters. `ASSUMPTION` plus an `A-NNN` is allowed only when the step has an `A-NNN` from an answered
   chain question. When `ask` was refused, do not draw the step: add an open question instead. A condition or
   exit path no source states is not written.
+
+A decision needs every exit from a source. When a source states only one exit, write the step as a `task`, even if
+the user asks for a gateway, and say in the summary that the second exit is an open question (add it to
+`open-questions`). Never write a `gateway-xor` with one exit. An `if ...` in the source whose other branch is
+simply the next step in the source's sequence ("if the label is wrong, relabel it", then the next step) counts as
+two exits: write the gateway with both; the stated exit keeps the source's words and the implied one is its plain
+negation (for example `S5 (label wrong), S6 (label correct)`).
 
 Rework loops (an XOR gateway whose exit leads back to an earlier step) are allowed and checked as valid. Do not
 remove a loop that a source describes.
@@ -143,6 +151,8 @@ End with "What next": one line on where the work stands, the recommended next co
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never edit the `.bpmn` file or the generated `diagram` section by hand; change the table and run `process_model.py`.
 - Never draw a step, a condition or an exception path that no source states.
+- Never write a gateway with one exit, and never copy a lane to a step no source assigns; use a `task` and
+  `no data` with an open question.
 - Never remove a rework loop only because it is a cycle.
 - Never write a personal name; use roles, and quote sources as they are.
 - Never ask the user a question about the content except through `chain.py ask`.

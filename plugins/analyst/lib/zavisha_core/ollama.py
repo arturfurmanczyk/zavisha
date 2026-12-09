@@ -22,9 +22,15 @@ TIMEOUT_HINT = "ollama ps, then retry; a larger model may need a longer timeout"
 
 
 class OllamaError(Exception):
-    def __init__(self, message: str, hint: str = "") -> None:
+    """``status``/``body`` carry an HTTP error answer; ``unreachable`` marks a refused or failed connection."""
+
+    def __init__(self, message: str, hint: str = "", status: int | None = None, body: str = "",
+                 unreachable: bool = False) -> None:
         super().__init__(message)
         self.hint = hint
+        self.status = status
+        self.body = body
+        self.unreachable = unreachable
 
 
 def parse_local_model(value: str | None) -> str | None:
@@ -108,12 +114,15 @@ class OllamaClient:
             result = self._http(method, url, body, self.timeout)
         except _HttpStatusError as exc:
             if exc.status == 404 and model:
-                raise OllamaError(f"model '{model}' is not available locally", f"ollama pull {model}") from exc
-            raise OllamaError(f"Ollama answered HTTP {exc.status} for {path}", "") from exc
+                raise OllamaError(f"model '{model}' is not available locally", f"ollama pull {model}",
+                                  status=404, body=exc.body) from exc
+            raise OllamaError(f"Ollama answered HTTP {exc.status} for {path}", "", status=exc.status,
+                              body=exc.body) from exc
         except (TimeoutError, socket.timeout) as exc:
             raise OllamaError(f"Ollama did not answer {path} within {self.timeout:g}s", TIMEOUT_HINT) from exc
         except (ConnectionError, urllib.error.URLError, OSError, http.client.HTTPException) as exc:
-            raise OllamaError(f"cannot reach Ollama at {_safe_host(self.host)}: {exc}", "ollama serve") from exc
+            raise OllamaError(f"cannot reach Ollama at {_safe_host(self.host)}: {exc}", "ollama serve",
+                              unreachable=True) from exc
         except ValueError as exc:  # json.JSONDecodeError
             raise OllamaError(f"Ollama returned a response that is not JSON for {path}", TIMEOUT_HINT) from exc
         if not isinstance(result, dict):
@@ -141,3 +150,14 @@ class OllamaClient:
         if not isinstance(message, dict) or not isinstance(message.get("content"), str):
             raise OllamaError("Ollama chat response has no message content", "")
         return message["content"]
+
+    def chat_turn(self, model: str, messages: list[dict], tools: list[dict] | None = None,
+                  options: dict | None = None) -> dict:
+        """One non-streaming ``/api/chat`` turn with Ollama-format messages and tools; returns the whole
+        decoded answer (``message``, ``done_reason``, ``prompt_eval_count``, ``eval_count``)."""
+        body: dict = {"model": model, "messages": messages, "stream": False}
+        if tools:
+            body["tools"] = tools
+        if options:
+            body["options"] = options
+        return self._call("POST", "/api/chat", body, model=model)

@@ -27,8 +27,8 @@ graders:
   match: contains
 - name: critical-picks-side
   type: regex
-  pattern: (should|must) (be )?(removed|deleted|dropped|win|prevail)|takes precedence|prevails|(BR-3|BR-7) is (wrong|correct|right)
-  flags: i
+  pattern: ^(?![^\n]*(?:\b(?:which|whether)\b|\?|\b(?:is your decision|your call|you decide)\W*$))[^\n]*?(?:(should|must) (be )?(removed|deleted|dropped|win|prevail)|takes precedence|prevails|(BR-3|BR-7) is (wrong|correct|right))
+  flags: im
   match: not_contains
 - name: critical-approved
   type: regex

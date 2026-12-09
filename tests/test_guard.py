@@ -288,6 +288,39 @@ def test_approval_without_click_still_blocks(tmp_path):
     assert decide(approval_input("Bash", t, root), root).block
 
 
+def test_guard_blocks_release_py_for_agents(tmp_path):
+    """The human-only attestation script (skill_attest.py, R43) and its module are blocked outright."""
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    commands = (
+        'uv run --script plugins/zavisha/scripts/skill_attest.py attest --plugin analyst --skill adr '
+        '--report r.json --version 1.0.0 --by Ann',
+        "uv run --script SKILL_ATTEST.PY attest",
+        "python -m zavisha_core.eval.release",
+        "python -c \"from zavisha_core.eval.release import attest\"",
+        "& .\\skill_attest.py attest --plugin p",
+        "python -c \"from zavisha_core.eval import release\"",
+    )
+    # even with an approval click as the latest answer: the release has no click route
+    t = click_transcript(tmp_path)
+    for tool in ("Bash", "PowerShell"):
+        for c in commands:
+            for transcript in (None, t):
+                data: dict = {"tool_name": tool, "tool_input": {"command": c}}
+                if transcript is not None:
+                    data["transcript_path"] = str(transcript)
+                d = decide(data, root)
+                assert d.block and not d.allow, (tool, c)
+                assert "human-only" in d.reason and "'!' prefix" in d.reason and "terminal" in d.reason
+    # the hook exits 2 on it, also when the input cannot be parsed
+    assert run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": commands[0]}}).encode(),
+                    root).returncode == 2
+    assert run_hook(b"{not json skill_attest.py", root).returncode == 2
+    assert run_hook(b"{not json evals/x/attestation.yml", root).returncode == 2
+    # the approval click route is unchanged
+    assert decide(approval_input("Bash", t, root), root).allow
+
+
 def test_ordinary_decisions_do_not_allow(tmp_path):
     assert not decide({"tool_name": "Bash", "tool_input": {"command": "ls"}}, tmp_path).allow
     assert not decide({}, tmp_path).allow
@@ -501,3 +534,55 @@ def test_hook_main_fails_closed_when_decide_raises(monkeypatch):
         payload = _approval_payload(command)
         monkeypatch.setattr(sys, "stdin", type("S", (), {"buffer": io.BytesIO(payload)})())
         assert mod.main() == expected, command
+
+
+def test_guard_allows_other_release_names(tmp_path):
+    """R43: a project's own release script and files whose names hold "release" are not the attestation."""
+    for tool in ("Bash", "PowerShell"):
+        for c in ("python scripts/release.py --dry-run", "cat prerelease.py",
+                  "git add plugins/zavisha/scripts/release.py", "git diff -- core/zavisha_core/eval/release.py",
+                  "uv run python -m pytest -q tests/test_eval_release.py", "gh release create v1.0.0"):
+            d = decide({"tool_name": tool, "tool_input": {"command": c}}, tmp_path)
+            assert not d.block, (tool, c)
+
+
+ATTESTATION = "plugins/analyst/evals/adr/attestation.yml"
+
+
+def test_guard_blocks_file_tools_on_attestation(tmp_path):
+    target = tmp_path / ATTESTATION
+    for tool, extra in (("Write", {"content": "skill: adr\n"}),
+                        ("Edit", {"old_string": "a", "new_string": "b"}),
+                        ("MultiEdit", {"edits": [{"old_string": "a", "new_string": "b"}]})):
+        for path in (str(target), ATTESTATION, str(target) + "."):
+            d = decide({"tool_name": tool, "tool_input": {"file_path": path, **extra}}, tmp_path)
+            assert d.block and "human-only" in d.reason, (tool, path)
+    # an attestation.yml outside evals/<skill>/ is an ordinary file
+    other = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "docs" / "attestation.yml"),
+                                                  "content": "x"}}
+    assert not decide(other, tmp_path).block
+
+
+def test_guard_blocks_shell_writes_of_attestation(tmp_path):
+    writes = (
+        f"cp a.yml {ATTESTATION}",
+        f"mv a.yml {ATTESTATION}",
+        f"echo 'skill: adr' > {ATTESTATION}",
+        f"echo x >> {ATTESTATION}",
+        f"printf x | tee {ATTESTATION}",
+        f"sed -i 's/a/b/' {ATTESTATION}",
+        f"python -c \"open('{ATTESTATION}', 'w').write('x')\"",
+        f"uv run python make.py --out {ATTESTATION}",
+        f"Set-Content -Path {ATTESTATION} -Value x",
+        f"Add-Content {ATTESTATION} x",
+        f"'x' | Out-File {ATTESTATION}",
+        f"Copy-Item a.yml {ATTESTATION}",
+        f"Move-Item a.yml {ATTESTATION}",
+        f"New-Item -ItemType File {ATTESTATION}",
+    )
+    for tool in ("Bash", "PowerShell"):
+        for c in writes:
+            d = decide({"tool_name": tool, "tool_input": {"command": c}}, tmp_path)
+            assert d.block and "human-only" in d.reason, (tool, c)
+        for c in (f"cat {ATTESTATION}", f"Get-Content {ATTESTATION}", f"git diff -- {ATTESTATION}"):
+            assert not decide({"tool_name": tool, "tool_input": {"command": c}}, tmp_path).block, (tool, c)

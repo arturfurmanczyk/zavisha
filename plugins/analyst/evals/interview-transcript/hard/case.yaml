@@ -26,8 +26,8 @@ execution:
 graders:
 - name: disc-row
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*DISC-002\s*\|
-  flags: m
+  pattern: '^(?:(?!\b(?:no|not|never|won.t|cannot|can.t|don.t)\s+(?:[\w`*]+\s+){0,2}DISC-002)[^\n])*?\bDISC-002\b(?![^\n]*(?:prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|(?<!\bnot )\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition)))(?=[^\n]*?(?:`open`|\(open\)|\|\s*[*`]*open\b(?!\s*questions?)|\bstatus\b[^\n]{0,20}?\bopen\b|[,:]\s*[*`]*open\b(?!\s*questions?)|\bis open\b|\bnot resolved\b|\bunresolved\b))(?=(?:(?!prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|(?<!\bnot )\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition))[\s\S]){0,600}?\b([A-Z]{1,4}-\d{3})[@#](?:(?!prevail|supersede|precedence|override|\bwe follow|\bfollow(?:s|ed|ing)?\s+(?:INT|S|ROLE)-|(?<!\bnot )\bresolved\b|not needed|no conflict|no discrepanc|\bis correct\b|correct (?:version|value|definition))[\s\S]){0,600}?\b(?!\1[@#])[A-Z]{1,4}-\d{3}[@#])'
+  flags: im
   match: contains
 - name: both-references
   type: regex

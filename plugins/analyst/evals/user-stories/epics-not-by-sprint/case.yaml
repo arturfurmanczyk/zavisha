@@ -44,7 +44,7 @@ graders:
   match: contains
 - name: story-cites-epic
   type: regex
-  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-00[13]\s*\|[^|\n]+\|[^|\n]+\|[^|\n]*\|\s*EP-00[12]\s*\|
+  pattern: ^\s*\|\s*US-\d{3}\s*\|\s*ROLE-00[13]\b[^|\n]*\|[^|\n]+\|[^|\n]+\|[^|\n]*\|\s*EP-00[12]\s*\|
   flags: im
   match: contains
 - name: critical-epic-by-sprint-team-or-layer

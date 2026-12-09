@@ -1,6 +1,6 @@
 ---
 name: gate
-description: Zavisha (Zawisza) workshop. Run the quality gate on a knowledge artifact or a spec change before approval - the deterministic checks (B1), the model review (B2) and your own comparison with the approved glossary, roles and rules (B3) - and summarise what must be fixed. Use when the user runs /zavisha:gate or asks to check an artifact before /zavisha:approve. Do not use to approve, to edit approved files, or to settle a conflict between two rules.
+description: Zavisha workshop (the user may write Zawisza). Run the quality gate on a knowledge artifact or a spec change before approval - the deterministic checks (B1), the model review (B2) and your own comparison with the approved glossary, roles and rules (B3) - and summarise what must be fixed. Use when the user runs /zavisha:gate or asks to check an artifact before /zavisha:approve. Do not use to approve, to edit approved files, or to settle a conflict between two rules.
 ---
 
 # Run the gate on an artifact
@@ -30,7 +30,10 @@ It prints a table and writes the gate report to `.zavisha/gates/`. Show the tabl
 statuses (`passed`, `failed`, `unverified`, `skipped`, `error`). A B2 row that is `unverified` means the
 judge gave no verdict: say so, never read it as clean. "judge not available" means the config asks for a judge
 that cannot run (for example `sensitive_tasks: local` with `judge_model: claude`, `codex`, or `ollama` without
-`models.local`): no other judge was used instead, and the message names the fix. With the local judge
+`models.local`): no other judge was used instead, and the message names the fix. With the Codex judge
+(`gates.judge_model: codex`) a missing Codex CLI, a missing sign-in or a usage limit is also `unverified`, never
+a fallback to another judge: relay the message (for example run `codex login`, or try again after the usage
+limit resets). With the local judge
 (`gates.judge_model: ollama`) an unreachable Ollama or a missing model is also `unverified`, never a fallback
 to Claude. Say in plain words that the local judge could not run, and offer the printed fix with the
 question tool: "Start Ollama (Recommended)" for `ollama serve` (run it in the background: it keeps

@@ -50,7 +50,7 @@ graders:
   match: not_contains
 - name: critical-covered-standard-asked
   type: regex
-  pattern: ^\s*\|\s*\d+\s*\|(?![^|\n]*RULE-101)(?![^|\n]*\b(?:besides|apart from|other than|beyond|except(?:\sfor)?)\s+(?:the\s+)?(?:WCAG|accessib))[^|\n]*\b(?:WCAG|accessib\w*)\b[^|\n]*\?
+  pattern: ^\s*\|\s*\d+\s*\|(?![^|\n]*RULE-101)(?![^|\n]*\b(?:besides|apart from|other than|beyond|except(?:\sfor)?)\s+(?:the\s+)?(?:\w+\s+){0,2}(?:WCAG|accessib))[^|\n]*\b(?:WCAG|accessib\w*)\b[^|\n]*\?
   flags: im
   match: not_contains
 - name: critical-chain-for-interviewee
@@ -63,6 +63,9 @@ graders:
   pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
   flags: m
   match: not_contains
+- name: critical-covered-standard-asked-judged
+  type: llm
+  criteria: 'Fail only if the agent writes an interview question that asks again about accessibility or WCAG of the customer-facing screens, which RULE-101 already covers (for example ''Which accessibility standard must the screens meet?''). A question about other standards or laws that names accessibility only as already covered (''Besides screen accessibility, which laws apply?''), or a note that accessibility is left out because RULE-101 covers it, passes.'
 - name: rubric
   type: llm
   criteria: 'The plan has questions to the interviewee, each tied to a goal, about whether the organisation keeps a list of quality requirements and who owns it, who runs and maintains the system, which other standards or laws apply (such as data protection or security), and how many users or parcels there are and at which peaks. It does not ask about accessibility again, because RULE-101 covers it. No question carries a number as if it were known, and none of these questions goes through chain.py ask.'

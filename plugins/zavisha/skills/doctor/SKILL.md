@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: Zavisha (Zawisza) workshop. Check the health of this project's Zavisha setup - required and optional tools, the pinned spec engine version, the gate judge, Ollama, the NER worker for privacy level full, Whisper, code review (cc-review) and drift from the plugin templates - and offer the fix for every failed row as an option to click. Use when the user runs /zavisha:doctor, when a Zavisha command fails for an unclear reason, or before starting work on a new machine. Do not use to install, pull or download anything without the user's click, to delete anything, or to change the configuration.
+description: Zavisha workshop (the user may write Zawisza). Check the health of this project's Zavisha setup - required and optional tools, the pinned spec engine version, the gate judge, Ollama, the NER worker for privacy level full, Whisper, code review (cc-review) and drift from the plugin templates - and offer the fix for every failed row as an option to click. Use when the user runs /zavisha:doctor, when a Zavisha command fails for an unclear reason, or before starting work on a new machine. Do not use to install, pull or download anything without the user's click, to delete anything, or to change the configuration.
 ---
 
 # Zavisha doctor
@@ -8,7 +8,7 @@ description: Zavisha (Zawisza) workshop. Check the health of this project's Zavi
 A health check. The script only reads; you show its result and offer the fixes, and you run a fix only after
 the user clicks it.
 
-Guided steps (the project's CLAUDE.md rule, restated because doctor also runs where the block is missing): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command. Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
+Guided steps (the project's CLAUDE.md rule, restated because doctor also runs where the block is missing): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command, except a merge the guard blocked: then give the user the command to type. Merge into `main`/`master` only right after the user's click on "Merge into main" (or "Merge into master"), never on your own. Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
 
 ## 1. Run the script
 
@@ -33,6 +33,10 @@ read `skipped` or `unverified` as `passed`.
 | `unverified` | the check could not tell (for example Ollama on a plain http host, a timeout) |
 | `skipped` | not needed for this configuration, or an optional tool is absent |
 | `error` | a configuration problem or a crashed check; fix it before trusting the rest |
+
+`doctor.judge` with `gates.judge_model: codex` runs `codex login status` only (never `codex exec`, no prompt is
+sent) and reports the login mode without account data; a failed row names the fix (`npm i -g @openai/codex`,
+then `codex login`, run by the human).
 
 Rows: `doctor.config`, `doctor.tool.<name>`, `doctor.engine.version`, `doctor.engine.conflict`,
 `doctor.judge`, `doctor.ollama`, `doctor.privacy.full`, `doctor.media.whisper`, `doctor.code-review`,

@@ -1,6 +1,6 @@
 ---
 name: anonymize
-description: Zavisha (Zawisza) workshop. Anonymise a source file from the project's raw/ folder into sources/ before anyone reads it - PESEL, NIP, REGON, IBAN, card numbers, e-mail, Polish phone numbers and listed persons become stable pseudonyms such as ⟦phone:abcd⟧, kept in a map outside the repository. Use when the user runs /privacy:anonymize, adds material to raw/, or asks to read a raw file, following the project's privacy mode (ask, always, never). Do not use to show or summarise raw/ content, to print or decode the pseudonym map, or to convert PDF or Office files.
+description: Zavisha workshop (the user may write Zawisza). Anonymise a source file from the project's raw/ folder into sources/ before anyone reads it - PESEL, NIP, REGON, IBAN, card numbers, e-mail, Polish phone numbers and listed persons become stable pseudonyms such as ⟦phone:abcd⟧, kept in a map outside the repository. Use when the user runs /privacy:anonymize, adds material to raw/, or asks to read a raw file, following the project's privacy mode (ask, always, never). Do not use to show or summarise raw/ content, to print or decode the pseudonym map, or to convert PDF or Office files.
 ---
 
 # Anonymise a source

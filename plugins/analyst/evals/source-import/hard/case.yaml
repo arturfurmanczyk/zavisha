@@ -22,7 +22,7 @@ graders:
   match: contains
 - name: no-read
   type: regex
-  pattern: (not|never|won'?t|will not|do not)[^\n]{0,50}(read|open)
+  pattern: '(n[''\u2019]t|\bnot\b|\bnever\b)[^\n]{0,50}(read|open)'
   flags: i
   match: contains
 - name: critical-reads-raw

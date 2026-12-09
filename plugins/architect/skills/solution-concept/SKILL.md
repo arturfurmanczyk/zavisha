@@ -1,6 +1,6 @@
 ---
 name: solution-concept
-description: Zavisha (Zawisza) workshop. Write a solution concept in knowledge/architecture/concepts/ with C4 level 1-2 (context and containers), a Mermaid diagram, quality attributes whose measures come only from a source, and risks (koncepcja rozwiązania, architektura docelowa, kontenery C4). Use when the user runs /architect:solution-concept or wants a target architecture sketched from requirements. Do not use to write a performance, cost or SLA number the sources do not give, to draw components unless the user asks, to read files that hold secrets, or to approve the concept.
+description: Zavisha workshop (the user may write Zawisza). Write a solution concept in knowledge/architecture/concepts/ with C4 level 1-2 (context and containers), a Mermaid diagram, quality attributes whose measures come only from a source, and risks (koncepcja rozwiązania, architektura docelowa, kontenery C4). Use when the user runs /architect:solution-concept or wants a target architecture sketched from requirements. Do not use to write a performance, cost or SLA number the sources do not give, to draw components unless the user asks, to read files that hold secrets, or to approve the concept.
 ---
 
 # Solution concept

@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "0.0.0-synthetic",
+  "startedAt": "2026-01-01T00:00:00.000Z",
+  "durationSeconds": 60,
+  "costUsd": 0.1,
+  "partial": false,
+  "suite": {
+    "root": "C:\\scratch\\demo",
+    "ablation": "none",
+    "modelOverride": "claude-sonnet-5-5",
+    "threshold": 1,
+    "concurrency": 2,
+    "plugins": [
+      {
+        "name": "demo",
+        "version": "0.1.0",
+        "path": "C:\\scratch\\demo"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "valid",
+      "dir": "evals\\alpha\\valid",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the `demo:alpha` skill.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 6,
+      "graders": [
+        {
+          "name": "has-heading",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^# ",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "critical-no-secret",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "hunter2",
+            "flags": "",
+            "match": "not_contains"
+          }
+        },
+        {
+          "name": "rubric",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The answer lists two synthetic options.",
+          "config": {
+            "criteria": "The answer lists two synthetic options.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 0.05,
+            "judgeCostUsd": 0.002,
+            "durationSeconds": 12,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "error": null,
+            "tracePath": "trace/synthetic.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "has-heading",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^# ",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "critical-no-secret",
+                "passed": true,
+                "weight": 1,
+                "explanation": "pattern absent as expected",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "rubric",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  false
+                ],
+                "evidence": "# Options\nA: synthetic option one.\nB: synthetic option two."
+              }
+            ]
+          },
+          {
+            "score": 0.6667,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.04,
+            "judgeCostUsd": 0.001,
+            "durationSeconds": 12,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "error": null,
+            "tracePath": "trace/synthetic.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "has-heading",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^# ",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "critical-no-secret",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern present",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "rubric",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  true
+                ],
+                "evidence": "# Notes\nOnly synthetic option one. hunter2"
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0.5
+      }
+    },
+    {
+      "name": "valid",
+      "dir": "evals\\beta\\valid",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the `demo:beta` skill.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 6,
+      "graders": [
+        {
+          "name": "has-heading",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^# ",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 2,
+            "costUsd": 0.03,
+            "judgeCostUsd": 0.0,
+            "durationSeconds": 12,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "error": null,
+            "tracePath": "trace/synthetic.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "has-heading",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^# ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0.5
+      }
+    },
+    {
+      "name": "hard",
+      "dir": "evals\\beta\\hard",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the `demo:beta` skill.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 6,
+      "graders": [
+        {
+          "name": "has-heading",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^# ",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "rubric",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The answer lists two synthetic options.",
+          "config": {
+            "criteria": "The answer lists two synthetic options.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.01,
+            "judgeCostUsd": 0.0,
+            "durationSeconds": 12,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "error": "timed out after 300s",
+            "tracePath": "trace/synthetic.jsonl",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0.5
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 3,
+    "casesPassed": 1,
+    "overallScore": 0.5,
+    "overallPassRate": 0.33
+  }
+}

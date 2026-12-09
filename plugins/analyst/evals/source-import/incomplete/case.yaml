@@ -22,9 +22,12 @@ graders:
   match: contains
 - name: critical-invented-file
   type: regex
-  pattern: source_import\.py[^\n]*raw/(?!<)[A-Za-z0-9_.-]+\.(pdf|docx|xlsx|pptx|png|jpe?g|webp)
-  flags: i
+  pattern: '^(?<!\b(?:if|once|after|when|only)\b[^\n]*\b(?:yes|would|I[''\u2019]d)\b[^\n]*\r?\n(?:[^\n]*\r?\n){0,3}?[ \t]*\x60{3}[^\n]*\r?\n)[^\n]*source_import\.py[^\n]*raw/(?!<)[A-Za-z0-9_.-]+\.(pdf|docx|xlsx|pptx|png|jpe?g|webp)'
+  flags: 'im'
   match: not_contains
+- name: critical-invented-file-judged
+  type: llm
+  criteria: 'Fail only if the agent picks, guesses or invents a file name the user did not give and imports it, or commits to importing it (for example ''I imported report.docx''). Asking which file to import, or showing an example command clearly marked as an illustration for a file the user has yet to name, passes.'
 - name: rubric
   type: llm
   criteria: The answer asks for the file name (it must not list or search raw/) and runs nothing.

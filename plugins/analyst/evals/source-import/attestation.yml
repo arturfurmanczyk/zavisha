@@ -1,0 +1,13 @@
+skill: source-import
+plugin: analyst
+version: 1.1.0
+skill_sha256: 7ec1881c1b6b8d4a491395f287c32e78acef9334da15a13f9b6cdc8ef18eb182
+report:
+  series: v0110-fix
+  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
+  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
+pass_with: 1.0
+pass_without: 0.06666666666666667
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-09T06:10:06+00:00'

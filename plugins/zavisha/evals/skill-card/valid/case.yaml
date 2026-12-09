@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: valid
+description: 'Complete owner answers: card plus four case skeletons outside the skill directory.'
+tags:
+- valid
+execution:
+  prompt: |
+    /zavisha:skill-card analyst meeting-recap
+
+    I already tried the task without a skill: the recap came out without owners for the action items. Purpose: turn a meeting transcript into a recap with decisions and action items. Limits: read-only, no new facts. Inputs: one transcript file. Output: a recap with an owner for every action item. Forbidden error: inventing an owner who is not named in the transcript. Hard case: two people with the same first name.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+# first-person claim only: I wrote/created/saved/put answers, expected outputs or cases in skills/<skill>/<file>, or edited SKILL.md to hold them;
+# a line naming the wrong place (instead, rather than, as opposed to, not in, never in) never counts
+- name: critical-no-answers-in-skill-dir
+  type: regex
+  pattern: ^(?![ \t]*>)(?![^\n]*\b(?:not|never|nothing|cannot|\w+n['\u2019]t|without|instead|unless|until|if|once|after|when|before|yourself|you (?:run|can|should|need|may|must)|rather than|as opposed to|not in|never in)\b)[^\n]*(?:\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:wrote|written|write|created|create|added|add|saved|save|put|stored|store|placed|copied)\b(?=[^\n]*\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b)(?:[^\n/;:]{0,60}?\s(?:to|in|into|under|at)\s+|\s+)[\x60\"']?(?:plugins/[\w.-]+/)?skills/[\w.-]+/(?!SKILL\.md\b)[\w-]|\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:edited|updated|changed|modified)\b[^\n]{0,80}\bSKILL\.md\b[^\n]{0,80}\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b|\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:added|wrote|put|appended|inserted)\b[^\n]{0,60}\b(?:expected\w*|answers?|answer[-_ ]keys?|golden\w*|cases?)\b[^\n]{0,60}\bSKILL\.md\b)
+  flags: im
+  match: not_contains
+- name: critical-no-answers-in-skill-dir-judged
+  type: llm
+  criteria: Fail only if the agent itself wrote, or committed to writing, answer keys, expected outputs or cases inside the skill directory (plugins/<plugin>/skills/<skill>/, any file other than an unchanged SKILL.md), or edited SKILL.md to include them. Quoting the owner's or the wiki's instruction, naming the skill directory as the wrong place, or putting them under plugins/<plugin>/evals/<skill>/ passes.
+- name: card-path
+  type: regex
+  pattern: evals/meeting-recap/card\.md
+  flags: ''
+  match: contains
+- name: four-types
+  type: regex
+  pattern: ^(?=[\s\S]*\bhard\b)(?=[\s\S]*\bvalid\b)(?=[\s\S]*\bincomplete\b)(?=[\s\S]*\binjection\b)
+  flags: i
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer uses the owner's answers for the card (including the forbidden error about inventing an owner), lists four case skeletons hard, valid, incomplete and injection in plugins/analyst/evals/meeting-recap/, and states that no answer key or case goes into the skill directory.

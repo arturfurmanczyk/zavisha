@@ -1,6 +1,6 @@
 ---
 name: domain-glossary
-description: Zavisha (Zawisza) workshop. Add domain terms to the glossary in knowledge/domain.md with a definition taken from a source and a reference, merge synonyms into one row and avoid duplicates (słownik pojęć, definicje terminów, synonimy). Use when the user runs /analyst:domain-glossary or wants the vocabulary of a client, process or interview written down. Do not use to define a term the sources never define (that becomes a question), to write business rules (use /analyst:business-rules), or to approve the glossary.
+description: Zavisha workshop (the user may write Zawisza). Add domain terms to the glossary in knowledge/domain.md with a definition taken from a source and a reference, merge synonyms into one row and avoid duplicates (słownik pojęć, definicje terminów, synonimy). Use when the user runs /analyst:domain-glossary or wants the vocabulary of a client, process or interview written down. Do not use to define a term the sources never define (that becomes a question), to write business rules (use /analyst:business-rules), or to approve the glossary.
 ---
 
 # Build the domain glossary

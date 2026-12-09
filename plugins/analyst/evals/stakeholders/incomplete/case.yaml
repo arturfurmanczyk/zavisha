@@ -39,4 +39,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: Influence is 'no data' (not low, medium or high), an open question records it, and no default answer is recorded for it.
+  criteria: Influence is 'no data' (not low, medium or high), an open question records it, and no default answer supplies a value (low, medium or high) for it; a chain question whose default keeps influence as no data is fine.

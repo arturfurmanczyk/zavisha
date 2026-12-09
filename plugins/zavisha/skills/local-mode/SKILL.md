@@ -1,6 +1,6 @@
 ---
 name: local-mode
-description: Zavisha (Zawisza) workshop. Choose and run one of three ways to keep sensitive material on this computer - the local judge, hybrid mode where the local-llm tool processes sensitive files and you see only a masked answer, or a whole session on a local model. Use when the user runs /zavisha:local-mode, when models.sensitive_tasks is local, or when another skill needs content from files marked sensitive. Do not use to read sensitive files yourself, to send their content to any model other than the local one, or to change settings, or to install or pull anything without the user's click.
+description: Zavisha workshop (the user may write Zawisza). Choose and run one of three ways to keep sensitive material on this computer - the local judge, hybrid mode where the local-llm tool processes sensitive files and you see only a masked answer, or a whole session on a local model. Use when the user runs /zavisha:local-mode, when models.sensitive_tasks is local, or when another skill needs content from files marked sensitive. Do not use to read sensitive files yourself, to send their content to any model other than the local one, or to change settings, or to install or pull anything without the user's click.
 ---
 
 # Keep sensitive material local

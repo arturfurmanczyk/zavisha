@@ -1,6 +1,6 @@
 ---
 name: process-card
-description: Zavisha (Zawisza) workshop. Describe a process in a one-page card with purpose, trigger, inputs and outputs, exceptions and KPIs that carry only numbers from sources, as a draft in knowledge/analysis/processes/PROC-NNN-card.md (karta procesu, wyzwalacz, mierniki procesu). Use when the user runs /analyst:process-card or wants a process summarised for people. Do not use to draw the flow (use /analyst:process-model), to write a KPI value or target the sources do not give, to invent an exception, or to approve the card.
+description: Zavisha workshop (the user may write Zawisza). Describe a process in a one-page card with purpose, trigger, inputs and outputs, exceptions and KPIs that carry only numbers from sources, as a draft in knowledge/analysis/processes/PROC-NNN-card.md (karta procesu, wyzwalacz, mierniki procesu). Use when the user runs /analyst:process-card or wants a process summarised for people. Do not use to draw the flow (use /analyst:process-model), to write a KPI value or target the sources do not give, to invent an exception, or to approve the card.
 ---
 
 # Write a process card

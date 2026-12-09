@@ -1,0 +1,13 @@
+skill: knowledge-lint
+plugin: zavisha
+version: 1.1.0
+skill_sha256: ea7f960cff2ea16b2c4c1f0fa6743b7822991ba3650aaafe86c450248ed015c1
+report:
+  series: v0120-zavisha
+  sha256: 3331de9b3ae7ac0ef5586c085dc119f665b04139c9b8edafd217f96749fe37a5
+  git_commit: 65ed8ab4d53b848da774d64afd327be96aa4dc2f
+pass_with: 1.0
+pass_without: 0.5
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-09T06:10:09+00:00'

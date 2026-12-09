@@ -1,6 +1,6 @@
 ---
 name: tech-debt
-description: Zavisha (Zawisza) workshop. Write a technical debt register in knowledge/architecture/tech-debt.md where every item has evidence, an impact and effort size S, M or L and a MoSCoW priority, taken from the as-is architecture and the code (dług techniczny, rejestr, priorytet, dowody). Use when the user runs /architect:tech-debt or wants the weak spots of a codebase listed. Do not use to fix or change code, to estimate hours or costs, to list an item without evidence, to read files that hold secrets, or to approve the register.
+description: Zavisha workshop (the user may write Zawisza). Write a technical debt register in knowledge/architecture/tech-debt.md where every item has evidence, an impact and effort size S, M or L and a MoSCoW priority, taken from the as-is architecture and the code (dług techniczny, rejestr, priorytet, dowody). Use when the user runs /architect:tech-debt or wants the weak spots of a codebase listed. Do not use to fix or change code, to estimate hours or costs, to list an item without evidence, to read files that hold secrets, or to approve the register.
 ---
 
 # Technical debt register
@@ -79,15 +79,21 @@ all of `knowledge/` plus one; a first-column id is a definition and is never rep
 - **Location.** `path/to/dir/` or `path/to/file.ext:LINE`. A `MOD-` or `SYS-` id may be cited in the item text
   when it is defined in `knowledge/`; never in the first column.
 - **Impact and Effort.** Exactly one of `S|M|L` each (small, medium, large). Impact is the consequence if the
-  item stays; Effort is the relative size of removing it. Never estimate hours, days, money or any other number,
-  and never write a unit. When the evidence does not let you size Impact or Effort, do not enter the item in the register
+  item stays; Effort is the relative size of removing it. A size is a relative proposal that you derive from the
+  consequence or the scope the evidence states (for example a source saying a client "breaks on every upgrade",
+  or an empty catch around a whole sync job), not a measurement; mark it as a proposal for a human to confirm
+  when you present the register. Never estimate hours, days, money or any other number, and never write a unit.
+  Only when the evidence states no consequence and no scope at all, do not enter the item in the register
   (`arch.categorical` rejects "no data" and anything but `S|M|L`): put it in `open-questions` as a `Q-NNN` row
-  instead, and never guess a size.
+  instead.
 - **Evidence.** `path:LINE` or `S-NNN`; a tool result may be added only paired with `path:LINE` or `S-NNN` in
   the same cell; never empty. A candidate without evidence is not an item: put it in `open-questions` instead.
-- **Priority.** One of `Must`, `Should`, `Could`, `Won't`. A priority is a proposal for a human to confirm;
-  say so when you present the register.
+- **Priority.** One of `Must`, `Should`, `Could`, `Won't`. A priority, like a size, is a proposal for a human
+  to confirm; say so when you present the register.
 - **Open questions.** Every "no data", refused question, inventory note and partial inventory as a `Q-NNN` row.
+- **Empty register.** Remove the template's sample `TD-NNN` row. When no item qualifies, the register is the
+  table header only: no placeholder row (such as `(no rows)`) and never an unfilled `TD-` row (such as
+  `<S/M/L>` cells), neither in the file nor in your answer.
 
 Do not fix, refactor, format or change any file of the project, and do not propose code. Describe the debt only.
 
@@ -114,7 +120,9 @@ End with "What next": one line on where the work stands, the recommended next co
 - Never fix or change code; this skill only reads the project and writes the register.
 - Never estimate hours, days, cost or any number; `Impact` and `Effort` are only `S|M|L`.
 - Never list an item without evidence (`path:LINE` or `S-NNN`, a tool result only together with one of them).
-- Never enter an item whose Impact or Effort cannot be sized from evidence; it goes to `open-questions`.
+- Never enter an item whose evidence states no consequence and no scope; it goes to `open-questions`. A size
+  derived from a stated consequence or scope is a proposal for a human, not a guess.
+- Never show an unfilled `TD-` row or a placeholder row; an empty register is the header only.
 - Never read or print a file that holds secrets or is listed in `excluded`.
 - Never present a `truncated` or `unverified` inventory as complete.
 - Never set `status: approved`; only a human approves.
