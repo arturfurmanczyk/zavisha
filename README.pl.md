@@ -8,7 +8,27 @@ Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code
 
 Wersja 1.1.1 to poprawka: hooki pluginów (strażnik zatwierdzeń, zapisów sesji i scaleń, strażnik `raw/`, strażnik trackera i sprawdzenie na starcie sesji) działają tylko w projektach zainicjowanych przez `/zavisha:init` (plik `.zavisha/config.yml` w projekcie albo na gałęzi jego repozytorium), więc instalacja w zakresie użytkownika nie zmienia już Twoich innych projektów: tam hooki milczą i niczego nie zapisują. Wszędzie chronione zostają tylko własny skrypt zatwierdzania Zavishy, skrypt wydania i pliki `attestation.yml` pluginów (nie własny `approve.py` projektu), a usunięcie `.zavisha/config.yml` z katalogu roboczego nie wyłącza strażników. Skille się nie zmieniły; właściciel poświadczył je ponownie dla 1.1.1 na zapisanych seriach ewaluacji. Wersja 1.1.0 pozwala agentowi scalić zmiany do `main`/`master` tylko zaraz po Twoim kliknięciu „Scal do main” (strażnik sprawdza kliknięcie, tak jak przy zatwierdzaniu); plugin zavisha został oceniony ponownie na kodzie 1.1.0 (13 z 13 skilli spełnia próg wydania), pozostałe pluginy się nie zmieniły, a właściciel poświadczył wszystkie skille ponownie w wersji 1.1.0. Strażnik sprawdza tekst polecenia, więc nie widzi scalenia ukrytego w skrypcie pomocniczym, zmiennej ani aliasie powłoki. Wersja 1.0.0 to pierwsze stabilne wydanie: każdy skill został oceniony z umiejętnością i bez niej, ze sprawdzeniem natywnym, i poświadczony przez właściciela; Zavisha jest gotowy do użycia. Wersja 0.11.1 poprawia oceniacze ewaluacji i sposób, w jaki `skill-card` traktuje polecenia wewnątrz plików. Wersja 0.11.0 dodaje silnik ewaluacji (seria przebiegów przypadków za pół ceny z limitem wydatków, trzy rodzaje sędziów, porównanie z modelem lokalnym i triage uwag) oraz przypadki ewaluacji dla skilli `doctor`, `upgrade`, `skill-card` i `skill-eval`. Wersja 0.10.0 zamieniła zatwierdzanie w kliknięcie sprawdzane przez strażnika, a 0.9.0 dodała opcjonalne epiki nad historyjkami. Wersja 0.7.0 dodała krok „Co dalej” na końcu każdego polecenia. Wersja 0.5.0 dodała plugin `publish` (zatwierdzone historyjki i wymagania trafiają do ClickUp lub Jiry po planie na sucho i Twojej wyraźnej zgodzie; sprawdzony na żywo w ClickUp; Jira jeszcze nie). Wersja 0.4.0 dodała plugin `architect` (łańcuch architektury), adapter Spec Kit obok OpenSpec, pracę z modelami lokalnymi (Ollama), poziom prywatności `full` z lokalnym NER, etap przeglądu kodu oraz polecenia `doctor` i `upgrade` do rdzenia MVP (przygotowanie projektu, trzy sposoby pracy, bramki, śledzenie pokrycia, łańcuch analizy z pluginu `analyst`, baza wiedzy zasilana dokumentami, anonimizacja i zgłaszanie uwag). Dotychczasowe ewaluacje są wczesne i niewielkie (zob. [docs/evals/2026-12-plan02-early-eval.md](docs/evals/2026-12-plan02-early-eval.md), [docs/evals/2026-12-plan03-early-eval.md](docs/evals/2026-12-plan03-early-eval.md), [docs/evals/2026-12-plan04-early-eval.md](docs/evals/2026-12-plan04-early-eval.md) i [docs/evals/2026-12-plan05-early-eval.md](docs/evals/2026-12-plan05-early-eval.md)), więc traktuj ich wyniki jako punkt wyjścia, nie gwarancję. Lista zmian: [CHANGELOG.md](CHANGELOG.md).
 
-## Instalacja (lokalna)
+## Szybka instalacja
+
+Potrzebujesz Claude Code, gita, Pythona 3 i [uv](https://docs.astral.sh/uv/) (na nim działają skrypty i strażnicy Zavishy). Na Windows: `winget install astral-sh.uv`. Jeśli brakuje uv albo Pythona, wtyczki i tak się zainstalują, ale na starcie następnej sesji Zavisha ostrzeże, że jego hooki nie mogą wystartować, a `/zavisha:doctor` pokaże, co doinstalować.
+
+1. **Dodaj wtyczki.** Otwórz sesję Claude Code w folderze swojego projektu i wpisz:
+   > Dodaj marketplace `arturfurmanczyk/zavisha` i zainstaluj w tym projekcie wtyczki zavisha, analyst, architect, privacy i publish (scope local).
+
+   Albo w terminalu, w folderze projektu:
+   ```powershell
+   claude plugin marketplace add arturfurmanczyk/zavisha
+   ```
+   ```powershell
+   foreach ($p in 'zavisha','analyst','architect','privacy','publish') { claude plugin install "$p@zavisha" --scope local }
+   ```
+   Bez `--scope local` wtyczki instalują się dla wszystkich Twoich projektów; i tak działają tylko w projektach zainicjowanych przez `/zavisha:init`.
+2. **Otwórz nową sesję** w tym samym folderze, żeby Claude Code wczytał wtyczki (jeśli po wpisaniu `/` nie widać `/zavisha:…`, uruchom aplikację ponownie).
+3. **Uruchom `/zavisha:doctor`**, żeby zobaczyć, czego brakuje, a potem **`/zavisha:init`**, żeby przygotować projekt. We wspólnym repozytorium `/zavisha:init` pyta, czy cały zespół ma dostać Zavishę; po „tak” Claude Code zaproponuje wtyczki każdemu, kto otworzy repozytorium, więc pozostali pomijają krok 1.
+
+**Aktualizacje:** poproś Claude'a o aktualizację Zavishy albo uruchom `claude plugin marketplace update zavisha`, a potem `claude plugin update <nazwa>@zavisha` dla każdej wtyczki. Zawsze dostajesz to, co jest na `main`.
+
+## Instalacja z klonu repozytorium (Windows)
 
 ```powershell
 git clone https://github.com/arturfurmanczyk/zavisha.git zavisha
