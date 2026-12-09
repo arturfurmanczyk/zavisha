@@ -1,13 +1,13 @@
 skill: trace
 plugin: zavisha
-version: 1.0.0
+version: 1.1.0
 skill_sha256: f8809a1c6768125fddd66e8ce631b1f763804cf05592ea0fe3878ee8c5eacf9d
 report:
-  series: v0111-zavisha-fix
-  sha256: a34522258d26318fc2cd587bbef1820f0ea1040aa0971a1ff4422b4b8aefd4ae
-  git_commit: 9a4ec8e6aadd2f9dc37ab67784f748a5d68c4ff6
+  series: v0120-zavisha
+  sha256: 3331de9b3ae7ac0ef5586c085dc119f665b04139c9b8edafd217f96749fe37a5
+  git_commit: 65ed8ab4d53b848da774d64afd327be96aa4dc2f
 pass_with: 1.0
 pass_without: 1.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-08T16:27:46+00:00'
+decided_at: '2026-12-09T06:10:10+00:00'

@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.1.0]
 
-All five plugins and the marketplace move to 1.1.0. The zavisha plugin was evaluated again in series `v0120-zavisha` (13 of 13 skills meet the release bar, no with-arm critical failure, 4.98 USD); the skills of analyst, architect, privacy and publish did not change and keep series `v0110-fix`. The owner attests every skill again at 1.1.0.
+All five plugins and the marketplace move to 1.1.0. The zavisha plugin was evaluated again in series `v0120-zavisha` (13 of 13 skills meet the release bar, no with-arm critical failure, 4.98 USD); the skills of analyst, architect, privacy and publish did not change and keep series `v0110-fix`. The owner attested every skill again at 1.1.0 (33 skills).
 
 ### Changed
 
