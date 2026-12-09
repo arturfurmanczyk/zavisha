@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.1.1]
+
+All five plugins and the marketplace move to 1.1.1. A fix release: no skill, eval case or card changed, so the skill digests are the same as in 1.1.0. The attestations for 1.1.1 are pending until the owner attests again on the stored series (`v0120-zavisha` for zavisha, `v0110-fix` for the others).
+
+### Fixed
+
+- The hooks act only in projects initialised with `/zavisha:init` (owner report 2026-12-09). The plugins are installed at user scope, so their hooks ran in every project: in a project never initialised, the merge-click guard blocked merges into `main`, the approval and transcript blocks fired, the `raw/` guard and the tracker guard ran, and the guard even wrote `.zavisha/state/merge-clicks.jsonl`. Now every hook entry point (`guard_hook.py`, `session_check.py`, `raw_guard_hook.py` in analyst and privacy, `tracker_guard.py`) first checks for `.zavisha/config.yml` in the project directory (`CLAUDE_PROJECT_DIR`, else the input `cwd`) or the input `cwd`, or a parent of either; when there is none it exits 0 at once, prints nothing and writes nothing. Inside an initialised project the behaviour is unchanged, including fail-closed on unreadable input; a `cwd` in a subfolder of an initialised project now counts as that project (the tracker guard used to check the folder itself only).
+- The shared check is `zavisha_core.project.zavisha_active`; `session_check.py` and `tracker_guard.py` run with plain `python` and keep an inline copy, which `tests/test_hook_scope.py` keeps equal to the core one.
+
+### Removed
+
+- The SessionStart hint "Zavisha is installed but this project is not initialised" is gone: in a project without `.zavisha/config.yml` the SessionStart hook is silent too.
+
 ## [1.1.0]
 
 All five plugins and the marketplace move to 1.1.0. The zavisha plugin was evaluated again in series `v0120-zavisha` (13 of 13 skills meet the release bar, no with-arm critical failure, 4.98 USD); the skills of analyst, architect, privacy and publish did not change and keep series `v0110-fix`. The owner attested every skill again at 1.1.0 (33 skills).
