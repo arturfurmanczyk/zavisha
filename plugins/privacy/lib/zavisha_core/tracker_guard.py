@@ -96,10 +96,13 @@ def claim(root: Path) -> tuple[bool, str]:
     return True, ""
 
 
-def decide(payload: dict, root: Path, now: datetime | None = None, *, claim_op: bool = True) -> tuple[Verdict, str]:
+def decide(payload: dict, root: Path, now: datetime | None = None, *, claim_op: bool = True,
+           in_scope: bool = False) -> tuple[Verdict, str]:
     """The verdict for one hook call. A matching write answers "ask" once per current operation: with `claim_op`
-    the marker is created here; the hook script passes False and claims only when its final verdict is ask."""
-    if not is_zavisha_project(root):
+    the marker is created here; the hook script passes False and claims only when its final verdict is ask.
+    `in_scope`: the hook already found the project initialised (also when a branch holds config.yml but the
+    working tree lost it), so the config.yml check here is skipped."""
+    if not in_scope and not is_zavisha_project(root):
         return "allow", ""
     name = payload.get("tool_name") if isinstance(payload, dict) else None
     if not isinstance(name, str) or not name:

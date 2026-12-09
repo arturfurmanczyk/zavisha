@@ -63,11 +63,15 @@ REASON_MARKER = (
     "such projects; agents cannot delete, move or rename it or the .zavisha folder. Editing config.yml stays "
     "allowed. If the user wants Zavisha removed from this project, they do it themselves."
 )
-# A delete, move or rename verb in a shell command (shell, PowerShell, git, Python one-liners).
+# A delete, move or rename verb in command position (at the start, or after ; & | ( or a newline, optionally after
+# sudo, xargs or cmd /c), so a commit message such as "move .zavisha notes" does not count; Python and .NET calls
+# count anywhere.
 _REMOVE_RE = re.compile(
-    r"\b(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|remove-item|move-item|rename-item|ri|mi|rni|"
-    r"git\s+(?:rm|mv|clean))\b|\bos\.(?:remove|unlink|rename|replace|rmdir|removedirs)\b|"
-    r"\bshutil\.(?:rmtree|move)\b|\.(?:unlink|rename|replace|rmdir)\(|\[io\.(?:file|directory)\]::(?:delete|move)",
+    r"(?:^|[;&|(\n{])\s*(?:sudo\s+|xargs\s+(?:-\S+\s+)*|cmd(?:\.exe)?\s+/[ck]\s+|&\s*)?"
+    r"(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|remove-item|move-item|rename-item|ri|mi|rni|"
+    r"git(?:\s+-c\s+\S+)*\s+(?:rm|mv|clean))\b"
+    r"|\bos\.(?:remove|unlink|rename|replace|rmdir|removedirs)\b|\bshutil\.(?:rmtree|move)\b"
+    r"|\.(?:unlink|rename|replace|rmdir)\(|\[io\.(?:file|directory)\]::(?:delete|move)",
     re.IGNORECASE)
 _ZAV_WORD_RE = re.compile(r"\.zav[a-z]*")
 _PATH_REST_RE = re.compile(r"/*([^\s\"'`;|&),]*)")
@@ -309,26 +313,67 @@ def _shell_markers(command: str, hook_input: dict, project_root: Path) -> GuardD
     return None
 
 
+# Outside an initialised project only Zavisha's own forms count: the plugin's scripts/approve.py or
+# scripts/skill_attest.py under a path naming zavisha (plugin cache, plugin root, plugins/zavisha/) or under
+# $CLAUDE_PLUGIN_ROOT, and the zavisha_core modules. A project's own approve.py or test_approve.py is not Zavisha's.
+_ZAVISHA_SCRIPT_RE = re.compile(
+    r"(?:zavisha[^\s\"'`;|&<>]*|claude_plugin_root\}?)[/\\]+scripts[/\\]+(approve|skill_attest)\.py", re.IGNORECASE)
+_ZAVISHA_APPROVAL_MODULES = ("zavisha_core.approval", "from zavisha_core import approval")
+_ZAVISHA_RELEASE_MODULES = RELEASE_MARKERS[1:]  # the zavisha_core release module, imported either way
+_ATTESTATION_WORD_RE = re.compile(r"[^\s\"'`;|&<>]*attestation\.yml", re.IGNORECASE)
+_EVALS_ATTESTATION_RE = re.compile(r"evals[/\\]+[^/\\\s\"']+[/\\]+attestation\.yml", re.IGNORECASE)
+
+
+def names_zavisha(text: str) -> bool:
+    """Loose check on raw hook input (fail-closed basis outside an initialised project): Zavisha's own approval or
+    release script, its modules, or an attestation.yml under evals/<skill>/."""
+    low = text.lower()
+    return bool(_ZAVISHA_SCRIPT_RE.search(low) or _EVALS_ATTESTATION_RE.search(low)
+                or any(m in low for m in _ZAVISHA_APPROVAL_MODULES + _ZAVISHA_RELEASE_MODULES))
+
+
+def _in_zavisha_plugin(target: Path) -> bool:
+    """An evals/<skill>/attestation.yml inside a Zavisha plugin tree: the plugin folder has .claude-plugin/ and the
+    vendored lib/zavisha_core/."""
+    plugin = target.parent.parent.parent
+    return (plugin / ".claude-plugin").is_dir() and (plugin / "lib" / "zavisha_core").is_dir()
+
+
 def decide_zavisha_markers(hook_input: dict, project_root: Path) -> GuardDecision:
-    """The checks that act in every project, initialised or not: the approval script, the release script and
-    attestation.yml under evals/. They match only Zavisha's own names, so they never fire on other work, and
-    removing .zavisha/config.yml cannot switch them off."""
+    """The checks that act outside initialised projects too: Zavisha's own approval script, its release script
+    and an attestation.yml under evals/ in a Zavisha plugin tree. They match only Zavisha's own forms (not any file
+    called approve.py), so they do not fire on other work, and removing .zavisha/config.yml cannot switch them off.
+    Inside an initialised project `decide` applies the 1.1.0 checks, which match the bare names."""
     if not isinstance(hook_input, dict):
         return GuardDecision(False)
     tool = hook_input.get("tool_name")
     tool_input = hook_input.get("tool_input")
     if not isinstance(tool_input, dict):
         return GuardDecision(False)
+    cwd = hook_input.get("cwd")
+    base = Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root)
     if tool in SHELL_TOOLS:
         command = tool_input.get("command")
         if not isinstance(command, str):
             return GuardDecision(False)
-        return _shell_markers(command, hook_input, project_root) or GuardDecision(False)
+        low = command.lower()
+        scripts = {m.group(1) for m in _ZAVISHA_SCRIPT_RE.finditer(low)}
+        if "skill_attest" in scripts or any(m in low for m in _ZAVISHA_RELEASE_MODULES):
+            return GuardDecision(True, REASON_RELEASE)
+        if ATTESTATION_FILE in low and _WRITE_RE.search(command):
+            for word in _ATTESTATION_WORD_RE.findall(command):
+                target = _resolve(word.replace("\\", "/"), base)
+                if _is_attestation(target) and _in_zavisha_plugin(target):
+                    return GuardDecision(True, REASON_RELEASE)
+        if "approve" in scripts or any(m in low for m in _ZAVISHA_APPROVAL_MODULES):
+            from . import approval_click  # late import: approval_click imports this module
+            return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        return GuardDecision(False)
     if tool in FILE_TOOLS:
         raw = next((tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str) and tool_input[k]), None)
         if raw is not None:
-            cwd = hook_input.get("cwd")
-            if _is_attestation(_resolve(raw, Path(cwd) if isinstance(cwd, str) and cwd else Path(project_root))):
+            target = _resolve(raw, base)
+            if _is_attestation(target) and _in_zavisha_plugin(target):
                 return GuardDecision(True, REASON_RELEASE)
     return GuardDecision(False)
 

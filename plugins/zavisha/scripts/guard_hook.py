@@ -10,11 +10,11 @@ a second permission dialog. Exit 0 with no JSON = no objection (the normal permi
 Fail closed for approvals, releases and merges into main/master: when the input mentions one and cannot be
 parsed, or the check raises, the hook blocks; for any other input those errors allow, so a broken hook does not
 stop ordinary work.
-Scope (1.1.1): the approval, release and attestation checks act in every project; they match only Zavisha's own
-names. Everything else acts only in a project initialised with /zavisha:init: .zavisha/config.yml in the project
-directory, the input cwd, or a parent of either; for a file tool also the target file's folders; for a merge also
-a branch of the repository that holds the marker (init's own merge from zavisha/init). Elsewhere the hook exits 0
-at once and prints nothing."""
+Scope (1.1.1): everything acts only in a project initialised with /zavisha:init: .zavisha/config.yml in the project
+directory, the input cwd, or a parent of either, or a branch of their git repository holding that file; for a file
+tool also the target file's folders. Elsewhere only Zavisha's own approval script, release script and plugin
+attestation files are checked (decide_zavisha_markers); for anything else the hook exits 0 at once and prints
+nothing."""
 from __future__ import annotations
 
 import json
@@ -24,23 +24,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core.guard import FAIL_CLOSED_MARKERS, SHELL_TOOLS, decide, decide_zavisha_markers  # noqa: E402
+from zavisha_core.guard import FAIL_CLOSED_MARKERS, decide, decide_zavisha_markers, names_zavisha  # noqa: E402
 from zavisha_core.merge_click import mentions_merge  # noqa: E402
-from zavisha_core.project import branch_initialised, target_in_project, zavisha_active  # noqa: E402
+from zavisha_core.project import target_in_project, zavisha_active  # noqa: E402
 
 
-def _zavisha_marker(text: str) -> bool:
-    """An approval, release or attestation marker in the lower-cased raw input: these checks act in every project."""
-    return any(m in text for m in FAIL_CLOSED_MARKERS)
-
-
-def _in_scope(data: dict, text: str) -> bool:
-    if zavisha_active(data) or target_in_project(data):
-        return True
-    if data.get("tool_name") not in SHELL_TOOLS or not mentions_merge(text):
-        return False
-    cwd = data.get("cwd")
-    return branch_initialised([os.environ.get("CLAUDE_PROJECT_DIR"), cwd if isinstance(cwd, str) else None])
+def _fail_closed(text: str, scoped: bool) -> bool:
+    """Fail-closed basis on the lower-cased raw input. In an initialised project: an approval or release marker, or
+    text that looks like a merge into main (R36b). Elsewhere: only Zavisha's own forms (names_zavisha)."""
+    if scoped:
+        return any(m in text for m in FAIL_CLOSED_MARKERS) or mentions_merge(text)
+    return names_zavisha(text)
 
 
 def main() -> int:
@@ -52,23 +46,23 @@ def main() -> int:
         sys.stderr.write(f"zavisha guard: cannot read hook input ({exc}); allowing\n")
         return 0
     text = raw_bytes.decode("utf-8", errors="replace").lower()
-    marker = _zavisha_marker(text)
-    # fail-closed basis: an approval or release marker, or text that looks like a merge into main (R36b)
-    approval = marker or mentions_merge(text)
     try:
         data = json.loads(raw_bytes.decode("utf-8"))
         if not isinstance(data, dict):
             raise ValueError("hook input is not a JSON object")
     except ValueError as exc:  # includes UnicodeDecodeError and JSONDecodeError
-        if not (marker or zavisha_active(None)):
+        scoped = zavisha_active(None)
+        approval = _fail_closed(text, scoped)
+        if not (scoped or approval):
             return 0
         if approval:
             sys.stderr.write(f"zavisha guard: cannot parse hook input that mentions approval, release or a merge ({exc}); blocking\n")
             return 2
         sys.stderr.write(f"zavisha guard: cannot parse hook input ({exc}); allowing\n")
         return 0
-    scoped = _in_scope(data, text)
-    if not (scoped or marker):
+    scoped = zavisha_active(data) or target_in_project(data)
+    approval = _fail_closed(text, scoped)
+    if not (scoped or approval):
         return 0
     cwd = data.get("cwd")
     env_root = os.environ.get("CLAUDE_PROJECT_DIR")

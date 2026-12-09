@@ -41,22 +41,48 @@ def environment_warnings(which: Callable[[str], str | None]) -> list[str]:
 # Inline copy of zavisha_core.project.zavisha_active (this hook runs with plain python and does not import
 # zavisha_core for it); tests/test_hook_scope.py keeps the two equal.
 def zavisha_active(hook_input: object) -> bool:
-    """True when `.zavisha/config.yml` exists in the project directory or the hook input `cwd`, or a parent of either.
+    """True when the project directory or the hook input `cwd` lies in a project initialised with Zavisha.
 
     The project directory is $CLAUDE_PROJECT_DIR, else the hook input `cwd`. Both are checked, so an agent that
-    changes directory out of an initialised project is still guarded. Errors count as not active.
+    changes directory out of an initialised project is still guarded. A folder counts when it or a parent holds
+    `.zavisha/config.yml`, or when it lies in a git repository where HEAD or a branch (local or remote-tracking)
+    holds `.zavisha/config.yml`. Git runs only in a repository without the file (two calls, 5 s timeout; a timeout
+    counts as initialised). Other errors count as not initialised.
     """
     try:
         cwd = hook_input.get("cwd") if isinstance(hook_input, dict) else None
         cwd = cwd if isinstance(cwd, str) and cwd else None
         project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+        repos: list[Path] = []
         for start in dict.fromkeys(s for s in (project, cwd) if s):
             try:
                 here = Path(start).resolve()
+                nearest = None  # the nearest repository; its branches decide below
                 for folder in (here, *here.parents):
                     if (folder / ".zavisha" / "config.yml").is_file():
                         return True
+                    if nearest is None and (folder / ".git").exists():
+                        nearest = folder
+                if nearest is not None and nearest not in repos:
+                    repos.append(nearest)
             except (OSError, ValueError, RuntimeError):
+                continue
+        for repo in repos:
+            try:
+                refs = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)",
+                                       "refs/heads", "refs/remotes"], capture_output=True, text=True,
+                                      timeout=5, stdin=subprocess.DEVNULL)
+                if refs.returncode != 0:
+                    continue
+                names = ["HEAD"] + [r for r in refs.stdout.split() if r and not r.endswith("/HEAD")]
+                batch = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch-check"],
+                                       input="".join(f"{r}:.zavisha/config.yml\n" for r in names),
+                                       capture_output=True, text=True, timeout=5)
+                if any(line.split()[1:2] == ["blob"] for line in batch.stdout.splitlines()):
+                    return True
+            except subprocess.TimeoutExpired:
+                return True
+            except (OSError, ValueError, subprocess.SubprocessError):
                 continue
     except Exception:
         return False

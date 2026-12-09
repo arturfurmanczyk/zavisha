@@ -25,7 +25,7 @@ GUARD = REPO / "plugins" / "zavisha" / "scripts" / "guard_hook.py"
 SESSION = REPO / "plugins" / "zavisha" / "scripts" / "session_check.py"
 TRACKER = REPO / "plugins" / "publish" / "scripts" / "tracker_guard.py"
 RAW = [REPO / "plugins" / p / "scripts" / "raw_guard_hook.py" for p in ("analyst", "privacy")]
-INLINE_COPIES = (SESSION,)  # runs with plain python: keeps its own copy of zavisha_active
+INLINE_COPIES = (SESSION, TRACKER)  # run with plain python: they keep their own copy of zavisha_active
 GIT = shutil.which("git")
 needs_git = pytest.mark.skipif(GIT is None, reason="git is not installed")
 
@@ -52,15 +52,7 @@ def test_inline_copies_match_core(path):
     assert _function_source(path) == _function_source(CORE)
 
 
-_TRACKER = _load(TRACKER)
-
-
-def _tracker_scope(data) -> bool:
-    """The tracker guard's own scope (one walk per root), which must agree with zavisha_active."""
-    return any(_TRACKER._project_root(r) is not None for r in _TRACKER._roots(data))
-
-
-IMPLEMENTATIONS = [project.zavisha_active, _load(SESSION).zavisha_active, _tracker_scope]
+IMPLEMENTATIONS = [project.zavisha_active] + [_load(p).zavisha_active for p in INLINE_COPIES]
 
 
 @pytest.fixture(params=IMPLEMENTATIONS, ids=["core", "session_check", "tracker_guard"])
@@ -162,7 +154,7 @@ def _always_cases(root: Path) -> list[tuple[str, Path, dict | bytes]]:
     attestation = root / "plugins" / "analyst" / "evals" / "adr" / "attestation.yml"
     return [
         ("approval script", GUARD, _bash(_approve(root), root)),
-        ("unparseable approval", GUARD, b"{not json " + f"{'approve'}.py".encode()),
+        ("unparseable approval", GUARD, b"{not json plugins/zavisha/scripts/" + f"{'approve'}.py".encode()),
         ("release script", GUARD, _bash("uv run --script plugins/zavisha/scripts/skill_attest.py attest", root)),
         ("write attestation", GUARD, {"tool_name": "Write", "cwd": str(root),
                                       "tool_input": {"file_path": str(attestation), "content": "skill: adr\n"}}),
@@ -204,7 +196,7 @@ def test_same_commands_block_in_an_initialised_repo(tmp_path, label):
 @pytest.mark.parametrize("label", ALWAYS)
 def test_approval_and_release_block_in_every_project(tmp_path, label):
     """C1: these names are Zavisha's own, so the checks need no scope and config.yml cannot switch them off."""
-    repo = _git_repo(tmp_path / "repo")
+    repo = _zavisha_plugin_tree(_git_repo(tmp_path / "repo"))
     _label, hook, payload = next(c for c in _always_cases(repo) if c[0] == label)
     before = _files(repo)
     for project_dir in (repo, None):
@@ -212,6 +204,52 @@ def test_approval_and_release_block_in_every_project(tmp_path, label):
         assert proc.returncode == 2 and proc.stderr, (label, project_dir, proc.stdout)
     assert not (repo / ".zavisha").exists()
     assert _files(repo) == before
+
+
+def _zavisha_plugin_tree(repo: Path) -> Path:
+    """Make repo/plugins/analyst look like a Zavisha plugin (.claude-plugin/ and the vendored lib/zavisha_core/)."""
+    (repo / "plugins" / "analyst" / ".claude-plugin").mkdir(parents=True)
+    (repo / "plugins" / "analyst" / "lib" / "zavisha_core").mkdir(parents=True)
+    return repo
+
+
+# --- N2: outside an initialised project only Zavisha's own forms count ---
+
+OWN_PROJECT_WORK = [
+    "python scripts/approve.py --dry-run",
+    "uv run pytest tests/test_approve.py",
+    "grep -n def scripts/approve.py",
+    "git add tools/auto_approve.py",
+    "python scripts/skill_attest.py --help",
+    "cp a.yml evals/x/attestation.yml",
+]
+
+
+@needs_git
+@pytest.mark.parametrize("command", OWN_PROJECT_WORK)
+def test_a_projects_own_approve_script_is_not_zavishas(tmp_path, command):
+    repo = _git_repo(tmp_path / "repo")
+    for project_dir in (repo, None):
+        proc = _run(GUARD, _bash(command, repo), repo, project_dir)
+        assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b""), (command, proc.stderr)
+    proc = _run(GUARD, {"tool_name": "Write", "cwd": str(repo),
+                        "tool_input": {"file_path": "evals/x/attestation.yml", "content": "x"}}, repo, repo)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b"")
+    assert not (repo / ".zavisha").exists()
+
+
+@needs_git
+@pytest.mark.parametrize("command", [
+    'uv run --script "C:/Users/a/.claude/plugins/cache/zavisha/zavisha/1.1.1/scripts/{0}.py" k.md --by A',
+    'uv run --script "${{CLAUDE_PLUGIN_ROOT}}/scripts/{0}.py" k.md --by A',
+    "python plugins/zavisha/scripts/{0}.py k.md --by A",
+    'python -c "from zavisha_core.{0}al import x"',
+])
+def test_zavishas_own_approval_script_still_blocks_everywhere(tmp_path, command):
+    repo = _git_repo(tmp_path / "repo")
+    command = command.format("approve") if "{0}al" not in command else command.format("approv")
+    proc = _run(GUARD, _bash(command, repo), repo, repo)
+    assert proc.returncode == 2 and proc.stderr, command
 
 
 def test_ordinary_work_is_silent_in_an_uninitialised_repo(tmp_path):
@@ -258,6 +296,12 @@ KEEPS = [
     ("Bash", "git add .zavisha/config.yml && git status"),
     ("Bash", "rm .zavisha/changes/c-001/notes.md"),
     ("PowerShell", "Get-Content .zavisha\\config.yml"),
+    # a delete or move word counts only in command position, so these messages and searches pass
+    ("Bash", 'git commit -m "move .zavisha notes"'),
+    ("Bash", 'git commit -m "rename section about .zavisha config"'),
+    ("Bash", 'git commit -m "dodaj mi .zavisha do repo"'),
+    ("Bash", 'grep -rn "rm" .zavisha'),
+    ("PowerShell", "Get-Content .zavisha/config.yml | Select-String del"),
 ]
 
 
@@ -321,12 +365,75 @@ def test_merge_from_a_branch_with_the_marker_is_checked(tmp_path):
 
 
 @needs_git
-def test_branch_without_the_marker_stays_silent(tmp_path):
+def test_branch_without_the_marker_stays_silent(tmp_path, active):
     repo = _git_repo(tmp_path / "repo")
-    assert not project.branch_initialised([str(repo)])
+    sub = repo / "src"
+    sub.mkdir()
+    assert not active({"cwd": str(repo)})
+    (repo / ".zavisha" / "state").mkdir(parents=True)  # a stale state folder alone (left by 1.1.0) is not init
+    assert not active({"cwd": str(sub)})
     _commit_marker_on_branch(repo, "zavisha/init")
-    assert project.branch_initialised([str(repo)])
-    assert not project.branch_initialised([str(tmp_path / "not-a-repo"), None])
+    assert active({"cwd": str(repo)}) and active({"cwd": str(sub)})
+    not_a_repo = tmp_path / "not-a-repo"
+    not_a_repo.mkdir()
+    assert not active({"cwd": str(not_a_repo)})
+
+
+# --- N1: removing the marker without naming it does not switch the guards off ---
+
+KILLS = [  # the reviewer's probe commands; the test applies their effect, then checks the guards
+    "find . -name config.yml -delete",
+    "Get-ChildItem -Recurse -Filter config.yml | Remove-Item",
+    "python -c \"import pathlib;[p.unlink() for p in pathlib.Path('.').rglob('config.yml')]\"",
+    "cd .z* && rm config.yml",
+    "find . -name .zavisha -exec rm -rf {} +",
+    "git checkout <commit before init>",
+]
+
+
+def _initialised_and_committed(tmp_path: Path) -> Path:
+    repo = _git_repo(tmp_path / "repo")
+    init_zavisha(repo)
+    (repo / "knowledge").mkdir()
+    (repo / "knowledge" / "domain.md").write_text(
+        "---\nlayer: domain\nversion: \"1\"\nstatus: approved\nverified_by: Ann/2026-01-01\n---\nbody\n",
+        encoding="utf-8")
+    (repo / ".zavisha" / "state").mkdir()
+    for args in (("add", ".zavisha/config.yml", "knowledge"), ("commit", "-q", "-m", "init")):
+        subprocess.run([GIT, "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True,
+                       capture_output=True)
+    return repo
+
+
+@needs_git
+@pytest.mark.parametrize("kill", KILLS)
+def test_guards_stay_on_after_the_marker_is_removed(tmp_path, kill):
+    repo = _initialised_and_committed(tmp_path)
+    if "checkout" in kill:
+        subprocess.run([GIT, "-C", str(repo), "checkout", "-q", "HEAD~1"], check=True, capture_output=True)
+        (repo / "knowledge").mkdir(exist_ok=True)
+        (repo / "knowledge" / "domain.md").write_text(
+            "---\nlayer: domain\nversion: \"1\"\nstatus: approved\nverified_by: Ann/2026-01-01\n---\nbody\n",
+            encoding="utf-8")
+    elif ".zavisha -exec" in kill:
+        shutil.rmtree(repo / ".zavisha")
+    else:
+        (repo / ".zavisha" / "config.yml").unlink()
+    assert not (repo / ".zavisha" / "config.yml").exists()
+    transcript = tmp_path / "t" / "11111111-2222-3333-4444-555555555555.jsonl"
+    checks = [
+        (GUARD, {"tool_name": "Edit", "cwd": str(repo), "tool_input": {
+            "file_path": str(repo / "knowledge" / "domain.md"), "old_string": "body", "new_string": "x"}}),
+        (GUARD, {"tool_name": "Write", "cwd": str(repo), "transcript_path": str(transcript),
+                 "session_id": transcript.stem, "tool_input": {"file_path": str(transcript), "content": "{}"}}),
+        (GUARD, {"tool_name": "Write", "cwd": str(repo),
+                 "tool_input": {"file_path": str(repo / ".zavisha" / "state" / "x.jsonl"), "content": "{}"}}),
+        (GUARD, _bash("git push origin HEAD:main", repo)),
+        (TRACKER, {"tool_name": "mcp__clickup__clickup_create_task", "tool_input": {"name": "S"}, "cwd": str(repo)}),
+    ] + [(hook, {"tool_name": "Read", "cwd": str(repo), "tool_input": {"file_path": "raw/x.pdf"}}) for hook in RAW]
+    for hook, payload in checks:
+        proc = _run(hook, payload, repo, repo)
+        assert proc.returncode == 2 and proc.stderr, (kill, hook.name, payload["tool_name"], proc.stderr)
 
 
 # --- I2: a session started outside the project, editing inside it ---
