@@ -3,6 +3,7 @@
   "owner": {
     "name": "Artur Furmańczyk"
   },
+  "description": "Zavisha: a spec-driven development workshop for Claude Code (business analysis, architecture, gates, human approval and publishing to trackers).",
   "plugins": [
     {
       "name": "zavisha",
