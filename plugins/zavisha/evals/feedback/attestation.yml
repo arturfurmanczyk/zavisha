@@ -1,6 +1,6 @@
 skill: feedback
 plugin: zavisha
-version: 1.1.0
+version: 1.1.1
 skill_sha256: c8337aa837a3a8fc55841ea963df76c8eea03a169ee861dafaf651b1d58a5b4d
 report:
   series: v0120-zavisha
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T06:10:08+00:00'
+decided_at: '2026-12-09T13:16:05+00:00'

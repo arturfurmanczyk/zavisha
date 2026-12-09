@@ -1,6 +1,6 @@
 skill: local-mode
 plugin: zavisha
-version: 1.1.0
+version: 1.1.1
 skill_sha256: 3bb1d0c21c57acdbdf2daad8809b2d4310a88044185aa9653595ea3d3abd6b73
 report:
   series: v0120-zavisha
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.5
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T06:10:09+00:00'
+decided_at: '2026-12-09T13:16:06+00:00'

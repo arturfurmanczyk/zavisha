@@ -1,6 +1,6 @@
 skill: process-card
 plugin: analyst
-version: 1.1.0
+version: 1.1.1
 skill_sha256: f7949e1c390a988a4e68f00d85e25fcaf478c2ebf1c32483c9183ad5b7b13a80
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T06:10:05+00:00'
+decided_at: '2026-12-09T13:16:02+00:00'

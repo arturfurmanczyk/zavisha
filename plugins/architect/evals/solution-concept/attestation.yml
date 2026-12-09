@@ -1,6 +1,6 @@
 skill: solution-concept
 plugin: architect
-version: 1.1.0
+version: 1.1.1
 skill_sha256: 960479e8008825de4fd0ef27919a5b904af2e5ce605d0cc396488d0714e4ce1d
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T06:10:08+00:00'
+decided_at: '2026-12-09T13:16:04+00:00'

@@ -1,6 +1,6 @@
 skill: skill-card
 plugin: zavisha
-version: 1.1.0
+version: 1.1.1
 skill_sha256: fb08ede76669c6a3a489ada6b14c222cb118525d86ab2aecc9c6190ad7c4fe20
 report:
   series: v0120-zavisha
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T06:10:10+00:00'
+decided_at: '2026-12-09T13:16:06+00:00'
