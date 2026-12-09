@@ -2,5 +2,9 @@
   "name": "publish",
   "version": "1.1.1",
   "description": "Publishing specs and stories to trackers (ClickUp, Jira) with plan/apply and a ledger; the repo stays the source of truth.",
+  "author": {
+    "name": "Artur Furmańczyk",
+    "url": "https://furmanczyk.net/en"
+  },
   "license": "MIT"
 }

@@ -2,5 +2,9 @@
   "name": "privacy",
   "version": "1.1.1",
   "description": "Anonymization of sources and outputs (levels off/rules/full) with local PII detection.",
+  "author": {
+    "name": "Artur Furmańczyk",
+    "url": "https://furmanczyk.net/en"
+  },
   "license": "MIT"
 }

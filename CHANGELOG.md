@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.1.1]
 
-All five plugins and the marketplace move to 1.1.1. A fix release: no skill, eval case or card changed, so the skill digests are the same as in 1.1.0. The attestations for 1.1.1 are pending until the owner attests again on the stored series (`v0120-zavisha` for zavisha, `v0110-fix` for the others).
+All five plugins and the marketplace move to 1.1.1. A fix release: no skill, eval case or card changed, so the skill digests are the same as in 1.1.0. The owner attested every skill again for 1.1.1 on the stored series (`v0120-zavisha` for zavisha, `v0110-fix` for the others). Each plugin's `plugin.json` now names its author (Artur Furmańczyk, https://furmanczyk.net/en); the READMEs have an Author section.
 
 ### Fixed
 
