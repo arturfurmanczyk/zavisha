@@ -90,7 +90,8 @@ def test_guard_self_test_warns_when_uv_missing(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
-def test_guard_self_test_ok_on_repo():
+def test_guard_self_test_ok_on_repo(zavisha_project):
+    # the self-test runs only in an initialised project (main returns first elsewhere), so the guard acts there
     assert session_check.guard_self_test(PLUGIN) is None
 
 
@@ -189,33 +190,27 @@ def test_session_start_hook_timeout_exceeds_self_test_timeout():
     assert start["timeout"] >= session_check.SELF_TEST_TIMEOUT + 15
 
 
-# --- init hint ---
+# --- uninitialised projects: Zavisha stays silent ---
 
-def test_init_hint_when_not_initialised(tmp_path):
-    (tmp_path / ".git").mkdir()
-    msg = session_check.init_hint(tmp_path)
-    assert msg == ("Zavisha is installed but this project is not initialised. "
-                   "Run /zavisha:init when you are ready.")
-
-
-def test_no_hint_when_config_exists(tmp_path):
-    (tmp_path / ".git").mkdir()
-    (tmp_path / ".zavisha").mkdir()
-    (tmp_path / ".zavisha" / "config.yml").write_text("work_model: ai-native\n", encoding="utf-8")
-    assert session_check.init_hint(tmp_path) is None
-
-
-def test_no_hint_outside_git(tmp_path):
-    assert session_check.init_hint(tmp_path) is None
-
-
-def test_main_appends_hint_for_claude_project_dir(tmp_path, monkeypatch, capsys):
+def test_main_is_silent_in_an_uninitialised_project(tmp_path, monkeypatch, capsys):
     (tmp_path / ".git").mkdir()
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
-    monkeypatch.setattr(session_check, "environment_warnings", lambda which: [])
+    called = []
+    monkeypatch.setattr(session_check, "environment_warnings", lambda which: called.append("env") or ["WARNING x"])
+    monkeypatch.setattr(session_check, "guard_self_test", lambda root: called.append("guard") or "WARNING y")
+    assert session_check.main() == 0
+    assert capsys.readouterr().out == "" and called == []
+    assert not (tmp_path / ".zavisha").exists()
+
+
+def test_main_warns_in_an_initialised_project(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    _config_yml(tmp_path, "work_model: ai-native\n")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(session_check, "environment_warnings", lambda which: ["WARNING x"])
     monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
     assert session_check.main() == 0
-    assert "/zavisha:init" in capsys.readouterr().out
+    assert capsys.readouterr().out == "WARNING x\n"
 
 
 def _config_yml(root, text):

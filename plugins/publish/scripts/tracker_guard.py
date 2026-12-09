@@ -4,8 +4,9 @@ Exit 2 = block (reason on stderr). A matching publish write prints permissionDec
 Anything else allows silently. Outside a Zavisha project it allows everything.
 
 Scope: a project is a Zavisha project when `.zavisha/config.yml` exists under $CLAUDE_PROJECT_DIR or under the
-payload `cwd`. Both roots are checked and the strictest verdict wins. A current operation is single-use: it is
-marked as issued (runs/current-op.used) only when the final verdict is ask. The scope check and the parsing use the
+payload `cwd`, or under a parent of either (the nearest one counts). Both roots are checked and the strictest
+verdict wins. Outside such a project the hook exits 0 at once, prints nothing and writes nothing. A current
+operation is single-use: it is marked as issued (runs/current-op.used) only when the final verdict is ask. The scope check and the parsing use the
 standard library only (no PEP 723 dependencies, run with plain python); zavisha_core is imported lazily, so a failed import inside a Zavisha project still blocks.
 """
 from __future__ import annotations
@@ -21,6 +22,45 @@ RANK = {"allow": 0, "ask": 1, "block": 2}
 
 def _is_project(root: Path) -> bool:
     return (root / ".zavisha" / "config.yml").is_file()
+
+
+# Inline copy of zavisha_core.project.zavisha_active (this hook runs with plain python and does not import
+# zavisha_core for it); tests/test_hook_scope.py keeps the two equal.
+def zavisha_active(hook_input: object) -> bool:
+    """True when `.zavisha/config.yml` exists in the project directory or the hook input `cwd`, or a parent of either.
+
+    The project directory is $CLAUDE_PROJECT_DIR, else the hook input `cwd`. Both are checked, so an agent that
+    changes directory out of an initialised project is still guarded. Errors count as not active.
+    """
+    try:
+        cwd = hook_input.get("cwd") if isinstance(hook_input, dict) else None
+        cwd = cwd if isinstance(cwd, str) and cwd else None
+        project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+        for start in dict.fromkeys(s for s in (project, cwd) if s):
+            try:
+                here = Path(start).resolve()
+                for folder in (here, *here.parents):
+                    if (folder / ".zavisha" / "config.yml").is_file():
+                        return True
+            except (OSError, ValueError, RuntimeError):
+                continue
+    except Exception:
+        return False
+    return False
+
+
+def _project_root(start: Path) -> Path | None:
+    """`start` when it is a Zavisha project, else its nearest parent that is one, else None."""
+    if _is_project(start):
+        return start
+    try:
+        here = start.resolve()
+    except (OSError, RuntimeError):
+        return None
+    for folder in here.parents:
+        if _is_project(folder):
+            return folder
+    return None
 
 
 def _roots(data: object) -> list[Path]:
@@ -52,9 +92,12 @@ def _run() -> int:
             raise ValueError("hook input is not a JSON object")
     except Exception as exc:
         parse_error = exc
+    if not zavisha_active(data if parse_error is None else None):
+        return 0
     scope: list[Path] = []
-    for r in _roots(data):
-        if _is_project(r) and all(_same(r, s) is False for s in scope):
+    for start in _roots(data):
+        r = _project_root(start)
+        if r is not None and all(_same(r, s) is False for s in scope):
             scope.append(r)
     if not scope:
         return 0

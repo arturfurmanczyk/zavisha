@@ -9,7 +9,9 @@ Exit 2 with the reason on stderr = block. Exit 0 with a PreToolUse JSON on stdou
 a second permission dialog. Exit 0 with no JSON = no objection (the normal permission flow applies).
 Fail closed for approvals, releases and merges into main/master: when the input mentions one and cannot be
 parsed, or the check raises, the hook blocks; for any other input those errors allow, so a broken hook does not
-stop ordinary work."""
+stop ordinary work.
+Outside a project initialised with /zavisha:init (no .zavisha/config.yml in the project directory, the input cwd
+or a parent of either) the hook exits 0 at once, prints nothing and writes nothing."""
 from __future__ import annotations
 
 import json
@@ -21,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 from zavisha_core.guard import FAIL_CLOSED_MARKERS, decide  # noqa: E402
 from zavisha_core.merge_click import mentions_merge  # noqa: E402
+from zavisha_core.project import zavisha_active  # noqa: E402
 
 
 def _mentions_marker(raw: bytes) -> bool:
@@ -34,6 +37,8 @@ def main() -> int:
     try:
         raw_bytes = sys.stdin.buffer.read()
     except OSError as exc:
+        if not zavisha_active(None):
+            return 0
         sys.stderr.write(f"zavisha guard: cannot read hook input ({exc}); allowing\n")
         return 0
     approval = _mentions_marker(raw_bytes)
@@ -42,10 +47,14 @@ def main() -> int:
         if not isinstance(data, dict):
             raise ValueError("hook input is not a JSON object")
     except ValueError as exc:  # includes UnicodeDecodeError and JSONDecodeError
+        if not zavisha_active(None):
+            return 0
         if approval:
             sys.stderr.write(f"zavisha guard: cannot parse hook input that mentions approval, release or a merge ({exc}); blocking\n")
             return 2
         sys.stderr.write(f"zavisha guard: cannot parse hook input ({exc}); allowing\n")
+        return 0
+    if not zavisha_active(data):
         return 0
     cwd = data.get("cwd")
     env_root = os.environ.get("CLAUDE_PROJECT_DIR")

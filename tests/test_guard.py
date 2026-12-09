@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from fakes.project import init_zavisha
 from zavisha_core.guard import decide
 
 REPO = Path(__file__).resolve().parents[1]
@@ -127,7 +128,9 @@ def test_empty_input_allows(tmp_path):
 
 
 def run_hook(payload: bytes, cwd: Path):
-    env = {"PYTHONPATH": str(REPO / "core"), "SYSTEMROOT": "C:\\Windows"}
+    """Run the hook in `cwd`, a project initialised with /zavisha:init and named by CLAUDE_PROJECT_DIR."""
+    init_zavisha(cwd)
+    env = {"PYTHONPATH": str(REPO / "core"), "SYSTEMROOT": "C:\\Windows", "CLAUDE_PROJECT_DIR": str(cwd)}
     return subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, cwd=cwd, env=env)
 
 
@@ -201,7 +204,7 @@ def test_cwd_changed_into_subdir_still_blocks_with_env_root(tmp_path):
 
 
 def test_hook_script_cwd_in_subdir_with_and_without_env(tmp_path):
-    f = put(tmp_path, "knowledge/x.md", APPROVED)
+    f = put(init_zavisha(tmp_path), "knowledge/x.md", APPROVED)
     (tmp_path / "src").mkdir()
     payload = json.dumps({"tool_name": "Edit", "cwd": str(tmp_path / "src"), "tool_input": {"file_path": str(f), "old_string": "body", "new_string": "x"}}).encode()
     base = {"PYTHONPATH": str(REPO / "core"), "SYSTEMROOT": "C:/Windows"}
@@ -518,7 +521,7 @@ def test_hook_decide_error_on_approval_command_fails_closed(tmp_path):
     assert run_hook(json.dumps(other).encode(), root).returncode == 0
 
 
-def test_hook_main_fails_closed_when_decide_raises(monkeypatch):
+def test_hook_main_fails_closed_when_decide_raises(monkeypatch, zavisha_project):
     import importlib.util
     import io
 

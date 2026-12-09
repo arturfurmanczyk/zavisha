@@ -1,6 +1,7 @@
 """SessionStart hook: prints environment warnings as session context. Standard library only.
 
-Silent when everything is fine. Always exits 0.
+Silent when everything is fine. Always exits 0. Outside a project initialised with /zavisha:init (no
+.zavisha/config.yml in the project directory, the input cwd or a parent of either) it prints nothing at all.
 """
 from __future__ import annotations
 
@@ -37,16 +38,29 @@ def environment_warnings(which: Callable[[str], str | None]) -> list[str]:
     return lines
 
 
-INIT_HINT = ("Zavisha is installed but this project is not initialised. "
-             "Run /zavisha:init when you are ready.")
+# Inline copy of zavisha_core.project.zavisha_active (this hook runs with plain python and does not import
+# zavisha_core for it); tests/test_hook_scope.py keeps the two equal.
+def zavisha_active(hook_input: object) -> bool:
+    """True when `.zavisha/config.yml` exists in the project directory or the hook input `cwd`, or a parent of either.
 
-
-def init_hint(project_dir: Path) -> str | None:
-    """The init hint for a git repository without .zavisha/config.yml, else None."""
-    project_dir = Path(project_dir)
-    if not (project_dir / ".git").exists() or (project_dir / ".zavisha" / "config.yml").is_file():
-        return None
-    return INIT_HINT
+    The project directory is $CLAUDE_PROJECT_DIR, else the hook input `cwd`. Both are checked, so an agent that
+    changes directory out of an initialised project is still guarded. Errors count as not active.
+    """
+    try:
+        cwd = hook_input.get("cwd") if isinstance(hook_input, dict) else None
+        cwd = cwd if isinstance(cwd, str) and cwd else None
+        project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+        for start in dict.fromkeys(s for s in (project, cwd) if s):
+            try:
+                here = Path(start).resolve()
+                for folder in (here, *here.parents):
+                    if (folder / ".zavisha" / "config.yml").is_file():
+                        return True
+            except (OSError, ValueError, RuntimeError):
+                continue
+    except Exception:
+        return False
+    return False
 
 
 CONVERSATION_RE = re.compile(r"""^conversation_language:[ \t]*["']?([a-z]{2,3}(?:-[A-Za-z]+)?)["']?[ \t]*(?:#.*)?$""",
@@ -102,13 +116,22 @@ def guard_self_test(plugin_root: Path, run: Callable = subprocess.run,
     return None
 
 
+def _hook_input() -> object:
+    try:
+        return json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
 def main() -> int:
+    if not zavisha_active(_hook_input()):
+        return 0
     lines = environment_warnings(shutil.which)
     problem = guard_self_test(Path(__file__).resolve().parents[1])
     if problem:
         lines.append(problem)
     project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    for build in (init_hint, conversation_hint):
+    for build in (conversation_hint,):
         try:
             hint = build(project_dir)
         except OSError:
