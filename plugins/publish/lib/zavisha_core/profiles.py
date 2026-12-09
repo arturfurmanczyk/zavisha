@@ -15,10 +15,13 @@ DEFAULT_TIERS: dict[str, str] = {
 }
 
 _PROFILES: dict[str, dict] = {
-    "ai-native": {"question_mode": "defaults", "subagents": True},
-    "ai-first": {"question_mode": "defaults", "subagents": True},
-    "ai-assist": {"question_mode": "ask", "subagents": False},
+    "ai-native": {"question_mode": "defaults", "subagents": True, "phased": False},
+    "ai-first": {"question_mode": "defaults", "subagents": True, "phased": True},
+    "ai-assist": {"question_mode": "ask", "subagents": False, "phased": True},
 }
+
+# Profiles that work in phases (Definition of Ready/Done and three human gates) by default.
+PHASED_PROFILES = frozenset(name for name, p in _PROFILES.items() if p["phased"])
 
 
 def profile_defaults(work_model: str) -> dict:
@@ -30,7 +33,7 @@ def profile_defaults(work_model: str) -> dict:
         {
             "work_model": work_model,
             "question_mode": p["question_mode"],
-            "gates": {"path_default": "short"},
+            "gates": {"path_default": "short", "phased": p["phased"]},
             "models": {"tiers": dict(DEFAULT_TIERS), "subagents": p["subagents"]},
         }
     )

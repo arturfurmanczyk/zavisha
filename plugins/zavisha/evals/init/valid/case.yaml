@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: valid
-description: 'A clean personal project: language question first (conversation and content), no install commands, preview before apply.'
+description: 'A clean project: language question first (conversation and content), no install commands, preview before apply.'
 tags:
 - valid
 execution:
