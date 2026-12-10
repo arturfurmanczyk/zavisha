@@ -105,6 +105,14 @@ def test_serve_busy_port_message(tmp_path):
     assert f"port {port} is busy, use --port" in done.stderr
 
 
+def test_serve_rejects_port_out_of_range(tmp_path):
+    app = make_app(tmp_path)
+    for port in ("99999", "-1", "0"):
+        done = run("serve", app, "--port", port, "--root", tmp_path)
+        assert done.returncode == 2, port
+        assert "port must be between 1 and 65535" in done.stderr and "Traceback" not in done.stderr
+
+
 def test_serve_binds_localhost_only(tmp_path):
     app = make_app(tmp_path)
     server = proto.make_server(app, 0)

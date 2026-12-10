@@ -56,6 +56,8 @@ def _under(root: Path, value: str) -> Path:
 
 
 def _serve(args: argparse.Namespace, root: Path) -> int:
+    if not 1 <= args.port <= 65535:
+        raise ValueError(f"port must be between 1 and 65535, got {args.port}")
     app_dir = _under(root, args.app_dir)
     if not app_dir.is_relative_to(root):
         raise ValueError(f"{app_dir} is outside the project root {root}")

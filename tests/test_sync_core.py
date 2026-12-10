@@ -194,3 +194,19 @@ def test_architect_vendoring_main_check_exit_code(tmp_path, monkeypatch):
     assert sync_core.main(["--check"]) == 0
     (k_src / "architecture.md").write_bytes(b"y\n")
     assert sync_core.main(["--check"]) == 1
+
+
+def test_prototype_change_template_vendoring(tmp_path):
+    repo = make_repo(tmp_path, plugins=("prototype",))
+    src = repo / "plugins" / "zavisha" / "templates" / "change" / "change.md"
+    src.parent.mkdir(parents=True)
+    src.write_bytes(b"# change\n")
+    sync_core.sync(repo)
+    copy = repo / "plugins" / "prototype" / "templates" / "change" / "change.md"
+    assert copy.read_bytes() == b"# change\n"
+    assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
+    src.write_bytes(b"# change v2\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert failed == {"sync.prototype.change-template"}
+    sync_core.sync(repo)
+    assert copy.read_bytes() == b"# change v2\n"
