@@ -6,9 +6,9 @@
 
 | Item | Value |
 | --- | --- |
-| Module | `core/zavisha_core/eval/gate_mutations.py`; it runs the analysis checks of the artifacts and the knowledge checks of the object lifecycle (`domain.md#states`) the scope exclusions (`product.md#not-the-product`) and the link from goals to problems (`knowledge.goal-problem`) |
+| Module | `core/zavisha_core/eval/gate_mutations.py`; it runs the analysis checks of the artifacts and the knowledge checks of the object lifecycle (`domain.md#states`), the scope exclusions (`product.md#not-the-product`) and the link from goals to problems (`knowledge.goal-problem`) |
 | Command | `PYTHONPATH=core uv run python -m zavisha_core.eval.gate_mutations --templates plugins/analyst/templates` |
-| Reference project | a product goal and exclusion, a glossary term with its lifecycle, a problem frame, user stories and a requirements specification for a meeting-room booking example (Polish, `lang: pl`), built from the analyst templates with `create_artifact`; synthetic data only |
+| Reference project | a product goal and exclusion, a glossary term with its lifecycle, a problem frame, user stories and a requirements specification for a meeting-room booking example (Polish, `lang: pl`), built from the analyst templates with `create_artifact`, plus the cited source `sources/S-001/S-001.md` (pages 1-3); synthetic data only |
 | Mutations | 23 operators, M01-M23, one defect each (list below) |
 | Detected | the mutated copy has a `failed`, `unverified` or `error` result that the clean project does not have (messages compared without file locations) |
 | Alarm on clean input | any result other than `passed` on the clean project |
@@ -55,7 +55,7 @@ In 0.3.0, `nfr-measurable` passed any measure containing a digit, so "95" and "S
 | --- | --- | --- | --- |
 | 0.3.0 | analysis.nfr-measurable | failed | NFR-002: state a measurable threshold in Measure |
 | NFR change and later | analysis.nodata-question | unverified | NFR-002: threshold unknown, open question Q-002; a human provides the value |
-| Problem frame added | analysis.problem-cost | unverified | PROB-001: cost unknown, an open question names the problem; a human supplies it |
+| Problem frame added | analysis.problem-cost | unverified | PROB-001: cost unknown, an open question asks for it; a human supplies it |
 
 NFR-002 honestly says "no data" and the open question Q-002 names it. In 0.3.0 the gate failed it, which pushed the author to invent a number to pass. Now the gate reports it as `unverified` (exit code 2): the unknown is visible, nothing is invented, and a human supplies the value.
 
@@ -69,5 +69,5 @@ None of the 23 seeded classes is missed. That is a statement about these operato
 - Operators are hand-written; they cover defect classes we already know. The score cannot rise above what is seeded, and checks added together with their operators (M16-M23) are caught by construction.
 - Only gate B1 (deterministic checks). Gate B2 (model review) and B3 (glossary and rules) are not measured here.
 - `unverified` counts as detected. A reviewer who ignores exit code 2 would still miss M07-, M09- and M12-type defects (M07 and M12 when an open question is present).
-- `knowledge.goal-unused` and the other knowledge-lint checks (duplicate IDs, dead references, review dates) are not part of this score; only the lifecycle and exclusion checks are.
+- `knowledge.goal-unused` and the other knowledge-lint checks (duplicate IDs, dead references, review dates) are not part of this score; only the lifecycle, exclusion and goal-problem (`knowledge.goal-problem`) checks are.
 - M20 is caught twice: an object outside the glossary also counts as a second object with no initial transition.
