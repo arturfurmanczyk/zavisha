@@ -51,6 +51,10 @@ TEMPLATE_ROLE = "| ROLE-001 | Example: support agent | Decides on return request
 ROLE = "| ROLE-001 | organizator spotkania | Rezerwuje sale dla zespołu |"
 
 PROB = "| PROB-001 | organizatorzy rezerwują tę samą salę na ten sam termin | ROLE-001 | no data | | S-001#page-1 |"
+# The cited source: problem-evidence needs it to exist; its pages cover every S-001#page-N of the reference.
+SOURCE = ("<!-- page: 1 -->\nOrganizatorzy zgłaszają konflikty rezerwacji sal.\n\n"
+          "<!-- page: 2 -->\nSala zajęta w wybranym terminie nie może zostać zarezerwowana.\n\n"
+          "<!-- page: 3 -->\nWymagania wydajności i dostępności systemu rezerwacji.\n")
 PROB_QUESTION = "| Q-003 | Jaki jest koszt konfliktów rezerwacji (PROB-001)? | TBD | open |"
 
 STORY = ("| US-001 | ROLE-001 | zarezerwować salę na wybrany termin | uniknąć konfliktu terminów | GOAL-001 "
@@ -169,11 +173,15 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     _replace_line(problems, "| PROB-NNN", [PROB])
     _replace_line(problems, "| GOAL-NNN", [""])
     _replace_line(problems, "| Q-NNN", [PROB_QUESTION])
+    source = root / "sources" / "S-001"
+    source.mkdir(parents=True, exist_ok=True)
+    (source / "S-001.md").write_text(SOURCE, encoding="utf-8")
     return [stories, reqs, problems]
 
 
 def _check(paths: list[Path], root: Path) -> list[CheckResult]:
-    """Analysis checks of the artifacts plus the knowledge checks of the lifecycle and the exclusions."""
+    """Analysis checks of the artifacts plus the knowledge checks of the lifecycle, the exclusions and the
+    goal-problem link (knowledge.goal-problem)."""
     results: list[CheckResult] = []
     for path in paths:
         art = parse_artifact(path)

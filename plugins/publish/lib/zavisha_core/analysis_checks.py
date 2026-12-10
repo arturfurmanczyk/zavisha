@@ -15,8 +15,8 @@ from . import bpmn
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
 from .gates import _language, _terms_in
-from .knowledge_checks import collect_ids, is_placeholder, normalize_term, table_rows
-from .quotes import SOURCE_REF_RE, check_quotes, parse_time
+from .knowledge_checks import NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, table_rows
+from .quotes import SOURCE_REF_RE, check_quotes, parse_time, source_text
 from .results import CheckResult, CheckStatus
 
 PRIORITIES = ("must", "should", "could", "wont")
@@ -418,7 +418,7 @@ NFR_CATEGORIES = frozenset({
     "utrzymywalność", "elastyczność", "przenośność", "bezpieczeństwo użytkowania",
 })
 NFR_VERIFICATION = frozenset({"test", "measurement", "audit", "review", "external"})
-_NO_DATA_RE = re.compile(r"^\s*(no data|brak danych)\b", re.IGNORECASE)
+_NO_DATA_RE = NO_DATA_RE
 # A reference (S-004#page-2, INT-001@00:12:40, Q-004, REQ-001) is not a threshold: drop it before looking
 # for a number followed by a unit (a percent sign or a word: s, ms, users, użytkowników, days).
 _REF_RE = re.compile(r"\b[A-Z]{1,6}-\d+(?:[#@][^\s|\"„”]*)?")
@@ -604,9 +604,6 @@ def _process_model(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
 
 # --- problem-frame -----------------------------------------------------------------------------------
 
-_UNKNOWN = ("no data", "brak danych")
-
-
 def _real_rows(path: Path, section: str, prefix: str) -> list:
     """Rows of `section` whose first cell is `PREFIX-<digits>`; template placeholders (`PROB-NNN`) are left out."""
     return [r for r in table_rows(path, section)
@@ -621,20 +618,40 @@ def _problem_frame(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
         results = [_r(c, CheckStatus.SKIPPED, "no problems yet", path)
                    for c in ("analysis.problem-evidence", "analysis.problem-cost", "analysis.problem-role")]
     else:
-        results = (_problem_evidence(problems, path) + _problem_cost(problems, path)
+        results = (_problem_evidence(problems, root, path) + _problem_cost(problems, root, path)
                    + _problem_role(problems, root, path))
     return results + _proposed_goal_problem(goals, {_plain(p.cells[0]) for p in problems}, path)
 
 
-def _problem_evidence(problems: list, path: Path) -> list[CheckResult]:
-    bad = [_r("analysis.problem-evidence", CheckStatus.FAILED,
-              f"{p.cells[0]}: Evidence must cite a source (S-NNN or INT-NNN); ASSUMPTION is not evidence",
-              _loc(p)) for p in problems if not SOURCE_REF_RE.search(_cell(p, "Evidence"))]
-    return _verdict("analysis.problem-evidence", bad, "every problem cites a source", path)
+def _problem_evidence(problems: list, root: Path, path: Path) -> list[CheckResult]:
+    """Every problem cites at least one source (S-NNN or INT-NNN) and every cited source exists."""
+    found: dict[str, tuple[str | None, str]] = {}
+    bad = []
+    for p in problems:
+        pid = _plain(p.cells[0])
+        ids = list(dict.fromkeys(m.group("id") for m in SOURCE_REF_RE.finditer(_cell(p, "Evidence"))))
+        if not ids:
+            bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
+                          f"{pid}: Evidence must cite a source (S-NNN or INT-NNN); ASSUMPTION is not evidence",
+                          _loc(p)))
+        for sid in ids:
+            if sid not in found:
+                found[sid] = source_text(sid, root)
+            text, problem = found[sid]
+            if text is None:
+                bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
+                              f"{pid}: Evidence cites {sid}, which does not exist ({problem})", _loc(p)))
+    return _verdict("analysis.problem-evidence", bad, "every problem cites an existing source", path)
 
 
-def _problem_cost(problems: list, path: Path) -> list[CheckResult]:
+def _open_question_ids(path: Path, root: Path) -> set[str]:
+    """IDs of this file's open questions plus every ID defined in the knowledge (a question asked elsewhere)."""
+    return {r.cells[0].strip() for r in table_rows(path, "open-questions")} | set(collect_ids(root / "knowledge"))
+
+
+def _problem_cost(problems: list, root: Path, path: Path) -> list[CheckResult]:
     questions = _question_texts(path)
+    known: set[str] | None = None
     found = []
     for p in problems:
         pid, cost = _plain(p.cells[0]), _plain(_cell(p, "Cost"))
@@ -642,18 +659,27 @@ def _problem_cost(problems: list, path: Path) -> list[CheckResult]:
             found.append(_r("analysis.problem-cost", CheckStatus.FAILED,
                             f"{pid}: Cost is empty; state it or write `no data` and ask an open question "
                             f"that names {pid}", _loc(p)))
-        elif cost.lower() in _UNKNOWN:
-            if _names_id(questions, pid):
+        elif is_no_data(cost):
+            cited = list(dict.fromkeys(_numbers(" ".join(p.cells), "Q")))
+            if cited and known is None:
+                known = _open_question_ids(path, root)
+            missing = [q for q in cited if q not in (known or set())]
+            if missing:
+                found.append(_r("analysis.problem-cost", CheckStatus.FAILED,
+                                f"{pid}: cites {', '.join(missing)}, which is not an open question", _loc(p)))
+            elif cited or _names_id(questions, pid):
                 found.append(_r("analysis.problem-cost", CheckStatus.UNVERIFIED,
-                                f"{pid}: cost unknown, an open question names the problem; a human supplies it",
+                                f"{pid}: cost unknown, an open question asks for it; a human supplies it",
                                 _loc(p)))
             else:
                 found.append(_r("analysis.problem-cost", CheckStatus.FAILED,
-                                f"{pid}: cost is `no data` without an open question that names {pid}", _loc(p)))
+                                f"{pid}: cost is `no data` without an open question that names {pid} or is "
+                                "cited in the row", _loc(p)))
     return _verdict("analysis.problem-cost", found, "every problem states its cost", path)
 
 
 def _problem_role(problems: list, root: Path, path: Path) -> list[CheckResult]:
+    """`Who` is `no data` or a comma-separated list of roles; each is a defined ROLE- id or a known role name."""
     known = _roles(root)
     if known is None:
         return [_r("analysis.problem-role", CheckStatus.UNVERIFIED,
@@ -662,12 +688,17 @@ def _problem_role(problems: list, root: Path, path: Path) -> list[CheckResult]:
     found = []
     for p in problems:
         who = _plain(_cell(p, "Who"))
-        if who.lower() in _UNKNOWN:
+        if is_no_data(who):
             found.append(_r("analysis.problem-role", CheckStatus.UNVERIFIED,
                             f"{p.cells[0]}: who has the problem is unknown", _loc(p)))
-        elif not (who in ids if re.fullmatch(r"ROLE-\d+", who) else normalize_term(who) in names):
+            continue
+        items = [w.strip() for w in re.split(r"[,;]", who)]
+        bad = [w for w in items
+               if not (w in ids if re.fullmatch(r"ROLE-\d+", w) else w and normalize_term(w) in names)]
+        if bad or not who:
             found.append(_r("analysis.problem-role", CheckStatus.FAILED,
-                            f"{p.cells[0]}: '{who}' is not a role in knowledge/domain.md", _loc(p)))
+                            f"{p.cells[0]}: '{', '.join(bad) or who}' is not a role in knowledge/domain.md",
+                            _loc(p)))
     return _verdict("analysis.problem-role", found, "every problem names a known role", path)
 
 

@@ -401,3 +401,9 @@ def test_template_goal_row_is_placeholder(tmp_path):
     res = check_goal_use(k)
     assert [r.status for r in res] == [CheckStatus.SKIPPED]
     assert "defines no goals" in res[0].message
+
+
+def test_goal_problem_no_data_citing_question_unverified(tmp_path):
+    for cell in ("no data (Q-007)", "brak danych, zob. Q-007"):
+        k = _goal_project(tmp_path / cell[:5].replace(" ", "_"), cell)
+        assert [r.status for r in check_goal_problem(k)] == [CheckStatus.UNVERIFIED], cell

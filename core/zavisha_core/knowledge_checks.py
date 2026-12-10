@@ -45,6 +45,15 @@ TableRow = _Row  # public name for callers that read table rows (gates)
 
 PLACEHOLDER_PREFIX = "Example:"
 
+# The honest unknown: a cell that starts with `no data` / `brak danych`, optionally followed by a reference
+# to the open question that asks for the value (`no data (Q-007)`).
+NO_DATA_RE = re.compile(r"^\s*(no data|brak danych)\b", re.IGNORECASE)
+
+
+def is_no_data(text: str) -> bool:
+    """True when `text` is the honest unknown (`no data` / `brak danych`, possibly citing a question)."""
+    return bool(NO_DATA_RE.match(text))
+
 
 def is_placeholder(row: _Row) -> bool:
     """A template placeholder row: the cell after the ID, or the one after that (a goals row has `Problem`
@@ -392,7 +401,7 @@ def check_goal_problem(knowledge_dir: Path) -> list[CheckResult]:
         gid = _plain(row.cells[0])
         where = f"{product}:{row.line}"
         cell = _plain(row.cells[col]) if col < len(row.cells) else ""
-        if not cell or cell.lower() in {"no data", "brak danych"}:
+        if not cell or is_no_data(cell):
             results.append(_result(check_id, CheckStatus.UNVERIFIED,
                                    f"{gid} names no problem yet (Problem is empty or 'no data')", where))
             continue
