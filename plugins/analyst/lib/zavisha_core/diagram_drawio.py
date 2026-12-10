@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from typing import NamedTuple
 
 from .diagram_mermaid import _edge_label, view
 from .diagram_model import Diagram, Group, Node
@@ -160,23 +161,122 @@ def _clear(points: list[tuple[int, int]], obstacles: list[_Box]) -> bool:
     return True
 
 
-def _route(src: _Box, dst: _Box, obstacles: list[_Box], channel: int) -> list[tuple[int, int]] | None:
-    """Waypoints for an edge whose default route would cross a node, or None when the default route is clear.
-    The detour leaves the source on its right, runs along a free channel above the drawing, and enters the target
-    from its left."""
+_Point = tuple[int, int]
+CHANNEL_PITCH = 20  # vertical distance between detour channels; larger than a label's height
+LABEL_CHAR_W, LABEL_H = 7, 14  # label box estimate used to keep edge labels apart
+
+
+class EdgeGeometry(NamedTuple):
+    zid: str
+    src: str
+    dst: str
+    label: str
+    polyline: list[_Point]  # source side, waypoints, target side (the route draw.io follows)
+    waypoints: list[_Point]  # explicit detour points written to the file (empty: draw.io's own route)
+    label_offset: int  # vertical label shift in px, so labels never share a spot
+    cleared: bool  # False: no route avoiding every node was found; draw.io's router decides
+
+
+def _default_route(src: _Box, dst: _Box) -> list[_Point]:
     sx, sy = src[0] + src[2], src[1] + src[3] // 2
     dx, dy = dst[0], dst[1] + dst[3] // 2
-    if dx > sx:
-        mid = (sx + dx) // 2
-        if _clear([(sx, sy), (mid, sy), (mid, dy), (dx, dy)], obstacles):
-            return None
-    top = MARGIN - 15 - 8 * channel
+    mid = (sx + dx) // 2
+    return [(sx, sy), (mid, sy), (mid, dy), (dx, dy)]
+
+
+def _route(src: _Box, dst: _Box, obstacles: list[_Box], channel: int) -> tuple[list[_Point], list[_Point], bool]:
+    """-> (polyline, waypoints, cleared). The default route is kept when it crosses no node; otherwise the detour
+    leaves the source on its right, runs along its own channel above the drawing and enters the target from its
+    left. Channel y values are relative to the content origin (negative = above) and shifted later."""
+    plain = _default_route(src, dst)
+    if dst[0] > src[0] + src[2] and _clear(plain, obstacles):
+        return plain, [], True
+    sx, sy = plain[0]
+    dx, dy = plain[-1]
+    top = MARGIN - CHANNEL_PITCH - CHANNEL_PITCH * channel
     for out in range(15, COL_GAP // 2 + 1, 5):
         for into in range(15, COL_GAP // 2 + 1, 5):
             path = [(sx, sy), (sx + out, sy), (sx + out, top), (dx - into, top), (dx - into, dy), (dx, dy)]
             if _clear(path, obstacles):
-                return path[1:-1]
-    return None
+                return path, path[1:-1], True
+    return plain, [], False
+
+
+def _midpoint(points: list[_Point]) -> _Point:
+    """Point halfway along the polyline's length, where draw.io puts an edge label by default."""
+    lengths = [abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in zip(points, points[1:])]
+    half = sum(lengths) / 2
+    for (a, b), length in zip(zip(points, points[1:]), lengths):
+        if half <= length and length:
+            t = half / length
+            return round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t)
+        half -= length
+    return points[0]
+
+
+def label_box(label: str, centre: _Point) -> tuple[float, float, float, float]:
+    """Estimated label rectangle (x0, y0, x1, y1): 7 px per character, 14 px high, centred on `centre`."""
+    half_w = LABEL_CHAR_W * len(label) / 2
+    return (centre[0] - half_w, centre[1] - LABEL_H / 2, centre[0] + half_w, centre[1] + LABEL_H / 2)
+
+
+def _overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _plan(d: Diagram, audience: str):
+    """-> (view, node boxes, group boxes, edge geometries), all shifted so nothing lies above the canvas origin."""
+    v = view(d, audience)
+    par = _parents(v)
+    node_boxes, group_boxes = _layout(v, par)
+    group_of = {n.id: n.group for n in v.nodes}
+    raw = []
+    channel = 0
+    used: dict[str, int] = {}
+    for e in v.edges:
+        base = f"{e.src}->{e.dst}"
+        used[base] = used.get(base, 0) + 1
+        zid = base if used[base] == 1 else f"{base}#{used[base]}"
+        label = _edge_label(v, e, audience, group_of)
+        if e.src in node_boxes and e.dst in node_boxes and e.src != e.dst:
+            others = [b for k, b in node_boxes.items() if k not in (e.src, e.dst)]
+            poly, way, ok = _route(node_boxes[e.src], node_boxes[e.dst], others, channel)
+            channel += 1 if way else 0
+        else:
+            poly, way, ok = [], [], True
+        raw.append((zid, e.src, e.dst, label, poly, way, ok))
+    ys = [p[1] for r in raw for p in r[4]]
+    shift = max(0, CHANNEL_PITCH - min(ys, default=CHANNEL_PITCH))  # the first channel may lie above the origin
+
+    def moved(points: list[_Point]) -> list[_Point]:
+        return [(x, y + shift) for x, y in points]
+
+    node_boxes = {k: (x, y + shift, w, h) for k, (x, y, w, h) in node_boxes.items()}
+    group_boxes = {k: (x, y + shift, w, h) for k, (x, y, w, h) in group_boxes.items()}
+    placed: list[tuple[float, float, float, float]] = []
+    edges: list[EdgeGeometry] = []
+    for zid, src, dst, label, poly, way, ok in raw:
+        poly, way = moved(poly), moved(way)
+        offset = 0
+        if poly and label:
+            centre = _midpoint(poly)
+            for step in range(0, 60):  # 0, +16, -16, +32, ...: first spot clear of the labels placed so far
+                offset = ((step + 1) // 2) * (LABEL_H + 2) * (1 if step % 2 else -1) * -1
+                if not any(_overlap(label_box(label, (centre[0], centre[1] + offset)), p) for p in placed):
+                    break
+            placed.append(label_box(label, (centre[0], centre[1] + offset)))
+        edges.append(EdgeGeometry(zid, src, dst, label, poly, way, offset, ok))
+    return v, node_boxes, group_boxes, edges
+
+
+def edge_geometry(d: Diagram, audience: str) -> list[EdgeGeometry]:
+    """Routes and label offsets of every drawn edge, in table order (what `to_drawio` writes)."""
+    return _plan(d, audience)[3]
+
+
+def uncleared_edges(d: Diagram, audience: str) -> list[str]:
+    """`zavisha_id` of edges for which no route around all nodes was found (draw.io's router decides there)."""
+    return [g.zid for g in edge_geometry(d, audience) if not g.cleared]
 
 
 def _cell(root: ET.Element, cell_id: str, label: str, zavisha_id: str, style: str, box: _Box) -> None:
@@ -188,9 +288,8 @@ def _cell(root: ET.Element, cell_id: str, label: str, zavisha_id: str, style: st
 
 def to_drawio(d: Diagram, audience: str) -> str:
     """mxfile of the audience view: groups first (behind), then nodes, then edges; all cells absolute under parent 1."""
-    v = view(d, audience)
+    v, node_boxes, group_boxes, edges = _plan(d, audience)
     par = _parents(v)
-    node_boxes, group_boxes = _layout(v, par)
 
     mxfile = ET.Element("mxfile")
     mxfile.append(ET.Comment(NOTE))
@@ -208,30 +307,20 @@ def to_drawio(d: Diagram, audience: str) -> str:
     for n in v.nodes:
         _cell(root, f"n-{n.id}", n.name or n.id, n.id, _NODE_STYLE.get(n.kind, _DEFAULT_NODE_STYLE), node_boxes[n.id])
 
-    known = set(node_boxes)
-    channel = 0
-    group_of = {n.id: n.group for n in v.nodes}
-    used: dict[str, int] = {}
-    for i, e in enumerate(v.edges, 1):
-        base = f"{e.src}->{e.dst}"
-        used[base] = used.get(base, 0) + 1
-        zid = base if used[base] == 1 else f"{base}#{used[base]}"
-        obj = ET.SubElement(root, "object", {"id": f"e-{i}", "label": _edge_label(v, e, audience, group_of),
-                                             "zavisha_id": zid})
+    for i, g in enumerate(edges, 1):
+        obj = ET.SubElement(root, "object", {"id": f"e-{i}", "label": g.label, "zavisha_id": g.zid})
         attrs = {"style": _EDGE_STYLE, "edge": "1", "parent": "1"}
-        if e.src in known:
-            attrs["source"] = f"n-{e.src}"
-        if e.dst in known:
-            attrs["target"] = f"n-{e.dst}"
+        if g.src in node_boxes:
+            attrs["source"] = f"n-{g.src}"
+        if g.dst in node_boxes:
+            attrs["target"] = f"n-{g.dst}"
         cell = ET.SubElement(obj, "mxCell", attrs)
         geometry = ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"})
-        if e.src in known and e.dst in known and e.src != e.dst:
-            others = [b for k, b in node_boxes.items() if k not in (e.src, e.dst)]
-            way = _route(node_boxes[e.src], node_boxes[e.dst], others, channel)
-            if way:
-                channel += 1
-                points = ET.SubElement(geometry, "Array", {"as": "points"})
-                for x, y in way:
-                    ET.SubElement(points, "mxPoint", {"x": str(x), "y": str(y)})
+        if g.waypoints:
+            points = ET.SubElement(geometry, "Array", {"as": "points"})
+            for x, y in g.waypoints:
+                ET.SubElement(points, "mxPoint", {"x": str(x), "y": str(y)})
+        if g.label_offset:
+            ET.SubElement(geometry, "mxPoint", {"x": "0", "y": str(g.label_offset), "as": "offset"})
     ET.indent(mxfile, space="  ")
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(mxfile, encoding="unicode") + "\n"

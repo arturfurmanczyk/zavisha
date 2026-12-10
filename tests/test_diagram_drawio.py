@@ -1,7 +1,7 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from zavisha_core.diagram_drawio import to_drawio
+from zavisha_core.diagram_drawio import edge_geometry, label_box, to_drawio, uncleared_edges
 from zavisha_core.diagram_model import Diagram, Edge, Group, Node
 
 P = Path("d.md")
@@ -139,3 +139,95 @@ def test_non_members_outside_group_box():
         for node in (x.id for x in nodes):
             assert hit(boxes[node], boxes[gid]) == (node in inside), (gid, node)
     assert not hit(boxes["G1"], boxes["QUAR"]) and not hit(boxes["G1"], boxes["MAP"])
+
+
+def owner_example():
+    nodes = [n("SRC", "store", "Źródła: dysk, poczta, notatki", "B1"), n("CONV", name="Konwersja do tekstu", group="B1"),
+             n("DET", name="Wykrywanie", group="G1"), n("RISK", name="Ocena ryzyka pliku", group="G1"),
+             n("PSE", name="Zamiana na pseudonimy", group="G1"), n("QUAR", "actor", "Kwarantanna", "B1"),
+             n("MAP", "store", "Mapa pseudonimów", "B1"), n("KB", "store", "Mapa wiedzy", "B1"),
+             n("ANS", name="Odpowiedź", group="B1"), n("LLM", "external", "Model językowy")]
+    edges = [e("SRC", "CONV", "pliki"), e("CONV", "DET", "tekst"), e("DET", "RISK"), e("RISK", "PSE"),
+             e("RISK", "QUAR", "ryzykowne"), e("PSE", "MAP", "pary"),
+             e("PSE", "LLM", "zapytanie", "tekst po pseudonimizacji", "pseudonymised"),
+             e("LLM", "KB", "wynik", "karty, wektory", "pseudonymised"), e("KB", "ANS"),
+             e("MAP", "ANS", "dane do wstawienia")]
+    return d(nodes, edges, [g("B1", "boundary", name="Serwer"), g("G1", "group", "B1", name="Brama")])
+
+
+def many_back_edges():
+    nodes = [n(f"N{i}") for i in range(10)]
+    edges = [e(f"N{i}", f"N{i + 1}", "next") for i in range(9)]
+    edges += [e(f"N{9 - i}", f"N{i}", f"back edge number {i}") for i in range(0, 5)]
+    return d(nodes, edges)
+
+
+def fixtures():
+    return [(owner_example(), "business"), (owner_example(), "tech"), (sample(), "tech"), (sample(), "business"),
+            (many_back_edges(), "tech")]
+
+
+def node_boxes_of(xml, dia, audience):
+    by_id = {z: geom(c) for _, z, _, c in cells(xml) if z and c.get("vertex")}
+    return {x.id: by_id[x.id] for x in dia.nodes if x.id in by_id}
+
+
+def segments(points):
+    return [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for a, b in zip(points, points[1:])]
+
+
+def test_edges_avoid_non_endpoint_nodes():
+    for dia, audience in fixtures():
+        xml = to_drawio(dia, audience)
+        boxes = node_boxes_of(xml, dia, audience)
+        geoms = edge_geometry(dia, audience)
+        assert len(geoms) == len([c for c in cells(xml) if c[3].get("edge")])
+        for g in geoms:
+            if not g.polyline:
+                continue
+            for x0, y0, x1, y1 in segments(g.polyline):
+                for nid, (bx, by, bw, bh) in boxes.items():
+                    if nid in (g.src, g.dst):
+                        continue
+                    crossed = x0 <= bx + bw and bx <= x1 and y0 <= by + bh and by <= y1
+                    assert not crossed, (audience, g.zid, nid)
+            assert min(y for _, y in g.polyline) >= 0
+        assert min(b[1] for b in boxes.values()) >= 0
+    assert uncleared_edges(owner_example(), "business") == []
+    assert uncleared_edges(owner_example(), "tech") == []
+    assert uncleared_edges(many_back_edges(), "tech") == []
+
+
+def test_written_waypoints_match_geometry():
+    dia = owner_example()
+    xml = to_drawio(dia, "business")
+    root = ET.fromstring(xml).find("diagram/mxGraphModel/root")
+    for obj, g in zip([o for o in root if o.tag == "object" and o.find("mxCell").get("edge")],
+                      edge_geometry(dia, "business")):
+        points = [(int(p.get("x")), int(p.get("y"))) for p in obj.findall("mxCell/mxGeometry/Array/mxPoint")]
+        assert points == g.waypoints
+    assert any(g.waypoints for g in edge_geometry(dia, "business"))
+
+
+def test_detour_labels_do_not_overlap():
+    for dia, audience in fixtures():
+        geoms = edge_geometry(dia, audience)
+        tops = sorted({g.waypoints[1][1] for g in geoms if g.waypoints})
+        assert all(b - a >= 20 for a, b in zip(tops, tops[1:])), tops  # channel pitch
+        boxes = []
+        for g in geoms:
+            if not (g.polyline and g.label):
+                continue
+            xs = [(a, b) for a, b in zip(g.polyline, g.polyline[1:])]
+            total = sum(abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in xs)
+            half, centre = total / 2, g.polyline[0]
+            for a, b in xs:
+                length = abs(b[0] - a[0]) + abs(b[1] - a[1])
+                if half <= length and length:
+                    centre = (a[0] + (b[0] - a[0]) * half / length, a[1] + (b[1] - a[1]) * half / length)
+                    break
+                half -= length
+            boxes.append((g.zid, label_box(g.label, (centre[0], centre[1] + g.label_offset))))
+        for i, (za, a) in enumerate(boxes):
+            for zb, b in boxes[i + 1:]:
+                assert not (a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]), (audience, za, zb)
