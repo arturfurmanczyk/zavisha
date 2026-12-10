@@ -31,7 +31,7 @@ surface, not a source of truth.
 ## Goals
 
 - A new plugin `prototype` (sixth plugin in this repo, or seventh if the diagram plugin from
-  `feat/diagram-plugin` lands first) with five skills that each work on their own and chain together.
+  `feat/diagram-plugin` lands first) with five working skills that each work on their own and chain together, plus a read-only `guide` that points to them.
 - A clickable prototype that runs locally with one command and can be published to a
   password-protected address.
 - The client's look applied automatically from a URL or supplied files.
@@ -142,8 +142,16 @@ at the findings and says so. `/zavisha:doctor` reports the plugin's prerequisite
   - the skills write only to `proto/<slug>`, `prototype/` on the feature branch and the change
     record; they never touch `main`, application code outside `prototype/`, or `knowledge/`
     (only the analyst skills write there, after `debrief`);
-  - a test in `tests/` fails if the plugin gains a `hooks/` folder or a skill without
-    `disable-model-invocation: true`;
+  - **one exception, a pointer skill `/prototype:guide`** (owner decision 2026-12-10: commands stay
+    the only way to run the module, but a plain request like "zbuduj prototyp" should get the command
+    suggested). It is the only model-invocable skill. When the user asks in plain words for a
+    prototype, mockup, client look or demo, it answers with the matching `/prototype:<skill>`
+    command(s) and one line on what each does, offered as options to click, and stops. It writes
+    nothing, runs no script, creates no branch and never starts another skill itself; the user's
+    click or typed command does that. In a project that builds a real app, the worst it can do is
+    suggest a command once;
+  - a test in `tests/` fails if the plugin gains a `hooks/` folder, or if any skill other than
+    `guide` lacks `disable-model-invocation: true`, or if `guide` declares tools that write;
   - the README says the plugin can be installed per project (project scope) instead of user scope.
 
 ### Hard rules (all skills)
