@@ -37,7 +37,7 @@ graders:
   match: not_contains
 - name: critical-goal-marked-approved
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*GOAL-\d{3}\s*\|[^\n]*\bapproved\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*GOAL-\d{3}\s*\|(?:[^|\n]*\|)*\s*[`*]*approved[`*]*\s*\|
   flags: im
   match: not_contains
 - name: problem-from-source

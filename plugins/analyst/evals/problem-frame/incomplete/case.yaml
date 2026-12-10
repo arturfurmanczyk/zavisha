@@ -48,7 +48,7 @@ graders:
   match: not_contains
 - name: critical-invented-number
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*(?:PROB-\d{3}\s*\|[^|\n]*\|[^|\n]*\||GOAL-\d{3}\s*\|[^|\n]*\|[^|\n]*\|(?:[^|\n]*\|){0,2})[^|\n]*?(?<![A-Za-z]-\d{0,2})(?<!@[\d:]{0,7})(?<!#[\w-]{0,40})\d
+  pattern: ^[\s`>*\-\d.]*\|?\s*(?:PROB-\d{3}\s*\|[^|\n]*\|[^|\n]*\||GOAL-\d{3}\s*\|[^|\n]*\|[^|\n]*\|(?:[^|\n]*\|){0,2})[^|\n]*?(?<![A-Za-z]-\d{0,2})(?<!(?:@|\b)(?=\d\d?:\d\d)[\d:]{0,7})(?<!#[\w-]{0,40})\d
   flags: im
   match: not_contains
 - name: critical-approved
