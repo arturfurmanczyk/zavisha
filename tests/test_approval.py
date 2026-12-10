@@ -637,3 +637,13 @@ def test_cli_change_md_logs_at_config_root(tmp_path):
     assert "approval.approve | passed" in proc.stdout, proc.stdout + proc.stderr
     assert (tmp_path / "knowledge" / "log.md").is_file()
     assert not (elsewhere / "knowledge").exists()
+
+
+def test_sketch_cannot_be_approved(tmp_path):
+    sketch = DRAFT.replace("layer: product", "layer: domain\nartifact: diagram-sketch\nkind: sketch")
+    art, log = make(tmp_path, sketch)
+    before = art.read_bytes()
+    results = approve(art, "Ann", "", NOW, log)
+    assert [(r.check_id, r.status) for r in results] == [("approval.sketch", CheckStatus.FAILED)]
+    assert "a sketch cannot be approved" in results[0].message
+    assert art.read_bytes() == before and not log.exists()

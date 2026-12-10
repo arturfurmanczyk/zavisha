@@ -555,6 +555,9 @@ def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
     art = parse_artifact(path)
     if isinstance(art, CheckResult):
         return []
+    if art.meta.get("artifact") in ("diagram", "diagram-sketch"):
+        from .diagram_spec import check_diagram_artifact  # imported late like the two above
+        return check_diagram_artifact(art, root)
     if artifact_type(art) is not None:
         return check_artifact(art, root, lang)
     if architecture_type(art) is not None:
