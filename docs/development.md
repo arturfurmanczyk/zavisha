@@ -8,7 +8,7 @@ Zavisha is a spec-driven development workshop distributed as a Claude Code plugi
 | --- | --- |
 | `.claude-plugin/marketplace.json` | Marketplace manifest listing every plugin |
 | `core/zavisha_core/` | Shared Python package (single source of truth) |
-| `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy` |
+| `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy`, `prototype` |
 | `plugins/architect/templates/architecture/` | Architecture artifact templates |
 | `plugins/<p>/skills/<skill>/SKILL.md` | Skills |
 | `plugins/<p>/evals/<skill>/` | `card.md` and eval cases (`<case>/case.yaml`) |
@@ -265,6 +265,38 @@ Limits, stated plainly: tool results pass through the model context verbatim bef
 
 `tests/test_publish_smoke.py` pins the first half of the flow: `init` in a throwaway project, the fixture files under `tests/fixtures/publish/project/knowledge/analysis/` (`user-stories/orders.md` and `requirements.md` approved, `user-stories/returns.md` a draft listed as skipped), `setup --write`, `fetch-list`, `observe` from synthetic files and a plan with `create` for every approved unit.
 
+## Prototype plugin
+
+`plugins/prototype/` (version 0.1.0, phase 1) makes clickable, disposable prototypes as evidence for requirements. Skills: `guide` (read-only pointer, the only model-invocable one), `mockup`, `build`, `share` (all three `disable-model-invocation: true`, started only by the user typing the command). No hooks. The plugin can be installed per project (`--scope local` or `project`). It is not `/zavisha:prototype`, the engineer's idea-check in the zavisha plugin. The checks live in `core/zavisha_core/prototype.py` (vendored like the rest of core); the CLI is `plugins/prototype/scripts/proto.py` (`uv run --script`, project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory):
+
+| Command | What it does |
+| --- | --- |
+| `proto.py new "<title>"` | creates an `explore` change record and prints its directory |
+| `proto.py check <app_dir> --screens <screens.yml>` | prints one table row per check |
+| `proto.py serve <app_dir> [--port 8765]` | serves the app on `127.0.0.1` only and prints the address |
+
+Exit codes: `0` all passed, `1` a check failed, `2` error or refusal (message on stderr). `serve` refuses (exit `2`) an `<app_dir>` outside the project root, an HTML file without the illustration marker, and a busy port.
+
+Check ids:
+
+- `prototype.screens.ids`: screen ids are `a-z`, `0-9`, `-` and unique.
+- `prototype.screens.sources`: every screen has an existing `source` or is marked `assumption`.
+- `prototype.marker`: every HTML file carries the `data-zavisha-prototype` marker (the visible text says the prototype is an illustration, not a finished system).
+- `prototype.mock-data`: `data/*.json` holds no real-looking personal data (valid PESEL, NIP, REGON, IBAN, card numbers, non-example e-mail addresses, phone numbers); values are never printed.
+
+File layout and branches:
+
+| Path | Branch | Written by |
+| --- | --- | --- |
+| `prototype/screens.yml` (screen map: `id`, `name`, `purpose`, `source`, `assumption`) | `change/<slug>` | `build` |
+| `prototype/mockups/<screen-id>.html` and `.md` (sketch and field table) | `change/<slug>` | `mockup` |
+| change record in `.zavisha/changes/` | `change/<slug>` | `proto.py new` |
+| `prototype/app/` (static app with a hash router, `data/`, marker) | `proto/<slug>`, made from `change/<slug>` | `build` |
+
+The split keeps the requirements material (screen map, mockups, change record) on the feature branch, where it can be merged with the change, and the throw-away app on its own branch. Never merge a `proto/<slug>` branch into `main` or `master`, and no skill offers to: a prototype is evidence, not a first version of the product, and the real build starts from the spec.
+
+Vendoring: the change record template `plugins/prototype/templates/change/change.md` is copied from `plugins/zavisha/templates/change/change.md` by `scripts/sync_core.py` in the group `sync.prototype.change-template`; `sync_core.py --check` (part of the full check) fails on drift. `tests/test_prototype_plugin.py` pins the plugin's layout and `tests/test_prototype_skill_text.py` the skill text. The skills have eval cases under `plugins/prototype/evals/` (series and attestation are the owner's step); the plugin is also listed by `scripts/install.ps1` and `scripts/update.ps1`.
+
 ## Releases and versions
 
 - The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
@@ -290,7 +322,7 @@ Both scripts are idempotent. Run them for each account that should have the plug
 
 ## Install scopes
 
-The native form, run in the project directory, one line per plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`):
+The native form, run in the project directory, one line per plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `prototype`):
 
 ```powershell
 claude plugin install zavisha@zavisha --scope project   # this project, shared with the team

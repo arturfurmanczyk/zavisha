@@ -2,6 +2,27 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.3.0]
+
+New plugin `prototype` 0.1.0 (phase 1). The five other plugins and the marketplace move to 1.3.0 and only follow the version: no skill text of theirs changed. The four new skills have eval cases but no eval series and no attestation yet: running the series and attesting are the owner's step, so `prototype` is not released as attested.
+
+### Added
+
+- Plugin `prototype` 0.1.0: clickable, disposable prototypes as evidence for requirements. It is not `/zavisha:prototype`, the engineer's idea-check.
+  - Skills: `guide` (read-only pointer from a plain request such as "zbuduj prototyp" to the command to type; the only model-invocable skill), `mockup` (one screen as a low-fidelity mockup with a field table, on `change/<slug>`), `build` (screen map `prototype/screens.yml` on `change/<slug>`, static clickable app in `prototype/app/` on `proto/<slug>`), `share` (local demo on `127.0.0.1`). `mockup`, `build` and `share` start only when the user types the command.
+  - Script `scripts/proto.py` with `new`, `check` and `serve`; the checks live in `zavisha_core.prototype`. Check ids: `prototype.screens.ids`, `prototype.screens.sources`, `prototype.marker`, `prototype.mock-data`. `serve` refuses an app outside the project root, an HTML file without the marker and a busy port.
+  - No hooks. The plugin can be installed per project (`--scope local` or `project`). A prototype is never merged into `main`.
+  - The change record template is vendored from the zavisha plugin (sync group `sync.prototype.change-template`).
+
+### Changed
+
+- `scripts/install.ps1` and `scripts/update.ps1` list the `prototype` plugin.
+- `tests/test_manifests.py` expects six plugins and `tests/test_session_check.py` counts six plugins in its hook and plugin checks.
+
+### Documentation
+
+- Both READMEs list the plugin in the install lines, the install scopes and the command table. `docs/development.md` has a "Prototype plugin" section: commands and exit codes, check ids, file layout, the branch split and the never-merge rule, and the vendoring group.
+
 ## [1.2.4]
 
 All five plugins and the marketplace move to 1.2.4. Only the zavisha plugin's `init` and `doctor` skills changed. Their attestations are tied to the skill text, so both need a new eval series and the owner's attestation at 1.2.4 (not run yet: a paid series is the owner's decision); the other skills only follow the version.
