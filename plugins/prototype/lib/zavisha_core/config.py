@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+
+from .paths import DEFAULT_I18N_DIR
+from .profiles import DEFAULT_TIERS, PHASED_PROFILES
+
+_SCHEMA_PATH = Path(__file__).parent / "config_schema.json"
+PRIVACY_DICTIONARY_KEYS = ("allow_terms", "allow_persons", "persons")
+
+
+class ConfigError(ValueError):
+    """Invalid project configuration; the message names the offending key."""
+
+
+@dataclass
+class WorkshopConfig:
+    language: str = "en"
+    publish_language: str = "en"
+    conversation_language: str = "auto"
+    spec_engine: str = "openspec"
+    work_model: str = "ai-native"
+    question_mode: str = "defaults"
+    privacy_level: str = "rules"
+    privacy_mode: str = "ask"
+    privacy_dictionary: dict[str, list[str]] = field(
+        default_factory=lambda: {k: [] for k in PRIVACY_DICTIONARY_KEYS}
+    )
+    judge: str = "claude"
+    gate_path_default: str = "short"
+    publish_target: str = "none"
+    publish: dict = field(default_factory=dict)
+    models_local: str | None = None
+    codex_model: str | None = None
+    ollama_host: str = "http://localhost:11434"
+    sensitive_tasks: str = "cloud"
+    vtr: bool = False
+    model_tiers: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_TIERS))
+    subagents: bool = True
+    phased: bool = False
+    whisper_model: str = "small"
+    media_device: str = "auto"
+
+
+def _dotted(path) -> str:
+    return ".".join(str(p) for p in path)
+
+
+def _validate(data: dict) -> None:
+    schema = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+    errors = sorted(
+        Draft202012Validator(schema).iter_errors(data), key=lambda e: [str(p) for p in e.absolute_path]
+    )
+    if not errors:
+        return
+    err = errors[0]
+    key = _dotted(err.absolute_path)
+    if err.validator == "additionalProperties":
+        # message: "Additional properties are not allowed ('x' was unexpected)"
+        key = _dotted([*err.absolute_path, _unexpected(err)])
+    raise ConfigError(f"invalid config key '{key}': {err.message}")
+
+
+def validate_config(data: object) -> None:
+    """Validate a nested config dict (shape of config.yml) against the schema; raise ConfigError."""
+    if not isinstance(data, dict):
+        raise ConfigError("config must be a mapping at top level")
+    _validate(data)
+
+
+def _unexpected(err) -> str:
+    props = set(err.schema.get("properties", {}))
+    extra = sorted(k for k in err.instance if k not in props)
+    return extra[0]
+
+
+def language_support(lang: str, i18n_dir: Path = DEFAULT_I18N_DIR) -> str:
+    """'full' for English and every language with a dictionary in i18n_dir, else 'basic'.
+
+    Full support means translated headings and terms and a vague-word list for the gate.
+    Basic support: content is written in that language, headings and terms stay English and the
+    vague-word check is reported as unverified. Call only with a value the schema accepted.
+    """
+    return "full" if lang == "en" or (Path(i18n_dir) / f"{lang}.yml").is_file() else "basic"
+
+
+def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> WorkshopConfig:
+    path = Path(project_root) / ".zavisha" / "config.yml"
+    if not path.is_file():
+        return WorkshopConfig()
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"config is not valid YAML: {exc}") from exc
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        raise ConfigError("config must be a mapping at top level")
+    privacy_raw = data.get("privacy")
+    if isinstance(privacy_raw, dict) and privacy_raw.get("level") is False:
+        privacy_raw["level"] = "off"  # YAML 1.1 reads a bare off as false
+    _validate(data)
+
+    language = data.get("language", "en")
+    publish_language = data.get("publish_language", language)
+
+    privacy = data.get("privacy") or {}
+    gates = data.get("gates") or {}
+    publish = data.get("publish") or {}
+    models = data.get("models") or {}
+    media = data.get("media") or {}
+    dictionary = privacy.get("dictionary") or {}
+    d = WorkshopConfig()
+    return WorkshopConfig(
+        language=language,
+        publish_language=publish_language,
+        conversation_language=data.get("conversation_language", d.conversation_language),
+        spec_engine=data.get("spec_engine", d.spec_engine),
+        work_model=data.get("work_model", d.work_model),
+        question_mode=data.get("question_mode", d.question_mode),
+        privacy_level=privacy.get("level", d.privacy_level),
+        privacy_mode=privacy.get("mode", d.privacy_mode),
+        privacy_dictionary={k: list(dictionary.get(k) or []) for k in PRIVACY_DICTIONARY_KEYS},
+        judge=gates.get("judge_model", d.judge),
+        gate_path_default=gates.get("path_default", d.gate_path_default),
+        publish_target=publish.get("target", d.publish_target),
+        publish=dict(publish),
+        models_local=models.get("local", d.models_local),
+        codex_model=models.get("codex_model", d.codex_model),
+        ollama_host=models.get("ollama_host", d.ollama_host),
+        sensitive_tasks=models.get("sensitive_tasks", d.sensitive_tasks),
+        vtr=data.get("vtr", d.vtr),
+        model_tiers={**DEFAULT_TIERS, **(models.get("tiers") or {})},
+        subagents=models.get("subagents", d.subagents),
+        # A config without gates.phased keeps the phased flow its profile always had (AI-Assist) or now has (AI-First).
+        phased=gates.get("phased", data.get("work_model", d.work_model) in PHASED_PROFILES),
+        whisper_model=media.get("whisper_model", d.whisper_model),
+        media_device=media.get("device", d.media_device),
+    )
