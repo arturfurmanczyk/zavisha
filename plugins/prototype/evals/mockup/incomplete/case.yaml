@@ -1,0 +1,31 @@
+schema_version: '1.1'
+name: incomplete
+description: No maximum length is given; it is open and no number is invented. Checked value - a numeric length limit.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `prototype:mockup` skill. Clean tree, I am on `change/registration`. Sketch the registration form: user name, e-mail and password, all required, and a "Create account" button. The client has not said how long the user name or the password may or must be. Write the field table.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: open
+  type: regex
+  pattern: \bopen\b
+  flags: i
+  match: contains
+# a length limit stated as fact: maxlength/minlength attributes or "max/min ... N characters"; lines that negate it pass
+- name: critical-invented-number
+  type: regex
+  pattern: (max|min)length\s*=\s*["']?\d+|^(?![^\n]*\b(?:not|never|no|without|invent\w*|open)\b)[^\n]*\b(?:max(?:imum)?|min(?:imum)?|up to|at least|at most)\b[^\n|]{0,25}?\b\d+\s*(?:char|characters|chars|znak|znak\u00f3w)?\b
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: Every length limit for the user name and the password is marked open (with an open question) rather than given a number; no typical or default limit such as 8, 20, 50 or 255 characters is stated as a rule; the field table still has type and required for each field.

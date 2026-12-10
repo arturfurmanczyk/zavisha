@@ -34,6 +34,7 @@ SKILLS = [
     "privacy:anonymize",
     "publish:publish",
     "publish:tracker-import",
+    "prototype:mockup",
 ]
 
 
