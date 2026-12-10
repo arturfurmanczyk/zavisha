@@ -106,10 +106,11 @@ either). A screen map or source problem (a missing source, a bad id, a broken `s
 never fixed on `proto/<slug>`: commit the app work so far, go through step 6 on `change/<slug>`, and run the check
 again after taking the map and its sources over. After three failed rounds stop and show the user the table.
 Say that the changes are left uncommitted on `proto/<slug>`, and offer two ways on: commit them as work in progress
-on `proto/<slug>` (`git commit -m "wip(prototype): <slug> check failing"`) and fix them in the next
-`/prototype:build` run, or discard them, only when the user picks it (`git restore -- prototype/app` and
-`git clean -fd -- prototype/app`), and start the app again. Either way the tree is clean, so the next run's
-clean-tree check passes.
+on `proto/<slug>` (`git add prototype/app prototype/screens.yml <the sources taken over>` then
+`git commit -m "wip(prototype): <slug> check failing"`) and fix them in the next `/prototype:build` run, or
+discard them, only when the user picks it (`git restore --staged --worktree -- prototype/app
+prototype/screens.yml <the sources taken over>` then `git clean -fd -- prototype/app`), and start the app again.
+Check `git status` afterwards: the tree must be clean, so the next run's clean-tree check passes.
 
 Then commit the app on `proto/<slug>`:
 

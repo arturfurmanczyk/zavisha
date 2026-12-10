@@ -83,6 +83,14 @@ def test_build_keeps_mock_data_out_of_index_html():
     assert "never inline in `index.html`" in flat
 
 
+def test_build_wip_stop_stages_before_committing_and_leaves_a_clean_tree():
+    """Final review: a bare `git commit` after three failed rounds commits nothing on a first build."""
+    flat = _flat("build")
+    assert "`git add prototype/app prototype/screens.yml <the sources taken over>` then `git commit" in flat
+    assert "git restore --staged --worktree" in flat
+    assert "the tree must be clean" in flat
+
+
 def test_build_keeps_the_screen_map_and_the_app_on_their_own_branches():
     flat = _flat("build")
     assert "Never write the screen map on `proto/<slug>` or app code on `change/<slug>`" in flat
