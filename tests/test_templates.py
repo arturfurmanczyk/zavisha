@@ -80,3 +80,8 @@ def test_product_goals_have_problem_column():
 def test_review_prompt_problem_rule():
     prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
     assert "a missing solution" in prompt
+
+
+def test_review_prompt_draft_context_rule():
+    prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
+    assert "A context file marked draft is not approved knowledge; never report `critical` against it." in prompt

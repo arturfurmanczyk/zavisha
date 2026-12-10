@@ -709,6 +709,10 @@ def _context_text(root: Path, paths: list[Path]) -> tuple[str, list[CheckResult]
             label = path.resolve().relative_to(root.resolve()).as_posix()
         except ValueError:
             label = path.name
+        art = parse_artifact(path)
+        status = art.meta.get("status") if isinstance(art, Artifact) else None
+        if status is not None and status != "approved":  # e.g. problem-frame drafts shown for product.md
+            label += " (draft, not approved)"
         parts.append(f"--- FILE {label} ---\n{text}")
     return "\n\n".join(parts), notes
 

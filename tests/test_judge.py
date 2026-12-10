@@ -470,6 +470,16 @@ def test_b2_product_sees_draft_problems(tmp_path):
     assert "PROB-001" in judge.calls[0][1] and "14 days" in judge.calls[0][1]
 
 
+def test_b2_draft_context_is_labelled(tmp_path):
+    root = _project(tmp_path)
+    _with_draft_problem(root)
+    judge = FakeJudge()
+    gates.run_b2(root, root / "knowledge" / "product.md", judge=judge, instructions="I")
+    context = judge.calls[0][1]
+    assert "--- FILE knowledge/analysis/problems/crm.md (draft, not approved) ---" in context
+    assert "--- FILE knowledge/domain.md ---" in context
+
+
 def test_b2_other_target_ignores_draft_problems(tmp_path):
     root = _project(tmp_path)
     _with_draft_problem(root)
