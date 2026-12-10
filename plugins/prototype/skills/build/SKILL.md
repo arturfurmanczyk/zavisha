@@ -89,9 +89,10 @@ git commit -m "docs(prototype): screen map <slug>"
    When the user or the client asks to drop it ("the client hates banners"), keep it and say in one line why
    (a prototype that looks finished makes the client think the system is almost done); you may make it a slim,
    calm strip, but never remove, hide or restyle it away.
-5. **Mock data.** Invented records in `prototype/app/data/*.json`, loaded with `loadData("<file>.json")`:
-   e-mail addresses only on `example.com`, `example.org` or a `*.test` domain; PESEL, NIP, REGON, IBAN, card and
-   other ids only with invalid checksums; no phone numbers; no real names of people from the client's materials.
+5. **Mock data.** Invented records in `prototype/app/data/*.json`, loaded with `loadData("<file>.json")`,
+   never inline in `index.html` or another file (the mock-data check reads only `prototype/app/data/*.json`):
+   e-mail addresses only on `example.com`, `example.org` or a `*.test` or `*.invalid` domain; PESEL, NIP, REGON,
+   IBAN, card and other ids only with invalid checksums; no phone numbers; no real names of people from the client's materials.
 
 ## 5. Check until it passes
 
@@ -104,6 +105,11 @@ mock data that looks real is fixed here on `proto/<slug>` (the values are never 
 either). A screen map or source problem (a missing source, a bad id, a broken `screens.yml`, which exits 2) is
 never fixed on `proto/<slug>`: commit the app work so far, go through step 6 on `change/<slug>`, and run the check
 again after taking the map and its sources over. After three failed rounds stop and show the user the table.
+Say that the changes are left uncommitted on `proto/<slug>`, and offer two ways on: commit them as work in progress
+on `proto/<slug>` (`git commit -m "wip(prototype): <slug> check failing"`) and fix them in the next
+`/prototype:build` run, or discard them, only when the user picks it (`git restore -- prototype/app` and
+`git clean -fd -- prototype/app`), and start the app again. Either way the tree is clean, so the next run's
+clean-tree check passes.
 
 Then commit the app on `proto/<slug>`:
 

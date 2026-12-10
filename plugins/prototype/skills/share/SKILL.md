@@ -19,12 +19,12 @@ Speak as "Zavisha" in every message.
 2. **Branch.** Check the current branch (`git branch --show-current`).
    - On `proto/<slug>`: stay there.
    - On `change/<slug>`: switch to `proto/<slug>`. If it does not exist, there is nothing to show yet: stop
-     and offer `/prototype:build`.
+     and ask the user to type `/prototype:build`.
    - On `main` or `master`: list the prototypes (`git branch --list "proto/*"`) and ask which one to show; with
-     none, offer `/prototype:build`.
-   - On any other branch: stop and ask the user which change it belongs to, with the options "create
-     `change/<slug>` from the current `main`/`master`" (then the prototype is built first with `/prototype:build`)
-     and "use an existing `change/<slug>`". Do not serve from there.
+     none, stop and ask the user to type `/prototype:build`.
+   - On any other branch: stop and ask the user which change it belongs to; this skill serves only from a
+     `proto/<slug>` branch, so a prototype for a new change is built first: ask the user to type
+     `/prototype:build`. Do not serve from there and create no branch.
 
 ## 2. Check before serving
 
@@ -34,10 +34,10 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/proto.py" check prototype/app --s
 
 Serve only after exit 0. On exit 1 or 2 do not serve: show the table and name what failed, for example an HTML
 file without the marker "PROTOTYP – ilustracja, nie gotowy system" (the `data-zavisha-prototype` attribute) or
-mock data that looks like real personal data (never print its values), and offer `/prototype:build` to fix it.
-A missing source or another screen map problem is fixed on `change/<slug>`, never on `proto/<slug>`:
-`/prototype:build` fixes it there and takes the committed map, its sources and the client's look over to
-`proto/<slug>`. This skill changes no file of the prototype itself.
+mock data that looks like real personal data (never print its values), and ask the user to type
+`/prototype:build` to fix it. A missing source or another screen map problem is fixed on `change/<slug>`, never
+on `proto/<slug>`: when the user types `/prototype:build`, it fixes it there and takes the committed map, its
+sources and the client's look over to `proto/<slug>`. This skill changes no file of the prototype itself.
 
 ## 3. Serve on this machine
 

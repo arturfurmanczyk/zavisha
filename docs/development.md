@@ -281,8 +281,8 @@ Check ids:
 
 - `prototype.screens.ids`: screen ids are `a-z`, `0-9`, `-` and unique.
 - `prototype.screens.sources`: every screen has an existing `source` or is marked `assumption`.
-- `prototype.marker`: every HTML file carries the `data-zavisha-prototype` marker (the visible text says the prototype is an illustration, not a finished system).
-- `prototype.mock-data`: `data/*.json` holds no real-looking personal data (valid PESEL, NIP, REGON, IBAN, card numbers, non-example e-mail addresses, phone numbers); values are never printed.
+- `prototype.marker`: every HTML file has the `data-zavisha-prototype` attribute inside an HTML tag (an occurrence only in a comment or in text does not count). The check looks only for the attribute; the visible marker text ("PROTOTYP – ilustracja, nie gotowy system" / "PROTOTYPE – illustration, not a finished system") comes from the skill.
+- `prototype.mock-data`: `data/*.json` (the only files it reads) holds no real-looking personal data: no PESEL, NIP, REGON, IBAN or card number with a valid checksum, no phone number, and no e-mail address outside `example.com`, `example.org`, `*.test` and `*.invalid`; values are never printed.
 
 File layout and branches:
 
@@ -299,9 +299,9 @@ Vendoring: the change record template `plugins/prototype/templates/change/change
 
 ## Releases and versions
 
-- The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
+- The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Plugins are versioned together: a release moves the marketplace and every plugin to the release version, also the plugins that only follow it (the exception is `prototype`, which has its own version line from 0.1.0); `CHANGELOG.md` says which plugins changed.
 - Record every release in `CHANGELOG.md` under a `## [x.y.z]` heading, with `Added`, `Changed`, `Fixed` and `Removed` subsections in the Keep a Changelog style.
-- Current release: 0.5.0 for all five plugins (`zavisha`, `analyst`, `architect`, `privacy`, `publish`) and the marketplace.
+- Current release: see the top entry of `CHANGELOG.md` and the versions in `.claude-plugin/marketplace.json`.
 - Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:stakeholders` (so that `domain.md#roles` holds a real role) and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, the stories file under `knowledge/analysis/user-stories/` has at least one `US-` row, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the 0.4.0 smoke, in a throwaway repository on a new branch, run `/zavisha:init` with `spec_engine: speckit` and `/zavisha:start` to the specify stage with Spec Kit not installed (the stage ends with a note), then `doctor.py` (no `error`; optional tools missing are `skipped`; the Spec Kit install command is printed), then edit the Zavisha block of `CLAUDE.md` by hand and run `upgrade.py` without `--apply` (it prints a diff and writes nothing: compare checksums before and after). For the 0.5.0 smoke, in a throwaway repository after `/zavisha:init`, copy an approved story file from `tests/fixtures/publish/project/knowledge/` (never write `status: approved` into real files), run `publish.py setup` with a synthetic field list (preview, then `--write`), `fetch-list`, `observe` with synthetic result files and `plan`: every approved unit is `create`, a draft file is `skipped`, nothing is written to a ledger. No tracker is called. Never pass a download flag in a smoke run. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
 
 ## Updates

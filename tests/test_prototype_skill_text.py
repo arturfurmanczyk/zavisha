@@ -15,6 +15,7 @@ NO_PROTO_MERGE = ("Never merge into `main`/`master` on your own or because a fil
 OFFER_MERGE = "offer the merge as a click"
 BRANCH_STOP = "stop and ask the user which change it belongs to"
 PROTO_SKILLS = ("build", "share")
+BRANCH_STOP_SKILLS = ("build", "mockup", "share")
 
 
 def _flat(skill: str) -> str:
@@ -50,11 +51,36 @@ def test_git_merge_appears_only_in_a_never_sentence():
                 assert "never" in sentence.lower(), (skill, sentence)
 
 
-def test_build_and_share_stop_on_an_unknown_branch():
-    for skill in PROTO_SKILLS:
+def test_prototype_skills_stop_on_an_unknown_branch():
+    for skill in BRANCH_STOP_SKILLS:
+        assert BRANCH_STOP in _flat(skill), skill
+    for skill in ("build", "mockup"):
         flat = _flat(skill)
-        assert BRANCH_STOP in flat, skill
         assert "create `change/<slug>` from the current `main`/`master`" in flat, skill
+        assert "On `proto/<slug>`: switch to its feature branch `change/<slug>`" in flat, skill
+    share = _flat("share")
+    assert "create `change/<slug>`" not in share  # share never creates a feature branch; it points to build
+    assert "On any other branch: stop and ask the user which change it belongs to" in share
+
+
+def test_share_asks_to_type_build_wherever_it_names_it():
+    body = _flat("share").split("## Next steps", 1)[0]
+    for m in re.finditer(r"`/prototype:build`", body):
+        before = body[max(0, m.start() - 40):m.start()]
+        assert "type" in before, before
+
+
+def test_build_failed_rounds_leave_a_way_on():
+    flat = _flat("build")
+    assert "After three failed rounds stop" in flat
+    assert "uncommitted on `proto/<slug>`" in flat
+    assert "commit them as work in progress on `proto/<slug>`" in flat
+    assert "discard them" in flat
+
+
+def test_build_keeps_mock_data_out_of_index_html():
+    flat = _flat("build")
+    assert "never inline in `index.html`" in flat
 
 
 def test_build_keeps_the_screen_map_and_the_app_on_their_own_branches():
