@@ -4,7 +4,7 @@ Diagrams from the knowledge base and quick sketches: data-flow and context diagr
 
 Status: early preview (0.1.0).
 
-Skills: `/diagram:setup` (pictures of diagrams: finds the renderer, asks one question, writes `diagrams.pictures`). Coming: `/diagram:draw` (a sourced diagram from the tables), `/diagram:sketch` (a quick draft sketch).
+Skills: `/diagram:draw` (a sourced diagram from the tables), `/diagram:sketch` (a quick draft sketch), `/diagram:setup` (pictures of diagrams: finds the renderer, asks one question, writes `diagrams.pictures`).
 
 Script commands (`uv run --script plugins/diagram/scripts/diagram.py ...`, project root from `--root`, `$CLAUDE_PROJECT_DIR` or the current directory):
 

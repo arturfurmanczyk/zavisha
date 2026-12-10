@@ -8,7 +8,7 @@ Zavisha is a spec-driven development workshop distributed as a Claude Code plugi
 | --- | --- |
 | `.claude-plugin/marketplace.json` | Marketplace manifest listing every plugin |
 | `core/zavisha_core/` | Shared Python package (single source of truth) |
-| `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy` |
+| `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram` |
 | `plugins/architect/templates/architecture/` | Architecture artifact templates |
 | `plugins/<p>/skills/<skill>/SKILL.md` | Skills |
 | `plugins/<p>/evals/<skill>/` | `card.md` and eval cases (`<case>/case.yaml`) |
@@ -257,11 +257,21 @@ Limits, stated plainly: tool results pass through the model context verbatim bef
 
 `tests/test_publish_smoke.py` pins the first half of the flow: `init` in a throwaway project, the fixture files under `tests/fixtures/publish/project/knowledge/analysis/` (`user-stories/orders.md` and `requirements.md` approved, `user-stories/returns.md` a draft listed as skipped), `setup --write`, `fetch-list`, `observe` from synthetic files and a plan with `create` for every approved unit.
 
+## Diagrams
+
+The optional `diagram` plugin (0.1.0) draws data-flow and context diagrams from tables. Its source of truth is `knowledge/diagrams/<slug>.md` (artifact `diagram`; a quick sketch is `knowledge/diagrams/sketches/<slug>.md`, artifact `diagram-sketch`, never approvable).
+
+- **Modules** (all in `core/zavisha_core/`, vendored into every plugin): `diagram_model.py` (parses the `nodes`, `edges`, `groups` tables), `diagram_checks.py` (B1 checks on the model, `boundary_path`), `diagram_mermaid.py` (business and technical views, Mermaid text), `diagram_drawio.py` (draw.io XML, layout by group blocks, routed edges), `diagram_spec.py` (create, render, `check_diagram_artifact`, the picture exporter protocol), `diagram_pictures.py` (renderer search, the `diagrams.pictures` setting). The CLI is `plugins/diagram/scripts/diagram.py` (`new`, `sketch`, `render`, `check`, `renderers`, `setup`); the gate calls `check_diagram_artifact` for both artifact kinds, and `approve` refuses a sketch (`approval.sketch`).
+- **Files**: `<slug>.md` (tables and the generated `diagram` section), `<slug>.business.mmd`, `<slug>.tech.mmd`, `<slug>.business.drawio`, `<slug>.tech.drawio`, and when pictures are on `<slug>.business.png`, `.svg`, `<slug>.tech.png`, `.svg`. Output is deterministic (LF, UTF-8, fixed order); a diagram holds no personal names.
+- **Check ids**: `diagram.id`, `diagram.kind`, `diagram.type`, `diagram.section`, `diagram.source`, `diagram.empty`, `diagram.group-ref`, `diagram.edge-endpoints`, `diagram.orphan-node` (warning), `diagram.boundary-crossing` (an edge crossing a boundary needs `Data` and a personal-data value), `diagram.rendered` (generated files match the tables), `diagram.picture`, `diagram.sketch-block`, `diagram.sketch-not-approved`; the CLI also reports `diagram.create`, `diagram.file`, `diagram.render`, `diagram.setup`, `diagram.pictures`, `diagram.renderer.drawio` and `diagram.renderer.mmdc`. Warnings are `unverified`.
+- **Pictures**: config key `diagrams.pictures` is `auto` (draw.io Desktop if found, else `mmdc`, else none) or `off`; a missing key behaves as `auto`. draw.io Desktop exports with `draw.io --export --format png|svg --output <out> <in.drawio>`; `mmdc` (mermaid-cli) is the fallback and the only renderer for a sketch. Rendering is local and installs nothing. `/diagram:setup` finds the renderers, asks one question and writes only `diagrams.pictures` through `diagram.py setup --pictures auto|off`. `/zavisha:init` offers it when the plugin is installed, `/zavisha:upgrade` mentions it in "What next", and `/zavisha:doctor` has the row `doctor.diagram.pictures` (skipped without the plugin).
+- **Privacy**: rendering never calls the network. Checked at release 1.3.0: the `privacy` plugin has no output check. `plugins/privacy/scripts/anonymize.py` takes one input file and `--out` (`core/zavisha_core/anonymize.py`, `run(src, out, ...)`), and `raw_guard.py` only blocks the agent from `raw/`; nothing scans `knowledge/`, so `knowledge/diagrams/` (the `.mmd` and `.drawio` files included) is not covered, like the other outputs. This is an open gap, listed in the 1.3.0 changelog; the privacy plugin was not widened.
+
 ## Releases and versions
 
 - The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
 - Record every release in `CHANGELOG.md` under a `## [x.y.z]` heading, with `Added`, `Changed`, `Fixed` and `Removed` subsections in the Keep a Changelog style.
-- Current release: 0.5.0 for all five plugins (`zavisha`, `analyst`, `architect`, `privacy`, `publish`) and the marketplace.
+- Current release: 1.3.0 for `zavisha`, `analyst`, `architect`, `privacy` and `publish`; `diagram` is at 0.1.0 until its skills are evaluated and attested (the marketplace entry and `plugin.json` of `diagram` carry 0.1.0).
 - Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:stakeholders` (so that `domain.md#roles` holds a real role) and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, the stories file under `knowledge/analysis/user-stories/` has at least one `US-` row, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the 0.4.0 smoke, in a throwaway repository on a new branch, run `/zavisha:init` with `spec_engine: speckit` and `/zavisha:start` to the specify stage with Spec Kit not installed (the stage ends with a note), then `doctor.py` (no `error`; optional tools missing are `skipped`; the Spec Kit install command is printed), then edit the Zavisha block of `CLAUDE.md` by hand and run `upgrade.py` without `--apply` (it prints a diff and writes nothing: compare checksums before and after). For the 0.5.0 smoke, in a throwaway repository after `/zavisha:init`, copy an approved story file from `tests/fixtures/publish/project/knowledge/` (never write `status: approved` into real files), run `publish.py setup` with a synthetic field list (preview, then `--write`), `fetch-list`, `observe` with synthetic result files and `plan`: every approved unit is `create`, a draft file is `skipped`, nothing is written to a ledger. No tracker is called. Never pass a download flag in a smoke run. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
 
 ## Updates
@@ -282,7 +292,7 @@ Both scripts are idempotent. Run them for each account that should have the plug
 
 ## Install scopes
 
-The native form, run in the project directory, one line per plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`):
+The native form, run in the project directory, one line per plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, and the optional `diagram`):
 
 ```powershell
 claude plugin install zavisha@zavisha --scope project   # this project, shared with the team
