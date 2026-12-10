@@ -74,4 +74,4 @@ def test_product_goals_have_problem_column():
     lines = text.split("<!-- section: goals -->", 1)[1].splitlines()
     header = next(line for line in lines if line.startswith("| ID"))
     assert header == "| ID | Problem | Change | Current | Target | By when | Measure | Source |"
-    assert any(line.startswith("| GOAL-001 | PROB-001 | Example: fewer abandoned orders |") for line in lines)
+    assert any(line.startswith("| GOAL-001 | PROB-NNN | Example: fewer abandoned orders |") for line in lines)

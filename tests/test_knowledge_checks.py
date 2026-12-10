@@ -8,6 +8,7 @@ from pathlib import Path
 from zavisha_core.knowledge_checks import (
     ID_RE,
     check_dead_refs,
+    check_goal_use,
     check_duplicate_terms,
     check_goal_problem,
     check_orphans,
@@ -16,7 +17,9 @@ from zavisha_core.knowledge_checks import (
     check_unique_ids,
     collect_ids,
     lint_knowledge,
+    is_placeholder,
     problem_ids,
+    table_rows,
 )
 from zavisha_core.results import CheckStatus, exit_code
 
@@ -329,7 +332,7 @@ def _goal_project(tmp_path, problem_cell, with_problems=True, header=True):
         (d / "crm.md").write_text(_PROBLEM_FILE, encoding="utf-8")
     product = k / "product.md"
     text = product.read_text(encoding="utf-8")
-    old = "| GOAL-001 | PROB-001 | Example: fewer abandoned orders |"
+    old = "| GOAL-001 | PROB-NNN | Example: fewer abandoned orders |"
     assert old in text
     row = f"| GOAL-001 | {problem_cell} | Fewer abandoned orders |"
     text = text.replace(old, row)
@@ -389,3 +392,12 @@ def test_goal_problem_proposed_not_defined(tmp_path):
     res = check_goal_problem(k)
     assert [r.status for r in res] == [CheckStatus.FAILED]
     assert "PROB-001" in res[0].message
+
+
+def test_template_goal_row_is_placeholder(tmp_path):
+    _, k = _project(tmp_path)
+    rows = table_rows(k / "product.md", "goals")
+    assert rows and all(is_placeholder(r) for r in rows)
+    res = check_goal_use(k)
+    assert [r.status for r in res] == [CheckStatus.SKIPPED]
+    assert "defines no goals" in res[0].message

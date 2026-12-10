@@ -36,7 +36,7 @@ change, not the solution. Cite in `Problem` the `PROB-` this goal answers (from 
 
 | ID | Problem | Change | Current | Target | By when | Measure | Source |
 |----|---------|--------|---------|--------|---------|---------|--------|
-| GOAL-001 | PROB-001 | Example: fewer abandoned orders | 38% (S-001#page-2) | 25% | 2026-12-31 | share of carts abandoned at payment | ASSUMPTION |
+| GOAL-001 | PROB-NNN | Example: fewer abandoned orders | 38% (S-001#page-2) | 25% | 2026-12-31 | share of carts abandoned at payment | ASSUMPTION |
 
 <!-- section: not-the-product -->
 ## Not the product

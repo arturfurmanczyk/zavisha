@@ -47,12 +47,10 @@ PLACEHOLDER_PREFIX = "Example:"
 
 
 def is_placeholder(row: _Row) -> bool:
-    """A template placeholder row: its name/description cell (the one after the ID) starts with
-    `Example:` (ignoring `*` and backtick emphasis). Such rows illustrate a table; they never stand for a
-    real role, term, rule or process."""
-    if len(row.cells) < 2:
-        return False
-    return re.sub(r"[*`]", "", row.cells[1]).strip().startswith(PLACEHOLDER_PREFIX)
+    """A template placeholder row: the cell after the ID, or the one after that (a goals row has `Problem`
+    first and the name second), starts with `Example:` (ignoring `*` and backtick emphasis). Such rows
+    illustrate a table; they never stand for a real role, term, rule, process or goal."""
+    return any(re.sub(r"[*`]", "", c).strip().startswith(PLACEHOLDER_PREFIX) for c in row.cells[1:3])
 
 
 @dataclass
@@ -371,12 +369,6 @@ def problem_ids(knowledge_dir: Path) -> list[str]:
     return sorted(found)
 
 
-def _is_example_goal(row: TableRow) -> bool:
-    """Template example goal: the name cell is `Example:`, which sits after the ID or, with a Problem
-    column, after the problem."""
-    return any(re.sub(r"[*`]", "", c).strip().startswith(PLACEHOLDER_PREFIX) for c in row.cells[1:3])
-
-
 def check_goal_problem(knowledge_dir: Path) -> list[CheckResult]:
     """Every goal in product.md cites, in its `Problem` column, a `PROB-` defined in a problem-frame file.
 
@@ -386,7 +378,7 @@ def check_goal_problem(knowledge_dir: Path) -> list[CheckResult]:
     check_id = "knowledge.goal-problem"
     kdir = Path(knowledge_dir)
     product = kdir / "product.md"
-    goals = [r for r in table_rows(product, "goals") if not _is_example_goal(r)] if product.is_file() else []
+    goals = [r for r in table_rows(product, "goals") if not is_placeholder(r)] if product.is_file() else []
     if not goals:
         return [_result(check_id, CheckStatus.SKIPPED, "product.md defines no goals", str(product))]
     header = [h.strip().lower() for h in (goals[0].header or [])]

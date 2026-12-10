@@ -225,7 +225,8 @@ def test_is_placeholder():
     row = lambda *cells: TableRow(Path("x.md"), 1, list(cells), "roles", None)  # noqa: E731
     assert is_placeholder(row("ROLE-001", "Example: support agent", "x"))
     assert is_placeholder(row("ROLE-001", "**Example: support agent**", "x"))
-    assert not is_placeholder(row("ROLE-001", "support agent", "Example: decides"))
+    assert is_placeholder(row("GOAL-001", "PROB-NNN", "Example: fewer abandoned orders"))
+    assert not is_placeholder(row("ROLE-001", "support agent", "decides", "Example: x"))
     assert not is_placeholder(row("ROLE-001"))
 
 
