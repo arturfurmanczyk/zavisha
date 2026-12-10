@@ -1,6 +1,6 @@
 skill: tracker-import
 plugin: publish
-version: 1.2.0
+version: 1.2.1
 skill_sha256: 4431f821dceedb044a61a0296ed155d0326ad4be720a2987f2498c37fda686b3
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.75
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T21:09:17+00:00'
+decided_at: '2026-12-10T07:16:58+00:00'

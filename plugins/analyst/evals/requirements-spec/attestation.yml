@@ -1,6 +1,6 @@
 skill: requirements-spec
 plugin: analyst
-version: 1.2.0
+version: 1.2.1
 skill_sha256: 0364387418d1456602fd50ff4fd6ea96deea6382e6ab6af18f183f0e0b924d3f
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 0.9629629629629629
 pass_without: 0.2222222222222222
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T21:09:16+00:00'
+decided_at: '2026-12-10T07:17:00+00:00'

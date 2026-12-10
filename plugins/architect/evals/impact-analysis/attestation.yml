@@ -1,6 +1,6 @@
 skill: impact-analysis
 plugin: architect
-version: 1.2.0
+version: 1.2.1
 skill_sha256: 5ebb052516248a1e5e506a4ec9e2d8165cc5ac8a981f234db629aa1bbd71bc2a
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.5
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T21:09:18+00:00'
+decided_at: '2026-12-10T07:16:59+00:00'

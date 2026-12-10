@@ -1,6 +1,6 @@
 skill: user-stories
 plugin: analyst
-version: 1.2.0
+version: 1.2.1
 skill_sha256: fd4a79fbd8e683a298f1843c84b03a43d4fed2353853cdc1aa544e08a18c5094
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.09090909090909091
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T21:09:17+00:00'
+decided_at: '2026-12-10T07:17:00+00:00'
