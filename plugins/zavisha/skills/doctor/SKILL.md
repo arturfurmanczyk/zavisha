@@ -39,7 +39,8 @@ sent) and reports the login mode without account data; a failed row names the fi
 then `codex login`, run by the human).
 
 Rows: `doctor.config`, `doctor.tool.<name>`, `doctor.engine.version`, `doctor.engine.conflict`,
-`doctor.judge`, `doctor.ollama`, `doctor.privacy.full`, `doctor.media.whisper`, `doctor.code-review`,
+`doctor.judge`, `doctor.ollama`, `doctor.privacy.full`, `doctor.media.whisper`, `doctor.diagram.pictures`
+(only with the `diagram` plugin installed, otherwise skipped; the fix is `/diagram:setup`), `doctor.code-review`,
 `doctor.drift`, `doctor.publish.config`, `doctor.publish.ledger` (both read local files only; the fix is
 `/publish:publish setup` or `/publish:publish status`), `doctor.publish.guard_python` (the tracker guard hook
 runs `python`; the row checks that it is on PATH and starts, and the fix is installing Python). Exit code: 0 nothing failed, 1 something failed, 2 something is unverified or errored.

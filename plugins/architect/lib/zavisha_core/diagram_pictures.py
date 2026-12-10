@@ -151,12 +151,15 @@ def renderer_report(pictures: str | None, which: Callable = shutil.which, exists
 
 # --- the config key ---------------------------------------------------------------------------------
 
-def _edit(raw: str, value: str) -> str | None:
-    """`raw` with only the diagrams.pictures line set; None when the diagrams block is not in block style."""
+def _edit(raw: str, value: str, has_key: bool) -> str | None:
+    """`raw` with only the diagrams.pictures line set; None when the diagrams block cannot be edited safely
+    (flow style, more than one, or a `diagrams` key the parser sees but the line match does not, e.g. quoted)."""
     nl = "\r\n" if "\r\n" in raw else "\n"
     line = f'pictures: "{value}"' if value == "off" else f"pictures: {value}"  # a bare off reads as false
     lines = raw.splitlines(keepends=True)
     starts = [i for i, ln in enumerate(lines) if _DIAGRAMS_RE.match(ln.rstrip("\r\n"))]
+    if not starts and has_key:
+        return None
     if not starts:
         prefix = raw if not raw or raw.endswith("\n") else raw + nl
         return f"{prefix}diagrams:{nl}  {line}{nl}"
@@ -197,15 +200,21 @@ def set_pictures(root: Path, value: str) -> list[CheckResult]:
         return [_r(cid, CheckStatus.FAILED, f"diagrams.pictures must be auto or off, not '{value}'")]
     if not path.is_file():
         return [_r(cid, CheckStatus.FAILED, "no .zavisha/config.yml; run /zavisha:init first", path)]
-    raw = path.read_bytes().decode("utf-8")
+    try:
+        raw = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return [_r(cid, CheckStatus.FAILED, f"config is not UTF-8 text, nothing written: {exc}", path)]
+    bom = "﻿" if raw.startswith("﻿") else ""  # kept as it is; the line match runs without it
+    raw = raw[len(bom):]
     try:
         before = yaml.safe_load(raw) if raw.strip() else {}
     except yaml.YAMLError as exc:
         return [_r(cid, CheckStatus.FAILED, f"config is not valid YAML, nothing written: {exc}", path)]
     before = before if isinstance(before, dict) else {}
-    text = _edit(raw, value)
+    text = _edit(raw, value, "diagrams" in before)
     if text is None:
-        return [_r(cid, CheckStatus.FAILED, "the 'diagrams:' block is not in block style; nothing written", path)]
+        return [_r(cid, CheckStatus.FAILED, "the 'diagrams' block cannot be edited safely (flow style, quoted key "
+                   "or more than one); nothing written", path)]
     try:
         after = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -221,5 +230,5 @@ def set_pictures(root: Path, value: str) -> list[CheckResult]:
         validate_config(got)
     except ConfigError as exc:
         return [_r(cid, CheckStatus.FAILED, f"{exc}; nothing written", path)]
-    _atomic_write(path, text)
+    _atomic_write(path, bom + text)
     return [_r(cid, CheckStatus.PASSED, f"diagrams.pictures is {value}", path)]

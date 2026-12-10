@@ -332,19 +332,34 @@ def test_doctor_pictures_states(tmp_path, monkeypatch):
         seen.append((pictures, kw["which"]("drawio")))
         return None if pictures == "off" else Renderer("drawio", Path("/x/draw.io"))
 
+    def with_plugin(**kw):
+        return FakeRun(plugins="cc-review@cc 1.0 enabled\n  diagram@zavisha\n    Version: 0.1.0", **kw)
+
+    def row_of(present=ALL, run=None):
+        return by_id(go(tmp_path, present=present, run=run or with_plugin()), "doctor.diagram.pictures")
+
     monkeypatch.setattr(doctor, "find_renderer", found)
+    # the diagram plugin absent: the row is optional, whatever the config says
+    write_config(tmp_path, {"language": "en"})
+    row = by_id(go(tmp_path), "doctor.diagram.pictures")
+    assert row.status is CheckStatus.SKIPPED and "not installed" in row.message
+    assert by_id(go(tmp_path, present=ALL - {"claude"}), "doctor.diagram.pictures").status is CheckStatus.SKIPPED
+    # plugin present, key missing: behaves as auto, but setup was never run
+    row = row_of()
+    assert row.status is CheckStatus.UNVERIFIED and "run /diagram:setup" in row.message
+    # plugin present, off
+    write_config(tmp_path, {"diagrams": {"pictures": "off"}})
+    assert row_of().status is CheckStatus.SKIPPED
+    # plugin present, renderer found
     write_config(tmp_path, {"diagrams": {"pictures": "auto"}})
-    row = by_id(go(tmp_path, present=ALL | {"drawio"}), "doctor.diagram.pictures")
+    run = with_plugin()
+    row = row_of(present=ALL | {"drawio"}, run=run)
     assert row.status is CheckStatus.PASSED and "draw.io Desktop" in row.message
     assert seen[-1] == ("auto", "/bin/drawio")  # doctor's injected which is used
-    write_config(tmp_path, {"diagrams": {"pictures": "off"}})
-    assert by_id(go(tmp_path), "doctor.diagram.pictures").status is CheckStatus.SKIPPED
-    write_config(tmp_path, {"language": "en"})  # key missing: behaves as auto, but setup was never run
-    row = by_id(go(tmp_path), "doctor.diagram.pictures")
-    assert row.status is CheckStatus.UNVERIFIED and "run /diagram:setup" in row.message
+    assert sum(1 for c in run.calls if c[1:] == ["plugin", "list"]) == 1  # asked once, shared with cc-review
+    # plugin present, no renderer
     monkeypatch.setattr(doctor, "find_renderer", lambda pictures, **kw: None)
-    write_config(tmp_path, {"diagrams": {"pictures": "auto"}})
-    row = by_id(go(tmp_path), "doctor.diagram.pictures")
+    row = row_of()
     assert row.status is CheckStatus.UNVERIFIED and "run /diagram:setup" in row.message
     ids = [i for i, _ in doctor.CHECKS]
     assert ids.index("doctor.diagram.pictures") == ids.index("doctor.media.whisper") + 1

@@ -258,9 +258,11 @@ Where it is asked:
   it otherwise).
 - `/zavisha:upgrade` keeps its rule of never editing the configuration: when the config has no `diagrams` key,
   its "What next" offers `/diagram:setup` as an option.
-- `/zavisha:doctor` gets `doctor.diagram.pictures`: `passed` with the renderer found, `skipped` when
-  `diagrams.pictures` is `off`, `unverified` with "run /diagram:setup" when no renderer is found or the key is
-  missing.
+- `/zavisha:doctor` gets `doctor.diagram.pictures`: `skipped` when the `diagram` plugin is not installed
+  (the row is optional for everyone else, following doctor's convention for optional tools) or when
+  `diagrams.pictures` is `off`; with the plugin installed, `passed` with the renderer found, `unverified` with
+  "run /diagram:setup" when no renderer is found or the key is missing. (Amended 2026-12-10 after task review:
+  the first version made doctor exit 2 for every Zavisha user.)
 
 ### Privacy
 

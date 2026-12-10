@@ -67,3 +67,9 @@ def test_upgrade_offers_diagram_setup_without_editing_config():
     assert "`diagrams`" in line and "config" in line
     assert "Never edit `knowledge/` files, `.zavisha/config.yml`" in text  # the rule stays
     assert "/diagram:setup" not in text.split("## Next steps")[0]  # only offered in What next
+
+
+def test_doctor_skill_lists_pictures_row():
+    text = " ".join(_text(ZAVISHA / "doctor" / "SKILL.md").split())
+    assert "`doctor.diagram.pictures` (only with the `diagram` plugin installed, otherwise skipped; " \
+           "the fix is `/diagram:setup`)" in text

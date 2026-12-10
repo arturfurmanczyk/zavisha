@@ -199,6 +199,32 @@ def test_set_pictures_rejects_bad_value(tmp_path):
     assert not (other / ".zavisha").exists()
 
 
+def test_set_pictures_keeps_a_leading_bom(tmp_path):
+    path = _config(tmp_path, "﻿language: en\ndiagrams:\n  pictures: auto\n")
+    assert dp.set_pictures(tmp_path, "off")[0].status is CheckStatus.PASSED
+    assert path.read_bytes().decode("utf-8") == "﻿language: en\ndiagrams:\n  pictures: \"off\"\n"
+    first = _config(tmp_path, "﻿diagrams:\n  pictures: off\n")  # the BOM sits on the diagrams line itself
+    assert dp.set_pictures(tmp_path, "auto")[0].status is CheckStatus.PASSED
+    assert first.read_bytes().decode("utf-8") == "﻿diagrams:\n  pictures: auto\n"
+    assert load_config(tmp_path).diagram_pictures == "auto"
+
+
+def test_set_pictures_refuses_a_quoted_diagrams_key(tmp_path):
+    for text in ('"diagrams":\n  pictures: auto\n', "'diagrams':\n  pictures: auto\n"):
+        path = _config(tmp_path, text)
+        r = dp.set_pictures(tmp_path, "off")
+        assert r[0].status is CheckStatus.FAILED and "nothing written" in r[0].message, text
+        assert path.read_text(encoding="utf-8") == text
+
+
+def test_set_pictures_non_utf8_config_is_failed(tmp_path):
+    path = _config(tmp_path, "")
+    path.write_bytes("language: pl  # zażółć\n".encode("cp1250"))
+    r = dp.set_pictures(tmp_path, "auto")
+    assert r[0].status is CheckStatus.FAILED and "UTF-8" in r[0].message
+    assert path.read_bytes() == "language: pl  # zażółć\n".encode("cp1250")
+
+
 # --- report (shared by the renderers command and doctor) ---------------------------------------------
 
 def test_pictures_check_states():
