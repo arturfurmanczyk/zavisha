@@ -230,3 +230,85 @@ def test_sketch_not_approved_when_status_changed(tmp_path):
                     encoding="utf-8")
     assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.sketch-not-approved") \
         == [CheckStatus.FAILED]
+
+
+def _hung_renderer(monkeypatch, calls, lock=None):
+    """The real draw.io renderer with the subprocess stubbed: every export times out (no real waiting);
+    `lock` names a picture whose old file cannot be deleted."""
+    import subprocess
+
+    from zavisha_core import diagram_pictures as dp
+
+    def hung(cmd, *, timeout, **kw):
+        calls.append(cmd[-1])
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(dp, "run_bounded", hung)
+    if lock:
+        real_unlink = Path.unlink
+
+        def unlink(self, missing_ok=False):
+            if self.name == lock:
+                raise PermissionError(13, "The process cannot access the file", str(self))
+            return real_unlink(self, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", unlink)
+    return dp.Renderer("drawio", Path("/bin/drawio"))
+
+
+def test_picture_timeout_stops_after_the_first(tmp_path, monkeypatch):
+    root, path = _diagram(tmp_path)
+    calls = []
+    results = render(path, root, _hung_renderer(monkeypatch, calls))
+    assert len(calls) == 1  # worst case one timeout (60 s), not four
+    res = [r for r in results if r.check_id == "diagram.picture"]
+    assert [r.status for r in res] == [CheckStatus.UNVERIFIED]
+    assert "timed out after 60 s on order-flow.business.drawio" in res[0].message
+    assert ("not attempted after the timeout: order-flow.business.svg, order-flow.tech.png, order-flow.tech.svg"
+            in res[0].message)
+    assert _status(results, "diagram.render") == [CheckStatus.PASSED]
+    assert all(f.is_file() for f in _generated(path).values())
+
+
+def test_locked_old_picture_is_unverified_not_an_error(tmp_path, monkeypatch):
+    root, path = _diagram(tmp_path)
+    calls = []
+    renderer = _hung_renderer(monkeypatch, calls, lock="order-flow.business.png")
+    from zavisha_core import diagram_pictures as dp
+
+    def writer(cmd, *, timeout, **kw):
+        out = Path(cmd[cmd.index("--output") + 1])
+        out.write_text("picture", encoding="utf-8")
+        calls.append(out.name)
+        return dp.subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(dp, "run_bounded", writer)
+    results = render(path, root, renderer)
+    assert not [r for r in results if r.status is CheckStatus.ERROR]
+    res = [r for r in results if r.check_id == "diagram.picture"]
+    assert [r.status for r in res] == [CheckStatus.UNVERIFIED]
+    assert "1 of 4" in res[0].message and "cannot replace order-flow.business.png" in res[0].message
+    assert calls == ["order-flow.business.svg", "order-flow.tech.png", "order-flow.tech.svg"]
+
+
+def test_renderer_raising_oserror_is_unverified(tmp_path):
+    root, path = _diagram(tmp_path)
+
+    class Locked(FakeRenderer):
+        def export(self, src, out):
+            raise PermissionError(13, "locked", str(out))
+
+    res = [r for r in render(path, root, Locked()) if r.check_id == "diagram.picture"]
+    assert [r.status for r in res] == [CheckStatus.UNVERIFIED] and "4 of 4" in res[0].message
+
+
+def test_rebuilt_warning_in_section_and_rendered_message(tmp_path):
+    root, path = _diagram(tmp_path)
+    render(path, root, None)
+    text = path.read_text(encoding="utf-8")
+    assert "render rebuilds these files and overwrites hand changes" in text and "Save as" in text
+    drawio = _generated(path)["tech.drawio"]
+    drawio.write_text(drawio.read_text(encoding="utf-8").replace('x="', 'x="1', 1), encoding="utf-8")
+    res = [r for r in check_diagram_artifact(parse_artifact(path), root) if r.check_id == "diagram.rendered"]
+    assert [r.status for r in res] == [CheckStatus.FAILED]
+    assert "overwrites hand changes" in res[0].message and "Save as" in res[0].message

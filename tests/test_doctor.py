@@ -344,6 +344,10 @@ def test_doctor_pictures_states(tmp_path, monkeypatch):
     row = by_id(go(tmp_path), "doctor.diagram.pictures")
     assert row.status is CheckStatus.SKIPPED and "not installed" in row.message
     assert by_id(go(tmp_path, present=ALL - {"claude"}), "doctor.diagram.pictures").status is CheckStatus.SKIPPED
+    # a `diagram` plugin from another marketplace is not ours
+    other = FakeRun(plugins="cc-review@cc 1.0 enabled\n  diagram@other-market\n    Version: 2.0.0")
+    row = by_id(go(tmp_path, run=other), "doctor.diagram.pictures")
+    assert row.status is CheckStatus.SKIPPED and "not installed" in row.message
     # plugin present, key missing: behaves as auto, but setup was never run
     row = row_of()
     assert row.status is CheckStatus.UNVERIFIED and "run /diagram:setup" in row.message

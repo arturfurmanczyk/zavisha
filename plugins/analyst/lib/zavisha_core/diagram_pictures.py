@@ -19,6 +19,7 @@ import yaml
 
 from .chain import _atomic_write
 from .config import ConfigError, normalize_config, validate_config
+from .diagram_spec import PICTURE_TIMEOUT
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 
@@ -59,18 +60,27 @@ class Renderer:
         """Write one picture; passed only when the renderer exits 0 and `out` exists and is not empty."""
         src, out = Path(src), Path(out)
         cid, label = "diagram.picture.export", LABELS.get(self.name, self.name)
-        out.unlink(missing_ok=True)  # a stale picture from an earlier run must not count as success
+        try:
+            out.unlink(missing_ok=True)  # a stale picture from an earlier run must not count as success
+        except OSError as exc:  # e.g. the old picture is open in a viewer and locked (Windows)
+            return _r(cid, CheckStatus.UNVERIFIED,
+                      f"cannot replace {out.name}; close any program that has it open ({exc})", out)
         try:
             proc = run_bounded(self.command(src, out), timeout=EXPORT_TIMEOUT_S, cwd=src.parent)
         except subprocess.TimeoutExpired:
-            return _r(cid, CheckStatus.UNVERIFIED, f"{label} timed out after {EXPORT_TIMEOUT_S} s on {src.name}", out)
+            return _r(PICTURE_TIMEOUT, CheckStatus.UNVERIFIED,
+                      f"{label} timed out after {EXPORT_TIMEOUT_S} s on {src.name}", out)
         except OSError as exc:
             return _r(cid, CheckStatus.UNVERIFIED, f"{label} at {self.exe} cannot be started ({exc})", out)
         if proc.returncode != 0:
             tail = " ".join((proc.stderr or proc.stdout or "").split())[-300:]
             return _r(cid, CheckStatus.UNVERIFIED,
                       f"{label} exited with code {proc.returncode} on {src.name}" + (f": {tail}" if tail else ""), out)
-        if not out.is_file() or out.stat().st_size == 0:
+        try:
+            empty = not out.is_file() or out.stat().st_size == 0
+        except OSError:
+            empty = True
+        if empty:
             return _r(cid, CheckStatus.UNVERIFIED, f"{label} exited 0 but wrote no {out.name}", out)
         return _r(cid, CheckStatus.PASSED, f"{label} wrote {out.name}", out)
 

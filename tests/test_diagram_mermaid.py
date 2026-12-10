@@ -81,3 +81,25 @@ def test_reserved_id_and_deterministic():
     out = to_mermaid(dia, "tech")
     assert 'end_["end"]' in out and "end_ --> b" in out
     assert to_mermaid(dia, "tech") == to_mermaid(dia, "tech")
+
+
+def test_every_reserved_word_is_suffixed_wherever_ids_appear():
+    from zavisha_core.diagram_mermaid import RESERVED_IDS
+    words = ["end", "style", "class", "classDef", "click", "subgraph", "graph", "flowchart", "direction", "linkStyle"]
+    assert RESERVED_IDS == {w.lower() for w in words}
+    dia = d([n(w, group="Subgraph") for w in words] + [n("ok")],
+            [e(w, "ok") for w in words], [g("Subgraph", "boundary")])
+    out = to_mermaid(dia, "tech")
+    lines = [line.strip() for line in out.splitlines()]
+    for w in words:
+        assert f'{w}_["{w}"]' in lines and f"{w}_ --> ok" in lines
+    assert 'subgraph Subgraph_["Subgraph"]' in lines and "style Subgraph_ stroke-dasharray: 5 5" in lines
+    assert "class " + ",".join(f"{w}_" for w in words) + ",ok process" in lines
+    # ids that only contain a reserved word are untouched
+    assert 'endpoint["endpoint"]' in to_mermaid(d([n("endpoint")]), "tech")
+
+
+def test_hash_escaped_first():
+    out = to_mermaid(d([n("a", name="Ticket #35; & #1")], [e("a", "a", "see #2")]), "tech")
+    assert 'a["Ticket #35;35; #amp; #35;1"]' in out
+    assert '|"see #35;2"|' in out

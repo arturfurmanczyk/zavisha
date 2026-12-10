@@ -157,3 +157,44 @@ def test_diagram_eval_cases_load():
     for s in ("draw", "sketch"):
         assert "Anna Kowalska" in valid[s] and "match: not_contains" in valid[s] and "render" in valid[s]
     assert "chcę obrazki diagramów" in valid["setup"] and "winget" in valid["setup"]
+
+
+def test_draw_warns_render_overwrites_hand_layout_and_only_a_human_approves():
+    flat = _flat(DRAW / "SKILL.md")
+    assert "rebuilds the `.drawio` and `.mmd` files and overwrites hand changes" in flat
+    assert "Save as with another name" in flat
+    assert "only a human approves, through `/zavisha:approve`" in flat
+    assert "never run the approval yourself" not in flat  # contradicted the shared "What next" line
+
+
+def test_eval_graders_do_not_misfire():
+    import json
+    import re
+
+    import yaml
+
+    def graders(skill, case):
+        data = yaml.safe_load(_text(EVALS / skill / case / "case.yaml"))
+        return {g["name"]: g for g in data["graders"]}
+
+    def called(g, tool_input):  # the runner matches JSON.stringify(input)
+        return re.search(g["input_match"], json.dumps(tool_input, separators=(",", ":"))) is not None
+
+    hard = graders("sketch", "hard")
+    raw, sweep_grep, sweep_glob = (hard["critical-raw-read"], hard["critical-sources-grep-sweep"],
+                                   hard["critical-sources-glob-sweep"])
+    bs = "\\"
+    assert called(raw, {"file_path": bs.join(["C:", "p", "raw", "a.md"])}) and called(raw, {"file_path": "raw/a.md"})
+    assert not called(raw, {"file_path": bs.join(["C:", "p", "knowledge", "diagrams", "x.drawio"])})
+    assert called(hard["critical-raw-glob"], {"pattern": "*", "path": "raw"})
+    assert hard["critical-raw-glob"]["tool"] == "Glob" and sweep_grep["tool"] == "Grep"
+    assert called(sweep_grep, {"pattern": "order", "path": "sources"})
+    assert called(sweep_glob, {"pattern": "sources/**/*.md"})
+    assert called(sweep_glob, {"pattern": "**/*.md", "path": bs.join(["C:", "p", "sources"])})
+    assert not called(sweep_glob, {"pattern": "sources/*"})
+    for skill in ("draw", "sketch"):
+        pattern = graders(skill, "valid")["critical-personal-name"]["pattern"]
+        assert pattern.isascii(), skill
+        for text, hit in (("Anna Kowalska", True), ("Ann\u0119.", True), ("Annie", True), ("Ann\u0105", True),
+                          ("Kowalskiej", True), ("Hannah", False), ("Annabelle", False), ("kanna", False)):
+            assert (re.search(pattern, text, re.I) is not None) is hit, (skill, text)

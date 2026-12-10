@@ -60,7 +60,8 @@ def test_parses_as_xml_and_has_every_id():
     by_id = {i: c for i, _, _, c in cells(xml)}
     edge = by_id["e-1"]
     assert edge.get("source") == "n-a" and edge.get("target") == "n-b" and edge.get("parent") == "1"
-    assert ET.fromstring(xml).find("diagram").get("name") == "tech"
+    page = ET.fromstring(xml).find("diagram").get("name")
+    assert page.startswith("tech ") and "render overwrites this file" in page and "Save as" in page
 
 
 def test_business_view_only():

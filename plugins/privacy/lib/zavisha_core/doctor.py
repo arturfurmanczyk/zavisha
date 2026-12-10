@@ -367,6 +367,9 @@ def check_whisper(ctx: _Context) -> list[CheckResult]:
                "faster-whisper is not installed (optional, only for audio and video import); nothing was installed")]
 
 
+DIAGRAM_PLUGIN = "diagram@zavisha"  # marketplace-qualified: a `diagram` plugin of another marketplace does not count
+
+
 def check_diagram_pictures(ctx: _Context) -> list[CheckResult]:
     """Pictures of diagrams: a renderer is found and diagrams.pictures is set (only with the diagram plugin
     installed; nothing is rendered or installed)."""
@@ -374,7 +377,7 @@ def check_diagram_pictures(ctx: _Context) -> list[CheckResult]:
     if ctx.cfg is None:
         return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; diagrams.pictures is unknown")]
     listing = ctx.plugins()
-    if isinstance(listing, CheckResult) or not plugin_installed(listing, "diagram"):
+    if isinstance(listing, CheckResult) or not plugin_installed(listing, DIAGRAM_PLUGIN):
         why = listing.message if isinstance(listing, CheckResult) else "the diagram plugin is not installed"
         return [_r(check_id, CheckStatus.SKIPPED, f"{why}; pictures of diagrams are optional")]
     pictures = ctx.cfg.diagram_pictures

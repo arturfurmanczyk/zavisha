@@ -26,13 +26,20 @@ def view(d: Diagram, audience: str) -> Diagram:
     return Diagram(d.type, nodes, edges, [g for g in d.groups if g.id in alive], d.path)
 
 
+# Flowchart words that break the parse when used as a node or subgraph id (compared case-insensitively).
+RESERVED_IDS = frozenset(w.lower() for w in ("end", "style", "class", "classDef", "click", "subgraph", "graph",
+                                             "flowchart", "direction", "linkStyle"))
+
+
 def _text(text: str) -> str:
-    out = text.replace("&", "#amp;").replace('"', "#quot;").replace("|", "#124;")
+    # `#` first, so a literal "#35;" is not read as an entity and the entities below are not escaped twice
+    out = text.replace("#", "#35;").replace("&", "#amp;").replace('"', "#quot;").replace("|", "#124;")
     return out.replace("<", "#lt;").replace(">", "#gt;").replace("\r", "").replace("\n", " ")
 
 
 def _mid(item_id: str) -> str:
-    return item_id + "_" if item_id.lower() == "end" else item_id
+    """Mermaid id of a node or group: a reserved flowchart word gets a `_` suffix (used for every id emitted)."""
+    return item_id + "_" if item_id.lower() in RESERVED_IDS else item_id
 
 
 def _shape(node: Node) -> str:
