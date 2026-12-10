@@ -631,7 +631,7 @@ def test_b1_analysis_checks_pass_for_good_artifact(tmp_path):
     domain.write_text(domain.read_text(encoding="utf-8").replace("| ROLE-001 | Example: support agent |",
                                                                  "| ROLE-001 | support agent |", 1), encoding="utf-8")
     product = root / "knowledge" / "product.md"  # likewise the `Example:` goal is not a goal
-    product.write_text(product.read_text(encoding="utf-8").replace("| GOAL-001 | Example: ", "| GOAL-001 | ", 1),
+    product.write_text(product.read_text(encoding="utf-8").replace("| GOAL-001 | PROB-NNN | Example: ", "| GOAL-001 | no data | ", 1),
                        encoding="utf-8")
     results = run_b1(root, [path], None, today=TODAY)
     epic_checks = {"analysis.epic-defined", "analysis.epic-stories", "analysis.epic-goal", "analysis.epic-consistency"}

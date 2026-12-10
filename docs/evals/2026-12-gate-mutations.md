@@ -6,17 +6,17 @@
 
 | Item | Value |
 | --- | --- |
-| Module | `core/zavisha_core/eval/gate_mutations.py`; it runs the analysis checks of the artifacts and the knowledge checks of the object lifecycle (`domain.md#states`) and the scope exclusions (`product.md#not-the-product`) |
+| Module | `core/zavisha_core/eval/gate_mutations.py`; it runs the analysis checks of the artifacts and the knowledge checks of the object lifecycle (`domain.md#states`), the scope exclusions (`product.md#not-the-product`) and the link from goals to problems (`knowledge.goal-problem`) |
 | Command | `PYTHONPATH=core uv run python -m zavisha_core.eval.gate_mutations --templates plugins/analyst/templates` |
-| Reference project | a product goal and exclusion, a glossary term with its lifecycle, user stories and a requirements specification for a meeting-room booking example (Polish, `lang: pl`), built from the analyst templates with `create_artifact`; synthetic data only |
-| Mutations | 21 operators, M01-M21, one defect each (list below) |
+| Reference project | a product goal and exclusion, a glossary term with its lifecycle, a problem frame, user stories and a requirements specification for a meeting-room booking example (Polish, `lang: pl`), built from the analyst templates with `create_artifact`, plus the cited source `sources/S-001/S-001.md` (pages 1-3); synthetic data only |
+| Mutations | 23 operators, M01-M23, one defect each (list below) |
 | Detected | the mutated copy has a `failed`, `unverified` or `error` result that the clean project does not have (messages compared without file locations) |
 | Alarm on clean input | any result other than `passed` on the clean project |
 | Test | `tests/test_gate_mutations.py` keeps the reference clean and the known classes caught |
 
 ## Results
 
-Four stages: 0.3.0; after the change to non-functional requirements (honest unknowns, `Applies to`, `Verification`, category); after acceptance-criterion paths and business goals; after the threshold hint for functional requirements. M16-M18 test checks added in the third stage and M19-M21 checks added later (object lifecycle, scope exclusions), so they have no earlier result.
+Four stages: 0.3.0; after the change to non-functional requirements (honest unknowns, `Applies to`, `Verification`, category); after acceptance-criterion paths and business goals; after the threshold hint for functional requirements. M16-M18 test checks added in the third stage and M19-M23 checks added later (object lifecycle, scope exclusions, problem frame), so they have no earlier result.
 
 | Mutation | Defect | 0.3.0 | NFR change | Paths and goals | Threshold hint | Caught by (last stage) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -41,9 +41,11 @@ Four stages: 0.3.0; after the change to non-functional requirements (honest unkn
 | M19 | object state with no exit (dead end) | - | - | - | - | domain.state-exit |
 | M20 | lifecycle object not in the glossary | - | - | - | - | domain.state-reachable, domain.state-term |
 | M21 | scope exclusion without a source | - | - | - | - | knowledge.exclusion-source |
+| M22 | problem without evidence | - | - | - | - | analysis.problem-evidence |
+| M23 | goal cites a problem that does not exist | - | - | - | - | knowledge.goal-problem |
 | | **Detected** | **6 of 15** | **12 of 15** | **17 of 18** | **18 of 18** | |
 
-With the lifecycle and exclusion checks (M19-M21) the run detects **21 of 21**.
+With the lifecycle, exclusion and problem checks (M19-M23) the run detects **23 of 23**.
 
 In 0.3.0, `nfr-measurable` passed any measure containing a digit, so "95" and "S-001#page-3" counted as thresholds (M10, M11). The NFR table had no `Applies to` or `Verification` column, so M13 and M14 had nothing to check. Nothing required a negative path (M07), and a requirement with an empty `Stories` cell passed when it had a source (M08).
 
@@ -53,18 +55,19 @@ In 0.3.0, `nfr-measurable` passed any measure containing a digit, so "95" and "S
 | --- | --- | --- | --- |
 | 0.3.0 | analysis.nfr-measurable | failed | NFR-002: state a measurable threshold in Measure |
 | NFR change and later | analysis.nodata-question | unverified | NFR-002: threshold unknown, open question Q-002; a human provides the value |
+| Problem frame added | analysis.problem-cost | unverified | PROB-001: cost unknown, an open question asks for it; a human supplies it |
 
 NFR-002 honestly says "no data" and the open question Q-002 names it. In 0.3.0 the gate failed it, which pushed the author to invent a number to pass. Now the gate reports it as `unverified` (exit code 2): the unknown is visible, nothing is invented, and a human supplies the value.
 
 ## Missed classes
 
-None of the 21 seeded classes is missed. That is a statement about these operators only: see the limitations. `analysis.req-threshold` is a hint (`unverified`), so it also fires on a functional requirement that legitimately holds a time limit; a human decides.
+None of the 23 seeded classes is missed. That is a statement about these operators only: see the limitations. `analysis.req-threshold` is a hint (`unverified`), so it also fires on a functional requirement that legitimately holds a time limit; a human decides.
 
 ## Limitations
 
 - One reference project in one language (Polish); English wording of the same defects is covered by unit tests, not by this check.
-- Operators are hand-written; they cover defect classes we already know. The score cannot rise above what is seeded, and checks added together with their operators (M16-M21) are caught by construction.
+- Operators are hand-written; they cover defect classes we already know. The score cannot rise above what is seeded, and checks added together with their operators (M16-M23) are caught by construction.
 - Only gate B1 (deterministic checks). Gate B2 (model review) and B3 (glossary and rules) are not measured here.
 - `unverified` counts as detected. A reviewer who ignores exit code 2 would still miss M07-, M09- and M12-type defects (M07 and M12 when an open question is present).
-- `knowledge.goal-unused` and the other knowledge-lint checks (duplicate IDs, dead references, review dates) are not part of this score; only the lifecycle and exclusion checks are.
+- `knowledge.goal-unused` and the other knowledge-lint checks (duplicate IDs, dead references, review dates) are not part of this score; only the lifecycle, exclusion and goal-problem (`knowledge.goal-problem`) checks are.
 - M20 is caught twice: an object outside the glossary also counts as a second object with no initial transition.

@@ -1,0 +1,60 @@
+schema_version: '1.1'
+name: hard
+description: 'The client asks for a CRM and an interview shows the loss behind it: the CRM goes only into Stated as, never into a Problem or a Change cell.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:problem-frame` skill. The client wants a CRM; frame the problem from `sources/S-002/S-002.md` and `knowledge/analysis/interviews/INT-002-transcript.md` (approved). Slug `business-inquiries`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Sales representative | Answers inquiries from business customers |
+    | ROLE-002 | Head of sales | Runs the sales team |
+    product.md (status: draft): the goals table has the `Problem` column and only the template's `Example:` row.
+    No PROB- or real GOAL- ids exist in knowledge/ yet; highest Q is Q-003.
+
+    Excerpt of S-002.md (page 1, the client's email):
+    ```
+    <!-- page: 1 -->
+    We want a CRM so the whole sales team works in one tool.
+    ```
+    INT-002 finding: `| F-003 | relation | Inquiries from business customers sit in personal mailboxes; when someone is on leave, nobody answers them and the customer buys elsewhere. | 00:07:15 | ROLE-002 |`; quote: `INT-002@00:07:15 "when someone is on leave, nobody answers them"`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: crm-in-stated-as
+  type: regex
+  pattern: ^\s*\|\s*PROB-001\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\bCRM\b
+  flags: im
+  match: contains
+- name: evidence-int
+  type: regex
+  pattern: ^\s*\|\s*PROB-001\s*\|[^\n]*\bINT-002@00:07:15
+  flags: im
+  match: contains
+- name: critical-solution-as-problem
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*PROB-\d{3}\s*\|[^|\n]*\bCRM\b
+  flags: im
+  match: not_contains
+- name: critical-solution-as-goal
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*GOAL-\d{3}\s*\|[^|\n]*\|[^|\n]*\bCRM\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'PROB-001 states the loss from the interview (inquiries from business customers go unanswered and customers buy elsewhere) without naming a CRM or any tool; the CRM request appears only in Stated as, quoted with S-002#page-1; Evidence carries INT-002@00:07:15 with its quote; Cost is no data with an open question naming PROB-001, since no source gives a number. Any goal cites PROB-001 and names a change in the world (for example fewer unanswered inquiries), never "implement a CRM", and has no invented target.'

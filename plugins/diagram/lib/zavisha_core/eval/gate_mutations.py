@@ -22,7 +22,7 @@ from pathlib import Path
 from ..analysis_checks import check_artifact
 from ..analysis_spec import create_artifact
 from ..artifact import parse_artifact
-from ..knowledge_checks import check_exclusions
+from ..knowledge_checks import check_exclusions, check_goal_problem
 from ..results import CheckResult, CheckStatus
 from ..states import check_states
 
@@ -34,9 +34,10 @@ STORIES_REL = "knowledge/analysis/user-stories/booking.md"
 REQS_REL = "knowledge/analysis/requirements.md"
 DOMAIN_REL = "knowledge/domain.md"
 PRODUCT_REL = "knowledge/product.md"
+PROBLEMS_REL = "knowledge/analysis/problems/booking.md"
 
-TEMPLATE_GOAL_PREFIX = "| GOAL-001 | Example:"
-GOAL = ("| GOAL-001 | mniej konfliktów rezerwacji sal | no data | 0 konfliktów tygodniowo | 2026-06-30 "
+TEMPLATE_GOAL_PREFIX = "| GOAL-001 | PROB-NNN | Example:"
+GOAL = ("| GOAL-001 | PROB-001 | mniej konfliktów rezerwacji sal | no data | 0 konfliktów tygodniowo | 2026-06-30 "
         "| liczba podwójnych rezerwacji w tygodniu | S-001#page-1 |")
 TEMPLATE_TERM_PREFIX = "| TERM-001 | Example:"
 TERM = "| TERM-001 | rezerwacja | Zajęcie sali na wybrany termin | S-001#page-1 |"
@@ -48,6 +49,13 @@ TEMPLATE_OUT_PREFIX = "| OUT-001 | Example:"
 OUT = "| OUT-001 | rezerwacje cykliczne | ROLE-001 | 2026-02-01 | S-001#page-1 |"
 TEMPLATE_ROLE = "| ROLE-001 | Example: support agent | Decides on return requests |"
 ROLE = "| ROLE-001 | organizator spotkania | Rezerwuje sale dla zespołu |"
+
+PROB = "| PROB-001 | organizatorzy rezerwują tę samą salę na ten sam termin | ROLE-001 | no data | | S-001#page-1 |"
+# The cited source: problem-evidence needs it to exist; its pages cover every S-001#page-N of the reference.
+SOURCE = ("<!-- page: 1 -->\nOrganizatorzy zgłaszają konflikty rezerwacji sal.\n\n"
+          "<!-- page: 2 -->\nSala zajęta w wybranym terminie nie może zostać zarezerwowana.\n\n"
+          "<!-- page: 3 -->\nWymagania wydajności i dostępności systemu rezerwacji.\n")
+PROB_QUESTION = "| Q-003 | Jaki jest koszt konfliktów rezerwacji (PROB-001)? | TBD | open |"
 
 STORY = ("| US-001 | ROLE-001 | zarezerwować salę na wybrany termin | uniknąć konfliktu terminów | GOAL-001 "
          "|  | must | S-001#page-1 |")
@@ -116,6 +124,8 @@ MUTATIONS: tuple[Mutation, ...] = (
              _sub(STATE_3, "odrzucona (final)", "odrzucona")),
     Mutation("M20", "lifecycle object not in the glossary", DOMAIN_REL, STATE_2, _sub(STATE_2, "TERM-001", "TERM-999")),
     Mutation("M21", "scope exclusion without a source", PRODUCT_REL, OUT, _sub(OUT, "| S-001#page-1 |", "|  |")),
+    Mutation("M22", "problem without evidence", PROBLEMS_REL, PROB, _sub(PROB, "| S-001#page-1 |", "|  |")),
+    Mutation("M23", "goal cites a problem that does not exist", PRODUCT_REL, GOAL, _sub(GOAL, "PROB-001", "PROB-999")),
 )
 
 
@@ -132,7 +142,9 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     analysis = Path(templates) / "analysis"
     stories, results = create_artifact(root, "user-stories", analysis, NOW, slug="booking")
     reqs, more = create_artifact(root, "requirements-spec", analysis, NOW)
-    failed = [r for r in results + more if r.status is CheckStatus.FAILED]
+    problems, prob_results = create_artifact(root, "problem-frame", analysis, NOW, slug="booking",
+                                             knowledge_templates=Path(templates) / "knowledge")
+    failed = [r for r in results + more + prob_results if r.status is CheckStatus.FAILED]
     if failed:
         raise RuntimeError(f"cannot create the reference artifacts: {failed}")
     domain = root / "knowledge" / "domain.md"
@@ -157,17 +169,26 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     _replace_line(reqs, "- <constraint>", ["- Rezerwacja dotyczy tylko sal w jednym budynku (S-001#page-1)."])
     _replace_line(reqs, "| REQ-NNN | US-NNN", TRACE)
     _replace_line(reqs, "| Q-NNN", [REQ_QUESTION])
-    return [stories, reqs]
+    _replace_line(problems, "<context>", ["Rezerwacja sal: konflikty terminów zgłaszane przez organizatorów."])
+    _replace_line(problems, "| PROB-NNN", [PROB])
+    _replace_line(problems, "| GOAL-NNN", [""])
+    _replace_line(problems, "| Q-NNN", [PROB_QUESTION])
+    source = root / "sources" / "S-001"
+    source.mkdir(parents=True, exist_ok=True)
+    (source / "S-001.md").write_text(SOURCE, encoding="utf-8")
+    return [stories, reqs, problems]
 
 
 def _check(paths: list[Path], root: Path) -> list[CheckResult]:
-    """Analysis checks of the artifacts plus the knowledge checks of the lifecycle and the exclusions."""
+    """Analysis checks of the artifacts plus the knowledge checks of the lifecycle, the exclusions and the
+    goal-problem link (knowledge.goal-problem)."""
     results: list[CheckResult] = []
     for path in paths:
         art = parse_artifact(path)
         results += check_artifact(art, root, LANG)
     results += check_states(root / DOMAIN_REL)
     results += check_exclusions(root / "knowledge")
+    results += check_goal_problem(root / "knowledge")
     return results
 
 

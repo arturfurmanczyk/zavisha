@@ -453,6 +453,51 @@ def test_b2_default_context_is_approved_knowledge(tmp_path):
     assert instructions == "I" and results[-1].status is CheckStatus.PASSED
 
 
+def _with_draft_problem(root):
+    d = root / "knowledge" / "analysis" / "problems"
+    d.mkdir(parents=True)
+    text = "\n".join(["---", "artifact: problem-frame", "status: draft", "---", "", "| ID | Problem |",
+                     "| PROB-001 | no CRM |", ""])
+    (d / "crm.md").write_text(text, encoding="utf-8")
+    (root / "stories.md").write_text("A story.\n", encoding="utf-8")
+
+
+def test_b2_product_sees_draft_problems(tmp_path):
+    root = _project(tmp_path)
+    _with_draft_problem(root)
+    judge = FakeJudge()
+    gates.run_b2(root, root / "knowledge" / "product.md", judge=judge, instructions="I")
+    assert "PROB-001" in judge.calls[0][1] and "14 days" in judge.calls[0][1]
+
+
+def test_b2_draft_context_is_labelled(tmp_path):
+    root = _project(tmp_path)
+    _with_draft_problem(root)
+    judge = FakeJudge()
+    gates.run_b2(root, root / "knowledge" / "product.md", judge=judge, instructions="I")
+    context = judge.calls[0][1]
+    assert "--- FILE knowledge/analysis/problems/crm.md (draft, not approved) ---" in context
+    assert "--- FILE knowledge/domain.md ---" in context
+
+
+def test_b2_other_target_ignores_draft_problems(tmp_path):
+    root = _project(tmp_path)
+    _with_draft_problem(root)
+    judge = FakeJudge()
+    gates.run_b2(root, root / "stories.md", judge=judge, instructions="I")
+    assert "PROB-001" not in judge.calls[0][1]
+
+
+def test_b2_explicit_context_wins(tmp_path):
+    root = _project(tmp_path)
+    _with_draft_problem(root)
+    judge = FakeJudge()
+    gates.run_b2(root, root / "knowledge" / "product.md", context=[root / "stories.md"], judge=judge,
+                 instructions="I")
+    assert "A story." in judge.calls[0][1] and "PROB-001" not in judge.calls[0][1]
+    assert "14 days" not in judge.calls[0][1]
+
+
 def test_b2_no_approved_knowledge_is_unverified_note(tmp_path):
     root = _project(tmp_path)
     (root / "knowledge" / "domain.md").unlink()
