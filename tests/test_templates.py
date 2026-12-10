@@ -67,3 +67,21 @@ def test_templates_use_lf_and_id_conventions():
     assert "| ID | Assumption |" in all_text
     questions = cells("Q")
     assert questions and all("?" in rest for _, rest in questions)
+
+
+def test_product_goals_have_problem_column():
+    text = (TEMPLATES / "product.md").read_text(encoding="utf-8")
+    lines = text.split("<!-- section: goals -->", 1)[1].splitlines()
+    header = next(line for line in lines if line.startswith("| ID"))
+    assert header == "| ID | Problem | Change | Current | Target | By when | Measure | Source |"
+    assert any(line.startswith("| GOAL-001 | PROB-NNN | Example: fewer abandoned orders |") for line in lines)
+
+
+def test_review_prompt_problem_rule():
+    prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
+    assert "a missing solution" in prompt
+
+
+def test_review_prompt_draft_context_rule():
+    prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
+    assert "A context file marked draft is not approved knowledge; never report `critical` against it." in prompt

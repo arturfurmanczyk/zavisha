@@ -225,7 +225,8 @@ def test_is_placeholder():
     row = lambda *cells: TableRow(Path("x.md"), 1, list(cells), "roles", None)  # noqa: E731
     assert is_placeholder(row("ROLE-001", "Example: support agent", "x"))
     assert is_placeholder(row("ROLE-001", "**Example: support agent**", "x"))
-    assert not is_placeholder(row("ROLE-001", "support agent", "Example: decides"))
+    assert is_placeholder(row("GOAL-001", "PROB-NNN", "Example: fewer abandoned orders"))
+    assert not is_placeholder(row("ROLE-001", "support agent", "decides", "Example: x"))
     assert not is_placeholder(row("ROLE-001"))
 
 
@@ -780,3 +781,150 @@ def test_file_outside_knowledge_sees_only_itself(tmp_path):
     path = _epic_file(outside, None, [_us(sid="US-020")], slug="x")
     found = _epic_result(_run(path, outside), "analysis.epic-defined")
     assert [s for s, _ in found] == [CheckStatus.FAILED] and "EP-001" in found[0][1]
+
+
+# --- problem-frame -----------------------------------------------------------------------------------
+
+PROBLEM_CHECKS = ("analysis.problem-evidence", "analysis.problem-cost", "analysis.problem-role",
+                  "analysis.proposed-goal-problem")
+GOOD_PROBLEM = ('| PROB-001 | Orders are lost between e-mail and the warehouse | ROLE-001 | no data | '
+                '"we want a CRM" (INT-001@00:01:00) | S-001#page-1 |')
+PROB_QUESTION = "| Q-001 | What do lost orders cost per month (PROB-001)? | TBD | open |"
+
+
+def _source(root, sid="S-001"):
+    folder = root / "sources" / sid
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{sid}.md").write_text("<!-- page: 1 -->\nOrders are lost between e-mail and the warehouse.\n",
+                                      encoding="utf-8")
+
+
+def _problem_frame(root, problem=GOOD_PROBLEM, question=PROB_QUESTION, goal=None, real_role=True, source=True):
+    path = _make(root, "problem-frame", slug="crm")
+    if real_role:
+        _real_role(root)
+    if source:
+        _source(root)
+    _replace_line(path, "| PROB-NNN", [problem])
+    _replace_line(path, "| Q-NNN", [question] if question else [])
+    if goal:
+        _replace_line(path, "| GOAL-NNN", [goal])
+    return path
+
+
+def _prob(**cells):
+    row = dict(id="PROB-001", problem="Orders are lost", who="ROLE-001", cost="12 orders a week",
+               stated="", evidence="S-001#page-1")
+    row.update(cells)
+    return (f"| {row['id']} | {row['problem']} | {row['who']} | {row['cost']} | {row['stated']} | "
+            f"{row['evidence']} |")
+
+
+def test_problem_valid_passes(tmp_path):
+    results = _run(_problem_frame(tmp_path), tmp_path)
+    assert not [r for r in results if r.status is CheckStatus.FAILED], results
+    assert _statuses(results, "analysis.problem-evidence") == [CheckStatus.PASSED]
+    assert _statuses(results, "analysis.problem-cost") == [CheckStatus.UNVERIFIED]
+    assert _statuses(results, "analysis.problem-role") == [CheckStatus.PASSED]
+
+
+def test_problem_evidence_missing_fails(tmp_path):
+    path = _problem_frame(tmp_path, _prob(evidence=""))
+    assert _statuses(_run(path, tmp_path), "analysis.problem-evidence") == [CheckStatus.FAILED]
+
+
+def test_problem_evidence_assumption_only_fails(tmp_path):
+    path = _problem_frame(tmp_path, _prob(evidence="ASSUMPTION"))
+    assert _statuses(_run(path, tmp_path), "analysis.problem-evidence") == [CheckStatus.FAILED]
+
+
+def test_problem_cost_empty_fails(tmp_path):
+    path = _problem_frame(tmp_path, _prob(cost=""))
+    assert _statuses(_run(path, tmp_path), "analysis.problem-cost") == [CheckStatus.FAILED]
+
+
+def test_problem_cost_no_data_without_question_fails(tmp_path):
+    path = _problem_frame(tmp_path, _prob(cost="no data"), question=None)
+    assert _statuses(_run(path, tmp_path), "analysis.problem-cost") == [CheckStatus.FAILED]
+    asked = _problem_frame(tmp_path / "b", _prob(cost="brak danych"))
+    assert _statuses(_run(asked, tmp_path / "b"), "analysis.problem-cost") == [CheckStatus.UNVERIFIED]
+
+
+def test_problem_role_unknown_fails(tmp_path):
+    path = _problem_frame(tmp_path, _prob(who="ROLE-999"))
+    assert _statuses(_run(path, tmp_path), "analysis.problem-role") == [CheckStatus.FAILED]
+    other = _problem_frame(tmp_path / "b", _prob(who="no data"))
+    assert _statuses(_run(other, tmp_path / "b"), "analysis.problem-role") == [CheckStatus.UNVERIFIED]
+
+
+def test_problem_role_without_domain_is_unverified(tmp_path):
+    path = _problem_frame(tmp_path)
+    (tmp_path / "knowledge" / "domain.md").unlink()
+    assert _statuses(_run(path, tmp_path), "analysis.problem-role") == [CheckStatus.UNVERIFIED]
+
+
+def test_problem_placeholder_rows_ignored(tmp_path):
+    path = _make(tmp_path, "problem-frame", slug="crm")
+    results = _run(path, tmp_path)
+    for check in PROBLEM_CHECKS:
+        found = _statuses(results, check)
+        assert found and CheckStatus.FAILED not in found, (check, results)
+    assert _statuses(results, "analysis.problem-evidence") == [CheckStatus.SKIPPED]
+    assert [r.message for r in results if r.check_id == "analysis.problem-evidence"] == ["no problems yet"]
+
+
+def test_proposed_goal_cites_missing_problem_fails(tmp_path):
+    goal = "| GOAL-001 | PROB-002 | fewer lost orders | 12 | 2 | 2027-06-30 | orders lost per week | S-001#page-1 |"
+    path = _problem_frame(tmp_path, goal=goal)
+    assert _statuses(_run(path, tmp_path), "analysis.proposed-goal-problem") == [CheckStatus.FAILED]
+    ok = _problem_frame(tmp_path / "b", goal=goal.replace("PROB-002", "PROB-001"))
+    assert _statuses(_run(ok, tmp_path / "b"), "analysis.proposed-goal-problem") == [CheckStatus.PASSED]
+    empty = _problem_frame(tmp_path / "c")
+    _replace_line(empty, "| GOAL-NNN", [])
+    assert _statuses(_run(empty, tmp_path / "c"), "analysis.proposed-goal-problem") == [CheckStatus.PASSED]
+
+
+def test_problem_evidence_missing_source_fails(tmp_path):
+    path = _problem_frame(tmp_path, _prob(evidence="S-999#page-1"))
+    found = [r for r in _run(path, tmp_path) if r.check_id == "analysis.problem-evidence"]
+    assert [r.status for r in found] == [CheckStatus.FAILED] and "S-999" in found[0].message
+    none = _problem_frame(tmp_path / "b", source=False)
+    assert _statuses(_run(none, tmp_path / "b"), "analysis.problem-evidence") == [CheckStatus.FAILED]
+
+
+def test_problem_evidence_existing_source_passes(tmp_path):
+    path = _problem_frame(tmp_path, _prob(evidence="S-001#page-1, S-001"))
+    assert _statuses(_run(path, tmp_path), "analysis.problem-evidence") == [CheckStatus.PASSED]
+
+
+def test_problem_evidence_interview_resolves_to_transcript(tmp_path):
+    path = _problem_frame(tmp_path, _prob(evidence="INT-001@00:00:05"), source=False)
+    assert _statuses(_run(path, tmp_path), "analysis.problem-evidence") == [CheckStatus.FAILED]
+    _transcript(tmp_path, ["[00:00:05] A: orders get lost"], ["| F-001 | observation | lost | 00:00:05 | A |"])
+    assert _statuses(_run(path, tmp_path), "analysis.problem-evidence") == [CheckStatus.PASSED]
+
+
+def test_problem_cost_no_data_citing_question(tmp_path):
+    cited = _problem_frame(tmp_path, _prob(cost="no data (Q-001)"),
+                           question="| Q-001 | What do lost orders cost per month? | TBD | open |")
+    assert _statuses(_run(cited, tmp_path), "analysis.problem-cost") == [CheckStatus.UNVERIFIED]
+    dangling = _problem_frame(tmp_path / "b", _prob(cost="no data (Q-007)"), question=None)
+    assert _statuses(_run(dangling, tmp_path / "b"), "analysis.problem-cost") == [CheckStatus.FAILED]
+
+
+def test_problem_role_no_data_with_question_unverified(tmp_path):
+    path = _problem_frame(tmp_path, _prob(who="no data (Q-001)"))
+    assert _statuses(_run(path, tmp_path), "analysis.problem-role") == [CheckStatus.UNVERIFIED]
+
+
+def test_problem_role_list_of_roles(tmp_path):
+    path = _problem_frame(tmp_path, _prob(who="ROLE-001, ROLE-002"))
+    domain = tmp_path / "knowledge" / "domain.md"
+    domain.write_text(domain.read_text(encoding="utf-8").replace(
+        REAL_ROLE_ROW, f"{REAL_ROLE_ROW}\n| ROLE-002 | warehouse clerk | Packs orders |", 1), encoding="utf-8")
+    assert _statuses(_run(path, tmp_path), "analysis.problem-role") == [CheckStatus.PASSED]
+    bad = _problem_frame(tmp_path / "b", _prob(who="ROLE-001, ROLE-999"))
+    found = [r for r in _run(bad, tmp_path / "b") if r.check_id == "analysis.problem-role"]
+    assert [r.status for r in found] == [CheckStatus.FAILED] and "ROLE-999" in found[0].message
+    named = _problem_frame(tmp_path / "c", _prob(who="support agent, ROLE-001"))
+    assert _statuses(_run(named, tmp_path / "c"), "analysis.problem-role") == [CheckStatus.PASSED]

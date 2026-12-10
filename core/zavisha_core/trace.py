@@ -29,7 +29,7 @@ from .changes import STAGES, read_progress
 from .config import ConfigError, load_config
 from .diagnosis import SKIP_DIRS
 from .epics import story_epic_ids
-from .knowledge_checks import is_placeholder, table_rows
+from .knowledge_checks import is_placeholder, problem_ids, table_rows
 from .results import CheckResult, CheckStatus
 from .spec_engine import Requirement, SpecReadError, get_engine
 
@@ -344,6 +344,7 @@ def model_report(change_dir: Path) -> str:
 
 _GOAL_ID_RE = re.compile(r"\bGOAL-\d+\b")
 _US_ID_RE = re.compile(r"\bUS-\d+\b")
+_PROB_ID_RE = re.compile(r"\bPROB-\d+\b")
 STORIES_DIR = ("knowledge", "analysis", "user-stories")
 
 
@@ -362,10 +363,11 @@ class GoalRow:
     scenarios: list[str] = field(default_factory=list)
     epic: str = ""
     coverage: dict[str, tuple[int, int]] = field(default_factory=dict)  # slug -> (tasks, tests)
+    problem: str = ""  # `PROB-` ids the goal cites, joined with ", "
 
 
 def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | None = None) -> list[GoalRow]:
-    """Upward trace from what the analysis already holds: goals of `knowledge/product.md`, the `Goal` column
+    """Upward trace from what the analysis already holds: problems of `knowledge/analysis/problems/`, goals of `knowledge/product.md`, the `Goal` column
     of the stories in `knowledge/analysis/user-stories/`, their criteria, and spec scenarios whose name
     starts with the criterion id (`Scenario: AC-001 ...`, as `stories.py scenarios` writes them).
 
@@ -375,8 +377,11 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
     """
     root = Path(root)
     product = root / "knowledge" / "product.md"
-    goals = ([r.cells[0].strip() for r in table_rows(product, "goals") if not is_placeholder(r)]
-             if product.is_file() else [])
+    goal_cells = [r for r in table_rows(product, "goals") if not is_placeholder(r)] if product.is_file() else []
+    goals = [r.cells[0].strip() for r in goal_cells]
+    goal_problems = {r.cells[0].strip(): _PROB_ID_RE.findall(_col(r, "problem")) for r in goal_cells}
+    cited_problems = {p for ids in goal_problems.values() for p in ids}
+    loose_problems = [p for p in problem_ids(root / "knowledge") if p not in cited_problems]
     stories: list[tuple[str, list[str], list[tuple[str, str]], str]] = []
     for path in sorted(root.joinpath(*STORIES_DIR).glob("*.md")):
         criteria = table_rows(path, "acceptance-criteria")
@@ -388,7 +393,7 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
                    if sid in _US_ID_RE.findall(_col(c, "story"))]
             epic = (story_epic_ids(s) or [""])[0]
             stories.append((sid, _GOAL_ID_RE.findall(_col(s, "goal")), acs, epic))
-    if not goals and not stories:
+    if not goals and not stories and not loose_problems:
         return []
 
     def scen(ac: str) -> list[str]:
@@ -412,6 +417,10 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
     for goal in goals:
         mine = [(sid, acs, epic) for sid, cited, acs, epic in stories if goal in cited]
         rows += [r for sid, acs, epic in mine for r in story_rows(goal, sid, acs, epic)] or [GoalRow(goal, "", "", "")]
+        for r in rows:
+            if r.goal == goal and not r.problem:
+                r.problem = ", ".join(goal_problems.get(goal, []))
+    rows += [GoalRow("", "", "", "", problem=p) for p in loose_problems]
     for sid, cited, acs, epic in stories:
         if not [g for g in cited if g in goals]:
             rows += story_rows(", ".join(cited), sid, acs, epic)
@@ -419,7 +428,7 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
 
 
 def format_goal_rows(rows: list[GoalRow]) -> str:
-    lines = ["| goal | epic | story | criterion | path | scenario |", "| --- | --- | --- | --- | --- | --- |"]
+    lines = ["| problem | goal | epic | story | criterion | path | scenario |", "| --- | --- | --- | --- | --- | --- | --- |"]
 
     def scenario(r: GoalRow, slug: str) -> str:
         if slug not in r.coverage:
@@ -429,7 +438,7 @@ def format_goal_rows(rows: list[GoalRow]) -> str:
 
     for r in rows:
         lines.append("| " + " | ".join((
-            _cell(r.goal or "(no goal)"), _cell(r.epic or "-"), _cell(r.story or "(no story)"),
+            _cell(r.problem or "-"), _cell(r.goal or "(no goal)"), _cell(r.epic or "-"), _cell(r.story or "(no story)"),
             _cell(r.criterion or "-"), _cell(r.path or "-"),
             "<br>".join(_cell(scenario(r, s)) for s in r.scenarios) or "-")) + " |")
     return "\n".join(lines) + "\n"

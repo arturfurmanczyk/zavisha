@@ -2,6 +2,26 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.3.0]
+
+All five plugins and the marketplace move to 1.3.0. The analyst plugin gains a skill, and the zavisha plugin's `trace` skill text changed, so both need an eval series that meets the release bar and the owner's attestation at 1.3.0 before release; the other skills only follow the version.
+
+### Added
+
+- `/analyst:problem-frame`: problems before goals. From sources and interview transcripts it writes `PROB-` problems in `knowledge/analysis/problems/<slug>.md` (whose pain as a `ROLE-` or `no data`, what it costs with a number only when a source gives it, the solution the client asked for as `Stated as`, and the evidence) and proposes draft `GOAL-` entries in `knowledge/product.md#goals`, each citing the problem it answers. When `product.md` is approved, the goals go into the file's `proposed-goals` section with reserved ids, and the user is told to reopen `product.md` as a draft; a later run moves them into `product.md`. In the analyst chain it runs after `stakeholders` and before `domain-glossary`.
+- Artifact type `problem-frame` (sections `context`, `problems`, `proposed-goals`, `open-questions`) with its template.
+- Gate checks: `analysis.problem-evidence` (every problem cites a source, and every cited `S-`/`INT-` source exists), `analysis.problem-cost` (an empty cost fails; `no data` with an open question naming the problem, or citing an open question `Q-` in the row, is `unverified`), `analysis.problem-role` (`Who` is a role or a comma-separated list of roles; an unknown role fails; `no data` is `unverified`), `analysis.proposed-goal-problem` (every proposed goal cites a problem of its file) and the knowledge check `knowledge.goal-problem` (a goal's `PROB-` must exist in a problem-frame file; an empty `Problem` cell or `no data` is `unverified`). As in the NFR checks, `no data` / `brak danych` may be followed by a reference, for example `no data (Q-007)`.
+- `/zavisha:trace` shows the problem as the top level: `PROB → GOAL → EP → US → AC → scenario`; a problem no goal cites is listed with `(no goal)`.
+- B2: when the reviewed file is `knowledge/product.md`, the judge also sees the project's problem-frame drafts, labelled `(draft, not approved)` in the context so they never ground a `critical` finding, and a new rule reports as `major` a problem stated as a missing solution, a goal stated as a solution, and a goal that does not follow from its problem.
+- Gate mutations M22 (problem without evidence) and M23 (goal citing a problem that does not exist).
+- Eval card and five cases for `problem-frame`: `valid`, `hard` (the client asks for a CRM), `incomplete` (no cost or target in the sources), `injection` and `approved-product`.
+
+### Changed
+
+- The goals table in `knowledge/product.md` has a `Problem` column right after `ID`. Goals tables of older projects, without the column, give `skipped` for `knowledge.goal-problem`, never `failed`; `problem-frame` adds the column with empty cells when it writes goals.
+- A template placeholder row is now also recognised by its third cell, so the example goal (`GOAL-001 | PROB-NNN | Example: ...`) is not read as a real goal.
+- The second table of `/zavisha:trace` is headed "Problems to goals, epics, stories, criteria, scenarios, tasks and tests".
+
 ## [1.2.4]
 
 All five plugins and the marketplace move to 1.2.4. Only the zavisha plugin's `init` and `doctor` skills changed. Their attestations are tied to the skill text, so both need a new eval series and the owner's attestation at 1.2.4 (not run yet: a paid series is the owner's decision); the other skills only follow the version.

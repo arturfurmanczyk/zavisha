@@ -10,6 +10,7 @@ from zavisha_core.knowledge_checks import ID_RE, collect_ids, lint_knowledge
 from zavisha_core.results import CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
+KNOWLEDGE = REPO / "plugins" / "analyst" / "templates" / "knowledge"
 TEMPLATES = REPO / "plugins" / "analyst" / "templates" / "analysis"
 NOW = date(2026, 3, 1)
 
@@ -37,9 +38,10 @@ def test_every_template_metadata_valid(name):
     assert not _failed(validate_metadata(art))
 
 
-def test_registry_has_eight_types():
+def test_registry_has_nine_types():
     assert set(ARTIFACTS) == {"interview-plan", "interview-transcript", "stakeholders", "process-model",
-                              "process-card", "user-stories", "requirements-spec", "assumptions"}
+                              "process-card", "user-stories", "requirements-spec", "assumptions",
+                              "problem-frame"}
 
 
 def test_templates_define_no_ids():
@@ -160,3 +162,29 @@ def test_cli_creates_artifact_and_prints_path(tmp_path, capsys):
     expected = tmp_path / "knowledge" / "analysis" / "user-stories" / "zamowienia-hurtowe.md"
     assert expected.is_file() and str(expected) in out.splitlines()[0]
     assert mod.main(["user-stories", "--slug", "Zamówienia hurtowe", "--root", str(tmp_path)]) == 1
+
+
+def test_problem_frame_created_under_problems(tmp_path):
+    path, results = create_artifact(tmp_path, "problem-frame", TEMPLATES, NOW, slug="crm",
+                                    knowledge_templates=KNOWLEDGE)
+    assert not _failed(results)
+    assert path == tmp_path / "knowledge" / "analysis" / "problems" / "crm.md"
+    art = parse_artifact(path)
+    assert art.meta["artifact"] == "problem-frame"
+    assert not _failed(required_sections(art, ["context", "problems", "proposed-goals", "open-questions"]))
+
+
+def test_problem_frame_creates_product_md(tmp_path):
+    create_artifact(tmp_path, "problem-frame", TEMPLATES, NOW, slug="crm", knowledge_templates=KNOWLEDGE)
+    product = tmp_path / "knowledge" / "product.md"
+    assert product.is_file()
+    product.write_text(product.read_text(encoding="utf-8") + "\nkept\n", encoding="utf-8")
+    create_artifact(tmp_path, "problem-frame", TEMPLATES, NOW, slug="other", knowledge_templates=KNOWLEDGE)
+    assert product.read_text(encoding="utf-8").endswith("kept\n")
+
+
+def test_next_id_counts_prob(tmp_path):
+    kdir = tmp_path / "knowledge"
+    kdir.mkdir()
+    (kdir / "x.md").write_text("| ID | Problem |\n|----|---------|\n| PROB-004 | something |\n", encoding="utf-8")
+    assert next_id(kdir, "PROB") == "PROB-005"
