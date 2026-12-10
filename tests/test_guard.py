@@ -42,7 +42,7 @@ def test_hooks_json_quotes_plugin_root():
     command = entry["hooks"][0]["command"]
     assert entry["hooks"][0]["type"] == "command"
     assert '"${CLAUDE_PLUGIN_ROOT}/' in command
-    assert command.startswith("uv run --script ")
+    assert command.startswith("python ")  # standard library only: no uv, so no lock-out
     start = data["hooks"]["SessionStart"][0]["hooks"][0]
     assert start["type"] == "command"
     assert '"${CLAUDE_PLUGIN_ROOT}/' in start["command"]

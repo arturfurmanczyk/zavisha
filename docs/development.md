@@ -142,7 +142,15 @@ Known limitations: renames are found with `git diff -M` (working tree against th
 
 ## Hook cost and failure
 
-Every hook (the approval guard of `zavisha`, the raw guard of `analyst` and `privacy`) starts one `uv run --script` process per matching tool call, which adds a little latency to each `Read`, `Grep`, `Glob`, `Bash` or `PowerShell` call. If `uv` is missing, the hook command cannot start; Claude Code treats that as a non-blocking hook error and shows its stderr (for example "uv: command not found"), so both guards fail open with a visible message rather than silently. The approval guard additionally warns at `SessionStart` ("approval guard is NOT active"); the raw guard has no such self-test, so a missing `uv` shows only as that hook error.
+Every hook (the approval guard of `zavisha`, the raw guard of `analyst` and `privacy`, the tracker guard of `publish`, the session check) starts one plain `python` process per matching tool call, which adds a little latency to each `Read`, `Grep`, `Glob`, `Bash` or `PowerShell` call. The hooks are standard library only: they import the vendored `zavisha_core` modules that need no third-party package (`guard`, `raw_guard`, `project`, `merge_click`, `approval_click`, `approval`; `artifact` imports PyYAML inside `parse_text` only, and the guard reads `status` with `guard.frontmatter_status`). `tests/test_hook_fallback.py` runs the hooks with PyYAML shadowed, so a new top-level third-party import on that path fails the tests.
+
+Until 1.2.2 the guards ran with `uv run --script`. uv exits with code 2 when it cannot start its interpreter (for example Windows Smart App Control blocking uv's unsigned managed Python), and exit 2 from a `PreToolUse` hook is a block, so one bad interpreter refused every tool. Now the start and the decision are kept apart:
+
+- `python` missing or blocked: the shell reports it (exit 127/126 or 9009), Claude Code treats that as a non-blocking hook error and shows its stderr, and the guards fail open visibly. (`python` exits 2 only when the script file itself is missing, i.e. a broken install.)
+- `python` starts but the library cannot load (missing `lib`, or Python older than 3.11): each hook takes a standard-library fallback and prints the fix on stderr. The approval guard blocks only input naming an approval or release marker (`FALLBACK_MARKERS`, kept equal to `guard.FAIL_CLOSED_MARKERS` by a test) or a `git`/`gh` command that merges or pushes to `main`/`master`; the raw guard blocks only input naming a `raw` path segment. Everything else, `Write`/`Edit` and ordinary shell included, is allowed.
+- The library loads: unchanged behaviour, including the existing fail-closed handling of unparseable approval input.
+
+At `SessionStart` the approval guard runs a self-test on the same `python` ("approval guard is NOT active" when it does not block), and on Windows `session_check.smart_app_control_warning` warns when Smart App Control is on (`HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy`, `VerifiedAndReputablePolicyState` = 1) and `uv python find --system ">=3.11"` returns an interpreter under `uv python dir`, i.e. the skill scripts' `uv run --script` calls would hit the block. The raw guard has no self-test.
 
 ## Approval model
 

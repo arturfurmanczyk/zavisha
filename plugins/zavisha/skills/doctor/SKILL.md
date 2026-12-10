@@ -10,6 +10,34 @@ the user clicks it.
 
 Guided steps (the project's CLAUDE.md rule, restated because doctor also runs where the block is missing): when a step is blocked or needs the user, say in one or two plain sentences what happened and why it matters, offer two or three options with the question tool, the recommended one first, each with a one-line consequence, and after the click do it yourself. Never ask the user to type or run a command, except a merge the guard blocked: then give the user the command to type. Merge into `main`/`master` only right after the user's click on "Merge into main" (or "Merge into master"), never on your own. Run an approval only right after the user's click on "Approve <file>" for that file, never on your own.
 
+## Before the first command: uv and Python
+
+Every script here runs through `uv`, so check the two prerequisites before the first `uv run`, in one shell
+call: `uv --version` and `python --version`. Nothing is installed or downloaded in this check.
+
+- `uv` is missing (command not found): no Zavisha script, check or guard can start, so this skill cannot
+  run yet. Say so in one or two plain sentences (uv runs Zavisha's scripts and, on first use, downloads
+  the Python libraries they need into its cache) and ask with the question tool:
+  - "Install uv (Recommended)", with the one command for this operating system as the consequence:
+    Windows `winget install astral-sh.uv`, macOS `brew install uv`; on Linux, or when that tool is missing,
+    there is no option to click: give the link https://docs.astral.sh/uv/getting-started/installation/ and
+    say that the installer runs outside this chat;
+  - "Not now" (nothing is installed; this skill stops here).
+
+  Run the install only after the click, then run `uv --version` again. A new program is often not on the
+  PATH of an already running Claude Code: when `uv` is still not found right after a successful install,
+  say that Claude Code needs a restart and stop here (the user restarts it and runs this command again).
+- `python` is missing, older than 3.11, or it is the Windows Store alias (exit code 9009, or a message about
+  the Microsoft Store instead of `Python 3.x`): the scripts still run (uv supplies their Python), but every
+  Zavisha hook runs on plain `python`, so the approval and `raw/` guards and the session-start check cannot
+  start, and the approval guard does not protect approvals. Say so in plain words, give the link
+  https://www.python.org/downloads/ (the installer runs outside this chat; on Windows take the signed
+  installer and turn off the python "App execution alias" in Windows settings), and ask with the question
+  tool: "Check again (Recommended)" (after installing, run `python --version` again; a new program may need
+  a Claude Code restart) or "Continue without it" (this skill goes on; the guards stay off until Python is
+  installed).
+- Both present: say nothing about them and continue.
+
 ## 1. Run the script
 
 From the project root, with `${CLAUDE_PLUGIN_ROOT}` resolved to the real plugin path:

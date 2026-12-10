@@ -17,7 +17,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .artifact import Artifact, parse_artifact, parse_text
 
 APPROVED_LINE_RE = re.compile(r"""^\s*status:\s*["'“”‘’]?approved["'“”‘’]?\s*$""", re.MULTILINE)
 APPROVAL_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval")
@@ -312,6 +311,51 @@ def _read(target: Path) -> str | None:
         return None
 
 
+_TOP_STATUS_RE = re.compile(r"^status[ \t]*:(?:[ \t]+(.*))?$")
+_TAG_RE = re.compile(r"^(?:!!?[A-Za-z0-9_:./-]*|!<[^>]*>)(?:[ \t]+|$)")
+_BLOCK_RE = re.compile(r"^[|>][+-]?[1-9]?[+-]?$")
+
+
+def frontmatter_status(text: str) -> str | None:
+    """The top-level `status` scalar of the YAML front matter, or None when there is no front matter or key.
+
+    Standard library only, so the guard hooks run on plain `python` without PyYAML. It reads just the shape the
+    guard needs: `status: value` at column 0 (last one wins, as in PyYAML), with an optional tag (`!!str`), quotes,
+    a trailing `# comment`, a block scalar (`>-`, `|`) or a plain value continued on indented lines. Unlike
+    yaml.safe_load it does not reject the rest of the front matter when it is malformed: a status line still counts,
+    so the guard errs towards blocking."""
+    lines = text.lstrip("\ufeff").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    if end is None:
+        return None
+    body = lines[1:end]
+    found: str | None = None
+    for i, line in enumerate(body):
+        match = _TOP_STATUS_RE.match(line.rstrip())
+        if not match:
+            continue
+        value = (match.group(1) or "").strip()
+        value = _TAG_RE.sub("", value, count=1).strip()
+        if value[:1] in ("'", '"'):
+            close = value.find(value[0], 1)
+            found = value[1:close] if close > 0 else value[1:]
+            continue
+        value = re.sub(r"(?:^|[ \t])#.*$", "", value).strip()
+        if not value or _BLOCK_RE.match(value):
+            more = []
+            for nxt in body[i + 1:]:
+                if nxt.strip() and not nxt[:1].isspace():
+                    break
+                more.append(nxt.strip())
+            sep = "\n" if value.startswith("|") else " "
+            found = sep.join(m for m in more if m).strip()
+            continue
+        found = value
+    return found
+
+
 def _apply(text: str, old: object, new: object, replace_all: bool) -> str | None:
     if not isinstance(old, str) or not isinstance(new, str):
         return None
@@ -490,8 +534,7 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
 
     current_text = _read(target) if target.is_file() else None
     if current_text is not None:
-        current = parse_text(current_text, target)
-        if isinstance(current, Artifact) and current.meta.get("status") == "approved":
+        if frontmatter_status(current_text) == "approved":
             return GuardDecision(True, REASON_APPROVED_FILE)
 
     if _is_markdown(target):
@@ -499,7 +542,6 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(True, REASON_SETS_APPROVED)
         result = _resulting_text(tool, tool_input, current_text)
         if result is not None:
-            after = parse_text(result, target)
-            if isinstance(after, Artifact) and str(after.meta.get("status")).strip().lower() == "approved":
+            if str(frontmatter_status(result)).strip().lower() == "approved":
                 return GuardDecision(True, REASON_SETS_APPROVED)
     return GuardDecision(False)

@@ -2,6 +2,39 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.2.4]
+
+All five plugins and the marketplace move to 1.2.4. Only the zavisha plugin's `init` and `doctor` skills changed. Their attestations are tied to the skill text, so both need a new eval series and the owner's attestation at 1.2.4 (not run yet: a paid series is the owner's decision); the other skills only follow the version.
+
+### Fixed
+
+- `/zavisha:init` and `/zavisha:doctor` check `uv` and `python` before their first command (owner question 2026-12-10: not everyone has Python, and setup should say what it needs and ask before installing anything). Before, both started with `uv run`, so on a machine without uv they failed with a bare "command not found", and doctor could not show what was missing:
+  - no `uv`: the skill says why it is needed and offers "Install uv" (`winget` on Windows, `brew` on macOS, a link elsewhere), run only after the click; when uv is still not found after the install, it asks for a Claude Code restart;
+  - no `python` (or older than 3.11, or the Windows Store alias): the skill says that the hooks, and with them the approval and `raw/` guards, cannot start, gives the python.org link and offers "Check again" or "Continue without it".
+
+### Documentation
+
+- Quick install in both READMEs: the Windows Store alias, what init and doctor check, and that the session-start warning runs on `python`, so without Python it cannot appear and a new machine starts with `/zavisha:doctor`.
+
+## [1.2.3]
+
+All five plugins and the marketplace move to 1.2.3. No skill text changed, so no new eval series is needed; the owner attests the skills again at 1.2.3 on the stored series.
+
+### Fixed
+
+- The guard hooks no longer lock the session out of every tool when uv cannot start Python (owner report 2026-12-10: Windows Smart App Control blocked the unsigned `python.exe` of uv's managed CPython 3.14.7 in every uv environment; uv then exited with code 2, which Claude Code reads as a block from a `PreToolUse` hook, so `Read`, `Bash`, `PowerShell`, `Write` and `Edit` were all refused):
+  - the approval guard (`guard_hook.py`, zavisha) and the raw guard (`raw_guard_hook.py`, analyst and privacy) now run on plain `python`, like the session check and the tracker guard, and use the standard library only. The guard reads an artifact's `status` with a small front-matter reader (`zavisha_core.guard.frontmatter_status`) instead of PyYAML, and `zavisha_core.artifact` imports PyYAML only when it parses;
+  - "could not start" is no longer "deny": a missing `python` or a blocked interpreter is a non-blocking hook error. When the plugin library cannot be loaded (missing, or Python older than 3.11), each guard says so on stderr with the fix and falls back to a narrow check. The approval guard stays closed only for approval, release and `git`/`gh` merge or push to `main`/`master`; the raw guard stays closed only for input naming a `raw/` folder. Everything else, `Write`, `Edit` and ordinary `Bash` included, is allowed;
+  - the session-start self-test runs the guard on the same `python`, so it no longer needs uv.
+
+### Added
+
+- Session-start warning on Windows when Smart App Control is on and uv would run Zavisha's scripts on its own unsigned managed Python. It names the fix: the user environment variable `UV_PYTHON_PREFERENCE=only-system` with a signed Python 3.11+ from python.org on PATH, or `uv python uninstall --all`.
+
+### Documentation
+
+- New Troubleshooting section in the README (English and Polish): tools refused by a hook, Smart App Control, and `python` missing from PATH. `docs/development.md` describes how the hooks start and fail.
+
 ## [1.2.1]
 
 All five plugins and the marketplace move to 1.2.1. Only the zavisha plugin's `approve` skill changed; it has no eval cases (the human click cannot be simulated), so no new eval series was run. The owner attests every skill again at 1.2.1.
