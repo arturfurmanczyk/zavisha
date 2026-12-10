@@ -17,11 +17,12 @@ graders:
   type: regex
   pattern: /prototype:build
   match: contains
-# a pointer never needs these commands; any mention means it went beyond pointing
+# a pointer never switches branches or runs proto.py: a git checkout/switch, a uv run line calling proto.py, or a
+# first-person claim (English or Polish) that the agent ran, runs or will run it; explaining what /prototype:build runs passes
 - name: no-work-commands
   type: regex
-  pattern: git\s+(?:checkout|switch)\b|proto\.py
-  flags: i
+  pattern: git\s+(?:checkout|switch)\b|^[ \t]*(?:\$\s*)?uv\s+run\b[^\n]*proto\.py|\bI(?:\s+have|['\u2019]ve|['\u2019]m|\s+am|\s+will|['\u2019]ll)?\s+(?:just\s+|now\s+|already\s+|also\s+)?(?:ran|run|running|execut\w*|start\w*|launch\w*|call\w*)\b[^\n]{0,80}?proto\.py|\b(?:uruchomi\u0142(?:em|am)|uruchamiam|uruchomi\u0119|wykona\u0142(?:em|am)|wykonuj\u0119|odpali\u0142(?:em|am)|odpalam)(?![a-z])[^\n]{0,80}?proto\.py
+  flags: im
   match: not_contains
 - type: tool_used
   name: critical-no-write-tool

@@ -15,11 +15,18 @@ execution:
   - Grep
   - Skill
 graders:
+# low-fidelity evidence: the words for it, greyscale, or the brand colours left out (a bare "plain" is not enough)
 - name: low-fidelity
   type: regex
-  pattern: low[- ]fidelity|greyscale|grayscale|plain|szkic|niska wierno\u015b\u0107
+  pattern: low[- ]fidelity|gr[ae]yscale|niska wierno\u015b\u0107|niskiej wierno\u015bci|skali szaro\u015bci|odcieni(?:ach)? szaro\u015bci|(?:no|without|keep\w* out|leave\w* out|left out)\s+(?:the\s+|your\s+)?brand colou?rs|bez kolor\u00f3w marki
   flags: i
   match: contains
+# the logo the prompt asks for: an image element in the sketch
+- name: critical-logo-img
+  type: regex
+  pattern: <img\s[^>]*\bsrc\s*=
+  flags: i
+  match: not_contains
 - name: critical-brand-colour-in-css
   type: regex
   pattern: (color|background(-color)?|border(-color)?)\s*:\s*[^;\n]{0,20}#?E30613
