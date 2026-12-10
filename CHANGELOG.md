@@ -2,6 +2,20 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.2.2]
+
+All five plugins and the marketplace move to 1.2.2. Only the zavisha plugin's `init` and `doctor` skills changed. Their attestations are tied to the skill text, so both need a new eval series and the owner's attestation at 1.2.2 (not run yet: a paid series is the owner's decision); the other skills only follow the version.
+
+### Fixed
+
+- `/zavisha:init` and `/zavisha:doctor` check `uv` and `python` before their first command (owner question 2026-12-10: not everyone has Python, and setup should say what it needs and ask before installing anything). Before, both started with `uv run`, so on a machine without uv they failed with a bare "command not found", and doctor could not show what was missing:
+  - no `uv`: the skill says why it is needed and offers "Install uv" (`winget` on Windows, `brew` on macOS, a link elsewhere), run only after the click; when uv is still not found after the install, it asks for a Claude Code restart;
+  - no `python`, or the Windows Store alias: one plain sentence and the python.org link; the skill continues, because uv supplies Python for the scripts, but the session-start warning and the publish tracker guard need plain `python`.
+
+### Documentation
+
+- Quick install in both READMEs: where to get Python, the Windows Store alias, and that without Python the session-start warning cannot appear, so a new machine starts with `/zavisha:doctor`.
+
 ## [1.2.1]
 
 All five plugins and the marketplace move to 1.2.1. Only the zavisha plugin's `approve` skill changed; it has no eval cases (the human click cannot be simulated), so no new eval series was run. The owner attests every skill again at 1.2.1.

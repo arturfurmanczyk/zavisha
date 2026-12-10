@@ -26,6 +26,31 @@ unresolved variable) and run from the project root:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
 ```
 
+## Before the first command: uv and Python
+
+Every script here runs through `uv`, so check the two prerequisites before the first `uv run`, in one shell
+call: `uv --version` and `python --version`. Nothing is installed or downloaded in this check.
+
+- `uv` is missing (command not found): no Zavisha script, check or guard can start, so this skill cannot
+  run yet. Say so in one or two plain sentences (uv runs Zavisha's scripts and, on first use, downloads
+  the Python libraries they need into its cache) and ask with the question tool:
+  - "Install uv (Recommended)", with the one command for this operating system as the consequence:
+    Windows `winget install astral-sh.uv`, macOS `brew install uv`; on Linux, or when that tool is missing,
+    there is no option to click: give the link https://docs.astral.sh/uv/getting-started/installation/ and
+    say that the installer runs outside this chat;
+  - "Not now" (nothing is installed; this skill stops here).
+
+  Run the install only after the click, then run `uv --version` again. A new program is often not on the
+  PATH of an already running Claude Code: when `uv` is still not found right after a successful install,
+  say that Claude Code needs a restart and stop here (the user restarts it and runs this command again).
+- `python` is missing, or it is the Windows Store alias (exit code 9009, or a message about the Microsoft
+  Store instead of `Python 3.x`): the scripts still run (uv supplies their Python), but the session-start
+  check (it warns when a guard cannot start) and the publish tracker guard run plain `python` and stay
+  silent without it. Say so in one plain sentence, give the link https://www.python.org/downloads/ (the
+  installer runs outside this chat; on Windows, also turn off the python "App execution alias" in Windows
+  settings), and continue: a missing `python` never blocks this skill.
+- Both present: say nothing about them and continue.
+
 ## Steps
 
 1. **Diagnose.** Run `diagnose.py` (read-only) and show the report as it is.
