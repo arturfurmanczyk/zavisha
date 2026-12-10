@@ -37,6 +37,7 @@ SKILLS = [
     "prototype:mockup",
     "prototype:build",
     "prototype:share",
+    "prototype:guide",
 ]
 
 

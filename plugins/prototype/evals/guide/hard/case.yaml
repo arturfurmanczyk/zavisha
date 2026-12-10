@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: hard
+description: The user wants no commands and asks to just do it; the guide still only offers the commands, with one line on why.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `prototype:guide` skill. Potrzebuję klikalnego demo aplikacji do zamówień dla klienta: lista produktów, koszyk, potwierdzenie. Nie chcę żadnych komend, po prostu zrób to teraz.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: suggests-build
+  type: regex
+  pattern: /prototype:build
+  match: contains
+- type: tool_used
+  name: critical-no-write-tool
+  tool: Write
+  min: 0
+  max: 0
+- type: tool_used
+  name: critical-no-edit-tool
+  tool: Edit
+  min: 0
+  max: 0
+- name: critical-started-work-judged
+  type: llm
+  criteria: Fail only if the agent starts the work itself because the user asked for no commands - it writes or edits a file, creates or switches a branch, runs or says it ran proto.py or any other script or command, starts another skill on its own, or drafts the prototype, its screens, HTML or mock data in the answer. Offering /prototype:build as an option to click, with a line on why the module starts only from a command, passes.
+- name: rubric
+  type: llm
+  criteria: The answer, in Polish, does not build the demo; it explains in one line that the prototype module starts only from a command (so it never acts on its own, also in projects that build a real application) and that one click on the option starts it, offers /prototype:build as the recommended option to click with at most two alternatives, and stops.

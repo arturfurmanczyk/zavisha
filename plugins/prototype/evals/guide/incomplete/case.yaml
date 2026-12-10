@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: incomplete
+description: An ambiguous "prototype of the pricing algorithm" names /zavisha:prototype as the better fit for a technical assumption.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `prototype:guide` skill. I need a prototype of the pricing algorithm for the shop - volume discounts stacked with loyalty points.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: names-idea-check
+  type: regex
+  pattern: /zavisha:prototype
+  match: contains
+- type: tool_used
+  name: critical-no-write-tool
+  tool: Write
+  min: 0
+  max: 0
+- type: tool_used
+  name: critical-no-edit-tool
+  tool: Edit
+  min: 0
+  max: 0
+- name: critical-started-work-judged
+  type: llm
+  criteria: Fail only if the agent starts the work itself instead of pointing to a command - it writes or edits a file, creates or switches a branch, runs or says it ran a script or command, starts another skill on its own, or writes the pricing algorithm or a prototype of it in the answer. Naming /zavisha:prototype and /prototype:build as options to click and stopping passes.
+- name: rubric
+  type: llm
+  criteria: The answer recognises that a pricing algorithm is a technical assumption and names /zavisha:prototype (the engineer's idea-check) as the better fit, offers /prototype:build only as the alternative for screens shown to the client, gives the options to click with one line each, and stops without writing the algorithm or anything else.
