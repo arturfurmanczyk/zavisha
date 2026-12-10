@@ -75,3 +75,8 @@ def test_product_goals_have_problem_column():
     header = next(line for line in lines if line.startswith("| ID"))
     assert header == "| ID | Problem | Change | Current | Target | By when | Measure | Source |"
     assert any(line.startswith("| GOAL-001 | PROB-NNN | Example: fewer abandoned orders |") for line in lines)
+
+
+def test_review_prompt_problem_rule():
+    prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
+    assert "a missing solution" in prompt

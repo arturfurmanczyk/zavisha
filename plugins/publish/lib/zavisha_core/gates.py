@@ -681,6 +681,22 @@ def _approved_context(root: Path) -> list[Path]:
     return [p for p in files if isinstance(a := parse_artifact(p), Artifact) and a.meta.get("status") == "approved"]
 
 
+def _b2_context(root: Path, target: Path) -> list[Path]:
+    """Approved knowledge; plus every problem-frame draft when `target` is knowledge/product.md."""
+    paths = _approved_context(root)
+    try:
+        is_product = Path(target).resolve() == (root / "knowledge" / "product.md").resolve()
+    except OSError:
+        is_product = False
+    if is_product:
+        seen = {p.resolve() for p in paths}
+        problems = root / "knowledge" / "analysis" / "problems"
+        for p in sorted(problems.glob("*.md")) if problems.is_dir() else []:
+            if p.is_file() and p.resolve() not in seen:
+                paths.append(p)
+    return paths
+
+
 def _context_text(root: Path, paths: list[Path]) -> tuple[str, list[CheckResult]]:
     parts, notes = [], []
     for path in paths:
@@ -721,7 +737,7 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
         artifact_text = artifact_bytes.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return results + [_result("b2.artifact", CheckStatus.ERROR, f"cannot read artifact: {exc}", str(target))]
-    paths = list(context) if context else _approved_context(root)
+    paths = list(context) if context else _b2_context(root, Path(target))
     context_text, notes = _context_text(root, paths)
     results += notes
     if not context_text:
