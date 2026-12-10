@@ -72,7 +72,7 @@ def test_real_pesel_in_mock_data_fails_without_value(tmp_path):
     _data(tmp_path, {"pesel": "44051401359"})
     r = _by_id(check_mock_data(tmp_path), "prototype.mock-data")
     assert r.status is CheckStatus.FAILED
-    assert "pesel" in r.message and "1" in r.message and "users.json" in r.message
+    assert "pesel: 1" in r.message and "users.json" in r.message
     assert "44051401359" not in r.message
 
 
@@ -120,3 +120,21 @@ def test_check_app_runs_all(tmp_path):
     assert {r.check_id for r in res} == {"prototype.screens.ids", "prototype.screens.sources",
                                          "prototype.marker", "prototype.mock-data"}
     assert all(r.status is CheckStatus.PASSED for r in res)
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_source_is_treated_as_missing(tmp_path, blank):
+    r = _by_id(check_screen_map([_screen(id="blank", source=blank)], tmp_path), "prototype.screens.sources")
+    assert r.status is CheckStatus.FAILED and "blank" in r.message
+    ok = _by_id(check_screen_map([_screen(id="blank", source=blank, assumption=True)], tmp_path),
+                "prototype.screens.sources")
+    assert ok.status is CheckStatus.PASSED
+
+
+@pytest.mark.parametrize("value", ['"false"', "1", "null"])
+def test_assumption_must_be_a_real_bool(tmp_path, value):
+    p = tmp_path / "screens.yml"
+    p.write_text("screens:\n  - {id: a, name: A, purpose: P, source: null, assumption: true}\n"
+                 f"  - {{id: b, name: B, purpose: P, source: null, assumption: {value}}}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"screens\[1\].*assumption"):
+        load_screen_map(p)

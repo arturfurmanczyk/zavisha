@@ -49,9 +49,11 @@ def load_screen_map(path: Path) -> list[Screen]:
         missing = [k for k in _KEYS if k not in entry]
         if missing:
             raise ValueError(f"screens[{i}]: missing key(s) {', '.join(missing)}")
-        source = entry["source"]
+        if not isinstance(entry["assumption"], bool):
+            raise ValueError(f"screens[{i}]: 'assumption' must be true or false")
+        source = None if entry["source"] is None else str(entry["source"]).strip() or None
         screens.append(Screen(str(entry["id"]), str(entry["name"]), str(entry["purpose"]),
-                              None if source is None else str(source), bool(entry["assumption"])))
+                              source, entry["assumption"]))
     return screens
 
 
@@ -77,7 +79,7 @@ def check_screen_map(screens: list[Screen], root: Path) -> list[CheckResult]:
 
     problems = []
     for s in screens:
-        if s.source is None:
+        if s.source is None or not s.source.strip():
             if not s.assumption:
                 problems.append(f"{s.id}: no source and not marked as assumption")
         elif not _source_exists(s.source, root):
