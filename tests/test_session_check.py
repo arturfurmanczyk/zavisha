@@ -99,7 +99,7 @@ def test_guard_self_test_ok_on_repo(zavisha_project):
 
 PS = shutil.which("pwsh") or shutil.which("powershell")
 pytestmark_ps = pytest.mark.skipif(PS is None, reason="no PowerShell available")
-PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy"]
+PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy", "diagram"]
 
 
 def _run(script, *args, env=None, check=True):
@@ -119,7 +119,7 @@ def test_install_dry_run_prints_commands():
     assert str(REPO) in out
     for p in PLUGINS:
         assert f"claude plugin install {p}@zavisha" in out
-    assert out.count("claude plugin install") == 5
+    assert out.count("claude plugin install") == len(PLUGINS)
 
 
 @pytestmark_ps
@@ -275,7 +275,7 @@ def test_install_scope_project_passes_flag(tmp_path):
     proj.mkdir()
     _run("install.ps1", "-Scope", "project", "-ProjectDir", str(proj), env=env)
     calls = _install_calls(log)
-    assert len(calls) == 5
+    assert len(calls) == len(PLUGINS)
     for p, line in zip(PLUGINS, calls):
         assert f"plugin install {p}@zavisha --scope project" in line
         assert Path(line.split("|")[0]).resolve() == proj.resolve()
@@ -288,7 +288,7 @@ def test_install_default_scope_user(tmp_path):
     log, env = _stub_claude(tmp_path)
     _run("install.ps1", env=env)
     calls = _install_calls(log)
-    assert len(calls) == 5
+    assert len(calls) == len(PLUGINS)
     assert all("--scope" not in line for line in calls)
 
 
@@ -306,7 +306,7 @@ def test_install_scope_requires_project_dir(tmp_path, scope):
 @pytestmark_ps
 def test_install_dry_run_scope_local_prints_flag(tmp_path):
     out = _run("install.ps1", "-DryRun", "-Scope", "local", "-ProjectDir", str(tmp_path)).stdout
-    assert out.count("--scope local") == 5
+    assert out.count("--scope local") == len(PLUGINS)
 
 
 @pytestmark_ps
@@ -316,7 +316,7 @@ def test_install_project_scope_not_skipped_by_user_scope_install(tmp_path):
     proj.mkdir()
     _run("install.ps1", "-Scope", "project", "-ProjectDir", str(proj), env=env)
     calls = _install_calls(log)
-    assert len(calls) == 5
+    assert len(calls) == len(PLUGINS)
     assert all("--scope project" in line for line in calls)
 
 

@@ -30,7 +30,6 @@ The zavisha, analyst, architect, publish and privacy plugins and the marketplace
 ### Known gaps
 
 - The `privacy` plugin has no output check: it anonymises one file you point it at (`anonymize.py INPUT --out OUT`) and guards `raw/` from the agent. Nothing in it scans `knowledge/` at all, so diagram files (`knowledge/diagrams/`, the `.mmd` and `.drawio` included) are not covered by any privacy check, as is true for every other output of the workshop. The design assumed such a check; it does not exist. The gap is left open on purpose (widening the privacy plugin is outside this release).
-- `scripts/install.ps1` and `scripts/update.ps1` still list the five original plugins; install `diagram` with `claude plugin install diagram@zavisha`.
 
 ## [1.2.1]
 

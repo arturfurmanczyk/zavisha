@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $Marketplace = 'zavisha'
-$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy')
+$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy', 'diagram')
 
 function Quote-Arg([string]$Value) {
     if ($Value -match '\s') { return '"' + $Value + '"' }
