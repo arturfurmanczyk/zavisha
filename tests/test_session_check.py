@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -65,14 +66,14 @@ def test_guard_self_test_passes_when_hook_blocks(tmp_path):
         calls.append((cmd, kw))
         return _Proc(2)
 
-    assert session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, which=_which({"uv"})) is None
+    assert session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, python="py") is None
     cmd, kw = calls[0]
-    assert cmd[:4] == ["uv", "run", "--script", str(tmp_path / "scripts" / "guard_hook.py")]
+    assert cmd == ["py", str(tmp_path / "scripts" / "guard_hook.py")]
     assert "approve.py" in kw["input"] and kw["timeout"] == session_check.SELF_TEST_TIMEOUT == 20
 
 
 def test_guard_self_test_warns_when_hook_does_not_block(tmp_path):
-    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: _Proc(0), which=_which({"uv"}))
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: _Proc(0))
     assert msg and msg.startswith("WARNING: approval guard is NOT active")
 
 
@@ -80,16 +81,16 @@ def test_guard_self_test_warns_on_run_error(tmp_path):
     def boom(c, **k):
         raise OSError("no network")
 
-    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=boom, which=_which({"uv"}))
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=boom)
     assert msg and "NOT active" in msg and "no network" in msg
 
 
-def test_guard_self_test_warns_when_uv_missing(tmp_path):
-    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: _Proc(2), which=_which(set()))
-    assert msg and "NOT active" in msg and "uv" in msg
+def test_guard_self_test_defaults_to_this_interpreter(tmp_path):
+    calls = []
+    session_check.guard_self_test(_plugin_with_lib(tmp_path), run=lambda c, **k: calls.append(c) or _Proc(2))
+    assert calls[0][0] == sys.executable
 
 
-@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
 def test_guard_self_test_ok_on_repo(zavisha_project):
     # the self-test runs only in an initialised project (main returns first elsewhere), so the guard acts there
     assert session_check.guard_self_test(PLUGIN) is None
@@ -180,7 +181,7 @@ def test_guard_self_test_reports_timeout(tmp_path):
     def run(cmd, **kw):
         raise subprocess.TimeoutExpired(cmd, kw["timeout"])
 
-    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run, which=_which({"uv"}))
+    msg = session_check.guard_self_test(_plugin_with_lib(tmp_path), run=run)
     assert msg and "timed out after 20 s" in msg
 
 
@@ -325,3 +326,81 @@ def test_install_user_scope_skips_when_listed_at_user_scope(tmp_path):
     log, env = _stub_claude(tmp_path, installed_user_scope=True)
     _run("install.ps1", env=env)
     assert _install_calls(log) == []
+
+
+# --- Windows Smart App Control vs uv's unsigned managed Python ---
+
+@pytest.fixture(autouse=True)
+def _no_real_smart_app_control(monkeypatch):
+    """main() must not depend on the test machine's Smart App Control state or uv install."""
+    monkeypatch.setattr(session_check, "smart_app_control_on", lambda: False)
+
+
+class _Out:
+    def __init__(self, stdout, returncode=0):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, ""
+
+
+def _uv(found, root, code=0):
+    def run(cmd, **kw):
+        assert kw["timeout"] <= 5
+        return _Out(found if cmd[:3] == ["uv", "python", "find"] else root, code)
+    return run
+
+
+def test_uv_managed_python_detects_a_managed_interpreter(tmp_path):
+    root = tmp_path / "uv" / "python"
+    exe = root / "cpython-3.14-windows-x86_64-none" / "python.exe"
+    assert session_check.uv_managed_python(_uv(f"{exe}\n", f"{root}\n"), _which({"uv"})) == str(exe)
+
+
+def test_uv_managed_python_ignores_a_system_interpreter(tmp_path):
+    run = _uv(str(tmp_path / "Python312" / "python.exe"), str(tmp_path / "uv" / "python"))
+    assert session_check.uv_managed_python(run, _which({"uv"})) is None
+
+
+def test_uv_managed_python_without_uv_or_on_error(tmp_path):
+    assert session_check.uv_managed_python(_uv("x", "y"), _which(set())) is None
+    assert session_check.uv_managed_python(_uv("x", "y", code=2), _which({"uv"})) is None
+
+    def boom(cmd, **kw):
+        raise OSError("blocked")
+    assert session_check.uv_managed_python(boom, _which({"uv"})) is None
+
+
+def test_smart_app_control_warning_names_the_fix():
+    msg = session_check.smart_app_control_warning(lambda: True, lambda: "C:/uv/python/cpython-3.14/python.exe")
+    assert msg.startswith("WARNING: Windows Smart App Control is on")
+    assert "C:/uv/python/cpython-3.14/python.exe" in msg
+    assert "UV_PYTHON_PREFERENCE=only-system" in msg and "uv python uninstall" in msg
+
+
+def test_smart_app_control_warning_silent_when_off_or_system_python():
+    assert session_check.smart_app_control_warning(lambda: False, lambda: "C:/uv/python.exe") is None
+    assert session_check.smart_app_control_warning(lambda: True, lambda: None) is None
+
+
+def test_main_reports_smart_app_control(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    _config_yml(tmp_path, "work_model: ai-native\n")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(session_check, "environment_warnings", lambda which: [])
+    monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
+    monkeypatch.setattr(session_check, "smart_app_control_on", lambda: True)
+    monkeypatch.setattr(session_check, "uv_managed_python", lambda: "C:/uv/python/x/python.exe")
+    assert session_check.main() == 0
+    assert "Smart App Control" in capsys.readouterr().out
+
+
+def test_main_survives_a_failing_smart_app_control_probe(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    _config_yml(tmp_path, "work_model: ai-native\n")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(session_check, "environment_warnings", lambda which: [])
+    monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
+
+    def boom():
+        raise RuntimeError("registry exploded")
+    monkeypatch.setattr(session_check, "smart_app_control_on", boom)
+    assert session_check.main() == 0
+    assert capsys.readouterr().out == ""

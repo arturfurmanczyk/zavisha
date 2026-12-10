@@ -27,12 +27,15 @@ call: `uv --version` and `python --version`. Nothing is installed or downloaded 
   Run the install only after the click, then run `uv --version` again. A new program is often not on the
   PATH of an already running Claude Code: when `uv` is still not found right after a successful install,
   say that Claude Code needs a restart and stop here (the user restarts it and runs this command again).
-- `python` is missing, or it is the Windows Store alias (exit code 9009, or a message about the Microsoft
-  Store instead of `Python 3.x`): the scripts still run (uv supplies their Python), but the session-start
-  check (it warns when a guard cannot start) and the publish tracker guard run plain `python` and stay
-  silent without it. Say so in one plain sentence, give the link https://www.python.org/downloads/ (the
-  installer runs outside this chat; on Windows, also turn off the python "App execution alias" in Windows
-  settings), and continue: a missing `python` never blocks this skill.
+- `python` is missing, older than 3.11, or it is the Windows Store alias (exit code 9009, or a message about
+  the Microsoft Store instead of `Python 3.x`): the scripts still run (uv supplies their Python), but every
+  Zavisha hook runs on plain `python`, so the approval and `raw/` guards and the session-start check cannot
+  start, and the approval guard does not protect approvals. Say so in plain words, give the link
+  https://www.python.org/downloads/ (the installer runs outside this chat; on Windows take the signed
+  installer and turn off the python "App execution alias" in Windows settings), and ask with the question
+  tool: "Check again (Recommended)" (after installing, run `python --version` again; a new program may need
+  a Claude Code restart) or "Continue without it" (this skill goes on; the guards stay off until Python is
+  installed).
 - Both present: say nothing about them and continue.
 
 ## 1. Run the script

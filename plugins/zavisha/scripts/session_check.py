@@ -15,9 +15,19 @@ from pathlib import Path
 from typing import Callable
 
 UV_HINT = (
-    "WARNING: 'uv' not found on PATH; Zavisha hooks and checks need it. "
+    "WARNING: 'uv' not found on PATH; Zavisha checks and skill scripts need it. "
     "Install: winget install astral-sh.uv (see https://docs.astral.sh/uv/)."
 )
+SAC_WARNING = (
+    "WARNING: Windows Smart App Control is on and uv would run Zavisha scripts on its own unsigned Python "
+    "({path}); Windows blocks that interpreter, so every 'uv run --script' command fails. Fix: set the user "
+    "environment variable UV_PYTHON_PREFERENCE=only-system (PowerShell: "
+    "[Environment]::SetEnvironmentVariable('UV_PYTHON_PREFERENCE','only-system','User')) with a signed Python 3.11+ "
+    "from python.org on PATH, then restart Claude; or remove uv's managed Python (uv python uninstall --all). "
+    "See Troubleshooting in the Zavisha README."
+)
+SAC_KEY = r"SYSTEM\CurrentControlSet\Control\CI\Policy"
+SAC_VALUE = "VerifiedAndReputablePolicyState"  # 0 off, 1 on (enforcing), 2 evaluation (not blocking)
 OPTIONAL = {
     "codex": "info: 'codex' not found; optional cross-model review is unavailable.",
     "ollama": "info: 'ollama' not found; optional local-model privacy checks are unavailable.",
@@ -36,6 +46,50 @@ def environment_warnings(which: Callable[[str], str | None]) -> list[str]:
         if not which(tool):
             lines.append(message)
     return lines
+
+
+def smart_app_control_on() -> bool:
+    """True when Windows Smart App Control is enforcing (registry state 1). False elsewhere or on any error."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, SAC_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, SAC_VALUE)
+        return value == 1
+    except (OSError, ImportError):
+        return False
+
+
+def uv_managed_python(run: Callable = subprocess.run, which: Callable[[str], str | None] = shutil.which) -> str | None:
+    """The uv-managed interpreter uv would pick for `uv run --script` (honours UV_PYTHON_PREFERENCE), else None.
+
+    uv's managed builds (python-build-standalone) are not Authenticode-signed, which Smart App Control blocks."""
+    if not which("uv"):
+        return None
+    try:
+        kwargs = dict(capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+                      stdin=subprocess.DEVNULL)
+        found = run(["uv", "python", "find", "--system", ">=3.11"], **kwargs)
+        managed = run(["uv", "python", "dir"], **kwargs)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if found.returncode != 0 or managed.returncode != 0:
+        return None
+    path, root = (found.stdout or "").strip(), (managed.stdout or "").strip()
+    if not path or not root:
+        return None
+    norm = lambda p: os.path.normcase(os.path.abspath(p)).rstrip("\\/")  # noqa: E731
+    return path if norm(path).startswith(norm(root) + os.sep) else None
+
+
+def smart_app_control_warning(sac_on: Callable[[], bool] | None = None,
+                              managed: Callable[[], str | None] | None = None) -> str | None:
+    """A warning when Smart App Control is on and uv would start an unsigned managed Python, else None."""
+    if not (sac_on or smart_app_control_on)():
+        return None
+    path = (managed or uv_managed_python)()
+    return SAC_WARNING.format(path=path) if path else None
 
 
 # Inline copy of zavisha_core.project.zavisha_active (this hook runs with plain python and does not import
@@ -120,25 +174,25 @@ SELF_TEST_INPUT = json.dumps({
 })
 NOT_ACTIVE = "WARNING: approval guard is NOT active: {reason}."
 # Must stay well below the SessionStart hook "timeout" in hooks/hooks.json,
-# so a slow first `uv` run produces a warning instead of being killed silently.
+# so a slow self-test produces a warning instead of being killed silently.
 SELF_TEST_TIMEOUT = 20
 
 
-def guard_self_test(plugin_root: Path, run: Callable = subprocess.run,
-                    which: Callable[[str], str | None] = shutil.which) -> str | None:
-    """None if the guard hook demonstrably blocks an approve.py command, else a warning."""
+def guard_self_test(plugin_root: Path, run: Callable = subprocess.run, python: str | None = None) -> str | None:
+    """None if the guard hook demonstrably blocks an approve.py command, else a warning.
+
+    The hook runs on the same interpreter as this hook (plain `python` in hooks/hooks.json), standard library
+    only, so the self-test needs neither uv nor network access."""
     plugin_root = Path(plugin_root)
     if not (plugin_root / "lib" / "zavisha_core" / "guard.py").is_file():
         return GUARD_MISSING
-    if not which("uv"):
-        return NOT_ACTIVE.format(reason="'uv' not found on PATH, so the hook cannot start")
     hook = plugin_root / "scripts" / "guard_hook.py"
     try:
-        proc = run(["uv", "run", "--script", str(hook)], input=SELF_TEST_INPUT, capture_output=True,
+        proc = run([python or sys.executable, str(hook)], input=SELF_TEST_INPUT, capture_output=True,
                    text=True, encoding="utf-8", errors="replace", timeout=SELF_TEST_TIMEOUT)
     except subprocess.TimeoutExpired:
         return NOT_ACTIVE.format(reason=f"self-test timed out after {SELF_TEST_TIMEOUT} s "
-                                 "(first 'uv' run may still be installing dependencies; start a new session to recheck)")
+                                 "(start a new session to recheck)")
     except (OSError, subprocess.SubprocessError) as exc:
         return NOT_ACTIVE.format(reason=f"self-test could not run ({exc})")
     if proc.returncode != 2:
@@ -173,6 +227,12 @@ def main() -> int:
         return 0
     mark_project(hook_input)
     lines = environment_warnings(shutil.which)
+    try:
+        sac = smart_app_control_warning()
+    except Exception:  # never let an environment probe break the session start
+        sac = None
+    if sac:
+        lines.append(sac)
     problem = guard_self_test(Path(__file__).resolve().parents[1])
     if problem:
         lines.append(problem)

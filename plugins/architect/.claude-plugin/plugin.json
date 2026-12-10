@@ -1,6 +1,6 @@
 {
   "name": "architect",
-  "version": "1.2.2",
+  "version": "1.2.4",
   "description": "Architecture skills: as-is architecture, tech debt, solution concept, decisions (ADR), interface specifications and impact analysis.",
   "author": {
     "name": "Artur Furmańczyk",
