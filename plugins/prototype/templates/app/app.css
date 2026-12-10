@@ -1,0 +1,89 @@
+/* Styles of the prototype. Colours, fonts and spacing come only from tokens.css. */
+@import url("tokens.css");
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height);
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+/* The prototype marker: on every screen, always visible. Fixed colours on purpose, so no token can hide it. */
+.zavisha-marker {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  display: block;
+  padding: 6px 16px;
+  background: #222222;
+  color: #ffffff;
+  font: bold 14px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.app-title { font-weight: bold; }
+.app-header nav { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.app-header nav a { color: var(--color-text); text-decoration: none; }
+.app-header nav a[aria-current="page"] { color: var(--color-primary); font-weight: bold; }
+
+main {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4);
+  outline: none;
+}
+
+h1 { font-size: var(--font-size-h1); margin: 0 0 var(--space-3); }
+a { color: var(--color-primary); }
+
+.button, button {
+  display: inline-block;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button.secondary, button.secondary { background: transparent; color: var(--color-primary); }
+
+.card {
+  padding: var(--space-3);
+  margin: 0 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  box-shadow: var(--shadow);
+}
+
+.list { padding-left: var(--space-4); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); text-align: left; }
+
+label { display: block; margin: var(--space-3) 0 var(--space-1); }
+input, select, textarea {
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.muted { color: var(--color-muted); font-size: var(--font-size-small); }
+.error { color: var(--color-danger); }

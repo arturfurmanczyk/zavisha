@@ -35,6 +35,8 @@ SKILLS = [
     "publish:publish",
     "publish:tracker-import",
     "prototype:mockup",
+    "prototype:build",
+    "prototype:share",
 ]
 
 
