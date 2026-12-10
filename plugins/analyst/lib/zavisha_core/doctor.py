@@ -21,6 +21,7 @@ from .adapters import speckit as _speckit
 from .code_review import INSTALL_HINTS as _CR_HINTS
 from .code_review import check_prerequisites
 from .config import ConfigError, WorkshopConfig, load_config
+from .diagram_pictures import find_renderer, pictures_check
 from .hardware import Hardware, detect_hardware, recommend_model
 from .judge import unavailable_reason
 from .media import whisper_engine_status
@@ -357,6 +358,15 @@ def check_whisper(ctx: _Context) -> list[CheckResult]:
                "faster-whisper is not installed (optional, only for audio and video import); nothing was installed")]
 
 
+def check_diagram_pictures(ctx: _Context) -> list[CheckResult]:
+    """Pictures of diagrams: a renderer is found and diagrams.pictures is set (nothing is run or installed)."""
+    check_id = "doctor.diagram.pictures"
+    if ctx.cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; diagrams.pictures is unknown")]
+    pictures = ctx.cfg.diagram_pictures
+    return [pictures_check(pictures, find_renderer(pictures, which=ctx.which), check_id)]
+
+
 def check_code_review(ctx: _Context) -> list[CheckResult]:
     found = ctx.cc_review()
     if isinstance(found, str):
@@ -461,6 +471,7 @@ CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.ollama", check_ollama),
     ("doctor.privacy.full", check_privacy_full),
     ("doctor.media.whisper", check_whisper),
+    ("doctor.diagram.pictures", check_diagram_pictures),
     ("doctor.code-review", check_code_review),
     ("doctor.drift", check_drift),
     ("doctor.publish.config", check_publish_config),

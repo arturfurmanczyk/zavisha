@@ -203,3 +203,19 @@ def test_config_publish_keys_validated(tmp_path):
 def test_publish_block_is_loaded(tmp_path):
     write(tmp_path, "publish: {target: clickup, clickup: {list_id: '901'}, field_map: {identity: f1}}\n")
     assert load_config(tmp_path).publish["clickup"]["list_id"] == "901"
+
+
+def test_config_schema_accepts_diagrams_pictures(tmp_path):
+    assert load_config(tmp_path).diagram_pictures is None  # missing key behaves as auto
+    write(tmp_path, "diagrams:\n  pictures: auto\n")
+    assert load_config(tmp_path).diagram_pictures == "auto"
+    for text in ('diagrams:\n  pictures: "off"\n', "diagrams:\n  pictures: off\n"):  # bare off is YAML false
+        (tmp_path / ".zavisha" / "config.yml").write_text(text, encoding="utf-8")
+        assert load_config(tmp_path).diagram_pictures == "off"
+    (tmp_path / ".zavisha" / "config.yml").write_text("diagrams: {}\n", encoding="utf-8")
+    assert load_config(tmp_path).diagram_pictures is None
+    for bad, key in (("diagrams: {pictures: always}\n", r"diagrams\.pictures"),
+                     ("diagrams: {renderer: drawio}\n", r"diagrams\.renderer")):
+        (tmp_path / ".zavisha" / "config.yml").write_text(bad, encoding="utf-8")
+        with pytest.raises(ConfigError, match=key):
+            load_config(tmp_path)

@@ -89,6 +89,8 @@ End with "What next": one line on where the work stands, the recommended next co
   to confirm the drift row passes.
 - No changes, or the user said no: nothing to do; `/zavisha:doctor` shows the rest.
 - No `.zavisha/config.yml`: `/zavisha:init`.
+- The `diagram` plugin is installed and `.zavisha/config.yml` has no `diagrams` key: offer `/diagram:setup`
+  as one of the alternatives (it asks about pictures of diagrams); upgrade itself never edits the config.
 
 ## Hard rules
 

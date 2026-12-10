@@ -45,6 +45,7 @@ class WorkshopConfig:
     phased: bool = False
     whisper_model: str = "small"
     media_device: str = "auto"
+    diagram_pictures: str | None = None  # None: no key, behaves as auto
 
 
 def _dotted(path) -> str:
@@ -71,6 +72,15 @@ def validate_config(data: object) -> None:
     if not isinstance(data, dict):
         raise ConfigError("config must be a mapping at top level")
     _validate(data)
+
+
+def normalize_config(data: dict) -> dict:
+    """Read a bare YAML 1.1 `off` (loaded as false) as the string "off" where the schema expects it; in place."""
+    for key, sub in (("privacy", "level"), ("diagrams", "pictures")):
+        block = data.get(key)
+        if isinstance(block, dict) and block.get(sub) is False:
+            block[sub] = "off"
+    return data
 
 
 def _unexpected(err) -> str:
@@ -101,9 +111,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         data = {}
     if not isinstance(data, dict):
         raise ConfigError("config must be a mapping at top level")
-    privacy_raw = data.get("privacy")
-    if isinstance(privacy_raw, dict) and privacy_raw.get("level") is False:
-        privacy_raw["level"] = "off"  # YAML 1.1 reads a bare off as false
+    normalize_config(data)  # YAML 1.1 reads a bare off as false
     _validate(data)
 
     language = data.get("language", "en")
@@ -114,6 +122,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
     publish = data.get("publish") or {}
     models = data.get("models") or {}
     media = data.get("media") or {}
+    diagrams = data.get("diagrams") or {}
     dictionary = privacy.get("dictionary") or {}
     d = WorkshopConfig()
     return WorkshopConfig(
@@ -141,4 +150,5 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         phased=gates.get("phased", data.get("work_model", d.work_model) in PHASED_PROFILES),
         whisper_model=media.get("whisper_model", d.whisper_model),
         media_device=media.get("device", d.media_device),
+        diagram_pictures=diagrams.get("pictures", d.diagram_pictures),
     )

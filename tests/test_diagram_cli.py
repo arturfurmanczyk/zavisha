@@ -10,6 +10,7 @@ def _cli():
     spec = importlib.util.spec_from_file_location("diagram_cli", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    mod.find_renderer = lambda pictures: None  # never run a picture renderer installed on this machine
     return mod
 
 

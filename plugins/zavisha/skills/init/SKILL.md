@@ -155,6 +155,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.py" ...
      everything or nothing. Relay a failure and its fix, and stop; never work around it.
    - Delete the temporary answers file afterwards, then say in one plain line what was written and on
      which branch.
+   - Optional pictures of diagrams: when the `diagram` plugin is installed (`/diagram:setup` is available in
+     this session), run `/diagram:setup` now; skip it otherwise. It writes only `diagrams.pictures` into
+     `.zavisha/config.yml`, which the commit in step 7 includes, and it does not count toward the 5 questions.
 6. **Optional knowledge recovery.** Offer to reconstruct what the project already knows as `status: draft` notes
    with evidence (file paths, commit hashes), using the existing knowledge templates; skip this if there is
    no template for it. The question must say that the user will be asked to commit the drafts together with

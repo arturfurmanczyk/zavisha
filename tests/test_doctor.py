@@ -100,6 +100,7 @@ class NerMissing:
 def no_real_effects(monkeypatch):
     monkeypatch.setattr(doctor, "whisper_engine_status", lambda: "ok")
     monkeypatch.setattr(doctor, "SubprocessNer", NerOk)
+    monkeypatch.setattr(doctor, "find_renderer", lambda pictures, **kw: None)  # never probe the real machine
 
 
 def write_config(root: Path, data: dict) -> None:
@@ -320,6 +321,33 @@ def test_whisper_states(tmp_path, monkeypatch):
                           ("unloadable", CheckStatus.FAILED)):
         monkeypatch.setattr(doctor, "whisper_engine_status", lambda s=state: s)
         assert by_id(go(tmp_path), "doctor.media.whisper").status is status
+
+
+def test_doctor_pictures_states(tmp_path, monkeypatch):
+    from zavisha_core.diagram_pictures import Renderer
+
+    seen = []
+
+    def found(pictures, **kw):
+        seen.append((pictures, kw["which"]("drawio")))
+        return None if pictures == "off" else Renderer("drawio", Path("/x/draw.io"))
+
+    monkeypatch.setattr(doctor, "find_renderer", found)
+    write_config(tmp_path, {"diagrams": {"pictures": "auto"}})
+    row = by_id(go(tmp_path, present=ALL | {"drawio"}), "doctor.diagram.pictures")
+    assert row.status is CheckStatus.PASSED and "draw.io Desktop" in row.message
+    assert seen[-1] == ("auto", "/bin/drawio")  # doctor's injected which is used
+    write_config(tmp_path, {"diagrams": {"pictures": "off"}})
+    assert by_id(go(tmp_path), "doctor.diagram.pictures").status is CheckStatus.SKIPPED
+    write_config(tmp_path, {"language": "en"})  # key missing: behaves as auto, but setup was never run
+    row = by_id(go(tmp_path), "doctor.diagram.pictures")
+    assert row.status is CheckStatus.UNVERIFIED and "run /diagram:setup" in row.message
+    monkeypatch.setattr(doctor, "find_renderer", lambda pictures, **kw: None)
+    write_config(tmp_path, {"diagrams": {"pictures": "auto"}})
+    row = by_id(go(tmp_path), "doctor.diagram.pictures")
+    assert row.status is CheckStatus.UNVERIFIED and "run /diagram:setup" in row.message
+    ids = [i for i, _ in doctor.CHECKS]
+    assert ids.index("doctor.diagram.pictures") == ids.index("doctor.media.whisper") + 1
 
 
 def test_invalid_config_error(tmp_path):
