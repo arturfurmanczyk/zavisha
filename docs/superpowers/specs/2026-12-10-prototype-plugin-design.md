@@ -130,6 +130,21 @@ at the findings and says so. `/zavisha:doctor` reports the plugin's prerequisite
   3. password-protected publishing (`share` to Cloudflare Pages);
   4. `debrief` and the hand-over to the analyst skills.
   Until phase 4, the user takes demo notes into the analyst skills by hand.
+- **No effect on projects that build real applications.** The owner has Zavisha installed in
+  projects where he builds production apps; the plugin must never block or change work there:
+  - the plugin ships **no hooks** (no `hooks/hooks.json`): nothing of it runs on its own, in any project;
+  - every skill has `disable-model-invocation: true`: it starts only when the user types
+    `/prototype:<skill>`, never because the model matched a request like "build a screen";
+  - no change to the existing guards, hooks, config keys, skills or templates of the other plugins;
+    an existing project needs no new config and behaves exactly as before;
+  - `/zavisha:doctor` reports missing Node.js or `wrangler` as information for this plugin only,
+    never as an error or a failed check;
+  - the skills write only to `proto/<slug>`, `prototype/` on the feature branch and the change
+    record; they never touch `main`, application code outside `prototype/`, or `knowledge/`
+    (only the analyst skills write there, after `debrief`);
+  - a test in `tests/` fails if the plugin gains a `hooks/` folder or a skill without
+    `disable-model-invocation: true`;
+  - the README says the plugin can be installed per project (project scope) instead of user scope.
 
 ### Hard rules (all skills)
 
