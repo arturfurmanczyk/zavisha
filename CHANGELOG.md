@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.2.1]
+
+All five plugins and the marketplace move to 1.2.1. Only the zavisha plugin's `approve` skill changed; it has no eval cases (the human click cannot be simulated), so no new eval series was run. The owner attests every skill again at 1.2.1.
+
+### Changed
+
+- `/zavisha:approve` runs the gate itself when a file has no gate report for its current content (owner report 2026-12-10: three files were approved with "gate unverified", and the user only learned afterwards that they had to run `/zavisha:gate` themselves). It runs before the approval question, never between the click and the command:
+  - the short path (B1: local checks, no model, no cost) runs without asking;
+  - the full path (`gates.path_default: full`) also calls the B2 judge, announced in one line first;
+  - with an open critical finding the question offers no "Approve" option for that file, only "Skip" and "Stop".
+
+  The B3 comparison with approved knowledge stays in `/zavisha:gate`.
+
 ## [1.2.0]
 
 All five plugins and the marketplace move to 1.2.0. The zavisha plugin's `init` and `start` skills changed (and `start` has a new eval case), so they were evaluated again in series `v0120-ai-first` (both release ready: init 92% with the skill vs 25% without, start 100% vs 0%, no critical failure with the skill; cost 2.98 USD); the other plugins only follow the version. The owner attested every skill at 1.2.0 (init and start on `v0120-ai-first`, the other zavisha skills on `v0120-zavisha`, the other plugins on `v0110-fix`).
