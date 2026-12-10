@@ -85,3 +85,18 @@ def test_mockup_names_the_build_skill_as_a_command():
     assert "/prototype:build" in flat.split("## Next steps", 1)[1]
     assert "available after the build skill ships" not in flat
     assert "the build skill, `prototype:build`" not in flat
+
+
+def test_build_checks_personal_data_before_any_branch_or_record():
+    flat = _flat("build")
+    stop = flat.index("offer `/privacy:anonymize`")
+    assert stop < flat.index("create `change/<slug>` from the current `main`/`master`")
+    assert stop < flat.index('proto.py" new')
+
+
+def test_rebuild_takes_over_the_map_with_its_sources_and_never_fixes_them_on_proto():
+    flat = _flat("build")
+    assert ("git checkout change/<slug> -- prototype/screens.yml <every non-null source path in it> "
+            "[prototype/brand/tokens.css]") in flat
+    assert "is never fixed on `proto/<slug>`" in flat
+    assert "is fixed on `change/<slug>`, never on `proto/<slug>`" in _flat("share")

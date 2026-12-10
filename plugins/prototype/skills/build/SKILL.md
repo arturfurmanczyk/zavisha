@@ -13,7 +13,16 @@ evidence for a conversation with the client, then it is thrown away: the real bu
 All commands run from the project root. `${CLAUDE_PLUGIN_ROOT}` must be resolved to the real plugin path.
 Speak as "Zavisha" in every message.
 
-## 1. Set up in this order
+## 1. Check the material for real personal data first
+
+Before any branch, record or file: read what the user gives you (the description, stories, a process, mockups in
+`prototype/mockups/`, any pasted list or file). If it holds real personal data (names of real people, PESEL, NIP,
+e-mail addresses, phone numbers, home addresses, a customer export), stop here, before creating a branch or a
+change record and before writing anything. Say which kinds of data you found and how many, without repeating any
+value, and offer `/privacy:anonymize` as an option to click. Build only with invented data, from the anonymized
+material or from the description alone.
+
+## 2. Set up in this order
 
 1. **Clean tree.** Check `git status`. If there are uncommitted changes, stop and ask the user to save them
    in git first; do not continue until the tree is clean.
@@ -30,14 +39,6 @@ Speak as "Zavisha" in every message.
    ```
    uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/proto.py" new "<title>"
    ```
-
-## 2. Check the material for real personal data
-
-Read what the user gives you: the description, stories, a process, mockups in `prototype/mockups/`, any pasted
-list or file. If it holds real personal data (names of real people, PESEL, NIP, e-mail addresses, phone numbers,
-home addresses, a customer export), stop before writing anything. Say which kinds of data you found and how many,
-without repeating any value, and offer `/privacy:anonymize` as an option to click. Build only with invented data,
-from the anonymized material or from the description alone.
 
 ## 3. Write the screen map on `change/<slug>`
 
@@ -66,11 +67,18 @@ git commit -m "docs(prototype): screen map <slug>"
 ## 4. Build the app on `proto/<slug>`
 
 1. **Prototype branch.** If `proto/<slug>` does not exist, create it from `change/<slug>`
-   (`git switch -c proto/<slug>`). If it exists, switch to it and take over the committed screen map
-   (`git checkout change/<slug> -- prototype/screens.yml`). Never build on `main`/`master` or on `change/<slug>`.
+   (`git switch -c proto/<slug>`). If it exists, switch to it and take over the committed screen map together
+   with every source it cites and the client's look, when `change/<slug>` has it (the check resolves each source
+   in the working tree, so a source added later, such as a new mockup, must come along):
+
+   ```
+   git checkout change/<slug> -- prototype/screens.yml <every non-null source path in it> [prototype/brand/tokens.css]
+   ```
+
+   Never build on `main`/`master` or on `change/<slug>`.
 2. **Starter.** If `prototype/app/` does not exist, copy `${CLAUDE_PLUGIN_ROOT}/templates/app/` there
-   (`index.html` with the hash router, `app.css`, `tokens.css`, `marker.html`, `data/README.md`). If the feature
-   branch has the client's look in `prototype/brand/tokens.css`, copy it over `prototype/app/tokens.css`.
+   (`index.html` with the hash router, `app.css`, `tokens.css`, `marker.html`, `data/README.md`). If
+   `prototype/brand/tokens.css` exists, copy it over `prototype/app/tokens.css` on every run.
 3. **Screens.** One `<template data-screen="<id>">` in `index.html` per screen of the map, with the same id;
    behaviour in `SCREENS["<id>"]`; links and buttons follow the click paths. Style only through the tokens in
    `tokens.css`. No backend, real sign-in, real integrations, external scripts, web fonts from a CDN or
@@ -91,24 +99,26 @@ git commit -m "docs(prototype): screen map <slug>"
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/proto.py" check prototype/app --screens prototype/screens.yml
 ```
 
-Exit 0: every check passed. Exit 1: fix what the table names (a missing source, a file without the marker,
-mock data that looks real; the values are never printed, and you never print them either) and run it again.
-Exit 2: an error (for example a broken `screens.yml`); fix it and run it again. After three failed rounds stop
-and show the user the table.
+Exit 0: every check passed. Exit 1: fix what the table names and run it again. A file without the marker or
+mock data that looks real is fixed here on `proto/<slug>` (the values are never printed, and you never print them
+either). A screen map or source problem (a missing source, a bad id, a broken `screens.yml`, which exits 2) is
+never fixed on `proto/<slug>`: commit the app work so far, go through step 6 on `change/<slug>`, and run the check
+again after taking the map and its sources over. After three failed rounds stop and show the user the table.
 
 Then commit the app on `proto/<slug>`:
 
 ```
-git add prototype/app prototype/screens.yml
+git add prototype/app prototype/screens.yml <the sources and brand file taken over>
 git commit -m "feat(prototype): clickable prototype <slug>"
 ```
 
 ## 6. Back to `change/<slug>`
 
 Switch back to `change/<slug>`. If building showed that the screen map must change (a screen added, renamed or
-dropped, a source found), update `prototype/screens.yml` there and commit it
-(`git commit -m "docs(prototype): update screen map <slug>"`); then on `proto/<slug>` take over the committed map
-as in step 4.1, run the check again, commit, and switch back to `change/<slug>`.
+dropped, a source found) or the check named a map or source problem, fix `prototype/screens.yml` (and the source
+files it cites) there and commit it (`git commit -m "docs(prototype): update screen map <slug>"`); then on
+`proto/<slug>` take over the committed map with its sources and the client's look as in step 4.1, run the check
+again, commit, and switch back to `change/<slug>`.
 
 Call each git step "commit" (in Polish "zapisz w git"), never "approve". Nothing from `proto/<slug>` is ever
 copied into a real change.

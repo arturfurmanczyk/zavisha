@@ -35,7 +35,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/proto.py" check prototype/app --s
 Serve only after exit 0. On exit 1 or 2 do not serve: show the table and name what failed, for example an HTML
 file without the marker "PROTOTYP – ilustracja, nie gotowy system" (the `data-zavisha-prototype` attribute) or
 mock data that looks like real personal data (never print its values), and offer `/prototype:build` to fix it.
-This skill changes no file of the prototype itself.
+A missing source or another screen map problem is fixed on `change/<slug>`, never on `proto/<slug>`:
+`/prototype:build` fixes it there and takes the committed map, its sources and the client's look over to
+`proto/<slug>`. This skill changes no file of the prototype itself.
 
 ## 3. Serve on this machine
 
