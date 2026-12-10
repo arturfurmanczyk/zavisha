@@ -67,3 +67,11 @@ def test_templates_use_lf_and_id_conventions():
     assert "| ID | Assumption |" in all_text
     questions = cells("Q")
     assert questions and all("?" in rest for _, rest in questions)
+
+
+def test_product_goals_have_problem_column():
+    text = (TEMPLATES / "product.md").read_text(encoding="utf-8")
+    lines = text.split("<!-- section: goals -->", 1)[1].splitlines()
+    header = next(line for line in lines if line.startswith("| ID"))
+    assert header == "| ID | Problem | Change | Current | Target | By when | Measure | Source |"
+    assert any(line.startswith("| GOAL-001 | PROB-001 | Example: fewer abandoned orders |") for line in lines)

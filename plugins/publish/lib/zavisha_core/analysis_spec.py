@@ -37,6 +37,8 @@ ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
                  ("overview", "trigger", "inputs-outputs", "exceptions", "kpis", "open-questions"), "PROC"),
     ArtifactType("user-stories", "product", "analysis/user-stories/{slug}.md",
                  ("context", "stories", "acceptance-criteria", "open-questions"), None),
+    ArtifactType("problem-frame", "product", "analysis/problems/{slug}.md",
+                 ("context", "problems", "proposed-goals", "open-questions"), None),
     ArtifactType("requirements-spec", "product", "analysis/requirements.md",
                  ("scope", "functional", "non-functional", "constraints", "traceability", "open-questions"), None),
     ArtifactType("assumptions", "product", "analysis/assumptions.md", ("questions", "assumptions"), None),
@@ -160,6 +162,8 @@ def create_artifact(root: Path, type_name: str, templates_dir: Path, now: date, 
     knowledge_templates = Path(knowledge_templates) if knowledge_templates else templates_dir.parent / "knowledge"
     for name in ("index.md", "domain.md"):
         results += _ensure_knowledge_file(root, name, knowledge_templates, now)
+    if type_name == "problem-frame":
+        results += _ensure_knowledge_file(root, "product.md", knowledge_templates, now)
     if any(r.status is CheckStatus.FAILED for r in results):
         return path, results
 
