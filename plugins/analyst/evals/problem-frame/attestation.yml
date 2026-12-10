@@ -1,0 +1,13 @@
+skill: problem-frame
+plugin: analyst
+version: 1.3.0
+skill_sha256: 184722c41a94ddca2071322ec7e2d788ba629140d6debe2f42355ab2dc350f0b
+report:
+  series: v0130-problem-frame
+  sha256: c96a4127f2d2825c27dff1fe1094d67572117356938e44d422222d2b369eaa0c
+  git_commit: ad116fac108f81db28dff8107af75b294920f0e7
+pass_with: 0.8666666666666667
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-10T18:11:48+00:00'
