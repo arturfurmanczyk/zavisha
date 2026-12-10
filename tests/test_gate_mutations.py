@@ -12,6 +12,10 @@ def test_reference_project_has_no_failure(tmp_path):
     assert not [r for r in results if r.status is CheckStatus.FAILED], results
     # The one honest unknown (NFR-002, no data with an open question) is reported, not failed.
     assert [r.status for r in results if r.check_id == "analysis.nodata-question"] == [CheckStatus.UNVERIFIED]
+    # The problem's cost is an honest unknown with an open question naming PROB-001: unverified, not failed.
+    assert [r.status for r in results if r.check_id == "analysis.problem-cost"] == [CheckStatus.UNVERIFIED]
+    assert [r.status for r in results if r.check_id == "knowledge.goal-problem"] == [CheckStatus.PASSED]
+    assert len(paths) == 3
 
 
 def test_every_mutation_applies_and_known_classes_are_caught():
@@ -33,6 +37,8 @@ def test_every_mutation_applies_and_known_classes_are_caught():
     assert "domain.state-exit" in caught["M19"]
     assert "domain.state-term" in caught["M20"]
     assert "knowledge.exclusion-source" in caught["M21"]
+    assert "analysis.problem-evidence" in caught["M22"]
+    assert "knowledge.goal-problem" in caught["M23"]
     assert all(r.status is not CheckStatus.FAILED for r in clean_alarms)
 
 

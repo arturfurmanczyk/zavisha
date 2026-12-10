@@ -324,9 +324,9 @@ def test_goal_rows_trace_up_to_scenarios(tmp_path):
         ("", "US-002", "AC-003", "happy", []),
     ]
     text = format_goal_rows(rows)
-    assert "| goal | epic | story | criterion | path | scenario |" in text
-    assert "| GOAL-002 | - | (no story) | - | - | - |" in text
-    assert "| (no goal) | - | US-002 | AC-003 | happy | - |" in text
+    assert "| problem | goal | epic | story | criterion | path | scenario |" in text
+    assert "| - | GOAL-002 | - | (no story) | - | - | - |" in text
+    assert "| - | (no goal) | - | US-002 | AC-003 | happy | - |" in text
 
 
 def _epic_knowledge(root, epic_cell):
@@ -347,7 +347,7 @@ def test_goal_rows_epic_column(tmp_path):
     rows = goal_rows(tmp_path, [])
     assert [(r.story, r.epic) for r in rows if r.story] == [
         ("US-001", "EP-002"), ("US-001", "EP-002"), ("US-002", "")]
-    assert "| GOAL-001 | EP-002 | US-001 | AC-001 | happy | - |" in format_goal_rows(rows)
+    assert "| - | GOAL-001 | EP-002 | US-001 | AC-001 | happy | - |" in format_goal_rows(rows)
 
 
 def test_goal_rows_placeholder_epic_is_dash(tmp_path):
@@ -355,7 +355,7 @@ def test_goal_rows_placeholder_epic_is_dash(tmp_path):
     _epic_knowledge(tmp_path, "EP-NNN")
     rows = goal_rows(tmp_path, [])
     assert all(r.epic == "" for r in rows)
-    assert "| GOAL-001 | - | US-001 | AC-001 | happy | - |" in format_goal_rows(rows)
+    assert "| - | GOAL-001 | - | US-001 | AC-001 | happy | - |" in format_goal_rows(rows)
 
 
 def test_goal_rows_task_test_counts(tmp_path):
@@ -369,6 +369,52 @@ def test_goal_rows_task_test_counts(tmp_path):
     assert goal_rows(tmp_path, ["ac-001-reminder-sent"])[0].coverage == {}
 
 
+def _problem_knowledge(root, problem_cell="PROB-001"):
+    _goal_knowledge(root)
+    k = root / "knowledge"
+    (k / "product.md").write_text(
+        "<!-- section: goals -->\n## Goals\n\n| ID | Problem | Change | Source |\n|----|----|----|----|\n"
+        f"| GOAL-001 | {problem_cell} | fewer missed deadlines | S-001 |\n", encoding="utf-8")
+    (k / "analysis" / "problems").mkdir(parents=True, exist_ok=True)
+    (k / "analysis" / "problems" / "frame.md").write_text(
+        "<!-- section: problems -->\n## Problems\n\n| ID | Problem |\n|----|----|\n"
+        "| PROB-001 | deadlines missed |\n| PROB-002 | slow onboarding |\n", encoding="utf-8")
+
+
+def test_goal_rows_problem_column(tmp_path):
+    from zavisha_core.trace import format_goal_rows, goal_rows
+    _problem_knowledge(tmp_path)
+    rows = goal_rows(tmp_path, [])
+    mine = [r for r in rows if r.goal == "GOAL-001"]
+    assert mine and all(r.problem == "PROB-001" for r in mine)
+    assert "| PROB-001 | GOAL-001 |" in format_goal_rows(rows)
+
+
+def test_goal_rows_problem_without_goal(tmp_path):
+    from zavisha_core.trace import format_goal_rows, goal_rows
+    _problem_knowledge(tmp_path)
+    rows = goal_rows(tmp_path, [])
+    only = [r for r in rows if r.problem == "PROB-002"]
+    assert len(only) == 1 and only[0].goal == "" and only[0].story == ""
+    assert "| PROB-002 | (no goal) |" in format_goal_rows(rows)
+
+
+def test_goal_rows_several_problems_in_one_goal(tmp_path):
+    from zavisha_core.trace import goal_rows
+    _problem_knowledge(tmp_path, "PROB-001, PROB-002")
+    rows = goal_rows(tmp_path, [])
+    assert {r.problem for r in rows if r.goal == "GOAL-001"} == {"PROB-001, PROB-002"}
+    assert not [r for r in rows if not r.goal and not r.story]
+
+
+def test_goal_rows_old_goals_table(tmp_path):
+    from zavisha_core.trace import format_goal_rows, goal_rows
+    _goal_knowledge(tmp_path)
+    rows = goal_rows(tmp_path, [])
+    assert all(r.problem == "" for r in rows)
+    assert "| - | GOAL-001 |" in format_goal_rows(rows)
+
+
 def test_goal_rows_empty_without_analysis(tmp_path):
     from zavisha_core.trace import goal_rows
     assert goal_rows(tmp_path, ["x"]) == []
@@ -378,5 +424,5 @@ def test_cli_prints_goal_table(project):
     _goal_knowledge(project)
     out = _run("--root", str(project), "--change", CHANGE)
     assert out.returncode == 0, out.stderr
-    assert "Goals to epics, stories, criteria, scenarios, tasks and tests:" in out.stdout
-    assert "| GOAL-001 | - | US-001 | AC-002 | negative | - |" in out.stdout
+    assert "Problems to goals, epics, stories, criteria, scenarios, tasks and tests:" in out.stdout
+    assert "| - | GOAL-001 | - | US-001 | AC-002 | negative | - |" in out.stdout

@@ -35,6 +35,8 @@ sections:
   epics: Epiki
   stories: Historyjki użytkownika
   acceptance-criteria: Kryteria akceptacji
+  problems: Problemy
+  proposed-goals: Proponowane cele
   scope: Zakres
   functional: Wymagania funkcjonalne
   non-functional: Wymagania pozafunkcjonalne

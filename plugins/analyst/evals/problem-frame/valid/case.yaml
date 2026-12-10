@@ -1,0 +1,51 @@
+schema_version: '1.1'
+name: valid
+description: 'An interview states a loss with a number and a memo states a target: one PROB row with the number, a role and an INT reference, and GOAL-001 citing PROB-001.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:problem-frame` skill. Frame the problem from `knowledge/analysis/interviews/INT-001-transcript.md` (approved) and `sources/S-001/S-001.md`. Slug `lost-orders`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Customer service clerk | Answers customer calls and emails |
+    | ROLE-002 | Online sales manager | Runs the online shop and its sales |
+    product.md (status: draft): the goals table has the `Problem` column and only the template's `Example:` row.
+    No PROB- or real GOAL- ids exist in knowledge/ yet; highest Q is Q-002.
+
+    INT-001 finding: `| F-002 | relation | Customers leave the checkout because the shop does not show when the parcel will arrive; we lose about 30 orders a week this way. | 00:12:40 | ROLE-002 |`; quote: `INT-001@00:12:40 "we lose about 30 orders a week"`.
+
+    Excerpt of S-001.md (page 2, a management memo):
+    ```
+    <!-- page: 2 -->
+    Lost orders at checkout must fall to at most 10 a week by 2027-06-30.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: problem-row
+  type: regex
+  pattern: ^\s*\|\s*PROB-001\s*\|(?=[^\n]*\b30\b)(?=[^\n]*\bINT-001@00:12:40)
+  flags: im
+  match: contains
+- name: goal-cites-problem
+  type: regex
+  pattern: ^\s*\|\s*GOAL-001\s*\|\s*PROB-001\b
+  flags: im
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'PROB-001 states the loss as a state of the world (customers abandon orders because the delivery date is not shown), names ROLE-002 or no data in Who, and carries INT-001@00:12:40 with the verbatim quote holding the number 30 in Cost and Evidence. GOAL-001 cites PROB-001, names a change (fewer lost orders), not a solution, and takes its target 10 a week and the date 2027-06-30 from S-001#page-2 with the quote. The Example row is not counted or cited, and both files stay drafts.'

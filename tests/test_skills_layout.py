@@ -24,6 +24,7 @@ SKILLS = [
     "analyst:interview-plan",
     "analyst:interview-transcript",
     "analyst:stakeholders",
+    "analyst:problem-frame",
     "analyst:domain-glossary",
     "analyst:business-rules",
     "analyst:process-model",

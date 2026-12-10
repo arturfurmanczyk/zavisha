@@ -8,8 +8,9 @@ REPO = Path(__file__).resolve().parents[1]
 SKILLS_DIR = REPO / "plugins" / "analyst" / "skills"
 
 # source-import predates the chain: it only imports files and neither asks questions nor writes artifacts.
-CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "domain-glossary", "business-rules",
-                "process-model", "process-card", "user-stories", "requirements-spec", "artifact-review"]
+CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "problem-frame", "domain-glossary",
+                "business-rules", "process-model", "process-card", "user-stories", "requirements-spec",
+                "artifact-review"]
 ALL_SKILLS = ["source-import"] + CHAIN_SKILLS
 
 
@@ -20,7 +21,7 @@ def _text(name: str) -> str:
 def _description(text: str) -> str:
     for line in text.splitlines():
         if line.startswith("description:"):
-            return line[len("description:"):].strip()
+            return line[len("description:"):].strip().strip('"')
     raise AssertionError("no description")
 
 
@@ -133,3 +134,63 @@ def test_start_specify_keeps_criterion_ids_in_scenarios():
     specify = text[text.index("- **specify**"):text.index("- **plan**")]
     assert "stories.py\" scenarios" in specify or "stories.py scenarios" in specify
     assert "--ids" in specify and "AC-NNN" in specify
+
+
+PROBLEM_FRAME_DESCRIPTION = (
+    "Zavisha workshop (the user may write Zawisza). Frame the problems behind a change before its goals: PROB- rows "
+    "with who, cost, the solution as stated and evidence in knowledge/analysis/problems/<slug>.md, and draft GOAL- "
+    "rows in knowledge/product.md that cite them (problem biznesowy, cel, klient przychodzi z rozwiązaniem). Use when "
+    "the user runs /analyst:problem-frame or a client asks for a solution before the need is clear. Do not use to "
+    "invent a cost, a current value, a target or a deadline, to write a solution as a problem or a goal, for market "
+    "research or ROI, or to approve the problems or goals.")
+
+
+def test_problem_frame_text():
+    text = _text("problem-frame")
+    flat = _flat("problem-frame")
+    assert _description(text) == PROBLEM_FRAME_DESCRIPTION
+    last = _description(text).split(". ")[-1]
+    assert last.startswith("Do not use") and "invent a cost" in last and "a target" in last
+    assert "approve the problems or goals" in last
+    assert "analysis_new.py\" problem-frame --slug" in text
+    assert "--skill problem-frame" in text
+    for phrase in ("proposed-goals", "Stated as", "no data", "knowledge/product.md", "product.md#open-questions",
+                   "analysis.problem-evidence", "analysis.problem-cost", "analysis.problem-role",
+                   "analysis.proposed-goal-problem", "knowledge.goal-problem"):
+        assert phrase in text, phrase
+    # `status: approved` appears only in a "Never set" sentence.
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", flat) if "status: approved" in s]
+    assert sentences and all("Never set" in s for s in sentences), sentences
+    # An approved product.md is never edited: goals go to proposed-goals and the user reopens it.
+    assert "never edit the approved" in flat.lower()
+    assert "reopen" in flat
+    # Older goals table: the Problem column goes right after ID with empty cells.
+    assert "right after `ID`" in flat
+    # Order of the steps.
+    assert (text.index("## 1.") < text.index("## 2.") < text.index("## 3.") < text.index("## 4.")
+            < text.index("## 5.") < text.index("## Next steps") < text.index("## Hard rules"))
+    rules = text[text.index("## Hard rules"):]
+    assert "Never write a solution as a problem" in rules
+    # A no-data cost gets its question in the problem file itself (the check reads only that file).
+    assert "add an open question in this file's `open-questions` that names the `PROB-` id" in flat
+    # Proposals held in an approved problem file are not moved; the user reopens that file.
+    assert "When the problem file that holds the proposals is approved, do not move them" in flat
+    assert "reopen that problem file as a draft too" in flat
+    assert "Move each goal's open questions with it" in flat
+    for bullet in ("**Older goals table:** when `product.md` is a draft",
+                   "**Existing goals:** when `product.md` is a draft"):
+        assert bullet in flat, bullet
+    # What next: in the proposed-goals case, reopen product.md and re-run before approving the problem file.
+    nxt = _flat("problem-frame")
+    nxt = nxt[nxt.index("## Next steps"):nxt.index("## Hard rules")]
+    case = nxt[nxt.index("Goals written to `proposed-goals`"):]
+    assert case.index("reopen `product.md`") < case.index("/analyst:problem-frame") < case.index("/zavisha:approve")
+    assert "before you approve the problem file" in case
+
+
+def test_problem_frame_reopen_and_approved_slug():
+    flat = _flat("problem-frame")
+    # Reopening is explained: the user edits the frontmatter, agents cannot touch an approved file.
+    assert "the user changes `status` in its frontmatter from `approved` to `draft` themselves" in flat
+    # An approved problem file for the slug is never edited: a new slug is picked.
+    assert "is approved, pick a new slug" in flat

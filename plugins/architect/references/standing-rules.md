@@ -13,7 +13,7 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 - A default answer never replaces an unknown business fact or number. Write "no data" and add an open question.
 - Reuse existing IDs. New IDs continue the highest number found anywhere in `knowledge/` (three digits).
   Prefixes: `TERM`, `RULE`, `PROC`, `ROLE`, `ADR`, `PRI`, `SYS`, `SRC`, `DISC`, `Q`, `A`, `INT`, `STK`, `US`,
-  `AC`, `REQ`, `NFR`, `GOAL`, `OUT`.
+  `AC`, `REQ`, `NFR`, `PROB`, `GOAL`, `OUT`.
 - Create artifacts only with `scripts/analysis_new.py`; it never overwrites a file and lists the new file in
   `knowledge/index.md`.
 - Record a disagreement between sources as a `DISC-` row in `knowledge/domain.md`; do not pick a side.

@@ -118,7 +118,7 @@ def _manifest_files(root: Path, ref_id: str) -> list[Path]:
         return []
 
 
-def _source_text(ref_id: str, root: Path) -> tuple[str | None, str]:
+def source_text(ref_id: str, root: Path) -> tuple[str | None, str]:
     """(text, problem). For `S-NNN`: all .md under sources/S-NNN/; for `INT-NNN`: its transcript section."""
     if ref_id.startswith("INT-"):
         matches = sorted((root / "knowledge").rglob(f"{ref_id}-transcript.md")) if (root / "knowledge").is_dir() else []
@@ -167,7 +167,7 @@ def check_quotes(path: Path, root: Path) -> list[CheckResult]:
             loc = f"{path}:{idx + 1}"
             ref_id = m.group("id")
             if ref_id not in cache:
-                cache[ref_id] = _source_text(ref_id, root)
+                cache[ref_id] = source_text(ref_id, root)
             source, problem = cache[ref_id]
             label = _label(m)
             if source is None:
