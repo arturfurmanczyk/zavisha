@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "model": {
+      "anyOf": [
+        {"enum": ["haiku", "sonnet", "opus", "inherit"]},
+        {"type": "string", "pattern": "^claude-[a-z0-9-]+$"}
+      ]
+    }
+  },
+  "properties": {
+    "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z]+)?$"},
+    "publish_language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z]+)?$"},
+    "conversation_language": {"type": "string", "pattern": "^(auto|[a-z]{2,3}(-[A-Za-z]+)?)$"},
+    "spec_engine": {"enum": ["openspec", "speckit"]},
+    "work_model": {"enum": ["ai-native", "ai-first", "ai-assist"]},
+    "question_mode": {"enum": ["ask", "defaults"]},
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {"enum": ["off", "rules", "full"]},
+        "mode": {"enum": ["ask", "always", "never"]},
+        "dictionary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow_terms": {"type": "array", "items": {"type": "string"}},
+            "allow_persons": {"type": "array", "items": {"type": "string"}},
+            "persons": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "judge_model": {"enum": ["claude", "codex", "ollama"]},
+        "path_default": {"enum": ["short", "full"]},
+        "phased": {"type": "boolean"}
+      }
+    },
+    "publish": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {"enum": ["none", "clickup", "jira"]},
+        "clickup": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "list_id": {"type": "string", "pattern": "^[0-9]+$"},
+            "workspace_id": {"type": "string", "pattern": "^[0-9]+$"}
+          }
+        },
+        "jira": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cloud_id": {"type": "string", "minLength": 1},
+            "project_key": {"type": "string", "pattern": "^[A-Z][A-Z0-9]{1,9}$"},
+            "issue_type": {"type": "string", "minLength": 1}
+          }
+        },
+        "field_map": {
+          "type": "object",
+          "properties": {
+            "identity": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local": {"type": ["string", "null"]},
+        "codex_model": {"type": "string", "minLength": 1},
+        "ollama_host": {"type": "string", "pattern": "^https?://"},
+        "sensitive_tasks": {"enum": ["cloud", "local"]},
+        "subagents": {"type": "boolean"},
+        "tiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "explore": {"$ref": "#/$defs/model"},
+            "specify": {"$ref": "#/$defs/model"},
+            "build": {"$ref": "#/$defs/model"},
+            "build_mechanical": {"$ref": "#/$defs/model"},
+            "review_task": {"$ref": "#/$defs/model"},
+            "review_final": {"$ref": "#/$defs/model"}
+          }
+        }
+      }
+    },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "whisper_model": {"enum": ["tiny", "base", "small", "medium", "large-v3", "turbo"]},
+        "device": {"enum": ["auto", "cpu", "cuda"]}
+      }
+    },
+    "vtr": {"type": "boolean"}
+  }
+}

@@ -34,6 +34,12 @@
       "source": "./plugins/privacy",
       "description": "Anonymization of sources and outputs (levels off/rules/full) with local PII detection.",
       "version": "1.2.1"
+    },
+    {
+      "name": "diagram",
+      "source": "./plugins/diagram",
+      "description": "Diagrams from the knowledge base and quick sketches: data flow and context, business and technical views, Mermaid and draw.io files.",
+      "version": "0.1.0"
     }
   ]
 }

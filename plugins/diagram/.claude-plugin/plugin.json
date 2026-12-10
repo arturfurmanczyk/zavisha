@@ -1,0 +1,10 @@
+{
+  "name": "diagram",
+  "version": "0.1.0",
+  "description": "Diagrams from the knowledge base and quick sketches: data flow and context, business and technical views, Mermaid and draw.io files.",
+  "author": {
+    "name": "Artur Furmańczyk",
+    "url": "https://furmanczyk.net/en"
+  },
+  "license": "MIT"
+}

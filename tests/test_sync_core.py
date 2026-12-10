@@ -194,3 +194,18 @@ def test_architect_vendoring_main_check_exit_code(tmp_path, monkeypatch):
     assert sync_core.main(["--check"]) == 0
     (k_src / "architecture.md").write_bytes(b"y\n")
     assert sync_core.main(["--check"]) == 1
+
+
+def test_diagram_vendoring(tmp_path):
+    repo = make_repo(tmp_path, plugins=("diagram",))
+    rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
+    rules.parent.mkdir(parents=True)
+    rules.write_bytes(b"# rules\n")
+    sync_core.sync(repo)
+    diagram = repo / "plugins" / "diagram"
+    assert (diagram / "lib" / "zavisha_core" / "__init__.py").read_bytes() == b"VALUE = 1\n"
+    assert (diagram / "references" / "standing-rules.md").read_bytes() == b"# rules\n"
+    assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
+    rules.write_bytes(b"# changed\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert failed == {"sync.diagram.standing-rules"}

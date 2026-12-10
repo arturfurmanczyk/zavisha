@@ -1,0 +1,90 @@
+sections:
+  purpose: Cel
+  priorities: Priorytety
+  not-the-product: Czym produkt nie jest
+  open-questions: Otwarte pytania
+  agent-rules: Zasady dla agenta
+  glossary: Słownik pojęć
+  business-rules: Reguły biznesowe
+  processes: Procesy
+  roles: Role
+  discrepancies: Rozbieżności
+  standards: Standardy
+  systems: Systemy
+  data-sources: Źródła danych
+  agent-access: Dostęp agenta
+  decisions: Decyzje
+  goals: Cele
+  states: Stany
+  participants: Uczestnicy
+  questions: Pytania
+  logistics: Logistyka
+  summary: Podsumowanie
+  transcript: Transkrypcja
+  findings: Ustalenia
+  stakeholders: Interesariusze
+  raci: RACI
+  flow: Przebieg
+  diagram: Diagram
+  overview: Przegląd
+  trigger: Wyzwalacz
+  inputs-outputs: Wejścia i wyjścia
+  exceptions: Wyjątki
+  kpis: Wskaźniki
+  context: Kontekst
+  epics: Epiki
+  stories: Historyjki użytkownika
+  acceptance-criteria: Kryteria akceptacji
+  scope: Zakres
+  functional: Wymagania funkcjonalne
+  non-functional: Wymagania pozafunkcjonalne
+  constraints: Ograniczenia
+  traceability: Śledzenie
+  assumptions: Założenia
+  containers: Kontenery
+  components: Komponenty
+  quality-attributes: Atrybuty jakości
+  risks: Ryzyka
+  options: Warianty
+  decision: Decyzja
+  consequences: Konsekwencje
+  contract: Kontrakt
+  errors: Błędy
+  security: Bezpieczeństwo
+  change: Zmiana
+  affected-systems: Dotknięte systemy
+  affected-interfaces: Dotknięte interfejsy
+  data: Dane
+  tests: Testy
+  modules: Moduły
+  integrations: Integracje
+  data-stores: Magazyny danych
+  register: Rejestr
+terms:
+  assumption: ZAŁOŻENIE
+  open_question: OTWARTE PYTANIE
+  source: Źródło
+  when_data_is_missing: Gdy brakuje danych
+  as_a: Jako
+  i_want: chcę
+  so_that: aby
+  given: Zakładając, że
+  when: Gdy
+  then: Wtedy
+  epic: Epik
+  no_epic: Bez epiku
+  outcome: Rezultat
+  confirm_title: Arkusz do potwierdzenia
+  confirm_intro: Prosimy o przeczytanie poniższych punktów i poprawienie wszystkiego, co zrozumieliśmy źle.
+  confirm_noted: Co zanotowaliśmy
+  confirm_check: Prosimy o potwierdzenie
+  confirm_open: Do wyjaśnienia
+  confirm_none: brak
+  publish.priority: Priorytet
+  publish.epic: Epik
+  publish.acceptance_criteria: Kryteria akceptacji
+  publish.linked_stories: Powiązane historyjki
+  publish.verification: Weryfikacja
+  publish.category: Kategoria
+  publish.measure: Miara
+  publish.applies_to: Dotyczy

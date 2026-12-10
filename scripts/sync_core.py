@@ -84,6 +84,9 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
                            "chain script and register template",
                            [(chain_src, plugin / "scripts" / "chain.py"),
                             (assumptions_src, plugin / "templates" / "analysis" / "assumptions.md")]))
+        elif name == "diagram":
+            groups.append(("sync.diagram.standing-rules", "plugins/diagram/references",
+                           "standing rules", [(rules_src, plugin / "references" / "standing-rules.md")]))
     return groups
 
 

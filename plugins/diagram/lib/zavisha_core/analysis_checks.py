@@ -1,0 +1,616 @@
+"""Deterministic B1 checks of analysis artifacts (see analysis_spec for the eight types).
+
+`check_artifact` runs the required sections, the quote check, the `inputs` check and the checks of the
+artifact's type. Table cells are read by header name. A row whose ID cell does not match its prefix
+(for example the template placeholder `US-NNN`) fails `analysis.id` and is otherwise checked like any
+row, so a fresh template reports failures until it is filled in; it never raises.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Callable
+
+from . import bpmn
+from .analysis_spec import artifact_type
+from .artifact import Artifact, parse_artifact, required_sections
+from .gates import _language, _terms_in
+from .knowledge_checks import collect_ids, is_placeholder, normalize_term, table_rows
+from .quotes import check_quotes, parse_time
+from .results import CheckResult, CheckStatus
+
+PRIORITIES = ("must", "should", "could", "wont")
+KINDS = ("relation", "observation", "conclusion", "proposal")
+RACI_VALUES = frozenset({"R", "A", "C", "I", "R/A", ""})
+FINDING_TOLERANCE_S = 5
+_TIME_RE = re.compile(r"^\d{1,2}:\d{2}:\d{2}$")
+_STAMP_RE = re.compile(r"^\s*\[(\d{1,2}:\d{2}:\d{2})\]", re.MULTILINE)
+
+
+def _r(check_id: str, status: CheckStatus, message: str, location: object = None) -> CheckResult:
+    return CheckResult(check_id, status, message, str(location) if location is not None else None)
+
+
+def _plain(text: str) -> str:
+    """Cell text without simple Markdown emphasis (`**x**`, `*x*`, backticks)."""
+    return re.sub(r"[*`]", "", text).strip()
+
+
+def _loc(row) -> str:
+    return f"{row.path}:{row.line}"
+
+
+def _cell(row, name: str) -> str:
+    """Cell under the header `name` (case-insensitive); empty when the column or the cell is missing."""
+    header = [h.strip().lower() for h in (row.header or [])]
+    key = name.lower()
+    if key in header and header.index(key) < len(row.cells):
+        return row.cells[header.index(key)].strip()
+    return ""
+
+
+def _verdict(check_id: str, failures: list[CheckResult], ok_message: str, path: Path) -> list[CheckResult]:
+    return failures or [_r(check_id, CheckStatus.PASSED, ok_message, path)]
+
+
+def _id_checks(rows: list, prefix: str) -> list[CheckResult]:
+    return [_r("analysis.id", CheckStatus.FAILED, f"'{row.cells[0]}' is not a valid {prefix}-NNN ID", _loc(row))
+            for row in rows if not re.fullmatch(rf"{prefix}-\d+", row.cells[0].strip())]
+
+
+def _priority(rows: list, path: Path) -> list[CheckResult]:
+    bad = [_r("analysis.priority", CheckStatus.FAILED,
+              f"priority '{_cell(r, 'Priority')}' must be one of {' | '.join(PRIORITIES)}", _loc(r))
+           for r in rows if _cell(r, "Priority").lower() not in PRIORITIES]
+    return _verdict("analysis.priority", bad, "priorities valid", path)
+
+
+def _source(rows: list, path: Path) -> list[CheckResult]:
+    bad = [_r("analysis.source", CheckStatus.FAILED,
+              "Source is empty; give a source reference or ASSUMPTION", _loc(r))
+           for r in rows if not _cell(r, "Source")]
+    return _verdict("analysis.source", bad, "every row has a source", path)
+
+
+def _terms(items: list[tuple[object, str]], lang: str, path: Path) -> list[CheckResult]:
+    """Unverifiable words in cells; `items` are (row, text). The location of a finding is the row's line."""
+    used, note = _language(lang)
+    results = _terms_in([(row.line, text) for row, text in items], used, path)
+    return results + [note] if note else results
+
+
+def _numbers(text: str, prefix: str) -> list[str]:
+    return re.findall(rf"\b{prefix}-\d+\b", text)
+
+
+# --- inputs ------------------------------------------------------------------------------------------
+
+def check_inputs(art: Artifact, root: Path) -> list[CheckResult]:
+    declared = art.meta.get("inputs", [])
+    if declared is None:
+        declared = []
+    if not isinstance(declared, list):
+        return [_r("analysis.inputs", CheckStatus.FAILED, "inputs must be a list of paths", art.path)]
+    results: list[CheckResult] = []
+    for item in declared:
+        name = str(item)
+        found = next((p for p in (root / name, root / "knowledge" / name) if p.is_file()), None)
+        if found is None:
+            results.append(_r("analysis.inputs", CheckStatus.FAILED, f"input '{name}' does not exist", art.path))
+            continue
+        parsed = parse_artifact(found) if found.suffix == ".md" else None
+        if isinstance(parsed, Artifact) and parsed.meta.get("status") == "draft":
+            results.append(_r("analysis.inputs", CheckStatus.UNVERIFIED,
+                              f"input {found.name} is a draft; do not present its content as confirmed", art.path))
+    return results or [_r("analysis.inputs", CheckStatus.PASSED, f"{len(declared)} input(s) present", art.path)]
+
+
+# --- user-stories ------------------------------------------------------------------------------------
+
+def role_rows(domain: Path) -> list:
+    """Rows of the `roles` table of `domain` that define a real role (template `Example:` rows left out)."""
+    return [r for r in table_rows(domain, "roles") if not is_placeholder(r)]
+
+
+def _roles(root: Path) -> tuple[set[str], set[str]] | None:
+    domain = root / "knowledge" / "domain.md"
+    if not domain.is_file():
+        return None
+    rows = role_rows(domain)
+    names = {normalize_term(_plain(r.cells[1])) for r in rows if len(r.cells) > 1}
+    return {_plain(r.cells[0]) for r in rows}, names - {""}
+
+
+def _story_roles(stories: list, root: Path, path: Path) -> list[CheckResult]:
+    known = _roles(root)
+    if known is None:
+        return [_r("analysis.story-role", CheckStatus.UNVERIFIED,
+                   "knowledge/domain.md not found; roles cannot be verified", path)]
+    ids, names = known
+    bad = []
+    for row in stories:
+        role = _plain(_cell(row, "As a"))
+        ok = role in ids if re.fullmatch(r"ROLE-\d+", role) else normalize_term(role) in names
+        if not ok:
+            bad.append(_r("analysis.story-role", CheckStatus.FAILED,
+                          f"role '{role}' is not a role in knowledge/domain.md", _loc(row)))
+    return _verdict("analysis.story-role", bad, "every story role is defined in domain.md", path)
+
+
+EPIC_CHECK_IDS = ("analysis.epic-defined", "analysis.epic-stories", "analysis.epic-goal",
+                  "analysis.epic-consistency")
+
+
+def _epics_module():
+    from . import epics  # epics imports this module's helpers, so import it late
+    return epics
+
+
+def _epic_rows(path: Path) -> list:
+    """Rows of the `epics` table that define a real epic (the `EP-NNN` placeholder is not one)."""
+    real = {e.line for e in _epics_module().load_epics(path)}
+    return [r for r in table_rows(path, "epics") if r.line in real]
+
+
+def _definitions(art: Artifact, root: Path) -> dict[str, list]:
+    """Epics by id from every user-stories file in knowledge/; a file outside it counts for itself only."""
+    epics = _epics_module()
+    found = epics.knowledge_epics(root)
+    mine = {e.line for group in found.values() for e in group if e.path.resolve() == art.path.resolve()}
+    for epic in epics.load_epics(art.path):
+        if epic.line not in mine:
+            found.setdefault(epic.id, []).append(epic)
+    return found
+
+
+def _cited_anywhere(art: Artifact, root: Path) -> set[str]:
+    """Epic ids cited by stories of this file and of the other user-stories files in knowledge/."""
+    epics = _epics_module()
+    folder = root / "knowledge" / "analysis" / "user-stories"
+    files = {art.path.resolve(): art.path}
+    for other in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        files.setdefault(other.resolve(), other)
+    return {eid for p in files.values() for row in table_rows(p, "stories") for eid in epics.story_epic_ids(row)}
+
+
+def _epic_checks(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    """Epic checks; without any epic in the file every one is SKIPPED (epics are optional)."""
+    epics = _epics_module()
+    path = art.path
+    if not epics.uses_epics(path):
+        return [_r(check_id, CheckStatus.SKIPPED, "no epics in this file", path) for check_id in EPIC_CHECK_IDS]
+    stories = table_rows(path, "stories")
+    mine = epics.load_epics(path)
+    defined = _definitions(art, root)
+    failed = []
+    for row in stories:
+        ids = epics.story_epic_ids(row)
+        if len(ids) > 1:
+            failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                             f"{row.cells[0]} cites {', '.join(ids)}: one epic per story", _loc(row)))
+        if epics.bad_epic_cell(row):
+            failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                             f"{row.cells[0]}: Epic must be an EP-NNN id or empty", _loc(row)))
+        for eid in ids:
+            if eid not in defined:
+                failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                                 f"{row.cells[0]} cites {eid}, which no user-stories file in knowledge/ "
+                                 "defines", _loc(row)))
+            elif len(defined[eid]) > 1 and eid not in {e.id for e in mine}:
+                failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                                 f"{row.cells[0]} cites {eid}, which is defined {len(defined[eid])} times: "
+                                 + ", ".join(sorted({e.path.name for e in defined[eid]})), _loc(row)))
+    for eid in sorted({e.id for e in mine}):
+        where = defined[eid]
+        if len(where) > 1:
+            failed.append(_r("analysis.epic-defined", CheckStatus.FAILED,
+                             f"{eid} is defined {len(where)} times: "
+                             + ", ".join(f"{e.path.name}:{e.line}" for e in where),
+                             f"{path}:{next(e.line for e in mine if e.id == eid)}"))
+    results = _verdict("analysis.epic-defined", failed, "every cited epic is defined once", path)
+    cited = _cited_anywhere(art, root)
+    unused = [_r("analysis.epic-stories", CheckStatus.UNVERIFIED,
+                 f"{e.id} has no story yet; add one or confirm it comes later", f"{e.path}:{e.line}")
+              for e in mine if e.id not in cited]
+    results += _verdict("analysis.epic-stories", unused, "every epic has a story", path)
+    results += _goal_checks(_epic_rows(path), root, path, "analysis.epic-goal", empty_is_open=True)
+    results += _epic_consistency(stories, defined, path)
+    return results
+
+
+def _goal_ids(text: str) -> set[str]:
+    return set(_GOAL_RE.findall(text))
+
+
+def _epic_consistency(stories: list, defined: dict[str, list], path: Path) -> list[CheckResult]:
+    """A story whose Goal differs from its epic's, or a must story in a could/wont epic: a human decides."""
+    epics = _epics_module()
+    found = []
+    for row in stories:
+        ids = epics.story_epic_ids(row)
+        if len(ids) != 1 or len(defined.get(ids[0], [])) != 1:
+            continue  # no epic, an unresolved or a duplicated one: epic-defined reports it
+        epic = defined[ids[0]][0]
+        goal = _plain(_cell(row, "Goal"))
+        if goal and epic.goal and (_goal_ids(goal) or {goal}) != (_goal_ids(epic.goal) or {epic.goal}):
+            found.append(_r("analysis.epic-consistency", CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]} serves {goal} but its epic {epic.id} serves {epic.goal}; "
+                            "a human confirms which goal is right", _loc(row)))
+        if _cell(row, "Priority").lower() == "must" and epic.priority.lower() in ("could", "wont"):
+            found.append(_r("analysis.epic-consistency", CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]} is must but its epic {epic.id} is {epic.priority.lower()}; "
+                            "a human confirms the priority", _loc(row)))
+    return _verdict("analysis.epic-consistency", found, "stories agree with their epics", path)
+
+
+def _user_stories(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    stories, criteria = table_rows(path, "stories"), table_rows(path, "acceptance-criteria")
+    results = _id_checks(stories, "US") + _id_checks(criteria, "AC")
+    epic_rows = _epic_rows(path)  # real rows only: the EP-NNN placeholder is not checked
+    results += _id_checks(epic_rows, "EP")
+    results += _story_roles(stories, root, path)
+    covered = {s for c in criteria for s in _numbers(_cell(c, "Story"), "US")}
+    missing = [_r("analysis.story-criteria", CheckStatus.FAILED,
+                  f"story {s.cells[0]} has no acceptance criterion", _loc(s))
+               for s in stories if s.cells[0].strip() not in covered]
+    results += _verdict("analysis.story-criteria", missing, "every story has an acceptance criterion", path)
+    gwt = [_r("analysis.criterion-gwt", CheckStatus.FAILED, f"{c.cells[0]}: {name} is empty", _loc(c))
+           for c in criteria for name in ("Given", "When", "Then") if not _cell(c, name)]
+    results += _verdict("analysis.criterion-gwt", gwt, "every criterion has Given, When and Then", path)
+    results += _path_checks(stories, criteria, path)
+    results += _goal_checks(stories, root, path, "analysis.story-goal", empty_is_open=True)
+    results += _priority(stories + epic_rows, path)
+    results += _source(stories + criteria + epic_rows, path)
+    results += _epic_checks(art, root, lang)
+    items = [(s, _cell(s, n)) for s in stories for n in ("I want", "So that")]
+    items += [(e, _cell(e, n)) for e in epic_rows for n in ("Epic", "Outcome")]
+    items += [(c, _cell(c, n)) for c in criteria for n in ("Given", "When", "Then")]
+    return results + _terms(items, lang, path)
+
+
+CRITERION_PATHS = ("happy", "alternative", "negative")
+
+
+def _has_column(rows: list, column: str) -> bool:
+    return any(column in [h.strip().lower() for h in (r.header or [])] for r in rows)
+
+
+def _path_checks(stories: list, criteria: list, path: Path) -> list[CheckResult]:
+    """Path of each criterion (happy, alternative, negative) and a negative path for every must story.
+
+    A must story without a negative criterion is `unverified` when an open question names the story (the
+    honest unknown), `failed` otherwise. There is no N/A: the third state is the question. The `Path`
+    column arrived after 0.3.0; a table without it gets `skipped`.
+    """
+    if criteria and not _has_column(criteria, "path"):
+        note = "the acceptance-criteria table has no 'Path' column (template before 0.3.1)"
+        return [_r("analysis.criterion-path", CheckStatus.SKIPPED, note, path),
+                _r("analysis.story-negative", CheckStatus.SKIPPED, note, path)]
+    bad = [_r("analysis.criterion-path", CheckStatus.FAILED,
+              f"{c.cells[0]}: Path '{_cell(c, 'Path')}' must be one of {' | '.join(CRITERION_PATHS)}", _loc(c))
+           for c in criteria if _plain(_cell(c, "Path")).lower() not in CRITERION_PATHS]
+    results = _verdict("analysis.criterion-path", bad, "every criterion has a valid Path", path)
+    negative = {s for c in criteria if _plain(_cell(c, "Path")).lower() == "negative"
+                for s in _numbers(_cell(c, "Story"), "US")}
+    questions = [" ".join(r.cells[1:]) for r in table_rows(path, "open-questions")]
+    found = []
+    for s in stories:
+        sid = s.cells[0].strip()
+        if _cell(s, "Priority").lower() != "must" or sid in negative:
+            continue
+        asking = [q for q in questions if re.search(rf"\b{re.escape(sid)}\b", q)]
+        if asking:
+            found.append(_r("analysis.story-negative", CheckStatus.UNVERIFIED,
+                            f"{sid}: negative path not described yet, an open question names the story; "
+                            "a human confirms what happens when it fails", _loc(s)))
+        else:
+            found.append(_r("analysis.story-negative", CheckStatus.FAILED,
+                            f"{sid}: a must story needs a negative criterion, or an open question that names "
+                            f"{sid} and asks what happens when it fails", _loc(s)))
+    return results + _verdict("analysis.story-negative", found, "every must story has a negative path", path)
+
+
+_GOAL_RE = re.compile(r"\bGOAL-\d+\b")
+
+
+def _goal_checks(rows: list, root: Path, path: Path, check_id: str, empty_is_open: bool) -> list[CheckResult]:
+    """Cited GOAL-NNN ids are real goals of knowledge/product.md (the template's `Example:` row is not). An
+    empty Goal cell is `unverified` when `empty_is_open`, else left to other checks. A table without the
+    `Goal` column gets `skipped`."""
+    if rows and not _has_column(rows, "goal"):
+        return [_r(check_id, CheckStatus.SKIPPED, "the table has no 'Goal' column (template before 0.3.1)", path)]
+    product = root / "knowledge" / "product.md"
+    defined = ({r.cells[0].strip() for r in table_rows(product, "goals") if not is_placeholder(r)}
+               if product.is_file() else set())
+    found = []
+    for row in rows:
+        cell = _cell(row, "Goal")
+        cited = _GOAL_RE.findall(cell)
+        missing = [g for g in cited if g not in defined]
+        if missing:
+            found.append(_r(check_id, CheckStatus.FAILED,
+                            f"{row.cells[0]} cites {', '.join(missing)}, which is not a goal in knowledge/ "
+                            "(product.md, goals)", _loc(row)))
+        elif cell and not cited and cell.lower() not in ("no data", "brak danych"):
+            found.append(_r(check_id, CheckStatus.FAILED,
+                            f"{row.cells[0]}: Goal must be a GOAL-NNN id or empty", _loc(row)))
+        elif empty_is_open and not cited:
+            found.append(_r(check_id, CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]}: no business goal cited; link a GOAL-NNN or ask why the story is "
+                            "needed", _loc(row)))
+    return _verdict(check_id, found, "every cited goal exists", path)
+
+
+def _orphans(functional: list, path: Path) -> list[CheckResult]:
+    """A functional requirement with neither a story nor a goal traces to nothing (`failed`). Before 0.3.1
+    the table had no `Goal` column and a source alone was enough, so such tables get `skipped`."""
+    if functional and not _has_column(functional, "goal"):
+        return [_r("analysis.req-orphan", CheckStatus.SKIPPED,
+                   "the functional table has no 'Goal' column (template before 0.3.1)", path)]
+    bad = [_r("analysis.req-orphan", CheckStatus.FAILED,
+              f"{r.cells[0]} traces to no story and no goal; cite a US-NNN or a GOAL-NNN", _loc(r))
+           for r in functional
+           if not _numbers(_cell(r, "Stories"), "US") and not _GOAL_RE.search(_cell(r, "Goal"))]
+    return _verdict("analysis.req-orphan", bad, "every requirement traces to a story or a goal", path)
+
+
+# A number with a unit of time, a share or a volume ("2 s", "99.9%", "500 users", "10 req/s", "5 MB") in a
+# functional requirement usually is a quality threshold that belongs in the NFR table. Units are English and
+# Polish; the stems cover inflected Polish forms (sekund, sekundy, minut, godziny, użytkowników).
+_THRESHOLD_RE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:%|(?:ms|s|sek\w*|seconds?|sekund\w*|min\w*|h|hours?|godz\w*|"
+    r"users?|użytkownik\w*|requests?|zapyta\w*|req/s|rps|tps|transakcj\w*|transactions?|"
+    r"[kmgt]b|[kmgt]b/s)(?![\w/]))", re.IGNORECASE)
+
+
+def _req_thresholds(functional: list, path: Path) -> list[CheckResult]:
+    """A functional requirement with a quality threshold and no NFR- reference is `unverified`: a hint for
+    a human, since a number with a unit may also be a business rule (a refund within 14 days)."""
+    found = []
+    for row in functional:
+        text = _REF_RE.sub(" ", _cell(row, "Requirement"))
+        match = _THRESHOLD_RE.search(text)
+        if match and not _numbers(" ".join(row.cells), "NFR"):
+            found.append(_r("analysis.req-threshold", CheckStatus.UNVERIFIED,
+                            f"{row.cells[0]}: '{match.group(0)}' looks like a quality threshold in a functional "
+                            "requirement; move it to an NFR row (and cite that NFR- id here) or confirm it is a "
+                            "business rule", _loc(row)))
+    return _verdict("analysis.req-threshold", found, "no quality threshold in functional requirements", path)
+
+
+# --- requirements-spec -------------------------------------------------------------------------------
+
+def _requirements(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    functional, nonfunctional = table_rows(path, "functional"), table_rows(path, "non-functional")
+    results = _id_checks(functional, "REQ") + _id_checks(nonfunctional, "NFR")
+    results += _priority(functional, path)
+    results += _source(functional + nonfunctional, path)
+    defined = set(collect_ids(root / "knowledge"))
+    missing = [_r("analysis.req-stories", CheckStatus.FAILED,
+                  f"{row.cells[0]} cites {s}, which is not defined in knowledge/", _loc(row))
+               for row in functional for s in _numbers(_cell(row, "Stories"), "US") if s not in defined]
+    results += _verdict("analysis.req-stories", missing, "every cited story exists", path)
+    results += _orphans(functional, path)
+    results += _req_thresholds(functional, path)
+    results += _goal_checks(functional, root, path, "analysis.req-goal", empty_is_open=False)
+    results += _nfr_checks(nonfunctional, root, path)
+    return results + _terms([(r, _cell(r, "Requirement")) for r in functional + nonfunctional], lang, path)
+
+
+# Quality characteristics of ISO/IEC 25010:2023 (plus the 2011 names usability and portability), English and
+# Polish; "functional suitability" is left out on purpose: a functional need belongs in the REQ table.
+# Anything else is written as `other: <name>`.
+NFR_CATEGORIES = frozenset({
+    "performance", "performance efficiency", "compatibility", "interaction capability", "usability",
+    "reliability", "security", "maintainability", "flexibility", "portability", "safety",
+    "wydajność", "kompatybilność", "zdolność interakcji", "użyteczność", "niezawodność", "bezpieczeństwo",
+    "utrzymywalność", "elastyczność", "przenośność", "bezpieczeństwo użytkowania",
+})
+NFR_VERIFICATION = frozenset({"test", "measurement", "audit", "review", "external"})
+_NO_DATA_RE = re.compile(r"^\s*(no data|brak danych)\b", re.IGNORECASE)
+# A reference (S-004#page-2, INT-001@00:12:40, Q-004, REQ-001) is not a threshold: drop it before looking
+# for a number followed by a unit (a percent sign or a word: s, ms, users, użytkowników, days).
+_REF_RE = re.compile(r"\b[A-Z]{1,6}-\d+(?:[#@][^\s|\"„”]*)?")
+_MEASURE_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|[^\W\d_]+)")
+_APPLIES_RE = re.compile(r"^(?:REQ|US|PROC)-\d+$")
+
+
+def _measurable(measure: str) -> bool:
+    return bool(_MEASURE_RE.search(_REF_RE.sub(" ", measure)))
+
+
+def _nfr_checks(rows: list, root: Path, path: Path) -> list[CheckResult]:
+    """Measure, honest "no data", scope (Applies to), verification method and quality category of NFR rows.
+
+    `Applies to` and `Verification` arrived after 0.3.0: a table without the column gets `skipped`, so
+    specifications written with the old template keep passing.
+    """
+    defined = set(collect_ids(root / "knowledge"))
+    questions = {r.cells[0].strip(): " ".join(r.cells[1:]) for r in table_rows(path, "open-questions")}
+    unmeasured, nodata, applies, verification, category = [], [], [], [], []
+    for row in rows:
+        nid, measure = row.cells[0].strip(), _cell(row, "Measure")
+        if _NO_DATA_RE.match(measure):
+            cited = _numbers(" ".join(row.cells), "Q")
+            asking = [q for q, text in questions.items() if re.search(rf"\b{re.escape(nid)}\b", text)]
+            missing = [q for q in cited if q not in questions and q not in defined]
+            if missing:
+                nodata.append(_r("analysis.nodata-question", CheckStatus.FAILED,
+                                 f"{nid}: cites {', '.join(missing)}, which is not an open question", _loc(row)))
+            elif cited or asking:
+                nodata.append(_r("analysis.nodata-question", CheckStatus.UNVERIFIED,
+                                 f"{nid}: threshold unknown, open question {', '.join(cited or asking)}; "
+                                 "a human provides the value", _loc(row)))
+            else:
+                nodata.append(_r("analysis.nodata-question", CheckStatus.FAILED,
+                                 f"{nid}: 'no data' needs an open question that names {nid} or is cited in "
+                                 "the row", _loc(row)))
+        elif not _measurable(measure):
+            unmeasured.append(_r("analysis.nfr-measurable", CheckStatus.FAILED,
+                                 f"{nid}: state a measurable threshold in Measure (a number with a unit, "
+                                 "outside references), or 'no data' with an open question", _loc(row)))
+        header = [h.strip().lower() for h in (row.header or [])]
+        if "applies to" in header:
+            ids = [t.strip() for t in re.split(r"[,;\s]+", _cell(row, "Applies to")) if t.strip()]
+            bad = [t for t in ids if t.lower() != "system" and (not _APPLIES_RE.match(t) or t not in defined)]
+            if not ids or bad:
+                applies.append(_r("analysis.nfr-applies", CheckStatus.FAILED,
+                                  f"{nid}: Applies to must name existing REQ-, US- or PROC- ids or 'system'"
+                                  + (f" (not found: {', '.join(bad)})" if bad else ""), _loc(row)))
+        if "verification" in header and _cell(row, "Verification").lower() not in NFR_VERIFICATION:
+            verification.append(_r("analysis.nfr-verification", CheckStatus.FAILED,
+                                   f"{nid}: Verification must be one of {', '.join(sorted(NFR_VERIFICATION))}",
+                                   _loc(row)))
+        cat = _plain(_cell(row, "Category")).lower()
+        if cat not in NFR_CATEGORIES and not re.fullmatch(r"other:\s*\S.*", cat):
+            category.append(_r("analysis.nfr-category", CheckStatus.UNVERIFIED,
+                               f"{nid}: category '{cat}' is not a quality characteristic of ISO/IEC 25010; "
+                               "use one or write 'other: <name>'", _loc(row)))
+    def has(column: str) -> bool:
+        return _has_column(rows, column)
+
+    results =_verdict("analysis.nfr-measurable", unmeasured, "every stated threshold is a number with a unit", path)
+    if nodata:
+        results += nodata
+    for check_id, found, column in (("analysis.nfr-applies", applies, "applies to"),
+                                    ("analysis.nfr-verification", verification, "verification")):
+        if rows and not has(column):
+            results.append(_r(check_id, CheckStatus.SKIPPED,
+                              f"the non-functional table has no '{column}' column (template before 0.3.1)", path))
+        else:
+            results += _verdict(check_id, found, f"every non-functional requirement has '{column}'", path)
+    return results + _verdict("analysis.nfr-category", category, "every category is a known quality characteristic",
+                              path)
+
+
+# --- stakeholders ------------------------------------------------------------------------------------
+
+def _stakeholders(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    known = set(collect_ids(root / "knowledge")) | {r.cells[0].strip() for r in table_rows(path, "stakeholders")}
+    bad: list[CheckResult] = []
+    rows = table_rows(path, "raci")
+    columns = [_plain(h) for h in rows[0].header[1:]] if rows and rows[0].header else []
+    for name in columns:
+        if not re.fullmatch(r"STK-\d+", name.strip()) or name.strip() not in known:
+            bad.append(_r("analysis.raci", CheckStatus.FAILED,
+                          f"RACI column '{name}' is not an existing STK- stakeholder", path))
+    for row in rows:
+        cells = [_plain(c).upper() for c in row.cells[1:]]
+        invalid = sorted({c for c in cells if c not in RACI_VALUES})
+        if invalid:
+            bad.append(_r("analysis.raci", CheckStatus.FAILED,
+                          f"'{row.cells[0]}': invalid RACI value(s) {', '.join(invalid)}", _loc(row)))
+        accountable = sum(c in ("A", "R/A") for c in cells)
+        responsible = sum(c in ("R", "R/A") for c in cells)
+        if accountable != 1 or responsible < 1:
+            bad.append(_r("analysis.raci", CheckStatus.FAILED,
+                          f"'{row.cells[0]}': needs exactly one A and at least one R "
+                          f"(found {accountable} A, {responsible} R)", _loc(row)))
+    if not rows:
+        bad.append(_r("analysis.raci", CheckStatus.FAILED, "the raci section has no rows", path))
+    return _verdict("analysis.raci", bad, "every RACI row has one A and at least one R", path)
+
+
+# --- interviews --------------------------------------------------------------------------------------
+
+def _transcript(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    text = art.sections.get("transcript", "")
+    stamps = [parse_time(m.group(1)) for m in _STAMP_RE.finditer(text)]
+    if not stamps:
+        results = [_r("analysis.timestamps", CheckStatus.FAILED, "the transcript has no [hh:mm:ss] timestamps", path)]
+    elif any(b < a for a, b in zip(stamps, stamps[1:])):
+        results = [_r("analysis.timestamps", CheckStatus.FAILED, "transcript timestamps are not in order", path)]
+    else:
+        results = [_r("analysis.timestamps", CheckStatus.PASSED, f"{len(stamps)} timestamps in order", path)]
+    rows = table_rows(path, "findings")
+    kinds = [_r("analysis.kind", CheckStatus.FAILED,
+                f"Kind '{_cell(r, 'Kind')}' must be one of {' | '.join(KINDS)}", _loc(r))
+             for r in rows if _cell(r, "Kind").lower() not in KINDS]
+    results += _verdict("analysis.kind", kinds, "every finding has a valid Kind", path)
+    times = []
+    for r in rows:
+        value = _cell(r, "Time")
+        if not _TIME_RE.match(value):
+            times.append(_r("analysis.finding-time", CheckStatus.FAILED,
+                            f"Time '{value}' is not hh:mm:ss", _loc(r)))
+        elif not any(abs(parse_time(value) - s) <= FINDING_TOLERANCE_S for s in stamps):
+            times.append(_r("analysis.finding-time", CheckStatus.FAILED,
+                            f"no transcript timestamp within {FINDING_TOLERANCE_S} s of {value}", _loc(r)))
+    return results + _verdict("analysis.finding-time", times, "every finding time exists in the transcript", path)
+
+
+def _goal_ids(section: str) -> set[str]:
+    ids: set[str] = set()
+    count = 0
+    for line in section.splitlines():
+        m = re.match(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$", line)
+        if not m:
+            continue
+        count += 1
+        label = re.match(r"^\*{0,2}G(\d+)\b", m.group(1))
+        ids.add(f"G{int(label.group(1))}" if label else f"G{count}")
+    return ids
+
+
+def _plan(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    goals = _goal_ids(art.sections.get("goals", ""))
+    bad = []
+    for row in table_rows(path, "questions"):
+        cited = re.findall(r"\bG\d+\b", _cell(row, "Goal").upper())
+        if not cited or any(g not in goals for g in cited):
+            bad.append(_r("analysis.question-goal", CheckStatus.FAILED,
+                          f"question {row.cells[0]} must cite a goal from the goals section "
+                          f"({', '.join(sorted(goals)) or 'none defined'})", _loc(row)))
+    return _verdict("analysis.question-goal", bad, "every question cites a goal", path)
+
+
+def _process_model(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    steps, results = bpmn.parse_flow(art.path)
+    results += bpmn.validate_flow(steps)
+    if any(r.status is CheckStatus.FAILED for r in results):
+        return results + [_r("analysis.bpmn-sync", CheckStatus.SKIPPED,
+                             "flow is invalid; the BPMN file was not compared", art.path)]
+    pid = bpmn.process_id(art.path, art.meta)
+    if pid is None:
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED,
+                             "no PROC-NNN id in frontmatter `id` or file name", art.path)]
+    target = art.path.parent / f"{pid}.bpmn"
+    fix = f"run process_model.py {art.path.name} to regenerate it"
+    if not target.is_file():
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED, f"{target.name} is missing; {fix}", art.path)]
+    try:
+        current = target.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        current = None
+    if current != bpmn.expected_xml(art.path, root, steps, pid):
+        return results + [_r("analysis.bpmn-sync", CheckStatus.FAILED,
+                             f"{target.name} differs from the flow table; {fix}", target)]
+    return results + [_r("analysis.bpmn-sync", CheckStatus.PASSED, f"{target.name} matches the flow table", target)]
+
+
+_TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
+    "user-stories": _user_stories,
+    "requirements-spec": _requirements,
+    "stakeholders": _stakeholders,
+    "interview-transcript": _transcript,
+    "interview-plan": _plan,
+    "process-model": _process_model,
+}
+
+
+def check_artifact(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    """All analysis checks of one parsed artifact. Unknown types yield no results."""
+    atype = artifact_type(art)
+    if atype is None:
+        return []
+    root = Path(root)
+    results = required_sections(art, list(atype.sections))
+    results += check_quotes(art.path, root)
+    results += check_inputs(art, root)
+    extra = _TYPE_CHECKS.get(atype.name)
+    return results + (extra(art, root, lang) if extra else [])
