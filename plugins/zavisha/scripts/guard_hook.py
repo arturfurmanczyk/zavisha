@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6"]
-# ///
 """PreToolUse hook: blocks agent routes to approval and writes to the session records.
 
 Exit 2 with the reason on stderr = block. Exit 0 with a PreToolUse JSON on stdout holding
@@ -14,19 +10,62 @@ Scope (1.1.1): everything acts only in a project initialised with /zavisha:init:
 directory, the input cwd, or a parent of either, or a branch of their git repository holding that file; for a file
 tool also the target file's folders. Elsewhere only Zavisha's own approval script, release script and plugin
 attestation files are checked (decide_zavisha_markers); for anything else the hook exits 0 at once and prints
-nothing."""
+nothing.
+
+Runs on plain `python` (standard library only), not `uv run`, so a blocked or missing uv-managed interpreter
+cannot lock the session out of every tool (uv exits 2 when it cannot start Python, which Claude Code reads as a
+block). If the vendored library cannot be loaded (missing, or Python older than 3.11), the hook falls back to a
+standard-library check: it blocks only input naming approval, release or a merge into main/master, and allows
+everything else with a warning on stderr that names the fix."""
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core.guard import FAIL_CLOSED_MARKERS, decide, decide_zavisha_markers, names_zavisha  # noqa: E402
-from zavisha_core.merge_click import mentions_merge  # noqa: E402
-from zavisha_core.project import mark_initialised, target_in_project, zavisha_active  # noqa: E402
+# Kept equal to zavisha_core.guard.FAIL_CLOSED_MARKERS by tests/test_hook_fallback.py; used only when the library
+# cannot be loaded.
+FALLBACK_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval", "skill_attest.py",
+                    "zavisha_core.eval.release", "from zavisha_core.eval import release", "attestation.yml")
+FALLBACK_MERGE_RE = re.compile(r"\b(?:git|gh)\b.*\b(?:merge|push)\b.*\b(?:main|master)\b", re.DOTALL)
+FIX_HINT = ("Fix: make `python` on PATH a Python 3.11+ from python.org, then reinstall the plugin "
+            "(see docs: Troubleshooting).")
+
+LIB_ERROR: str | None = None
+if sys.version_info < (3, 11):
+    LIB_ERROR = f"Python {sys.version_info.major}.{sys.version_info.minor} is older than 3.11"
+else:
+    try:
+        from zavisha_core.guard import FAIL_CLOSED_MARKERS, decide, decide_zavisha_markers, names_zavisha
+        from zavisha_core.merge_click import mentions_merge
+        from zavisha_core.project import mark_initialised, target_in_project, zavisha_active
+    except Exception as exc:  # noqa: BLE001 - any load failure takes the standard-library fallback below
+        LIB_ERROR = f"cannot load the vendored library ({exc!r})"
+
+
+def fallback(raw_bytes: bytes) -> int:
+    """Library unavailable: block only input naming approval or release, or a git/gh shell command that merges or
+    pushes to main/master (fail closed for the human-only steps); allow anything else, Write/Edit included (fail
+    open, so ordinary work goes on). Never raises."""
+    text = raw_bytes.decode("utf-8", errors="replace").lower()
+    command = ""
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
+        tool_input = data.get("tool_input") if isinstance(data, dict) else None
+        if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
+            command = tool_input["command"].lower()
+    except ValueError:
+        command = text
+    if any(m in text for m in FALLBACK_MARKERS) or FALLBACK_MERGE_RE.search(command):
+        sys.stderr.write(f"zavisha guard: {LIB_ERROR}; blocking an approval, release or merge command until it "
+                         f"is fixed. {FIX_HINT}\n")
+        return 2
+    sys.stderr.write(f"zavisha guard: {LIB_ERROR}; guard checks skipped, allowing. {FIX_HINT}\n")
+    return 0
 
 
 def _fail_closed(text: str, scoped: bool) -> bool:
@@ -38,6 +77,11 @@ def _fail_closed(text: str, scoped: bool) -> bool:
 
 
 def main() -> int:
+    if LIB_ERROR is not None:
+        try:
+            return fallback(sys.stdin.buffer.read())
+        except OSError:
+            return 0
     try:
         raw_bytes = sys.stdin.buffer.read()
     except OSError as exc:

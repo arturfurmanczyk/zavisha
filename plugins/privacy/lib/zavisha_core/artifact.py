@@ -6,8 +6,6 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 from .results import CheckResult, CheckStatus
 
 SECTION_RE = re.compile(r"<!--\s*section:\s*([a-z0-9-]+)\s*-->")
@@ -57,7 +55,12 @@ def parse_artifact(path: Path) -> Artifact | CheckResult:
 
 
 def parse_text(text: str, path: Path) -> Artifact | CheckResult:
-    """Parse artifact text (as if it were stored at path). Never raises."""
+    """Parse artifact text (as if it were stored at path). Never raises.
+
+    PyYAML is imported here, not at module level, so the guard hooks (standard library only, plain `python`) can
+    import modules that import this one without it."""
+    import yaml
+
     path = Path(path)
     lines = text.lstrip("\ufeff").splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":

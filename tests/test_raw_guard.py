@@ -28,7 +28,7 @@ def test_hooks_json(plugin):
     data = json.loads((REPO / "plugins" / plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     entry = data["hooks"]["PreToolUse"][0]
     assert entry["matcher"] == "Read|Grep|Glob|NotebookRead|Bash|PowerShell"
-    assert entry["hooks"][0]["command"] == 'uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/raw_guard_hook.py"'
+    assert entry["hooks"][0]["command"] == 'python "${CLAUDE_PLUGIN_ROOT}/scripts/raw_guard_hook.py"'
     assert (REPO / "plugins" / plugin / "scripts" / "raw_guard_hook.py").is_file()
     assert (REPO / "plugins" / plugin / "lib" / "zavisha_core" / "raw_guard.py").is_file()
 
