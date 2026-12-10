@@ -356,6 +356,66 @@ def check_goal_use(knowledge_dir: Path) -> list[CheckResult]:
                                "every goal is cited", str(product))]
 
 
+def problem_ids(knowledge_dir: Path) -> list[str]:
+    """Real `PROB-` ids defined in `knowledge/analysis/problems/*.md` (section `problems`, first cell),
+    placeholder rows excluded; sorted and de-duplicated."""
+    folder = Path(knowledge_dir) / "analysis" / "problems"
+    if not folder.is_dir():
+        return []
+    found: set[str] = set()
+    for path in sorted(folder.glob("*.md")):
+        for row in table_rows(path, "problems"):
+            cell = _plain(row.cells[0]) if row.cells else ""
+            if re.fullmatch(r"PROB-\d+", cell) and not is_placeholder(row):
+                found.add(cell)
+    return sorted(found)
+
+
+def _is_example_goal(row: TableRow) -> bool:
+    """Template example goal: the name cell is `Example:`, which sits after the ID or, with a Problem
+    column, after the problem."""
+    return any(re.sub(r"[*`]", "", c).strip().startswith(PLACEHOLDER_PREFIX) for c in row.cells[1:3])
+
+
+def check_goal_problem(knowledge_dir: Path) -> list[CheckResult]:
+    """Every goal in product.md cites, in its `Problem` column, a `PROB-` defined in a problem-frame file.
+
+    A missing id is `failed` (one result per id); an empty cell or `no data` is `unverified`. A goals table
+    without a `Problem` column (template before 1.3.0) is `skipped`.
+    """
+    check_id = "knowledge.goal-problem"
+    kdir = Path(knowledge_dir)
+    product = kdir / "product.md"
+    goals = [r for r in table_rows(product, "goals") if not _is_example_goal(r)] if product.is_file() else []
+    if not goals:
+        return [_result(check_id, CheckStatus.SKIPPED, "product.md defines no goals", str(product))]
+    header = [h.strip().lower() for h in (goals[0].header or [])]
+    if "problem" not in header:
+        return [_result(check_id, CheckStatus.SKIPPED,
+                        "goals table has no 'Problem' column (template before 1.3.0)", str(product))]
+    col = header.index("problem")
+    defined = set(problem_ids(kdir))
+    results: list[CheckResult] = []
+    for row in goals:
+        gid = _plain(row.cells[0])
+        where = f"{product}:{row.line}"
+        cell = _plain(row.cells[col]) if col < len(row.cells) else ""
+        if not cell or cell.lower() in {"no data", "brak danych"}:
+            results.append(_result(check_id, CheckStatus.UNVERIFIED,
+                                   f"{gid} names no problem yet (Problem is empty or 'no data')", where))
+            continue
+        cited = re.findall(r"PROB-\d+", cell)
+        if not cited:
+            results.append(_result(check_id, CheckStatus.FAILED,
+                                   f"{gid} cites no PROB- id in its Problem column", where))
+        for pid in dict.fromkeys(cited):
+            if pid not in defined:
+                results.append(_result(check_id, CheckStatus.FAILED,
+                                       f"{gid} cites {pid}, which no problem-frame file defines", where))
+    return results or [_result(check_id, CheckStatus.PASSED,
+                               "every goal cites a defined problem", str(product))]
+
+
 def check_exclusions(knowledge_dir: Path) -> list[CheckResult]:
     """Every scope exclusion (`OUT-NNN` in product.md, section `not-the-product`) names who decided it and a
     source. A section still written as a bullet list (template before 0.3.1) is `skipped`."""
@@ -403,6 +463,7 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_review_due(kdir, today)
     results += check_orphans(kdir)
     results += check_goal_use(kdir)
+    results += check_goal_problem(kdir)
     results += check_exclusions(kdir)
     from .states import check_states  # states imports this module
     results += check_states(kdir / "domain.md")

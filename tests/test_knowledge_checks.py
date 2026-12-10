@@ -9,12 +9,14 @@ from zavisha_core.knowledge_checks import (
     ID_RE,
     check_dead_refs,
     check_duplicate_terms,
+    check_goal_problem,
     check_orphans,
     check_review_due,
     check_sources,
     check_unique_ids,
     collect_ids,
     lint_knowledge,
+    problem_ids,
 )
 from zavisha_core.results import CheckStatus, exit_code
 
@@ -304,3 +306,86 @@ def test_plan_and_transcript_of_one_interview_do_not_collide(tmp_path):
     (k / "INT-001-plan.md").write_text("# a\n", encoding="utf-8")
     (k / "INT-001-transcript.md").write_text("# b\n", encoding="utf-8")
     assert _passed(check_unique_ids(k))
+
+
+_PROBLEM_FILE = """---
+status: draft
+---
+<!-- section: problems -->
+## Problems
+
+| ID | Problem | Who | Cost | Stated as | Evidence |
+|----|---------|-----|------|-----------|----------|
+| PROB-001 | Orders are abandoned at payment | Buyers | 38% of carts | solution | S-001#page-2 |
+| PROB-002 | Example: placeholder | x | x | x | x |
+"""
+
+
+def _goal_project(tmp_path, problem_cell, with_problems=True, header=True):
+    _, k = _project(tmp_path)
+    if with_problems:
+        d = k / "analysis" / "problems"
+        d.mkdir(parents=True)
+        (d / "crm.md").write_text(_PROBLEM_FILE, encoding="utf-8")
+    product = k / "product.md"
+    text = product.read_text(encoding="utf-8")
+    old = "| GOAL-001 | PROB-001 | Example: fewer abandoned orders |"
+    assert old in text
+    row = f"| GOAL-001 | {problem_cell} | Fewer abandoned orders |"
+    text = text.replace(old, row)
+    if not header:
+        text = text.replace("| ID | Problem | Change |", "| ID | Change |").replace(
+            "|----|---------|--------|", "|----|--------|").replace(row, "| GOAL-001 | Fewer abandoned orders |")
+        text = text.replace("| Fewer abandoned orders | Fewer abandoned orders |", "| Fewer abandoned orders |")
+    product.write_text(text, encoding="utf-8")
+    return k
+
+
+def test_problem_ids_skips_placeholders_and_sorts(tmp_path):
+    k = _goal_project(tmp_path, "PROB-001")
+    assert problem_ids(k) == ["PROB-001"]
+
+
+def test_goal_problem_passes(tmp_path):
+    k = _goal_project(tmp_path, "PROB-001")
+    res = check_goal_problem(k)
+    assert [r.status for r in res] == [CheckStatus.PASSED]
+
+
+def test_goal_problem_missing_fails(tmp_path):
+    k = _goal_project(tmp_path, "PROB-009")
+    res = check_goal_problem(k)
+    assert [r.status for r in res] == [CheckStatus.FAILED]
+    assert "PROB-009" in res[0].message
+
+
+def test_goal_problem_two_ids_one_missing(tmp_path):
+    k = _goal_project(tmp_path, "PROB-001, PROB-009")
+    res = check_goal_problem(k)
+    assert [r.status for r in res] == [CheckStatus.FAILED]
+    assert "PROB-009" in res[0].message and "PROB-001" not in res[0].message
+
+
+def test_goal_problem_empty_unverified(tmp_path):
+    for cell in ("", "no data", "brak danych"):
+        k = _goal_project(tmp_path / (cell or "empty").replace(" ", "_"), cell)
+        assert [r.status for r in check_goal_problem(k)] == [CheckStatus.UNVERIFIED]
+
+
+def test_goal_problem_old_table_skipped(tmp_path):
+    k = _goal_project(tmp_path, "PROB-001", header=False)
+    res = check_goal_problem(k)
+    assert [r.status for r in res] == [CheckStatus.SKIPPED]
+    assert "1.3.0" in res[0].message
+
+
+def test_goal_problem_proposed_not_defined(tmp_path):
+    k = _goal_project(tmp_path, "PROB-001", with_problems=False)
+    d = k / "analysis" / "problems"
+    d.mkdir(parents=True)
+    lines = ["<!-- section: proposed-goals -->", "## Proposed goals", "", "| ID | Change |",
+             "|----|--------|", "| PG-1 | PROB-001 text only |", ""]
+    (d / "crm.md").write_text(chr(10).join(lines), encoding="utf-8")
+    res = check_goal_problem(k)
+    assert [r.status for r in res] == [CheckStatus.FAILED]
+    assert "PROB-001" in res[0].message
