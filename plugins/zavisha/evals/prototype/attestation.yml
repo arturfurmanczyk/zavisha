@@ -1,6 +1,6 @@
 skill: prototype
 plugin: zavisha
-version: 1.2.0
+version: 1.2.1
 skill_sha256: 059ff607d1dabd0a1e0dd373b2adf7b2b9dabd1d5f21bcf02b893d03e3e385b4
 report:
   series: v0120-zavisha
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.16666666666666666
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T21:09:19+00:00'
+decided_at: '2026-12-10T07:16:57+00:00'

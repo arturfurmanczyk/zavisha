@@ -1,6 +1,6 @@
 skill: as-is-architecture
 plugin: architect
-version: 1.2.0
+version: 1.2.1
 skill_sha256: 1d5f1be4d9af5bbab2e17d6a14073028993357c7dceebd89540f8172f0c5126f
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 0.8333333333333334
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T21:09:17+00:00'
+decided_at: '2026-12-10T07:16:58+00:00'

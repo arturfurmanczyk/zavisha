@@ -1,6 +1,6 @@
 skill: tech-debt
 plugin: architect
-version: 1.2.0
+version: 1.2.1
 skill_sha256: 8f82c346d85b8c240fac9a50c6927b784f73151a595f2711ebdb76642540420e
 report:
   series: v0110-fix
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-09T21:09:18+00:00'
+decided_at: '2026-12-10T07:16:59+00:00'
