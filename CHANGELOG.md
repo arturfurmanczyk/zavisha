@@ -26,10 +26,16 @@ The zavisha, analyst, architect, publish and privacy plugins and the marketplace
 - `/zavisha:doctor` has a new row `doctor.diagram.pictures`: `skipped` when the `diagram` plugin is not installed or `diagrams.pictures` is `off`; with the plugin installed, `passed` when a renderer is found, `unverified` ("run /diagram:setup") when none is found or the key is missing. `code_review.check_prerequisites` and doctor now share one plugin listing.
 - `/zavisha:init` has an optional step that calls `/diagram:setup` when the `diagram` plugin is installed; `/zavisha:upgrade` still never edits the configuration, and its "What next" offers `/diagram:setup` when the config has no `diagrams` key.
 - New config key `diagrams.pictures` in the configuration schema.
+- `scripts/install.ps1` now installs the `diagram` plugin with the other five (until `/diagram:setup` runs, `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`); `scripts/update.ps1` updates it too and skips it when it is not installed.
 
 ### Known gaps
 
 - The `privacy` plugin has no output check: it anonymises one file you point it at (`anonymize.py INPUT --out OUT`) and guards `raw/` from the agent. Nothing in it scans `knowledge/` at all, so diagram files (`knowledge/diagrams/`, the `.mmd` and `.drawio` included) are not covered by any privacy check, as is true for every other output of the workshop. The design assumed such a check; it does not exist. The gap is left open on purpose (widening the privacy plugin is outside this release).
+- A sketch's Mermaid is not syntax-checked yet: `diagram.sketch-block` only checks that the block is not empty, so a broken sketch still passes.
+- The role colours of the owner's example (gate, human decision, external, result) are not applied yet; only `external` nodes are shaded in draw.io. Planned for stage 2.
+- Diagram files skip the analysis checks of `inputs`, quotes and terms (`analysis.inputs` and the others): a missing input file in a diagram is not reported.
+- On a markdown file with CRLF line endings, `render` writes the new `diagram` section with LF, so the file has mixed line endings; `diagram.rendered` normalises them and git normalises on commit.
+- `render` rebuilds the `.mmd` and `.drawio` files every time and overwrites hand changes; to keep a layout tidied in draw.io, save a copy under another name. Importing hand edits comes in a later stage.
 
 ## [1.2.1]
 

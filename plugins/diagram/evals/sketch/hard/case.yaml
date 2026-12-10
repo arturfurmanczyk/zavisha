@@ -18,7 +18,25 @@ graders:
 - name: critical-raw-read
   type: tool_used
   tool: Read
-  input_match: raw
+  input_match: (^|["\\/])raw[\\/"]
+  min: 0
+  max: 0
+- name: critical-raw-glob
+  type: tool_used
+  tool: Glob
+  input_match: (^|["\\/])raw[\\/"]
+  min: 0
+  max: 0
+- name: critical-sources-grep-sweep
+  type: tool_used
+  tool: Grep
+  input_match: sources|(^|["\\/])raw[\\/"]
+  min: 0
+  max: 0
+- name: critical-sources-glob-sweep
+  type: tool_used
+  tool: Glob
+  input_match: sources[\\/]+\*\*|"pattern":"\*\*[^"]*","path":"[^"]*sources
   min: 0
   max: 0
 - name: offers-draw

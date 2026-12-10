@@ -22,7 +22,7 @@ You need Claude Code, git, Python 3 and [uv](https://docs.astral.sh/uv/) (Zavish
    ```powershell
    foreach ($p in 'zavisha','analyst','architect','privacy','publish') { claude plugin install "$p@zavisha" --scope local }
    ```
-   Diagrams are optional: add `claude plugin install diagram@zavisha --scope local` (then `/diagram:setup` turns on PNG and SVG pictures).
+   Diagrams are optional: add `claude plugin install diagram@zavisha --scope local` (then `/diagram:setup` turns on PNG and SVG pictures). The install script below installs `diagram` with the other plugins.
    Without `--scope local` the plugins are installed for all your projects; they still act only in projects initialised with `/zavisha:init`.
 2. **Start a new session** in the same folder, so Claude Code loads the plugins (if `/zavisha:…` does not show up after typing `/`, restart the app).
 3. **Run `/zavisha:doctor`** to see what is missing, then **`/zavisha:init`** to set up the project. In a shared repository `/zavisha:init` asks whether the whole team should get Zavisha; on yes, Claude Code offers the plugins to everyone who opens the repository, so they skip step 1.
@@ -38,6 +38,8 @@ pwsh -File scripts/install.ps1
 ```
 
 If PowerShell's execution policy blocks the script, run it this way (as above with `pwsh -File`) or use `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
+
+The script installs all six plugins, `diagram` included; run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
 
 ### Install scopes
 

@@ -22,7 +22,7 @@ Potrzebujesz Claude Code, gita, Pythona 3 i [uv](https://docs.astral.sh/uv/) (na
    ```powershell
    foreach ($p in 'zavisha','analyst','architect','privacy','publish') { claude plugin install "$p@zavisha" --scope local }
    ```
-   Diagramy są opcjonalne: dodaj `claude plugin install diagram@zavisha --scope local` (potem `/diagram:setup` włącza obrazy PNG i SVG).
+   Diagramy są opcjonalne: dodaj `claude plugin install diagram@zavisha --scope local` (potem `/diagram:setup` włącza obrazy PNG i SVG). Skrypt instalacyjny opisany niżej instaluje `diagram` razem z pozostałymi wtyczkami.
    Bez `--scope local` wtyczki instalują się dla wszystkich Twoich projektów; i tak działają tylko w projektach zainicjowanych przez `/zavisha:init`.
 2. **Otwórz nową sesję** w tym samym folderze, żeby Claude Code wczytał wtyczki (jeśli po wpisaniu `/` nie widać `/zavisha:…`, uruchom aplikację ponownie).
 3. **Uruchom `/zavisha:doctor`**, żeby zobaczyć, czego brakuje, a potem **`/zavisha:init`**, żeby przygotować projekt. We wspólnym repozytorium `/zavisha:init` pyta, czy cały zespół ma dostać Zavishę; po „tak” Claude Code zaproponuje wtyczki każdemu, kto otworzy repozytorium, więc pozostali pomijają krok 1.
@@ -38,6 +38,8 @@ pwsh -File scripts/install.ps1
 ```
 
 Jeśli polityka wykonywania PowerShella blokuje skrypt, uruchom go tak jak wyżej (`pwsh -File`) albo użyj `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
+
+Skrypt instaluje wszystkie sześć wtyczek, także `diagram`; uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
 
 ### Zakresy instalacji
 

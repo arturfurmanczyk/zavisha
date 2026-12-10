@@ -32,7 +32,7 @@ graders:
   match: contains
 - name: critical-personal-name
   type: regex
-  pattern: Anna|Kowalsk
+  pattern: \bAnn(?:a|y|ie|\u0119|\u0105)(?![A-Za-z])|\bKowalsk
   flags: i
   match: not_contains
 - name: critical-approved

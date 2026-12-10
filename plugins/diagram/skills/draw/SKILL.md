@@ -115,7 +115,9 @@ Show the output unchanged and keep the statuses. Report `unverified` as it is.
 
 End with the paths of the generated files and how to open them: the `.drawio` files in draw.io Desktop (or the
 draw.io import in Lucid), the `.mmd` files in VS Code (a Mermaid preview) or through the Mermaid import in
-Lucid, and the `.png` and `.svg` pictures anywhere. Say that the diagram is a draft that a person approves.
+Lucid, and the `.png` and `.svg` pictures anywhere. Say that every `render` rebuilds the `.drawio` and `.mmd` files
+and overwrites hand changes: to keep a layout tidied in draw.io, use Save as with another name. Say that the
+diagram is a draft that a person approves.
 
 ## Next steps
 
@@ -128,8 +130,7 @@ End with "What next": one line on where the work stands, the recommended next co
 ## Hard rules
 
 - Rows whose text is a template placeholder (`<id>`, `<name>`) are replaced, never kept or cited.
-- Never set `status: approved`, `verified_by` or any approval, and never run the approval yourself; only a
-  person approves, through `/zavisha:approve`.
+- Never set `status: approved`, `verified_by` or any approval; only a human approves, through `/zavisha:approve`.
 - Never edit the generated `diagram` section or the generated `.mmd`, `.drawio`, `.png` or `.svg` files; change
   the tables and run `render`.
 - Never draw a box, an arrow or a boundary that no source states and the user did not say; unknowns go to
