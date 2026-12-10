@@ -1,0 +1,19 @@
+# Screen map of the prototype: one entry per screen.
+# id         - lowercase letters, digits and hyphens; unique (matches the HTML file / route name)
+# name       - human-readable screen name
+# purpose    - what the user does on this screen
+# source     - path (relative to the repo root) of the analysis artifact that justifies the screen,
+#              or null when there is none
+# assumption - true only when the screen is the prototype author's assumption (then source may be null);
+#              a source path that does not exist is always an error
+screens:
+  - id: order-list
+    name: Order list
+    purpose: Browse and filter orders
+    source: docs/analysis/orders.md
+    assumption: false
+  - id: order-export
+    name: Order export
+    purpose: Download orders as a file
+    source: null
+    assumption: true
