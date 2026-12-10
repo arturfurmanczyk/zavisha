@@ -74,7 +74,8 @@ from its template when the project has none):
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analysis_new.py" problem-frame --slug <slug>
 ```
 
-If it already exists, continue it with the Edit tool. Keep `status: draft` and `ai_generated: true`; set
+If it already exists and is a draft, continue it with the Edit tool. If the file for the slug exists and its
+frontmatter `status` is approved, pick a new slug and create a new file; never edit the approved one. Keep `status: draft` and `ai_generated: true`; set
 `inputs` and `sources` to what you used. In `context`, write in a few sentences what triggered the analysis:
 the client's request in their words, with its source.
 
@@ -115,6 +116,10 @@ For each problem, propose at most one goal, more only when the sources state mor
 - `Measure` says how the change is observed; `no data` with a question when no source says.
 
 Where the goals go depends on `knowledge/product.md`:
+
+Reopening a file as a draft means the user changes `status` in its frontmatter from `approved` to `draft`
+themselves, in their editor: the guard blocks agents from editing an approved file, and no Zavisha command
+does it. Whenever you say a file must be reopened, say this too.
 
 - **`product.md` is approved** (its frontmatter `status` is `approved`): the guard blocks writes to it, so never
   edit the approved file. Write the goals into the `proposed-goals` section of the problem file, with their

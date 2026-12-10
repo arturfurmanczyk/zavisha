@@ -186,3 +186,11 @@ def test_problem_frame_text():
     case = nxt[nxt.index("Goals written to `proposed-goals`"):]
     assert case.index("reopen `product.md`") < case.index("/analyst:problem-frame") < case.index("/zavisha:approve")
     assert "before you approve the problem file" in case
+
+
+def test_problem_frame_reopen_and_approved_slug():
+    flat = _flat("problem-frame")
+    # Reopening is explained: the user edits the frontmatter, agents cannot touch an approved file.
+    assert "the user changes `status` in its frontmatter from `approved` to `draft` themselves" in flat
+    # An approved problem file for the slug is never edited: a new slug is picked.
+    assert "is approved, pick a new slug" in flat
