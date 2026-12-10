@@ -63,6 +63,20 @@ def test_markers_pass(tmp_path):
     assert _by_id(check_markers(tmp_path), "prototype.marker").status is CheckStatus.PASSED
 
 
+def test_marker_only_in_a_comment_or_text_fails(tmp_path):
+    (tmp_path / "comment.html").write_text(f"<!-- <div {MARKER_ATTR}> --><body>x</body>", encoding="utf-8")
+    (tmp_path / "text.html").write_text(f"<body>{MARKER_ATTR}</body>", encoding="utf-8")
+    r = _by_id(check_markers(tmp_path), "prototype.marker")
+    assert r.status is CheckStatus.FAILED
+    assert "comment.html" in r.message and "text.html" in r.message
+
+
+def test_marker_in_a_tag_after_a_comment_passes(tmp_path):
+    (tmp_path / "a.html").write_text(f'<!-- note -->\n<div class="m" {MARKER_ATTR}="true">PROTOTYP</div>',
+                                     encoding="utf-8")
+    assert _by_id(check_markers(tmp_path), "prototype.marker").status is CheckStatus.PASSED
+
+
 def _data(tmp_path, payload):
     (tmp_path / "data").mkdir(exist_ok=True)
     (tmp_path / "data" / "users.json").write_text(json.dumps(payload), encoding="utf-8")

@@ -18,6 +18,8 @@ MARKER_TEXT = {
 }
 
 _ID_RE = re.compile(r"^[a-z0-9-]+$")
+_HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
+_MARKER_TAG_RE = re.compile(r"<[a-zA-Z][^<>]*(?<![\w-])" + re.escape(MARKER_ATTR) + r"(?![\w-])[^<>]*>")
 _CHECKSUM_TYPES = frozenset({"pesel", "nip", "regon", "iban", "card"})
 _SAFE_DOMAINS = ("example.com", "example.org")
 _SAFE_SUFFIXES = (".test", ".invalid")
@@ -100,7 +102,8 @@ def check_markers(app_dir: Path) -> list[CheckResult]:
     base = Path(app_dir)
     missing = []
     for f in sorted(base.rglob("*.html")):
-        if MARKER_ATTR not in f.read_text(encoding="utf-8", errors="replace"):
+        html = _HTML_COMMENT_RE.sub("", f.read_text(encoding="utf-8", errors="replace"))
+        if not _MARKER_TAG_RE.search(html):
             missing.append(_rel(f, base))
     if missing:
         return [_r("prototype.marker", CheckStatus.FAILED,
