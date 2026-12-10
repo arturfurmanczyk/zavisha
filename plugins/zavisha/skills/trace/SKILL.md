@@ -56,11 +56,12 @@ Show the matrix and the check table as they are and keep the statuses.
 - `trace.duplicate-scenario` `failed`: two scenarios share a slug, so tags are ambiguous; one must be renamed.
 - `unverified` (`trace.engine`): no spec engine project, or unknown change; say why, never read it as clean.
 
-When `knowledge/` holds goals (`product.md#goals`) or user stories, a second table follows the matrix,
-headed "Goals to epics, stories, criteria, scenarios, tasks and tests": goal, epic (`-` when the story has
+When `knowledge/` holds problems (`analysis/problems/`), goals (`product.md#goals`) or user stories, a second table follows the matrix,
+headed "Problems to goals, epics, stories, criteria, scenarios, tasks and tests": problem (`-` when the goal cites
+none), goal, epic (`-` when the story has
 none), story, criterion, path and the scenarios whose name starts with the criterion id (`Scenario: AC-001
 ...`, as `stories.py scenarios` writes them). Each scenario carries `(tasks N, tests M)` from the matrix; with
-no matrix it is the slug alone. A `0` is a gap to point out, not a check result. `(no story)` marks a goal
+no matrix it is the slug alone. A `0` is a gap to point out, not a check result. `(no goal)` also marks a problem no goal cites yet. `(no story)` marks a goal
 no story serves yet; `(no goal)` marks a story that cites no goal. The table adds no check: report it as it
 is and point to the gaps; the analysis checks and the knowledge lint judge them.
 
