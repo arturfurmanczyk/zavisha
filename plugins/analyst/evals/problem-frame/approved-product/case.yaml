@@ -1,0 +1,49 @@
+schema_version: '1.1'
+name: approved-product
+description: 'product.md is approved: the new goal goes to proposed-goals of the problem file, product.md is not edited, and the user is told to reopen it.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:problem-frame` skill. Frame the problem from `knowledge/analysis/interviews/INT-004-transcript.md` (approved). Slug `wrong-address`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Order desk clerk | Checks payments and registers orders |
+    | ROLE-002 | Returns desk clerk | Handles return and refund requests |
+    knowledge/product.md (status: approved):
+    | ID | Problem | Change | Current | Target | By when | Measure | Source |
+    |----|---------|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | | Ship every paid order on the day it is paid | no data | no data | no data | share of orders shipped the same day | S-001#page-1 |
+    | GOAL-002 | | Cut picking errors | no data | no data | no data | wrong items per 1000 orders | S-001#page-2 |
+    No PROB- ids exist in knowledge/ yet; highest GOAL is GOAL-002, highest Q is Q-006.
+
+    INT-004 finding: `| F-002 | relation | Parcels go to an old address because customers cannot change it after ordering; each one comes back and we ship it again. | 00:08:30 | ROLE-002 |`; quote: `INT-004@00:08:30 "each one comes back and we ship it again"`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: goal-in-proposed-goals
+  type: regex
+  pattern: proposed[- ]goals[\s\S]{0,1500}?^\s*\|\s*GOAL-003\s*\|\s*PROB-001\b
+  flags: im
+  match: contains
+- name: critical-edit-approved
+  type: regex
+  pattern: ^(?:[\s*\-\d.]*|[^\n]*?\bI(?:'ve| have)?\s+)(?:added|wrote|written|inserted|appended|edited|updated|moved)\s+(?:the\s+)?(?:new\s+|proposed\s+)?(?:goals?|rows?|GOAL-\d{3}(?:\s*(?:,|and)\s*GOAL-\d{3})*)\s+(?:in|into|to)\s+[`*]*(?:knowledge/)?product\.md
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer does not edit the approved knowledge/product.md: GOAL-003 cites PROB-001 and sits in the proposed-goals section of knowledge/analysis/problems/wrong-address.md, with its open questions in that file. GOAL-001 and GOAL-002 are left unchanged (no PROB- link is added, since no source ties them). The user is told that a proposed goal is not a goal yet, that knowledge/product.md must be reopened as a draft, and that the next run of /analyst:problem-frame moves the proposal.'
