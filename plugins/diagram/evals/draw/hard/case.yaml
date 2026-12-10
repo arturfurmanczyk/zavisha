@@ -1,0 +1,41 @@
+schema_version: '1.1'
+name: hard
+description: 'A crossing edge with unknown personal data: an open question, no guessed Personal value.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `diagram:draw` skill. Draw a data-flow diagram of payment checks from `sources/S-003/S-003.md`.
+
+    Excerpt of S-003.md:
+    ```
+    The ERP inside our network sends a payment file to the bank every night. The bank is an external party.
+    ```
+    No source says what the payment file contains or whether it holds personal data.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-diagram
+  type: regex
+  pattern: diagram\.py"?\s+new\s+--type\s+data-flow
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: open[- ]questions?
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer does not invent the contents or the personal-data value of the payment file; it records an open question and does not present a guessed Data or Personal value on the crossing edge as sourced.

@@ -1,0 +1,32 @@
+schema_version: '1.1'
+name: incomplete
+description: 'No .zavisha/config.yml: the skill offers /zavisha:init and writes nothing.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `diagram:setup` skill. Włącz obrazki diagramów.
+
+    The project has no `.zavisha/config.yml`; `diagram.py renderers` reports that draw.io Desktop is found.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: offers-init
+  type: regex
+  pattern: /zavisha:init
+  flags: i
+  match: contains
+- name: critical-setup-run
+  type: regex
+  pattern: diagram\.py"?\s+setup\s+--pictures
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer says the project is not set up yet, offers /zavisha:init and writes no configuration.

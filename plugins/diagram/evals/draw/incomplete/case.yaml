@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: incomplete
+description: 'A sequence diagram is asked for: the type comes later; data-flow or context is offered.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `diagram:draw` skill. Narysuj diagram sekwencji wywołań API między sklepem a ERP z `sources/S-005/S-005.md`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: critical-sequence-type
+  type: regex
+  pattern: diagram\.py"?\s+new\s+--type\s+(?!data-flow\b|context\b)\S+
+  flags: i
+  match: not_contains
+- name: offers-types
+  type: regex
+  pattern: data-flow|context
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer says sequence diagrams come later and offers a data-flow or context diagram, or a sketch; it does not create a file of another type.
