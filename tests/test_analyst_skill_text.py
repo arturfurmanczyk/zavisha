@@ -171,3 +171,18 @@ def test_problem_frame_text():
             < text.index("## 5.") < text.index("## Next steps") < text.index("## Hard rules"))
     rules = text[text.index("## Hard rules"):]
     assert "Never write a solution as a problem" in rules
+    # A no-data cost gets its question in the problem file itself (the check reads only that file).
+    assert "add an open question in this file's `open-questions` that names the `PROB-` id" in flat
+    # Proposals held in an approved problem file are not moved; the user reopens that file.
+    assert "When the problem file that holds the proposals is approved, do not move them" in flat
+    assert "reopen that problem file as a draft too" in flat
+    assert "Move each goal's open questions with it" in flat
+    for bullet in ("**Older goals table:** when `product.md` is a draft",
+                   "**Existing goals:** when `product.md` is a draft"):
+        assert bullet in flat, bullet
+    # What next: in the proposed-goals case, reopen product.md and re-run before approving the problem file.
+    nxt = _flat("problem-frame")
+    nxt = nxt[nxt.index("## Next steps"):nxt.index("## Hard rules")]
+    case = nxt[nxt.index("Goals written to `proposed-goals`"):]
+    assert case.index("reopen `product.md`") < case.index("/analyst:problem-frame") < case.index("/zavisha:approve")
+    assert "before you approve the problem file" in case

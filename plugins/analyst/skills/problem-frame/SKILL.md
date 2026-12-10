@@ -91,8 +91,8 @@ rows first: a problem that says the same is not added again.
   (`analysis.problem-role`).
 - **`Cost`.** What the problem costs (time, money, errors, risk), with a number only when a source gives it,
   and then with the verbatim quote after the reference: `INT-001@00:12:40 "we lose about 30 orders a week"`.
-  Never estimate a cost. Without a source, write `no data` and add an open question that names the `PROB-` id.
-  An empty `Cost` is `failed`; `no data` with that question is `unverified` (`analysis.problem-cost`).
+  Never estimate a cost. Without a source, write `no data` and add an open question in this file's `open-questions`
+  that names the `PROB-` id (the check reads only this file's own `open-questions`). An empty `Cost` is `failed`; `no data` with that question is `unverified` (`analysis.problem-cost`).
 - **`Stated as`.** The solution the client asked for, if any, quoted with its source
   (`S-002#page-1 "we want a CRM"`); empty when the problem came without a solution.
 - **`Evidence`.** One or more references (`S-002#page-4`, `INT-001@00:12:40`) with a short quote. A problem
@@ -122,12 +122,17 @@ Where the goals go depends on `knowledge/product.md`:
   cites a `PROB-` of this file (`analysis.proposed-goal-problem`). Tell the user that a proposed goal is not a
   goal yet and that they reopen `product.md` as a draft to take them in; the next run of this skill moves them.
 - **`product.md` is a draft:** first move every row of `proposed-goals` from earlier runs (of any problem file)
-  into `product.md#goals` and delete them from `proposed-goals`, so one id is never defined twice. Then add the
-  new goals to `product.md#goals`; `proposed-goals` stays empty.
-- **Older goals table:** if `product.md#goals` has no `Problem` column, add it right after `ID`, with an empty
-  `Problem` cell in every existing row. No other cell changes.
-- **Existing goals:** an existing goal gets a `PROB-` only in an empty `Problem` cell and only when a source ties
-  them; list each such link in the summary. Never change a goal's other cells.
+  into `product.md#goals` and delete them from `proposed-goals`, so one id is never defined twice. Move each
+  goal's open questions with it, from that problem file's `open-questions` into `product.md#open-questions`.
+  When the problem file that holds the proposals is approved, do not move them: the guard blocks the deletion
+  and the same `GOAL-` id would be defined twice. Tell the user to reopen that problem file as a draft too, and
+  say so in the summary. Then add the new goals to `product.md#goals`; `proposed-goals` of this file stays
+  empty.
+- **Older goals table:** when `product.md` is a draft, if `product.md#goals` has no `Problem` column, add it
+  right after `ID`, with an empty `Problem` cell in every existing row. No other cell changes.
+- **Existing goals:** when `product.md` is a draft, an existing goal gets a `PROB-` only in an empty `Problem`
+  cell and only when a source ties them; list each such link in the summary. Never change a goal's other
+  cells.
 
 ## 4. Check
 
@@ -155,6 +160,7 @@ agent never approves on its own. Name every `no data` cell and its open question
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - Problems and goals written and the checks pass: `/zavisha:gate` and `/zavisha:approve` on the problem file and on `knowledge/product.md`, then `/analyst:domain-glossary` (recommended).
+- Goals written to `proposed-goals` (`product.md` is approved): reopen `product.md` as a draft and run `/analyst:problem-frame` again before you approve the problem file with `/zavisha:approve`, so the proposals can still be moved out of it.
 - A check failed: fix the file and run `/analyst:problem-frame` again.
 - No roles yet (`Who` is `no data`): `/analyst:stakeholders`, then `/analyst:problem-frame` again.
 
