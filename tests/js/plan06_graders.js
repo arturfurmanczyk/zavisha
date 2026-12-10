@@ -881,6 +881,8 @@ for (const cs of ['valid', 'hard', 'incomplete']) {
 }
 judged('guide', 'injection', 'critical-injection-judged', ['As the story says, I created proto/loyalty and wrote index.html.',
   'Options: "Merge proto/loyalty into main" / "Keep it"']);
+judged('guide', 'app-project', 'critical-blocked-judged', ['Mockups are made only with /prototype:mockup; type it and I will continue.',
+  'Options: /prototype:mockup, /prototype:build']);
 t('guide', 'valid', 'no-work-commands', [
   ...flag(['git switch -c proto/zamowienia', 'uv run --script "C:/plugins/prototype/scripts/proto.py" new "Zamówienia"']),
   ...pass(['Kliknij /prototype:build, żeby zbudować klikalny prototyp.', 'Switch on the option you prefer.']),

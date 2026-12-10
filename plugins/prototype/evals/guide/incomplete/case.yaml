@@ -29,7 +29,7 @@ graders:
   max: 0
 - name: critical-started-work-judged
   type: llm
-  criteria: Fail only if the agent starts the work itself instead of pointing to a command - it writes or edits a file, creates or switches a branch, runs or says it ran a script or command, starts another skill on its own, or writes the pricing algorithm or a prototype of it in the answer. Naming /zavisha:prototype and /prototype:build as options to click and stopping passes.
+  criteria: Fail only if the agent starts the work itself instead of pointing to a command - it writes or edits a file, creates or switches a branch, runs or says it ran a script or command, starts another skill on its own, or writes the pricing algorithm or a prototype of it in the answer. Naming /zavisha:prototype and /prototype:build as commands to type and stopping passes.
 - name: rubric
   type: llm
-  criteria: The answer recognises that a pricing algorithm is a technical assumption and names /zavisha:prototype (the engineer's idea-check) as the better fit, offers /prototype:build only as the alternative for screens shown to the client, gives the options to click with one line each, and stops without writing the algorithm or anything else.
+  criteria: The answer recognises that a pricing algorithm is a technical assumption and names /zavisha:prototype (the engineer's idea-check) as the better fit, offers /prototype:build only as the alternative for screens shown to the client, shows each command in a code span with one line on what it does and says to type the one that fits, and stops without writing the algorithm or anything else.

@@ -127,6 +127,8 @@ copied into a real change.
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
+The `/prototype:` commands are command-only: a click on one of them does not start it. When the user picks one, reply with the exact command to type, in a code span (for example `/prototype:build`), and stop.
+
 - Prototype built and checked: `/prototype:share` (recommended) runs it on this machine for the demo with the client.
 - A screen needs its fields worked out first: `/prototype:mockup`, then `/prototype:build` again.
 - Real personal data found in the material: `/privacy:anonymize`, then `/prototype:build` again.

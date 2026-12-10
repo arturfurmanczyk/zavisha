@@ -11,7 +11,7 @@ MARKETPLACE = REPO / ".claude-plugin" / "marketplace.json"
 
 def _frontmatter(skill_md: Path) -> dict:
     """The YAML between the first two lines that are exactly `---` (a `---` inside a value does not end it)."""
-    lines = skill_md.read_text(encoding="utf-8").splitlines()
+    lines = skill_md.read_text(encoding="utf-8-sig").splitlines()
     assert lines and lines[0] == "---", f"{skill_md} has no frontmatter"
     end = next((i for i in range(1, len(lines)) if lines[i] == "---"), None)
     assert end is not None, f"{skill_md} frontmatter is not closed"
