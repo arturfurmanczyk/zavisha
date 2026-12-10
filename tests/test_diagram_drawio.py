@@ -119,3 +119,23 @@ def test_deterministic():
     dia = sample()
     assert to_drawio(dia, "tech") == to_drawio(dia, "tech")
     assert len(dia.nodes) == 5
+
+
+def test_non_members_outside_group_box():
+    nodes = [n("SRC", "store", group="B1"), n("CONV", group="B1"), n("DET", group="G1"), n("RISK", group="G1"),
+             n("PSE", group="G1"), n("QUAR", "actor", group="B1"), n("MAP", "store", group="B1"),
+             n("KB", "store", group="B1"), n("ANS", group="B1"), n("LLM", "external")]
+    edges = [e("SRC", "CONV"), e("CONV", "DET"), e("DET", "RISK"), e("RISK", "PSE"), e("RISK", "QUAR"),
+             e("PSE", "MAP"), e("PSE", "LLM"), e("LLM", "KB"), e("KB", "ANS"), e("MAP", "ANS")]
+    groups = [g("B1", "boundary"), g("G1", "group", "B1")]
+    xml = to_drawio(d(nodes, edges, groups), "tech")
+    boxes = {z: geom(c) for _, z, _, c in cells(xml) if z and c.get("vertex")}
+    members = {"B1": {"SRC", "CONV", "DET", "RISK", "PSE", "QUAR", "MAP", "KB", "ANS"},
+               "G1": {"DET", "RISK", "PSE"}}
+
+    def hit(a, b):
+        return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+    for gid, inside in members.items():
+        for node in (x.id for x in nodes):
+            assert hit(boxes[node], boxes[gid]) == (node in inside), (gid, node)
+    assert not hit(boxes["G1"], boxes["QUAR"]) and not hit(boxes["G1"], boxes["MAP"])
