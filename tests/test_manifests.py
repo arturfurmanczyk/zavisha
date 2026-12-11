@@ -10,9 +10,9 @@ def _marketplace():
     return json.loads(MARKETPLACE.read_text(encoding="utf-8"))
 
 
-def test_marketplace_lists_six_plugins():
+def test_marketplace_lists_seven_plugins():
     names = {p["name"] for p in _marketplace()["plugins"]}
-    assert names == {"zavisha", "analyst", "architect", "publish", "privacy", "prototype"}
+    assert names == {"zavisha", "analyst", "architect", "publish", "privacy", "diagram", "prototype"}
 
 
 def test_plugin_manifest_matches_marketplace():

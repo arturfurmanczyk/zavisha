@@ -19,8 +19,9 @@ from typing import Callable
 from .adapters import openspec as _openspec
 from .adapters import speckit as _speckit
 from .code_review import INSTALL_HINTS as _CR_HINTS
-from .code_review import check_prerequisites
+from .code_review import check_prerequisites, plugin_installed, plugin_listing
 from .config import ConfigError, WorkshopConfig, load_config
+from .diagram_pictures import find_renderer, pictures_check
 from .hardware import Hardware, detect_hardware, recommend_model
 from .judge import unavailable_reason
 from .media import whisper_engine_status
@@ -79,6 +80,7 @@ class _Context:
         self.templates_dir = templates_dir if templates_dir is not None else _templates_dir()
         self.cfg: WorkshopConfig | None = None
         self._cc: CheckResult | str | None = None
+        self._plugins: CheckResult | str | None = None
         self._probe: tuple[str, list[dict]] | OllamaError | None = None
 
     def client(self) -> OllamaClient:
@@ -88,8 +90,16 @@ class _Context:
 
     def cc_review(self) -> CheckResult | str:
         if self._cc is None:
-            self._cc = check_prerequisites(self.root, which=self.which, run=self.run)
+            self._cc = check_prerequisites(self.root, which=self.which, run=self.run, listing=self.plugins)
         return self._cc
+
+    def plugins(self) -> CheckResult | str:
+        """`claude plugin list` output (asked once, shared by the plugin checks), or why it is unknown."""
+        if self._plugins is None:
+            exe = self.which("claude")
+            self._plugins = (plugin_listing(self.root, exe, self.run) if exe else
+                             _r("doctor.plugins", CheckStatus.UNVERIFIED, "claude not found; cannot list plugins"))
+        return self._plugins
 
     def probe(self) -> tuple[str, list[dict]] | OllamaError:
         """(version, pulled models) of the Ollama server, or the OllamaError; asked once."""
@@ -357,6 +367,23 @@ def check_whisper(ctx: _Context) -> list[CheckResult]:
                "faster-whisper is not installed (optional, only for audio and video import); nothing was installed")]
 
 
+DIAGRAM_PLUGIN = "diagram@zavisha"  # marketplace-qualified: a `diagram` plugin of another marketplace does not count
+
+
+def check_diagram_pictures(ctx: _Context) -> list[CheckResult]:
+    """Pictures of diagrams: a renderer is found and diagrams.pictures is set (only with the diagram plugin
+    installed; nothing is rendered or installed)."""
+    check_id = "doctor.diagram.pictures"
+    if ctx.cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; diagrams.pictures is unknown")]
+    listing = ctx.plugins()
+    if isinstance(listing, CheckResult) or not plugin_installed(listing, DIAGRAM_PLUGIN):
+        why = listing.message if isinstance(listing, CheckResult) else "the diagram plugin is not installed"
+        return [_r(check_id, CheckStatus.SKIPPED, f"{why}; pictures of diagrams are optional")]
+    pictures = ctx.cfg.diagram_pictures
+    return [pictures_check(pictures, find_renderer(pictures, which=ctx.which), check_id)]
+
+
 def check_code_review(ctx: _Context) -> list[CheckResult]:
     found = ctx.cc_review()
     if isinstance(found, str):
@@ -461,6 +488,7 @@ CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.ollama", check_ollama),
     ("doctor.privacy.full", check_privacy_full),
     ("doctor.media.whisper", check_whisper),
+    ("doctor.diagram.pictures", check_diagram_pictures),
     ("doctor.code-review", check_code_review),
     ("doctor.drift", check_drift),
     ("doctor.publish.config", check_publish_config),

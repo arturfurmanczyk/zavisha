@@ -1,0 +1,12 @@
+[
+  {"name": "llama3.2:3b", "min_memory_gb": 3, "family": "llama", "note": "Smallest sensible general model; fast on CPU, weak on long documents."},
+  {"name": "qwen3:4b", "min_memory_gb": 4, "family": "qwen", "note": "Small multilingual model, a good first pick on 8 GB machines."},
+  {"name": "gemma3:4b", "min_memory_gb": 5, "family": "gemma", "note": "Small multilingual model with a long context window."},
+  {"name": "qwen3:8b", "min_memory_gb": 8, "family": "qwen", "note": "Solid general model for review and extraction on 16 GB machines."},
+  {"name": "gemma3:12b", "min_memory_gb": 12, "family": "gemma", "note": "Good multilingual quality, including Polish."},
+  {"name": "qwen3:14b", "min_memory_gb": 14, "family": "qwen", "note": "Stronger reasoning; comfortable on 24 GB machines."},
+  {"name": "gpt-oss:20b", "min_memory_gb": 16, "family": "gpt-oss", "note": "Open-weight reasoning model with tool use."},
+  {"name": "gemma3:27b", "min_memory_gb": 20, "family": "gemma", "note": "High quality multilingual model for 32 GB machines."},
+  {"name": "qwen3:32b", "min_memory_gb": 24, "family": "qwen", "note": "Large dense model; needs a 32 GB machine or a big GPU."},
+  {"name": "llama3.1:70b", "min_memory_gb": 40, "family": "llama", "note": "Largest suggestion; needs about 40 GB of memory and runs slowly without a big GPU."}
+]

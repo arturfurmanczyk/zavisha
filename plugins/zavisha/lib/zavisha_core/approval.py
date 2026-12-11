@@ -225,6 +225,8 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
     parsed = parse_text(raw, path)
     if not isinstance(parsed, Artifact):
         return [parsed]
+    if parsed.meta.get("artifact") == "diagram-sketch":
+        return _fail("approval.sketch", "a sketch cannot be approved; turn it into a sourced diagram first", path)
     if parsed.meta.get("status") == "approved":
         return _fail("approval.status", "artifact is already approved; nothing to do", path)
     if not approver.strip():

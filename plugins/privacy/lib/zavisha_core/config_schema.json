@@ -104,6 +104,13 @@
         "device": {"enum": ["auto", "cpu", "cuda"]}
       }
     },
+    "diagrams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pictures": {"enum": ["auto", "off"]}
+      }
+    },
     "vtr": {"type": "boolean"}
   }
 }

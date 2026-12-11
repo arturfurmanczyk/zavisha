@@ -337,15 +337,36 @@ def build_command(exe: str, profile: str, output: Path) -> list[str]:
             "--add-dir", output.parent.as_posix(), "--allowedTools", *allowed_tools(output)]
 
 
-def _plugin_missing(listing: str) -> bool:
-    """True unless `cc-review` appears as a whole token (not as part of another name or marketplace)."""
-    return re.search(r"(?<![\w@-])cc-review(?![\w-])", listing, re.IGNORECASE) is None
+def _plugin_missing(listing: str, name: str = "cc-review") -> bool:
+    """True unless plugin `name` appears as a whole token (not as part of another name or marketplace)."""
+    return re.search(rf"(?<![\w@-]){re.escape(name)}(?![\w-])", listing, re.IGNORECASE) is None
 
 
-def check_prerequisites(root: Path, which: Callable = shutil.which, run: Callable = run_bounded) -> CheckResult | str:
+def plugin_listing(root: Path, exe: str, run: Callable = run_bounded) -> str | CheckResult:
+    """Output of `claude plugin list` (read-only), or an `unverified` result when it cannot be read."""
+    try:
+        listing = run([exe, "plugin", "list"], timeout=60, cwd=Path(root), text=True, encoding="utf-8",
+                      capture_output=True)
+    except subprocess.TimeoutExpired:
+        return _unverified("`claude plugin list` timed out; cannot tell which plugins are installed")
+    except OSError as exc:
+        return _unverified(f"cannot run `claude plugin list`: {exc}")
+    if listing.returncode != 0:
+        return _unverified(f"`claude plugin list` exited with code {listing.returncode}")
+    return (listing.stdout or "") + (listing.stderr or "")
+
+
+def plugin_installed(listing: str, name: str) -> bool:
+    """True when plugin `name` appears in a `claude plugin list` output."""
+    return not _plugin_missing(listing, name)
+
+
+def check_prerequisites(root: Path, which: Callable = shutil.which, run: Callable = run_bounded,
+                        listing: Callable[[], str | CheckResult] | None = None) -> CheckResult | str:
     """The `claude` path when cc-review can be run, else a `skipped` (tool or plugin missing) or
     `unverified` (cannot tell) result. Detection order: claude, bash/jq/yq/gh, then `claude plugin list`
-    (read-only). Install commands are only printed, never run."""
+    (read-only; `listing` supplies it when the caller already has it). Install commands are only printed,
+    never run."""
     exe = which("claude")
     if not exe:
         return _skipped(f"cc-review not installed: claude not found; {INSTALL_HINTS['claude']}")
@@ -353,16 +374,10 @@ def check_prerequisites(root: Path, which: Callable = shutil.which, run: Callabl
         if not which(tool):
             return _skipped(f"cc-review not installed: {tool} not found; {INSTALL_HINTS[tool]}. "
                             f"Plugin install: {PLUGIN_HINT}")
-    try:
-        listing = run([exe, "plugin", "list"], timeout=60, cwd=Path(root), text=True, encoding="utf-8",
-                      capture_output=True)
-    except subprocess.TimeoutExpired:
-        return _unverified("`claude plugin list` timed out; cannot tell whether cc-review is installed")
-    except OSError as exc:
-        return _unverified(f"cannot run `claude plugin list`: {exc}")
-    if listing.returncode != 0:
-        return _unverified(f"`claude plugin list` exited with code {listing.returncode}")
-    if _plugin_missing((listing.stdout or "") + (listing.stderr or "")):
+    text = listing() if listing is not None else plugin_listing(root, exe, run)
+    if isinstance(text, CheckResult):
+        return text
+    if _plugin_missing(text):
         return _skipped(f"cc-review not installed: {PLUGIN_HINT}")
     return exe
 

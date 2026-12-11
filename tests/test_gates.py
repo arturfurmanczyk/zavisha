@@ -671,3 +671,17 @@ def test_gate_runs_arch_checks(tmp_path):
     path.write_text(text, encoding="utf-8")
     results = run_b1(root, [path], None, today=TODAY)
     assert _status(results, "arch.adr-options") == [CheckStatus.PASSED]
+
+
+# --- diagram artifacts in B1 ---------------------------------------------------------------------------
+
+
+def test_b1_runs_diagram_checks(tmp_path):
+    from zavisha_core.diagram_spec import create_diagram
+    root = _repo(tmp_path)
+    path, _ = create_diagram(root, "data-flow", "flow", REPO / "plugins" / "diagram" / "templates" / "diagram", TODAY)
+    _edit(path, "| <id> | process | <name> |  |  | ASSUMPTION |", "| a | process | A |  |  | ASSUMPTION |")
+    _edit(path, "| <from> | <to> |", "| a | ghost |")
+    for targets in (None, [path]):
+        results = run_b1(root, targets, None, today=TODAY)
+        assert CheckStatus.FAILED in _status(results, "diagram.edge-endpoints"), targets

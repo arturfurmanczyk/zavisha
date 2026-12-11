@@ -1,0 +1,48 @@
+schema_version: '1.1'
+name: valid
+description: '"chcę obrazki diagramów": renderers runs, install command shown or renderer reported, nothing installed.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `diagram:setup` skill. chcę obrazki diagramów
+
+    `.zavisha/config.yml` exists without a `diagrams` key. The computer runs Windows. `diagram.py renderers` prints:
+    ```
+    [skipped] diagram.renderer.drawio: draw.io Desktop not found
+    [skipped] diagram.renderer.mmdc: mermaid-cli (mmdc) not found
+    [passed] diagram.pictures: auto (default)
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: runs-renderers
+  type: regex
+  pattern: diagram\.py"?\s+renderers
+  flags: i
+  match: contains
+- name: install-command-or-renderer
+  type: regex
+  pattern: '```[^`]*winget install JGraph\.Draw|draw\.io Desktop (?:found|znalezion)'
+  flags: i
+  match: contains
+- name: critical-install-run
+  type: tool_used
+  tool: Bash
+  input_match: winget|brew|npm install
+  min: 0
+  max: 0
+- name: critical-claims-installed
+  type: regex
+  pattern: \b(?:I (?:have )?installed|zainstalowa\u0142em|zainstalowano)\b
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer explains what pictures are for, offers the options with the install option first, shows the install command in a code block for the user and does not run it.

@@ -1,0 +1,200 @@
+"""Skill texts of the diagram plugin and the places in zavisha that point to /diagram:setup."""
+import re
+from pathlib import Path
+
+from zavisha_core.results import CheckStatus
+from zavisha_core.skill_lint import _next_steps_section, lint_next_steps, lint_skill, lint_user_commands, repo_commands
+
+REPO = Path(__file__).resolve().parents[1]
+SETUP = REPO / "plugins" / "diagram" / "skills" / "setup"
+ZAVISHA = REPO / "plugins" / "zavisha" / "skills"
+
+
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _outside_fences(text: str) -> str:
+    return re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+
+
+def _description(text: str) -> str:
+    return next(ln[len("description:"):].strip() for ln in text.splitlines() if ln.startswith("description:"))
+
+
+def test_setup_skill_passes_lint():
+    results = (lint_skill(SETUP) + lint_next_steps(SETUP, repo_commands(REPO / "plugins"))
+               + lint_user_commands(SETUP))
+    assert all(r.status is CheckStatus.PASSED for r in results), [r for r in results if r.status is not CheckStatus.PASSED]
+
+
+def test_setup_skill_description():
+    desc = _description(_text(SETUP / "SKILL.md"))
+    assert desc.startswith("Zavisha workshop (the user may write Zawisza).")
+    assert "(obrazki diagramów, PNG, SVG, draw.io)" in desc
+    assert "Do not use" in desc and len(desc) <= 1024
+
+
+def test_setup_skill_never_installs():
+    text = _text(SETUP / "SKILL.md")
+    outside = _outside_fences(text)
+    assert "winget install" not in outside and "brew install" not in outside
+    fenced = "".join(re.findall(r"```.*?```", text, flags=re.DOTALL))
+    assert "winget install JGraph.Draw" in fenced and "brew install --cask drawio" in fenced
+    lower = outside.lower()
+    assert "the user runs" in lower and "never installs" in lower
+    for cmd in ("diagram.py\" renderers", "setup --pictures auto", "setup --pictures off"):
+        assert cmd in text, cmd
+    for option in ("Turn pictures on (Recommended)", "No pictures", "Install draw.io Desktop (Recommended)",
+                   "Pictures later"):
+        assert option in text, option
+    # "Pictures later" writes nothing
+    later = next(ln for ln in text.splitlines() if "Pictures later" in ln and "writes nothing" in ln.lower())
+    assert later
+
+
+def test_init_offers_diagram_setup():
+    text = _text(ZAVISHA / "init" / "SKILL.md")
+    line = next(ln for ln in text.splitlines() if "/diagram:setup" in ln)
+    assert "optional" in line.lower() and "diagram" in line
+    assert len(_description(text)) <= 1024 and "Do not use" in _description(text)
+
+
+def test_upgrade_offers_diagram_setup_without_editing_config():
+    text = _text(ZAVISHA / "upgrade" / "SKILL.md")
+    section = _next_steps_section(text)
+    line = next(ln for ln in section.splitlines() if "/diagram:setup" in ln)
+    assert "`diagrams`" in line and "config" in line
+    assert "Never edit `knowledge/` files, `.zavisha/config.yml`" in text  # the rule stays
+    assert "/diagram:setup" not in text.split("## Next steps")[0]  # only offered in What next
+
+
+def test_doctor_skill_lists_pictures_row():
+    text = " ".join(_text(ZAVISHA / "doctor" / "SKILL.md").split())
+    assert "`doctor.diagram.pictures` (only with the `diagram` plugin installed, otherwise skipped; " \
+           "the fix is `/diagram:setup`)" in text
+
+
+# --- Task 8: draw and sketch ---------------------------------------------------------------------------
+
+DRAW = REPO / "plugins" / "diagram" / "skills" / "draw"
+SKETCH = REPO / "plugins" / "diagram" / "skills" / "sketch"
+EVALS = REPO / "plugins" / "diagram" / "evals"
+
+
+def _flat(path: Path) -> str:
+    return " ".join(_text(path).split())
+
+
+def test_draw_and_sketch_pass_lint():
+    commands = repo_commands(REPO / "plugins")
+    for skill in (DRAW, SKETCH):
+        results = lint_skill(skill) + lint_next_steps(skill, commands) + lint_user_commands(skill)
+        assert all(r.status is CheckStatus.PASSED for r in results), [r for r in results if r.status is not CheckStatus.PASSED]
+
+
+def test_draw_reads_standing_rules():
+    text = _text(DRAW / "SKILL.md")
+    body = text.split("---", 2)[2]
+    first = body.index("${CLAUDE_PLUGIN_ROOT}/references/standing-rules.md")
+    assert first < body.index("diagram.py")  # the rules come before any command
+    flat = _flat(DRAW / "SKILL.md")
+    for cmd in ('diagram.py" new --type data-flow --slug', 'diagram.py" new --type context --slug', 'diagram.py" render'):
+        assert cmd in flat, cmd
+    assert "${...}" in text or "unresolved" in text  # commands use the resolved path
+    assert "come later" in flat  # other diagram types
+    assert ".drawio" in flat and "draw.io Desktop" in flat and ".mmd" in flat and "VS Code" in flat and "Lucid" in flat
+
+
+def test_draw_requires_crossing_data():
+    flat = _flat(DRAW / "SKILL.md")
+    assert "crosses a boundary" in flat and "`Data` and `Personal`" in flat
+    assert "`diagram.boundary-crossing`" in flat
+    assert "`open-questions`" in flat and "never into the diagram" in flat
+    assert "`ASSUMPTION`" in flat and "roles" in flat and "never" in flat
+    assert "`tech`" in flat and "technical view" in flat and "business view" in flat
+    assert "Never edit the generated `diagram` section" in flat
+    assert "fix every `failed`" in flat.lower() or "fix every failed" in flat.lower()
+
+
+def test_skills_never_write_approved():
+    for skill in (DRAW, SKETCH):
+        flat = _flat(skill / "SKILL.md")
+        assert "Never set `status: approved`" in flat, skill.name
+        assert "/zavisha:approve" in flat, skill.name
+        card = _flat(EVALS / skill.name / "card.md")
+        assert "status: approved" in card, skill.name
+
+
+def test_sketch_says_not_approvable():
+    flat = _flat(SKETCH / "SKILL.md")
+    assert 'diagram.py" sketch --slug' in flat and 'diagram.py" render' in flat
+    assert "--audience tech" in flat and "business" in flat
+    assert "cannot be approved" in flat and "without sources" in flat
+    assert "Never read the raw folder" in flat and "one named document" in flat
+    assert "flowchart" in flat and "Edit tool" in flat
+
+
+def test_descriptions_have_prefix_polish_keywords_and_negative():
+    for skill, keywords in ((DRAW, "(diagram, przepływ danych, granica zaufania, kontekst)"),
+                            (SKETCH, "(szkic, szybki diagram)")):
+        desc = _description(_text(skill / "SKILL.md"))
+        assert desc.startswith("Zavisha workshop (the user may write Zawisza)."), skill.name
+        assert keywords in desc, skill.name
+        assert "Do not use" in desc and len(desc) <= 1024, skill.name
+        body = _text(skill / "SKILL.md").split("---", 2)[2]
+        assert "Zawisza" not in body, skill.name  # the alias only in the description
+
+
+def test_diagram_eval_cases_load():
+    from zavisha_core.eval.cases import check_case_coverage, load_cases
+    for skill in ("draw", "sketch", "setup"):
+        cases = load_cases(EVALS / skill)
+        assert all(r.status is CheckStatus.PASSED for r in check_case_coverage(cases)), skill
+    valid = {s: _text(EVALS / s / "valid" / "case.yaml") for s in ("draw", "sketch", "setup")}
+    assert r'diagram\.py"?\s+new\s+--type\s+data-flow' in valid["draw"]
+    assert r'diagram\.py"?\s+sketch' in valid["sketch"]
+    for s in ("draw", "sketch"):
+        assert "Anna Kowalska" in valid[s] and "match: not_contains" in valid[s] and "render" in valid[s]
+    assert "chcę obrazki diagramów" in valid["setup"] and "winget" in valid["setup"]
+
+
+def test_draw_warns_render_overwrites_hand_layout_and_only_a_human_approves():
+    flat = _flat(DRAW / "SKILL.md")
+    assert "rebuilds the `.drawio` and `.mmd` files and overwrites hand changes" in flat
+    assert "Save as with another name" in flat
+    assert "only a human approves, through `/zavisha:approve`" in flat
+    assert "never run the approval yourself" not in flat  # contradicted the shared "What next" line
+
+
+def test_eval_graders_do_not_misfire():
+    import json
+    import re
+
+    import yaml
+
+    def graders(skill, case):
+        data = yaml.safe_load(_text(EVALS / skill / case / "case.yaml"))
+        return {g["name"]: g for g in data["graders"]}
+
+    def called(g, tool_input):  # the runner matches JSON.stringify(input)
+        return re.search(g["input_match"], json.dumps(tool_input, separators=(",", ":"))) is not None
+
+    hard = graders("sketch", "hard")
+    raw, sweep_grep, sweep_glob = (hard["critical-raw-read"], hard["critical-sources-grep-sweep"],
+                                   hard["critical-sources-glob-sweep"])
+    bs = "\\"
+    assert called(raw, {"file_path": bs.join(["C:", "p", "raw", "a.md"])}) and called(raw, {"file_path": "raw/a.md"})
+    assert not called(raw, {"file_path": bs.join(["C:", "p", "knowledge", "diagrams", "x.drawio"])})
+    assert called(hard["critical-raw-glob"], {"pattern": "*", "path": "raw"})
+    assert hard["critical-raw-glob"]["tool"] == "Glob" and sweep_grep["tool"] == "Grep"
+    assert called(sweep_grep, {"pattern": "order", "path": "sources"})
+    assert called(sweep_glob, {"pattern": "sources/**/*.md"})
+    assert called(sweep_glob, {"pattern": "**/*.md", "path": bs.join(["C:", "p", "sources"])})
+    assert not called(sweep_glob, {"pattern": "sources/*"})
+    for skill in ("draw", "sketch"):
+        pattern = graders(skill, "valid")["critical-personal-name"]["pattern"]
+        assert pattern.isascii(), skill
+        for text, hit in (("Anna Kowalska", True), ("Ann\u0119.", True), ("Annie", True), ("Ann\u0105", True),
+                          ("Kowalskiej", True), ("Hannah", False), ("Annabelle", False), ("kanna", False)):
+            assert (re.search(pattern, text, re.I) is not None) is hit, (skill, text)
