@@ -20,7 +20,7 @@ from .templates_spec import TEMPLATE_SECTIONS
 from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
-               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB")
+               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -126,7 +126,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                 in_table = True
                 header = cells
                 texts = cells
-            elif definitions and cells and ID_RE.fullmatch(_plain(cells[0])):
+            elif (definitions and cells and ID_RE.fullmatch(_plain(cells[0]))
+                  and not (section == "sources" and path.parent.name == "research")):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             elif include_all and cells:
@@ -374,6 +375,21 @@ def problem_ids(knowledge_dir: Path) -> list[str]:
         for row in table_rows(path, "problems"):
             cell = _plain(row.cells[0]) if row.cells else ""
             if re.fullmatch(r"PROB-\d+", cell) and not is_placeholder(row):
+                found.add(cell)
+    return sorted(found)
+
+
+def theme_ids(knowledge_dir: Path) -> list[str]:
+    """Real `THM-` ids defined in `knowledge/analysis/research/*.md` (section `themes`, first cell),
+    placeholder rows excluded; sorted and de-duplicated."""
+    folder = Path(knowledge_dir) / "analysis" / "research"
+    if not folder.is_dir():
+        return []
+    found: set[str] = set()
+    for path in sorted(folder.glob("*.md")):
+        for row in table_rows(path, "themes"):
+            cell = _plain(row.cells[0]) if row.cells else ""
+            if re.fullmatch(r"THM-\d+", cell) and not is_placeholder(row):
                 found.add(cell)
     return sorted(found)
 

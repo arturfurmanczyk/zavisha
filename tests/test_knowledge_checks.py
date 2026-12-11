@@ -19,6 +19,7 @@ from zavisha_core.knowledge_checks import (
     lint_knowledge,
     is_placeholder,
     problem_ids,
+    theme_ids,
     table_rows,
 )
 from zavisha_core.results import CheckStatus, exit_code
@@ -407,3 +408,27 @@ def test_goal_problem_no_data_citing_question_unverified(tmp_path):
     for cell in ("no data (Q-007)", "brak danych, zob. Q-007"):
         k = _goal_project(tmp_path / cell[:5].replace(" ", "_"), cell)
         assert [r.status for r in check_goal_problem(k)] == [CheckStatus.UNVERIFIED], cell
+
+
+_THEME_FILE = """---
+status: draft
+---
+<!-- section: themes -->
+## Themes
+
+| ID | Theme | Breadth | Evidence | Against |
+|----|-------|---------|----------|---------|
+{rows}
+"""
+
+
+def test_theme_ids(tmp_path):
+    k = tmp_path / "knowledge"
+    assert theme_ids(k) == []
+    d = k / "analysis" / "research"
+    d.mkdir(parents=True)
+    tpl = "| THM-NNN | <theme> | <n> of <N> | <ev> | <ref> |"
+    (d / "a.md").write_text(_THEME_FILE.format(rows="| THM-002 | B | 1 of 3 | e | r |\n" + tpl), encoding="utf-8")
+    (d / "b.md").write_text(_THEME_FILE.format(rows="| THM-001 | A | 2 of 3 | e | r |\n| THM-002 | B | 1 of 3 | e | r |"),
+                            encoding="utf-8")
+    assert theme_ids(k) == ["THM-001", "THM-002"]

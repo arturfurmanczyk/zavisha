@@ -21,7 +21,7 @@ Writes drafts only and never approves them. Does not write a requested solution 
 - Setting `status: approved` or `verified_by`.
 - A problem stated as a missing solution ("no CRM", "lack of an app"), or a goal that is a solution ("implement a CRM").
 - A cost, a current value, a target or a deadline the sources do not give, including one filled by a default.
-- A problem without an `S-` or `INT-` reference, or with a reference to a source that does not exist.
+- A problem without an `S-`, `INT-` or `THM-` reference, or with a reference to a source or theme that does not exist.
 - A role that is not in `domain.md#roles`, or an invented `ROLE-` id.
 - An edit of an approved `knowledge/product.md`, or a change to a cell of an existing goal other than an empty `Problem` cell.
 - A personal name in any text.
