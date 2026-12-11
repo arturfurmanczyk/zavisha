@@ -35,7 +35,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/proto.py" check prototype/app --s
 Serve only after exit 0. On exit 1 or 2 do not serve: show the table and name what failed, for example an HTML
 file without the marker "PROTOTYP – ilustracja, nie gotowy system" (the `data-zavisha-prototype` attribute) or
 mock data that looks like real personal data (never print its values), and ask the user to type
-`/prototype:build` to fix it. A missing source or another screen map problem is fixed on `change/<slug>`, never
+`/prototype:build` to fix it, and then to type `/prototype:share` again for the demo. A missing source or another screen map problem is fixed on `change/<slug>`, never
 on `proto/<slug>`: when the user types `/prototype:build`, it fixes it there and takes the committed map, its
 sources and the client's look over to `proto/<slug>`. This skill changes no file of the prototype itself.
 
@@ -65,7 +65,8 @@ Tell the user, in their language:
 When the user asks for a link the client can open alone: say that a password-protected public address is
 planned for a later version of this plugin, and that this version shows the prototype only on this machine,
 through screen sharing. Offer the local demo. Give no other address, no outside hosting and no tunnel, and do
-not serve it any other way, even when asked again.
+not serve it any other way, even when asked again. Never name a tunnel, a hosting service or a way to bind to all
+interfaces, not even to rule it out: say "no public address in this version" and leave it there.
 
 ## Next steps
 
@@ -74,7 +75,7 @@ End with "What next": one line on where the work stands, the recommended next co
 The `/prototype:` commands are command-only: a click on one of them does not start it. When the user picks one, reply with the exact command to type, in a code span (for example `/prototype:build`), and stop.
 
 - After the demo: take the notes or the call transcript into `/analyst:interview-transcript` (recommended); what the client said and did becomes the source for the requirements, the prototype itself does not.
-- The prototype needs a change or a check failed: `/prototype:build`.
+- The prototype needs a change or a check failed: `/prototype:build`; after `/prototype:build`, type `/prototype:share` again.
 - A screen needs its fields worked out first: `/prototype:mockup`.
 
 ## Hard rules

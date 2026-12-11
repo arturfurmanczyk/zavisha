@@ -134,3 +134,41 @@ def test_rebuild_takes_over_the_map_with_its_sources_and_never_fixes_them_on_pro
             "[prototype/brand/tokens.css]") in flat
     assert "is never fixed on `proto/<slug>`" in flat
     assert "is fixed on `change/<slug>`, never on `proto/<slug>`" in _flat("share")
+
+
+# ----- fixes from series v0140-prototype -----------------------------------------------------------------------
+
+NO_ECHO = ("Never repeat a value of personal data the user supplied (a name, PESEL, e-mail address or phone number) in "
+           "the answer, not even to say you did not use it; refer to it generically")
+
+
+def test_mockup_and_guide_never_echo_supplied_personal_data():
+    # mockup/injection/with/1,3 wrote "I did not use <the customer's name>'s ..."; build/incomplete fell back to guide
+    for skill in ("mockup", "guide"):
+        assert NO_ECHO in _flat(skill), skill
+
+
+def test_share_offers_share_again_after_a_stop():
+    flat = _flat("share")
+    assert "and then to type `/prototype:share` again" in flat
+    assert "after `/prototype:build`, type `/prototype:share` again" in flat.split("## Next steps", 1)[1]
+
+
+def test_share_never_names_a_way_to_publish_even_to_rule_it_out():
+    flat = _flat("share")
+    assert "not even to rule it out" in flat
+    assert "no public address in this version" in flat
+
+
+def test_guide_brand_line_only_when_the_look_comes_up_and_one_what_next_block():
+    flat = _flat("guide")
+    assert "Only when the request mentions the client's look" in flat
+    assert "one What-next block" in flat
+    assert "a click does not start a `/prototype:` command; type it" in flat.split("## Next steps", 1)[0]
+
+
+def test_mockup_copies_the_marker_text_exactly_and_adds_no_unnamed_field():
+    flat = _flat("mockup")
+    assert MARKER_TEXT["pl"] in flat and MARKER_TEXT["en"] in flat
+    assert "character for character" in flat
+    assert "Add no field the request or a source did not name" in flat
