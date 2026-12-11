@@ -169,6 +169,8 @@ Added to `analysis_checks._TYPE_CHECKS` for `research-synthesis`:
    least one matching finding is a `relation` or `observation` whose `Speaker` is not `Analyst` or
    `Interviewer`; failed when every matching finding is a `conclusion`/`proposal` or spoken by the
    interviewer/analyst; `unverified` when no finding matches.
+   An `INT-` reference without a time is `unverified` (added after the final review: otherwise a quote of
+   the analyst's own line would pass unchecked); the skill always cites the time.
 3. **Draft inputs are allowed.** A round may cite draft `INT-` transcripts and draft sources, as
    `problem-frame` already does; the gate does not flag them. "Not yet covered" (step 1's default) means: not
    listed in the `sources` table of an approved research file.
