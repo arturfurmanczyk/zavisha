@@ -17,7 +17,7 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
-from .diagram_import import ImportedView, read_drawio, read_mermaid, same_content
+from .diagram_import import EDITS_FILE, ImportedView, read_drawio, read_mermaid, same_content
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
 from .results import CheckResult, CheckStatus
@@ -295,6 +295,60 @@ def _rendered(art: Artifact) -> list[CheckResult]:
     return results + [_result("diagram.rendered", CheckStatus.PASSED, "generated files match the tables", path)]
 
 
+_EDIT_TOKEN = re.compile(r"EDIT-\d{3,}")
+_EDIT_ROW = re.compile(r"(?m)^[ \t]*\|[ \t]*(EDIT-\d{3,})[ \t]*\|")
+_SKETCH_TOKEN = re.compile(r"SKETCH:\s*\S")
+_LISTED = 10
+
+
+def _source_rows(art: Artifact) -> list[tuple[str, str]]:
+    """(label, Source) of every node, edge (`src->dst`) and group of a diagram; empty when its tables cannot be read."""
+    dtype = str(art.meta.get("diagram_type") or "")
+    if dtype not in DIAGRAM_TYPES:
+        return []
+    d, _ = parse_diagram(art.path, dtype)
+    return ([(n.id, n.source) for n in d.nodes] + [(f"{e.src}->{e.dst}", e.source) for e in d.edges]
+            + [(g.id, g.source) for g in d.groups])
+
+
+def _capped(items: list[str]) -> str:
+    more = len(items) - _LISTED
+    return ", ".join(items[:_LISTED]) + (f" and {more} more" if more > 0 else "")
+
+
+def sketch_sourced_rows(art: Artifact) -> list[str]:
+    """Labels of the rows whose Source is `SKETCH:<file>`."""
+    return [label for label, source in _source_rows(art) if _SKETCH_TOKEN.search(source)]
+
+
+def _source_rules(art: Artifact, root: Path) -> list[CheckResult]:
+    """`EDIT-NNN` must exist in edits.md (FAILED) and is listed; `SKETCH:` sources are listed (they block approval)."""
+    rows = _source_rows(art)
+    try:
+        known = set(_EDIT_ROW.findall((Path(root) / EDITS_FILE).read_text(encoding="utf-8")))
+    except (OSError, UnicodeDecodeError):
+        known = set()
+    unknown = sorted({t for _, s in rows for t in _EDIT_TOKEN.findall(s)} - known)
+    edited = [label for label, s in rows if _EDIT_TOKEN.search(s)]
+    sketched = sketch_sourced_rows(art)
+    out = []
+    if unknown:
+        out.append(_result("diagram.edit-ref", CheckStatus.FAILED,
+                           f"{', '.join(unknown)} not listed in {EDITS_FILE}; add the row or fix the Source", art.path))
+    else:
+        out.append(_result("diagram.edit-ref", CheckStatus.PASSED, f"every EDIT reference is in {EDITS_FILE}", art.path))
+    for check_id, labels, what, fix in (
+            ("diagram.edit-source", edited, "sourced by an EDIT (a hand change, not evidence)", ""),
+            ("diagram.sketch-source", sketched, "still sourced by a SKETCH",
+             "; replace with a source, ASSUMPTION or EDIT-NNN before approval")):
+        if labels:
+            out.append(_result(check_id, CheckStatus.UNVERIFIED, f"{len(labels)} row(s) {what}: {_capped(labels)}{fix}",
+                               art.path))
+        else:
+            out.append(_result(check_id, CheckStatus.PASSED, "no such rows", art.path))
+    return out
+
+
 def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
     """B1 checks of one diagram or sketch."""
     kind = art.meta.get("artifact")
@@ -311,5 +365,5 @@ def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
                                    art.path))
         return results
     if kind == "diagram":
-        return required_sections(art, list(DIAGRAM_SECTIONS)) + _rendered(art)
+        return required_sections(art, list(DIAGRAM_SECTIONS)) + _rendered(art) + _source_rules(art, root)
     return []

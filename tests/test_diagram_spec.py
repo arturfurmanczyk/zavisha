@@ -440,3 +440,49 @@ def test_new_member_of_a_group_with_nodes_below_it_still_passes(tmp_path):
         boxes = _boxes(_generated(path)[name].read_text(encoding="utf-8"))
         assert boxes["user"] == kept[name], name  # the hand layout survived, not the plain fallback
         assert "pay" in boxes
+
+
+def _write_edits(root, ids):
+    rows = "".join(f"| {i} | 2026-12-10 | a.drawio | added | user |\n" for i in ids)
+    d = root / "knowledge" / "diagrams"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "edits.md").write_text("# Edits\n\n| Id | Date | File | Change | By |\n|---|---|---|---|---|\n" + rows,
+                                encoding="utf-8")
+
+
+def _checked(tmp_path, nodes, ids=()):
+    root, path = _diagram(tmp_path, nodes=nodes)
+    if ids:
+        _write_edits(root, ids)
+    return check_diagram_artifact(parse_artifact(path), root)
+
+
+def test_edit_ref_must_exist(tmp_path):
+    nodes = [NODES[0], "| app | process | Shop app | shop |  | ROLE-003; EDIT-002 |",
+             "| db | store | Orders | shop | tech | EDIT-009 |"]
+    results = _checked(tmp_path, nodes, ids=["EDIT-002"])
+    failed = [r for r in results if r.check_id == "diagram.edit-ref"]
+    assert [r.status for r in failed] == [CheckStatus.FAILED]
+    assert "EDIT-009" in failed[0].message and "EDIT-002" not in failed[0].message
+    results = _checked(tmp_path / "x", nodes)  # no edits.md: every id unknown
+    assert "EDIT-002" in [r for r in results if r.check_id == "diagram.edit-ref"][0].message
+    results = _checked(tmp_path / "y", nodes, ids=["EDIT-002", "EDIT-009"])
+    assert _status(results, "diagram.edit-ref") == [CheckStatus.PASSED]
+
+
+def test_edit_source_listed_unverified(tmp_path):
+    nodes = [NODES[0], "| app | process | Shop app | shop |  | ROLE-003, EDIT-001 |", NODES[2]]
+    results = _checked(tmp_path, nodes, ids=["EDIT-001"])
+    r = [r for r in results if r.check_id == "diagram.edit-source"]
+    assert [x.status for x in r] == [CheckStatus.UNVERIFIED] and "app" in r[0].message
+    assert _status(_checked(tmp_path / "n", NODES), "diagram.edit-source") == [CheckStatus.PASSED]
+
+
+def test_sketch_source_listed_unverified(tmp_path):
+    nodes = [f"| n{i} | process | N{i} | shop |  | SKETCH:diagrams/s.md |" for i in range(12)]
+    results = _checked(tmp_path, nodes)
+    r = [r for r in results if r.check_id == "diagram.sketch-source"]
+    assert [x.status for x in r] == [CheckStatus.UNVERIFIED]
+    assert "n0" in r[0].message and "and 2 more" in r[0].message and "n11" not in r[0].message
+    assert "EDIT-NNN" in r[0].message
+    assert _status(_checked(tmp_path / "n", NODES), "diagram.sketch-source") == [CheckStatus.PASSED]
