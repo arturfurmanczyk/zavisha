@@ -24,6 +24,7 @@ from .analysis_spec import _result, _set_meta
 from .approval import bump_minor
 from .artifact import SECTION_RE, Artifact, parse_artifact
 from .chain import _atomic_write, _cell
+from .diagram_checks import _ID as _TABLE_ID
 from .diagram_checks import boundary_path
 from .diagram_mermaid import NOTE, RESERVED_IDS, _edge_label, view
 from .diagram_model import DIAGRAM_TYPES, PERSONAL_VALUES, Diagram, Edge, Group, Node, parse_diagram
@@ -530,6 +531,40 @@ def _unique(base: str, used: set[str]) -> str:
     return out
 
 
+def kind_for_shape(diagram_type: str, hint: str) -> tuple[str, bool]:
+    """(kind, known) for a drawn shape in a diagram of `diagram_type`; an unknown shape gets the type's default."""
+    shaped = _SHAPE_KINDS.get(diagram_type, {}).get(hint)
+    return (shaped or _DEFAULT_KINDS.get(diagram_type, "process")), bool(shaped)
+
+
+def tables_from_view(view_: ImportedView, diagram_type: str,
+                     source: str) -> tuple[list[Node], list[Edge], list[Group]]:
+    """Table rows for a whole imported view (promoting a sketch). An id the view carries is kept when it fits the
+    table id grammar and is unique, else it is slugged from the label (Ruling 5). Every row gets `source`; Audience,
+    Data and Personal stay empty. Raises ValueError when an edge ends at something that is not a node."""
+    ids: dict[str, str] = {}
+    used: set[str] = set()
+    items = [("g-", "group", g) for g in view_.groups] + [("n-", "node", n) for n in view_.nodes]
+    for _, _, item in items:  # keep the valid, unique ids first so that a slug never takes one of them
+        if item.zid and _TABLE_ID.match(item.zid) and item.zid not in used:
+            ids[key(item)] = item.zid
+            used.add(item.zid)
+    for prefix, fallback, item in items:
+        if key(item) not in ids:
+            ids[key(item)] = _unique(_slug(item.label, prefix, fallback), used)
+    groups = [Group(ids[key(g)], _norm(g.label), "boundary" if g.dashed else "group",
+                    ids.get(g.parent or "", ""), source, 0) for g in view_.groups]
+    nodes = [Node(ids[key(n)], kind_for_shape(diagram_type, n.kind_hint)[0], _norm(n.label),
+                  ids.get(n.group or "", ""), "", source, 0) for n in view_.nodes]
+    known = {key(n) for n in view_.nodes}
+    edges = []
+    for e in view_.edges:
+        if e.src not in known or e.dst not in known:
+            raise ValueError(f"an edge ends at '{e.src if e.src not in known else e.dst}', which is not a node")
+        edges.append(Edge(ids[e.src], ids[e.dst], _norm(e.label), "", "", "", source, 0))
+    return nodes, edges, groups
+
+
 def parse_edge_label(text: str, audience: str, crossing: bool) -> tuple[str, str | None, str | None]:
     """(label, data, personal) of an edge label in the format `_edge_label` writes (Ruling 4); `None` = absent.
 
@@ -731,8 +766,7 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             continue
         new_id = _unique(_slug(label, "n-", "node"), used)
         nid[key(f)] = new_id
-        shaped = _SHAPE_KINDS.get(d.type, {}).get(f.kind_hint)
-        kind = shaped or _DEFAULT_KINDS.get(d.type, "process")
+        kind, shaped = kind_for_shape(d.type, f.kind_hint)
         row = Node(new_id, kind, label, group, new_audience, "", 0)
         final_nodes[new_id] = row
         node_adds.append(Change("add", "node", new_id, f'add node {new_id} "{label}" ({kind}'

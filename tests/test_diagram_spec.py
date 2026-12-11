@@ -5,7 +5,8 @@ from datetime import date
 from pathlib import Path
 
 from zavisha_core.artifact import parse_artifact
-from zavisha_core.diagram_spec import check_diagram_artifact, create_diagram, create_sketch, render
+from zavisha_core.diagram_model import parse_diagram
+from zavisha_core.diagram_spec import check_diagram_artifact, create_diagram, create_sketch, promote_sketch, render
 from zavisha_core.results import CheckResult, CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
@@ -486,3 +487,75 @@ def test_sketch_source_listed_unverified(tmp_path):
     assert "n0" in r[0].message and "and 2 more" in r[0].message and "n11" not in r[0].message
     assert "EDIT-NNN" in r[0].message
     assert _status(_checked(tmp_path / "n", NODES), "diagram.sketch-source") == [CheckStatus.PASSED]
+
+
+PROMOTE = ('flowchart LR\n  customer(["Customer"])\n  subgraph shop ["Shop"]\n    web["Web shop"]\n    db[("Orders DB")]\n'
+           '  end\n  subgraph ext ["Partner"]\n    pay[["Payments"]]\n  end\n  customer -->|order| web\n  web --> db\n'
+           '  web -->|charge| pay\n')
+
+
+def test_promote_builds_tables_with_sketch_sources(tmp_path):
+    root, sketch = _sketch(tmp_path, PROMOTE)
+    src = "knowledge/diagrams/sketches/idea.md"
+    results = promote_sketch(root, sketch, "data-flow", "Order flow", TEMPLATES, TODAY)
+    assert [r.status for r in results if r.check_id == "diagram.promote"] == [CheckStatus.PASSED]
+    target = root / "knowledge" / "diagrams" / "order-flow.md"
+    assert parse_artifact(target).meta["inputs"] == [src]
+    d, _ = parse_diagram(target, "data-flow")
+    assert {n.id: (n.kind, n.group) for n in d.nodes} == {
+        "customer": ("actor", ""), "web": ("process", "shop"), "db": ("store", "shop"), "pay": ("external", "ext")}
+    assert {(e.src, e.dst, e.label) for e in d.edges} == {
+        ("customer", "web", "order"), ("web", "db", ""), ("web", "pay", "charge")}
+    assert {g.id: g.kind for g in d.groups} == {"shop": "group", "ext": "group"}
+    assert all(r.source == f"SKETCH:{src}" for r in (*d.nodes, *d.edges, *d.groups))
+    assert all(e.data == "" and e.personal == "" and e.audience == "all" for e in d.edges)
+    assert "order-flow.md" in (root / "knowledge" / "index.md").read_text(encoding="utf-8")
+    assert CheckStatus.PASSED in _status(render(target, root, None), "diagram.render")
+    checked = check_diagram_artifact(parse_artifact(target), root)
+    assert CheckStatus.UNVERIFIED in _status(checked, "diagram.sketch-source")
+
+
+def test_promote_dashed_subgraph_is_boundary_and_ids_are_slugged(tmp_path):
+    mm = ('flowchart LR\n  subgraph x ["Inside"]\n    1["Obsługa żądań"]\n  end\n  style x stroke-dasharray: 5\n'
+          '  2["Obsługa żądań"]\n  1 --> 2\n')
+    root, sketch = _sketch(tmp_path, mm)
+    assert CheckStatus.PASSED in _status(
+        promote_sketch(root, sketch, "context", "ctx", TEMPLATES, TODAY), "diagram.promote")
+    d, _ = parse_diagram(root / "knowledge" / "diagrams" / "ctx.md", "context")
+    assert {n.kind for n in d.nodes} == {"system"}
+    assert {n.id: n.group for n in d.nodes} == {"obsluga-zadan": "x", "obsluga-zadan-2": ""}
+    assert {(g.id, g.kind) for g in d.groups} == {("x", "boundary")}
+
+
+def test_promote_refuses_existing_target(tmp_path):
+    root, sketch = _sketch(tmp_path, PROMOTE)
+    assert CheckStatus.PASSED in _status(
+        promote_sketch(root, sketch, "data-flow", "d", TEMPLATES, TODAY), "diagram.promote")
+    target = root / "knowledge" / "diagrams" / "d.md"
+    before = target.read_bytes()
+    results = promote_sketch(root, sketch, "data-flow", "d", TEMPLATES, TODAY)
+    assert _status(results, "diagram.promote") == [CheckStatus.FAILED]
+    assert target.read_bytes() == before
+
+
+def test_promote_leaves_sketch_unchanged(tmp_path):
+    root, sketch = _sketch(tmp_path, PROMOTE)
+    before = sketch.read_bytes()
+    promote_sketch(root, sketch, "data-flow", "d", TEMPLATES, TODAY)
+    assert sketch.read_bytes() == before
+
+
+def test_promote_refusals_write_nothing(tmp_path):
+    root, sketch = _sketch(tmp_path, "flowchart LR\n  a --> b\n")
+    diagram, _ = create_diagram(root, "data-flow", "other", TEMPLATES, TODAY)
+    empty_root, empty = _sketch(tmp_path / "e", "")
+    bad_root, bad = _sketch(tmp_path / "b", "sequenceDiagram\n  A->>B: hi\n")
+    cases = [(root, diagram, "data-flow", "x"), (root, sketch, "sequence", "x"),
+             (empty_root, empty, "data-flow", "x"), (bad_root, bad, "data-flow", "x"),
+             (root, root / "knowledge" / "diagrams" / "missing.md", "data-flow", "x")]
+    for r, s, t, slug in cases:
+        before = sorted(p.name for p in (r / "knowledge" / "diagrams").rglob("*"))
+        results = promote_sketch(r, s, t, slug, TEMPLATES, TODAY)
+        assert _status(results, "diagram.promote") == [CheckStatus.FAILED], (s, t)
+        assert sorted(p.name for p in (r / "knowledge" / "diagrams").rglob("*")) == before
+        assert not (r / "knowledge" / "diagrams" / f"{slug}.md").exists()

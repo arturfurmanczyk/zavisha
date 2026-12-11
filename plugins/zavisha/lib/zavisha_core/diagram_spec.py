@@ -17,7 +17,8 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
-from .diagram_import import EDITS_FILE, ImportedView, read_drawio, read_mermaid, same_content
+from .diagram_import import (EDITS_FILE, ImportedView, read_drawio, read_mermaid, same_content, tables_from_view,
+                             write_tables)
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
 from .results import CheckResult, CheckStatus
@@ -70,7 +71,7 @@ def _create(root: Path, rel: str, template: Path, now: date, extra: dict[str, st
 
 
 def create_diagram(root: Path, diagram_type: str, slug: str, templates_dir: Path,
-                   now: date) -> tuple[Path, list[CheckResult]]:
+                   now: date, extra: dict[str, str] | None = None) -> tuple[Path, list[CheckResult]]:
     """knowledge/diagrams/<slug>.md from the template of its type. Never overwrites."""
     root = Path(root)
     if diagram_type not in DIAGRAM_TYPES:
@@ -79,7 +80,8 @@ def create_diagram(root: Path, diagram_type: str, slug: str, templates_dir: Path
     name = slugify(slug or "")
     if not name:
         return root, [_result("diagram.create", CheckStatus.FAILED, "a diagram needs a name (slug)")]
-    return _create(root, f"diagrams/{name}.md", Path(templates_dir) / f"{diagram_type}.md", now, {}, "diagram")
+    return _create(root, f"diagrams/{name}.md", Path(templates_dir) / f"{diagram_type}.md", now, extra or {},
+                   "diagram")
 
 
 def create_sketch(root: Path, slug: str, audience: str, templates_dir: Path,
@@ -94,6 +96,57 @@ def create_sketch(root: Path, slug: str, audience: str, templates_dir: Path,
         return root, [_result("diagram.create", CheckStatus.FAILED, "a sketch needs a name (slug)")]
     return _create(root, f"diagrams/sketches/{name}.md", Path(templates_dir) / "sketch.md", now,
                    {"audience": audience}, "diagram-sketch")
+
+
+def _refused(message: str, path: Path | None = None) -> list[CheckResult]:
+    return [_result("diagram.promote", CheckStatus.FAILED, message, path)]
+
+
+def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templates_dir: Path,
+                   now: date) -> list[CheckResult]:
+    """Ruling 12: a new diagram of `diagram_type` built from the sketch's Mermaid; every row has Source
+    `SKETCH:<sketch path from the project root>` and `inputs` lists the sketch. The sketch is not changed.
+    Nothing is written when any refusal applies."""
+    root = Path(root)
+    sketch = Path(sketch)
+    if diagram_type not in DIAGRAM_TYPES:
+        return _refused(f"unknown diagram type '{diagram_type}'; known: {', '.join(DIAGRAM_TYPES)}")
+    name = slugify(slug or "")
+    if not name:
+        return _refused("a diagram needs a name (slug)")
+    target = root / "knowledge" / "diagrams" / f"{name}.md"
+    if target.exists():
+        return _refused(f"knowledge/diagrams/{name}.md already exists; refusing to overwrite", target)
+    try:
+        rel = (sketch if sketch.is_absolute() else root / sketch).resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return _refused(f"the sketch {sketch} is outside the project", sketch)
+    if not sketch.is_file():
+        return _refused(f"sketch {rel} not found", sketch)
+    art = parse_artifact(sketch)
+    if art.meta.get("artifact") != "diagram-sketch":
+        return _refused(f"{rel} is not a diagram sketch (artifact: diagram-sketch)", sketch)
+    block = _sketch_block(art)
+    if block is None:
+        return _refused(f"the sketch {rel} has no Mermaid flowchart to promote", sketch)
+    source = f"SKETCH:{rel}"
+    try:
+        nodes, edges, groups = tables_from_view(read_mermaid(block), diagram_type, source)
+        if not nodes:
+            return _refused(f"the sketch {rel} has no nodes to promote", sketch)
+        template = Path(templates_dir) / f"{diagram_type}.md"
+        if template.is_file():  # dry run: the template must have the tables before anything is created
+            write_tables(_read(template), nodes, edges, groups)
+    except ValueError as exc:
+        return _refused(f"the sketch {rel} cannot be promoted: {exc}", sketch)
+    path, results = create_diagram(root, diagram_type, name, templates_dir, now, {"inputs": f"[{rel}]"})
+    if results[0].status is not CheckStatus.PASSED:
+        return [_result("diagram.promote", CheckStatus.FAILED, results[0].message, path)]
+    _write(path, write_tables(_read(path), nodes, edges, groups))
+    return [_result("diagram.promote", CheckStatus.PASSED,
+                    f"promoted {rel} into knowledge/diagrams/{name}.md: {len(nodes)} node(s), {len(edges)} edge(s), "
+                    f"{len(groups)} group(s), all sourced {source}; replace the sources before approval", path),
+            *results]
 
 
 # --- what render writes ------------------------------------------------------------------------------
