@@ -138,3 +138,106 @@ def test_duplicate_zavisha_id_reads_as_new():
     assert got.has_ids is True
     assert [(n.zid, key(n)) for n in got.nodes] == [("a", "a"), ("b", "b"), (None, "cell:copy")]
     assert [(e.zid, e.src, e.dst) for e in got.edges] == [("a->b", "a", "b"), (None, "cell:copy", "b")]
+
+
+# --- Mermaid reader ---------------------------------------------------------------------------------
+
+from test_diagram_drawio import d as _d, e as _e, g as _g, n as _n  # noqa: E402
+from zavisha_core.diagram_import import read_mermaid  # noqa: E402
+from zavisha_core.diagram_mermaid import to_mermaid  # noqa: E402
+
+
+@pytest.mark.parametrize("audience", ["tech", "business"])
+def test_mermaid_round_trip(audience):
+    d = sample()
+    v = view(d, audience)
+    got = read_mermaid(to_mermaid(d, audience))
+    assert got.has_ids is True and got.source_format == "mmd"
+    nodes = {n.zid: n for n in got.nodes}
+    assert set(nodes) == {n.id for n in v.nodes}
+    for n in v.nodes:
+        assert nodes[n.id].label == (n.name or n.id)
+        assert nodes[n.id].kind_hint == _HINT.get(n.kind, "rect")
+        assert nodes[n.id].group == (n.group or None)
+        assert nodes[n.id].box is None
+    groups = {g.zid: g for g in got.groups}
+    assert set(groups) == {g.id for g in v.groups}
+    for g in v.groups:
+        assert groups[g.id].label == (g.name or g.id)
+        assert groups[g.id].dashed == (g.kind == "boundary")
+        assert groups[g.id].parent == (g.parent or None)
+    assert [e.zid for e in got.edges] == [e.zid for e in edge_geometry(d, audience)]
+    assert all(e.points == () for e in got.edges)
+    by_zid = {e.zid: e for e in got.edges}
+    if audience == "business":
+        assert by_zid["c->x"].label == "out: pseudonymised data"
+    assert by_zid["a->b"].label == ("send" if audience == "business" else "send \u00b7 text")
+    assert by_zid["b->c"].label == "" and by_zid["b->c#2"].label == "again"
+
+
+def test_mermaid_round_trip_escapes_and_reserved_ids():
+    d = _d([_n("end", "process", name='Say "hi" <b> | #35; & more'), _n("style", "store")], [_e("end", "style")], [])
+    got = read_mermaid(to_mermaid(d, "tech"))
+    assert [n.zid for n in got.nodes] == ["end", "style"]
+    assert got.nodes[0].label == 'Say "hi" <b> | #35; & more'
+    assert got.edges[0].zid == "end->style" and (got.edges[0].src, got.edges[0].dst) == ("end", "style")
+
+
+def test_mermaid_flowchart_basics():
+    text = """%% a comment
+flowchart TD
+  A --> B
+  A -- text --> C
+  A -.-> D
+  A ==> E
+  B -->|"quoted"| F
+  C -->|bare| G[Seven]
+  classDef k stroke-width:1px
+  class A,B k
+  style A fill:#fff
+  linkStyle 0 stroke:red
+  subgraph S [Sub]
+    direction LR
+    H(["Round"])
+  end
+  H --> I[("Db")]
+"""
+    got = read_mermaid(text)
+    assert got.has_ids is False and got.source_format == "mmd"
+    assert [n.zid for n in got.nodes] == ["A", "B", "C", "D", "E", "F", "G", "H", "I"]
+    by = {n.zid: n for n in got.nodes}
+    assert by["A"].label == "A" and by["G"].label == "Seven"
+    assert by["H"].kind_hint == "round" and by["I"].kind_hint == "cylinder" and by["H"].group == "S"
+    assert by["I"].group is None
+    assert [(g.zid, g.label, g.dashed) for g in got.groups] == [("S", "Sub", False)]
+    assert [(e.src, e.dst, e.label) for e in got.edges] == [
+        ("A", "B", ""), ("A", "C", "text"), ("A", "D", ""), ("A", "E", ""), ("B", "F", "quoted"),
+        ("C", "G", "bare"), ("H", "I", "")]
+    assert [e.zid for e in got.edges][:2] == ["A->B", "A->C"]
+
+
+def test_mermaid_chain_and_repeated_edges():
+    got = read_mermaid("graph LR\n  a --> b --> c\n  a --> b\n")
+    assert [e.zid for e in got.edges] == ["a->b", "b->c", "a->b#2"]
+
+
+def test_mermaid_dashed_nested_subgraphs():
+    text = "flowchart LR\n  subgraph o[\"Out\"]\n    subgraph i[\"In\"]\n      x\n    end\n  end\n  style o stroke-dasharray: 5 5\n"
+    got = read_mermaid(text)
+    groups = {g.zid: g for g in got.groups}
+    assert groups["o"].dashed and not groups["i"].dashed and groups["i"].parent == "o"
+    assert got.nodes[0].group == "i"
+
+
+@pytest.mark.parametrize("text, needle", [("flowchart LR\n  A -->\n", "line 2"),
+                                          ("flowchart LR\n  A --> B\n  ???\n", "line 3"),
+                                          ("flowchart LR\n  end\n", "line 2"),
+                                          ("flowchart LR\n  subgraph s\n  A\n", "subgraph")])
+def test_mermaid_unreadable_line(text, needle):
+    with pytest.raises(ValueError, match=needle):
+        read_mermaid(text)
+
+
+def test_mermaid_only_flowchart():
+    with pytest.raises(ValueError, match="only flowchart is read"):
+        read_mermaid("sequenceDiagram\n  A->>B: hi\n")

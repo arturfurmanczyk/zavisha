@@ -17,6 +17,7 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
+from .diagram_import import read_mermaid
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
 from .results import CheckResult, CheckStatus
@@ -146,6 +147,11 @@ def _sketch_block_result(art: Artifact, block: str | None) -> CheckResult:
     if block is None:
         return _result("diagram.sketch-block", CheckStatus.FAILED,
                        "the diagram section has no Mermaid flowchart; write one in the ```mermaid block", art.path)
+    try:
+        read_mermaid(block)
+    except ValueError as exc:
+        return _result("diagram.sketch-block", CheckStatus.FAILED,
+                       f"the Mermaid block cannot be read ({exc}); fix it in the ```mermaid block", art.path)
     return _result("diagram.sketch-block", CheckStatus.PASSED, "the sketch has a Mermaid block", art.path)
 
 
@@ -183,7 +189,7 @@ def _render_sketch(art: Artifact, renderer: PictureExporter | None) -> list[Chec
     path = art.path
     block = _sketch_block(art)
     results = [_sketch_block_result(art, block)]
-    if block is None:
+    if block is None or results[0].status is CheckStatus.FAILED:
         return results
     target = path.parent / f"{path.stem}.mmd"
     _atomic_write(target, f"{SKETCH_NOTE}\n{block}")

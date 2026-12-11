@@ -14,6 +14,8 @@ import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass, field
 
+from .diagram_mermaid import NOTE, RESERVED_IDS
+
 _Box = tuple[float, float, float, float]  # x, y, width, height
 
 
@@ -256,4 +258,187 @@ def read_drawio(text: str) -> ImportedView:
         view.edges.append(ImportedEdge(c.zid, src, dst, _plain(c.label, c.html),
                                        tuple((x + ox, y + oy) for x, y in c.points)))
     view.has_ids = has_ids
+    return view
+
+
+# --- Mermaid -----------------------------------------------------------------------------------------
+
+_ID = r"[\w\u0080-\uffff]+"
+_ID_RE = re.compile(_ID)
+_ENTITY = re.compile(r"#(\w+);")
+_ENTITIES = {"35": "#", "amp": "&", "quot": '"', "124": "|", "lt": "<", "gt": ">"}
+# (opening, closing, kind_hint); the longer openings come first
+_SHAPES = (("([", "])", "round"), ("[(", ")]", "cylinder"), ("[[", "]]", "external"), ("((", "))", "rect"),
+           ("[", "]", "rect"), ("(", ")", "rect"), ("{", "}", "rect"), (">", "]", "rect"))
+_PLAIN_LINK = re.compile(r"<?(?:-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-)")
+_TEXT_LINKS = tuple(re.compile(p) for p in (r"--\s+(.+?)\s+(?:-->|---)", r"-\.\s+(.+?)\s+\.->",
+                                            r"==\s+(.+?)\s+(?:==>|===)"))
+_SKIPPED = ("classdef", "class", "linkstyle", "click", "direction", "accTitle", "accDescr")
+_MERMAID_DIRS = ("LR", "RL", "TB", "TD", "BT")
+
+
+def _unescape(text: str) -> str:
+    return _ENTITY.sub(lambda m: _ENTITIES.get(m.group(1), m.group(0)), text)
+
+
+def _plain_id(mid: str) -> str:
+    """Table id of a Mermaid id: the `_` the writer adds to a reserved flowchart word is taken off again."""
+    return mid[:-1] if mid.endswith("_") and mid[:-1].lower() in RESERVED_IDS else mid
+
+
+def _label(raw: str) -> str:
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        raw = raw[1:-1]
+    return _unescape(raw)
+
+
+class _MermaidReader:
+    def __init__(self) -> None:
+        self.nodes: dict[str, list] = {}  # id -> [label, kind_hint, group]
+        self.groups: dict[str, list] = {}  # id -> [label, dashed, parent]
+        self.edges: list[tuple[str, str, str]] = []
+        self.stack: list[str] = []
+
+    def node(self, text: str, pos: int) -> tuple[str, int] | None:
+        m = _ID_RE.match(text, pos)
+        if m is None:
+            return None
+        nid, pos = _plain_id(m.group()), m.end()
+        label, hint = None, "rect"
+        for opening, closing, shape in _SHAPES:
+            if not text.startswith(opening, pos):
+                continue
+            start = pos + len(opening)
+            if text.startswith('"', start):
+                end_quote = text.find('"', start + 1)
+                if end_quote < 0 or not text.startswith(closing, end_quote + 1):
+                    raise ValueError(f"unclosed label of {nid}")
+                label, pos = text[start + 1:end_quote], end_quote + 1 + len(closing)
+            else:
+                end = text.find(closing, start)
+                if end < 0:
+                    raise ValueError(f"unclosed label of {nid}")
+                label, pos = text[start:end], end + len(closing)
+            hint = shape
+            break
+        cls = re.compile(r":::[\w-]+").match(text, pos)
+        if cls:
+            pos = cls.end()
+        entry = self.nodes.get(nid)
+        group = self.stack[-1] if self.stack else None
+        if entry is None:
+            self.nodes[nid] = [nid, "rect", group]
+            entry = self.nodes[nid]
+        elif entry[2] is None and group is not None:
+            entry[2] = group
+        if label is not None:
+            entry[0], entry[1] = _unescape(label.strip()), hint
+        return nid, pos
+
+    def link(self, text: str, pos: int) -> tuple[str, int] | None:
+        m = _PLAIN_LINK.match(text, pos)
+        label = ""
+        if m:
+            pos = m.end()
+            bar = re.compile(r'\s*\|\s*("[^"]*"|[^|]*)\|').match(text, pos)
+            if bar:
+                label, pos = _label(bar.group(1)), bar.end()
+            return label, pos
+        for rx in _TEXT_LINKS:
+            m = rx.match(text, pos)
+            if m:
+                return _label(m.group(1)), m.end()
+        return None
+
+    def statement(self, line: str) -> None:
+        pos = 0
+        first = self.node(line, pos)
+        if first is None:
+            raise ValueError(f"cannot read {line!r}")
+        prev, pos = first
+        while True:
+            while pos < len(line) and line[pos] == " ":
+                pos += 1
+            if pos >= len(line):
+                return
+            lk = self.link(line, pos)
+            if lk is None:
+                raise ValueError(f"cannot read {line[pos:]!r}")
+            label, pos = lk
+            while pos < len(line) and line[pos] == " ":
+                pos += 1
+            nxt = self.node(line, pos)
+            if nxt is None:
+                raise ValueError("an arrow needs a node after it")
+            self.edges.append((prev, nxt[0], label))
+            prev, pos = nxt
+
+    def subgraph(self, rest: str) -> None:
+        m = re.fullmatch(rf"({_ID})\s*\[(.*)\]", rest)
+        if m:
+            gid, label = _plain_id(m.group(1)), _label(m.group(2))
+        else:
+            gid = label = _label(rest)
+            if not gid:
+                raise ValueError("a subgraph needs a name")
+            if not re.fullmatch(_ID, gid):
+                gid = re.sub(r"\s+", "_", gid)
+        self.groups.setdefault(gid, [label, False, self.stack[-1] if self.stack else None])
+        self.stack.append(gid)
+
+
+def read_mermaid(text: str) -> ImportedView:
+    """Read a Mermaid `flowchart`/`graph` into a view (ids are the Mermaid ids, no boxes).
+
+    ValueError `line N: ...` for a line it cannot read; only flowcharts are read."""
+    reader = _MermaidReader()
+    seen_header = False
+    has_ids = False
+    dashed: set[str] = set()
+    for number, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        line = raw.strip()
+        if line.startswith(NOTE[:len("%% generated by diagram.py")]):
+            has_ids = True
+        if not line or line.startswith("%%"):
+            continue
+        line = line.rstrip(";").strip()
+        if not seen_header:
+            m = re.fullmatch(r"(?:flowchart|graph)(?:\s+(\w+))?", line)
+            if m is None or (m.group(1) and m.group(1) not in _MERMAID_DIRS):
+                raise ValueError(f"line {number}: only flowchart is read")
+            seen_header = True
+            continue
+        word = line.split(None, 1)[0]
+        try:
+            if word == "end":
+                if not reader.stack:
+                    raise ValueError("'end' without a subgraph")
+                reader.stack.pop()
+            elif word == "subgraph":
+                reader.subgraph(line[len(word):].strip())
+            elif word == "style":
+                parts = line.split(None, 2)
+                if len(parts) == 3 and "stroke-dasharray" in parts[2]:
+                    dashed.add(_plain_id(parts[1]))
+            elif word.lower() in (w.lower() for w in _SKIPPED):
+                continue
+            else:
+                reader.statement(line)
+        except ValueError as exc:
+            raise ValueError(f"line {number}: {exc}") from exc
+    if not seen_header:
+        raise ValueError("line 1: only flowchart is read")
+    if reader.stack:
+        raise ValueError(f"line {len(text.splitlines())}: subgraph '{reader.stack[-1]}' is not closed with 'end'")
+    view = ImportedView(has_ids=has_ids, source_format="mmd")
+    for gid, (label, _, parent) in reader.groups.items():
+        view.groups.append(ImportedGroup(gid, label, gid in dashed, parent, None, gid))
+    for nid, (label, hint, group) in reader.nodes.items():
+        view.nodes.append(ImportedNode(nid, label, hint, group, None, nid))
+    used: dict[str, int] = {}
+    for src, dst, label in reader.edges:
+        base = f"{src}->{dst}"
+        used[base] = used.get(base, 0) + 1
+        view.edges.append(ImportedEdge(base if used[base] == 1 else f"{base}#{used[base]}", src, dst, label, ()))
     return view

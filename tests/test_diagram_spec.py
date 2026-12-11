@@ -312,3 +312,13 @@ def test_rebuilt_warning_in_section_and_rendered_message(tmp_path):
     res = [r for r in check_diagram_artifact(parse_artifact(path), root) if r.check_id == "diagram.rendered"]
     assert [r.status for r in res] == [CheckStatus.FAILED]
     assert "overwrites hand changes" in res[0].message and "Save as" in res[0].message
+
+
+def test_sketch_block_must_parse(tmp_path):
+    root, path = _sketch(tmp_path, mermaid="flowchart LR\n  A -->\n")
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.sketch-block") == [CheckStatus.FAILED]
+    results = render(path, root, None)
+    assert _status(results, "diagram.sketch-block") == [CheckStatus.FAILED]
+    assert not (path.parent / "idea.mmd").exists()
+    root2, ok = _sketch(tmp_path / "ok")
+    assert _status(check_diagram_artifact(parse_artifact(ok), root2), "diagram.sketch-block") == [CheckStatus.PASSED]
