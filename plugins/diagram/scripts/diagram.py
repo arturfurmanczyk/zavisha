@@ -22,6 +22,7 @@ import argparse
 import os
 import sys
 import re
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -100,7 +101,7 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
         return [art]
     kind = art.meta.get("artifact")
     try:
-        text = file.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        text = file.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
     except (OSError, UnicodeDecodeError) as exc:
         return [CheckResult(check, CheckStatus.FAILED, f"cannot read {file.name}: {exc}", str(file))]
     if kind == "diagram-sketch":
@@ -108,6 +109,12 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
             return [CheckResult(check, CheckStatus.FAILED,
                                 "a sketch has no .drawio; import a .mmd file or promote the sketch", str(target))]
         if not apply:
+            block = "\n".join(ln for ln in text.split("\n") if not ln.lstrip().startswith("%% generated"))
+            try:
+                read_mermaid(block)
+            except ValueError as exc:
+                return [CheckResult(check, CheckStatus.FAILED,
+                                    f"the Mermaid file cannot be read ({exc}); nothing written", str(target))]
             print("the Mermaid block of the sketch would be replaced by this file")
             return [CheckResult(check, CheckStatus.PASSED, "sketch block would be replaced; nothing written", str(target))]
         return replace_sketch_block(target, text)
@@ -128,11 +135,18 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
         return broken
     diff = diff_view(d, view, imported)
     if apply:
+        outside = False
         try:
             source = file.resolve().relative_to(root.resolve()).as_posix()
         except ValueError:
-            source = file.as_posix()
-        return apply_difference(target, root, diff, source, args.by, date.today(), TEMPLATES)
+            source, outside = file.name, True  # never record a local absolute path
+        results = apply_difference(target, root, diff, source, args.by, date.today(), TEMPLATES)
+        if outside and results and results[-1].status is CheckStatus.PASSED and "applied" in results[-1].message \
+                and "layout only" not in results[-1].message:
+            last = results[-1]
+            results[-1] = replace(last, message=f"{last.message}; the file is outside the project, "
+                                                f"so edits.md records only its name '{file.name}'")
+        return results
     for line in describe(diff):
         print(line)
     note = reopen_note(art.meta, target.name)

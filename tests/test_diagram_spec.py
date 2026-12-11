@@ -559,3 +559,18 @@ def test_promote_refusals_write_nothing(tmp_path):
         assert _status(results, "diagram.promote") == [CheckStatus.FAILED], (s, t)
         assert sorted(p.name for p in (r / "knowledge" / "diagrams").rglob("*")) == before
         assert not (r / "knowledge" / "diagrams" / f"{slug}.md").exists()
+
+
+def test_edit_and_sketch_tokens_need_word_boundaries(tmp_path):
+    nodes = [NODES[0], "| app | process | Shop app | shop |  | XEDIT-001 |",
+             "| db | store | Orders | shop | tech | XSKETCH:diagrams/s.md |"]
+    results = _checked(tmp_path, nodes)
+    assert _status(results, "diagram.edit-ref") == [CheckStatus.PASSED]
+    assert _status(results, "diagram.edit-source") == [CheckStatus.PASSED]
+    assert _status(results, "diagram.sketch-source") == [CheckStatus.PASSED]
+
+
+def test_unreadable_sketch_block_message_says_how_to_fix_it(tmp_path):
+    root, path = _sketch(tmp_path, mermaid="flowchart LR\n  A -->\n")
+    r = [x for x in check_diagram_artifact(parse_artifact(path), root) if x.check_id == "diagram.sketch-block"][0]
+    assert "fix it in the ```mermaid block" in r.message and "flowchart nodes, edges and subgraphs only" in r.message

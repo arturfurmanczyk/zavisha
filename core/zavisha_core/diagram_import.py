@@ -1056,6 +1056,9 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
             if section not in tables:
                 raise _NotApplied(f"the artifact has no {section} table for {c.element} {c.key}; "
                                   "add the section from the template")
+            if "source" not in tables[section].header:
+                raise _NotApplied(f"the {section} table has no Source column, so the EDIT id of {c.element} {c.key} "
+                                  "would be lost; add the column from the template")
             appended[section].append(_row_text(tables[section].header,
                                                {**_values(c.row), "Source": sources[id(c)]}))  # type: ignore[arg-type]
             continue
@@ -1075,6 +1078,10 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
             raise _NotApplied(f"{c.element} {c.key} is both changed and removed")
         new, old = _values(c.row), _values(fresh)  # type: ignore[arg-type]
         cells = {col: new[col] for col in _EDITED[c.element] if new[col] != old[col]}
+        lost = [col for col in cells if col.lower() not in tables[section].header]
+        if lost:
+            raise _NotApplied(f"the {section} table has no {', '.join(lost)} column for {c.element} {c.key}; "
+                              "add the column from the template")
         if cells:
             updates.setdefault(idx, {}).update(cells)
             header_of[idx] = tables[section].header
@@ -1148,7 +1155,7 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
     d, problems = parse_diagram(path, dtype)
     broken = [r for r in problems if r.status is CheckStatus.FAILED]
     if broken:
-        return [*broken, *fail("the tables cannot be read")]
+        return [*broken, *fail("the tables cannot be read: " + "; ".join(r.message for r in broken))]
 
     edits_path = root / EDITS_FILE
     adds = [c for c in applied if c.action == "add"]

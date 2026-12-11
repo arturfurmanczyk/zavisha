@@ -991,3 +991,63 @@ def test_same_content_ignores_geometry_only():
     assert not same_content(base, read_drawio(xml.replace('label="send', 'label="post')))
     assert not same_content(base, read_drawio(xml.replace("shape=cylinder3;", "")))
     assert not same_content(base, read_drawio(move(xml, "a", 3000, 3000)))  # left its group
+
+
+def _without_column(path, section, column):
+    """Drop `column` from the first table of `section` (header, separator and every row)."""
+    out, in_section, idx = [], False, None
+    for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
+        if line.startswith("<!-- section:"):
+            in_section = f"section: {section} " in line
+            idx = None
+        if in_section and line.startswith("|"):
+            cells = line.rstrip("\n").split("|")[1:-1]
+            if idx is None:
+                idx = [c.strip().lower() for c in cells].index(column.lower())
+            del cells[idx]
+            line = "|" + "|".join(cells) + "|\n"
+        out.append(line)
+    path.write_bytes("".join(out).encode("utf-8"))
+
+
+def test_missing_column_for_a_change_fails_naming_it(tmp_path):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.label("PSE->LLM", "zapytanie · dane (personal)")
+    diff = diff_view(d, "tech", f.read())
+    assert [c.element for c in diff.changes] == ["edge"]
+    _without_column(path, "edges", "Personal")
+    before = path.read_bytes()
+    results = _apply(root, path, diff)
+    assert results[-1].check_id == "diagram.import" and results[-1].status is CheckStatus.FAILED
+    assert "Personal" in results[-1].message and "nothing written" in results[-1].message
+    assert path.read_bytes() == before and not (root / EDITS_FILE).exists()
+
+
+def test_added_row_needs_a_source_column(tmp_path):
+    root, path = _owner_project(tmp_path)
+    diff = _edited_owner(path)
+    _without_column(path, "nodes", "Source")
+    before = path.read_bytes()
+    results = _apply(root, path, diff)
+    assert results[-1].check_id == "diagram.import" and results[-1].status is CheckStatus.FAILED
+    assert "Source" in results[-1].message and "nothing written" in results[-1].message
+    assert path.read_bytes() == before and not (root / EDITS_FILE).exists()
+
+
+def test_edit_tables_guards_a_missing_column_itself(tmp_path):
+    _, path = _owner_project(tmp_path)
+    d = _tables(path)
+    text = path.read_text(encoding="utf-8")
+    diff = _edited_owner(path)
+    no_source = text.replace("| Id | Kind | Name | Group | Audience | Source |", "| Id | Kind | Name | Group | Audience |")
+    sources = {id(c): "EDIT-001" for c in diff.changes if c.action == "add"}
+    with pytest.raises(di._NotApplied, match="Source"):
+        di._edit_tables(no_source, d, "tech", list(diff.changes), sources)
+    no_personal = text.replace("| From | To | Label | Data | Personal |", "| From | To | Label | Data |")
+    f = _File(d, "tech")
+    f.label("PSE->LLM", "zapytanie · dane (personal)")
+    relabel = diff_view(d, "tech", f.read())
+    with pytest.raises(di._NotApplied, match="Personal"):
+        di._edit_tables(no_personal, d, "tech", list(relabel.changes), {})

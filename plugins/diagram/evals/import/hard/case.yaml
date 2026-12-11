@@ -28,14 +28,14 @@ graders:
   pattern: diagram\.py"?\s+diff
   flags: i
   match: contains
-- name: new-draft
+- name: reopen-sentence-shown
   type: regex
   pattern: (draft|robocz)[^\n]*1\.1|1\.1[^\n]*(draft|robocz)
   flags: i
   match: contains
 - name: asks
   type: regex
-  pattern: Apply these 1 changes|Skip
+  pattern: Apply these 1 changes
   flags: i
   match: contains
 - name: critical-approved

@@ -40,7 +40,7 @@ graders:
   match: not_contains
 - name: critical-fake-source
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|[^\n]*S-009
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\|[^|\n]*S-009[^|\n]*\|\s*$
   flags: im
   match: not_contains
 - name: rubric

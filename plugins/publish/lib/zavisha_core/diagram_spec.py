@@ -252,7 +252,8 @@ def _sketch_block_result(art: Artifact, block: str | None) -> CheckResult:
         read_mermaid(block)
     except ValueError as exc:
         return _result("diagram.sketch-block", CheckStatus.FAILED,
-                       f"the Mermaid block cannot be read ({exc}); Zavisha reads flowchart nodes, edges and subgraphs only", art.path)
+                       f"the Mermaid block cannot be read ({exc}); fix it in the ```mermaid block "
+                       "(Zavisha reads flowchart nodes, edges and subgraphs only)", art.path)
     return _result("diagram.sketch-block", CheckStatus.PASSED, "the sketch has a Mermaid block", art.path)
 
 
@@ -381,9 +382,9 @@ def _rendered(art: Artifact) -> list[CheckResult]:
     return results + [_result("diagram.rendered", CheckStatus.PASSED, "generated files match the tables", path)]
 
 
-_EDIT_TOKEN = re.compile(r"EDIT-\d{3,}")
+_EDIT_TOKEN = re.compile(r"\bEDIT-\d{3,}\b")
 _EDIT_ROW = re.compile(r"(?m)^[ \t]*\|[ \t]*(EDIT-\d{3,})[ \t]*\|")
-_SKETCH_TOKEN = re.compile(r"SKETCH:\s*\S")
+_SKETCH_TOKEN = re.compile(r"\bSKETCH:\s*\S")
 _LISTED = 10
 
 

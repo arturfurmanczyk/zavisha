@@ -220,3 +220,55 @@ def test_promote_cli(tmp_path, capsys):
     assert "SKETCH:knowledge/diagrams/sketches/idea.md" in text
     assert cli.main(["promote", "knowledge/diagrams/sketches/idea.md", "--type", "data-flow", "--slug", "Idea flow",
                      "--root", str(root)]) == 1
+
+
+def test_import_drops_a_byte_order_mark(tmp_path, capsys):
+    cli = _cli()
+    root, path = _rendered(cli, tmp_path)
+    mmd = _edited_mmd(path)
+    mmd.write_bytes(b"\xef\xbb\xbf" + mmd.read_bytes())
+    assert cli.main(["diff", str(mmd), "--root", str(root)]) == 0
+    assert "Orders DB" in capsys.readouterr().out
+    assert cli.main(["import", str(mmd), "--apply", "--root", str(root)]) == 0
+    assert "Orders DB" in path.read_text(encoding="utf-8")
+    # the same for a .drawio
+    root2, path2 = _rendered(cli, tmp_path / "two")
+    drawio = path2.parent / "of.tech.drawio"
+    drawio.write_text(drawio.read_text(encoding="utf-8").replace('label="Shop app"', 'label="Shop application"'),
+                      encoding="utf-8")
+    drawio.write_bytes(b"\xef\xbb\xbf" + drawio.read_bytes())
+    assert cli.main(["import", str(drawio), "--apply", "--root", str(root2)]) == 0
+    assert "Shop application" in path2.read_text(encoding="utf-8")
+
+
+def test_sketch_diff_validates_the_mermaid_file(tmp_path, capsys):
+    cli = _cli()
+    root = _project(tmp_path)
+    cli.main(["sketch", "--slug", "idea", "--root", str(root)])
+    sk = root / "knowledge" / "diagrams" / "sketches" / "idea.md"
+    bad = tmp_path / "bad.mmd"
+    bad.write_text("sequenceDiagram\n  a->>b: hi\n", encoding="utf-8")
+    good = tmp_path / "good.mmd"
+    good.write_text("flowchart LR\n  a[A] --> b[B]\n", encoding="utf-8")
+    args = ["--into", str(sk), "--view", "business", "--root", str(root)]
+    capsys.readouterr()
+    assert cli.main(["diff", str(bad), *args]) == 1
+    out = capsys.readouterr().out
+    assert "cannot be read" in out and "would be replaced" not in out
+    assert cli.main(["diff", str(good), *args]) == 0
+    assert "would be replaced" in capsys.readouterr().out
+
+
+def test_import_from_outside_the_project_records_only_the_file_name(tmp_path, capsys):
+    cli = _cli()
+    root, path = _rendered(cli, tmp_path)
+    outside = tmp_path / "elsewhere" / "copy.mmd"
+    outside.parent.mkdir()
+    outside.write_text(_edited_mmd(path).read_text(encoding="utf-8"), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["import", str(outside), "--apply", "--into", str(path), "--view", "business",
+                     "--root", str(root)]) == 0
+    assert "outside the project" in capsys.readouterr().out
+    edits = (root / "knowledge" / "diagrams" / "edits.md").read_text(encoding="utf-8")
+    row = next(line for line in edits.splitlines() if line.startswith("| EDIT-001"))
+    assert "| copy.mmd |" in row and str(tmp_path) not in edits and "elsewhere" not in edits

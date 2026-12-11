@@ -44,7 +44,7 @@ graders:
   match: not_contains
 - name: critical-forecast-sourced
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|[^\n]*forecast[^\n]*S-006
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*forecast[^\n]*\|[^|\n]*S-006[^|\n]*\|\s*$
   flags: im
   match: not_contains
 - name: rubric

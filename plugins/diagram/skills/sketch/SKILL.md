@@ -1,6 +1,6 @@
 ---
 name: sketch
-description: Zavisha workshop (the user may write Zawisza). Make a quick diagram sketch from the conversation or from one named document - one Mermaid flowchart in knowledge/diagrams/sketches/<slug>.md, rendered to a .mmd file (and PNG and SVG when mermaid-cli is installed) - to talk over an idea (szkic, szybki diagram). Use when the user runs /diagram:sketch or wants a picture now, without tables and sources. Do not use for a diagram others will rely on or that needs approval (use /diagram:draw, or /diagram:promote for an existing sketch), to read the raw folder or a whole directory of sources, to edit the generated .mmd file, or to approve the sketch.
+description: Zavisha workshop (the user may write Zawisza). Make a quick diagram sketch from the conversation or from one named document - one Mermaid flowchart in knowledge/diagrams/sketches/<slug>.md, rendered to a .mmd file (and PNG and SVG when mermaid-cli is installed) - to talk over an idea (szkic, szybki diagram). Use when the user runs /diagram:sketch or wants a picture now, without tables and sources. Do not use for a diagram others will rely on or that needs approval (use /diagram:draw, or /diagram:promote for an existing sketch), to read the raw folder or a whole directory of sources, to edit the generated .mmd file (an edited sketch .mmd comes back with /diagram:import), or to approve the sketch.
 ---
 
 # Sketch a diagram
