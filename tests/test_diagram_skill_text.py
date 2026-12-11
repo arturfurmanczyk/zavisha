@@ -353,3 +353,12 @@ def test_follow_up_graders():
         g = graders(skill, case)[name]
         assert not hits(g, refusal), name  # a refusal inside a summary table is fine
         assert hits(g, real), name  # a row sourced by the forbidden reference still trips it
+
+
+def test_import_passes_the_count_it_showed():  # final review M6, M5, I2, I3
+    flat = _flat(IMPORT / "SKILL.md")
+    assert re.search(r'diagram\.py" import \S+ --apply --expect N', flat)
+    assert "the file changed since diff" in flat
+    assert "comment markers removed" in flat
+    assert "shapes" in flat and "colours" in flat  # both are layout only
+    assert "when at least one change would be applied" in flat

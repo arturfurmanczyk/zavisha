@@ -17,10 +17,10 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
-from .analysis_spec import _result, _set_meta
+from .analysis_spec import REVIEW_DAYS, _result, _set_meta
 from .approval import bump_minor
 from .artifact import SECTION_RE, Artifact, parse_artifact
 from .chain import _atomic_write, _cell
@@ -114,7 +114,36 @@ def _style(text: str) -> dict[str, str]:
     return out
 
 
+MAX_DIAGRAM_BYTES = 20_000_000  # a compressed diagram is never unpacked past this size
+_DOCTYPE = re.compile(r"<!DOCTYPE", re.I)
+
+
+def _no_doctype(text: str) -> None:
+    """Entities are declared in a DOCTYPE; draw.io never writes one, so it is refused before parsing."""
+    if _DOCTYPE.search(text):
+        raise ValueError("a draw.io file never has a DOCTYPE")
+
+
+def _inflate(packed: str) -> str:
+    """The text of a compressed `<diagram>` (base64, raw deflate, URL-encoded), unpacked to at most
+    MAX_DIAGRAM_BYTES."""
+    try:
+        raw = base64.b64decode(packed, validate=True)
+        unpacker = zlib.decompressobj(-15)
+        data = unpacker.decompress(raw, MAX_DIAGRAM_BYTES + 1)
+        too_large = len(data) > MAX_DIAGRAM_BYTES or bool(unpacker.unconsumed_tail)
+    except (ValueError, zlib.error) as exc:
+        raise ValueError("not a draw.io file (the compressed diagram cannot be read)") from exc
+    if too_large:
+        raise ValueError("the diagram is too large to read")
+    try:
+        return urllib.parse.unquote(data.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        raise ValueError("not a draw.io file (the compressed diagram cannot be read)") from exc
+
+
 def _model(text: str) -> tuple[ET.Element, str]:
+    _no_doctype(text)
     try:
         top = ET.fromstring(text)
     except ET.ParseError as exc:
@@ -130,10 +159,11 @@ def _model(text: str) -> tuple[ET.Element, str]:
     packed = "".join(diagram.itertext()).strip()
     if not packed:
         raise ValueError("not a draw.io file (the diagram is empty)")
+    inner = _inflate(packed)
+    _no_doctype(inner)
     try:
-        inner = urllib.parse.unquote(zlib.decompress(base64.b64decode(packed, validate=True), -15).decode("utf-8"))
         model = ET.fromstring(inner)
-    except (ValueError, zlib.error, ET.ParseError) as exc:
+    except ET.ParseError as exc:
         raise ValueError("not a draw.io file (the compressed diagram cannot be read)") from exc
     if model.tag != "mxGraphModel":
         raise ValueError("not a draw.io file (no mxGraphModel in the diagram)")
@@ -198,12 +228,28 @@ def read_drawio(text: str) -> ImportedView:
             seen.add((c.edge, c.zid))
     by_id = {c.id: c for c in cells}
 
-    def origin(cell_id: str, seen: frozenset[str] = frozenset()) -> tuple[float, float]:
-        c = by_id.get(cell_id)
-        if c is None or not c.vertex or c.box is None or cell_id in seen:
-            return 0.0, 0.0
-        ox, oy = origin(c.parent, seen | {cell_id})
-        return c.box[0] + ox, c.box[1] + oy
+    origins: dict[str, tuple[float, float]] = {}
+
+    def origin(cell_id: str) -> tuple[float, float]:
+        """Absolute position of a cell's own origin: the sum of the boxes up its parent chain (iterative, so a deep
+        chain cannot overflow the stack; a parent cycle is cut where it closes)."""
+        chain: list[str] = []
+        on_chain: set[str] = set()
+        current = cell_id
+        while current not in origins and current not in on_chain:
+            c = by_id.get(current)
+            if c is None or not c.vertex or c.box is None:
+                origins[current] = (0.0, 0.0)
+                break
+            chain.append(current)
+            on_chain.add(current)
+            current = c.parent
+        base = origins.get(current, (0.0, 0.0))
+        for cid in reversed(chain):
+            box = by_id[cid].box
+            base = (box[0] + base[0], box[1] + base[1])  # type: ignore[index]
+            origins[cid] = base
+        return origins.get(cell_id, (0.0, 0.0))
 
     vertices = [c for c in cells if c.vertex and "edgeLabel" not in c.style]
     absolute: dict[str, _Box | None] = {}
@@ -243,11 +289,11 @@ def read_drawio(text: str) -> ImportedView:
             return None
         mid, own_area = centre(box), box[2] * box[3]
         best: tuple[float, str] | None = None
-        for gid in group_ids:
+        for gid in sorted(group_ids):  # sorted, and ties go to the smaller area, then the smaller id
             gbox = absolute[gid]
             if gid == c.id or gbox is None or (c.id in group_ids and gbox[2] * gbox[3] <= own_area):
                 continue
-            if inside(gbox, mid) and (best is None or gbox[2] * gbox[3] < best[0]):
+            if inside(gbox, mid) and (best is None or (gbox[2] * gbox[3], gid) < best):
                 best = (gbox[2] * gbox[3], gid)
         return keys[best[1]] if best else None
 
@@ -279,11 +325,12 @@ def read_drawio(text: str) -> ImportedView:
 
 
 def same_content(a: ImportedView, b: ImportedView) -> bool:
-    """Do two views show the same thing? Node keys, labels, shapes and groups; group keys, labels, dash and
-    parents; edge keys, ends and labels. Positions, sizes, waypoints and draw.io cell ids are ignored."""
+    """Do two views show the same thing? Node keys, labels and groups; group keys, labels and parents; edge keys,
+    ends and labels. Positions, sizes, waypoints, shapes, fills, dashes and draw.io cell ids are layout, as in
+    `diff_view`, and are ignored."""
     def content(v: ImportedView) -> tuple[list, list, list]:
-        return (sorted((key(n), n.label, n.kind_hint, n.group or "") for n in v.nodes),
-                sorted((key(g), g.label, g.dashed, g.parent or "") for g in v.groups),
+        return (sorted((key(n), n.label, n.group or "") for n in v.nodes),
+                sorted((key(g), g.label, g.parent or "") for g in v.groups),
                 sorted((e.zid or "", e.src, e.dst, e.label) for e in v.edges))
     return content(a) == content(b)
 
@@ -514,6 +561,31 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+_COMMENT_MARKERS = re.compile(r"<!--|-->")
+MARKERS_REMOVED = " (comment markers removed)"
+
+
+def clean_label(text: str) -> tuple[str, bool]:
+    """(label, markers removed?) of an imported label: HTML comment markers (`<!--`, `-->`) taken out until none
+    is left, since one in a table cell would break the artifact's sections; spaces normalised."""
+    out = text
+    while True:
+        stripped = _COMMENT_MARKERS.sub("", out)
+        if stripped == out:
+            break
+        out = stripped
+    return _norm(out), out != text
+
+
+def _clean(text: str) -> str:
+    return clean_label(text)[0]
+
+
+def _marked(text: str) -> str:
+    """The note added to a change's detail when its label lost comment markers."""
+    return MARKERS_REMOVED if clean_label(text)[1] else ""
+
+
 def _slug(label: str, prefix: str, fallback: str) -> str:
     """Ruling 5: ASCII, lowercase, `-`; `n-`/`g-` before a leading digit (Polish ł folded first, R4)."""
     text = unicodedata.normalize("NFKD", label.translate(_FOLD))
@@ -551,25 +623,28 @@ def tables_from_view(view_: ImportedView, diagram_type: str,
             used.add(item.zid)
     for prefix, fallback, item in items:
         if key(item) not in ids:
-            ids[key(item)] = _unique(_slug(item.label, prefix, fallback), used)
-    groups = [Group(ids[key(g)], _norm(g.label), "boundary" if g.dashed else "group",
+            ids[key(item)] = _unique(_slug(_clean(item.label), prefix, fallback), used)
+    groups = [Group(ids[key(g)], _clean(g.label), "boundary" if g.dashed else "group",
                     ids.get(g.parent or "", ""), source, 0) for g in view_.groups]
-    nodes = [Node(ids[key(n)], kind_for_shape(diagram_type, n.kind_hint)[0], _norm(n.label),
+    nodes = [Node(ids[key(n)], kind_for_shape(diagram_type, n.kind_hint)[0], _clean(n.label),
                   ids.get(n.group or "", ""), "", source, 0) for n in view_.nodes]
     known = {key(n) for n in view_.nodes}
     edges = []
     for e in view_.edges:
         if e.src not in known or e.dst not in known:
             raise ValueError(f"an edge ends at '{e.src if e.src not in known else e.dst}', which is not a node")
-        edges.append(Edge(ids[e.src], ids[e.dst], _norm(e.label), "", "", "", source, 0))
+        edges.append(Edge(ids[e.src], ids[e.dst], _clean(e.label), "", "", "", source, 0))
     return nodes, edges, groups
 
 
-def parse_edge_label(text: str, audience: str, crossing: bool) -> tuple[str, str | None, str | None]:
+def parse_edge_label(text: str, audience: str, crossing: bool,
+                     old_label: str = "") -> tuple[str, str | None, str | None]:
     """(label, data, personal) of an edge label in the format `_edge_label` writes (Ruling 4); `None` = absent.
 
     tech: `label · data (personal)` (personal only when it is one of the allowed values); business across a
-    boundary: `label: data`; otherwise the whole text is the label."""
+    boundary: `label: data`, except when the table's `old_label` itself holds `: ` (then the text splits only
+    after that whole old label; otherwise all of it is the label and Data is kept); otherwise the whole text is
+    the label."""
     text = _norm(text)
     if audience != "business":
         personal = None
@@ -578,6 +653,11 @@ def parse_edge_label(text: str, audience: str, crossing: bool) -> tuple[str, str
             text, personal = m.group(1), m.group(2).lower()
         label, sep, data = text.partition("\u00b7")
         return (label.strip(), data.strip(), personal) if sep else (text, None, personal)
+    if crossing and ": " in old_label:
+        head = _norm(old_label) + ": "
+        if text.startswith(head):
+            return _norm(old_label), text[len(head):].strip(), None
+        return text, None, None
     if crossing:
         label, sep, data = text.partition(": ")
         if sep:
@@ -617,7 +697,7 @@ def _match(table: list, items: list, matching: str, element: str) -> tuple[dict[
     for t in table:
         by_label_t.setdefault(_norm(t.name or t.id), []).append(t)
     for item in items:
-        by_label_f.setdefault(_norm(item.label), []).append(item)
+        by_label_f.setdefault(_clean(item.label), []).append(item)
     amb_f: set[str] = set()
     amb_t: set[str] = set()
     changes: list[Change] = []
@@ -667,16 +747,16 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
                     key=lambda g: _depth(g, file_groups)):
         if g.parent and g.parent not in gid:
             unresolved.add(key(g))
-            group_late.append(Change("ambiguous", "group", _norm(g.label), f'ambiguous group "{_norm(g.label)}": '
+            group_late.append(Change("ambiguous", "group", _clean(g.label), f'ambiguous group "{_clean(g.label)}": '
                                      "the group around it is not matched; nothing applied", None))
             continue
-        new_id = _unique(_slug(g.label, "g-", "group"), used)
+        new_id = _unique(_slug(_clean(g.label), "g-", "group"), used)
         gid[key(g)] = new_id
         parent = gid[g.parent] if g.parent else ""
         kind = "boundary" if g.dashed else "group"
-        row = Group(new_id, _norm(g.label), kind, parent, "", 0)
+        row = Group(new_id, _clean(g.label), kind, parent, "", 0)
         group_adds.append(Change("add", "group", new_id, f'add group {new_id} "{row.name}" ({kind})'
-                                 + (f" in {parent}" if parent else ""), row))
+                                 + (f" in {parent}" if parent else "") + _marked(g.label), row))
 
     def group_ref(ref: str | None) -> str | None:
         """Table id of a file group key; '' for none; None when it cannot be told."""
@@ -695,7 +775,7 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             else:
                 group_changes.append(t.id)
             continue
-        name = _norm(f.label)
+        name = _clean(f.label)
         parent = group_ref(f.parent)
         old_parent = t.parent if t.parent in vgroups else ""
         renamed = name != _norm(t.name or t.id)
@@ -704,7 +784,7 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
         final_groups[t.id] = row
         if renamed:
             group_changes.append(Change("rename", "group", t.id, f'rename group {t.id}: "{t.name or t.id}" '
-                                        f'\u2192 "{name}"', row))
+                                        f'\u2192 "{name}"' + _marked(f.label), row))
         if moved:
             group_changes.append(Change("move", "group", t.id, f"move group {t.id}: {old_parent or '(no parent)'} "
                                         f"\u2192 {parent or '(no parent)'}", row))
@@ -742,7 +822,7 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
                 continue
             node_changes.append(Change("remove", "node", t.id, f"remove node {t.id}", None))
             continue
-        name = _norm(f.label)
+        name = _clean(f.label)
         group = group_ref(f.group)
         old_group = t.group if t.group in vgroups else ""
         renamed = name != _norm(t.name or t.id)
@@ -751,14 +831,14 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
         final_nodes[t.id] = row
         if renamed:
             node_changes.append(Change("rename", "node", t.id, f'rename node {t.id}: "{t.name or t.id}" '
-                                       f'\u2192 "{name}"', row))
+                                       f'\u2192 "{name}"' + _marked(f.label), row))
         if moved:
             node_changes.append(Change("move", "node", t.id, f"move node {t.id}: {old_group or '(no group)'} "
                                        f"\u2192 {group or '(no group)'}", row))
     for f in imported.nodes:
         if key(f) in npairs or key(f) in namb_f:
             continue
-        label = _norm(f.label)
+        label = _clean(f.label)
         group = group_ref(f.group)
         if group is None:
             node_late.append(Change("ambiguous", "node", label, f'ambiguous node "{label}": the group around it '
@@ -770,7 +850,8 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
         row = Node(new_id, kind, label, group, new_audience, "", 0)
         final_nodes[new_id] = row
         node_adds.append(Change("add", "node", new_id, f'add node {new_id} "{label}" ({kind}'
-                                + ("" if shaped else ", kind guessed") + ")" + (f" in {group}" if group else ""), row))
+                                + ("" if shaped else ", kind guessed") + ")" + (f" in {group}" if group else "")
+                                + _marked(f.label), row))
 
     # --- groups missing from the file: removed unless a row that stays still refers to them (up the chain)
     removed_nodes = {c.key for c in node_changes if c.action == "remove"}
@@ -826,7 +907,26 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     matched_e: dict[int, ImportedEdge] = {}
     new_edges: list[ImportedEdge] = []
     skipped_t: set[int] = set()
-    if matching == "ids":
+    if matching == "ids" and imported.source_format == "mmd":
+        # Mermaid has no edge ids: `a->b#2` only counts lines, so parallel edges are matched by label, then order
+        by_base: dict[str, list[int]] = {}
+        for i, k in enumerate(tkeys):
+            by_base.setdefault(k.split("#")[0], []).append(i)
+        rest: list[ImportedEdge] = []
+        for f in imported.edges:
+            free = [i for i in by_base.get((f.zid or "").split("#")[0], []) if i not in matched_e]
+            same = [i for i in free if _norm(_edge_label(v, v.edges[i], audience, group_of)) == _clean(f.label)]
+            if same:
+                matched_e[same[0]] = f
+            else:
+                rest.append(f)
+        for f in rest:
+            free = [i for i in by_base.get((f.zid or "").split("#")[0], []) if i not in matched_e]
+            if free:
+                matched_e[free[0]] = f
+            else:
+                new_edges.append(f)
+    elif matching == "ids":
         index = {k: i for i, k in enumerate(tkeys)}
         for f in imported.edges:
             i = index.get(f.zid or "")
@@ -860,9 +960,9 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             continue
         old_text = _edge_label(v, e, audience, group_of)
         label, data, personal = e.label, e.data, e.personal
-        if _norm(f.label) != _norm(old_text):
+        if _clean(f.label) != _norm(old_text):
             crossing = boundary_path(v, group_of.get(e.src, "")) != boundary_path(v, group_of.get(e.dst, ""))
-            p_label, p_data, p_personal = parse_edge_label(f.label, audience, crossing)
+            p_label, p_data, p_personal = parse_edge_label(_clean(f.label), audience, crossing, e.label)
             label = p_label
             data = data if p_data is None else p_data
             personal = personal if p_personal is None else p_personal
@@ -873,22 +973,22 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             edge_changes.append(Change("reconnect", "edge", k, f"reconnect edge {k} \u2192 {src}->{dst}", row))
         if relabelled:
             edge_changes.append(Change("relabel", "edge", k, f'relabel edge {k}: "{_norm(old_text)}" '
-                                       f'\u2192 "{_norm(f.label)}"', row))
+                                       f'\u2192 "{_clean(f.label)}"' + _marked(f.label), row))
     for f in new_edges:
         if f.src in namb_f or f.dst in namb_f:
             continue
         src, dst = end(f.src), end(f.dst)
-        text = _norm(f.label)
+        text = _clean(f.label)
         if src is None or dst is None:
-            names = [file_nodes[r].label if r in file_nodes else r for r in (f.src, f.dst)]
+            names = [_clean(file_nodes[r].label) if r in file_nodes else r for r in (f.src, f.dst)]
             edge_late.append(Change("ambiguous", "edge", f"{names[0]}->{names[1]}", f'ambiguous edge "{names[0]}" '
                                     f'-> "{names[1]}": an end is not a node that stays; nothing applied', None))
             continue
         crossing = boundary_path(after, group_after.get(src, "")) != boundary_path(after, group_after.get(dst, ""))
-        label, data, personal = parse_edge_label(f.label, audience, crossing)
+        label, data, personal = parse_edge_label(text, audience, crossing)
         row = Edge(src, dst, label, data or "", personal or "", new_audience, "", 0)
         edge_adds.append(Change("add", "edge", f"{src}->{dst}", f"add edge {src}->{dst}"
-                                + (f' "{text}"' if text else ""), row))
+                                + (f' "{text}"' if text else "") + _marked(f.label), row))
 
     changes = (group_changes + group_adds + gamb + group_late + node_changes + node_adds + namb + node_late
                + edge_changes + edge_adds + edge_late)
@@ -1167,7 +1267,8 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
             if edits_path.is_file():
                 base = old_edits = _decode(edits_path)
             elif (Path(templates_dir) / "edits.md").is_file():
-                base = _decode(Path(templates_dir) / "edits.md")
+                base = _set_meta(_decode(Path(templates_dir) / "edits.md"), {
+                    "date": today.isoformat(), "review_by": (today + timedelta(days=REVIEW_DAYS)).isoformat()})
             else:
                 return fail("template edits.md not found")
     except (OSError, UnicodeDecodeError) as exc:

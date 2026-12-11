@@ -47,11 +47,13 @@ They are:
   elements could not be matched;
 - one line per change (`add node ...`, `rename node ...`, `move node ...`, `remove node ...`, `add edge ...`,
   `relabel edge ...`, `reconnect edge ...`, the same for groups). `kind guessed` means the shape did not say the
-  kind and the type's default was taken; `ambiguous ... nothing applied` and `not removed: ...` lines are
+  kind and the type's default was taken; `comment markers removed` means `<!--` or `-->` was taken out of the
+  label, so the tables stay readable; `ambiguous ... nothing applied` and `not removed: ...` lines are
   shown but never applied;
-- for an approved diagram, one more sentence: `<file> is approved; applying makes a new draft version X`.
+- for an approved diagram, when at least one change would be applied, one more sentence: `<file> is approved;
+  applying makes a new draft version X`.
 
-`layout only: no change to the tables` means only positions, sizes, colours or waypoints changed. Say that
+`layout only: no change to the tables` means only positions, sizes, shapes, colours or waypoints changed. Say that
 `render` keeps moved positions, so there is nothing to import; ask nothing and stop. For a sketch, `diff`
 prints that the Mermaid block would be replaced: that is one change.
 
@@ -80,11 +82,16 @@ new draft (`status: draft`, the version raised as printed), to be approved again
 
 ## 4. Apply
 
-After "Apply these N changes", run the same file with `--apply` (and the same `--into` and `--view` when used):
+After "Apply these N changes", run the same file with `--apply --expect N`, N being the number from the count
+line the user saw (and the same `--into` and `--view` when used; for a sketch leave `--expect` out):
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" import knowledge/diagrams/<slug>.business.drawio --apply
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" import knowledge/diagrams/<slug>.business.drawio --apply --expect N
 ```
+
+When it answers `the file changed since diff (N expected, M now); run diff again`, nothing was written: the
+file was saved again after the question. Show the row unchanged and stop; the user runs `/diagram:import` again
+when the file is ready.
 
 `--by <role>` records who made the edit in `knowledge/diagrams/edits.md` (default `user`). It is a role
 ("business analyst", "architect"), never a person's name, even when the user gives one. Show the output

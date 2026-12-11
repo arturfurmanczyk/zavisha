@@ -4,22 +4,25 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.6.0]
 
-The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.6.0, and the `diagram` plugin from 0.1.1 to 0.2.0 (stage 2: import of hand edits). The other five plugins only follow the version: their vendored `lib/zavisha_core` changed (approval refuses `SKETCH:` sources, new diagram modules), but none of their skills changed. The `diagram` skills `draw` and `sketch` (texts changed) and the new `import` and `promote` need a new eval series and the owner's attestations; no series has been run yet, so the attestations of `draw` and `sketch` stay stale at 0.2.0 (`setup` is unchanged).
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.6.0, and the `diagram` plugin from 0.1.1 to 0.2.0 (stage 2: import of hand edits). The other five plugins only follow the version: their vendored `lib/zavisha_core` changed (approval refuses `SKETCH:` sources, new diagram modules), but none of their skills changed. The `diagram` skills `draw` and `sketch` (texts changed) and the new `import` and `promote` need a new eval series and the owner's attestations; no series has been run yet, so the attestations of `draw` and `sketch` become stale at 0.2.0 (`setup` is unchanged).
 
 ### Added
 
-- `/diagram:import`: hand edits from a `.drawio` or `.mmd` file back into the tables. `diagram.py diff FILE` prints the difference and writes nothing; the skill asks one question and then runs `diagram.py import FILE --apply [--by ROLE]`. New elements get `Source: EDIT-NNN` and a row in `knowledge/diagrams/edits.md` (`Id | Date | File | Change | By`, `By` a role); layout-only changes (positions, sizes, colours, waypoints) never touch the tables and are reported as "layout only". Applying to an approved diagram makes a new draft with a raised version, and the question says so. For a sketch, a `.mmd` file replaces its Mermaid block. `.bpmn` is refused (a later stage).
+- `/diagram:import`: hand edits from a `.drawio` or `.mmd` file back into the tables. `diagram.py diff FILE` prints the difference and writes nothing; the skill asks one question and then runs `diagram.py import FILE --apply [--by ROLE] [--expect N]`. New elements get `Source: EDIT-NNN` and a row in `knowledge/diagrams/edits.md` (`Id | Date | File | Change | By`, `By` a role); layout-only changes (positions, sizes, shapes, colours, dashes, waypoints) never touch the tables and are reported as "layout only". Applying to an approved diagram makes a new draft with a raised version, and the question says so. For a sketch, a `.mmd` file replaces its Mermaid block. `.bpmn` is refused (a later stage).
 - `/diagram:promote` and `diagram.py promote SKETCH --type T --slug S`: a sketch becomes a sourced diagram whose rows cite `SKETCH:<sketch path>`; the sketch is not changed.
+- `diagram.py import FILE --apply --expect N`: N is the number of changes `diff` showed; when the file now gives another number, import fails with "the file changed since diff (N expected, M now); run diff again" and writes nothing. The import skill passes the N the user saw.
 - Core module `diagram_import` (vendored into every plugin).
 - Check ids `diagram.import`, `diagram.diff`, `diagram.promote`, `diagram.edit-ref`, `diagram.edit-source`, `diagram.sketch-source` and `approval.sketch-source`.
 
 ### Changed
 
 - `render` keeps the hand layout: the geometry of every vertex and the waypoints of every edge already in the view's `.drawio` are reused; only new elements are placed. The draw.io page name no longer says that hand changes are overwritten.
-- `diagram.rendered` compares a `.drawio` by content (ids, labels, kinds, groups, edges), not by bytes; `.mmd` files and the `diagram` section are still compared byte for byte.
+- `diagram.rendered` compares a `.drawio` by content (ids, labels, groups, edges), not by bytes; a changed shape, fill or dash counts as layout there as in `diff`, so the check and the difference agree; `.mmd` files and the `diagram` section are still compared byte for byte.
 - `diagram.sketch-block` fails when the sketch's Mermaid cannot be parsed.
+- Imported labels (import and promote) lose HTML comment markers (`<!--`, `-->`), which would break the artifact's sections; the difference line says "comment markers removed".
+- Reading a `.drawio` refuses a DOCTYPE and a compressed diagram larger than 20 MB unpacked, follows deep parent chains without recursion, and any failure while reading a hand-edited file is reported as unreadable, never as a traceback. Parallel Mermaid edges keep their own rows (matched by label, then by order), a business label that already holds `: ` is no longer split on it, `diff` prints the approved sentence only when a change would be applied, and `knowledge/diagrams/edits.md` gets frontmatter (`artifact: diagram-edits`) so gate B1 can read it.
 - `/zavisha:approve` refuses a diagram with rows still sourced by `SKETCH:` (`approval.sketch-source`); the gate lists them as warnings.
-- Stage 1 known gaps closed by this release: render overwriting hand layout, the unchecked sketch Mermaid (two of them removed from the 1.4.0 "Known gaps" below) and the `.drawio` comparison by bytes. The role colours of the owner's example remain a known gap.
+- Stage 1 known gaps closed by this release: render overwriting hand layout and the unchecked sketch Mermaid (the two removed from the 1.4.0 "Known gaps" below), plus the `.drawio` byte comparison. The role colours of the owner's example remain a known gap.
 
 ## [1.5.0]
 

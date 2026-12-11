@@ -168,7 +168,7 @@ def replace_sketch_block(path: Path, mermaid_text: str) -> list[CheckResult]:
     block = "\n".join(lines).strip("\n") + "\n"
     try:
         read_mermaid(block)
-    except ValueError as exc:
+    except Exception as exc:  # noqa: BLE001 - a hand-edited file is "unreadable", never a traceback
         return fail(f"the Mermaid file cannot be read ({exc})")
     text = _read(path)
     section = _SECTION_RE.search(text)
@@ -225,13 +225,14 @@ def expected_output(path: Path, meta: dict, text: str,
 
 
 def _read_view(path: Path) -> ImportedView | None:
-    """The existing `.drawio` read back, so `render` keeps its hand layout; None when absent or unreadable."""
+    """The existing `.drawio` read back, so `render` keeps its hand layout; None when absent or unreadable (any
+    error while reading a hand-edited file counts as unreadable, never a traceback)."""
     text = _read_lf(path)
     if text is None:
         return None
     try:
         return read_drawio(text)
-    except ValueError:
+    except Exception:  # noqa: BLE001 - a hand-edited file may break the reader in any way
         return None
 
 

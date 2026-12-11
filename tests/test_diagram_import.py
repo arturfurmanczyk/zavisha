@@ -611,6 +611,8 @@ from zavisha_core.results import CheckStatus  # noqa: E402
 
 TEMPLATES = _Path(__file__).resolve().parents[1] / "plugins" / "diagram" / "templates" / "diagram"
 DAY = _date(2026, 12, 11)
+EDITS_FRONT = ('---\nlayer: domain\nversion: "0.1"\ndate: {date}\nowner: TBD\nreview_by: {review}\nstatus: draft\n'
+               "ai_generated: true\nsources: []\nartifact: diagram-edits\ninputs: []\n---\n\n")
 EDITS_HEAD = ("# Diagram edits\n\nChanges made by hand in diagram files and applied with /diagram:import; By is a "
               "role, never a person's name.\n\n| Id | Date | File | Change | By |\n|----|------|------|--------|----|\n")
 
@@ -745,7 +747,7 @@ def test_apply_writes_rows_and_register(tmp_path):
     want = _want_after_edit(before)
     assert path.read_bytes().decode("utf-8") == want
     edits = (root / EDITS_FILE).read_bytes().decode("utf-8")
-    assert edits == EDITS_HEAD + (
+    assert edits == EDITS_FRONT.format(date="2026-12-11", review="2027-06-09") + EDITS_HEAD + (
         '| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | add node archiwum "Archiwum" (store) | user |\n'
         "| EDIT-002 | 2026-12-11 | diagrams/pipeline.tech.drawio | add edge KB->archiwum | user |\n")
     assert "diagrams/edits.md" in (root / "knowledge" / "index.md").read_text(encoding="utf-8")
@@ -977,7 +979,8 @@ def test_write_tables_replaces_body_rows(tmp_path):
 
 
 def test_edits_template():
-    assert (TEMPLATES / "edits.md").read_bytes().decode("utf-8") == EDITS_HEAD
+    assert (TEMPLATES / "edits.md").read_bytes().decode("utf-8") == (
+        EDITS_FRONT.format(date="2026-01-01", review="2026-07-01") + EDITS_HEAD)
 
 
 def test_same_content_ignores_geometry_only():
@@ -989,7 +992,7 @@ def test_same_content_ignores_geometry_only():
     assert same_content(base, read_drawio(moved))
     assert not same_content(base, read_drawio(xml.replace('label="Outer"', 'label="Outside"')))
     assert not same_content(base, read_drawio(xml.replace('label="send', 'label="post')))
-    assert not same_content(base, read_drawio(xml.replace("shape=cylinder3;", "")))
+    assert same_content(base, read_drawio(xml.replace("shape=cylinder3;", "")))  # a shape is layout (I3)
     assert not same_content(base, read_drawio(move(xml, "a", 3000, 3000)))  # left its group
 
 
@@ -1051,3 +1054,161 @@ def test_edit_tables_guards_a_missing_column_itself(tmp_path):
     relabel = diff_view(d, "tech", f.read())
     with pytest.raises(di._NotApplied, match="Personal"):
         di._edit_tables(no_personal, d, "tech", list(relabel.changes), {})
+
+
+# --- Final review fixes ------------------------------------------------------------------------------
+
+def test_comment_markers_are_removed_from_imported_labels():  # I2
+    d = shop()
+    f = _File(d, "tech")
+    f.label("user", "Customer <!-- section: diagram -->")
+    f.label("user->app", "send --> on")
+    f.vertex("hand1", "New &lt;!--box--&gt;", "rounded=1;", (3000, 3000, 120, 60))
+    diff = diff_view(d, "tech", f.read())
+    rename = by(diff, "rename", "node")[0]
+    assert rename.row.name == "Customer section: diagram"
+    assert "comment markers removed" in rename.detail
+    add = by(diff, "add", "node")[0]
+    assert add.row.name == "New box" and "comment markers removed" in add.detail
+    relabel = by(diff, "relabel", "edge")[0]
+    assert relabel.row.label == "send on" and "comment markers removed" in relabel.detail
+    for c in diff.changes:
+        assert "<!--" not in str(c.row) and "-->" not in str(c.row)
+    nested = _File(d, "tech")
+    nested.label("user", "A <!<!---->-- B")  # removing one marker must not leave another
+    (c,) = diff_view(d, "tech", nested.read()).changes
+    assert "<!--" not in c.row.name and "-->" not in c.row.name
+
+
+def test_tables_from_view_removes_comment_markers():  # I2 (promote)
+    from zavisha_core.diagram_import import tables_from_view
+    v = read_mermaid('flowchart LR\n  a["Customer <!-- section: diagram -->"] -->|"go <!-- x"| b["B"]\n'
+                     '  subgraph z ["Zone -->"]\n    b\n  end\n')
+    nodes, edges, groups = tables_from_view(v, "data-flow", "SKETCH:s.md")
+    assert nodes[0].name == "Customer section: diagram" and edges[0].label == "go x" and groups[0].name == "Zone"
+
+
+def test_same_content_counts_shape_fill_and_dash_as_layout():  # I3
+    from zavisha_core.diagram_import import same_content
+    xml = to_drawio(sample(), "tech")
+    base = read_drawio(xml)
+    assert same_content(base, read_drawio(xml.replace("shape=cylinder3;", "")))
+    assert same_content(base, read_drawio(xml.replace("rounded=1;whiteSpace=wrap;\"", "rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;\"")))
+    assert same_content(base, read_drawio(xml.replace("dashed=1;", "")))
+
+
+def _packed(inner: str) -> str:
+    c = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return base64.b64encode(c.compress(inner.encode()) + c.flush()).decode()
+
+
+def test_compressed_diagram_has_a_size_cap():  # I4
+    import time
+    from zavisha_core.diagram_import import MAX_DIAGRAM_BYTES
+    assert MAX_DIAGRAM_BYTES == 20_000_000
+    inner = ('<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" value="'
+             + "x" * (MAX_DIAGRAM_BYTES + 1000) + '" vertex="1" parent="1"><mxGeometry width="1" height="1" '
+             'as="geometry"/></mxCell></root></mxGraphModel>')
+    bomb = f"<mxfile><diagram>{_packed(inner)}</diagram></mxfile>"
+    assert len(bomb) < 100_000
+    start = time.perf_counter()
+    with pytest.raises(ValueError, match="the diagram is too large to read"):
+        read_drawio(bomb)
+    assert time.perf_counter() - start < 5
+    small = _mx(_vertex("n-a", "A", "rounded=1;", (0, 0, 10, 10), zid="a"))
+    packed = small.split('<diagram name="x">')[1].split("</diagram>")[0]
+    assert read_drawio(f"<mxfile><diagram>{_packed(packed)}</diagram></mxfile>").nodes[0].label == "A"
+
+
+@pytest.mark.parametrize("doctype", ['<!DOCTYPE mxfile [<!ENTITY a "aaaa">]>', "<!doctype mxfile>"])
+def test_doctype_is_refused(doctype):  # M8
+    xml = '<?xml version="1.0"?>' + doctype + _mx(_vertex("n-a", "A", "rounded=1;", (0, 0, 10, 10)))
+    with pytest.raises(ValueError, match="a draw.io file never has a DOCTYPE"):
+        read_drawio(xml)
+    inner = doctype + '<mxGraphModel><root><mxCell id="0"/></root></mxGraphModel>'
+    with pytest.raises(ValueError, match="a draw.io file never has a DOCTYPE"):
+        read_drawio(f"<mxfile><diagram>{_packed(inner)}</diagram></mxfile>")
+
+
+def test_deep_parent_chain_is_read_without_recursion():  # M1
+    n = 3000
+    cells = "".join(_vertex(f"c{i}", f"v{i}", "rounded=1;", (1, 1, 10, 10), parent=f"c{i - 1}" if i else "1")
+                    for i in range(n))
+    got = read_drawio(_mx(cells))
+    assert len(got.nodes) == n
+    assert {x.cell: x.box for x in got.nodes}[f"c{n - 1}"] == (float(n), float(n), 10.0, 10.0)
+    loop = _mx(_vertex("p", "P", "rounded=1;", (5, 5, 10, 10), parent="q")
+               + _vertex("q", "Q", "rounded=1;", (7, 7, 10, 10), parent="p"))
+    boxes = {x.cell: x.box for x in read_drawio(loop).nodes}  # a parent cycle is cut, never followed forever
+    assert set(boxes) == {"p", "q"} and boxes == {x.cell: x.box for x in read_drawio(loop).nodes}
+
+
+def test_group_membership_tie_is_deterministic():  # M2
+    import os
+    import subprocess
+    import sys
+    xml = _mx("".join(_vertex(f"g{i}", f"G{i}", "container=1;", (0, 0, 400, 400)) for i in (7, 3, 9, 1, 5))
+              + _vertex("n", "N", "rounded=1;", (100, 100, 20, 20)))
+    code = ("import sys; from zavisha_core.diagram_import import read_drawio; "
+            "print(read_drawio(sys.stdin.read()).nodes[0].group)")
+    core = str(_Path(__file__).resolve().parents[1] / "core")
+    seen = set()
+    for seed in ("0", "1", "2", "3", "4", "5"):
+        env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": core + os.pathsep + os.environ.get("PYTHONPATH", "")}
+        out = subprocess.run([sys.executable, "-c", code], input=xml, capture_output=True, text=True, env=env,
+                             check=True).stdout.strip()
+        seen.add(out)
+    assert seen == {"cell:g1"}  # equal area: the smaller id
+    smaller = _mx(_vertex("g1", "G1", "container=1;", (0, 0, 400, 400))
+                  + _vertex("g9", "G9", "container=1;", (50, 50, 200, 200))
+                  + _vertex("n", "N", "rounded=1;", (100, 100, 20, 20)))
+    assert read_drawio(smaller).nodes[0].group == "cell:g9"  # the smaller area first
+
+
+def _parallel():
+    return _d([_n("a", "process", name="A"), _n("b", "store", name="B")],
+              [Edge("a", "b", "first", "", "", "all", "INT-001", 2), Edge("a", "b", "second", "", "", "all", "INT-002", 3)],
+              [])
+
+
+def test_mermaid_parallel_edges_keep_their_rows():  # M3
+    d = _parallel()
+    text = to_mermaid(d, "tech")
+    first = next(ln for ln in text.splitlines() if "first" in ln)
+    diff = diff_view(d, "tech", read_mermaid(text.replace(first + "\n", "")))
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [("remove", "edge", "a->b")]
+    swapped = read_mermaid(text.replace(first + "\n", "") + first + "\n")
+    assert diff_view(d, "tech", swapped).layout_only
+    relabel = read_mermaid(text.replace("|\"second\"|", "|\"later\"|"))
+    assert [(c.action, c.key, c.row.label) for c in diff_view(d, "tech", relabel).changes] == [
+        ("relabel", "a->b#2", "later")]
+
+
+def test_mermaid_parallel_edge_removal_applies_to_its_row(tmp_path):  # M3
+    root, path = _owner_project(tmp_path)
+    text = path.read_text(encoding="utf-8").replace(
+        "| KB | ANS |  |  |  |  | ASSUMPTION |\n",
+        "| KB | ANS |  |  |  |  | ASSUMPTION |\n| KB | ANS | druga |  |  |  | INT-009 |\n")
+    path.write_bytes(text.encode("utf-8"))
+    d = _tables(path)
+    mmd = to_mermaid(d, "tech")
+    (gone,) = [ln for ln in mmd.splitlines() if ln.strip().startswith("KB --> ANS")]
+    diff = diff_view(d, "tech", read_mermaid(mmd.replace(gone + "\n", "")))
+    assert [(c.action, c.key) for c in diff.changes] == [("remove", "KB->ANS")]
+    assert _apply(root, path, diff)[-1].status is CheckStatus.PASSED
+    after = path.read_text(encoding="utf-8")
+    assert "| KB | ANS |  |  |  |  | ASSUMPTION |\n" not in after
+    assert "| KB | ANS | druga |  |  |  | INT-009 |\n" in after
+
+
+def test_business_crossing_label_with_colon_in_the_old_label():  # M4
+    assert parse_edge_label("pay: now: card", "business", True, "pay: now") == ("pay: now", "card", None)
+    assert parse_edge_label("pay: later", "business", True, "pay: now") == ("pay: later", None, None)
+    assert parse_edge_label("orders: data", "business", True, "orders") == ("orders", "data", None)
+    d = _d([_n("u", "actor", name="U"), _n("s", "process", name="S", group="z")],
+           [_e("u", "s", "pay: now", "card", "personal")], [_g("z", "boundary", name="Z")])
+    f = _File(d, "business")
+    assert f.obj("u->s").get("label") == "pay: now: card"
+    f.label("u->s", "pay: today")
+    (c,) = diff_view(d, "business", f.read()).changes
+    assert (c.row.label, c.row.data, c.row.personal) == ("pay: today", "card", "personal")

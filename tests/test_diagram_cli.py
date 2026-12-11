@@ -272,3 +272,163 @@ def test_import_from_outside_the_project_records_only_the_file_name(tmp_path, ca
     edits = (root / "knowledge" / "diagrams" / "edits.md").read_text(encoding="utf-8")
     row = next(line for line in edits.splitlines() if line.startswith("| EDIT-001"))
     assert "| copy.mmd |" in row and str(tmp_path) not in edits and "elsewhere" not in edits
+
+
+# --- Final review fixes ------------------------------------------------------------------------------
+
+_GROUPED_NODES = ("| user | actor | Customer |  |  | ASSUMPTION |\n| app | process | Shop app | shop |  | ASSUMPTION |\n"
+                  "| db | store | Orders DB | shop |  | ASSUMPTION |\n| pay | external | Payment gateway |  | tech | ASSUMPTION |")
+_GROUPED_EDGES = ("| user | app | orders | order data | personal |  | ASSUMPTION |\n"
+                  "| app | db | save | order data | personal |  | ASSUMPTION |\n"
+                  "| app | pay | charge | card token | pseudonymised | tech | ASSUMPTION |")
+
+
+def _grouped(cli, tmp_path):
+    """A rendered data-flow with a boundary, a tech-only node and a tech-only edge (the reviewer's probes)."""
+    root = _project(tmp_path)
+    cli.main(["new", "--type", "data-flow", "--slug", "of", "--root", str(root)])
+    path = root / "knowledge" / "diagrams" / "of.md"
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^\| <id> \| process .*$", _GROUPED_NODES, text)
+    text = re.sub(r"(?m)^\| <from> .*$", _GROUPED_EDGES, text)
+    text = re.sub(r"(?m)^\| <id> \| <name> \| boundary .*$", "| shop | Shop system | boundary |  | ASSUMPTION |", text)
+    path.write_bytes(text.encode("utf-8"))
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    return root, path
+
+
+def _replace(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
+
+
+def test_imported_label_with_comment_markers_keeps_the_sections(tmp_path, capsys):  # I2
+    from zavisha_core.diagram_model import parse_diagram
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    tech = path.parent / "of.tech.drawio"
+    _replace(tech, 'label="Customer"', 'label="Customer &lt;!-- section: diagram --&gt;"')
+    capsys.readouterr()
+    assert cli.main(["diff", str(tech), "--root", str(root)]) == 0
+    assert "comment markers removed" in capsys.readouterr().out
+    assert cli.main(["import", str(tech), "--apply", "--root", str(root)]) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "Customer section: diagram" in text and text.count("<!-- section: diagram -->") == 1
+    d, problems = parse_diagram(path, "data-flow")
+    assert problems == [] and {n.id for n in d.nodes} == {"user", "app", "db", "pay"}
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert cli.main(["check", str(path), "--root", str(root)]) == 0
+
+
+def test_promote_label_with_comment_markers(tmp_path, capsys):  # I2
+    from zavisha_core.artifact import parse_artifact
+    cli = _cli()
+    root = _project(tmp_path)
+    cli.main(["sketch", "--slug", "idea", "--root", str(root)])
+    sk = root / "knowledge" / "diagrams" / "sketches" / "idea.md"
+    _replace(sk, "```mermaid\n```", '```mermaid\nflowchart LR\n  a["Customer <!-- note"] --> b["B"]\n```')
+    assert cli.main(["promote", str(sk), "--type", "data-flow", "--slug", "idea flow", "--root", str(root)]) == 0
+    target = root / "knowledge" / "diagrams" / "idea-flow.md"
+    text = target.read_text(encoding="utf-8")
+    assert "Customer note" in text and "<!-- note" not in text
+    art = parse_artifact(target)
+    assert "Customer note" in art.sections["nodes"]
+    assert cli.main(["render", str(target), "--root", str(root)]) != 1
+
+
+def test_fill_change_is_layout_for_check_and_diff(tmp_path, capsys):  # I3
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business = path.parent / "of.business.drawio"
+    _replace(business, '<mxCell style="rounded=1;whiteSpace=wrap;" vertex="1"',
+             '<mxCell style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;" vertex="1"')
+    capsys.readouterr()
+    assert cli.main(["check", str(path), "--root", str(root)]) == 0
+    assert re.search(r"\| diagram\.rendered \| passed \|", capsys.readouterr().out)
+    assert cli.main(["diff", str(business), "--root", str(root)]) == 0
+    assert "layout only" in capsys.readouterr().out
+
+
+def test_unreadable_diagram_file_never_shows_a_traceback(tmp_path, capsys, monkeypatch):  # M1
+    from zavisha_core import diagram_spec
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    tech = path.parent / "of.tech.drawio"
+
+    def boom(text):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(cli, "read_drawio", boom)
+    capsys.readouterr()
+    assert cli.main(["diff", str(tech), "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "cannot read of.tech.drawio" in out and "Traceback" not in out
+    monkeypatch.setattr(diagram_spec, "read_drawio", boom)
+    assert diagram_spec._read_view(tech) is None
+
+
+def _approved(path):
+    _replace(path, "status: draft", "status: approved")
+    _replace(path, 'version: "0.1"', 'version: "1.0"')
+
+
+def test_diff_prints_the_reopen_sentence_only_when_something_applies(tmp_path, capsys):  # M5
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    _approved(path)
+    business = path.parent / "of.business.drawio"
+    capsys.readouterr()
+    assert cli.main(["diff", str(business), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "layout only" in out and "applying makes a new draft" not in out
+    # only a change that is not applied: matched by names, and "Customer" drawn twice is ambiguous
+    text = re.sub(r' zavisha_id="[^"]*"', "", business.read_text(encoding="utf-8"))
+    twin = ('<mxCell id="twin" value="Customer" style="rounded=1;" vertex="1" parent="1">'
+            '<mxGeometry x="3000" y="3000" width="100" height="40" as="geometry"/></mxCell>')
+    business.write_bytes(text.replace("</root>", twin + "</root>").encode("utf-8"))
+    assert cli.main(["diff", str(business), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "not applied" in out and "applying makes a new draft" not in out
+    _replace(business, 'label="Shop app"', 'label="Web app"')
+    assert cli.main(["diff", str(business), "--root", str(root)]) == 0
+    assert "applying makes a new draft version 1.1" in capsys.readouterr().out
+
+
+def test_import_expect_guards_a_changed_file(tmp_path, capsys):  # M6
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business = path.parent / "of.business.drawio"
+    _replace(business, 'label="Customer"', 'label="Client"')
+    _replace(business, 'label="Orders DB"', 'label="Order store"')
+    before = _snapshot(root)
+    capsys.readouterr()
+    assert cli.main(["import", str(business), "--apply", "--expect", "1", "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "the file changed since diff (1 expected, 2 now); run diff again" in out
+    assert _snapshot(root) == before
+    assert cli.main(["import", str(business), "--apply", "--expect", "2", "--root", str(root)]) == 0
+    assert "Client" in path.read_text(encoding="utf-8")
+
+
+def test_edits_register_has_frontmatter_for_gate_b1(tmp_path, capsys):  # M7
+    import subprocess
+    from zavisha_core.artifact import parse_artifact, validate_metadata
+    from zavisha_core.gates import run_b1
+    from zavisha_core.results import CheckStatus
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business = path.parent / "of.business.mmd"
+    _replace(business, '  app["Shop app"]\n', '  app["Shop app"]\n  web["Web shop"]\n  user --> web\n')
+    assert cli.main(["import", str(business), "--apply", "--root", str(root)]) == 0
+    edits = root / "knowledge" / "diagrams" / "edits.md"
+    art = parse_artifact(edits)
+    from zavisha_core.results import CheckResult
+    assert not isinstance(art, CheckResult)
+    assert all(r.status is CheckStatus.PASSED for r in validate_metadata(art))
+    assert art.meta["artifact"] == "diagram-edits" and art.meta["status"] == "draft"
+    assert "| EDIT-001 |" in edits.read_text(encoding="utf-8")
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True)
+    results = run_b1(root, [edits], None)
+    assert not [r for r in results if r.check_id == "artifact.parse"]
+    assert not [r for r in results if r.status is CheckStatus.ERROR]
