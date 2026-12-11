@@ -1,13 +1,13 @@
 skill: doctor
 plugin: zavisha
-version: 1.2.1
-skill_sha256: c29f2faba4cf9c690b0048e895566d7456f6b88ecf4385ee535267fa4a4e8e79
+version: 1.4.1
+skill_sha256: 67248961f3d01d5da13316a90cff237c89e7cd43f232d85a479b1590820aee00
 report:
-  series: v0120-zavisha
-  sha256: 3331de9b3ae7ac0ef5586c085dc119f665b04139c9b8edafd217f96749fe37a5
-  git_commit: 65ed8ab4d53b848da774d64afd327be96aa4dc2f
-pass_with: 0.8333333333333334
+  series: v141-init-doctor
+  sha256: 189a5c328eddc2782895fc4e3384bff5587dbb8dca898163f74a764331f34d2f
+  git_commit: 58a9fed243abdef9044b90887ebbddb5effc9f56
+pass_with: 0.9166666666666666
 pass_without: 0.75
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-10T07:16:56+00:00'
+decided_at: '2026-12-11T11:49:59+00:00'
