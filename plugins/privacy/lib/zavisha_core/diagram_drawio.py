@@ -252,15 +252,17 @@ def _keep_layout(v: Diagram, par: dict[str, str], node_boxes: dict[str, _Box], g
                    if g.zid and g.box is not None and g.zid in group_boxes and g.zid not in drop}
     if not kept_nodes and not kept_groups:
         return None
-    fresh = [k for k in node_boxes if k not in kept_nodes]
+    # new nodes and new groups (even without a new node) move together, clear of everything kept
+    fresh = [b for k, b in node_boxes.items() if k not in kept_nodes]
+    fresh += [b for k, b in group_boxes.items() if k not in kept_groups]
     dx = dy = 0
     if fresh:
         kept_all = [*kept_nodes.values(), *kept_groups.values()]
         if place == "right":
-            dx = max(b[0] + b[2] for b in kept_all) + COL_GAP - min(node_boxes[k][0] for k in fresh)
-            dy = min(b[1] for b in kept_all) - min(node_boxes[k][1] for k in fresh)
+            dx = max(b[0] + b[2] for b in kept_all) + COL_GAP - min(b[0] for b in fresh)
+            dy = min(b[1] for b in kept_all) - min(b[1] for b in fresh)
         else:
-            dy = max(b[1] + b[3] for b in kept_all) + ROW_GAP - min(node_boxes[k][1] for k in fresh)
+            dy = max(b[1] + b[3] for b in kept_all) + ROW_GAP - min(b[1] for b in fresh)
     nodes = {k: kept_nodes.get(k) or (x + dx, y + dy, w, h) for k, (x, y, w, h) in node_boxes.items()}
     groups: dict[str, _Box] = {}
     by_depth = sorted(v.groups, key=lambda g: len(_chain(g.id, par)), reverse=True)  # children before parents
@@ -277,7 +279,11 @@ def _keep_layout(v: Diagram, par: dict[str, str], node_boxes: dict[str, _Box], g
             x1, y1 = max(m[0] + m[2] for m in members), max(m[1] + m[3] for m in members)
             box = tuple(_whole(c) for c in (x0 - PAD, y0 - TOP_PAD, x1 - x0 + 2 * PAD, y1 - y0 + PAD + TOP_PAD))
         groups[g.id] = box
-    return nodes, {g.id: groups[g.id] for g in v.groups}, set(kept_nodes)
+    def whole(box: _Box) -> _Box:  # 830.0 -> 830, so the next render reads back exactly what was written
+        return tuple(_whole(c) for c in box)  # type: ignore[return-value]
+
+    return ({k: whole(b) for k, b in nodes.items()}, {g.id: whole(groups[g.id]) for g in v.groups},
+            set(kept_nodes))
 
 
 def _plan(d: Diagram, audience: str, keep: ImportedView | None = None, place: str = "below",
@@ -316,6 +322,9 @@ def _plan(d: Diagram, audience: str, keep: ImportedView | None = None, place: st
             channel += 1 if way else 0
         else:
             poly, way, ok = [], [], True
+        if kept is not None:  # kept boxes may be fractional: `//` on them gives floats such as 830.0
+            poly = [(_whole(x), _whole(y)) for x, y in poly]
+            way = [(_whole(x), _whole(y)) for x, y in way]
         raw.append((zid, e.src, e.dst, label, poly, way, ok))
     ys = [p[1] for r in raw for p in r[4]]
     shift = max(0, CHANNEL_PITCH - min(ys, default=CHANNEL_PITCH))  # the first channel may lie above the origin

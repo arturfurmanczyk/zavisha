@@ -1,3 +1,4 @@
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -348,3 +349,26 @@ def test_kept_render_never_puts_a_non_member_in_a_group():
 
 
 PADX = 20
+
+
+def test_fractional_kept_geometry_renders_the_same_bytes_twice():
+    dia = sample()
+    grown = d(dia.nodes + [n("new", "external")], dia.edges + [e("x", "new", "more"), e("t", "new")], dia.groups)
+    for moves in ([("x", 900.5, 700.5, 200.5, 79.5)],
+                  [("x", 900.5, 700.5, 200.5, 79.5), ("t", 0.5, -500.5, 159.5, 61)]):
+        hand = to_drawio(dia, "tech")
+        for m in moves:
+            hand = move(hand, *m)
+        first = to_drawio(grown, "tech", read_drawio(hand))
+        assert not re.search(r'(?:x|y|width|height)="-?\d+\.0"', first)
+        assert to_drawio(grown, "tech", read_drawio(first)) == first, moves
+
+
+def test_new_group_without_new_nodes_overlaps_no_kept_box():
+    dia = sample()
+    hand = move(to_drawio(dia, "tech"), "x", 60, 900)
+    grown = d(dia.nodes, dia.edges, dia.groups + [g("extra", name="Extra")])
+    out = to_drawio(grown, "tech", read_drawio(hand))
+    boxes = boxes_by_zid(out)
+    assert all(not overlaps(boxes["extra"], b) for z, b in boxes.items() if z != "extra")
+    assert boxes["x"] == (60, 900, 160, 60)
