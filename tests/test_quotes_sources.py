@@ -1,4 +1,5 @@
-from zavisha_core.quotes import SOURCE_REF_RE, check_quotes
+from zavisha_core.quotes import (SOURCE_REF_RE, check_quotes, picture_page_exists, source_kind,
+                                 transcript_findings, transcript_sources)
 from zavisha_core.results import CheckStatus
 
 from test_quotes import _check, _project, _statuses
@@ -55,3 +56,44 @@ def test_undecodable_source_fails_without_raising(tmp_path):
     (root / "sources" / "S-006").mkdir()
     (root / "sources" / "S-006" / "S-006.md").write_bytes(bytes([255, 254, 0, 98]))
     assert _statuses(_check(tmp_path, 'S-006 "anything"')) == [CheckStatus.FAILED]
+
+
+def test_source_kind_mapping(tmp_path):
+    (tmp_path / "sources").mkdir()
+    kinds = {"S-001": "pdf", "S-002": "xlsx", "S-003": "image", "S-004": "audio", "S-005": "tracker"}
+    body = "".join(f"- id: {i}\n  kind: {k}\n" for i, k in kinds.items())
+    (tmp_path / "sources" / "manifest.yml").write_text("sources:\n" + body, encoding="utf-8")
+    got = [source_kind(i, tmp_path) for i in kinds]
+    assert got == ["document", "data", "picture", "recording", "document"]
+    assert source_kind("INT-001", tmp_path) == "interview"
+    assert source_kind("S-009", tmp_path) is None
+    (tmp_path / "sources" / "manifest.yml").write_text("sources: [unclosed\n", encoding="utf-8")
+    assert source_kind("S-001", tmp_path) is None
+
+
+def test_picture_page_exists(tmp_path):
+    a = tmp_path / "sources" / "S-003"
+    a.mkdir(parents=True)
+    (a / "S-003-p2.png").write_bytes(b"x")
+    b = tmp_path / "sources" / "S-007"
+    b.mkdir()
+    (b / "S-007.jpg").write_bytes(b"x")
+    assert picture_page_exists("S-003", "2", tmp_path)
+    assert not picture_page_exists("S-003", "3", tmp_path)
+    assert picture_page_exists("S-007", "1", tmp_path)
+    assert not picture_page_exists("S-007", "2", tmp_path)
+
+
+def test_transcript_findings_and_sources(tmp_path):
+    assert transcript_findings("INT-002", tmp_path) is None
+    assert transcript_sources("INT-002", tmp_path) is None
+    d = tmp_path / "knowledge" / "analysis" / "interviews"
+    d.mkdir(parents=True)
+    (d / "INT-002-transcript.md").write_text(
+        "---\nlayer: domain\nsources: [S-005]\nartifact: interview-transcript\n---\n\n"
+        "<!-- section: findings -->\n## Findings\n\n"
+        "| ID | Kind | Finding | Time | Speaker |\n|----|------|---------|------|---------|\n"
+        "| F-001 | Relation | x | 00:12:40 | ROLE-002 |\n| F-002 | fact | y | n/a | ROLE-002 |\n",
+        encoding="utf-8")
+    assert transcript_findings("INT-002", tmp_path) == [(760, "relation", "ROLE-002")]
+    assert transcript_sources("INT-002", tmp_path) == ["S-005"]
