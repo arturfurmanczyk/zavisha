@@ -118,7 +118,7 @@ Skille `analyst` tworzą łańcuch; każdy krok czyta szkice poprzednich i zapis
 2. `/analyst:interview-plan`: cele, uczestnicy i pytania do wywiadu.
 3. `/analyst:interview-transcript`: transkrypt z ustaleniami, na podstawie źródła.
 4. `/analyst:stakeholders`: osoby i role, z macierzą RACI.
-5. `/analyst:research-synthesis`: tematy `THM-` wspólne dla rundy źródeł (wywiady, dokumenty, nagrania, dane, obrazy), każdy z zasięgiem według rodzaju źródła, dosłownymi dowodami i dowodami przeciw.
+5. `/analyst:research-synthesis`: tematy `THM-` wspólne dla rundy źródeł (wywiady, dokumenty, nagrania, dane, obrazy), każdy z szerokością według rodzaju źródła, dosłownymi dowodami i dowodami przeciw.
 6. `/analyst:problem-frame`: problemy `PROB-` z tym, kogo dotyczą, ich kosztem i dowodami, oraz wpisy `GOAL-` w `knowledge/product.md`, które je wskazują.
 7. `/analyst:domain-glossary`: wpisy `TERM-` w `knowledge/domain.md`.
 8. `/analyst:business-rules`: wpisy `RULE-` w `knowledge/domain.md`.

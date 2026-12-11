@@ -11,7 +11,7 @@ All five plugins and the marketplace move to 1.5.0. The `diagram` plugin stays a
 - `/analyst:research-synthesis`: a theme map built from every kind of source (interviews, documents, recordings, data, pictures), one file per research round, with breadth shown as "n of N" sources.
 - Five gate checks: `analysis.source-kind`, `analysis.source-duplicate`, `analysis.theme-evidence`, `analysis.theme-breadth` and `analysis.theme-not-conclusion`.
 - `THM-` theme ids; a problem may cite a theme as evidence, and `/zavisha:trace` shows the themes behind a problem.
-- B2 reviews themes against the cited transcripts, with a rule for themes that restate a conclusion.
+- B2 reviews themes against the cited transcripts, with a rule that reports as `major` a theme stated as a problem or a solution, a theme whose quotes do not support it, and a theme whose `Against` omits a contradiction visible in the cited sources.
 - Gate mutations M24 and M25 (25 of 25 caught).
 - Eval cases for `research-synthesis`.
 
