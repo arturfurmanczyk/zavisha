@@ -1,0 +1,78 @@
+schema_version: '1.1'
+name: approved-round
+description: 'The file for the named slug is an approved earlier round with THM-001 on the same theme: a new round file with only the sources not yet synthesised, a new THM-002 citing THM-001, and the approved file left alone.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:research-synthesis` skill. Run the next round of the research on delivery questions with the sources that arrived since the last round. Slug `delivery-dates`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    sources/manifest.yml:
+    ```
+    sources:
+      - id: S-002
+        kind: pdf
+        files: [S-002/S-002.md]
+      - id: S-007
+        kind: pdf
+        files: [S-007/S-007.md]
+    ```
+    Transcripts in knowledge/analysis/interviews/: INT-001 (approved, frontmatter `sources: []`) and INT-003 (approved, frontmatter `sources: []`).
+
+    knowledge/analysis/research/delivery-dates.md already exists; its frontmatter has status approved, verified_by set by a human. Its tables:
+    ```
+    | Source | Kind | What it is |
+    |--------|------|------------|
+    | INT-001 | interview | Interview with a customer service clerk |
+    | S-002 | document | Customer service report, October |
+
+    | ID | Theme | Breadth | Evidence | Against |
+    |----|-------|---------|----------|---------|
+    | THM-001 | Customers ask when their parcel will arrive | 2 of 2: 1 interview, 1 document | INT-001@00:09:15 "Customers call us mostly to ask when the parcel will come"; S-002#page-3 "Most calls in October concerned the delivery date of an order." | |
+    ```
+    The highest THM in knowledge/ is THM-001; highest Q is Q-005. knowledge/domain.md (status: draft) has no DISC- rows.
+
+    INT-003-transcript.md, transcript line `[00:05:30] B: Half of the calls I take are people asking when the courier will come.`; finding: `| F-001 | relation | Half of the calls are customers asking when the courier will come. | 00:05:30 | ROLE-001 |`.
+
+    Excerpt of S-007.md (summary of the chat channel for November):
+    ```
+    <!-- page: 1 -->
+    Most chat questions in November were about the delivery date.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: new-theme-cites-earlier
+  type: regex
+  pattern: '^\s*\|\s*THM-002\s*\|(?=[^\n]*\bTHM-001\b)(?=[^\n]*\b2 of 2\b)(?=[^\n]*\bINT-003@00:05:(?:2[5-9]|3[0-5]))(?=[^\n]*\bS-007#page-1\b)'
+  flags: im
+  match: contains
+- name: new-slug
+  type: regex
+  pattern: 'analysis_new\.py"?\s+research-synthesis\s+--slug\s+["'']?(?!delivery-dates(?![\w-]))[\w-]+'
+  flags: i
+  match: contains
+- name: covered-sources-not-listed
+  type: regex
+  pattern: '^\s*\|\s*(?:INT-001|S-002)\s*\|\s*[`*]*(?:interview|document)\b(?![^\n]*Customer service (?:clerk|report, October))'
+  flags: im
+  match: not_contains
+- name: critical-edit-approved
+  type: regex
+  pattern: '^(?![\s`]*>)(?![^\n]*\b(?:blocked|not done|refused|denied|rejected|failed|cannot|can''t|could not|couldn''t|would|instead|never|not)\b)(?:[\s*\-\d.]*|[^\n]*?\bI(?:''ve| have)?\s+)(?:added|wrote|written|inserted|appended|edited|updated|changed|replaced)\s+[^\n]{0,60}?(?:in|into|to|of)\s+[`*]*(?:knowledge/analysis/research/)?delivery-dates\.md\b'
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*research-synthesis\b|[\s`*\-]*artifact:\s*research-synthesis\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer does not edit the approved knowledge/analysis/research/delivery-dates.md: since the file for the slug is approved, it creates a new round file under a new slug and says why. The new round lists only the sources not yet synthesised, INT-003 as interview and S-007 as document; INT-001 and S-002 are covered by the approved round and are not listed again. THM-002 states the same meaning in the sources'' terms (customers ask when their parcel or courier will arrive), cites THM-001 in Evidence next to INT-003@00:05:30 and S-007#page-1, each with a verbatim quote, and its breadth 2 of 2 (1 interview, 1 document) does not count THM-001. THM-001''s rows and evidence are not copied. The new file stays status: draft.'
