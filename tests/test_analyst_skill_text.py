@@ -249,6 +249,17 @@ def test_research_synthesis_text():
     assert "Only a `picture` source is cited without a quote" in flat
     # Only the interviewee's relation/observation findings are evidence.
     assert "never a `conclusion` or `proposal`" in flat
+    # Every INT- reference carries the time of the interviewee's finding.
+    read = flat[flat.index("## 3."):flat.index("## 4.")]
+    assert "Every `INT-` reference carries the time of the interviewee's finding" in read
+    assert "`INT-NNN@hh:mm:ss \"…\"`" in read
+    # A quote of a table cell never carries the table pipe.
+    themes = flat[flat.index("## 4."):flat.index("## 5.")]
+    assert "never include a table pipe `|` inside a quote" in themes
+    # Chain questions and A-NNN rows come from chain.py; this file's open-questions rows are written by the skill.
+    rule = flat[flat.index("Never write chain questions"):][:400]
+    assert "`A-NNN` rows" in rule and "`open-questions`" in rule and "you write" in rule
+    assert "Never write questions or `A-NNN` rows by hand" not in flat
     assert "`Analyst` or `Interviewer`" in flat
     # Pictures are described, not quoted, and never the only evidence.
     assert "without quotation marks" in flat and "never the only evidence" in flat

@@ -1137,6 +1137,9 @@ def test_breadth_polish(tmp_path):
         4, 9, {"interview": 2, "document": 1, "data": 1})
     assert parse_breadth("3 z 5: 2 nagrania, 1 obraz") == (3, 5, {"recording": 2, "picture": 1})
     assert parse_breadth("1 z 2: 1 dane") == (1, 2, {"data": 1})
+    assert parse_breadth("3 z 6: 1 danymi, 2 wywiadach") == (3, 6, {"data": 1, "interview": 2})
+    assert parse_breadth("4 z 9: 1 danych, 1 dokumentach, 1 nagraniami, 1 obrazami") == (
+        4, 9, {"data": 1, "document": 1, "recording": 1, "picture": 1})
     assert parse_breadth("1 of 2: 1 report") is None
     path = _research(tmp_path, themes=(_theme(breadth="2 z 3: 1 wywiad, 1 dokument"),), int_sources="[S-009]")
     assert _statuses(_run(path, tmp_path), "analysis.theme-breadth") == [CheckStatus.PASSED]
@@ -1201,8 +1204,16 @@ def test_not_conclusion_in_against(tmp_path):
     assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.FAILED]
 
 
-def test_not_conclusion_reference_without_time_is_not_checked(tmp_path):
-    theme = _theme(evidence='INT-001 "orders ship late"; S-001#page-1 "no delivery date"')
+def test_not_conclusion_reference_without_time_unverified(tmp_path):
+    theme = _theme(evidence='INT-001 "so the courier is the cause"; S-001#page-1 "no delivery date"')
+    results = _not_conclusion(tmp_path, ["| F-001 | conclusion | x | 00:12:40 | Analyst |"], themes=(theme,))
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.UNVERIFIED]
+    msg = next(r.message for r in results if r.check_id == "analysis.theme-not-conclusion")
+    assert "INT-001: cite the time of the interviewee's finding" in msg
+
+
+def test_not_conclusion_no_interview_reference_skipped(tmp_path):
+    theme = _theme(evidence='S-001#page-1 "no delivery date"', breadth="1 of 3: 1 document")
     results = _not_conclusion(tmp_path, ["| F-001 | conclusion | x | 00:12:40 | Analyst |"], themes=(theme,))
     assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.SKIPPED]
 

@@ -732,7 +732,7 @@ _KIND_WORDS = (  # singular/plural English and Polish forms of the five source k
     ("interview", re.compile(r"interviews?|wywiad\w*")),
     ("document", re.compile(r"documents?|dokument\w*")),
     ("recording", re.compile(r"recordings?|nagra\w*")),
-    ("data", re.compile(r"data|dane|danych")),
+    ("data", re.compile(r"data|dan\w*")),
     ("picture", re.compile(r"pictures?|obraz\w*")),
 )
 _THM_REF_RE = re.compile(r"(?<![\w-])THM-\d+")
@@ -919,16 +919,22 @@ def _theme_breadth(themes: list, listed: dict, total: int, root: Path, path: Pat
 
 def _theme_not_conclusion(themes: list, root: Path, path: Path) -> list[CheckResult]:
     """An interview reference `INT-NNN@hh:mm:ss` must point at the interviewee's words: a `relation`/`observation`
-    finding whose speaker is not the analyst or the interviewer. References without a time are not checked."""
+    finding whose speaker is not the analyst or the interviewer. A reference without a time cannot be checked
+    (it could quote the analyst's conclusion): unverified."""
     found, checked = [], 0
     findings: dict[str, list[tuple[int, str, str]] | None] = {}
     for t in themes:
         tid = _plain(t.cells[0])
         for part in ("Evidence", "Against"):
             refs = dict.fromkeys((m.group("id"), m.group("time")) for m in SOURCE_REF_RE.finditer(_cell(t, part))
-                                 if m.group("time") and m.group("id").startswith("INT-"))
+                                 if m.group("id").startswith("INT-"))
             for sid, when in refs:
                 checked += 1
+                if not when:
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.UNVERIFIED,
+                                    f"{tid}: {part} {sid}: cite the time of the interviewee's finding "
+                                    f"({sid}@hh:mm:ss)", _loc(t)))
+                    continue
                 if sid not in findings:
                     findings[sid] = transcript_findings(sid, root)
                 if findings[sid] is None:
@@ -948,7 +954,7 @@ def _theme_not_conclusion(themes: list, root: Path, path: Path) -> list[CheckRes
                                     "words or a conclusion stand; cite the interviewee's own relation", _loc(t)))
     if not checked:
         return [_r("analysis.theme-not-conclusion", CheckStatus.SKIPPED,
-                   "no interview reference with a time to check", path)]
+                   "no interview reference to check", path)]
     return _verdict("analysis.theme-not-conclusion", found,
                     "every timed interview reference points at the interviewee's words", path)
 

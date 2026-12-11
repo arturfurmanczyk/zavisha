@@ -35,7 +35,9 @@ Run `status` first, then:
 - A default never contains a number or an id (`chain.answer` rejects it with `chain.default-number`). A default
   is never a theme or a fact: when the sources do not say, write "no data" and add an open question.
 
-Never write questions or `A-NNN` rows by hand. Write commands with the resolved plugin path (no `${...}`), as
+Never write chain questions or `A-NNN` rows by hand: only `chain.py` writes them. The `open-questions` section
+of this file is the one place you write a question yourself, in the cases this skill names (a spent budget, a
+gap, a disagreement with an approved `domain.md`), each row with the next free `Q-` number. Write commands with the resolved plugin path (no `${...}`), as
 single plain commands from the project root.
 
 ## 1. Choose the round's sources
@@ -81,7 +83,7 @@ Read every source of the round in `sources/` and every listed transcript.
 
 - **Interviews.** Use only what the interviewee said: findings of kind `relation` or `observation` whose
   `Speaker` is not `Analyst` or `Interviewer`, and the transcript lines at those times; never a `conclusion` or `proposal`, and never the interviewer's or the analyst's words. An `INT-NNN@hh:mm:ss`
-  reference must point at the time of such a finding (`analysis.theme-not-conclusion`).
+  reference must point at the time of such a finding (`analysis.theme-not-conclusion`). Every `INT-` reference carries the time of the interviewee's finding (`INT-NNN@hh:mm:ss "…"`); a reference without a time cannot be checked and is reported `unverified`.
 - **Documents, recordings and data.** Quote the text as it stands, from the page, sheet, slide or time you cite.
   A diagram or image inside a document page is quoted by its text, or not used as evidence.
 - **Pictures.** A source of kind `picture`: describe in words what the picture shows; there is no text to quote.
@@ -105,7 +107,7 @@ The `themes` table is `| ID | Theme | Breadth | Evidence | Against |`. Replace t
   ("the lack of X costs Y"), a goal or a solution ("we need a CRM").
 - **`Evidence`.** One or more references separated by `;`. A text source carries a verbatim quote right after
   the reference: `INT-001@00:12:40 "we confirm every order by phone"`, `S-003#page-2 "..."`,
-  `S-004#sheet-Orders "..."`. Only a `picture` source is cited without a quote: it cites its page (`S-006#page-1`) and says what it shows without quotation marks; a picture is never the only evidence of a theme (the gate reports a pictures-only theme as `unverified`). Every cited source must be listed in `sources` (`analysis.theme-evidence`).
+  `S-004#sheet-Orders "..."`. Only a `picture` source is cited without a quote: it cites its page (`S-006#page-1`) and says what it shows without quotation marks; a picture is never the only evidence of a theme (the gate reports a pictures-only theme as `unverified`). Every cited source must be listed in `sources` (`analysis.theme-evidence`). Quote a cell's text and never include a table pipe `|` inside a quote: it breaks the table row.
 - **`Breadth`.** `<n> of <N>: <k> <kind>, ...`, for example `3 of 7: 1 interview, 1 document, 1 data` (in a
   Polish file `<n> z <N>: ...`). The kind words are the `Kind` values, or in a Polish file wywiad, dokument, nagranie, dane, obraz (in any grammatical form); any other word fails the check. The `Kind` column itself stays in English. `n` is the number of distinct `S-`/`INT-` ids in `Evidence` (`THM-` references
   excluded), `N` is the number of rows of `sources`, and the kind counts add up to `n` and follow the `Kind`
@@ -142,7 +144,8 @@ Show the output unchanged and keep the statuses. Fix every `failed` (a `Kind` th
 recording listed as `S-` and as its `INT-`, a source cited but not listed, a text reference without a verbatim
 quote, a breadth that does not match its evidence, an interview reference at the analyst's or interviewer's
 words, a theme of this file cited in this file) and run again. Report `unverified` as it is (a theme seen in one
-source, a theme with pictures only, a transcript without `sources`).
+source, a theme with pictures only, a transcript without `sources`), except an interview reference without a
+time: add the time of the interviewee's finding and run again.
 
 Tell the user the theme map is a draft that a human approves with a click in `/zavisha:approve`; the agent never
 approves on its own. Name every theme seen in one source, every `DISC-` row you added and every open question.
