@@ -458,8 +458,10 @@ ACTIONS = ("add", "remove", "rename", "move", "relabel", "reconnect", "ambiguous
 class Change:
     """One difference between an edited view and the tables.
 
-    `key` names the table row: a node or group id, an edge's `src->dst[#n]` in the view's edge order (the
-    `zavisha_id` the writers use); for `add` the new id or `src->dst`; for a name clash the label. `row` is the
+    `key` names the table row: a node or group id; for an edge `remove`/`rename`/`move`/`relabel`/`reconnect`
+    the `src->dst[#n]` counted over `view(d, audience).edges` (the `zavisha_id` the writers use; find the table
+    row with `view_edge_rows`); for a name clash the label. For `add` the key is only a name (the new id or
+    `src->dst`, not unique for parallel edges): an `add` is applied from `row`, never from `key`. `row` is the
     complete row after every change to that element (a rename and a move of one node carry the same row), with
     `source` empty for the caller to fill and `line` kept from the table (0 for a new row); `None` for `remove`
     and `ambiguous`. `detail` is the plain English line `describe` shows."""
@@ -537,6 +539,12 @@ def edge_keys(edges: list[Edge]) -> list[str]:
     return out
 
 
+def view_edge_rows(d: Diagram, audience: str) -> dict[str, Edge]:
+    """View edge key (`src->dst[#n]`, as in a `Change`) -> the table `Edge` it stands for (with its `line`)."""
+    edges = view(d, audience).edges
+    return dict(zip(edge_keys(edges), edges))
+
+
 def _match(table: list, items: list, matching: str, element: str) -> tuple[dict[str, str], set[str], set[str],
                                                                             list[Change]]:
     """file key -> table id for matched elements; file keys and table ids left out as ambiguous; their changes."""
@@ -587,8 +595,7 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     matching = "ids" if imported.has_ids else "names"
     new_audience = "" if audience == "business" else "tech"
     used = {n.id for n in d.nodes} | {g.id for g in d.groups}
-    hidden_nodes = [n for n in d.nodes if n not in v.nodes]
-    hidden_groups = [g for g in d.groups if g not in v.groups]
+    all_ids = set(used)
     hidden_edges = [e for e in d.edges if e not in v.edges]
 
     # --- groups
@@ -622,19 +629,14 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
 
     matched_g = {tid: file_groups[k] for k, tid in gpairs.items()}
     final_groups: dict[str, Group] = {}
-    group_changes: list[Change] = []
+    group_changes: list[Change | str] = []  # a str is a group missing from the file, decided after the nodes
     for t in v.groups:
         f = matched_g.get(t.id)
         if f is None:
             if t.id in gamb_t:
                 final_groups[t.id] = t
-                continue
-            if any(n.group == t.id for n in hidden_nodes) or any(g.parent == t.id for g in hidden_groups):
-                final_groups[t.id] = t
-                group_changes.append(Change("ambiguous", "group", t.id, f"not removed: group {t.id} still holds "
-                                            "rows of the tech view; edit the tech view", None))
-                continue
-            group_changes.append(Change("remove", "group", t.id, f"remove group {t.id}", None))
+            else:
+                group_changes.append(t.id)
             continue
         name = _norm(f.label)
         parent = group_ref(f.parent)
@@ -663,6 +665,11 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     final_nodes: dict[str, Node] = {}
     matched_n = {tid: file_nodes[k] for k, tid in npairs.items()}
     edge_ends = {e.src for e in hidden_edges} | {e.dst for e in hidden_edges}
+    kept_edges: dict[str, str] = {}  # node id -> a key of an edge that stays because it touches an ambiguous node
+    for k, e in zip(edge_keys(v.edges), v.edges):
+        if e.src in namb_t or e.dst in namb_t:
+            kept_edges.setdefault(e.src, k)
+            kept_edges.setdefault(e.dst, k)
     for t in v.nodes:
         f = matched_n.get(t.id)
         if f is None:
@@ -671,6 +678,10 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             if t.id in edge_ends:
                 node_changes.append(Change("ambiguous", "node", t.id, f"not removed: node {t.id} still has edges "
                                            "of the tech view; edit the tech view", None))
+                continue
+            if t.id in kept_edges:
+                node_changes.append(Change("ambiguous", "node", t.id, f"not removed: node {t.id} still has edge "
+                                           f"{kept_edges[t.id]}, which is kept", None))
                 continue
             node_changes.append(Change("remove", "node", t.id, f"remove node {t.id}", None))
             continue
@@ -704,6 +715,38 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
         final_nodes[new_id] = row
         node_adds.append(Change("add", "node", new_id, f'add node {new_id} "{label}" ({kind}'
                                 + ("" if shaped else ", kind guessed") + ")" + (f" in {group}" if group else ""), row))
+
+    # --- groups missing from the file: removed unless a row that stays still refers to them (up the chain)
+    removed_nodes = {c.key for c in node_changes if c.action == "remove"}
+    missing = [x for x in group_changes if isinstance(x, str)]
+    held: dict[str, str] = {}  # group id -> the row that keeps it
+
+    def holder(group_id: str) -> str | None:
+        gone = set(missing) - set(held)
+        for n in d.nodes:
+            if n.id not in removed_nodes and (final_nodes[n.id] if n.id in final_nodes else n).group == group_id:
+                return f"node {n.id}"
+        for n in final_nodes.values():
+            if n.id not in all_ids and n.group == group_id:
+                return f"node {n.id}"
+        for g in [*d.groups, *(c.row for c in group_adds)]:
+            if g.id not in gone and g.id != group_id \
+                    and (final_groups[g.id] if g.id in final_groups else g).parent == group_id:
+                return f"group {g.id}"
+        return None
+
+    growing = True
+    while growing:
+        growing = False
+        for group_id in missing:
+            if group_id not in held and (who := holder(group_id)) is not None:
+                held[group_id] = who
+                final_groups[group_id] = vgroups[group_id]
+                growing = True
+    group_changes = [x if not isinstance(x, str) else
+                     Change("ambiguous", "group", x, f"not removed: group {x} still holds {held[x]}, which is kept",
+                            None) if x in held else Change("remove", "group", x, f"remove group {x}", None)
+                     for x in group_changes]
 
     # --- edges
     file_node_keys = set(file_nodes)

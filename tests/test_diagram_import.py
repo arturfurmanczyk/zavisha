@@ -556,3 +556,43 @@ def test_new_edge_to_a_group_is_not_applied():
     (c,) = diff.changes
     assert (c.action, c.element, c.row) == ("ambiguous", "edge", None)
     assert describe(diff)[0] == "0 change(s) (matched by ids); 1 not applied"
+
+
+def test_group_kept_while_a_held_node_still_refers_to_it():
+    d = _d([_n("a", name="A", group="g"), _n("b", name="B"), _n("t", name="T", audience="tech")],
+           [_e("a", "b"), _e("t", "a", audience="tech")], [_g("g", name="G")])
+    f = _File(d, "business")
+    for zid in ("a->b", "a", "g"):
+        f.delete(zid)
+    diff = diff_view(d, "business", f.read())
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [
+        ("ambiguous", "group", "g"), ("ambiguous", "node", "a"), ("remove", "edge", "a->b")]
+    assert diff.changes[0].detail == "not removed: group g still holds node a, which is kept"
+
+
+def test_group_kept_up_the_chain_for_an_ambiguous_node():
+    d = _d([_n("x", name="Same", group="inner"), _n("y", name="Same"), _n("z", name="Z", group="outer")],
+           [_e("x", "y"), _e("z", "y")], [_g("outer", name="Outer"), _g("inner", parent="outer", name="Inner")])
+    hand = read_mermaid('flowchart LR\n  p["Same"] --> q["Same"]\n')
+    diff = diff_view(d, "tech", hand)
+    assert diff.matching == "names"
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [
+        ("ambiguous", "group", "outer"), ("ambiguous", "group", "inner"), ("ambiguous", "node", "z"),
+        ("ambiguous", "node", "Same")]
+    assert diff.changes[1].detail == "not removed: group inner still holds node x, which is kept"
+    assert diff.changes[2].detail == "not removed: node z still has edge z->y, which is kept"
+    assert diff.changes[0].detail == "not removed: group outer still holds node z, which is kept"
+    d2 = _d([_n("x", name="Same", group="inner"), _n("y", name="Same")], [_e("x", "y")],
+            [_g("outer", name="Outer"), _g("inner", parent="outer", name="Inner")])
+    (c,) = [c for c in diff_view(d2, "tech", hand).changes if c.key == "outer"]
+    assert c.detail == "not removed: group outer still holds group inner, which is kept"
+
+
+def test_view_edge_rows_skip_tech_only_parallel_edge():
+    from zavisha_core.diagram_import import view_edge_rows
+    tech = Edge("a", "b", "secret", "", "", "tech", "S", 11)
+    shown = Edge("a", "b", "public", "", "", "all", "S", 12)
+    d = _d([_n("a"), _n("b")], [tech, shown])
+    assert view_edge_rows(d, "business") == {"a->b": shown}
+    assert view_edge_rows(d, "tech") == {"a->b": tech, "a->b#2": shown}
+    assert view_edge_rows(d, "business")["a->b"].line == 12
