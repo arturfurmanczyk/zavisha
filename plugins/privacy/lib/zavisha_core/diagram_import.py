@@ -263,7 +263,8 @@ def read_drawio(text: str) -> ImportedView:
 
 # --- Mermaid -----------------------------------------------------------------------------------------
 
-_ID = r"[\w\u0080-\uffff]+"
+_WORD = r"[\w\u0080-\uffff]"
+_ID = rf"{_WORD}+(?:-{_WORD}+)*"  # a hyphen only between word characters, so `A-->B` still splits
 _ID_RE = re.compile(_ID)
 _ENTITY = re.compile(r"#(\w+);")
 _ENTITIES = {"35": "#", "amp": "&", "quot": '"', "124": "|", "lt": "<", "gt": ">"}

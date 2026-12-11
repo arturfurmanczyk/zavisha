@@ -151,7 +151,7 @@ def _sketch_block_result(art: Artifact, block: str | None) -> CheckResult:
         read_mermaid(block)
     except ValueError as exc:
         return _result("diagram.sketch-block", CheckStatus.FAILED,
-                       f"the Mermaid block cannot be read ({exc}); fix it in the ```mermaid block", art.path)
+                       f"the Mermaid block cannot be read ({exc}); Zavisha reads flowchart nodes, edges and subgraphs only", art.path)
     return _result("diagram.sketch-block", CheckStatus.PASSED, "the sketch has a Mermaid block", art.path)
 
 

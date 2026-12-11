@@ -241,3 +241,12 @@ def test_mermaid_unreadable_line(text, needle):
 def test_mermaid_only_flowchart():
     with pytest.raises(ValueError, match="only flowchart is read"):
         read_mermaid("sequenceDiagram\n  A->>B: hi\n")
+
+
+def test_mermaid_hyphenated_ids():
+    d = _d([_n("api-gw", "process"), _n("db-1", "store", group="s-1")], [_e("api-gw", "db-1")], [_g("s-1")])
+    got = read_mermaid(to_mermaid(d, "tech"))
+    assert [n.zid for n in got.nodes] == ["api-gw", "db-1"] and got.nodes[1].group == "s-1"
+    assert got.edges[0].zid == "api-gw->db-1"
+    hand = read_mermaid("flowchart LR\n  a-b --> c\n  A-->B\n  X --- Y\n")
+    assert [(e.src, e.dst) for e in hand.edges] == [("a-b", "c"), ("A", "B"), ("X", "Y")]
