@@ -82,6 +82,11 @@ def test_review_prompt_problem_rule():
     assert "a missing solution" in prompt
 
 
+def test_review_prompt_theme_rule():
+    prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
+    assert "a theme stated as a problem or a solution" in prompt
+
+
 def test_review_prompt_draft_context_rule():
     prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
     assert "A context file marked draft is not approved knowledge; never report `critical` against it." in prompt
