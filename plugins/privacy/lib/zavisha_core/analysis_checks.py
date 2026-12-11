@@ -18,7 +18,7 @@ from .gates import _language, _terms_in
 from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, table_rows,
                                theme_ids)
 from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, SOURCE_KINDS, source_kind, source_text,
-                     transcript_sources)
+                     transcript_findings, transcript_sources)
 from .results import CheckResult, CheckStatus
 
 PRIORITIES = ("must", "should", "could", "wont")
@@ -787,11 +787,12 @@ def _research_synthesis(art: Artifact, root: Path, lang: str) -> list[CheckResul
                    for c in ("analysis.source-kind", "analysis.source-duplicate")]
     if not themes:
         return results + [_r(c, CheckStatus.SKIPPED, "no themes yet", path)
-                          for c in ("analysis.theme-evidence", "analysis.theme-breadth")]
+                          for c in ("analysis.theme-evidence", "analysis.theme-breadth",
+                                    "analysis.theme-not-conclusion")]
     listed = {_plain(s.cells[0]): s for s in sources}
     results += _theme_evidence(themes, set(listed), root, path)
     results += _theme_breadth(themes, listed, len(sources), root, path)
-    # analysis.theme-not-conclusion (an interview reference must point at a relation/observation) is added here.
+    results += _theme_not_conclusion(themes, root, path)
     return results
 
 
@@ -905,6 +906,42 @@ def _theme_breadth(themes: list, listed: dict, total: int, root: Path, path: Pat
                             f"{tid}: seen in one source", _loc(t)))
     return _verdict("analysis.theme-breadth", found, "every breadth matches its evidence and the sources table",
                     path)
+
+
+def _theme_not_conclusion(themes: list, root: Path, path: Path) -> list[CheckResult]:
+    """An interview reference `INT-NNN@hh:mm:ss` must point at the interviewee's words: a `relation`/`observation`
+    finding whose speaker is not the analyst or the interviewer. References without a time are not checked."""
+    found, checked = [], 0
+    findings: dict[str, list[tuple[int, str, str]] | None] = {}
+    for t in themes:
+        tid = _plain(t.cells[0])
+        for part in ("Evidence", "Against"):
+            refs = dict.fromkeys((m.group("id"), m.group("time")) for m in SOURCE_REF_RE.finditer(_cell(t, part))
+                                 if m.group("time") and m.group("id").startswith("INT-"))
+            for sid, when in refs:
+                checked += 1
+                if sid not in findings:
+                    findings[sid] = transcript_findings(sid, root)
+                if findings[sid] is None:
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.UNVERIFIED,
+                                    f"{tid}: {part} cites {sid}@{when}, but {sid} has no transcript", _loc(t)))
+                    continue
+                at = parse_time(when)
+                near = [(k, sp) for s, k, sp in findings[sid] if abs(s - at) <= FINDING_TOLERANCE_S]
+                if not near:
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.UNVERIFIED,
+                                    f"{tid}: {part} cites {sid}@{when}, but no finding sits within "
+                                    f"{FINDING_TOLERANCE_S} s of it", _loc(t)))
+                elif not any(_plain(k).lower() in ("relation", "observation")
+                             and _plain(sp).lower() not in ("analyst", "interviewer") for k, sp in near):
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.FAILED,
+                                    f"{tid}: {part} cites {sid}@{when}, where only the analyst's or interviewer's "
+                                    "words or a conclusion stand; cite the interviewee's own relation", _loc(t)))
+    if not checked:
+        return [_r("analysis.theme-not-conclusion", CheckStatus.SKIPPED,
+                   "no interview reference with a time to check", path)]
+    return _verdict("analysis.theme-not-conclusion", found,
+                    "every timed interview reference points at the interviewee's words", path)
 
 
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {

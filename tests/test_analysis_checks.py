@@ -935,7 +935,7 @@ def test_problem_role_list_of_roles(tmp_path):
 from zavisha_core.analysis_checks import parse_breadth  # noqa: E402
 
 RESEARCH_CHECKS = ("analysis.source-kind", "analysis.source-duplicate", "analysis.theme-evidence",
-                   "analysis.theme-breadth")
+                   "analysis.theme-breadth", "analysis.theme-not-conclusion")
 GOOD_THEME = ('| THM-001 | Customers leave when no date is shown | 2 of 3: 1 interview, 1 document | '
               'INT-001@00:12:40 "orders ship late"; S-001#page-1 "no delivery date" | |')
 SOURCE_ROWS = ["| INT-001 | interview | Interview with support |", "| S-001 | document | Policy |",
@@ -1154,3 +1154,65 @@ def test_against_rules(tmp_path):
     assert CheckStatus.FAILED in _statuses(_run(bad, tmp_path / "a"), "analysis.theme-evidence")
     ok = _research(tmp_path / "b", themes=(_theme(against="DISC-001"),), int_sources="[S-009]")
     assert _statuses(_run(ok, tmp_path / "b"), "analysis.theme-evidence") == [CheckStatus.PASSED]
+
+
+# --- analysis.theme-not-conclusion --------------------------------------------------------------------
+
+def _not_conclusion(root, findings, themes=(GOOD_THEME,)):
+    path = _research(root, themes=themes, int_sources="[S-009]", transcript=False)
+    _transcript(root, ["[00:12:40] B: orders ship late"], findings)
+    return _run(path, root)
+
+
+def test_not_conclusion_relation_passes(tmp_path):
+    results = _not_conclusion(tmp_path, ["| F-001 | relation | x | 00:12:42 | ROLE-002 |"])
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.PASSED]
+
+
+def test_not_conclusion_only_conclusion_fails(tmp_path):
+    results = _not_conclusion(tmp_path, ["| F-001 | conclusion | x | 00:12:40 | Analyst |"])
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.FAILED]
+
+
+def test_not_conclusion_mixed_passes(tmp_path):
+    results = _not_conclusion(tmp_path, ["| F-001 | relation | x | 00:12:40 | ROLE-002 |",
+                                         "| F-002 | conclusion | y | 00:12:40 | Analyst |"])
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.PASSED]
+
+
+def test_not_conclusion_interviewer_fails(tmp_path):
+    results = _not_conclusion(tmp_path, ["| F-001 | relation | x | 00:12:40 | **interviewer** |"])
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.FAILED]
+
+
+def test_not_conclusion_no_finding_unverified(tmp_path):
+    results = _not_conclusion(tmp_path, ["| F-001 | relation | x | 00:20:00 | ROLE-002 |"])
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.UNVERIFIED]
+
+
+def test_not_conclusion_in_against(tmp_path):
+    results = _not_conclusion(tmp_path, ["| F-001 | relation | x | 00:12:40 | ROLE-002 |"],
+                              themes=(_theme(evidence='S-001#page-1 "no delivery date"',
+                                             breadth="1 of 3: 1 document", against='INT-001@00:12:40 "fine"'),))
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.PASSED]
+    results = _not_conclusion(tmp_path / "b", ["| F-001 | conclusion | x | 00:12:40 | Analyst |"],
+                              themes=(_theme(evidence='S-001#page-1 "no delivery date"',
+                                             breadth="1 of 3: 1 document", against='INT-001@00:12:40 "fine"'),))
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.FAILED]
+
+
+def test_not_conclusion_reference_without_time_is_not_checked(tmp_path):
+    theme = _theme(evidence='INT-001 "orders ship late"; S-001#page-1 "no delivery date"')
+    results = _not_conclusion(tmp_path, ["| F-001 | conclusion | x | 00:12:40 | Analyst |"], themes=(theme,))
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.SKIPPED]
+
+
+def test_not_conclusion_missing_transcript_unverified(tmp_path):
+    path = _research(tmp_path, int_sources="[S-009]", transcript=False)
+    assert _statuses(_run(path, tmp_path), "analysis.theme-not-conclusion") == [CheckStatus.UNVERIFIED]
+
+
+def test_not_conclusion_template_row_is_not_a_finding(tmp_path):
+    results = _not_conclusion(tmp_path, ["| F-NNN | observation | <finding> | 00:00:00 | <speaker> |"],
+                              themes=(_theme(evidence='INT-001@00:00:00 "x"', breadth="1 of 3: 1 interview"),))
+    assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.UNVERIFIED]

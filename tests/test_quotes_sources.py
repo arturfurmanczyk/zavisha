@@ -93,7 +93,8 @@ def test_transcript_findings_and_sources(tmp_path):
         "---\nlayer: domain\nsources: [S-005]\nartifact: interview-transcript\n---\n\n"
         "<!-- section: findings -->\n## Findings\n\n"
         "| ID | Kind | Finding | Time | Speaker |\n|----|------|---------|------|---------|\n"
-        "| F-001 | Relation | x | 00:12:40 | ROLE-002 |\n| F-002 | fact | y | n/a | ROLE-002 |\n",
+        "| F-001 | Relation | x | 00:12:40 | ROLE-002 |\n| F-002 | fact | y | n/a | ROLE-002 |\n"
+        "| F-NNN | observation | <finding> | 00:00:00 | <speaker> |\n",
         encoding="utf-8")
     assert transcript_findings("INT-002", tmp_path) == [(760, "relation", "ROLE-002")]
     assert transcript_sources("INT-002", tmp_path) == ["S-005"]

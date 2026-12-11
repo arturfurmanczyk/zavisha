@@ -252,7 +252,7 @@ def _transcript(int_id: str, root: Path) -> Artifact | None:
 
 def transcript_findings(int_id: str, root: Path) -> list[tuple[int, str, str]] | None:
     """`(seconds, kind_lowercase, speaker)` per row of the transcript `findings` table (rows whose Time does
-    not parse are skipped); None when the transcript is missing."""
+    not parse and the template placeholder row are skipped); None when the transcript is missing."""
     from .knowledge_checks import table_rows
     base = Path(root) / "knowledge"
     matches = sorted(base.rglob(f"{int_id}-transcript.md")) if base.is_dir() else []
@@ -262,6 +262,8 @@ def transcript_findings(int_id: str, root: Path) -> list[tuple[int, str, str]] |
     for row in table_rows(matches[0], "findings"):
         if len(row.cells) < 5:
             continue
+        if re.fullmatch(r"[*`]*F-NNN[*`]*", row.cells[0].strip()) or row.cells[4].strip() == "<speaker>":
+            continue  # the template's placeholder row is not a finding
         when = row.cells[3].strip()
         if _FINDING_TIME_RE.fullmatch(when):
             out.append((parse_time(when), row.cells[1].strip().lower(), row.cells[4].strip()))
