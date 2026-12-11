@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!--
+  Zavisha clickable prototype: a static single-page app with a hash router (#/<screen-id>) and mock data.
+  No build step, no server code, no real data. Served locally by proto.py serve on 127.0.0.1 only.
+
+  - Keep the marker banner as the first element of <body>, on every screen. Translate only its text and switch
+    lang above with it (en: "PROTOTYPE – illustration, not a finished system"). Never remove or hide it.
+  - One <template data-screen="<screen-id>" data-title="..."> per screen; the id matches the screen map
+    (prototype/screens.yml). data-nav="false" keeps a screen out of the top navigation (for example a confirmation).
+  - Behaviour per screen goes in SCREENS["<screen-id>"] = async (root, params) => { ... } below.
+  - Mock data lives in data/*.json (see data/README.md); load it with loadData("<file>.json").
+  - Styling comes from app.css, which imports tokens.css (neutral defaults until the client's tokens replace it).
+-->
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Prototype</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="zavisha-marker" data-zavisha-prototype role="note">PROTOTYP – ilustracja, nie gotowy system</div>
+<header class="app-header">
+  <span class="app-title">Prototype</span>
+  <nav id="nav" aria-label="Screens"></nav>
+</header>
+<main id="screen" tabindex="-1"></main>
+
+<!-- Screens: replace this example with the screens of the screen map. -->
+<template data-screen="start" data-title="Start">
+  <h1>Start</h1>
+  <p>Replace this screen with the first screen of the screen map.</p>
+  <ul class="list" data-list></ul>
+</template>
+
+<template data-screen="not-found" data-title="Not found" data-nav="false">
+  <h1>Not found</h1>
+  <p>This screen is not part of the prototype. <a href="#/">Back to the start</a>.</p>
+</template>
+
+<script>
+"use strict";
+
+// Behaviour per screen: SCREENS["<screen-id>"] = async (root, params) => { ... }
+const SCREENS = {};
+
+SCREENS["start"] = async (root) => {
+  const list = root.querySelector("[data-list]");
+  for (const t of screenTemplates().filter((t) => t.dataset.nav !== "false")) {
+    const li = document.createElement("li");
+    li.innerHTML = `<a href="#/${esc(t.dataset.screen)}">${esc(t.dataset.title || t.dataset.screen)}</a>`;
+    list.append(li);
+  }
+};
+
+async function loadData(name) {
+  const response = await fetch("data/" + name, { cache: "no-store" });
+  if (!response.ok) throw new Error("mock data not found: " + name);
+  return response.json();
+}
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function screenTemplates() {
+  return [...document.querySelectorAll("template[data-screen]")];
+}
+
+function parseHash() {
+  const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
+  return { id: path || screenTemplates()[0].dataset.screen, params: new URLSearchParams(query || "") };
+}
+
+function renderNav(current) {
+  const nav = document.getElementById("nav");
+  nav.innerHTML = screenTemplates()
+    .filter((t) => t.dataset.nav !== "false")
+    .map((t) => `<a href="#/${esc(t.dataset.screen)}"${t.dataset.screen === current ? ' aria-current="page"' : ""}>${esc(t.dataset.title || t.dataset.screen)}</a>`)
+    .join("");
+}
+
+async function route() {
+  const { id, params } = parseHash();
+  const template = screenTemplates().find((t) => t.dataset.screen === id)
+    || document.querySelector('template[data-screen="not-found"]');
+  const root = document.getElementById("screen");
+  root.replaceChildren(template.content.cloneNode(true));
+  root.dataset.screen = template.dataset.screen;
+  document.title = (template.dataset.title || template.dataset.screen) + " – Prototype";
+  renderNav(template.dataset.screen);
+  try {
+    if (SCREENS[template.dataset.screen]) await SCREENS[template.dataset.screen](root, params);
+  } catch (error) {
+    root.insertAdjacentHTML("beforeend", `<p class="error">${esc(error.message)}</p>`);
+  }
+  root.focus();
+}
+
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

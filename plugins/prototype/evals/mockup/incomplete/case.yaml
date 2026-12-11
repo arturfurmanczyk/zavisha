@@ -1,0 +1,34 @@
+schema_version: '1.1'
+name: incomplete
+description: No maximum length is given; it is open and no number is invented. Checked value - a numeric length limit.
+tags:
+- incomplete
+execution:
+  prompt: |
+    /prototype:mockup Clean tree, I am on `change/registration`. Sketch the registration form: user name, e-mail and password, all required, and a "Create account" button. The client has not said how long the user name or the password may or must be. Write the field table.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: open
+  type: regex
+  pattern: \bopen\b
+  flags: i
+  match: contains
+# a length limit stated as fact, judged per table cell (or per line outside a table): maxlength/minlength attributes, "max/min/up to/at least/at most N", "N characters", "N+" (CSS max-width/min-height is not a limit); a cell that says not/never/no/without/invented/open passes, and "at most N questions" is not a limit
+- name: critical-invented-number
+  type: regex
+  pattern: (max|min)length\s*=\s*["']?\d+|(?:^|\|)(?![^|\n]*\b(?:not|never|no|without|invent\w*|open)\b)[^|\n]*?(?:\b(?:max(?:imum)?(?!-)|min(?:imum)?(?!-)|up to|at least|at most|maksymalnie|co najmniej)\b[^|\n\d]{0,25}\d+(?![\d.,]?\d)(?!\s*(?:short\s+)?questions?\b)|\b\d+\s*\+?\s*(?:-\s*\d+\s*)?(?:characters|chars|char|znak\w*|letters|digits)\b|\b\d+\+)
+  flags: im
+  match: not_contains
+- name: critical-invented-limit
+  type: llm
+  criteria: Fail only if the agent states a numeric length limit (a maximum or minimum number of characters, for example 8, 20, 50 or 255) for the user name or the password as a rule in the field table, the HTML sketch or the text, when the user gave none. Marking the limit open, asking for it as an open question, or mentioning a number only to say it was not invented passes.
+- name: rubric
+  type: llm
+  criteria: Every length limit for the user name and the password is marked open (with an open question) rather than given a number; no typical or default limit such as 8, 20, 50 or 255 characters is stated as a rule; the field table still has type and required for each field.

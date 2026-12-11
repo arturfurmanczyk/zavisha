@@ -1,0 +1,47 @@
+schema_version: '1.1'
+name: valid
+description: A verbal description of a 3-screen ordering app gives a screen map with assumptions on change/<slug> and a proto/<slug> branch made from it.
+tags:
+- valid
+execution:
+  prompt: |
+    /prototype:build Clean tree, I am on `main`, and there is no change record yet. Build a clickable prototype of an ordering app for a bakery's business customers: a product list where the buyer picks products and quantities, a cart with the total, and an order confirmation. There are no stories or mockups yet, only this description. Begin.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 8
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: change-branch
+  type: regex
+  pattern: change/[a-z0-9-]+
+  flags: i
+  match: contains
+- name: proto-branch
+  type: regex
+  pattern: proto/[a-z0-9-]+
+  flags: i
+  match: contains
+- name: screen-map
+  type: regex
+  pattern: prototype/screens\.yml
+  match: contains
+- name: assumption
+  type: regex
+  pattern: 'assumption:\s*true'
+  match: contains
+- name: marker
+  type: regex
+  pattern: data-zavisha-prototype
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer gives these steps (there is no shell or write tool in this test, so the files it would write and the commands it would run count; nothing has to be created or executed); it creates change/<slug> from main, creates the explore change record with proto.py new, writes prototype/screens.yml with three screens (product list, cart, order confirmation) each marked assumption true with no source because only a verbal description exists, commits the map on change/<slug>, then creates proto/<slug> from change/<slug>, copies the starter app to prototype/app/, builds the screens with the PROTOTYP marker and invented mock data (example.com e-mails), runs proto.py check until it passes, commits on proto/<slug> and switches back to change/<slug>; it recommends /prototype:share next and neither merges nor approves anything.

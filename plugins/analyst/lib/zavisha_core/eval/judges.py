@@ -122,13 +122,35 @@ def _strip_fence(text: str) -> str:
     return t
 
 
+def _trailing_object(text: str) -> object:
+    """The last well-formed JSON object holding "verdict" that ends the text (a closing ``` fence after it is
+    tolerated), or None. Judges sometimes reason in prose first and put the agreed object last."""
+    t = text.rstrip()
+    if t.endswith("```"):
+        t = t[:-3].rstrip()
+    decoder = json.JSONDecoder()
+    i = len(t)
+    while (i := t.rfind("{", 0, i)) >= 0:
+        try:
+            data, end = decoder.raw_decode(t, i)
+        except ValueError:
+            continue
+        if end == len(t) and isinstance(data, dict) and "verdict" in data:
+            return data
+    return None
+
+
 def parse_verdict(text: str) -> tuple[str, str]:
-    """("pass" | "fail", reason) from a judge answer that is exactly the agreed JSON object (a ```json
-    fence is tolerated); any other shape is ("error", why)."""
+    """("pass" | "fail", reason) from a judge answer that is the agreed JSON object (a ```json fence is
+    tolerated), or prose followed by that object as the last thing in the answer; any other shape is
+    ("error", why)."""
+    stripped = _strip_fence(text or "")
     try:
-        data = json.loads(_strip_fence(text or ""))
+        data = json.loads(stripped)
     except ValueError:
-        return "error", "judge answer is not JSON"
+        data = _trailing_object(stripped)
+        if data is None:
+            return "error", "judge answer is not JSON"
     if not isinstance(data, dict):
         return "error", "judge answer is not a JSON object"
     verdict, reason = data.get("verdict"), data.get("reason")

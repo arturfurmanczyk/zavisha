@@ -8,7 +8,7 @@ Zavisha is a spec-driven development workshop distributed as a Claude Code plugi
 | --- | --- |
 | `.claude-plugin/marketplace.json` | Marketplace manifest listing every plugin |
 | `core/zavisha_core/` | Shared Python package (single source of truth) |
-| `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram` |
+| `plugins/<plugin>/` | `zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype` |
 | `plugins/architect/templates/architecture/` | Architecture artifact templates |
 | `plugins/<p>/skills/<skill>/SKILL.md` | Skills |
 | `plugins/<p>/evals/<skill>/` | `card.md` and eval cases (`<case>/case.yaml`) |
@@ -275,11 +275,43 @@ The optional `diagram` plugin (0.1.1) draws data-flow and context diagrams from 
 - **Pictures**: config key `diagrams.pictures` is `auto` (draw.io Desktop if found, else `mmdc`, else none) or `off`; a missing key behaves as `auto`. draw.io Desktop exports with `draw.io --export --format png|svg --output <out> <in.drawio>`; `mmdc` (mermaid-cli) is the fallback and the only renderer for a sketch. Rendering is local and installs nothing. `/diagram:setup` finds the renderers, asks one question and writes only `diagrams.pictures` through `diagram.py setup --pictures auto|off`. `/zavisha:init` offers it when the plugin is installed, `/zavisha:upgrade` mentions it in "What next", and `/zavisha:doctor` has the row `doctor.diagram.pictures` (skipped without the plugin).
 - **Privacy**: rendering never calls the network. Checked at release 1.4.0: the `privacy` plugin has no output check. `plugins/privacy/scripts/anonymize.py` takes one input file and `--out` (`core/zavisha_core/anonymize.py`, `run(src, out, ...)`), and `raw_guard.py` only blocks the agent from `raw/`; nothing scans `knowledge/`, so `knowledge/diagrams/` (the `.mmd` and `.drawio` files included) is not covered, like the other outputs. This is an open gap, listed in the 1.4.0 changelog; the privacy plugin was not widened.
 
+## Prototype plugin
+
+`plugins/prototype/` (version 0.1.0, phase 1) makes clickable, disposable prototypes as evidence for requirements. Skills: `guide` (read-only pointer, the only model-invocable one), `mockup`, `build`, `share` (all three `disable-model-invocation: true`, started only by the user typing the command). No hooks. The plugin can be installed per project (`--scope local` or `project`). It is not `/zavisha:prototype`, the engineer's idea-check in the zavisha plugin. The checks live in `core/zavisha_core/prototype.py` (vendored like the rest of core); the CLI is `plugins/prototype/scripts/proto.py` (`uv run --script`, project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory):
+
+| Command | What it does |
+| --- | --- |
+| `proto.py new "<title>"` | creates an `explore` change record and prints its directory |
+| `proto.py check <app_dir> --screens <screens.yml>` | prints one table row per check |
+| `proto.py serve <app_dir> [--port 8765]` | serves the app on `127.0.0.1` only and prints the address |
+
+Exit codes: `0` all passed, `1` a check failed, `2` error or refusal (message on stderr). `serve` refuses (exit `2`) an `<app_dir>` outside the project root, an HTML file without the illustration marker, and a busy port.
+
+Check ids:
+
+- `prototype.screens.ids`: screen ids are `a-z`, `0-9`, `-` and unique.
+- `prototype.screens.sources`: every screen has an existing `source` or is marked `assumption`.
+- `prototype.marker`: every HTML file has the `data-zavisha-prototype` attribute inside an HTML tag (an occurrence only in a comment or in text does not count). The check looks only for the attribute; the visible marker text ("PROTOTYP – ilustracja, nie gotowy system" / "PROTOTYPE – illustration, not a finished system") comes from the skill.
+- `prototype.mock-data`: `data/*.json` (the only files it reads) holds no real-looking personal data: no PESEL, NIP, REGON, IBAN or card number with a valid checksum, no phone number, and no e-mail address outside `example.com`, `example.org`, `*.test` and `*.invalid`; values are never printed.
+
+File layout and branches:
+
+| Path | Branch | Written by |
+| --- | --- | --- |
+| `prototype/screens.yml` (screen map: `id`, `name`, `purpose`, `source`, `assumption`) | `change/<slug>` | `build` |
+| `prototype/mockups/<screen-id>.html` and `.md` (sketch and field table) | `change/<slug>` | `mockup` |
+| change record in `.zavisha/changes/` | `change/<slug>` | `proto.py new` |
+| `prototype/app/` (static app with a hash router, `data/`, marker) | `proto/<slug>`, made from `change/<slug>` | `build` |
+
+The split keeps the requirements material (screen map, mockups, change record) on the feature branch, where it can be merged with the change, and the throw-away app on its own branch. Never merge a `proto/<slug>` branch into `main` or `master`, and no skill offers to: a prototype is evidence, not a first version of the product, and the real build starts from the spec.
+
+Vendoring: the change record template `plugins/prototype/templates/change/change.md` is copied from `plugins/zavisha/templates/change/change.md` by `scripts/sync_core.py` in the group `sync.prototype.change-template`; `sync_core.py --check` (part of the full check) fails on drift. `tests/test_prototype_plugin.py` pins the plugin's layout and `tests/test_prototype_skill_text.py` the skill text. The skills have eval cases under `plugins/prototype/evals/` (series and attestation are the owner's step); the plugin is also listed by `scripts/install.ps1` and `scripts/update.ps1`.
+
 ## Releases and versions
 
-- The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Bump only the plugins that changed.
+- The version of a plugin is set in two places that must match: `plugins/<p>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (`tests/test_manifests.py` checks this). Plugins are versioned together: a release moves the marketplace and every plugin to the release version, also the plugins that only follow it (the exceptions are `diagram` and `prototype`, which have their own version lines from 0.1.0); `CHANGELOG.md` says which plugins changed.
 - Record every release in `CHANGELOG.md` under a `## [x.y.z]` heading, with `Added`, `Changed`, `Fixed` and `Removed` subsections in the Keep a Changelog style.
-- Current release: 1.4.1 for `zavisha`, `analyst`, `architect`, `privacy` and `publish`; `diagram` is at 0.1.1 until its skills are evaluated and attested (the marketplace entry and `plugin.json` of `diagram` carry 0.1.1).
+- Current release: 1.5.0 for `zavisha`, `analyst`, `architect`, `privacy` and `publish`; `diagram` is at 0.1.1 until its skills are evaluated and attested (the marketplace entry and `plugin.json` of `diagram` carry 0.1.1); `prototype` is at 0.1.0.
 - Smoke test before a release: in a throwaway git repository outside this checkout, on a new branch, run `/zavisha:init` (default answers), then `/zavisha:start` for a tiny change, then `gate.py run knowledge/domain.md`. For the analyst chain, in a second throwaway repository (without `/zavisha:init`, to check that the plugin works without the core), run `/analyst:source-import`, `/analyst:domain-glossary`, `/analyst:business-rules`, `/analyst:stakeholders` (so that `domain.md#roles` holds a real role) and `/analyst:user-stories` on a synthetic document with default answers, then `analyst_check.py`: no `failed`, the stories file under `knowledge/analysis/user-stories/` has at least one `US-` row, at most 5 chain questions in `assumptions.md`, no `status: approved` anywhere. For the 0.4.0 smoke, in a throwaway repository on a new branch, run `/zavisha:init` with `spec_engine: speckit` and `/zavisha:start` to the specify stage with Spec Kit not installed (the stage ends with a note), then `doctor.py` (no `error`; optional tools missing are `skipped`; the Spec Kit install command is printed), then edit the Zavisha block of `CLAUDE.md` by hand and run `upgrade.py` without `--apply` (it prints a diff and writes nothing: compare checksums before and after). For the 0.5.0 smoke, in a throwaway repository after `/zavisha:init`, copy an approved story file from `tests/fixtures/publish/project/knowledge/` (never write `status: approved` into real files), run `publish.py setup` with a synthetic field list (preview, then `--write`), `fetch-list`, `observe` with synthetic result files and `plan`: every approved unit is `create`, a draft file is `skipped`, nothing is written to a ledger. No tracker is called. Never pass a download flag in a smoke run. For the init smoke, check that `.zavisha/config.yml`, `knowledge/`, the marked block in `CLAUDE.md`, `.claude/settings.json` and `.claude/agents/` exist, and that the change record is in `.zavisha/changes/`.
 
 ## Updates
@@ -296,11 +328,11 @@ scripts/install.ps1 -DryRun                  # print commands only
 scripts/update.ps1                           # update after pulling changes
 ```
 
-Both scripts are idempotent. Run them for each account that should have the plugins. `install.ps1` installs all six plugins, `diagram` included (doctor then shows `doctor.diagram.pictures` as `unverified` until `/diagram:setup` runs); `update.ps1` updates only installed plugins and skips `diagram` when it is absent.
+Both scripts are idempotent. Run them for each account that should have the plugins. `install.ps1` installs all seven plugins, `diagram` and `prototype` included (doctor then shows `doctor.diagram.pictures` as `unverified` until `/diagram:setup` runs); `update.ps1` updates only installed plugins and skips `diagram` when it is absent.
 
 ## Install scopes
 
-The native form, run in the project directory, one line per plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, and the optional `diagram`):
+The native form, run in the project directory, one line per plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, and the optional `diagram` and `prototype`):
 
 ```powershell
 claude plugin install zavisha@zavisha --scope project   # this project, shared with the team
