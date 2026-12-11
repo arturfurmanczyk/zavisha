@@ -250,3 +250,309 @@ def test_mermaid_hyphenated_ids():
     assert got.edges[0].zid == "api-gw->db-1"
     hand = read_mermaid("flowchart LR\n  a-b --> c\n  A-->B\n  X --- Y\n")
     assert [(e.src, e.dst) for e in hand.edges] == [("a-b", "c"), ("A", "B"), ("X", "Y")]
+
+
+# --- The difference ---------------------------------------------------------------------------------
+
+from zavisha_core.diagram_checks import _ID  # noqa: E402
+from zavisha_core.diagram_import import Change, describe, diff_view, parse_edge_label  # noqa: E402
+from zavisha_core.diagram_model import Diagram, Edge, Group, Node  # noqa: E402
+
+
+def shop(extra_nodes=()):
+    """user (outside) -> app (core, inside the zone boundary) -> db (zone); a tech job t -> db."""
+    return _d([_n("user", "actor", name="User"), _n("app", "process", name="Shop app", group="core"),
+               _n("db", "store", name="Orders DB", group="zone"), _n("t", "process", name="Tech job", group="core",
+                                                                       audience="tech"), *extra_nodes],
+              [_e("user", "app", "send", "text", "none"), _e("app", "db", "save"), _e("t", "db", "sync", audience="tech")],
+              [_g("zone", "boundary", name="Zone"), _g("core", "group", "zone", name="Core")])
+
+
+class _File:
+    """A written `.drawio` edited the way draw.io would: labels, boxes, deleted and hand-drawn cells."""
+
+    def __init__(self, d, audience):
+        self.top = ET.fromstring(to_drawio(d, audience))
+        self.root = self.top.find("diagram/mxGraphModel/root")
+
+    def obj(self, zid):
+        return next(el for el in self.root if el.get("zavisha_id") == zid)
+
+    def label(self, zid, text):
+        self.obj(zid).set("label", text)
+
+    def box(self, zid):
+        gm = self.obj(zid).find("mxCell/mxGeometry")
+        return tuple(float(gm.get(k)) for k in ("x", "y", "width", "height"))
+
+    def move_to_centre_of(self, zid, group_zid):
+        gx, gy, gw, gh = self.box(group_zid)
+        gm = self.obj(zid).find("mxCell/mxGeometry")
+        w, h = float(gm.get("width")), float(gm.get("height"))
+        gm.set("x", str(gx + gw / 2 - w / 2))
+        gm.set("y", str(gy + gh / 2 - h / 2))
+
+    def shift_all(self, dx):
+        for gm in self.root.iter("mxGeometry"):
+            if gm.get("x") is not None:
+                gm.set("x", str(float(gm.get("x")) + dx))
+
+    def delete(self, zid):
+        self.root.remove(self.obj(zid))
+
+    def target(self, zid, cell):
+        self.obj(zid).find("mxCell").set("target", cell)
+
+    def vertex(self, cid, label, style, box):
+        self.root.append(ET.fromstring(_vertex(cid, label, style, box)))
+
+    def edge(self, cid, src, dst, label=""):
+        self.root.append(ET.fromstring(f'<mxCell id="{cid}" value="{label}" edge="1" parent="1" source="{src}" '
+                                       f'target="{dst}"><mxGeometry relative="1" as="geometry"/></mxCell>'))
+
+    def read(self):
+        return read_drawio(ET.tostring(self.top, encoding="unicode"))
+
+
+def by(diff, action, element):
+    return [c for c in diff.changes if c.action == action and c.element == element]
+
+
+@pytest.mark.parametrize("audience", ["tech", "business"])
+def test_no_change_is_layout_only(audience):
+    d = shop()
+    f = _File(d, audience)
+    f.shift_all(37)
+    diff = diff_view(d, audience, f.read())
+    assert diff == diff_view(d, audience, f.read())
+    assert (diff.audience, diff.matching, diff.changes, diff.layout_only) == (audience, "ids", (), True)
+    assert describe(diff) == ["layout only: no change to the tables"]
+    mm = diff_view(d, audience, read_mermaid(to_mermaid(d, audience)))
+    assert mm.layout_only and mm.matching == "ids"
+
+
+def test_rename_move_add_remove():
+    d = shop()
+    f = _File(d, "tech")
+    f.label("app", "Web app")
+    f.move_to_centre_of("db", "core")
+    f.vertex("hand1", "Web shop", "rounded=0;fillColor=#f5f5f5;", (2000, 2000, 120, 60))
+    f.delete("app->db")
+    diff = diff_view(d, "tech", f.read())
+    assert diff.matching == "ids" and diff.layout_only is False
+    (rename,) = by(diff, "rename", "node")
+    assert rename.key == "app" and rename.row.name == "Web app" and rename.row.group == "core"
+    (move,) = by(diff, "move", "node")
+    assert move.key == "db" and move.row.group == "core" and move.row.name == "Orders DB"
+    (add,) = by(diff, "add", "node")
+    assert add.key == "web-shop"
+    assert add.row == Node("web-shop", "external", "Web shop", "", "tech", "", 0)
+    assert "kind guessed" not in add.detail
+    (remove,) = by(diff, "remove", "edge")
+    assert remove.key == "app->db" and remove.row is None
+    assert len(diff.changes) == 4
+    lines = describe(diff)
+    assert lines[0] == "4 change(s) (matched by ids)"
+    assert 'rename node app: "Shop app" \u2192 "Web app"' in lines
+    assert "move node db: zone \u2192 core" in lines
+    assert 'add node web-shop "Web shop" (external)' in lines
+    assert "remove edge app->db" in lines
+    assert lines[1:] == [c.detail for c in diff.changes]
+
+
+def test_rename_and_move_of_one_node_give_two_changes_with_the_final_row():
+    d = shop()
+    f = _File(d, "tech")
+    f.label("db", "Order store")
+    f.move_to_centre_of("db", "core")
+    diff = diff_view(d, "tech", f.read())
+    assert [(c.action, c.key) for c in diff.changes] == [("rename", "db"), ("move", "db")]
+    final = Node("db", "store", "Order store", "core", "all", "", d.nodes[2].line)
+    assert all(c.row == final for c in diff.changes)
+
+
+def test_removed_node_and_group():
+    d = shop()
+    f = _File(d, "tech")
+    for zid in ("user->app", "user"):
+        f.delete(zid)
+    diff = diff_view(d, "tech", f.read())
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [("remove", "node", "user"),
+                                                                     ("remove", "edge", "user->app")]
+    m = read_mermaid(to_mermaid(d, "tech").replace('  subgraph core["Core"]\n', "").replace("    end\n", "", 1))
+    got = diff_view(d, "tech", m)
+    assert [(c.action, c.element, c.key) for c in got.changes] == [
+        ("remove", "group", "core"), ("move", "node", "app"), ("move", "node", "t")]
+    assert by(got, "move", "node")[0].row.group == "zone"
+
+
+@pytest.mark.parametrize("text, audience, crossing, want", [
+    ("orders \u00b7 order data (personal)", "tech", False, ("orders", "order data", "personal")),
+    ("orders \u00b7 order data", "tech", False, ("orders", "order data", None)),
+    ("orders (pseudonymised)", "tech", False, ("orders", None, "pseudonymised")),
+    ("send (async)", "tech", False, ("send (async)", None, None)),
+    ("orders", "tech", False, ("orders", None, None)),
+    ("(personal)", "tech", False, ("", None, "personal")),
+    ("  orders   \u00b7  order data ", "tech", False, ("orders", "order data", None)),
+    ("orders: order data", "business", True, ("orders", "order data", None)),
+    ("orders", "business", True, ("orders", None, None)),
+    ("orders: order data", "business", False, ("orders: order data", None, None)),
+    ("orders \u00b7 x (personal)", "business", False, ("orders \u00b7 x (personal)", None, None)),
+])
+def test_parse_edge_label(text, audience, crossing, want):
+    assert parse_edge_label(text, audience, crossing) == want
+
+
+def test_edge_relabel_parsed():
+    d = shop()
+    f = _File(d, "tech")
+    f.label("user->app", "orders \u00b7 order data (personal)")
+    diff = diff_view(d, "tech", f.read())
+    (c,) = diff.changes
+    assert (c.action, c.element, c.key) == ("relabel", "edge", "user->app")
+    assert c.row == Edge("user", "app", "orders", "order data", "personal", "all", "", d.edges[0].line)
+    assert c.detail == 'relabel edge user->app: "send \u00b7 text (none)" \u2192 "orders \u00b7 order data (personal)"'
+    f = _File(d, "business")
+    assert f.obj("user->app").get("label") == "send: text"  # crossing the zone boundary
+    f.label("user->app", "orders: order data")
+    (c,) = diff_view(d, "business", f.read()).changes
+    assert c.row == Edge("user", "app", "orders", "order data", "none", "all", "", d.edges[0].line)
+    f = _File(d, "business")
+    f.label("user->app", "orders")  # the data part left out keeps the Data column
+    (c,) = diff_view(d, "business", f.read()).changes
+    assert (c.row.label, c.row.data, c.row.personal) == ("orders", "text", "none")
+
+
+def test_reconnected_edge():
+    d = shop()
+    f = _File(d, "tech")
+    f.target("app->db", "n-user")
+    diff = diff_view(d, "tech", f.read())
+    (c,) = diff.changes
+    assert (c.action, c.element, c.key) == ("reconnect", "edge", "app->db")
+    assert c.row == Edge("app", "user", "save", "", "", "all", "", d.edges[1].line)
+    assert c.detail == "reconnect edge app->db \u2192 app->user"
+
+
+def test_business_import_keeps_tech_rows():
+    d = shop()
+    f = _File(d, "business")
+    assert "t" not in {n.zid for n in f.read().nodes}
+    assert diff_view(d, "business", f.read()).layout_only
+    f.label("app", "Web app")
+    f.vertex("hand1", "Web shop", "fillColor=#f5f5f5;", (2000, 2000, 120, 60))
+    f.edge("hand2", "hand1", "n-app", "browse")
+    diff = diff_view(d, "business", f.read())
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [
+        ("rename", "node", "app"), ("add", "node", "web-shop"), ("add", "edge", "web-shop->app")]
+    assert diff.changes[1].row.audience == "" and diff.changes[2].row.audience == ""
+    assert diff.changes[2].row == Edge("web-shop", "app", "browse", "", "", "", "", 0)
+
+
+def test_business_remove_of_a_row_holding_tech_rows_is_not_applied():
+    d = shop()
+    f = _File(d, "business")
+    f.delete("app->db")
+    f.delete("db")  # the tech edge t->db still ends at db
+    diff = diff_view(d, "business", f.read())
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [("ambiguous", "node", "db"),
+                                                                     ("remove", "edge", "app->db")]
+    assert diff.changes[0].row is None and "tech" in diff.changes[0].detail
+    assert describe(diff)[0] == "1 change(s) (matched by ids); 1 not applied"
+
+
+def test_name_matching_and_ambiguous():
+    d = _d([_n("user", "actor", name="User"), _n("app", name="Same"), _n("db", "store", name="Same"),
+            _n("old", name="Old")],
+           [_e("user", "app", "go"), _e("app", "db"), _e("user", "old", "x")])
+    hand = read_mermaid('flowchart LR\n  x(["User"]) --> y["Same"]\n  z["Same"]\n  x -->|"new"| w["New one"]\n')
+    assert hand.has_ids is False
+    diff = diff_view(d, "tech", hand)
+    assert diff.matching == "names"
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [
+        ("remove", "node", "old"), ("add", "node", "new-one"), ("ambiguous", "node", "Same"),
+        ("remove", "edge", "user->old"), ("add", "edge", "user->new-one")]
+    amb = diff.changes[2]
+    assert amb.row is None and "not matched" in amb.detail
+    assert diff.changes[1].row.kind == "process" and "kind guessed" in diff.changes[1].detail
+    assert diff.changes[4].row.label == "new"
+    assert describe(diff)[0] == "4 change(s) (matched by names); 1 not applied"
+
+
+def test_name_matching_drawio_without_ids_moves_and_relabels():
+    d = shop()
+    xml = _mx(_vertex("a", "User", "arcSize=50;", (0, 0, 80, 40))
+              + _vertex("z", "Zone", "container=1;dashed=1;fillColor=none;", (200, 0, 600, 400))
+              + _vertex("b", "Shop app", "rounded=1;", (220, 50, 100, 40))
+              + _vertex("c", "Orders DB", "shape=cylinder3;", (500, 50, 100, 40))
+              + '<mxCell id="e1" value="send: other" edge="1" parent="1" source="a" target="b">'
+                '<mxGeometry relative="1" as="geometry"/></mxCell>'
+              + '<mxCell id="e2" value="save" edge="1" parent="1" source="b" target="c">'
+                '<mxGeometry relative="1" as="geometry"/></mxCell>')
+    diff = diff_view(d, "business", read_drawio(xml))
+    assert diff.matching == "names"
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [
+        ("ambiguous", "group", "core"), ("move", "node", "app"), ("relabel", "edge", "user->app")]
+    assert by(diff, "move", "node")[0].row.group == "zone"
+    assert by(diff, "relabel", "edge")[0].row.data == "other"
+
+
+def test_new_group_with_members_comes_first():
+    d = shop()
+    f = _File(d, "tech")
+    f.vertex("pay", "Payments", "container=1;", (3000, 0, 400, 300))
+    f.vertex("gw", "Gateway", "rounded=0;", (3050, 50, 100, 40))
+    f.vertex("vault", "Vault", "shape=cylinder3;", (3050, 150, 100, 40))
+    f.edge("pe", "n-app", "gw", "pay \u00b7 card data (personal)")
+    diff = diff_view(d, "tech", f.read())
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [
+        ("add", "group", "payments"), ("add", "node", "gateway"), ("add", "node", "vault"), ("add", "edge", "app->gateway")]
+    assert diff.changes[0].row == Group("payments", "Payments", "group", "", "", 0)
+    assert diff.changes[1].row == Node("gateway", "process", "Gateway", "payments", "tech", "", 0)
+    assert diff.changes[3].row == Edge("app", "gateway", "pay", "card data", "personal", "tech", "", 0)
+    assert diff.changes[0].detail == 'add group payments "Payments" (group)'
+    assert diff.changes[1].detail == 'add node gateway "Gateway" (process, kind guessed) in payments'
+    ctx = Diagram("context", list(d.nodes), list(d.edges), list(d.groups), d.path)
+    got = {c.key: c for c in diff_view(ctx, "tech", f.read()).changes}
+    assert got["vault"].row.kind == "system" and "kind guessed" in got["vault"].detail
+
+
+def test_new_ids_unique_and_valid():
+    d = shop(extra_nodes=[_n("web-shop", name="Web shop")])
+    f = _File(d, "tech")
+    for i, label in enumerate(["\u0179r\u00f3d\u0142a", "2nd store", "Web shop", "\u0141\u00f3d\u017a", "!!!"]):
+        f.vertex(f"h{i}", label, "rounded=1;", (3000, 100 * i, 100, 40))
+    f.vertex("zz", "1st zone", "container=1;dashed=1;fillColor=none;", (5000, 0, 400, 300))
+    diff = diff_view(d, "tech", f.read())
+    ids = [c.key for c in diff.changes if c.action == "add"]
+    assert ids == ["g-1st-zone", "zrodla", "n-2nd-store", "web-shop-2", "lodz", "node"]
+    assert diff.changes[0].row.kind == "boundary"
+    assert all(_ID.match(i) for i in ids)
+
+
+def test_mermaid_with_ids_rename_and_new_edge():
+    d = shop()
+    text = to_mermaid(d, "tech").replace('app["Shop app"]', 'app["Web app"]') + "  db -->|\"report\"| user\n"
+    diff = diff_view(d, "tech", read_mermaid(text))
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [("rename", "node", "app"),
+                                                                     ("add", "edge", "db->user")]
+    assert diff.changes[1].row == Edge("db", "user", "report", "", "", "tech", "", 0)
+
+
+def test_edge_left_after_its_node_was_deleted_is_removed():
+    d = shop()
+    f = _File(d, "tech")
+    f.delete("user")  # draw.io may keep the arrow, now loose at one end
+    diff = diff_view(d, "tech", f.read())
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [("remove", "node", "user"),
+                                                                     ("remove", "edge", "user->app")]
+
+
+def test_new_edge_to_a_group_is_not_applied():
+    d = shop()
+    f = _File(d, "tech")
+    f.edge("x1", "n-user", "g-zone", "into")
+    diff = diff_view(d, "tech", f.read())
+    (c,) = diff.changes
+    assert (c.action, c.element, c.row) == ("ambiguous", "edge", None)
+    assert describe(diff)[0] == "0 change(s) (matched by ids); 1 not applied"

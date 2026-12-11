@@ -1,7 +1,8 @@
 """Hand-edited diagram files -> typed view of what they show (reader half of `/diagram:import`).
 
 `read_drawio` turns an mxfile into nodes, groups and edges with plain-text labels, absolute boxes, group membership
-and the `zavisha_id` the writer put on every cell. Nothing here touches the tables. Standard library only; reading
+and the `zavisha_id` the writer put on every cell; `read_mermaid` does the same for a flowchart. `diff_view`
+compares such a view with the tables and `describe` puts the changes in words. Nothing here touches the tables. Standard library only; reading
 is deterministic. This module must not import `diagram_drawio` at module level (that module imports it back for typing).
 """
 from __future__ import annotations
@@ -9,12 +10,15 @@ from __future__ import annotations
 import base64
 import html
 import re
+import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass, field
 
-from .diagram_mermaid import NOTE, RESERVED_IDS
+from .diagram_checks import boundary_path
+from .diagram_mermaid import NOTE, RESERVED_IDS, _edge_label, view
+from .diagram_model import PERSONAL_VALUES, Diagram, Edge, Group, Node
 
 _Box = tuple[float, float, float, float]  # x, y, width, height
 
@@ -443,3 +447,359 @@ def read_mermaid(text: str) -> ImportedView:
         used[base] = used.get(base, 0) + 1
         view.edges.append(ImportedEdge(base if used[base] == 1 else f"{base}#{used[base]}", src, dst, label, ()))
     return view
+
+
+# --- The difference ----------------------------------------------------------------------------------
+
+ACTIONS = ("add", "remove", "rename", "move", "relabel", "reconnect", "ambiguous")
+
+
+@dataclass(frozen=True)
+class Change:
+    """One difference between an edited view and the tables.
+
+    `key` names the table row: a node or group id, an edge's `src->dst[#n]` in the view's edge order (the
+    `zavisha_id` the writers use); for `add` the new id or `src->dst`; for a name clash the label. `row` is the
+    complete row after every change to that element (a rename and a move of one node carry the same row), with
+    `source` empty for the caller to fill and `line` kept from the table (0 for a new row); `None` for `remove`
+    and `ambiguous`. `detail` is the plain English line `describe` shows."""
+    action: str
+    element: str  # node | edge | group
+    key: str
+    detail: str
+    row: Node | Edge | Group | None
+
+
+@dataclass(frozen=True)
+class Difference:
+    audience: str
+    matching: str  # ids | names
+    changes: tuple[Change, ...]
+    layout_only: bool
+
+
+_FOLD = str.maketrans({"ł": "l", "Ł": "L", "ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D"})
+_SHAPE_KINDS = {"data-flow": {"round": "actor", "cylinder": "store", "external": "external"},
+                "context": {"round": "person", "external": "external"}}
+_DEFAULT_KINDS = {"data-flow": "process", "context": "system"}
+_PERSONAL_TAIL = re.compile(rf"^(.*?)\s*\(({'|'.join(PERSONAL_VALUES)})\)$", re.I)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _slug(label: str, prefix: str, fallback: str) -> str:
+    """Ruling 5: ASCII, lowercase, `-`; `n-`/`g-` before a leading digit (Polish ł folded first, R4)."""
+    text = unicodedata.normalize("NFKD", label.translate(_FOLD))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch)).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or fallback
+    return prefix + slug if slug[0].isdigit() else slug
+
+
+def _unique(base: str, used: set[str]) -> str:
+    out, i = base, 1
+    while out in used:
+        i += 1
+        out = f"{base}-{i}"
+    used.add(out)
+    return out
+
+
+def parse_edge_label(text: str, audience: str, crossing: bool) -> tuple[str, str | None, str | None]:
+    """(label, data, personal) of an edge label in the format `_edge_label` writes (Ruling 4); `None` = absent.
+
+    tech: `label · data (personal)` (personal only when it is one of the allowed values); business across a
+    boundary: `label: data`; otherwise the whole text is the label."""
+    text = _norm(text)
+    if audience != "business":
+        personal = None
+        m = _PERSONAL_TAIL.match(text)
+        if m:
+            text, personal = m.group(1), m.group(2).lower()
+        label, sep, data = text.partition("\u00b7")
+        return (label.strip(), data.strip(), personal) if sep else (text, None, personal)
+    if crossing:
+        label, sep, data = text.partition(": ")
+        if sep:
+            return label.strip(), data.strip(), None
+    return text, None, None
+
+
+def edge_keys(edges: list[Edge]) -> list[str]:
+    """`src->dst`, `src->dst#2`, ... in the given order: the `zavisha_id` the writers give each edge of a view."""
+    used: dict[str, int] = {}
+    out: list[str] = []
+    for e in edges:
+        base = f"{e.src}->{e.dst}"
+        used[base] = used.get(base, 0) + 1
+        out.append(base if used[base] == 1 else f"{base}#{used[base]}")
+    return out
+
+
+def _match(table: list, items: list, matching: str, element: str) -> tuple[dict[str, str], set[str], set[str],
+                                                                            list[Change]]:
+    """file key -> table id for matched elements; file keys and table ids left out as ambiguous; their changes."""
+    pairs: dict[str, str] = {}
+    if matching == "ids":
+        ids = {t.id for t in table}
+        for item in items:
+            if item.zid in ids and item.zid not in pairs.values():
+                pairs[key(item)] = item.zid
+        return pairs, set(), set(), []
+    by_label_t: dict[str, list] = {}
+    by_label_f: dict[str, list] = {}
+    for t in table:
+        by_label_t.setdefault(_norm(t.name or t.id), []).append(t)
+    for item in items:
+        by_label_f.setdefault(_norm(item.label), []).append(item)
+    amb_f: set[str] = set()
+    amb_t: set[str] = set()
+    changes: list[Change] = []
+    for label, found in by_label_f.items():
+        rows = by_label_t.get(label, [])
+        if len(rows) == 1 and len(found) == 1:
+            pairs[key(found[0])] = rows[0].id
+        elif rows:
+            amb_f.update(key(i) for i in found)
+            amb_t.update(r.id for r in rows)
+            changes.append(Change("ambiguous", element, label,
+                                  f'ambiguous {element} "{label}": {len(rows)} in the tables, {len(found)} in the '
+                                  "file; not matched, nothing applied", None))
+    return pairs, amb_f, amb_t, changes
+
+
+def _depth(item: ImportedGroup, by_key: dict[str, ImportedGroup]) -> int:
+    depth, seen, current = 0, {key(item)}, item.parent
+    while current and current in by_key and current not in seen:
+        seen.add(current)
+        depth += 1
+        current = by_key[current].parent
+    return depth
+
+
+def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
+    """Changes that make the `audience` view of the tables show what `imported` shows (pure; nothing is written).
+
+    Matching is by `zavisha_id` when the file has any, else by unique labels (Ruling 7). Only rows of the view are
+    compared (Ruling 3); positions, sizes, colours, waypoints and shapes of existing elements are layout."""
+    v = view(d, audience)
+    matching = "ids" if imported.has_ids else "names"
+    new_audience = "" if audience == "business" else "tech"
+    used = {n.id for n in d.nodes} | {g.id for g in d.groups}
+    hidden_nodes = [n for n in d.nodes if n not in v.nodes]
+    hidden_groups = [g for g in d.groups if g not in v.groups]
+    hidden_edges = [e for e in d.edges if e not in v.edges]
+
+    # --- groups
+    vgroups = {g.id: g for g in v.groups}
+    file_groups = {key(g): g for g in imported.groups}
+    gpairs, gamb_f, gamb_t, gamb = _match(v.groups, imported.groups, matching, "group")
+    gid: dict[str, str] = dict(gpairs)  # file key -> group id (table or new)
+    unresolved: set[str] = set(gamb_f)
+    group_adds: list[Change] = []
+    group_late: list[Change] = []
+    for g in sorted((g for g in imported.groups if key(g) not in gpairs and key(g) not in gamb_f),
+                    key=lambda g: _depth(g, file_groups)):
+        if g.parent and g.parent not in gid:
+            unresolved.add(key(g))
+            group_late.append(Change("ambiguous", "group", _norm(g.label), f'ambiguous group "{_norm(g.label)}": '
+                                     "the group around it is not matched; nothing applied", None))
+            continue
+        new_id = _unique(_slug(g.label, "g-", "group"), used)
+        gid[key(g)] = new_id
+        parent = gid[g.parent] if g.parent else ""
+        kind = "boundary" if g.dashed else "group"
+        row = Group(new_id, _norm(g.label), kind, parent, "", 0)
+        group_adds.append(Change("add", "group", new_id, f'add group {new_id} "{row.name}" ({kind})'
+                                 + (f" in {parent}" if parent else ""), row))
+
+    def group_ref(ref: str | None) -> str | None:
+        """Table id of a file group key; '' for none; None when it cannot be told."""
+        if not ref:
+            return ""
+        return None if ref in unresolved or ref not in gid else gid[ref]
+
+    matched_g = {tid: file_groups[k] for k, tid in gpairs.items()}
+    final_groups: dict[str, Group] = {}
+    group_changes: list[Change] = []
+    for t in v.groups:
+        f = matched_g.get(t.id)
+        if f is None:
+            if t.id in gamb_t:
+                final_groups[t.id] = t
+                continue
+            if any(n.group == t.id for n in hidden_nodes) or any(g.parent == t.id for g in hidden_groups):
+                final_groups[t.id] = t
+                group_changes.append(Change("ambiguous", "group", t.id, f"not removed: group {t.id} still holds "
+                                            "rows of the tech view; edit the tech view", None))
+                continue
+            group_changes.append(Change("remove", "group", t.id, f"remove group {t.id}", None))
+            continue
+        name = _norm(f.label)
+        parent = group_ref(f.parent)
+        old_parent = t.parent if t.parent in vgroups else ""
+        renamed = name != _norm(t.name or t.id)
+        moved = parent is not None and parent != old_parent
+        row = Group(t.id, name if renamed else t.name, t.kind, parent if moved else t.parent, "", t.line)
+        final_groups[t.id] = row
+        if renamed:
+            group_changes.append(Change("rename", "group", t.id, f'rename group {t.id}: "{t.name or t.id}" '
+                                        f'\u2192 "{name}"', row))
+        if moved:
+            group_changes.append(Change("move", "group", t.id, f"move group {t.id}: {old_parent or '(no parent)'} "
+                                        f"\u2192 {parent or '(no parent)'}", row))
+    for c in group_adds:
+        final_groups[c.key] = c.row  # type: ignore[assignment]
+
+    # --- nodes
+    vnodes = {n.id: n for n in v.nodes}
+    file_nodes = {key(n): n for n in imported.nodes}
+    npairs, namb_f, namb_t, namb = _match(v.nodes, imported.nodes, matching, "node")
+    nid: dict[str, str] = dict(npairs)
+    node_changes: list[Change] = []
+    node_adds: list[Change] = []
+    node_late: list[Change] = []
+    final_nodes: dict[str, Node] = {}
+    matched_n = {tid: file_nodes[k] for k, tid in npairs.items()}
+    edge_ends = {e.src for e in hidden_edges} | {e.dst for e in hidden_edges}
+    for t in v.nodes:
+        f = matched_n.get(t.id)
+        if f is None:
+            if t.id in namb_t:
+                continue
+            if t.id in edge_ends:
+                node_changes.append(Change("ambiguous", "node", t.id, f"not removed: node {t.id} still has edges "
+                                           "of the tech view; edit the tech view", None))
+                continue
+            node_changes.append(Change("remove", "node", t.id, f"remove node {t.id}", None))
+            continue
+        name = _norm(f.label)
+        group = group_ref(f.group)
+        old_group = t.group if t.group in vgroups else ""
+        renamed = name != _norm(t.name or t.id)
+        moved = group is not None and group != old_group
+        row = Node(t.id, t.kind, name if renamed else t.name, group if moved else t.group, t.audience, "", t.line)
+        final_nodes[t.id] = row
+        if renamed:
+            node_changes.append(Change("rename", "node", t.id, f'rename node {t.id}: "{t.name or t.id}" '
+                                       f'\u2192 "{name}"', row))
+        if moved:
+            node_changes.append(Change("move", "node", t.id, f"move node {t.id}: {old_group or '(no group)'} "
+                                       f"\u2192 {group or '(no group)'}", row))
+    for f in imported.nodes:
+        if key(f) in npairs or key(f) in namb_f:
+            continue
+        label = _norm(f.label)
+        group = group_ref(f.group)
+        if group is None:
+            node_late.append(Change("ambiguous", "node", label, f'ambiguous node "{label}": the group around it '
+                                    "is not matched; nothing applied", None))
+            continue
+        new_id = _unique(_slug(label, "n-", "node"), used)
+        nid[key(f)] = new_id
+        shaped = _SHAPE_KINDS.get(d.type, {}).get(f.kind_hint)
+        kind = shaped or _DEFAULT_KINDS.get(d.type, "process")
+        row = Node(new_id, kind, label, group, new_audience, "", 0)
+        final_nodes[new_id] = row
+        node_adds.append(Change("add", "node", new_id, f'add node {new_id} "{label}" ({kind}'
+                                + ("" if shaped else ", kind guessed") + ")" + (f" in {group}" if group else ""), row))
+
+    # --- edges
+    file_node_keys = set(file_nodes)
+    all_node_ids = {n.id for n in d.nodes}
+
+    def end(ref: str) -> str | None:
+        """Table id of an edge end in the file; None when it is not a node that stays."""
+        if ref in nid:
+            return nid[ref]
+        if ref in file_node_keys or ref in file_groups or ref in all_node_ids or ref.startswith("cell:"):
+            return None
+        return ref  # an end the tables already name but which is no node (written as such, left as it is)
+
+    group_of = {n.id: n.group for n in v.nodes}
+    after = Diagram(d.type, list(final_nodes.values()), [], list(final_groups.values()), d.path)
+    group_after = {n.id: (n.group if n.group in final_groups else "") for n in after.nodes}
+    tkeys = edge_keys(v.edges)
+    edge_changes: list[Change] = []
+    edge_adds: list[Change] = []
+    edge_late: list[Change] = []
+    matched_e: dict[int, ImportedEdge] = {}
+    new_edges: list[ImportedEdge] = []
+    skipped_t: set[int] = set()
+    if matching == "ids":
+        index = {k: i for i, k in enumerate(tkeys)}
+        for f in imported.edges:
+            i = index.get(f.zid or "")
+            if i is not None and i not in matched_e:
+                matched_e[i] = f
+            else:
+                new_edges.append(f)
+    else:
+        skipped_t = {i for i, e in enumerate(v.edges) if e.src in namb_t or e.dst in namb_t}
+        waiting: dict[tuple[str, str], list[int]] = {}
+        for i, e in enumerate(v.edges):
+            if i not in skipped_t:
+                waiting.setdefault((e.src, e.dst), []).append(i)
+        for f in imported.edges:
+            if f.src in namb_f or f.dst in namb_f:
+                continue  # an end is reported as ambiguous already
+            pair = (end(f.src), end(f.dst))
+            queue = waiting.get(pair)  # type: ignore[arg-type]
+            if None not in pair and queue:
+                matched_e[queue.pop(0)] = f
+            else:
+                new_edges.append(f)
+    for i, e in enumerate(v.edges):
+        if i in skipped_t:
+            continue
+        k = tkeys[i]
+        f = matched_e.get(i)
+        src, dst = (end(f.src), end(f.dst)) if f is not None else (None, None)
+        if f is None or src is None or dst is None:
+            edge_changes.append(Change("remove", "edge", k, f"remove edge {k}", None))
+            continue
+        old_text = _edge_label(v, e, audience, group_of)
+        label, data, personal = e.label, e.data, e.personal
+        if _norm(f.label) != _norm(old_text):
+            crossing = boundary_path(v, group_of.get(e.src, "")) != boundary_path(v, group_of.get(e.dst, ""))
+            p_label, p_data, p_personal = parse_edge_label(f.label, audience, crossing)
+            label = p_label
+            data = data if p_data is None else p_data
+            personal = personal if p_personal is None else p_personal
+        relabelled = (label, data, personal) != (e.label, e.data, e.personal)
+        moved = (src, dst) != (e.src, e.dst)
+        row = Edge(src, dst, label, data, personal, e.audience, "", e.line)
+        if moved:
+            edge_changes.append(Change("reconnect", "edge", k, f"reconnect edge {k} \u2192 {src}->{dst}", row))
+        if relabelled:
+            edge_changes.append(Change("relabel", "edge", k, f'relabel edge {k}: "{_norm(old_text)}" '
+                                       f'\u2192 "{_norm(f.label)}"', row))
+    for f in new_edges:
+        if f.src in namb_f or f.dst in namb_f:
+            continue
+        src, dst = end(f.src), end(f.dst)
+        text = _norm(f.label)
+        if src is None or dst is None:
+            names = [file_nodes[r].label if r in file_nodes else r for r in (f.src, f.dst)]
+            edge_late.append(Change("ambiguous", "edge", f"{names[0]}->{names[1]}", f'ambiguous edge "{names[0]}" '
+                                    f'-> "{names[1]}": an end is not a node that stays; nothing applied', None))
+            continue
+        crossing = boundary_path(after, group_after.get(src, "")) != boundary_path(after, group_after.get(dst, ""))
+        label, data, personal = parse_edge_label(f.label, audience, crossing)
+        row = Edge(src, dst, label, data or "", personal or "", new_audience, "", 0)
+        edge_adds.append(Change("add", "edge", f"{src}->{dst}", f"add edge {src}->{dst}"
+                                + (f' "{text}"' if text else ""), row))
+
+    changes = (group_changes + group_adds + gamb + group_late + node_changes + node_adds + namb + node_late
+               + edge_changes + edge_adds + edge_late)
+    return Difference(audience, matching, tuple(changes), not changes)
+
+
+def describe(diff: Difference) -> list[str]:
+    """Plain English lines: a count (and the matching used), then one line per change."""
+    if diff.layout_only:
+        return ["layout only: no change to the tables"]
+    held = sum(1 for c in diff.changes if c.action == "ambiguous")
+    head = f"{len(diff.changes) - held} change(s) (matched by {diff.matching})"
+    return [head + (f"; {held} not applied" if held else "")] + [c.detail for c in diff.changes]
