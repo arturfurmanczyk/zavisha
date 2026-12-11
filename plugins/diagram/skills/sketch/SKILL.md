@@ -1,6 +1,6 @@
 ---
 name: sketch
-description: Zavisha workshop (the user may write Zawisza). Make a quick diagram sketch from the conversation or from one named document - one Mermaid flowchart in knowledge/diagrams/sketches/<slug>.md, rendered to a .mmd file (and PNG and SVG when mermaid-cli is installed) - to talk over an idea (szkic, szybki diagram). Use when the user runs /diagram:sketch or wants a picture now, without tables and sources. Do not use for a diagram others will rely on or that needs approval (use /diagram:draw), to read the raw folder or a whole directory of sources, to edit the generated .mmd file, or to approve the sketch.
+description: Zavisha workshop (the user may write Zawisza). Make a quick diagram sketch from the conversation or from one named document - one Mermaid flowchart in knowledge/diagrams/sketches/<slug>.md, rendered to a .mmd file (and PNG and SVG when mermaid-cli is installed) - to talk over an idea (szkic, szybki diagram). Use when the user runs /diagram:sketch or wants a picture now, without tables and sources. Do not use for a diagram others will rely on or that needs approval (use /diagram:draw, or /diagram:promote for an existing sketch), to read the raw folder or a whole directory of sources, to edit the generated .mmd file, or to approve the sketch.
 ---
 
 # Sketch a diagram
@@ -10,7 +10,8 @@ and the generated `<slug>.mmd` next to it (plus `.png` and `.svg` when mermaid-c
 on).
 
 A sketch is a picture to talk over, drawn without sources. It always stays a draft and it cannot be approved:
-to get a diagram that can be approved, turn it into a sourced diagram with `/diagram:draw`.
+to get a diagram that can be approved, promote it into a sourced diagram with `/diagram:promote` (or draw one from
+the sources with `/diagram:draw`).
 
 Talk to the user in the language they write in (Polish in this workshop). Commands, file names and Mermaid
 keywords stay in English. In anything you write for the user, the product is "Zavisha".
@@ -65,15 +66,17 @@ write the flowchart and run `render` again. `diagram.picture` `skipped` means no
 needs mermaid-cli (offer `/diagram:setup`). Show the output unchanged and keep the statuses.
 
 Then say plainly: this is a sketch without sources, it cannot be approved, and the `.mmd` file opens in VS Code
-(a Mermaid preview) or through the Mermaid import in Lucid or draw.io.
+(a Mermaid preview) or through the Mermaid import in Lucid or draw.io. When the user edits that `.mmd` file by
+hand, `/diagram:import` brings the edit back into the sketch's `diagram` section.
 
 ## Next steps
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
-- Sketch rendered: `/diagram:draw` to turn it into a sourced diagram that can be approved (recommended);
+- Sketch rendered: `/diagram:promote` to turn it into a sourced diagram that can be approved (recommended);
   commit the sketch; `/diagram:setup` when pictures are skipped. Do not offer `/zavisha:approve` for the
-  sketch itself: it refuses a sketch; offer it only for the sourced diagram made through `/diagram:draw`.
+  sketch itself: it refuses a sketch; offer it only for the sourced diagram made through `/diagram:promote` or
+  `/diagram:draw`.
 - `render` failed: write the flowchart and run `/diagram:sketch` again.
 
 ## Hard rules

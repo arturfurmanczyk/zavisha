@@ -62,7 +62,8 @@ def test_parses_as_xml_and_has_every_id():
     edge = by_id["e-1"]
     assert edge.get("source") == "n-a" and edge.get("target") == "n-b" and edge.get("parent") == "1"
     page = ET.fromstring(xml).find("diagram").get("name")
-    assert page.startswith("tech ") and "render overwrites this file" in page and "Save as" in page
+    assert page.startswith("tech ") and "positions you move are kept" in page and "/diagram:import" in page
+    assert "overwrites" not in page and "Save as" not in page
 
 
 def test_business_view_only():
@@ -241,11 +242,12 @@ import hashlib  # noqa: E402
 
 from zavisha_core.diagram_import import read_drawio  # noqa: E402
 
-STAGE1 = ["4db1a0c66885cf3d640349930a707d586e9073ec2f1f02310482c01ae19c7ec7",
-          "73faceef6d6cfcd96c425f5b8abc75829df4505fda82b90d75991de18b0be62b",
-          "5c8ae49ada4fc2f9829badfa378aa1817cbace6fa932e2a86861485d81692c76",
-          "26f6c4c59282d3829e2195ae49f965a66d83b1470c83306f4bca8f3d9f2fb3ee",
-          "1d69e1383f4caa9170932cf59e779f8d53d55e183d0a3ffc0e90085e3a184b4c"]
+# Stage 1 output with the stage 2 page name (PAGE_NOTE): the old stage 1 hashes with only the tab name changed.
+STAGE1 = ["11e19123c058210ba890f4b78c4db790383865211c8aff4625e74240e46925a4",
+          "3edc9ea1b30b28a23b4a01afd3b714493d6e07576e1bb91aede5f6089ab7963a",
+          "b776a56d9cfc4dd14264d0c0a3472bdddb093f5ed3cf2561d7c5975a544717ed",
+          "33cda39c35d0d7246d1fa74e22738964859b9e18d6a6d7c8ce718d5dc1d84adc",
+          "bdd43f09cf78c64f7a9ae303a24bb89b73c8dd93e4a7d97c1f8ff3216c130347"]
 
 
 def test_keep_none_is_unchanged():
