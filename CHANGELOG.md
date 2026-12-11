@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.5.0]
+
+All five plugins and the marketplace move to 1.5.0. The `diagram` plugin stays at 0.1.1. The new `research-synthesis` skill and the changed `problem-frame` text need an eval series that meets the release bar and the owner's attestation at 1.5.0; until then neither skill has an attestation for this version.
+
+### Added
+
+- `/analyst:research-synthesis`: a theme map built from every kind of source (interviews, documents, recordings, data, pictures), one file per research round, with breadth shown as "n of N" sources.
+- Five gate checks: `analysis.source-kind`, `analysis.source-duplicate`, `analysis.theme-evidence`, `analysis.theme-breadth` and `analysis.theme-not-conclusion`.
+- `THM-` theme ids; a problem may cite a theme as evidence, and `/zavisha:trace` shows the themes behind a problem.
+- B2 reviews themes against the cited transcripts, with a rule for themes that restate a conclusion.
+- Gate mutations M24 and M25 (25 of 25 caught).
+- Eval cases for `research-synthesis`.
+
+### Changed
+
+- `problem-frame`: problem evidence accepts `THM-` themes next to `S-` and `INT-` sources.
+- `knowledge.id-unique` no longer counts the rows of a research file's `sources` table as definitions of an id.
+
 ## [1.4.1]
 
 The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.4.1, and the `diagram` plugin to 0.1.1. Only three eval cases of the `diagram` plugin changed, after its first evaluation series (72 runs, 0.72 USD): every with-skill failure there came from the cases, not the skills. No skill text changed. The diagram skills still need a new series and the owner's attestations.
