@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.5.0]
 
-All five plugins and the marketplace move to 1.5.0. The `diagram` plugin stays at 0.1.1. Its vendored `lib/zavisha_core` and the `THM` line in its `references/standing-rules.md` were synced with the shared core, but its skills do not read research files, so its version is held at 0.1.1 and its attestations stay valid. The new `research-synthesis` skill and the changed `problem-frame` text need an eval series that meets the release bar and the owner's attestation at 1.5.0; until then neither skill has an attestation for this version.
+All five plugins and the marketplace move to 1.5.0. The `diagram` plugin stays at 0.1.1. Its vendored `lib/zavisha_core` and the `THM` line in its `references/standing-rules.md` were synced with the shared core, but its skills do not read research files, so its version is held at 0.1.1 and its attestations stay valid. The new `research-synthesis` skill and the changed `problem-frame` text were evaluated in series `v0150-research-synthesis` (both release ready: research-synthesis 80% with the skill vs 0% without, problem-frame 87% vs 0%, no critical failure; cost 1.85 USD), and the owner attested both at 1.5.0; the other skills only follow the version.
 
 ### Added
 
