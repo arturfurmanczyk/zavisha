@@ -978,3 +978,16 @@ def test_write_tables_replaces_body_rows(tmp_path):
 
 def test_edits_template():
     assert (TEMPLATES / "edits.md").read_bytes().decode("utf-8") == EDITS_HEAD
+
+
+def test_same_content_ignores_geometry_only():
+    from test_diagram_drawio import move, set_points
+    from zavisha_core.diagram_import import same_content
+    xml = to_drawio(sample(), "tech")
+    base = read_drawio(xml)
+    moved = set_points(move(xml, "x", 900, 900), "c->x", [(1, 2)])
+    assert same_content(base, read_drawio(moved))
+    assert not same_content(base, read_drawio(xml.replace('label="Outer"', 'label="Outside"')))
+    assert not same_content(base, read_drawio(xml.replace('label="send', 'label="post')))
+    assert not same_content(base, read_drawio(xml.replace("shape=cylinder3;", "")))
+    assert not same_content(base, read_drawio(move(xml, "a", 3000, 3000)))  # left its group

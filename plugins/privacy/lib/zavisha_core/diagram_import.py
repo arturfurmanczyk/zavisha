@@ -277,6 +277,16 @@ def read_drawio(text: str) -> ImportedView:
     return view
 
 
+
+def same_content(a: ImportedView, b: ImportedView) -> bool:
+    """Do two views show the same thing? Node keys, labels, shapes and groups; group keys, labels, dash and
+    parents; edge keys, ends and labels. Positions, sizes, waypoints and draw.io cell ids are ignored."""
+    def content(v: ImportedView) -> tuple[list, list, list]:
+        return (sorted((key(n), n.label, n.kind_hint, n.group or "") for n in v.nodes),
+                sorted((key(g), g.label, g.dashed, g.parent or "") for g in v.groups),
+                sorted((e.zid or "", e.src, e.dst, e.label) for e in v.edges))
+    return content(a) == content(b)
+
 # --- Mermaid -----------------------------------------------------------------------------------------
 
 _WORD = r"[\w\u0080-\uffff]"

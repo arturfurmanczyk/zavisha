@@ -232,3 +232,95 @@ def test_detour_labels_do_not_overlap():
         for i, (za, a) in enumerate(boxes):
             for zb, b in boxes[i + 1:]:
                 assert not (a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]), (audience, za, zb)
+
+
+# --- stage 2: render keeps the hand layout --------------------------------------------------------------
+
+import hashlib  # noqa: E402
+
+from zavisha_core.diagram_import import read_drawio  # noqa: E402
+
+STAGE1 = ["4db1a0c66885cf3d640349930a707d586e9073ec2f1f02310482c01ae19c7ec7",
+          "73faceef6d6cfcd96c425f5b8abc75829df4505fda82b90d75991de18b0be62b",
+          "5c8ae49ada4fc2f9829badfa378aa1817cbace6fa932e2a86861485d81692c76",
+          "26f6c4c59282d3829e2195ae49f965a66d83b1470c83306f4bca8f3d9f2fb3ee",
+          "1d69e1383f4caa9170932cf59e779f8d53d55e183d0a3ffc0e90085e3a184b4c"]
+
+
+def test_keep_none_is_unchanged():
+    got = [hashlib.sha256(to_drawio(dia, a, None).encode()).hexdigest() for dia, a in fixtures()]
+    assert got == STAGE1
+    assert [hashlib.sha256(to_drawio(dia, a).encode()).hexdigest() for dia, a in fixtures()] == STAGE1
+
+
+def test_keep_own_output_gives_same_bytes():
+    for dia, audience in fixtures():
+        xml = to_drawio(dia, audience)
+        assert to_drawio(dia, audience, read_drawio(xml)) == xml, audience
+
+
+def move(xml, zid, x, y, w=None, h=None):
+    root = ET.fromstring(xml)
+    for obj in root.iter("object"):
+        if obj.get("zavisha_id") == zid:
+            gm = obj.find("mxCell/mxGeometry")
+            gm.set("x", str(x))
+            gm.set("y", str(y))
+            if w is not None:
+                gm.set("width", str(w))
+                gm.set("height", str(h))
+    return ET.tostring(root, encoding="unicode")
+
+
+def set_points(xml, zid, points):
+    root = ET.fromstring(xml)
+    for obj in root.iter("object"):
+        if obj.get("zavisha_id") == zid:
+            gm = obj.find("mxCell/mxGeometry")
+            for old in gm.findall("Array"):
+                gm.remove(old)
+            arr = ET.SubElement(gm, "Array", {"as": "points"})
+            for x, y in points:
+                ET.SubElement(arr, "mxPoint", {"x": str(x), "y": str(y)})
+    return ET.tostring(root, encoding="unicode")
+
+
+def boxes_by_zid(xml):
+    return {z: geom(c) for _, z, _, c in cells(xml) if z and c.get("vertex")}
+
+
+def overlaps(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def test_kept_boxes_new_node_below_and_waypoints_reused():
+    dia = sample()
+    hand = move(to_drawio(dia, "tech"), "x", 900, 700, 200, 80)
+    hand = move(hand, "t", 40.5, 30)
+    hand = set_points(hand, "c->x", [(700, 650), (700, 740)])
+    grown = d(dia.nodes + [n("new", "external")], dia.edges + [e("x", "new", "more")], dia.groups)
+    out = to_drawio(grown, "tech", read_drawio(hand))
+    boxes = boxes_by_zid(out)
+    assert boxes["x"] == (900, 700, 200, 80) and boxes["t"] == (40.5, 30, 160, 60)
+    assert 'x="40.5"' in out and 'x="900"' in out  # integral kept values written without ".0"
+    kept = [b for z, b in boxes.items() if z != "new"]
+    assert all(not overlaps(boxes["new"], b) for b in kept)
+    points = {z: [(float(p.get("x")), float(p.get("y"))) for p in c.findall("mxGeometry/Array/mxPoint")]
+              for _, z, _, c in cells(out) if z and c.get("edge")}
+    assert points["c->x"] == [(700, 650), (700, 740)]
+    assert to_drawio(grown, "tech", read_drawio(hand)) == out  # deterministic
+
+
+def test_kept_group_that_no_longer_encloses_its_member_is_recomputed():
+    dia = sample()
+    xml = to_drawio(dia, "tech")
+    hand = move(xml, "c", 2000, 2000)  # c is a member of `outer`; the kept outer box no longer holds it
+    out = to_drawio(dia, "tech", read_drawio(hand))
+    boxes = boxes_by_zid(out)
+    gx, gy, gw, gh = boxes["outer"]
+    cx, cy, cw, ch = boxes["c"]
+    assert (cx, cy) == (2000, 2000)
+    assert gx <= cx and gy <= cy and cx + cw <= gx + gw and cy + ch <= gy + gh
+    for member in ("a", "b", "inner"):
+        mx, my, mw, mh = boxes[member]
+        assert gx <= mx and gy <= my and mx + mw <= gx + gw and my + mh <= gy + gh, member

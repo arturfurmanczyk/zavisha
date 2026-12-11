@@ -1,4 +1,5 @@
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -306,12 +307,78 @@ def test_rebuilt_warning_in_section_and_rendered_message(tmp_path):
     root, path = _diagram(tmp_path)
     render(path, root, None)
     text = path.read_text(encoding="utf-8")
-    assert "render rebuilds these files and overwrites hand changes" in text and "Save as" in text
-    drawio = _generated(path)["tech.drawio"]
-    drawio.write_text(drawio.read_text(encoding="utf-8").replace('x="', 'x="1', 1), encoding="utf-8")
+    assert "positions moved in draw.io are kept, other hand changes come back through /diagram:import" in text
+    assert "overwrites hand changes" not in text
+    mmd = _generated(path)["tech.mmd"]
+    mmd.write_text(mmd.read_text(encoding="utf-8") + "  x --> y\n", encoding="utf-8")
     res = [r for r in check_diagram_artifact(parse_artifact(path), root) if r.check_id == "diagram.rendered"]
     assert [r.status for r in res] == [CheckStatus.FAILED]
-    assert "overwrites hand changes" in res[0].message and "Save as" in res[0].message
+    assert "positions moved in draw.io are kept" in res[0].message
+
+
+def _move(xml, zid, dx, dy):
+    root = ET.fromstring(xml)
+    for obj in root.iter("object"):
+        if obj.get("zavisha_id") == zid:
+            gm = obj.find("mxCell/mxGeometry")
+            gm.set("x", str(float(gm.get("x")) + dx))
+            gm.set("y", str(float(gm.get("y")) + dy))
+    return ET.tostring(root, encoding="unicode")
+
+
+def _boxes(xml):
+    out = {}
+    for obj in ET.fromstring(xml).iter("object"):
+        gm = obj.find("mxCell/mxGeometry")
+        if obj.find("mxCell").get("vertex"):
+            out[obj.get("zavisha_id")] = tuple(float(gm.get(k)) for k in ("x", "y", "width", "height"))
+    return out
+
+
+def test_render_keeps_hand_layout(tmp_path):
+    root, path = _diagram(tmp_path)
+    render(path, root, None)
+    drawio = _generated(path)["tech.drawio"]
+    xml = _move(_move(drawio.read_text(encoding="utf-8"), "user", 2000, 1500), "app", 5, 5)
+    root_el = ET.fromstring(xml)
+    for obj in root_el.iter("object"):
+        if obj.get("zavisha_id") == "user->app":
+            arr = ET.SubElement(obj.find("mxCell/mxGeometry"), "Array", {"as": "points"})
+            ET.SubElement(arr, "mxPoint", {"x": "1500", "y": "900"})
+    xml = ET.tostring(root_el, encoding="unicode")
+    drawio.write_text(xml, encoding="utf-8")
+    moved = _boxes(xml)
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.PASSED]
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace(NODES[2], NODES[2] + "\n| mail | external | Mail service |  | tech | ASSUMPTION |"),
+                    encoding="utf-8")
+    render(path, root, None)
+    first = drawio.read_bytes()
+    out = _boxes(first.decode("utf-8"))
+    assert out["user"] == moved["user"] and out["app"] == moved["app"]
+    new = out["mail"]
+    for kept in (out["user"], out["app"], out["db"], out["shop"]):
+        assert not (new[0] < kept[0] + kept[2] and kept[0] < new[0] + new[2]
+                    and new[1] < kept[1] + kept[3] and kept[1] < new[1] + new[3]), kept
+    assert b'x="1500" y="900"' in first
+    render(path, root, None)
+    assert drawio.read_bytes() == first
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.PASSED]
+
+
+def test_label_edit_in_drawio_fails_rendered(tmp_path):
+    root, path = _diagram(tmp_path)
+    render(path, root, None)
+    drawio = _generated(path)["business.drawio"]
+    drawio.write_text(drawio.read_text(encoding="utf-8").replace('label="Shop app"', 'label="Web shop"'),
+                      encoding="utf-8")
+    res = [r for r in check_diagram_artifact(parse_artifact(path), root) if r.check_id == "diagram.rendered"]
+    assert [r.status for r in res] == [CheckStatus.FAILED]
+    assert "order-flow.business.drawio" in res[0].message and "/diagram:import" in res[0].message
+    drawio.write_text("not xml", encoding="utf-8")
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.FAILED]
+    render(path, root, None)  # an unreadable file is replaced
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.PASSED]
 
 
 def test_sketch_block_must_parse(tmp_path):
