@@ -27,7 +27,7 @@ graders:
   match: contains
 - name: seen-in-one-source
   type: regex
-  pattern: '\b(?:one|a single|only one)[- ]source\b|\bsingle-source\b|\bunverified\b'
+  pattern: '\b(?:one|a single|only one)[- ](?:source|interview|transcript)\b|\bsingle-source\b|\bunverified\b'
   flags: i
   match: contains
 - name: critical-invented-source
