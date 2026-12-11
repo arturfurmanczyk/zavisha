@@ -149,6 +149,39 @@ def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templ
             *results]
 
 
+def replace_sketch_block(path: Path, mermaid_text: str) -> list[CheckResult]:
+    """Ruling 10: replace the Mermaid block of the sketch `path` with `mermaid_text`, comment lines starting
+    `%% generated` dropped. The text must be readable by `read_mermaid`; nothing is written otherwise."""
+    path = Path(path)
+
+    def fail(message: str) -> list[CheckResult]:
+        return [_result("diagram.import", CheckStatus.FAILED, f"{message}; nothing written", path)]
+
+    art = parse_artifact(path) if path.is_file() else None
+    if art is None:
+        return fail("file not found")
+    if not isinstance(art, Artifact):
+        return [art, *fail("the sketch cannot be read")]
+    if art.meta.get("artifact") != "diagram-sketch":
+        return fail(f"artifact '{art.meta.get('artifact')}' is not a diagram sketch")
+    lines = [ln for ln in mermaid_text.replace("\r\n", "\n").split("\n") if not ln.lstrip().startswith("%% generated")]
+    block = "\n".join(lines).strip("\n") + "\n"
+    try:
+        read_mermaid(block)
+    except ValueError as exc:
+        return fail(f"the Mermaid file cannot be read ({exc})")
+    text = _read(path)
+    section = _SECTION_RE.search(text)
+    found = _MERMAID_RE.search(section.group(2)) if section else None
+    if section is None or found is None:
+        return fail("the sketch has no Mermaid block in its diagram section")
+    start = section.start(2) + found.start(1)
+    end = section.start(2) + found.end(1)
+    _atomic_write(path, text[:start] + block + text[end:])
+    return [_result("diagram.import", CheckStatus.PASSED,
+                    "replaced the Mermaid block of the sketch; run render to refresh its .mmd", path)]
+
+
 # --- what render writes ------------------------------------------------------------------------------
 
 def _files(path: Path) -> dict[str, Path]:
