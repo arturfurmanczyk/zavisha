@@ -91,10 +91,9 @@ Type `gaps`, layer `product`, path `analysis/gaps/{slug}.md`, sections `context`
 - `context`: the scope of the pass (which goals, problems, rounds, or "the whole analysis"), the earlier pass it
   continues (slug) or "first pass", and the inputs read.
 - `gaps`: `| ID | Gap | Kind | From | Affects | Who can close | How to close |`
-  - `Kind`, exactly one of `belief`, `default`, `question`, `thin`, `carried`.
+  - `Kind`, exactly one of `belief`, `default`, `question`, `thin`.
   - `From`, the reference the gap comes from, by kind: `belief` → the `GOAL-` or `PROB-` that rests on it;
-    `default` → the `A-NNN`; `question` → the open `Q-NNN`; `thin` → the `THM-NNN`; `carried` → the `GAP-NNN`
-    of the earlier pass.
+    `default` → the `A-NNN`; `question` → the open `Q-NNN`; `thin` → the `THM-NNN`.
   - `Affects`, the ids that depend on the answer (`GOAL-`, `PROB-`, `THM-`, `US-`, `REQ-`), at least one.
   - `Who can close`, one or more `STK-NNN` / `ROLE-NNN`, or `unknown`.
   - `How to close`, one of `interview`, `workshop`, `source`, `analysis`, followed by a short text: the
@@ -124,7 +123,7 @@ chain questions through `chain.py`, drafts only, What next).
 2. Create the artifact with `analysis_new.py gaps --slug <slug>`; a new slug per pass (an approved pass is
    never edited).
 3. Carry or close the earlier pass: for each of its open gaps, close it in `closed` when evidence now exists,
-   otherwise carry it as `carried` with the same `GAP-` id.
+   otherwise carry it with the same `GAP-` id, `Kind` and `From`.
 4. Collect: every `A-NNN` still `unverified`; every `Q-` row with status `open`; every `THM-` whose breadth is
    one source; and, for each `GOAL-` and `PROB-` in scope, what must be true for it to hold that no source
    shows (`belief`). One gap per item; a belief cites the goal or problem in `From`.
@@ -140,11 +139,11 @@ chain questions through `chain.py`, drafts only, What next).
 
 All in `analysis_checks._TYPE_CHECKS["gaps"]`:
 
-- `analysis.gap-from`: `From` matches `Kind` (prefix table above) and resolves; a `carried` id exists as an
-  open gap of an earlier pass in `analysis/gaps/`; a `belief` id is a real `GOAL-`/`PROB-`.
-- `analysis.gap-coverage`: every unverified `A-NNN`, every open `Q-` row in `knowledge/analysis/`, every
-  one-source `THM-`, and every open gap of the latest earlier pass appears in this file (in `From` of a gap,
-  or in `closed`). A missing one fails, naming it. Approved and draft inputs both count.
+- `analysis.gap-from`: `From` matches `Kind` (prefix table above) and resolves; a `belief` id is a real
+  `GOAL-`/`PROB-`; a gap id already used in an earlier pass keeps that pass's `Kind` and `From`.
+- `analysis.gap-coverage`: every counted `A-NNN`, every open `Q-` row (call 3), every one-source `THM-`, and
+  every gap open in the latest earlier pass is covered (call 1). A missing one fails, naming it. Approved and
+  draft inputs both count.
 - `analysis.gap-closed`: each `closed` row names a gap of the earlier pass and cites evidence that resolves:
   a text reference with a verbatim quote (checked by `analysis.quote`), a picture page, or a `THM-` with
   breadth above one. An `A-NNN`, a `Q-` or no evidence fails.
@@ -174,9 +173,29 @@ All in `analysis_checks._TYPE_CHECKS["gaps"]`:
 - Release: next free minor (main is at 1.6.0 now, so 1.7.0 unless main moves); version bump in every manifest
   and CHANGELOG; evals and attestations of `gaps` and `interview-plan` by the owner.
 
-## Calls made after the builder check
+## Calls made after the builder check (designer's calls, owner may override)
 
-(to be filled after the builder check)
+1. **A gap keeps its id and its origin across passes.** There is no `carried` kind: a gap carried into a new
+   pass keeps its `GAP-` id, its `Kind` and its original `From` (`A-`/`Q-`/`THM-`/`GOAL-`/`PROB-`). An item
+   is covered when it is the `From` of a gap in this file, or when a gap with that `From` was closed (in
+   `closed`) in this pass or any earlier one. So an `A-NNN` that `chain.py` keeps `unverified` forever stops
+   being demanded once its gap is closed. A gap id is open in the latest pass that mentions it; `closed`
+   accepts a gap open in any earlier pass.
+2. **A pass always covers the whole analysis.** `context` may say what the pass focuses on, but coverage is
+   always the whole of `knowledge/`.
+3. **Which questions count.** Every `Q-` row with status `open` in an `open-questions` section anywhere in
+   `knowledge/` (`product.md`, `domain.md`, architecture and analysis artifacts) and in
+   `assumptions.md#questions`, except the `open-questions` of `analysis/gaps/` files themselves.
+4. **The earlier pass.** Passes are ordered by front matter `date`, then by file name. When the latest pass
+   is still a draft, the skill updates it in place instead of creating a new one; a new file follows an
+   approved pass only.
+5. **`Affects` may be `none yet`.** A gap nothing depends on yet is still a gap; `none yet` gives
+   `unverified` on `gap-from`, never a forced link.
+6. **A plan built from a session is checked.** An interview plan that cites a `SES-` in `context` or `goals`
+   must have each of the session's gaps as a goal citing the `GAP-`, and its participants; a new check
+   `analysis.plan-session` in `_TYPE_CHECKS["interview-plan"]`, skipped for plans without a `SES-`.
+7. **`SES-` ids are new each pass** (`next_id`), since sessions are re-proposed every pass; `SES-` is never
+   carried.
 
 ## Left to the builder
 
