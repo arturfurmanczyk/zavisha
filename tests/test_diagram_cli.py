@@ -584,3 +584,41 @@ def test_import_records_the_digest_of_the_imported_file(tmp_path, capsys):
     bad.write_text("not mermaid", encoding="utf-8")
     assert cli.main(["import", str(bad), "--apply", "--root", str(root)]) == 1
     assert json.loads(record.read_text(encoding="utf-8")) == want  # a failed import records nothing
+
+
+# --- R27: every applied import is recorded, held changes included -------------------------------------------
+
+def test_held_import_then_render_passes(tmp_path, capsys):
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business = path.parent / "of.business.drawio"
+    _replace(business, 'label="Orders DB"', 'label="&lt;!----&gt;"')  # held: empty after removing markers
+    _replace(business, "</root>", '<mxCell id="h1" value="Web shop" style="rounded=0;html=1;" vertex="1" parent="1">'
+                                  '<mxGeometry x="60" y="400" width="120" height="60" as="geometry" /></mxCell>'
+                                  '<mxCell id="h2" value="browses" style="html=1;" edge="1" parent="1" source="n-user" '
+                                  'target="h1"><mxGeometry relative="1" as="geometry" /></mxCell></root>')
+    capsys.readouterr()
+    assert cli.main(["import", str(business), "--apply", "--root", str(root)]) == 0
+    assert "not applied" in capsys.readouterr().out
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0, capsys.readouterr().out
+    once = _diagram_files(path)
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert _diagram_files(path) == once
+    text = path.read_text(encoding="utf-8")
+    assert "| web-shop |" in text and "web-shop-2" not in text and "Orders DB" in text
+
+
+def test_unreadable_import_record_is_started_again_with_a_note(tmp_path, capsys):
+    import json
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    record = root / ".zavisha" / "diagrams-imported.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("{not json", encoding="utf-8")
+    business = path.parent / "of.business.drawio"
+    _replace(business, 'label="Customer"', 'label="Client"')
+    capsys.readouterr()
+    assert cli.main(["import", str(business), "--apply", "--root", str(root)]) == 2
+    out = capsys.readouterr().out
+    assert "| diagram.import | unverified | the import record was unreadable and was started again" in out
+    assert list(json.loads(record.read_text(encoding="utf-8"))) == ["knowledge/diagrams/of.business.drawio"]

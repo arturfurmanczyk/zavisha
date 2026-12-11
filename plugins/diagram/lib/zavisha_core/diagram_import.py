@@ -1047,12 +1047,22 @@ def _record_key(root: Path, file: Path) -> str | None:
         return None
 
 
-def _imported(root: Path) -> dict[str, str]:
+def _read_record(root: Path) -> tuple[dict[str, str], bool]:
+    """(recorded digests, readable?); a missing record is readable and empty."""
+    path = Path(root) / IMPORTED_FILE
+    if not path.exists():
+        return {}, True
     try:
-        data = json.loads((Path(root) / IMPORTED_FILE).read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError):
-        return {}
-    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}
+        return {}, False
+    if not isinstance(data, dict):
+        return {}, False
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}, True
+
+
+def _imported(root: Path) -> dict[str, str]:
+    return _read_record(root)[0]
 
 
 def imported_digest(root: Path, file: Path) -> str | None:
@@ -1061,18 +1071,23 @@ def imported_digest(root: Path, file: Path) -> str | None:
     return _imported(root).get(rel) if rel else None
 
 
-def record_import(root: Path, file: Path) -> bool:
+def record_import(root: Path, file: Path) -> CheckResult | None:
     """Record the sha256 of the bytes of `file` (a `.drawio` or `.mmd` just imported) in `.zavisha/
-    diagrams-imported.json`, written atomically; False when the file is outside the project. Raises OSError."""
+    diagrams-imported.json`, written atomically; nothing for a file outside the project. An unreadable record is
+    started again, with an UNVERIFIED note saying so (None otherwise). Raises OSError when it cannot be written."""
     rel = _record_key(root, file)
     if rel is None:
-        return False
-    data = _imported(root)
+        return None
+    data, readable = _read_record(root)
     data[rel] = hashlib.sha256(Path(file).read_bytes()).hexdigest()
     target = Path(root) / IMPORTED_FILE
     target.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write(target, json.dumps(data, indent=2, sort_keys=True) + "\n")
-    return True
+    if readable:
+        return None
+    return _result("diagram.import", CheckStatus.UNVERIFIED,
+                   "the import record was unreadable and was started again; render may ask to import other files "
+                   "again", target)
 
 
 EDITS_FILE = "knowledge/diagrams/edits.md"

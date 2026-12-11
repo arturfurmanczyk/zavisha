@@ -148,11 +148,13 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
         except ValueError:
             source, outside = file.name, True  # never record a local absolute path
         results = apply_difference(target, root, diff, source, args.by, date.today(), TEMPLATES)
-        # record what was applied, so render accepts this file; a file with held changes is not recorded (those
-        # changes are not in the tables, so render must still refuse to drop them)
-        if results and results[-1].status is CheckStatus.PASSED and len(diff.changes) == applicable:
+        # record what was applied, so render accepts this file (held changes included: the skill warns that
+        # render drops them, so a re-import never churns the ids of boxes already applied)
+        if results and results[-1].status is CheckStatus.PASSED:
             try:
-                record_import(root, file)
+                note = record_import(root, file)
+                if note is not None:
+                    results.append(note)
             except OSError as exc:
                 results.append(CheckResult("diagram.import", CheckStatus.UNVERIFIED,
                                            f"applied, but could not record the import ({exc}); render may ask "

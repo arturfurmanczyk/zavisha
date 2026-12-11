@@ -375,3 +375,14 @@ def test_render_unimported_is_shown_and_never_forced():  # final review I1
     draw = _flat(DRAW / "SKILL.md")
     assert "Other hand edits (a renamed label, a new box or arrow, a box moved into another group) are not kept" \
         not in draw
+
+
+def test_import_warns_that_held_edits_are_lost():  # R27
+    flat = _flat(IMPORT / "SKILL.md")
+    assert "`--!>`" in flat and "label is empty after removing comment markers; not applied" in flat
+    ask = flat.index("## 3. Ask once")
+    zero = flat.index("`0 change(s)`")
+    for start in (zero, ask):
+        part = flat[start:start + 900]
+        assert "will be lost the next time the diagram is rendered" in part
+        assert "run `diff` again" in part
