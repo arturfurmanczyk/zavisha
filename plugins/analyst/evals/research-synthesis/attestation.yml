@@ -1,0 +1,13 @@
+skill: research-synthesis
+plugin: analyst
+version: 1.5.0
+skill_sha256: d05aaaf52de89b1978e71e08554c9b4d328afb61604a6336aa990f3c365bf8f1
+report:
+  series: v0150-research-synthesis
+  sha256: 91dc4099d6a4dfbd28c56009cc90636f190e2a523cad83b7184cee40f03f4236
+  git_commit: 86c7beb88caff43b4f6b3c30b784151f8b4c8f10
+pass_with: 0.8
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-11T10:50:03+00:00'
