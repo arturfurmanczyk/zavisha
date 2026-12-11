@@ -596,3 +596,385 @@ def test_view_edge_rows_skip_tech_only_parallel_edge():
     assert view_edge_rows(d, "business") == {"a->b": shown}
     assert view_edge_rows(d, "tech") == {"a->b": tech, "a->b#2": shown}
     assert view_edge_rows(d, "business")["a->b"].line == 12
+
+
+# --- Applying a difference ---------------------------------------------------------------------------
+
+from datetime import date as _date  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+
+from zavisha_core import diagram_import as di  # noqa: E402
+from zavisha_core.diagram_import import (EDITS_FILE, Difference, apply_difference, reopen_note,  # noqa: E402
+                                         write_tables)
+from zavisha_core.diagram_model import parse_diagram  # noqa: E402
+from zavisha_core.results import CheckStatus  # noqa: E402
+
+TEMPLATES = _Path(__file__).resolve().parents[1] / "plugins" / "diagram" / "templates" / "diagram"
+DAY = _date(2026, 12, 11)
+EDITS_HEAD = ("# Diagram edits\n\nChanges made by hand in diagram files and applied with /diagram:import; By is a "
+              "role, never a person's name.\n\n| Id | Date | File | Change | By |\n|----|------|------|--------|----|\n")
+
+OWNER_MD = """---
+layer: domain
+version: {version}
+date: 2026-12-01
+owner: Analyst
+review_by: 2027-06-01
+status: {status}
+ai_generated: true
+sources: []
+artifact: diagram
+diagram_type: data-flow
+inputs: []
+verified_by: "Reviewer/2026-12-02"
+---
+
+# Pipeline
+
+Prose stays as it is. | not a table
+
+<!-- section: nodes -->
+## Nodes
+
+| Id | Kind | Name | Group | Audience | Source |
+|----|------|------|-------|----------|--------|
+| SRC | store | Źródła: dysk, poczta, notatki | B1 |  | INT-001 |
+|CONV|process|  Konwersja do tekstu  |B1|   |`INT-001`|
+| DET | process | Wykrywanie | G1 |  | ASSUMPTION |
+| RISK | process | Ocena ryzyka pliku | G1 |  | ASSUMPTION |
+| PSE | process | Zamiana na pseudonimy | G1 |  | ASSUMPTION |
+| QUAR | actor | Kwarantanna | B1 |  | ASSUMPTION |
+| MAP | store | Mapa pseudonimów | B1 |  | ASSUMPTION |
+| KB | store | Mapa wiedzy | B1 |  | ASSUMPTION |
+| ANS | process | Odpowiedź | B1 |  | ASSUMPTION |
+| LLM | external | Model językowy |  |  | ASSUMPTION |
+
+Text between tables.
+
+<!-- section: edges -->
+## Edges
+
+| From | To | Label | Data | Personal | Audience | Source |
+|------|----|-------|------|----------|----------|--------|
+| SRC | CONV | pliki |  |  |  | ASSUMPTION |
+| CONV | DET | tekst |  |  |  | ASSUMPTION |
+| DET | RISK |  |  |  |  | ASSUMPTION |
+| RISK | PSE |  |  |  |  | ASSUMPTION |
+| RISK | QUAR | ryzykowne |  |  |  | ASSUMPTION |
+| PSE | MAP | pary |  |  |  | ASSUMPTION |
+| PSE | LLM | zapytanie | tekst po pseudonimizacji | pseudonymised |  | ASSUMPTION |
+| LLM | KB | wynik | karty, wektory | pseudonymised |  | ASSUMPTION |
+| KB | ANS |  |  |  |  | ASSUMPTION |
+| MAP | ANS | dane do wstawienia |  |  |  | ASSUMPTION |
+
+<!-- section: groups -->
+## Groups
+
+| Id | Name | Kind | Parent | Source |
+|----|------|------|--------|--------|
+| B1 | Serwer | boundary |  | ASSUMPTION |
+| G1 | Brama | group | B1 | ASSUMPTION |
+
+<!-- section: diagram -->
+## Diagram
+
+_Not rendered yet._
+
+<!-- section: open-questions -->
+## Open questions
+
+| ID | Question | Owner | Status |
+|----|----------|-------|--------|
+"""
+
+
+def _owner_project(tmp_path, status="draft", version='"0.1"'):
+    root = tmp_path / "p"
+    (root / "knowledge" / "diagrams").mkdir(parents=True)
+    (root / "knowledge" / "index.md").write_bytes(
+        b"# Knowledge index\n\n| File | Layer | What it holds | Owner |\n|------|-------|---------------|-------|\n"
+        b"| diagrams/pipeline.md | domain | diagram (analysis artifact) | TBD |\n")
+    path = root / "knowledge" / "diagrams" / "pipeline.md"
+    path.write_bytes(OWNER_MD.format(status=status, version=version).encode("utf-8"))
+    return root, path
+
+
+def _tables(path):
+    d, problems = parse_diagram(path, "data-flow")
+    assert problems == []
+    return d
+
+
+def _apply(root, path, diff, by="user"):
+    return apply_difference(path, root, diff, "diagrams/pipeline.tech.drawio", by, DAY, TEMPLATES)
+
+
+def _edited_owner(path):
+    """Rename CONV, remove edge KB->ANS, add a store and an edge from KB to it."""
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.label("CONV", "Konwersja")
+    f.delete("KB->ANS")
+    f.vertex("hand1", "Archiwum", "shape=cylinder3;", (3000, 3000, 120, 60))
+    f.edge("hand2", f.obj("KB").get("id"), "hand1")
+    return diff_view(d, "tech", f.read())
+
+
+def _want_after_edit(before):
+    return (before
+            .replace("|CONV|process|  Konwersja do tekstu  |B1|   |`INT-001`|\n",
+                     "|CONV|process| Konwersja |B1|   |`INT-001`|\n")
+            .replace("| KB | ANS |  |  |  |  | ASSUMPTION |\n", "")
+            .replace("| LLM | external | Model językowy |  |  | ASSUMPTION |\n",
+                     "| LLM | external | Model językowy |  |  | ASSUMPTION |\n"
+                     "| archiwum | store | Archiwum |  | tech | EDIT-001 |\n")
+            .replace("| MAP | ANS | dane do wstawienia |  |  |  | ASSUMPTION |\n",
+                     "| MAP | ANS | dane do wstawienia |  |  |  | ASSUMPTION |\n"
+                     "| KB | archiwum |  |  |  | tech | EDIT-002 |\n"))
+
+
+def test_apply_writes_rows_and_register(tmp_path):
+    root, path = _owner_project(tmp_path)
+    before = path.read_bytes().decode("utf-8")
+    diff = _edited_owner(path)
+    assert [(c.action, c.element) for c in diff.changes] == [("rename", "node"), ("add", "node"),
+                                                             ("remove", "edge"), ("add", "edge")]
+    results = _apply(root, path, diff)
+    assert [(r.check_id, r.status) for r in results] == [("diagram.import", CheckStatus.PASSED)]
+    assert results[0].message == "4 change(s) applied"
+    want = _want_after_edit(before)
+    assert path.read_bytes().decode("utf-8") == want
+    edits = (root / EDITS_FILE).read_bytes().decode("utf-8")
+    assert edits == EDITS_HEAD + (
+        '| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | add node archiwum "Archiwum" (store) | user |\n'
+        "| EDIT-002 | 2026-12-11 | diagrams/pipeline.tech.drawio | add edge KB->archiwum | user |\n")
+    assert "diagrams/edits.md" in (root / "knowledge" / "index.md").read_text(encoding="utf-8")
+    d = _tables(path)
+    assert {n.id: n for n in d.nodes}["CONV"].source == "INT-001"  # the Source of a renamed row stays
+    assert diff_view(d, "tech", read_drawio(to_drawio(d, "tech"))).layout_only
+
+
+def test_apply_continues_edit_numbering(tmp_path):
+    root, path = _owner_project(tmp_path)
+    old = EDITS_HEAD + "| EDIT-003 | 2026-12-01 | a.drawio | add node a | user |\n" \
+                       "| EDIT-007 | 2026-12-02 | b.drawio | add node b | analyst |\n"
+    (root / EDITS_FILE).write_bytes(old.encode("utf-8"))
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.vertex("hand1", "Archiwum", "shape=cylinder3;", (3000, 3000, 120, 60))
+    results = _apply(root, path, diff_view(d, "tech", f.read()))
+    assert results[0].status is CheckStatus.PASSED
+    edits = (root / EDITS_FILE).read_bytes().decode("utf-8")
+    assert edits == old + ('| EDIT-008 | 2026-12-11 | diagrams/pipeline.tech.drawio | add node archiwum '
+                           '"Archiwum" (store) | user |\n')
+    assert "| archiwum | store | Archiwum |  | tech | EDIT-008 |\n" in path.read_text(encoding="utf-8")
+
+
+def test_apply_on_approved_makes_new_draft(tmp_path):
+    root, path = _owner_project(tmp_path, status="approved", version='"1.2"')
+    from zavisha_core.artifact import parse_artifact
+    meta = parse_artifact(path).meta
+    note = reopen_note(meta, "pipeline.md")
+    assert note == "pipeline.md is approved; applying makes a new draft version 1.3"
+    assert reopen_note({**meta, "status": "draft"}) is None
+    before = path.read_bytes().decode("utf-8")
+    results = _apply(root, path, _edited_owner(path))
+    assert results[0].status is CheckStatus.PASSED
+    assert results[0].message == "4 change(s) applied; new draft version 1.3"
+    text = path.read_bytes().decode("utf-8")
+    assert text == _want_after_edit(before).replace('version: "1.2"', 'version: "1.3"').replace(
+        "status: approved", "status: draft")
+    after = parse_artifact(path).meta
+    assert (after["status"], after["version"], after["verified_by"]) == ("draft", "1.3", "Reviewer/2026-12-02")
+
+
+def test_apply_on_approved_with_no_applicable_change_keeps_it_approved(tmp_path):
+    root, path = _owner_project(tmp_path, status="approved", version='"1.2"')
+    before = path.read_bytes()
+    amb = Change("ambiguous", "node", "Same", 'ambiguous node "Same": not matched, nothing applied', None)
+    results = _apply(root, path, Difference("tech", "names", (amb,), False))
+    assert results[0].status is CheckStatus.PASSED
+    assert results[0].message == "0 change(s) applied; 1 not applied"
+    assert path.read_bytes() == before and not (root / EDITS_FILE).exists()
+
+
+def test_apply_skips_ambiguous(tmp_path):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    conv = {n.id: n for n in d.nodes}["CONV"]
+    rename = Change("rename", "node", "CONV", 'rename node CONV: "Konwersja do tekstu" \u2192 "Tekst"',
+                    Node("CONV", "process", "Tekst", "B1", "all", "", conv.line))
+    amb = Change("ambiguous", "node", "Same", 'ambiguous node "Same": not matched, nothing applied', None)
+    results = _apply(root, path, Difference("tech", "names", (amb, rename), False))
+    assert results[0].message == "1 change(s) applied; 1 not applied"
+    assert {n.id: n.name for n in _tables(path).nodes}["CONV"] == "Tekst"
+    assert not (root / EDITS_FILE).exists()  # no new element, no register entry
+
+
+def test_by_defaults_to_role(tmp_path):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.vertex("hand1", "Archiwum", "shape=cylinder3;", (3000, 3000, 120, 60))
+    _apply(root, path, diff_view(d, "tech", f.read()), by="user")
+    rows = (root / EDITS_FILE).read_text(encoding="utf-8").splitlines()
+    assert rows[-1].endswith("| user |")
+    _apply(root, path, diff_view(_tables(path), "tech", read_mermaid(
+        to_mermaid(_tables(path), "tech") + '  NEW["Nowy | węzeł"]\n')), by="data owner")
+    rows = (root / EDITS_FILE).read_text(encoding="utf-8").splitlines()
+    assert rows[-1] == ('| EDIT-002 | 2026-12-11 | diagrams/pipeline.tech.drawio | add node nowy-wezel '
+                        '"Nowy \\| węzeł" (process, kind guessed) | data owner |')
+    assert "| nowy-wezel | process | Nowy \\| węzeł |  | tech | EDIT-002 |" in path.read_text(encoding="utf-8")
+    assert {n.id: n.name for n in _tables(path).nodes}["nowy-wezel"] == "Nowy | węzeł"
+
+
+def test_layout_only_writes_nothing(tmp_path):
+    root, path = _owner_project(tmp_path)
+    before = path.read_bytes()
+    results = _apply(root, path, Difference("tech", "ids", (), True))
+    assert [(r.status, r.message) for r in results] == [
+        (CheckStatus.PASSED, "layout only: no change to the tables; nothing written")]
+    assert path.read_bytes() == before and not (root / EDITS_FILE).exists()
+
+
+def test_relabel_reconnect_and_group_changes_edit_only_their_cells(tmp_path):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.label("PSE->LLM", "pytanie \u00b7 tekst (none)")
+    f.target("RISK->QUAR", f.obj("ANS").get("id"))
+    f.label("G1", "Bramka")
+    diff = diff_view(d, "tech", f.read())
+    assert sorted(c.action for c in diff.changes) == ["reconnect", "relabel", "rename"]
+    before = path.read_bytes().decode("utf-8")
+    assert _apply(root, path, diff)[0].message == "3 change(s) applied"
+    want = (before
+            .replace("| PSE | LLM | zapytanie | tekst po pseudonimizacji | pseudonymised |",
+                     "| PSE | LLM | pytanie | tekst | none |")
+            .replace("| RISK | QUAR | ryzykowne |", "| RISK | ANS | ryzykowne |")
+            .replace("| G1 | Brama | group |", "| G1 | Bramka | group |"))
+    assert path.read_bytes().decode("utf-8") == want
+    assert not (root / EDITS_FILE).exists()
+
+
+def test_business_view_remove_keeps_tech_rows(tmp_path):
+    root, path = _owner_project(tmp_path)
+    text = path.read_text(encoding="utf-8").replace(
+        "| LLM | external | Model językowy |  |  | ASSUMPTION |\n",
+        "| LLM | external | Model językowy |  |  | ASSUMPTION |\n| AUD | process | Audyt |  | tech | ASSUMPTION |\n")
+    path.write_bytes(text.encode("utf-8"))
+    d = _tables(path)
+    f = _File(d, "business")
+    f.delete("KB->ANS")
+    f.vertex("hand1", "Raport", "rounded=0;", (3000, 3000, 120, 60))
+    diff = diff_view(d, "business", f.read())
+    assert _apply(root, path, diff)[0].status is CheckStatus.PASSED
+    after = path.read_text(encoding="utf-8")
+    assert "| AUD | process | Audyt |  | tech | ASSUMPTION |\n" in after
+    assert "| raport | process | Raport |  |  | EDIT-001 |\n" in after
+    assert "| KB | ANS |" not in after
+
+
+def test_wrong_artifact_or_type_fails_and_writes_nothing(tmp_path):
+    root, path = _owner_project(tmp_path)
+    diff = _edited_owner(path)
+    for old, new in (("artifact: diagram", "artifact: diagram-sketch"), ("diagram_type: data-flow",
+                                                                         "diagram_type: context")):
+        text = OWNER_MD.format(status="draft", version='"0.1"').replace(old, new)
+        path.write_bytes(text.encode("utf-8"))
+        results = _apply(root, path, diff)
+        assert [(r.check_id, r.status) for r in results][-1] == ("diagram.import", CheckStatus.FAILED)
+        assert path.read_bytes() == text.encode("utf-8") and not (root / EDITS_FILE).exists()
+
+
+def test_stale_difference_fails_and_writes_nothing(tmp_path):
+    root, path = _owner_project(tmp_path)
+    diff = _edited_owner(path)
+    text = path.read_text(encoding="utf-8").replace("| SRC | store |", "| SRC0 | store |\n| SRC | store |", 1)
+    path.write_bytes(text.encode("utf-8"))  # every row below moved one line down
+    results = _apply(root, path, diff)
+    assert results[-1].status is CheckStatus.FAILED and "run diff again" in results[-1].message
+    assert path.read_bytes() == text.encode("utf-8") and not (root / EDITS_FILE).exists()
+
+
+def test_failed_artifact_write_restores_the_register(tmp_path, monkeypatch):
+    root, path = _owner_project(tmp_path)
+    old = EDITS_HEAD + "| EDIT-001 | 2026-12-01 | a.drawio | add node a | user |\n"
+    (root / EDITS_FILE).write_bytes(old.encode("utf-8"))
+    before = path.read_bytes()
+    real = di._atomic_write
+
+    def failing(target, text):
+        if _Path(target) == path:
+            raise PermissionError("locked")
+        real(target, text)
+    monkeypatch.setattr(di, "_atomic_write", failing)
+    results = _apply(root, path, _edited_owner(path))
+    assert results[-1].status is CheckStatus.FAILED and "nothing written" in results[-1].message
+    assert path.read_bytes() == before
+    assert (root / EDITS_FILE).read_bytes() == old.encode("utf-8")
+
+
+def test_failed_write_removes_a_new_register(tmp_path, monkeypatch):
+    root, path = _owner_project(tmp_path)
+    index = (root / "knowledge" / "index.md").read_bytes()
+    real = di._atomic_write
+
+    def failing(target, text):
+        if _Path(target) == path:
+            raise PermissionError("locked")
+        real(target, text)
+    monkeypatch.setattr(di, "_atomic_write", failing)
+    assert _apply(root, path, _edited_owner(path))[-1].status is CheckStatus.FAILED
+    assert not (root / EDITS_FILE).exists()
+    assert (root / "knowledge" / "index.md").read_bytes() == index
+
+
+def test_crlf_file_keeps_its_line_endings(tmp_path):
+    root, path = _owner_project(tmp_path)
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    diff = _edited_owner(path)
+    assert _apply(root, path, diff)[0].status is CheckStatus.PASSED
+    raw = path.read_bytes()
+    assert b"\n" not in raw.replace(b"\r\n", b"")
+    assert b"| archiwum | store | Archiwum |  | tech | EDIT-001 |\r\n" in raw
+    assert b"|CONV|process| Konwersja |B1|   |`INT-001`|\r\n" in raw
+
+
+def test_crlf_approved_file_reopens_with_its_line_endings(tmp_path):
+    root, path = _owner_project(tmp_path, status="approved", version='"1.2"')
+    before = path.read_bytes()
+    path.write_bytes(before.replace(b"\n", b"\r\n"))
+    assert _apply(root, path, _edited_owner(path))[0].message == "4 change(s) applied; new draft version 1.3"
+    raw = path.read_bytes()
+    assert b"\n" not in raw.replace(b"\r\n", b"")
+    assert b"\r\nstatus: draft\r\n" in raw and b'\r\nversion: "1.3"\r\n' in raw
+
+
+def test_write_tables_replaces_body_rows(tmp_path):
+    text = (TEMPLATES / "data-flow.md").read_text(encoding="utf-8")
+    nodes = [Node("a", "actor", "A | B", "z", "", "SKETCH:knowledge/diagrams/sketches/s.md", 0),
+             Node("b", "process", "B", "", "tech", "SKETCH:knowledge/diagrams/sketches/s.md", 0)]
+    edges = [Edge("a", "b", "go", "", "", "", "SKETCH:knowledge/diagrams/sketches/s.md", 0)]
+    groups = [Group("z", "Zone", "boundary", "", "SKETCH:knowledge/diagrams/sketches/s.md", 0)]
+    out = write_tables(text, nodes, edges, groups)
+    assert "<id>" not in out and "<from>" not in out
+    assert "| a | actor | A \\| B | z |  | SKETCH:knowledge/diagrams/sketches/s.md |\n" in out
+    assert "| a | b | go |  |  |  | SKETCH:knowledge/diagrams/sketches/s.md |\n" in out
+    assert "| z | Zone | boundary |  | SKETCH:knowledge/diagrams/sketches/s.md |\n" in out
+    assert out.replace("| a | actor | A \\| B | z |  | SKETCH:knowledge/diagrams/sketches/s.md |\n"
+                       "| b | process | B |  | tech | SKETCH:knowledge/diagrams/sketches/s.md |\n",
+                       "| <id> | process | <name> |  |  | ASSUMPTION |\n").replace(
+        "| a | b | go |  |  |  | SKETCH:knowledge/diagrams/sketches/s.md |\n",
+        "| <from> | <to> | <label> | <data> | none |  | ASSUMPTION |\n").replace(
+        "| z | Zone | boundary |  | SKETCH:knowledge/diagrams/sketches/s.md |\n",
+        "| <id> | <name> | boundary |  | ASSUMPTION |\n") == text
+    p = tmp_path / "x.md"
+    p.write_bytes(out.encode("utf-8"))
+    d, problems = parse_diagram(p, "data-flow")
+    assert problems == [] and [n.name for n in d.nodes] == ["A | B", "B"]
+    assert write_tables(text, [], [], []).count("| <id>") == 0
+
+
+def test_edits_template():
+    assert (TEMPLATES / "edits.md").read_bytes().decode("utf-8") == EDITS_HEAD

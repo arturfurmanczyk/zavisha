@@ -2,8 +2,10 @@
 
 `read_drawio` turns an mxfile into nodes, groups and edges with plain-text labels, absolute boxes, group membership
 and the `zavisha_id` the writer put on every cell; `read_mermaid` does the same for a flowchart. `diff_view`
-compares such a view with the tables and `describe` puts the changes in words. Nothing here touches the tables. Standard library only; reading
-is deterministic. This module must not import `diagram_drawio` at module level (that module imports it back for typing).
+compares such a view with the tables and `describe` puts the changes in words; `apply_difference` is the only
+writer: it edits the table rows a difference is about, in place, and keeps the `edits.md` register. Standard
+library only; reading is deterministic. This module must not import `diagram_drawio` at module level (that module
+imports it back for typing).
 """
 from __future__ import annotations
 
@@ -15,10 +17,20 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
 
+from .analysis_spec import _result, _set_meta
+from .approval import bump_minor
+from .artifact import SECTION_RE, Artifact, parse_artifact
+from .chain import _atomic_write, _cell
 from .diagram_checks import boundary_path
 from .diagram_mermaid import NOTE, RESERVED_IDS, _edge_label, view
-from .diagram_model import PERSONAL_VALUES, Diagram, Edge, Group, Node
+from .diagram_model import DIAGRAM_TYPES, PERSONAL_VALUES, Diagram, Edge, Group, Node, parse_diagram
+from .diagram_model import _plain as _plain_cell
+from .knowledge_checks import _SEPARATOR_CELL_RE, _body_start, _split_row
+from .markdown_scan import FenceTracker
+from .results import CheckResult, CheckStatus
 
 _Box = tuple[float, float, float, float]  # x, y, width, height
 
@@ -846,3 +858,314 @@ def describe(diff: Difference) -> list[str]:
     held = sum(1 for c in diff.changes if c.action == "ambiguous")
     head = f"{len(diff.changes) - held} change(s) (matched by {diff.matching})"
     return [head + (f"; {held} not applied" if held else "")] + [c.detail for c in diff.changes]
+
+
+# --- Applying a difference ---------------------------------------------------------------------------
+
+EDITS_FILE = "knowledge/diagrams/edits.md"
+_EDITS_REL = "diagrams/edits.md"  # as listed in knowledge/index.md
+_EDIT_ID = re.compile(r"(?m)^[ \t]*\|[ \t]*EDIT-(\d+)[ \t]*\|")
+_TABLES = ("nodes", "edges", "groups")
+# Columns a change may rewrite; every other cell of an existing row keeps its original text.
+_EDITED = {"node": ("Name", "Group"), "group": ("Name", "Parent", "Kind"),
+           "edge": ("From", "To", "Label", "Data", "Personal")}
+
+
+class _NotApplied(Exception):
+    """The difference cannot be applied to the file as it is now; nothing is written."""
+
+
+@dataclass
+class _Table:
+    header: list[str]  # column names, plain and lowercase
+    first: int  # index of the header line
+    last: int  # index of the last line of the table
+    body: list[int] = field(default_factory=list)  # indexes of body rows (separator excluded)
+
+
+def _values(row: Node | Edge | Group) -> dict[str, str]:
+    if isinstance(row, Node):
+        return {"Id": row.id, "Kind": row.kind, "Name": row.name, "Group": row.group, "Audience": row.audience,
+                "Source": row.source}
+    if isinstance(row, Edge):
+        return {"From": row.src, "To": row.dst, "Label": row.label, "Data": row.data, "Personal": row.personal,
+                "Audience": row.audience, "Source": row.source}
+    return {"Id": row.id, "Name": row.name, "Kind": row.kind, "Parent": row.parent, "Source": row.source}
+
+
+def _ending(line: str) -> tuple[str, str]:
+    """(text, line break) of one line kept with its break."""
+    parts = line.splitlines()
+    body = parts[0] if parts else ""
+    return body, line[len(body):]
+
+
+def _locate(lines: list[str]) -> dict[str, _Table]:
+    """The first table of the `nodes`, `edges` and `groups` sections, found the way `table_rows` reads them
+    (frontmatter and fenced blocks skipped, so line indexes agree with the `line` of a parsed row)."""
+    found: dict[str, _Table] = {}
+    fence = FenceTracker()
+    section: str | None = None
+    current: _Table | None = None
+    in_table = False
+    for idx in range(_body_start(lines), len(lines)):
+        text = _ending(lines[idx])[0]
+        if fence.skip(text):
+            continue
+        marker = SECTION_RE.search(text)
+        if marker:
+            section = marker.group(1)
+        if not text.lstrip().startswith("|"):
+            in_table, current = False, None
+            continue
+        cells = _split_row(text)
+        if cells and all(_SEPARATOR_CELL_RE.match(c) for c in cells if c):
+            if current is not None:
+                current.last = idx
+            continue
+        if not in_table:
+            in_table = True
+            if section in _TABLES and section not in found:
+                current = found[section] = _Table([_plain_cell(c).lower() for c in cells], idx, idx)
+            continue
+        if current is not None:
+            current.last = idx
+            current.body.append(idx)
+    return found
+
+
+def _row_text(header: list[str], values: dict[str, str]) -> str:
+    by_name = {k.lower(): v for k, v in values.items()}
+    return "| " + " | ".join(_cell(by_name.get(h, "")) for h in header) + " |"
+
+
+def _set_cells(line: str, header: list[str], values: dict[str, str]) -> str:
+    """`line` with the named cells replaced; every other cell, the padding and the line break kept as they are."""
+    body, end = _ending(line)
+    parts = re.split(r"(?<!\\)\|", body)
+    lead, cells = parts[0], parts[1:]
+    trail = cells.pop() if cells and not cells[-1].strip() else None
+    for name, value in values.items():
+        i = header.index(name.lower())
+        while len(cells) <= i:
+            cells.append("  ")
+        cells[i] = f" {_cell(value)} " if value else "  "
+    return "|".join([lead, *cells] + ([trail] if trail is not None else [])) + end
+
+
+def _is_placeholder(line: str) -> bool:
+    cells = _split_row(_ending(line)[0])
+    return bool(cells) and _plain_cell(cells[0]).startswith("<")
+
+
+def _rebuild(lines: list[str], tables: dict[str, _Table], dropped: set[int], updates: dict[int, dict[str, str]],
+             header_of: dict[int, list[str]], appended: dict[str, list[str]]) -> str:
+    after = {tables[s].last: s for s, rows in appended.items() if rows}
+    out: list[str] = []
+    for idx, line in enumerate(lines):
+        if idx not in dropped:
+            out.append(_set_cells(line, header_of[idx], updates[idx]) if idx in updates else line)
+        if idx in after:
+            section = after[idx]
+            nl = _ending(lines[tables[section].first])[1] or "\n"
+            if out and not _ending(out[-1])[1]:
+                out[-1] += nl
+            out += [row + nl for row in appended[section]]
+    return "".join(out)
+
+
+def write_tables(text: str, nodes: list[Node], edges: list[Edge], groups: list[Group]) -> str:
+    """`text` with the body rows of the `nodes`, `edges` and `groups` tables replaced by the given rows (written in
+    each table's own column order, `|` escaped, placeholder rows dropped); everything else stays byte-identical.
+    Raises ValueError when a section with rows to write has no table."""
+    lines = text.splitlines(keepends=True)
+    tables = _locate(lines)
+    rows = {"nodes": nodes, "edges": edges, "groups": groups}
+    missing = [s for s in _TABLES if rows[s] and s not in tables]
+    if missing:
+        raise ValueError(f"no table in section(s): {', '.join(missing)}")
+    dropped = {i for t in tables.values() for i in t.body}
+    appended = {s: [_row_text(tables[s].header, _values(r)) for r in rows[s]] for s in _TABLES if s in tables}
+    return _rebuild(lines, tables, dropped, {}, {}, appended)
+
+
+def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], sources: dict[int, str]) -> str:
+    """`text` with `changes` made: rows of renamed, moved, relabelled and reconnected elements edited in place
+    (only the cells the change is about), removed rows deleted, new rows appended to their table in change order.
+    Raises _NotApplied when the tables no longer match the difference."""
+    lines = text.splitlines(keepends=True)
+    tables = _locate(lines)
+    v = view(d, audience)
+    rows: dict[str, dict[str, Node | Edge | Group]] = {"node": {}, "group": {},
+                                                       "edge": dict(view_edge_rows(d, audience))}
+    for n in v.nodes:
+        rows["node"].setdefault(n.id, n)
+    for g in v.groups:
+        rows["group"].setdefault(g.id, g)
+    dropped: set[int] = set()
+    updates: dict[int, dict[str, str]] = {}
+    header_of: dict[int, list[str]] = {}
+    appended: dict[str, list[str]] = {s: [] for s in _TABLES}
+    for c in changes:
+        section = c.element + "s"
+        if c.action == "add":
+            if section not in tables:
+                raise _NotApplied(f"the artifact has no {section} table for {c.element} {c.key}; "
+                                  "add the section from the template")
+            appended[section].append(_row_text(tables[section].header,
+                                               {**_values(c.row), "Source": sources[id(c)]}))  # type: ignore[arg-type]
+            continue
+        fresh = rows[c.element].get(c.key)
+        if fresh is None or (c.row is not None and c.row.line != fresh.line):
+            raise _NotApplied(f"{c.element} {c.key} is not where the difference found it; the tables changed, "
+                              "run diff again")
+        idx = fresh.line - 1
+        if section not in tables or idx not in tables[section].body:
+            raise _NotApplied(f"{c.element} {c.key} (line {fresh.line}) is not in the first {section} table")
+        if c.action == "remove":
+            if idx in updates:
+                raise _NotApplied(f"{c.element} {c.key} is both changed and removed")
+            dropped.add(idx)
+            continue
+        if idx in dropped:
+            raise _NotApplied(f"{c.element} {c.key} is both changed and removed")
+        new, old = _values(c.row), _values(fresh)  # type: ignore[arg-type]
+        cells = {col: new[col] for col in _EDITED[c.element] if new[col] != old[col]}
+        if cells:
+            updates.setdefault(idx, {}).update(cells)
+            header_of[idx] = tables[section].header
+    for section, new_rows in appended.items():
+        if new_rows:
+            dropped |= {i for i in tables[section].body if _is_placeholder(lines[i])}
+    return _rebuild(lines, tables, dropped, updates, header_of, appended)
+
+
+def reopen_note(meta: dict, file: str | None = None) -> str | None:
+    """The sentence shown before the consent question when the artifact is approved; None otherwise."""
+    if meta.get("status") != "approved":
+        return None
+    name = file or "this diagram"
+    new = bump_minor(meta.get("version"))
+    if new is None:
+        return f"{name} is approved, but its version {meta.get('version')!r} cannot be raised; fix the version first"
+    return f"{name} is approved; applying makes a new draft version {new}"
+
+
+def _reopen(text: str, version: str) -> str:
+    """`text` with `status: draft` and the quoted `version` in its frontmatter (`_set_meta` on the frontmatter
+    alone, so the line breaks of a CRLF file are kept); unchanged when there is no frontmatter."""
+    lines = text.splitlines(keepends=True)
+    end = _body_start(lines)
+    head = "".join(_ending(line)[0] + "\n" for line in lines[:end])
+    new_head = _set_meta(head, {"status": "draft", "version": f'"{version}"'})
+    if not end or new_head == head:
+        return text
+    return "".join(new + _ending(old)[1] for new, old in zip(new_head.splitlines(), lines[:end])) + "".join(lines[end:])
+
+
+def _decode(path: Path) -> str:
+    return path.read_bytes().decode("utf-8")
+
+
+def apply_difference(path: Path, root: Path, diff: Difference, source_file: str, by: str, today: date,
+                     templates_dir: Path) -> list[CheckResult]:
+    """Write `diff` into the tables of the diagram artifact `path` (see `_edit_tables`); every `add` row gets
+    `Source: EDIT-NNN` and a row in `knowledge/diagrams/edits.md` (created from the template, listed in the index).
+    `ambiguous` changes are skipped. An approved artifact becomes a draft with its version raised. `edits.md` is
+    written first and the artifact last; when a write fails, the files already written are put back."""
+    path, root = Path(path), Path(root)
+    if diff.layout_only:
+        return [_result("diagram.import", CheckStatus.PASSED,
+                        "layout only: no change to the tables; nothing written", path)]
+
+    def fail(message: str) -> list[CheckResult]:
+        return [_result("diagram.import", CheckStatus.FAILED, f"{message}; nothing written", path)]
+
+    art = parse_artifact(path) if path.is_file() else None
+    if art is None:
+        return fail("file not found")
+    if not isinstance(art, Artifact):
+        return [art, *fail("the artifact cannot be read")]
+    kind = art.meta.get("artifact")
+    if kind != "diagram":
+        return fail(f"artifact '{kind}' is not a diagram")
+    dtype = str(art.meta.get("diagram_type") or "")
+    if dtype not in DIAGRAM_TYPES:
+        return fail(f"diagram_type '{dtype}' not in {', '.join(DIAGRAM_TYPES)}")
+    if diff.audience not in ("business", "tech"):
+        return fail(f"view '{diff.audience}' is not business or tech")
+    applied = [c for c in diff.changes if c.action != "ambiguous"]
+    held = len(diff.changes) - len(applied)
+    if not applied:
+        return [_result("diagram.import", CheckStatus.PASSED, f"0 change(s) applied; {held} not applied", path)]
+    foreign = sorted({c.row.kind for c in applied if isinstance(c.row, Node)} - DIAGRAM_TYPES[dtype])
+    if foreign:
+        return fail(f"the difference is not for a {dtype} diagram (kind {', '.join(foreign)})")
+    d, problems = parse_diagram(path, dtype)
+    broken = [r for r in problems if r.status is CheckStatus.FAILED]
+    if broken:
+        return [*broken, *fail("the tables cannot be read")]
+
+    edits_path = root / EDITS_FILE
+    adds = [c for c in applied if c.action == "add"]
+    old_edits: str | None = None
+    base = ""
+    try:
+        text = _decode(path)
+        if adds:
+            if edits_path.is_file():
+                base = old_edits = _decode(edits_path)
+            elif (Path(templates_dir) / "edits.md").is_file():
+                base = _decode(Path(templates_dir) / "edits.md")
+            else:
+                return fail("template edits.md not found")
+    except (OSError, UnicodeDecodeError) as exc:
+        return fail(f"cannot read: {exc}")
+    start = max((int(n) for n in _EDIT_ID.findall(base)), default=0)
+    sources = {id(c): f"EDIT-{start + i:03d}" for i, c in enumerate(adds, 1)}
+    try:
+        new_text = _edit_tables(text, d, diff.audience, applied, sources)
+    except _NotApplied as exc:
+        return fail(str(exc))
+    reopened = None
+    if art.meta.get("status") == "approved":
+        reopened = bump_minor(art.meta.get("version"))
+        if reopened is None:
+            return fail(f"the artifact is approved and its version {art.meta.get('version')!r} cannot be raised")
+        edited = _reopen(new_text, reopened)
+        if edited == new_text:
+            return fail("the artifact is approved and its status could not be set to draft")
+        new_text = edited
+
+    written: list[tuple[Path, str | None]] = []  # files written so far and what they held before
+    try:
+        if adds:
+            nl = "\r\n" if "\r\n" in base else "\n"
+            register = base if not base or base.endswith(("\n", "\r")) else base + nl
+            register += "".join(f"| {sources[id(c)]} | {today.isoformat()} | {_cell(source_file)} | "
+                                f"{_cell(c.detail)} | {_cell(by)} |{nl}" for c in adds)
+            edits_path.parent.mkdir(parents=True, exist_ok=True)
+            written.append((edits_path, old_edits))
+            _atomic_write(edits_path, register)
+            index = root / "knowledge" / "index.md"
+            if index.is_file():
+                listed = _decode(index)
+                if not re.search(rf"(?<![\w./\-]){re.escape(_EDITS_REL)}(?![\w.\-])", listed):
+                    sep = "" if not listed or listed.endswith("\n") else "\n"
+                    written.append((index, listed))
+                    _atomic_write(index, listed + sep + f"| {_EDITS_REL} | domain | diagram edits register | TBD |\n")
+        _atomic_write(path, new_text)
+    except (OSError, UnicodeDecodeError) as exc:
+        for target, before in reversed(written):
+            try:
+                if before is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    target.write_bytes(before.encode("utf-8"))
+            except OSError:
+                pass
+        return fail(f"cannot write: {exc}")
+    message = f"{len(applied)} change(s) applied" + (f"; {held} not applied" if held else "")
+    if reopened:
+        message += f"; new draft version {reopened}"
+    return [_result("diagram.import", CheckStatus.PASSED, message, path)]
