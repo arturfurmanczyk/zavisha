@@ -928,3 +928,170 @@ def test_problem_role_list_of_roles(tmp_path):
     assert [r.status for r in found] == [CheckStatus.FAILED] and "ROLE-999" in found[0].message
     named = _problem_frame(tmp_path / "c", _prob(who="support agent, ROLE-001"))
     assert _statuses(_run(named, tmp_path / "c"), "analysis.problem-role") == [CheckStatus.PASSED]
+
+
+# --- research-synthesis ------------------------------------------------------------------------------
+
+from zavisha_core.analysis_checks import parse_breadth  # noqa: E402
+
+RESEARCH_CHECKS = ("analysis.source-kind", "analysis.source-duplicate", "analysis.theme-evidence",
+                   "analysis.theme-breadth")
+GOOD_THEME = ('| THM-001 | Customers leave when no date is shown | 2 of 3: 1 interview, 1 document | '
+              'INT-001@00:12:40 "orders ship late"; S-001#page-1 "no delivery date" | |')
+SOURCE_ROWS = ["| INT-001 | interview | Interview with support |", "| S-001 | document | Policy |",
+               "| S-002 | data | Orders |"]
+MANIFEST = [("S-001", "pdf"), ("S-002", "xlsx"), ("S-003", "docx"), ("S-004", "image"), ("S-005", "audio")]
+
+
+def _manifest(root, entries=MANIFEST):
+    folder = root / "sources"
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = ["sources:"] + [f"  - id: {i}\n    kind: {k}\n    files: [{i}/{i}.md]" for i, k in entries]
+    (folder / "manifest.yml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    for sid, _ in entries:
+        (folder / sid).mkdir(exist_ok=True)
+        (folder / sid / f"{sid}.md").write_text("<!-- page: 1 -->\nno delivery date\n", encoding="utf-8")
+
+
+def _research(root, themes=(GOOD_THEME,), sources=SOURCE_ROWS, int_sources="[]", transcript=True):
+    _manifest(root)
+    if transcript:
+        t = _transcript(root, ["[00:12:40] B: orders ship late"],
+                        ["| F-001 | relation | ships late | 00:12:40 | B |"])
+        text = t.read_text(encoding="utf-8")
+        t.write_text(text.replace("sources: []", f"sources: {int_sources}", 1), encoding="utf-8")
+    path = _make(root, "research-synthesis", slug="checkout")
+    _replace_line(path, "| <source>", list(sources))
+    _replace_line(path, "| THM-NNN", list(themes))
+    return path
+
+
+def _theme(**cells):
+    row = dict(id="THM-001", theme="Customers leave", breadth="2 of 3: 1 interview, 1 document",
+               evidence='INT-001@00:12:40 "orders ship late"; S-001#page-1 "no delivery date"', against="")
+    row.update(cells)
+    return f"| {row['id']} | {row['theme']} | {row['breadth']} | {row['evidence']} | {row['against']} |"
+
+
+def _msgs(results, check_id):
+    return [(r.status, r.message) for r in results if r.check_id == check_id]
+
+
+def test_research_valid_passes(tmp_path):
+    results = _run(_research(tmp_path, int_sources="[S-009]"), tmp_path)
+    for check in RESEARCH_CHECKS:
+        assert _statuses(results, check) == [CheckStatus.PASSED], (check, _msgs(results, check))
+
+
+def test_source_kind_mismatch_fails(tmp_path):
+    rows = ["| INT-001 | interview | x |", "| S-001 | document | x |", "| S-002 | document | x |"]
+    found = _msgs(_run(_research(tmp_path, sources=rows, int_sources="[S-009]"), tmp_path), "analysis.source-kind")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "S-002" in found[0][1] and "data" in found[0][1]
+
+
+def test_source_kind_without_manifest_entry_unverified(tmp_path):
+    rows = SOURCE_ROWS + ["| S-777 | document | x |"]
+    results = _run(_research(tmp_path, sources=rows, int_sources="[S-009]"), tmp_path)
+    assert _statuses(results, "analysis.source-kind") == [CheckStatus.UNVERIFIED]
+
+
+def test_source_duplicate_recording_and_transcript(tmp_path):
+    rows = ["| S-005 | recording | x |", "| INT-001 | interview | x |"]
+    path = _research(tmp_path, themes=(_theme(evidence='INT-001@00:12:40 "orders ship late"',
+                                              breadth="1 of 2: 1 interview"),),
+                     sources=rows, int_sources="[S-005]")
+    found = _msgs(_run(path, tmp_path), "analysis.source-duplicate")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "S-005" in found[0][1]
+
+
+def test_source_duplicate_without_sources_frontmatter_unverified(tmp_path):
+    path = _research(tmp_path, int_sources="[]")
+    assert _statuses(_run(path, tmp_path), "analysis.source-duplicate") == [CheckStatus.UNVERIFIED]
+
+
+def test_theme_evidence_missing_source_fails(tmp_path):
+    cases = {"S-009": '"x"', "S-003": '"x"', "": ""}
+    for i, (sid, quote) in enumerate(cases.items()):
+        root = tmp_path / str(i)
+        evidence = f"{sid}#page-1 {quote}" if sid else ""
+        path = _research(root, themes=(_theme(evidence=evidence, breadth="1 of 3: 1 document"),),
+                         int_sources="[S-009]")
+        assert CheckStatus.FAILED in _statuses(_run(path, root), "analysis.theme-evidence"), sid
+
+
+def test_picture_only_theme_unverified(tmp_path):
+    rows = ["| S-004 | picture | Whiteboard photo |", "| S-001 | document | x |"]
+    theme = _theme(evidence="S-004#page-2 a whiteboard with three columns", breadth="1 of 2: 1 picture")
+    path = _research(tmp_path, themes=(theme,), sources=rows, int_sources="[S-009]")
+    (tmp_path / "sources" / "S-004" / "S-004-p2.png").write_bytes(b"png")
+    found = _msgs(_run(path, tmp_path), "analysis.theme-evidence")
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED] and "no text evidence" in found[0][1]
+    missing = _research(tmp_path / "b", themes=(theme.replace("page-2", "page-9"),), sources=rows,
+                        int_sources="[S-009]")
+    assert CheckStatus.FAILED in _statuses(_run(missing, tmp_path / "b"), "analysis.theme-evidence")
+
+
+def test_breadth_mismatch_fails(tmp_path):
+    bad = {
+        "n": _theme(breadth="3 of 3: 1 interview, 1 document"),
+        "N": _theme(breadth="2 of 4: 1 interview, 1 document"),
+        "kinds": _theme(breadth="2 of 3: 2 interviews"),
+        "unparsable": _theme(breadth="many"),
+        "unknown word": _theme(breadth="2 of 3: 1 interview, 1 report"),
+    }
+    for i, (name, theme) in enumerate(bad.items()):
+        root = tmp_path / str(i)
+        path = _research(root, themes=(theme,), int_sources="[S-009]")
+        assert _statuses(_run(path, root), "analysis.theme-breadth") == [CheckStatus.FAILED], name
+
+
+def test_breadth_single_source_unverified(tmp_path):
+    theme = _theme(evidence='S-001#page-1 "no delivery date"', breadth="1 of 3: 1 document")
+    found = _msgs(_run(_research(tmp_path, themes=(theme,), int_sources="[S-009]"), tmp_path),
+                  "analysis.theme-breadth")
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED] and "seen in one source" in found[0][1]
+
+
+def test_breadth_ignores_theme_refs(tmp_path):
+    other = _research(tmp_path / "a", int_sources="[S-009]")
+    _replace_line(other, "| THM-001", [_theme(id="THM-002")])
+    theme = _theme(id="THM-003", evidence='THM-002; S-001#page-1 "no delivery date"',
+                   breadth="1 of 3: 1 document")
+    path = _make(tmp_path / "a", "research-synthesis", slug="second")
+    _replace_line(path, "| <source>", SOURCE_ROWS)
+    _replace_line(path, "| THM-NNN", [theme])
+    results = _run(path, tmp_path / "a")
+    assert _statuses(results, "analysis.theme-breadth") == [CheckStatus.UNVERIFIED]
+    assert _statuses(results, "analysis.theme-evidence") == [CheckStatus.PASSED]
+
+
+def test_theme_ref_must_exist_and_not_be_self(tmp_path):
+    theme = _theme(evidence='THM-001; S-001#page-1 "no delivery date"; THM-050', breadth="1 of 3: 1 document")
+    path = _research(tmp_path, themes=(theme,), int_sources="[S-009]")
+    found = _msgs(_run(path, tmp_path), "analysis.theme-evidence")
+    assert all(s is CheckStatus.FAILED for s, _ in found) and len(found) == 2
+
+
+def test_breadth_polish(tmp_path):
+    assert parse_breadth("2 z 3: 1 wywiad, 1 dokument") == (2, 3, {"interview": 1, "document": 1})
+    assert parse_breadth("4 of 9: 2 interviews, 1 document, 1 data") == (
+        4, 9, {"interview": 2, "document": 1, "data": 1})
+    assert parse_breadth("3 z 5: 2 nagrania, 1 obraz") == (3, 5, {"recording": 2, "picture": 1})
+    assert parse_breadth("1 z 2: 1 dane") == (1, 2, {"data": 1})
+    assert parse_breadth("1 of 2: 1 report") is None
+    path = _research(tmp_path, themes=(_theme(breadth="2 z 3: 1 wywiad, 1 dokument"),), int_sources="[S-009]")
+    assert _statuses(_run(path, tmp_path), "analysis.theme-breadth") == [CheckStatus.PASSED]
+
+
+def test_research_placeholder_rows_ignored(tmp_path):
+    path = _make(tmp_path, "research-synthesis", slug="empty")
+    results = _run(path, tmp_path)
+    for check in RESEARCH_CHECKS:
+        assert _statuses(results, check) == [CheckStatus.SKIPPED], check
+
+
+def test_against_rules(tmp_path):
+    bad = _research(tmp_path / "a", themes=(_theme(against='S-003#page-1 "x"'),), int_sources="[S-009]")
+    assert CheckStatus.FAILED in _statuses(_run(bad, tmp_path / "a"), "analysis.theme-evidence")
+    ok = _research(tmp_path / "b", themes=(_theme(against="DISC-001"),), int_sources="[S-009]")
+    assert _statuses(_run(ok, tmp_path / "b"), "analysis.theme-evidence") == [CheckStatus.PASSED]

@@ -15,8 +15,10 @@ from . import bpmn
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
 from .gates import _language, _terms_in
-from .knowledge_checks import NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, table_rows
-from .quotes import SOURCE_REF_RE, check_quotes, parse_time, source_text
+from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, table_rows,
+                               theme_ids)
+from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, source_kind, source_text,
+                     transcript_sources)
 from .results import CheckResult, CheckStatus
 
 PRIORITIES = ("must", "should", "could", "wont")
@@ -714,6 +716,180 @@ def _proposed_goal_problem(goals: list, problem_ids: set[str], path: Path) -> li
     return _verdict("analysis.proposed-goal-problem", bad, "every proposed goal cites a problem of this file", path)
 
 
+# --- research-synthesis ------------------------------------------------------------------------------
+
+_BREADTH_RE = re.compile(r"^\s*(\d+)\s+(?:of|z)\s+(\d+)\s*(?::\s*(.*?))?\s*$", re.IGNORECASE | re.DOTALL)
+_KIND_WORDS = (  # singular/plural English and Polish forms of the five source kinds
+    ("interview", re.compile(r"interviews?|wywiad\w*")),
+    ("document", re.compile(r"documents?|dokument\w*")),
+    ("recording", re.compile(r"recordings?|nagra\w*")),
+    ("data", re.compile(r"data|dane|danych")),
+    ("picture", re.compile(r"pictures?|obraz\w*")),
+)
+_THM_REF_RE = re.compile(r"(?<![\w-])THM-\d+")
+
+
+def parse_breadth(text: str) -> tuple[int, int, dict[str, int]] | None:
+    """`<n> of <N>: <k> <kind>, ...` (Polish `z`) as `(n, N, {kind: k})`; None when it cannot be parsed
+    (a kind word that matches no known stem, a malformed item). Zero counts are dropped."""
+    m = _BREADTH_RE.match(_plain(text))
+    if not m:
+        return None
+    kinds: dict[str, int] = {}
+    for item in (m.group(3) or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        parts = re.fullmatch(r"(\d+)\s+(\S+)", item)
+        if not parts:
+            return None
+        word = parts.group(2).lower()
+        kind = next((name for name, rx in _KIND_WORDS if rx.fullmatch(word)), None)
+        if kind is None:
+            return None
+        kinds[kind] = kinds.get(kind, 0) + int(parts.group(1))
+    return int(m.group(1)), int(m.group(2)), {k: v for k, v in kinds.items() if v}
+
+
+def _refs(cell: str) -> list[tuple[str, str | None, str | None]]:
+    """Distinct `(id, kind, name)` source references of a cell, in order (`kind`/`name`: page/sheet/slide)."""
+    seen = dict.fromkeys((m.group("id"), m.group("kind"), m.group("name")) for m in SOURCE_REF_RE.finditer(cell))
+    return list(seen)
+
+
+def _is_picture_ref(ref: tuple, root: Path) -> bool:
+    return ref[1] == "page" and source_kind(ref[0], root) == "picture"
+
+
+def _ref_missing(ref: tuple, root: Path) -> str | None:
+    """Why the reference does not resolve (None: it does). A page of a picture source is an image file."""
+    sid, kind, name = ref
+    if _is_picture_ref(ref, root):
+        return None if picture_page_exists(sid, str(name), root) else f"{sid} has no image for page {name}"
+    text, problem = source_text(sid, root)
+    return problem if text is None else None
+
+
+def _research_synthesis(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    sources = _real_rows(path, "sources", "(?:S|INT)")
+    themes = _real_rows(path, "themes", "THM")
+    if sources:
+        results = _source_kinds(sources, root, path) + _source_duplicates(sources, root, path)
+    else:
+        results = [_r(c, CheckStatus.SKIPPED, "no sources yet", path)
+                   for c in ("analysis.source-kind", "analysis.source-duplicate")]
+    if not themes:
+        return results + [_r(c, CheckStatus.SKIPPED, "no themes yet", path)
+                          for c in ("analysis.theme-evidence", "analysis.theme-breadth")]
+    listed = {_plain(s.cells[0]): s for s in sources}
+    results += _theme_evidence(themes, set(listed), root, path)
+    results += _theme_breadth(themes, listed, len(sources), root, path)
+    # analysis.theme-not-conclusion (an interview reference must point at a relation/observation) is added here.
+    return results
+
+
+def _source_kinds(sources: list, root: Path, path: Path) -> list[CheckResult]:
+    found = []
+    for s in sources:
+        sid, given = _plain(s.cells[0]), _plain(_cell(s, "Kind")).lower()
+        derived = source_kind(sid, root)
+        if derived is None:
+            found.append(_r("analysis.source-kind", CheckStatus.UNVERIFIED,
+                            f"{sid}: no entry in sources/manifest.yml, so its kind cannot be derived", _loc(s)))
+        elif given != derived:
+            found.append(_r("analysis.source-kind", CheckStatus.FAILED,
+                            f"{sid}: Kind is '{given}' but the source is a {derived}", _loc(s)))
+    return _verdict("analysis.source-kind", found, "every source has the kind derived from the manifest", path)
+
+
+def _source_duplicates(sources: list, root: Path, path: Path) -> list[CheckResult]:
+    ids = {_plain(s.cells[0]) for s in sources}
+    found = []
+    for s in sources:
+        sid = _plain(s.cells[0])
+        if not sid.startswith("INT-"):
+            continue
+        recorded = transcript_sources(sid, root)
+        if not recorded:
+            found.append(_r("analysis.source-duplicate", CheckStatus.UNVERIFIED,
+                            f"{sid}: its transcript names no `sources` (or is missing), so a duplicate "
+                            "recording cannot be ruled out", _loc(s)))
+            continue
+        for dup in (x for x in recorded if x in ids):
+            found.append(_r("analysis.source-duplicate", CheckStatus.FAILED,
+                            f"{dup} is the recording of {sid}; list it once, as {sid}", _loc(s)))
+    return _verdict("analysis.source-duplicate", found, "no recording is listed twice", path)
+
+
+def _theme_evidence(themes: list, listed: set[str], root: Path, path: Path) -> list[CheckResult]:
+    known_themes: set[str] | None = None
+    cache: dict[tuple, str | None] = {}
+    found = []
+    for t in themes:
+        tid = _plain(t.cells[0])
+        evidence, against = _refs(_cell(t, "Evidence")), _refs(_cell(t, "Against"))
+        problems = []
+        if not evidence:
+            problems.append("Evidence must cite a source (S-NNN or INT-NNN)")
+        for part, refs in (("Evidence", evidence), ("Against", against)):
+            for ref in refs:
+                if ref[0] not in listed:
+                    problems.append(f"{part} cites {ref[0]}, which is not in the sources table")
+                    continue
+                if ref not in cache:
+                    cache[ref] = _ref_missing(ref, root)
+                if cache[ref]:
+                    problems.append(f"{part} cites {ref[0]}, which does not resolve ({cache[ref]})")
+        for part in ("Evidence", "Against"):
+            for thm in dict.fromkeys(_THM_REF_RE.findall(SOURCE_REF_RE.sub(" ", _cell(t, part)))):
+                if known_themes is None:
+                    known_themes = set(theme_ids(root / "knowledge"))
+                if thm == tid:
+                    problems.append(f"{part} cites the theme itself")
+                elif thm not in known_themes:
+                    problems.append(f"{part} cites {thm}, which is not a theme in knowledge/analysis/research")
+        found += [_r("analysis.theme-evidence", CheckStatus.FAILED, f"{tid}: {p}", _loc(t)) for p in problems]
+        if not problems and evidence and all(_is_picture_ref(r, root) for r in evidence):
+            found.append(_r("analysis.theme-evidence", CheckStatus.UNVERIFIED,
+                            f"{tid}: no text evidence, only pictures; a human judges the theme", _loc(t)))
+    return _verdict("analysis.theme-evidence", found, "every theme cites existing, listed sources", path)
+
+
+def _theme_breadth(themes: list, listed: dict, total: int, root: Path, path: Path) -> list[CheckResult]:
+    found = []
+    for t in themes:
+        tid = _plain(t.cells[0])
+        parsed = parse_breadth(_cell(t, "Breadth"))
+        if parsed is None:
+            found.append(_r("analysis.theme-breadth", CheckStatus.FAILED,
+                            f"{tid}: Breadth must read '<n> of <N>: <k> <kind>, ...' with known kinds",
+                            _loc(t)))
+            continue
+        ids = list(dict.fromkeys(ref[0] for ref in _refs(_cell(t, "Evidence"))))  # THM- references are not sources
+        derived: dict[str, int] = {}
+        for sid in ids:
+            kind = source_kind(sid, root) or (_plain(_cell(listed[sid], "Kind")).lower() if sid in listed else "?")
+            derived[kind] = derived.get(kind, 0) + 1
+        n, big_n, kinds = parsed
+        wrong = []
+        if n != len(ids):
+            wrong.append(f"n is {n} but Evidence cites {len(ids)} distinct source(s)")
+        if big_n != total:
+            wrong.append(f"N is {big_n} but the sources table has {total} row(s)")
+        if kinds != derived:
+            wrong.append(f"kind counts {kinds or 'none'} differ from the cited sources {derived or 'none'}")
+        if wrong:
+            found.append(_r("analysis.theme-breadth", CheckStatus.FAILED, f"{tid}: " + "; ".join(wrong), _loc(t)))
+        elif not ids:
+            found.append(_r("analysis.theme-breadth", CheckStatus.FAILED, f"{tid}: no source cited", _loc(t)))
+        elif len(ids) == 1:
+            found.append(_r("analysis.theme-breadth", CheckStatus.UNVERIFIED,
+                            f"{tid}: seen in one source", _loc(t)))
+    return _verdict("analysis.theme-breadth", found, "every breadth matches its evidence and the sources table",
+                    path)
+
+
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "user-stories": _user_stories,
     "requirements-spec": _requirements,
@@ -722,6 +898,7 @@ _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "interview-plan": _plan,
     "process-model": _process_model,
     "problem-frame": _problem_frame,
+    "research-synthesis": _research_synthesis,
 }
 
 
