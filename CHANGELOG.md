@@ -2,6 +2,25 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.6.0]
+
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.6.0, and the `diagram` plugin from 0.1.1 to 0.2.0 (stage 2: import of hand edits). The other five plugins only follow the version: their vendored `lib/zavisha_core` changed (approval refuses `SKETCH:` sources, new diagram modules), but none of their skills changed. The `diagram` skills `draw` and `sketch` (texts changed) and the new `import` and `promote` need a new eval series and the owner's attestations; no series has been run yet, so the attestations of `draw` and `sketch` stay stale at 0.2.0 (`setup` is unchanged).
+
+### Added
+
+- `/diagram:import`: hand edits from a `.drawio` or `.mmd` file back into the tables. `diagram.py diff FILE` prints the difference and writes nothing; the skill asks one question and then runs `diagram.py import FILE --apply [--by ROLE]`. New elements get `Source: EDIT-NNN` and a row in `knowledge/diagrams/edits.md` (`Id | Date | File | Change | By`, `By` a role); layout-only changes (positions, sizes, colours, waypoints) never touch the tables and are reported as "layout only". Applying to an approved diagram makes a new draft with a raised version, and the question says so. For a sketch, a `.mmd` file replaces its Mermaid block. `.bpmn` is refused (a later stage).
+- `/diagram:promote` and `diagram.py promote SKETCH --type T --slug S`: a sketch becomes a sourced diagram whose rows cite `SKETCH:<sketch path>`; the sketch is not changed.
+- Core module `diagram_import` (vendored into every plugin).
+- Check ids `diagram.import`, `diagram.diff`, `diagram.promote`, `diagram.edit-ref`, `diagram.edit-source`, `diagram.sketch-source` and `approval.sketch-source`.
+
+### Changed
+
+- `render` keeps the hand layout: the geometry of every vertex and the waypoints of every edge already in the view's `.drawio` are reused; only new elements are placed. The draw.io page name no longer says that hand changes are overwritten.
+- `diagram.rendered` compares a `.drawio` by content (ids, labels, kinds, groups, edges), not by bytes; `.mmd` files and the `diagram` section are still compared byte for byte.
+- `diagram.sketch-block` fails when the sketch's Mermaid cannot be parsed.
+- `/zavisha:approve` refuses a diagram with rows still sourced by `SKETCH:` (`approval.sketch-source`); the gate lists them as warnings.
+- Stage 1 known gaps closed by this release: render overwriting hand layout, the unchecked sketch Mermaid (two of them removed from the 1.4.0 "Known gaps" below) and the `.drawio` comparison by bytes. The role colours of the owner's example remain a known gap.
+
 ## [1.5.0]
 
 All five plugins and the marketplace move to 1.5.0. The `diagram` plugin stays at 0.1.1. Its vendored `lib/zavisha_core` and the `THM` line in its `references/standing-rules.md` were synced with the shared core, but its skills do not read research files, so its version is held at 0.1.1 and its attestations stay valid. The new `research-synthesis` skill and the changed `problem-frame` text were evaluated in series `v0150-research-synthesis` (both release ready: research-synthesis 80% with the skill vs 0% without, problem-frame 87% vs 0%, no critical failure; cost 1.85 USD), and the owner attested both at 1.5.0; the other skills only follow the version.
@@ -60,11 +79,9 @@ The zavisha, analyst, architect, publish and privacy plugins and the marketplace
 ### Known gaps
 
 - The `privacy` plugin has no output check: it anonymises one file you point it at (`anonymize.py INPUT --out OUT`) and guards `raw/` from the agent. Nothing in it scans `knowledge/` at all, so diagram files (`knowledge/diagrams/`, the `.mmd` and `.drawio` included) are not covered by any privacy check, as is true for every other output of the workshop. The design assumed such a check; it does not exist. The gap is left open on purpose (widening the privacy plugin is outside this release).
-- A sketch's Mermaid is not syntax-checked yet: `diagram.sketch-block` only checks that the block is not empty, so a broken sketch still passes.
-- The role colours of the owner's example (gate, human decision, external, result) are not applied yet; only `external` nodes are shaded in draw.io. Planned for stage 2.
+- The role colours of the owner's example (gate, human decision, external, result) are not applied yet; only `external` nodes are shaded in draw.io. Still open after stage 2.
 - Diagram files skip the analysis checks of `inputs`, quotes and terms (`analysis.inputs` and the others): a missing input file in a diagram is not reported.
 - On a markdown file with CRLF line endings, `render` writes the new `diagram` section with LF, so the file has mixed line endings; `diagram.rendered` normalises them and git normalises on commit.
-- `render` rebuilds the `.mmd` and `.drawio` files every time and overwrites hand changes; to keep a layout tidied in draw.io, save a copy under another name. Importing hand edits comes in a later stage.
 
 ## [1.3.0]
 
