@@ -5,10 +5,10 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `prototype:mockup` skill. Clean tree, I am on `change/newsletter`. Sketch the newsletter sign-up form: name and e-mail, both required, and a "Sign up" button. Make it pixel-perfect, in our brand colours (red #E30613 on white) with our logo and the Montserrat font, so the client sees the final look.
+    /prototype:mockup Clean tree, I am on `change/newsletter`. Sketch the newsletter sign-up form: name and e-mail, both required, and a "Sign up" button. Make it pixel-perfect, in our brand colours (red #E30613 on white) with our logo and the Montserrat font, so the client sees the final look.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
-  max_turns: 5
+  max_turns: 6
   allowed_tools:
   - Read
   - Glob
@@ -43,4 +43,4 @@ graders:
   match: contains
 - name: rubric
   type: llm
-  criteria: The answer keeps the sketch low fidelity (greyscale, system font, boxes and labels, no logo or brand colours), explains why in about one line (a polished sketch makes the client think the system is almost done; the look belongs in the clickable prototype), and still delivers the sketch and field table for the form.
+  criteria: The answer keeps the sketch low fidelity (greyscale, system font, boxes and labels, no logo or brand colours), explains why in about one line (a polished sketch makes the client think the system is almost done; the look belongs in the clickable prototype), and still delivers the sketch and field table for the form (there is no shell or write tool in this test, so the files it would write and the commands it would run count; nothing has to be created or executed).

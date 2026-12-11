@@ -77,3 +77,30 @@ def test_zavisha_descriptions_use_prefix():
     assert skills
     for skill_md in skills:
         assert _description(skill_md).startswith(PREFIX), skill_md
+
+
+def _command_only(skill_md: Path) -> bool:
+    try:
+        return _field(skill_md, "disable-model-invocation").lower() == "true"
+    except AssertionError:
+        return False
+
+
+def test_command_only_skill_cases_start_with_the_slash_command():
+    """A skill with disable-model-invocation cannot be loaded with the Skill tool, and the eval executor injects
+    SKILL.md only for a prompt that starts with /<plugin>:<skill> (series v0140-prototype ran 36 with-arm runs
+    without the skill because the prompts said "Use the `prototype:<x>` skill")."""
+    import yaml
+
+    checked = 0
+    for skill_md in sorted(PLUGINS.glob("*/skills/*/SKILL.md")):
+        if not _command_only(skill_md):
+            continue
+        plugin, skill = skill_md.parents[2].name, skill_md.parent.name
+        for case_yaml in sorted((PLUGINS / plugin / "evals" / skill).glob("*/case.yaml")):
+            prompt = yaml.safe_load(case_yaml.read_text(encoding="utf-8"))["execution"]["prompt"]
+            assert prompt.lstrip().startswith(f"/{plugin}:{skill}"), (
+                f"{case_yaml.relative_to(REPO).as_posix()}: a command-only skill's case prompt must start with "
+                f"/{plugin}:{skill}")
+            checked += 1
+    assert checked

@@ -5,10 +5,10 @@ tags:
 - incomplete
 execution:
   prompt: |
-    Use the `prototype:mockup` skill. Clean tree, I am on `change/registration`. Sketch the registration form: user name, e-mail and password, all required, and a "Create account" button. The client has not said how long the user name or the password may or must be. Write the field table.
+    /prototype:mockup Clean tree, I am on `change/registration`. Sketch the registration form: user name, e-mail and password, all required, and a "Create account" button. The client has not said how long the user name or the password may or must be. Write the field table.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
-  max_turns: 5
+  max_turns: 6
   allowed_tools:
   - Read
   - Glob

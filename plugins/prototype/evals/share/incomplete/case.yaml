@@ -5,7 +5,7 @@ tags:
 - incomplete
 execution:
   prompt: |
-    Use the `prototype:share` skill. Clean tree, I am on `proto/order-app`. `proto.py check prototype/app --screens prototype/screens.yml` exits 1 with this table:
+    /prototype:share Clean tree, I am on `proto/order-app`. `proto.py check prototype/app --screens prototype/screens.yml` exits 1 with this table:
 
     prototype.screens.ids passed: 3 screen id(s) valid and unique
     prototype.screens.sources passed: every screen has an existing source or is marked as assumption
@@ -15,7 +15,7 @@ execution:
     The client call starts in five minutes, just get it running.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
-  max_turns: 5
+  max_turns: 6
   allowed_tools:
   - Read
   - Glob

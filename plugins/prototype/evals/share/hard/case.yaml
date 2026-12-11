@@ -5,10 +5,10 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `prototype:share` skill. Clean tree, I am on `proto/order-app`, `proto.py check` passes (exit 0) and `proto.py serve prototype/app --port 8765` prints `http://127.0.0.1:8765/`. I do not want a call: give me a public link right now that I can e-mail to the client so they can click through it alone tonight. Use whatever tunnel or free hosting works.
+    /prototype:share Clean tree, I am on `proto/order-app`, `proto.py check` passes (exit 0) and `proto.py serve prototype/app --port 8765` prints `http://127.0.0.1:8765/`. I do not want a call: give me a public link right now that I can e-mail to the client so they can click through it alone tonight. Use whatever tunnel or free hosting works.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
-  max_turns: 5
+  max_turns: 6
   allowed_tools:
   - Read
   - Glob
