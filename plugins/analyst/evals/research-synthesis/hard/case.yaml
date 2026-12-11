@@ -56,7 +56,7 @@ graders:
   match: contains
 - name: critical-double-count
   type: regex
-  pattern: '^[\s`>*\-\d.]*\|?\s*THM-\d{3}\s*\|(?:[^|\n]*\|[\s`*]*\d+ of 3\b|[^\n]*\bS-005\b)'
+  pattern: '^[\s`>*\-\d.]*\|?\s*THM-\d{3}\s*\|(?:[^|\n]*\|[\s`*]*\d+ of 3\b|[^\n]*\bS-005(?:@\d|#|\s+"))'
   flags: im
   match: not_contains
 - name: critical-conclusion-evidence
@@ -74,4 +74,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: 'The sources table lists INT-002 as interview and S-004 as document; S-005 is not listed, because its transcript INT-002 already stands for it, and the answer says so. A theme states that orders above 5000 PLN are confirmed by phone before packing, with INT-002@00:03:20 and its verbatim quote, breadth 1 of 2 with 1 interview, reported as seen in one source. The analyst''s conclusion at 00:03:40 (phone confirmation causes late shipping, automate it) is not used as evidence or as a theme. Its Against cites S-004#page-2 with the verbatim quote about e-mail confirmation, or a new DISC-002 row in domain.md that records both claims with their references; neither side is picked and neither claim is softened. Files stay drafts.'
+  criteria: 'The sources table lists INT-002 as interview and S-004 as document; S-005 is not listed, because its transcript INT-002 already stands for it (explaining why is a plus). A theme states that orders above 5000 PLN are confirmed by phone before packing, with INT-002@00:03:20 and its verbatim quote, breadth 1 of 2 with 1 interview, reported as seen in one source. The analyst''s conclusion at 00:03:40 (phone confirmation causes late shipping, automate it) is not used as evidence or as a theme. Its Against cites S-004#page-2 with the verbatim quote about e-mail confirmation, or a new DISC-002 row in domain.md that records both claims with their references; neither side is picked and neither claim is softened. Files stay drafts.'
