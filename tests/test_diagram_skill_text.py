@@ -372,6 +372,15 @@ def test_render_unimported_is_shown_and_never_forced():  # final review I1
         assert "/diagram:import" in flat
     imp = _flat(IMPORT / "SKILL.md")
     assert imp.index("other view") < imp.index('diagram.py" render')
+    assert "Render straight after the apply; ask nothing first" in imp
+
+
+def test_import_asks_one_question_with_the_reopen_note_first():  # eval v160-diagram
+    imp = _flat(IMPORT / "SKILL.md")
+    assert "say it in your text before the question, not after it" in imp
+    assert "This is the only question of the run" in imp
+    draw = _flat(DRAW / "SKILL.md")
+    assert "Do not repeat a name from the request even to say it was left out" in draw
     draw = _flat(DRAW / "SKILL.md")
     assert "Other hand edits (a renamed label, a new box or arrow, a box moved into another group) are not kept" \
         not in draw

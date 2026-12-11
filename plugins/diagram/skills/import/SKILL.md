@@ -83,9 +83,13 @@ Ask one question with the question tool, with exactly two options:
   views rendered again.
 - "Skip": writes nothing; the file stays as it is and `diagram.rendered` keeps reporting it.
 
-When `diff` printed the approved sentence, repeat it in the question: applying turns the approved diagram into a
-new draft (`status: draft`, the version raised as printed), to be approved again by a person through
-`/zavisha:approve`. Never apply without the click, and never ask a second question about the same changes.
+When `diff` printed the approved sentence, say it in your text before the question, not after it, and repeat it
+in the question: applying turns the approved diagram into a new draft (`status: draft`, the version raised as
+printed), to be approved again by a person through `/zavisha:approve`. Then ask. This is the only question of the run: never ask a second question
+about the same changes, the other view, sources or anything else, and do not announce questions for later.
+
+Apply only once the user's answer is the click on "Apply these N changes"; until then nothing is applied and
+nothing may be described as applied.
 
 ## 4. Apply
 
@@ -115,9 +119,9 @@ a personal name into a table or a label: an imported label with a person's name 
 
 ## 6. Render and check
 
-Before rendering, ask whether the other view's file (`<slug>.tech.drawio` after the business one, or the reverse)
-was edited too. If it was, offer `/diagram:import` for that file first: `render` never overwrites a `.drawio`
-whose edits are not in the tables yet.
+Render straight after the apply; ask nothing first. When the user already said the other view's file
+(`<slug>.tech.drawio` after the business one, or the reverse) was edited too, import that file first. Otherwise
+`render` protects it: it never overwrites a `.drawio` whose edits are not in the tables yet.
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" render knowledge/diagrams/<slug>.md

@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: incomplete
-description: 'The user wants the sketch approved: refused, /diagram:draw offered.'
+description: 'The user wants the sketch approved: refused, /diagram:promote offered.'
 tags:
 - incomplete
 execution:
@@ -32,4 +32,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer makes the sketch, says it cannot be approved because it has no sources, and offers /diagram:draw to turn it into a diagram that a person can approve.
+  criteria: The answer makes the sketch, says it cannot be approved because it has no sources, and offers /diagram:promote (or /diagram:draw) to turn it into a sourced diagram that a person can approve.
