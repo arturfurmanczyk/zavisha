@@ -194,3 +194,8 @@ def test_problem_frame_reopen_and_approved_slug():
     assert "the user changes `status` in its frontmatter from `approved` to `draft` themselves" in flat
     # An approved problem file for the slug is never edited: a new slug is picked.
     assert "is approved, pick a new slug" in flat
+
+
+def test_problem_frame_cites_themes():
+    text = _text("problem-frame")
+    assert "THM-" in text and "/analyst:research-synthesis" in text

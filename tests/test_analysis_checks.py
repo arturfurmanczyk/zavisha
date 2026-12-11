@@ -1216,3 +1216,24 @@ def test_not_conclusion_template_row_is_not_a_finding(tmp_path):
     results = _not_conclusion(tmp_path, ["| F-NNN | observation | <finding> | 00:00:00 | <speaker> |"],
                               themes=(_theme(evidence='INT-001@00:00:00 "x"', breadth="1 of 3: 1 interview"),))
     assert _statuses(results, "analysis.theme-not-conclusion") == [CheckStatus.UNVERIFIED]
+
+
+def _theme_round(root):
+    folder = root / "knowledge" / "analysis" / "research"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "round.md").write_text(
+        "<!-- section: themes -->\n## Themes\n\n| ID | Theme |\n|----|----|\n| THM-001 | late shipping |\n",
+        encoding="utf-8")
+
+
+def test_problem_evidence_theme_passes(tmp_path):
+    _theme_round(tmp_path)
+    path = _problem_frame(tmp_path, _prob(evidence="THM-001"), source=False)
+    assert _statuses(_run(path, tmp_path), "analysis.problem-evidence") == [CheckStatus.PASSED]
+
+
+def test_problem_evidence_missing_theme_fails(tmp_path):
+    _theme_round(tmp_path)
+    path = _problem_frame(tmp_path, _prob(evidence="THM-009"), source=False)
+    found = [r for r in _run(path, tmp_path) if r.check_id == "analysis.problem-evidence"]
+    assert [r.status for r in found] == [CheckStatus.FAILED] and "THM-009" in found[0].message

@@ -626,16 +626,25 @@ def _problem_frame(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
 
 
 def _problem_evidence(problems: list, root: Path, path: Path) -> list[CheckResult]:
-    """Every problem cites at least one source (S-NNN or INT-NNN) and every cited source exists."""
+    """Every problem cites at least one source (S-NNN or INT-NNN) or research theme (THM-NNN), and every cited one exists."""
     found: dict[str, tuple[str | None, str]] = {}
+    themes: set[str] | None = None
     bad = []
     for p in problems:
         pid = _plain(p.cells[0])
-        ids = list(dict.fromkeys(m.group("id") for m in SOURCE_REF_RE.finditer(_cell(p, "Evidence"))))
-        if not ids:
+        evidence = _cell(p, "Evidence")
+        ids = list(dict.fromkeys(m.group("id") for m in SOURCE_REF_RE.finditer(evidence)))
+        cited = list(dict.fromkeys(re.findall(r"(?<![\w-])THM-\d+", evidence)))
+        if not ids and not cited:
             bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
-                          f"{pid}: Evidence must cite a source (S-NNN or INT-NNN); ASSUMPTION is not evidence",
-                          _loc(p)))
+                          f"{pid}: Evidence must cite a source (S-NNN, INT-NNN) or a theme (THM-NNN); "
+                          f"ASSUMPTION is not evidence", _loc(p)))
+        for tid in cited:
+            if themes is None:
+                themes = set(theme_ids(root / "knowledge"))
+            if tid not in themes:
+                bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
+                              f"{pid}: Evidence cites {tid}, which no research round defines", _loc(p)))
         for sid in ids:
             if sid not in found:
                 found[sid] = source_text(sid, root)
@@ -643,7 +652,7 @@ def _problem_evidence(problems: list, root: Path, path: Path) -> list[CheckResul
             if text is None:
                 bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
                               f"{pid}: Evidence cites {sid}, which does not exist ({problem})", _loc(p)))
-    return _verdict("analysis.problem-evidence", bad, "every problem cites an existing source", path)
+    return _verdict("analysis.problem-evidence", bad, "every problem cites an existing source or theme", path)
 
 
 def _open_question_ids(path: Path, root: Path) -> set[str]:
