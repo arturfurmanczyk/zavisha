@@ -230,8 +230,23 @@ def test_research_synthesis_text():
     assert "interview | document | recording | data | picture" in text
     assert "Interview notes kept as a document count as `document`" in flat
     # A recording with a transcript enters once, as the INT-, never also as its S-.
-    dup = flat[flat.index("enters once"):][:300]
+    dup = flat[flat.index("enters once") - 120:][:520]
     assert "INT-" in dup and "S-" in dup
+    # The one-entry rule covers any source of a transcript (a recording or interview notes), not only recordings.
+    assert "a recording or interview notes" in dup
+    assert "when a listed transcript's frontmatter `sources` names an `S-`, never list that `S-` too" in flat
+    assert "Never list one source twice" in text[text.index("## Hard rules"):]
+    # Round selection: an S- behind an already-covered INT- counts as covered.
+    assert "named in the `sources` of an already covered `INT-` transcript counts as covered" in flat
+    # An approved domain.md is never edited: both references go into Against, plus an open question.
+    disc = flat[flat.index("## 5."):flat.index("## 6.")]
+    assert "When `knowledge/domain.md` is approved, do not edit it" in disc
+    assert "cite both contradicting references directly in `Against`" in disc
+    assert "add an open question in this file that states the disagreement" in disc
+    assert "the user changes `status` in its frontmatter from `approved` to `draft` themselves" in disc
+    # Polish breadth kind words; only a picture source goes without a quote.
+    assert "wywiad, dokument, nagranie, dane, obraz" in flat
+    assert "Only a `picture` source is cited without a quote" in flat
     # Only the interviewee's relation/observation findings are evidence.
     assert "never a `conclusion` or `proposal`" in flat
     assert "`Analyst` or `Interviewer`" in flat

@@ -42,7 +42,7 @@ single plain commands from the project root.
 
 If the user named the sources of the round, take those. Otherwise propose every source not yet synthesised: an
 `S-` in `sources/manifest.yml` or an `INT-` transcript that is not listed in the `sources` table of an approved
-file in `knowledge/analysis/research/`. Confirm the set through `chain.py ask`
+file in `knowledge/analysis/research/`. An `S-` named in the `sources` of an already covered `INT-` transcript counts as covered. Confirm the set through `chain.py ask`
 with the default "all sources not yet synthesised". When the budget is spent, take that set and say so in the summary. Never read the raw folder.
 If there is nothing to read, say so and point to `/analyst:source-import` and `/analyst:interview-transcript`.
 
@@ -69,9 +69,8 @@ Replace the template's placeholder row of `sources` with one row per source of t
 - `xlsx` is `data`;
 - every other manifest kind (`pdf`, `docx`, `pptx`, `md`, `tracker`, ...) is `document`. Interview notes kept as a document count as `document`; to count as an interview they go through `/analyst:interview-transcript` first.
 
-The gate compares `Kind` with the derived kind (`analysis.source-kind`). A recording that has an `INT-`
-transcript enters once, as the `INT-`: when a transcript's frontmatter `sources` names an `S-` recording, list
-the `INT-` and never also its `S-`, or the recording is counted twice (`analysis.source-duplicate`).
+The gate compares `Kind` with the derived kind (`analysis.source-kind`). A source that has an `INT-`
+transcript (a recording or interview notes) enters once, as the `INT-`: when a listed transcript's frontmatter `sources` names an `S-`, never list that `S-` too, or the source is counted twice (`analysis.source-duplicate`).
 
 Every source of the round stays in the table even when it supports no theme: the table is the denominator `N`
 of every breadth, and leaving a source out overstates every theme.
@@ -84,7 +83,8 @@ Read every source of the round in `sources/` and every listed transcript.
   `Speaker` is not `Analyst` or `Interviewer`, and the transcript lines at those times; never a `conclusion` or `proposal`, and never the interviewer's or the analyst's words. An `INT-NNN@hh:mm:ss`
   reference must point at the time of such a finding (`analysis.theme-not-conclusion`).
 - **Documents, recordings and data.** Quote the text as it stands, from the page, sheet, slide or time you cite.
-- **Pictures.** Describe in words what the picture shows; there is no text to quote.
+  A diagram or image inside a document page is quoted by its text, or not used as evidence.
+- **Pictures.** A source of kind `picture`: describe in words what the picture shows; there is no text to quote.
 
 Personal names never appear in any text you write (the file and any `DISC-` row). Sources are already
 anonymised (pseudonyms); quote them as they are, and if a quoted fragment would carry a name, pick another
@@ -105,9 +105,9 @@ The `themes` table is `| ID | Theme | Breadth | Evidence | Against |`. Replace t
   ("the lack of X costs Y"), a goal or a solution ("we need a CRM").
 - **`Evidence`.** One or more references separated by `;`. A text source carries a verbatim quote right after
   the reference: `INT-001@00:12:40 "we confirm every order by phone"`, `S-003#page-2 "..."`,
-  `S-004#sheet-Orders "..."`. A picture cites its page (`S-006#page-1`) and says what it shows without quotation marks; a picture is never the only evidence of a theme (the gate reports a pictures-only theme as `unverified`). Every cited source must be listed in `sources` (`analysis.theme-evidence`).
+  `S-004#sheet-Orders "..."`. Only a `picture` source is cited without a quote: it cites its page (`S-006#page-1`) and says what it shows without quotation marks; a picture is never the only evidence of a theme (the gate reports a pictures-only theme as `unverified`). Every cited source must be listed in `sources` (`analysis.theme-evidence`).
 - **`Breadth`.** `<n> of <N>: <k> <kind>, ...`, for example `3 of 7: 1 interview, 1 document, 1 data` (in a
-  Polish file `<n> z <N>: ...`). `n` is the number of distinct `S-`/`INT-` ids in `Evidence` (`THM-` references
+  Polish file `<n> z <N>: ...`). The kind words are the `Kind` values, or in a Polish file wywiad, dokument, nagranie, dane, obraz (in any grammatical form); any other word fails the check. The `Kind` column itself stays in English. `n` is the number of distinct `S-`/`INT-` ids in `Evidence` (`THM-` references
   excluded), `N` is the number of rows of `sources`, and the kind counts add up to `n` and follow the `Kind`
   column (`analysis.theme-breadth`). A source with no evidence row in `Evidence` is never counted. A theme with
   `n` = 1 is reported as seen in one source; never add a second source that does not show it.
@@ -117,11 +117,17 @@ The `themes` table is `| ID | Theme | Breadth | Evidence | Against |`. Replace t
 
 ## 5. Contradictions and gaps
 
-When two sources disagree, add a `DISC-` row to the discrepancies section of `knowledge/domain.md` with both
-claims and their references (`INT-001@00:12:40` against `S-003#page-2`), exactly as
+When two sources disagree and `knowledge/domain.md` is a draft, add a `DISC-` row to its discrepancies section
+with both claims and their references (`INT-001@00:12:40` against `S-003#page-2`), exactly as
 `/analyst:interview-transcript` does, and cite the `DISC-` id in `Against`. Take the next number from the
 highest `DISC` in `knowledge/`; reuse an existing `DISC-` row that already records the same disagreement. Do
 not pick a side and do not soften either claim.
+
+When `knowledge/domain.md` is approved, do not edit it: the guard blocks agents from editing an approved file.
+Instead, cite both contradicting references directly in `Against` (each listed in `sources`, with its verbatim
+quote), add an open question in this file that states the disagreement and its two references, and tell the user
+that `domain.md` must be reopened as a draft for the `DISC-` row: the user changes `status` in its frontmatter from `approved` to `draft` themselves, in their editor; no Zavisha command does it. An existing `DISC-` row that
+already records the disagreement is cited as it is.
 
 A gap (a source that cannot be read, a theme whose scope is unclear, a missing number) becomes a row in this
 file's `open-questions` with "no data" where the value would go, never a default fact.
@@ -157,7 +163,7 @@ End with "What next": one line on where the work stands, the recommended next co
 - Never write a problem, a goal or a solution as a theme.
 - Never use an analyst's `conclusion` or `proposal`, or the interviewer's words, as evidence.
 - Never paraphrase a source inside quotation marks; a quote is verbatim, and a picture is described without them.
-- Never count a source with no evidence row toward a theme, and never list one recording twice.
+- Never count a source with no evidence row toward a theme. Never list one source twice: a source behind a listed `INT-` transcript is not listed as its `S-` too.
 - Never drop evidence against a theme.
 - Never settle a contradiction between sources; log it as `DISC-` and cite it in `Against`.
 - Never write a personal name; use roles, and quote sources as they are.
