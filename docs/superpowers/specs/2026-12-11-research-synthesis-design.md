@@ -1,6 +1,6 @@
 # Research synthesis (`/analyst:research-synthesis`) — design
 
-Status: draft for the owner's approval, 2026-12-11.
+Status: approved by the owner, 2026-12-11.
 
 ## Intent
 
