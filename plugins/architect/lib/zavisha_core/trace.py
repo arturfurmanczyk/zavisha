@@ -345,6 +345,7 @@ def model_report(change_dir: Path) -> str:
 _GOAL_ID_RE = re.compile(r"\bGOAL-\d+\b")
 _US_ID_RE = re.compile(r"\bUS-\d+\b")
 _PROB_ID_RE = re.compile(r"\bPROB-\d+\b")
+_THM_ID_RE = re.compile(r"\bTHM-\d+\b")
 STORIES_DIR = ("knowledge", "analysis", "user-stories")
 
 
@@ -364,6 +365,20 @@ class GoalRow:
     epic: str = ""
     coverage: dict[str, tuple[int, int]] = field(default_factory=dict)  # slug -> (tasks, tests)
     problem: str = ""  # `PROB-` ids the goal cites, joined with ", "
+
+
+def _problem_themes(root: Path) -> dict[str, list[str]]:
+    """`PROB-` id -> the `THM-` ids its Evidence cites, from `knowledge/analysis/problems/*.md`."""
+    folder = root / "knowledge" / "analysis" / "problems"
+    found: dict[str, list[str]] = {}
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        for row in table_rows(path, "problems"):
+            pid = row.cells[0].strip() if row.cells else ""
+            if _PROB_ID_RE.fullmatch(pid) and not is_placeholder(row):
+                for t in _THM_ID_RE.findall(_col(row, "evidence")):
+                    if t not in found.setdefault(pid, []):
+                        found[pid].append(t)
+    return found
 
 
 def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | None = None) -> list[GoalRow]:
@@ -395,6 +410,11 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
             stories.append((sid, _GOAL_ID_RE.findall(_col(s, "goal")), acs, epic))
     if not goals and not stories and not loose_problems:
         return []
+    themes = _problem_themes(root)
+
+    def with_themes(ids: str) -> str:
+        return ", ".join(f"{p} ({', '.join(themes[p])})" if themes.get(p) else p
+                         for p in (x.strip() for x in ids.split(",")) if p)
 
     def scen(ac: str) -> list[str]:
         return [slug for slug in scenario_slugs if re.match(rf"{re.escape(ac.lower())}(?:-|$)", slug)]
@@ -419,8 +439,8 @@ def goal_rows(root: Path, scenario_slugs: list[str], matrix: list[TraceRow] | No
         rows += [r for sid, acs, epic in mine for r in story_rows(goal, sid, acs, epic)] or [GoalRow(goal, "", "", "")]
         for r in rows:
             if r.goal == goal and not r.problem:
-                r.problem = ", ".join(goal_problems.get(goal, []))
-    rows += [GoalRow("", "", "", "", problem=p) for p in loose_problems]
+                r.problem = with_themes(", ".join(goal_problems.get(goal, [])))
+    rows += [GoalRow("", "", "", "", problem=with_themes(p)) for p in loose_problems]
     for sid, cited, acs, epic in stories:
         if not [g for g in cited if g in goals]:
             rows += story_rows(", ".join(cited), sid, acs, epic)

@@ -426,3 +426,16 @@ def test_cli_prints_goal_table(project):
     assert out.returncode == 0, out.stderr
     assert "Problems to goals, epics, stories, criteria, scenarios, tasks and tests:" in out.stdout
     assert "| - | GOAL-001 | - | US-001 | AC-002 | negative | - |" in out.stdout
+
+
+def test_goal_rows_problem_with_themes(tmp_path):
+    from zavisha_core.trace import format_goal_rows, goal_rows
+    _problem_knowledge(tmp_path)
+    (tmp_path / "knowledge" / "analysis" / "problems" / "frame.md").write_text(
+        "<!-- section: problems -->\n## Problems\n\n| ID | Problem | Who | Cost | Stated as | Evidence |\n"
+        "|----|----|----|----|----|----|\n"
+        "| PROB-001 | deadlines missed | ROLE-001 | no data | | THM-001; S-001#page-1 |\n"
+        "| PROB-002 | slow onboarding | ROLE-001 | no data | | S-001#page-1 |\n", encoding="utf-8")
+    text = format_goal_rows(goal_rows(tmp_path, []))
+    assert "| PROB-001 (THM-001) | GOAL-001 |" in text
+    assert "| PROB-002 | (no goal) |" in text

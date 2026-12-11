@@ -39,6 +39,8 @@ ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
                  ("context", "stories", "acceptance-criteria", "open-questions"), None),
     ArtifactType("problem-frame", "product", "analysis/problems/{slug}.md",
                  ("context", "problems", "proposed-goals", "open-questions"), None),
+    ArtifactType("research-synthesis", "product", "analysis/research/{slug}.md",
+                 ("context", "sources", "themes", "open-questions"), None),
     ArtifactType("requirements-spec", "product", "analysis/requirements.md",
                  ("scope", "functional", "non-functional", "constraints", "traceability", "open-questions"), None),
     ArtifactType("assumptions", "product", "analysis/assumptions.md", ("questions", "assumptions"), None),

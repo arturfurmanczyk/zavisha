@@ -41,7 +41,7 @@ def test_every_template_metadata_valid(name):
 def test_registry_has_nine_types():
     assert set(ARTIFACTS) == {"interview-plan", "interview-transcript", "stakeholders", "process-model",
                               "process-card", "user-stories", "requirements-spec", "assumptions",
-                              "problem-frame"}
+                              "problem-frame", "research-synthesis"}
 
 
 def test_templates_define_no_ids():
@@ -188,3 +188,15 @@ def test_next_id_counts_prob(tmp_path):
     kdir.mkdir()
     (kdir / "x.md").write_text("| ID | Problem |\n|----|---------|\n| PROB-004 | something |\n", encoding="utf-8")
     assert next_id(kdir, "PROB") == "PROB-005"
+
+
+def test_research_synthesis_created_under_research(tmp_path):
+    path, results = _make(tmp_path, "research-synthesis", slug="checkout")
+    assert not _failed(results)
+    assert path == tmp_path / "knowledge" / "analysis" / "research" / "checkout.md"
+    art = parse_artifact(path)
+    assert art.meta["artifact"] == "research-synthesis"
+    assert not _failed(required_sections(art, ["context", "sources", "themes", "open-questions"]))
+    kdir = tmp_path / "knowledge"
+    (kdir / "x.md").write_text("| ID | Theme |\n|----|-------|\n| THM-004 | something |\n", encoding="utf-8")
+    assert next_id(kdir, "THM") == "THM-005"

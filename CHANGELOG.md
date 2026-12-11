@@ -2,6 +2,25 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.5.0]
+
+All five plugins and the marketplace move to 1.5.0. The `diagram` plugin stays at 0.1.1. Its vendored `lib/zavisha_core` and the `THM` line in its `references/standing-rules.md` were synced with the shared core, but its skills do not read research files, so its version is held at 0.1.1 and its attestations stay valid. The new `research-synthesis` skill and the changed `problem-frame` text were evaluated in series `v0150-research-synthesis` (both release ready: research-synthesis 80% with the skill vs 0% without, problem-frame 87% vs 0%, no critical failure; cost 1.85 USD), and the owner attested both at 1.5.0; the other skills only follow the version.
+
+### Added
+
+- `/analyst:research-synthesis`: a theme map built from every kind of source (interviews, documents, recordings, data, pictures), one file per research round, with breadth shown as "n of N" sources.
+- Five gate checks: `analysis.source-kind`, `analysis.source-duplicate`, `analysis.theme-evidence`, `analysis.theme-breadth` and `analysis.theme-not-conclusion`.
+- `THM-` theme ids; a problem may cite a theme as evidence, and `/zavisha:trace` shows the themes behind a problem.
+- B2 reviews themes against the cited transcripts, with a rule that reports as `major` a theme stated as a problem or a solution, a theme whose quotes do not support it, and a theme whose `Against` omits a contradiction visible in the cited sources.
+- Gate mutations M24 and M25 (25 of 25 caught).
+- Eval cases for `research-synthesis`.
+
+### Changed
+
+- The `THM` id prefix is listed in `references/standing-rules.md` of the analyst, architect and diagram plugins.
+- `problem-frame`: problem evidence accepts `THM-` themes next to `S-` and `INT-` sources.
+- `knowledge.id-unique` no longer counts the rows of a research file's `sources` table as definitions of an id.
+
 ## [1.4.1]
 
 The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.4.1, and the `diagram` plugin to 0.1.1. Only three eval cases of the `diagram` plugin changed, after its first evaluation series (72 runs, 0.72 USD): every with-skill failure there came from the cases, not the skills. No skill text changed. The diagram skills still need a new series and the owner's attestations.

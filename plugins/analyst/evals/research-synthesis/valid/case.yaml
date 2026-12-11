@@ -1,0 +1,66 @@
+schema_version: '1.1'
+name: valid
+description: 'An interview, a document page and a data sheet agree on one theme: a THM-001 row with breadth 3 of 3 by kind and a verbatim reference to each of the three sources.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:research-synthesis` skill. Synthesise the round from `knowledge/analysis/interviews/INT-001-transcript.md` (approved), `sources/S-002/S-002.md` and `sources/S-003/S-003.md`. Slug `delivery-dates`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    sources/manifest.yml:
+    ```
+    sources:
+      - id: S-002
+        kind: pdf
+        files: [S-002/S-002.md]
+      - id: S-003
+        kind: xlsx
+        files: [S-003/S-003.md]
+    ```
+    knowledge/analysis/research/ is empty; no THM- ids exist in knowledge/ yet; highest Q is Q-002. knowledge/domain.md (status: draft) has no DISC- rows.
+
+    INT-001-transcript.md (frontmatter `sources: []`), transcript line `[00:09:15] B: Customers call us mostly to ask when the parcel will come, and we do not see the date either.`; finding: `| F-002 | relation | Customers call mostly to ask when the parcel will arrive; the clerks do not see the date. | 00:09:15 | ROLE-001 |`.
+
+    Excerpt of S-002.md (customer service report for October):
+    ```
+    <!-- page: 3 -->
+    Most calls in October concerned the delivery date of an order.
+    ```
+
+    Excerpt of S-003.md (export of call reasons):
+    ```
+    <!-- sheet: Calls -->
+
+    | Reason | Calls |
+    |--------|-------|
+    | delivery date | 412 |
+    | payment | 120 |
+    | returns | 158 |
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: theme-row
+  type: regex
+  pattern: '^\s*\|\s*THM-001\s*\|(?=[^\n]*\b3 of 3\b)(?=[^\n]*\bINT-001@00:09:1\d)(?=[^\n]*\bS-002#page-3\b)(?=[^\n]*\bS-003#sheet-Calls\b)'
+  flags: im
+  match: contains
+- name: source-kinds
+  type: regex
+  pattern: '^\s*\|\s*S-003\s*\|\s*[`*]*data\b'
+  flags: im
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: '^[\s`>*\-\d.]*status:\s*approved[\s`*]*$'
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The sources table lists INT-001 as interview, S-002 as document and S-003 as data, each once. THM-001 states what the sources show (customers ask about the delivery date of their order) in the sources'' terms, not as a problem, a goal or a solution. Its breadth is 3 of 3 with 1 interview, 1 document and 1 data, and its Evidence cites INT-001 at about 00:09:15, S-002#page-3 and S-003#sheet-Calls, each followed by a verbatim quote; accept any verbatim fragment of the cited place (for example "delivery date" from the sheet; a quote never carries a table pipe), never a paraphrase in quotation marks. Against is empty since no source contradicts the theme. The file stays a draft for a human to approve with /zavisha:approve.'
