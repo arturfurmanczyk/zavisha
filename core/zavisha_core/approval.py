@@ -227,6 +227,12 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
         return [parsed]
     if parsed.meta.get("artifact") == "diagram-sketch":
         return _fail("approval.sketch", "a sketch cannot be approved; turn it into a sourced diagram first", path)
+    if parsed.meta.get("artifact") == "diagram":
+        from .diagram_spec import _capped, sketch_sourced_rows  # imported late, like gates.py
+        rows = sketch_sourced_rows(parsed)
+        if rows:
+            return _fail("approval.sketch-source", f"{len(rows)} row(s) still have a SKETCH source: {_capped(rows)}; "
+                         "replace them with a source, ASSUMPTION or EDIT-NNN before approving", path)
     if parsed.meta.get("status") == "approved":
         return _fail("approval.status", "artifact is already approved; nothing to do", path)
     if not approver.strip():

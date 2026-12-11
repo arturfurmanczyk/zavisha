@@ -1,3 +1,4 @@
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -61,7 +62,8 @@ def test_parses_as_xml_and_has_every_id():
     edge = by_id["e-1"]
     assert edge.get("source") == "n-a" and edge.get("target") == "n-b" and edge.get("parent") == "1"
     page = ET.fromstring(xml).find("diagram").get("name")
-    assert page.startswith("tech ") and "render overwrites this file" in page and "Save as" in page
+    assert page.startswith("tech ") and "positions you move are kept" in page and "/diagram:import" in page
+    assert "overwrites" not in page and "Save as" not in page
 
 
 def test_business_view_only():
@@ -232,3 +234,143 @@ def test_detour_labels_do_not_overlap():
         for i, (za, a) in enumerate(boxes):
             for zb, b in boxes[i + 1:]:
                 assert not (a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]), (audience, za, zb)
+
+
+# --- stage 2: render keeps the hand layout --------------------------------------------------------------
+
+import hashlib  # noqa: E402
+
+from zavisha_core.diagram_import import read_drawio  # noqa: E402
+
+# Stage 1 output with the stage 2 page name (PAGE_NOTE): the old stage 1 hashes with only the tab name changed.
+STAGE1 = ["11e19123c058210ba890f4b78c4db790383865211c8aff4625e74240e46925a4",
+          "3edc9ea1b30b28a23b4a01afd3b714493d6e07576e1bb91aede5f6089ab7963a",
+          "b776a56d9cfc4dd14264d0c0a3472bdddb093f5ed3cf2561d7c5975a544717ed",
+          "33cda39c35d0d7246d1fa74e22738964859b9e18d6a6d7c8ce718d5dc1d84adc",
+          "bdd43f09cf78c64f7a9ae303a24bb89b73c8dd93e4a7d97c1f8ff3216c130347"]
+
+
+def test_keep_none_is_unchanged():
+    got = [hashlib.sha256(to_drawio(dia, a, None).encode()).hexdigest() for dia, a in fixtures()]
+    assert got == STAGE1
+    assert [hashlib.sha256(to_drawio(dia, a).encode()).hexdigest() for dia, a in fixtures()] == STAGE1
+
+
+def test_keep_own_output_gives_same_bytes():
+    for dia, audience in fixtures():
+        xml = to_drawio(dia, audience)
+        assert to_drawio(dia, audience, read_drawio(xml)) == xml, audience
+
+
+def move(xml, zid, x, y, w=None, h=None):
+    root = ET.fromstring(xml)
+    for obj in root.iter("object"):
+        if obj.get("zavisha_id") == zid:
+            gm = obj.find("mxCell/mxGeometry")
+            gm.set("x", str(x))
+            gm.set("y", str(y))
+            if w is not None:
+                gm.set("width", str(w))
+                gm.set("height", str(h))
+    return ET.tostring(root, encoding="unicode")
+
+
+def set_points(xml, zid, points):
+    root = ET.fromstring(xml)
+    for obj in root.iter("object"):
+        if obj.get("zavisha_id") == zid:
+            gm = obj.find("mxCell/mxGeometry")
+            for old in gm.findall("Array"):
+                gm.remove(old)
+            arr = ET.SubElement(gm, "Array", {"as": "points"})
+            for x, y in points:
+                ET.SubElement(arr, "mxPoint", {"x": str(x), "y": str(y)})
+    return ET.tostring(root, encoding="unicode")
+
+
+def boxes_by_zid(xml):
+    return {z: geom(c) for _, z, _, c in cells(xml) if z and c.get("vertex")}
+
+
+def overlaps(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def test_kept_boxes_new_node_below_and_waypoints_reused():
+    dia = sample()
+    hand = move(to_drawio(dia, "tech"), "x", 900, 700, 200, 80)
+    hand = move(hand, "t", 40.5, 30)
+    hand = set_points(hand, "c->x", [(700, 650), (700, 740)])
+    grown = d(dia.nodes + [n("new", "external")], dia.edges + [e("x", "new", "more")], dia.groups)
+    out = to_drawio(grown, "tech", read_drawio(hand))
+    boxes = boxes_by_zid(out)
+    assert boxes["x"] == (900, 700, 200, 80) and boxes["t"] == (40.5, 30, 160, 60)
+    assert 'x="40.5"' in out and 'x="900"' in out  # integral kept values written without ".0"
+    kept = [b for z, b in boxes.items() if z != "new"]
+    assert all(not overlaps(boxes["new"], b) for b in kept)
+    points = {z: [(float(p.get("x")), float(p.get("y"))) for p in c.findall("mxGeometry/Array/mxPoint")]
+              for _, z, _, c in cells(out) if z and c.get("edge")}
+    assert points["c->x"] == [(700, 650), (700, 740)]
+    assert to_drawio(grown, "tech", read_drawio(hand)) == out  # deterministic
+
+
+def test_kept_group_that_no_longer_encloses_its_member_is_recomputed():
+    dia = sample()
+    xml = to_drawio(dia, "tech")
+    hand = move(xml, "c", 2000, 2000)  # c is a member of `outer`; the kept outer box no longer holds it
+    out = to_drawio(dia, "tech", read_drawio(hand))
+    boxes = boxes_by_zid(out)
+    gx, gy, gw, gh = boxes["outer"]
+    cx, cy, cw, ch = boxes["c"]
+    assert (cx, cy) == (2000, 2000)
+    assert gx <= cx and gy <= cy and cx + cw <= gx + gw and cy + ch <= gy + gh
+    for member in ("a", "b", "inner"):
+        mx, my, mw, mh = boxes[member]
+        assert gx <= mx and gy <= my and mx + mw <= gx + gw and my + mh <= gy + gh, member
+
+
+def test_kept_render_never_puts_a_non_member_in_a_group():
+    from zavisha_core.diagram_drawio import _plan, _write
+    from zavisha_core.diagram_import import same_content
+    base = d([n("user", "actor"), n("app", group="shop"), n("db", "store", group="shop")],
+             [e("user", "app", "orders"), e("app", "db")], [g("shop", "boundary")])
+    xml = to_drawio(base, "tech")
+    sx, sy, sw, sh = boxes_by_zid(xml)["shop"]
+    hand = read_drawio(move(xml, "user", sx, sy + sh + 40))  # user sits under the group
+    grown = d(base.nodes + [n("pay", group="shop")], base.edges, base.groups)
+    want = read_drawio(to_drawio(grown, "tech"))
+    # new elements below the kept layout would stretch `shop` over `user`
+    assert not same_content(read_drawio(_write("tech", *_plan(grown, "tech", hand, "below"))), want)
+    out = to_drawio(grown, "tech", hand)
+    assert same_content(read_drawio(out), want)
+    assert boxes_by_zid(out)["user"] == (sx, sy + sh + 40, 160, 60)
+    # a node dragged into a group it is not in is put back by render (its box is dropped)
+    dragged = read_drawio(move(xml, "user", sx + PADX, sy + 35))
+    again = to_drawio(base, "tech", dragged)
+    assert same_content(read_drawio(again), read_drawio(xml))
+
+
+PADX = 20
+
+
+def test_fractional_kept_geometry_renders_the_same_bytes_twice():
+    dia = sample()
+    grown = d(dia.nodes + [n("new", "external")], dia.edges + [e("x", "new", "more"), e("t", "new")], dia.groups)
+    for moves in ([("x", 900.5, 700.5, 200.5, 79.5)],
+                  [("x", 900.5, 700.5, 200.5, 79.5), ("t", 0.5, -500.5, 159.5, 61)]):
+        hand = to_drawio(dia, "tech")
+        for m in moves:
+            hand = move(hand, *m)
+        first = to_drawio(grown, "tech", read_drawio(hand))
+        assert not re.search(r'(?:x|y|width|height)="-?\d+\.0"', first)
+        assert to_drawio(grown, "tech", read_drawio(first)) == first, moves
+
+
+def test_new_group_without_new_nodes_overlaps_no_kept_box():
+    dia = sample()
+    hand = move(to_drawio(dia, "tech"), "x", 60, 900)
+    grown = d(dia.nodes, dia.edges, dia.groups + [g("extra", name="Extra")])
+    out = to_drawio(grown, "tech", read_drawio(hand))
+    boxes = boxes_by_zid(out)
+    assert all(not overlaps(boxes["extra"], b) for z, b in boxes.items() if z != "extra")
+    assert boxes["x"] == (60, 900, 160, 60)

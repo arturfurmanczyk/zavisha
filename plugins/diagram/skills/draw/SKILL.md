@@ -1,6 +1,6 @@
 ---
 name: draw
-description: Zavisha workshop (the user may write Zawisza). Draw a sourced diagram - a data-flow diagram with trust boundaries or a context diagram - as tables of nodes, edges and groups in knowledge/diagrams/<slug>.md, and generate the business and technical views as Mermaid (.mmd) and draw.io (.drawio) files, plus PNG and SVG when pictures are on (diagram, przepływ danych, granica zaufania, kontekst). Use when the user runs /diagram:draw or wants a diagram that others can rely on and a human can approve. Do not use for a quick picture without sources (use /diagram:sketch), to hand-edit the generated files or the diagram section, to draw a type other than data-flow or context, to invent a box or an arrow no source shows, or to approve the diagram.
+description: Zavisha workshop (the user may write Zawisza). Draw a sourced diagram - a data-flow diagram with trust boundaries or a context diagram - as tables of nodes, edges and groups in knowledge/diagrams/<slug>.md, and generate the business and technical views as Mermaid (.mmd) and draw.io (.drawio) files, plus PNG and SVG when pictures are on (diagram, przepływ danych, granica zaufania, kontekst). Use when the user runs /diagram:draw or wants a diagram that others can rely on and a human can approve. Do not use for a quick picture without sources (use /diagram:sketch), to hand-edit the generated files or the diagram section, to bring edits made in draw.io back into the tables (use /diagram:import), to turn an existing sketch into a diagram (use /diagram:promote), to draw a type other than data-flow or context, to invent a box or an arrow no source shows, or to approve the diagram.
 ---
 
 # Draw a sourced diagram
@@ -106,8 +106,12 @@ Then run the artifact check:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagrams/<slug>.md
 ```
 
-`diagram.rendered` fails when the generated files differ from the tables (for example after you edited a table
-again): run `render` again, never edit the files.
+`diagram.rendered` fails when the generated files differ from the tables. After you edited a table again, run
+`render` again, never edit the files. When the message says a `.drawio` file differs because someone edited it
+in draw.io, offer `/diagram:import` to bring those edits into the tables. `render` refuses to overwrite such a
+file: `diagram.render-unimported` (`failed`) means it wrote nothing at all (no view, no section, no picture). A file
+already brought in with `/diagram:import` is accepted. Show the row unchanged, offer
+`/diagram:import`, and never pass `--force` (it discards those edits) unless the user says to discard them.
 
 Show the output unchanged and keep the statuses. Report `unverified` as it is.
 
@@ -116,8 +120,10 @@ Show the output unchanged and keep the statuses. Report `unverified` as it is.
 End with the paths of the generated files and how to open them: the `.drawio` files in draw.io Desktop (or the
 draw.io import in Lucid), the `.mmd` files in VS Code (a Mermaid preview) or through the Mermaid import in
 Lucid, and the `.png` and `.svg` pictures anywhere. Say that every `render` rebuilds the `.drawio` and `.mmd` files
-and overwrites hand changes: to keep a layout tidied in draw.io, use Save as with another name. Say that the
-diagram is a draft that a person approves.
+from the tables, but positions moved in draw.io are kept: the user may tidy the layout in the `.drawio` file
+and save it under the same name. Other hand edits (a renamed label, a new box or arrow, a box moved into another
+group) belong in the tables: `diagram.rendered` fails on them, `render` refuses to overwrite them, and
+`/diagram:import` brings them back into the tables. Say that the diagram is a draft that a person approves.
 
 ## Next steps
 
@@ -126,6 +132,7 @@ End with "What next": one line on where the work stands, the recommended next co
 - Rendered and the check passes: commit the diagram and its files (recommended); `/zavisha:approve` when it is
   ready; `/diagram:setup` when pictures are skipped.
 - A check failed: fix the tables and run `/diagram:draw` again.
+- `diagram.rendered` failed on a file edited in draw.io: `/diagram:import` (recommended).
 
 ## Hard rules
 

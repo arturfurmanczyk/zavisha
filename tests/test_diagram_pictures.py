@@ -274,7 +274,7 @@ def test_cli_render_uses_config_pictures(tmp_path, monkeypatch):
     cli = _cli()
     seen = []
     monkeypatch.setattr(cli, "find_renderer", lambda pictures: seen.append(pictures))
-    monkeypatch.setattr(cli, "render", lambda path, root, renderer: [])
+    monkeypatch.setattr(cli, "render", lambda path, root, renderer, force=False: [])
     cli.main(["render", "x.md", "--root", str(tmp_path)])
     _config(tmp_path, "diagrams:\n  pictures: off\n")
     cli.main(["render", "x.md", "--root", str(tmp_path)])

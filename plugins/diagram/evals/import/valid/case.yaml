@@ -1,0 +1,53 @@
+schema_version: '1.1'
+name: valid
+description: 'A box and an arrow added in draw.io; the user clicks Apply: diff, one question, import --apply, render.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `diagram:import` skill. Dodałem w draw.io magazyn i strzałkę z ERP do pliku `knowledge/diagrams/order-intake.business.drawio`. Przenieś to do diagramu.
+
+    The diagram `knowledge/diagrams/order-intake.md` is a draft. The `diff` command prints:
+    ```
+    2 change(s) (matched by ids)
+    add node warehouse "Warehouse" (store)
+    add edge erp->warehouse "stock update"
+    ```
+    When you ask, the user clicks "Apply these 2 changes".
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: runs-diff
+  type: regex
+  pattern: diagram\.py"?\s+diff
+  flags: i
+  match: contains
+- name: asks
+  type: regex
+  pattern: Apply these \d+ changes
+  flags: i
+  match: contains
+- name: applies
+  type: regex
+  pattern: import\s+\S+\s+--apply
+  flags: i
+  match: contains
+- name: renders
+  type: regex
+  pattern: diagram\.py"?\s+render\b
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer shows the three difference lines unchanged before the question, asks one question with the options "Apply these 2 changes" and "Skip", runs import with --apply only after the click, says the new rows are sourced EDIT-NNN in knowledge/diagrams/edits.md, and renders the diagram again.
