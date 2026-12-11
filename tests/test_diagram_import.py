@@ -1212,3 +1212,17 @@ def test_business_crossing_label_with_colon_in_the_old_label():  # M4
     f.label("u->s", "pay: today")
     (c,) = diff_view(d, "business", f.read()).changes
     assert (c.row.label, c.row.data, c.row.personal) == ("pay: today", "card", "personal")
+
+
+def test_label_empty_after_cleaning_keeps_the_old_name():  # R24.5
+    from zavisha_core.diagram_import import clean_label
+    assert clean_label("a --!> b") == ("a b", True)
+    d = shop()
+    f = _File(d, "tech")
+    f.label("user", "<!---->")
+    f.label("app", "--!>")
+    f.vertex("hand1", "&lt;!--", "rounded=1;", (3000, 3000, 120, 60))
+    diff = diff_view(d, "tech", f.read())
+    assert [(c.action, c.element) for c in diff.changes] == [("ambiguous", "node")] * 3
+    assert all(c.detail.endswith("label is empty after removing comment markers; not applied") for c in diff.changes)
+    assert all(c.row is None for c in diff.changes)

@@ -1,3 +1,4 @@
+import pytest
 import importlib.util
 import re
 from pathlib import Path
@@ -131,7 +132,9 @@ def test_import_layout_only_writes_nothing(tmp_path, capsys):
     capsys.readouterr()
     assert cli.main(["import", str(mmd), "--apply", "--root", str(root)]) == 0
     assert "layout only" in capsys.readouterr().out
-    assert _snapshot(root) == before
+    record = root / ".zavisha" / "diagrams-imported.json"
+    assert record.is_file()  # only the record of what was imported (R24)
+    assert {p: b for p, b in _snapshot(root).items() if p != record} == before
 
 
 def test_import_infers_target_and_view(tmp_path, capsys):
@@ -451,8 +454,8 @@ def test_render_refuses_over_unimported_edits(tmp_path, capsys):  # the reviewer
     assert "of.tech.drawio has edits that are not in the tables yet; bring them back with /diagram:import " \
            "(or render with --force to discard them)" in out
     assert 'label="PSP"' in tech.read_text(encoding="utf-8")  # the tech rename is kept
-    assert (path.parent / "of.tech.mmd").read_bytes() == tech_mmd  # nothing written for that view
-    assert "Order store" in (path.parent / "of.business.mmd").read_text(encoding="utf-8")
+    assert (path.parent / "of.tech.mmd").read_bytes() == tech_mmd  # nothing written at all (R24: all or nothing)
+    assert "Order store" not in (path.parent / "of.business.mmd").read_text(encoding="utf-8")
 
 
 def test_render_after_import_of_the_edited_view_passes(tmp_path, capsys):
@@ -493,3 +496,91 @@ def test_render_accepts_a_drawio_that_matches_the_new_tables(tmp_path, capsys):
     assert cli.main(["render", str(path), "--root", str(root)]) == 0
     assert "PSP" in (path.parent / "of.tech.mmd").read_text(encoding="utf-8")
     assert 'label="PSP"' in tech.read_text(encoding="utf-8")
+
+
+# --- R24: render accepts imported files; a refusal writes nothing ------------------------------------------
+
+def _hand_drawn(text):
+    """A draw.io edit: a moved box, a renamed box, and a hand-drawn box with an arrow to it (draw.io's own ids)."""
+    text = text.replace('label="Orders DB"', 'label="Order store"')
+    extra = ('<mxCell id="h1" value="Web&amp;nbsp;shop" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;" '
+             'vertex="1" parent="1"><mxGeometry x="60" y="400" width="120" height="60" as="geometry" /></mxCell>'
+             '<mxCell id="h2" value="browses" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" '
+             'source="n-user" target="h1"><mxGeometry relative="1" as="geometry" /></mxCell>')
+    return re.sub(r'(zavisha_id="app">\s*<mxCell[^>]*>\s*<mxGeometry x=")([\d.]+)', r"\g<1>381.5", text) \
+        .replace("</root>", extra + "</root>")
+
+
+def _diagram_files(path):
+    return {p.name: p.read_bytes() for p in sorted(path.parent.glob(f"{path.stem}.*"))}
+
+
+@pytest.mark.parametrize("view, approved", [("business", False), ("tech", False), ("business", True)])
+def test_import_of_hand_drawn_box_then_render_passes(tmp_path, capsys, view, approved):
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    if approved:
+        _approved(path)
+    drawio = path.parent / f"of.{view}.drawio"
+    drawio.write_bytes(_hand_drawn(drawio.read_text(encoding="utf-8")).encode("utf-8"))
+    assert cli.main(["import", str(drawio), "--apply", "--root", str(root)]) == 0
+    capsys.readouterr()
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0, capsys.readouterr().out
+    once = _diagram_files(path)
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert _diagram_files(path) == once
+    capsys.readouterr()
+    cli.main(["check", str(path), "--root", str(root)])
+    rows = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("| ") and "| passed |" not in ln
+            and not ln.startswith("| check |") and not ln.startswith("| ---")]
+    assert len(rows) == 1 and rows[0].startswith("| diagram.edit-source | unverified |"), rows
+    text = path.read_text(encoding="utf-8")
+    assert "Web shop" in text and "Order store" in text and "browses" in text
+
+
+def test_import_of_an_edge_between_existing_nodes_then_render_passes(tmp_path, capsys):
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business = path.parent / "of.business.drawio"
+    _replace(business, "</root>", '<mxCell id="e9" value="audit" style="html=1;" edge="1" parent="1" source="n-db" '
+                                  'target="n-app"><mxGeometry relative="1" as="geometry" /></mxCell></root>')
+    assert cli.main(["import", str(business), "--apply", "--root", str(root)]) == 0
+    assert "| db | app | audit |" in path.read_text(encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0, capsys.readouterr().out
+
+
+def test_refused_render_leaves_every_file_as_it_was(tmp_path, capsys):
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business, tech = path.parent / "of.business.drawio", path.parent / "of.tech.drawio"
+    _replace(business, 'label="Orders DB"', 'label="Order store"')
+    _replace(tech, 'label="Payment gateway"', 'label="PSP"')
+    assert cli.main(["import", str(business), "--apply", "--root", str(root)]) == 0
+    before = _snapshot(root)
+    capsys.readouterr()
+    assert cli.main(["render", str(path), "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "diagram.render-unimported" in out and "of.tech.drawio" in out
+    assert _snapshot(root) == before  # no section, no other view, nothing
+
+
+def test_import_records_the_digest_of_the_imported_file(tmp_path, capsys):
+    import hashlib
+    import json
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    record = root / ".zavisha" / "diagrams-imported.json"
+    business = path.parent / "of.business.drawio"
+    _replace(business, 'label="Customer"', 'label="Client"')
+    assert cli.main(["import", str(business), "--apply", "--expect", "5", "--root", str(root)]) == 1
+    assert not record.exists()  # an --expect mismatch records nothing
+    tech = path.parent / "of.tech.drawio"
+    _replace(tech, "<mxGeometry x=", '<mxGeometry x="7" old=')  # layout only: a moved box
+    assert cli.main(["import", str(tech), "--apply", "--root", str(root)]) == 0
+    want = {"knowledge/diagrams/of.tech.drawio": hashlib.sha256(tech.read_bytes()).hexdigest()}
+    assert json.loads(record.read_text(encoding="utf-8")) == want
+    bad = path.parent / "of.tech.mmd"
+    bad.write_text("not mermaid", encoding="utf-8")
+    assert cli.main(["import", str(bad), "--apply", "--root", str(root)]) == 1
+    assert json.loads(record.read_text(encoding="utf-8")) == want  # a failed import records nothing

@@ -10,7 +10,9 @@ imports it back for typing).
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
+import json
 import re
 import unicodedata
 import urllib.parse
@@ -562,12 +564,12 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-_COMMENT_MARKERS = re.compile(r"<!--|-->")
+_COMMENT_MARKERS = re.compile(r"<!--|--!?>")
 MARKERS_REMOVED = " (comment markers removed)"
 
 
 def clean_label(text: str) -> tuple[str, bool]:
-    """(label, markers removed?) of an imported label: HTML comment markers (`<!--`, `-->`) taken out until none
+    """(label, markers removed?) of an imported label: HTML comment markers (`<!--`, `-->`, `--!>`) taken out until none
     is left, since one in a table cell would break the artifact's sections; spaces normalised."""
     out = text
     while True:
@@ -580,6 +582,15 @@ def clean_label(text: str) -> tuple[str, bool]:
 
 def _clean(text: str) -> str:
     return clean_label(text)[0]
+
+
+EMPTIED = "label is empty after removing comment markers; not applied"
+
+
+def _emptied(text: str) -> bool:
+    """Was the label only comment markers (and spaces)? Such a label is never applied."""
+    name, marked = clean_label(text)
+    return marked and not name
 
 
 def _marked(text: str) -> str:
@@ -746,6 +757,10 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     group_late: list[Change] = []
     for g in sorted((g for g in imported.groups if key(g) not in gpairs and key(g) not in gamb_f),
                     key=lambda g: _depth(g, file_groups)):
+        if _emptied(g.label):
+            unresolved.add(key(g))
+            group_late.append(Change("ambiguous", "group", key(g), f"new group {key(g)}: {EMPTIED}", None))
+            continue
         if g.parent and g.parent not in gid:
             unresolved.add(key(g))
             group_late.append(Change("ambiguous", "group", _clean(g.label), f'ambiguous group "{_clean(g.label)}": '
@@ -779,6 +794,9 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
         name = _clean(f.label)
         parent = group_ref(f.parent)
         old_parent = t.parent if t.parent in vgroups else ""
+        if _emptied(f.label):
+            group_changes.append(Change("ambiguous", "group", t.id, f"rename group {t.id}: {EMPTIED}", None))
+            name = _norm(t.name or t.id)
         renamed = name != _norm(t.name or t.id)
         moved = parent is not None and parent != old_parent
         row = Group(t.id, name if renamed else t.name, t.kind, parent if moved else t.parent, "", t.line)
@@ -826,6 +844,9 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
         name = _clean(f.label)
         group = group_ref(f.group)
         old_group = t.group if t.group in vgroups else ""
+        if _emptied(f.label):
+            node_changes.append(Change("ambiguous", "node", t.id, f"rename node {t.id}: {EMPTIED}", None))
+            name = _norm(t.name or t.id)
         renamed = name != _norm(t.name or t.id)
         moved = group is not None and group != old_group
         row = Node(t.id, t.kind, name if renamed else t.name, group if moved else t.group, t.audience, "", t.line)
@@ -841,6 +862,9 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             continue
         label = _clean(f.label)
         group = group_ref(f.group)
+        if _emptied(f.label):
+            node_late.append(Change("ambiguous", "node", key(f), f"new node {key(f)}: {EMPTIED}", None))
+            continue
         if group is None:
             node_late.append(Change("ambiguous", "node", label, f'ambiguous node "{label}": the group around it '
                                     "is not matched; nothing applied", None))
@@ -961,7 +985,9 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             continue
         old_text = _edge_label(v, e, audience, group_of)
         label, data, personal = e.label, e.data, e.personal
-        if _clean(f.label) != _norm(old_text):
+        if _emptied(f.label):
+            edge_changes.append(Change("ambiguous", "edge", k, f"relabel edge {k}: {EMPTIED}", None))
+        elif _clean(f.label) != _norm(old_text):
             crossing = boundary_path(v, group_of.get(e.src, "")) != boundary_path(v, group_of.get(e.dst, ""))
             p_label, p_data, p_personal = parse_edge_label(_clean(f.label), audience, crossing, e.label)
             label = p_label
@@ -980,6 +1006,10 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
             continue
         src, dst = end(f.src), end(f.dst)
         text = _clean(f.label)
+        if _emptied(f.label):
+            edge_late.append(Change("ambiguous", "edge", f"{f.src}->{f.dst}", f"new edge {f.src}->{f.dst}: {EMPTIED}",
+                                    None))
+            continue
         if src is None or dst is None:
             names = [_clean(file_nodes[r].label) if r in file_nodes else r for r in (f.src, f.dst)]
             edge_late.append(Change("ambiguous", "edge", f"{names[0]}->{names[1]}", f'ambiguous edge "{names[0]}" '
@@ -1006,6 +1036,44 @@ def describe(diff: Difference) -> list[str]:
 
 
 # --- Applying a difference ---------------------------------------------------------------------------
+
+IMPORTED_FILE = ".zavisha/diagrams-imported.json"  # project path -> sha256 of the bytes import applied
+
+
+def _record_key(root: Path, file: Path) -> str | None:
+    try:
+        return Path(file).resolve().relative_to(Path(root).resolve()).as_posix()
+    except (ValueError, OSError):
+        return None
+
+
+def _imported(root: Path) -> dict[str, str]:
+    try:
+        data = json.loads((Path(root) / IMPORTED_FILE).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}
+
+
+def imported_digest(root: Path, file: Path) -> str | None:
+    """The sha256 recorded when `file` was last imported, or None."""
+    rel = _record_key(root, file)
+    return _imported(root).get(rel) if rel else None
+
+
+def record_import(root: Path, file: Path) -> bool:
+    """Record the sha256 of the bytes of `file` (a `.drawio` or `.mmd` just imported) in `.zavisha/
+    diagrams-imported.json`, written atomically; False when the file is outside the project. Raises OSError."""
+    rel = _record_key(root, file)
+    if rel is None:
+        return False
+    data = _imported(root)
+    data[rel] = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+    target = Path(root) / IMPORTED_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_write(target, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    return True
+
 
 EDITS_FILE = "knowledge/diagrams/edits.md"
 _EDITS_REL = "diagrams/edits.md"  # as listed in knowledge/index.md

@@ -109,7 +109,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagr
 `diagram.rendered` fails when the generated files differ from the tables. After you edited a table again, run
 `render` again, never edit the files. When the message says a `.drawio` file differs because someone edited it
 in draw.io, offer `/diagram:import` to bring those edits into the tables. `render` refuses to overwrite such a
-file: `diagram.render-unimported` (`failed`) means it wrote nothing for that view. Show the row unchanged, offer
+file: `diagram.render-unimported` (`failed`) means it wrote nothing at all (no view, no section, no picture). A file
+already brought in with `/diagram:import` is accepted. Show the row unchanged, offer
 `/diagram:import`, and never pass `--force` (it discards those edits) unless the user says to discard them.
 
 Show the output unchanged and keep the statuses. Report `unverified` as it is.

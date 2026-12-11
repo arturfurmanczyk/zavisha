@@ -124,7 +124,9 @@ For a sketch, render and check `knowledge/diagrams/sketches/<slug>.md` instead; 
 not apply to it (a sketch keeps no sources).
 
 Show the output unchanged and keep the statuses. `diagram.render-unimported` (`failed`) means a `.drawio` holds
-edits that were never imported; `render` wrote nothing for that view. Show the row unchanged and stop; offer
+edits that were never imported; `render` wrote nothing at all (no view, no section, no picture). The file just
+imported is accepted, since import records it, unless some of its changes were held (`not applied`); those are not
+in the tables yet. Show the row unchanged and stop; offer
 `/diagram:import` for that file. Never pass `--force` (it discards those edits) unless the user says to discard
 them.
 

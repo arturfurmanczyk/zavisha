@@ -7,6 +7,7 @@ Standard library only; output is deterministic (LF, UTF-8, fixed order).
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -17,8 +18,8 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
-from .diagram_import import (EDITS_FILE, ImportedView, read_drawio, read_mermaid, same_content, tables_from_view,
-                             write_tables)
+from .diagram_import import (EDITS_FILE, ImportedView, imported_digest, read_drawio, read_mermaid, same_content,
+                             tables_from_view, write_tables)
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
 from .results import CheckResult, CheckStatus
@@ -315,12 +316,12 @@ def _rendered_block(text: str, title: str) -> str | None:
     return found.group(1) if found else None
 
 
-def _unimported(path: Path, text: str, plain: dict[Path, str]) -> list[str]:
-    """Views whose existing `.drawio` holds edits that were never imported: its content differs from every
-    reference, namely the last render of the view (its `.mmd` file, and the view's block in the generated `diagram`
-    section, which stays the last render when the `.mmd` itself was edited and imported) and the plain view of the
-    current tables. A reference that is missing or unreadable is skipped; an absent or unreadable `.drawio` has
-    nothing to protect."""
+def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str]) -> list[str]:
+    """Views whose existing `.drawio` holds edits that were never imported. A file whose bytes match the digest
+    `import --apply` recorded for it was applied and is accepted. Otherwise its content must match one reference:
+    the last render of the view (its `.mmd` file, and the view's block in the generated `diagram` section, which
+    stays the last render when the `.mmd` itself was edited and imported) or the plain view of the current tables.
+    A reference that is missing or unreadable is skipped; an absent or unreadable `.drawio` has nothing to protect."""
     files = _files(path)
     refused = []
     for audience, title in VIEWS:
@@ -328,6 +329,13 @@ def _unimported(path: Path, text: str, plain: dict[Path, str]) -> list[str]:
         existing = _read_view(target)
         if existing is None:
             continue
+        recorded = imported_digest(root, target)
+        if recorded is not None:
+            try:
+                if hashlib.sha256(target.read_bytes()).hexdigest() == recorded:
+                    continue
+            except OSError:
+                pass
         references = []
         for mmd in (_read_lf(files[f"{audience}.mmd"]), _rendered_block(text, title)):
             if mmd is None:
@@ -344,8 +352,9 @@ def _unimported(path: Path, text: str, plain: dict[Path, str]) -> list[str]:
 
 
 def render(path: Path, root: Path, renderer: PictureExporter | None, force: bool = False) -> list[CheckResult]:
-    """Render a diagram or a sketch. A diagram with any FAILED check writes nothing. A view whose `.drawio` holds
-    edits that were never imported is not written (FAILED `diagram.render-unimported`) unless `force`."""
+    """Render a diagram or a sketch. A diagram with any FAILED check writes nothing; so does one with a view whose
+    `.drawio` holds edits that were never imported (FAILED `diagram.render-unimported` per such view), unless
+    `force`."""
     path = Path(path)
     art = parse_artifact(path) if path.is_file() else None
     if art is None:
@@ -362,15 +371,14 @@ def render(path: Path, root: Path, renderer: PictureExporter | None, force: bool
     results, files, new_text = expected_output(path, art.meta, text)
     if new_text is None:
         return results
-    refused = [] if force else _unimported(path, text, expected_output(path, art.meta, text, keep_layout=False)[1])
     names = _files(path)
-    for audience in refused:
-        drawio = names[f"{audience}.drawio"]
-        for skipped in (drawio, names[f"{audience}.mmd"]):
-            files.pop(skipped, None)
-        results.append(_result("diagram.render-unimported", CheckStatus.FAILED,
-                               f"{drawio.name} has edits that are not in the tables yet; bring them back with "
-                               "/diagram:import (or render with --force to discard them)", drawio))
+    refused = [] if force else _unimported(path, Path(root), text,
+                                           expected_output(path, art.meta, text, keep_layout=False)[1])
+    if refused:  # all or nothing: no view, no section, no picture
+        return results + [_result("diagram.render-unimported", CheckStatus.FAILED,
+                                  f"{names[f'{a}.drawio'].name} has edits that are not in the tables yet; bring them "
+                                  "back with /diagram:import (or render with --force to discard them); nothing written",
+                                  names[f"{a}.drawio"]) for a in refused]
     for target, content in files.items():
         _atomic_write(target, content)
     if new_text != text:
@@ -381,10 +389,7 @@ def render(path: Path, root: Path, renderer: PictureExporter | None, force: bool
         results.append(_result("diagram.picture", CheckStatus.SKIPPED, _NO_RENDERER, path))
         return results
     ext = "mmd" if renderer.name == MERMAID_CLI else "drawio"
-    jobs = [(names[f"{a}.{ext}"], path.parent / f"{path.stem}.{a}.{pic}") for a, _ in VIEWS if a not in refused
-            for pic in ("png", "svg")]
-    if not jobs:
-        return results
+    jobs = [(names[f"{a}.{ext}"], path.parent / f"{path.stem}.{a}.{pic}") for a, _ in VIEWS for pic in ("png", "svg")]
     results.append(_pictures(renderer, jobs))
     return results
 
@@ -423,7 +428,7 @@ def _rendered(art: Artifact) -> list[CheckResult]:
     messages = []
     if edited:
         messages.append(f"{', '.join(edited)} differ(s) from the tables; bring hand changes back with "
-                        f"/diagram:import, or run diagram.py render {path.name} to overwrite them")
+                        "/diagram:import; render refuses until they are imported (render --force discards them)")
     if stale:
         messages.append(f"{', '.join(stale)} differ(s) from the tables; {fix}")
     if messages:

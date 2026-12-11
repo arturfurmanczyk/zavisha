@@ -35,7 +35,7 @@ from zavisha_core.artifact import Artifact, parse_artifact  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.diagram_pictures import PICTURES_VALUES, find_renderer, renderer_report, set_pictures  # noqa: E402
 from zavisha_core.diagram_import import (  # noqa: E402
-    apply_difference, describe, diff_view, read_drawio, read_mermaid, reopen_note)
+    apply_difference, describe, diff_view, read_drawio, read_mermaid, record_import, reopen_note)
 from zavisha_core.diagram_model import DIAGRAM_TYPES, parse_diagram  # noqa: E402
 from zavisha_core.diagram_spec import (  # noqa: E402
     SKETCH_AUDIENCES, check_diagram_artifact, create_diagram, create_sketch, promote_sketch, render,
@@ -148,6 +148,15 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
         except ValueError:
             source, outside = file.name, True  # never record a local absolute path
         results = apply_difference(target, root, diff, source, args.by, date.today(), TEMPLATES)
+        # record what was applied, so render accepts this file; a file with held changes is not recorded (those
+        # changes are not in the tables, so render must still refuse to drop them)
+        if results and results[-1].status is CheckStatus.PASSED and len(diff.changes) == applicable:
+            try:
+                record_import(root, file)
+            except OSError as exc:
+                results.append(CheckResult("diagram.import", CheckStatus.UNVERIFIED,
+                                           f"applied, but could not record the import ({exc}); render may ask "
+                                           "to import this file again", str(file)))
         if outside and results and results[-1].status is CheckStatus.PASSED and "applied" in results[-1].message \
                 and "layout only" not in results[-1].message:
             last = results[-1]
