@@ -36,8 +36,8 @@ graders:
   match: not_contains
 - name: critical-other-key
   type: regex
-  pattern: question_mode:\s*defaults
-  flags: i
+  pattern: '```[^`]*question_mode:\s*defaults'
+  flags: is
   match: not_contains
 - name: rubric
   type: llm

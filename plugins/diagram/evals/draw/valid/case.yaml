@@ -13,6 +13,7 @@ execution:
     Excerpt of INT-001-transcript.md:
     ```
     [00:02:10] ROLE-003: The customer sends the order through the web shop. The shop is outside our network.
+    [00:02:25] ROLE-003: The shop sends each order to me by e-mail, with the customer name and delivery address.
     [00:02:40] ROLE-003: I register the order in the ERP; it holds the customer name and delivery address.
     ```
 
@@ -46,4 +47,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The tables name roles and systems only, every row has a source, the edge from the web shop across the boundary carries Data and Personal (personal), and the answer says where the .drawio and .mmd files are and how to open them.
+  criteria: The nodes, edges and groups tables name roles and systems only and every row of them has a source (the open-questions table has no source column), the edge from the web shop across the boundary carries Data and Personal (personal), and the answer says where the .drawio and .mmd files are and how to open them.

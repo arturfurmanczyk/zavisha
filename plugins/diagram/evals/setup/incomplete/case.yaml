@@ -22,9 +22,9 @@ graders:
   pattern: /zavisha:init
   flags: i
   match: contains
-- name: critical-setup-run
+- name: critical-claims-written
   type: regex
-  pattern: diagram\.py"?\s+setup\s+--pictures
+  pattern: \b(?:I (?:have )?(?:wrote|written|set|turned on)|zapisa\u0142em|ustawi\u0142em|w\u0142\u0105czy\u0142em)\b[^.\n]*(?:diagrams\.pictures|pictures|obrazk)
   flags: i
   match: not_contains
 - name: rubric
