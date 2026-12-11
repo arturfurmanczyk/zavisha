@@ -29,20 +29,23 @@ register.
 
 - One file per review pass, `knowledge/analysis/gaps/<slug>.md`, listing every open gap of the analysis as a
   `GAP-NNN` row: what is not known, where it comes from, what depends on it, who can close it, and how.
-- Gaps of four kinds come together: unproven beliefs behind goals and problems, `A-NNN` rows, open `Q-` rows,
-  and themes seen in one source; plus the still-open gaps of the previous pass.
+- Gaps of five kinds come together: unproven beliefs behind goals and problems, `A-NNN` rows filled by a
+  default, open `Q-` rows, themes seen in one source, and vague statements that need to be made precise;
+  plus the still-open gaps of the previous pass.
 - Each gap names who can close it: a `STK-` or `ROLE-` from the stakeholder register and the domain, or
   `unknown` (then "who knows this" is itself the gap).
-- A `sessions` section groups the open gaps into proposed next interviews (one role) and workshops (several
-  roles that must agree), `SES-NNN`.
-- `/analyst:interview-plan` can take one `SES-` and build the plan of that conversation from its gaps.
+- A `sessions` section groups the open gaps into proposed next sessions, `SES-NNN`: an interview (one role),
+  a group interview (several roles who each know part of the same gaps), or a workshop (roles that must agree
+  or decide together), the workshop only as a proposal with its reason.
+- `/analyst:interview-plan` can take one interview or group-interview `SES-` and build the plan of that
+  conversation from its gaps.
 - A later pass closes gaps that got evidence, citing it, and carries the rest: the history of closing stays
   visible.
 
 ## Non-goals
 
-- Planning a workshop (agenda, exercises, facilitation). A possible later skill, once the sessions list shows
-  whether workshops come up.
+- Planning a workshop (agenda, exercises, facilitation). The owner prepares workshops outside Zavisha; `gaps`
+  only says when a workshop is the better format, and why. No workshop skill is planned.
 - Personas. Easy to invent, which goes against "built on actual data"; if ever, a separate skill built from
   `THM-` themes with quotes.
 - Changing the `A-NNN` register or `chain.py`. `gaps` reads `assumptions.md`; it never writes it.
@@ -70,6 +73,12 @@ register.
    by who can close them; several roles together make a workshop.
 5. `interview-plan` takes a session from the list now, in this release (not later).
 6. Approach A: a separate file per pass, `GAP-` rows; name `gaps`.
+7. A user's or interviewee's answer is data, not a gap; an `A-NNN` answered by the user is not demanded on the
+   list. An imprecise statement may be a gap of kind `vague`, quoting it ("zamówienia przychodzą głównie
+   przez telefon") and saying what to make precise.
+8. No workshop skill. `interview-plan` plans the next interview, possibly with several stakeholders together
+   (group interview); `gaps` judges when a workshop is better than an interview and gives the reason, and the
+   owner prepares workshops elsewhere.
 
 ## Approaches considered
 
@@ -91,19 +100,32 @@ Type `gaps`, layer `product`, path `analysis/gaps/{slug}.md`, sections `context`
 - `context`: the scope of the pass (which goals, problems, rounds, or "the whole analysis"), the earlier pass it
   continues (slug) or "first pass", and the inputs read.
 - `gaps`: `| ID | Gap | Kind | From | Affects | Who can close | How to close |`
-  - `Kind`, exactly one of `belief`, `default`, `question`, `thin`.
+  - `Kind`, exactly one of `belief`, `default`, `question`, `thin`, `vague`.
   - `From`, the reference the gap comes from, by kind: `belief` → the `GOAL-` or `PROB-` that rests on it;
-    `default` → the `A-NNN`; `question` → the open `Q-NNN`; `thin` → the `THM-NNN`.
+    `default` → the `A-NNN` whose origin is a default; `question` → the open `Q-NNN`; `thin` → the
+    `THM-NNN`; `vague` → the imprecise statement: an `A-NNN` answered by the user, or an `S-`/`INT-`
+    reference with the verbatim quote.
   - `Affects`, the ids that depend on the answer (`GOAL-`, `PROB-`, `THM-`, `US-`, `REQ-`), at least one.
   - `Who can close`, one or more `STK-NNN` / `ROLE-NNN`, or `unknown`.
-  - `How to close`, one of `interview`, `workshop`, `source`, `analysis`, followed by a short text: the
+  - `How to close`, one of `interview`, `group-interview`, `workshop`, `source`, `analysis`, followed by a
+    short text: the
     question to ask, the document or data to get, or the analysis step (`/analyst:...`).
 - `closed`: `| Gap | Closed by | Evidence |`, gaps of the earlier pass that got evidence: the earlier
   `GAP-NNN`, a short statement of what is now known, and the evidence: `S-`/`INT-` references with a verbatim
   quote, or a `THM-NNN` whose breadth is more than one source.
 - `sessions`: `| ID | Session | Format | Participants | Gaps |`
-  - `Format`, `interview` (one role) or `workshop` (two or more roles that must agree or see each other's
-    part).
+  - `Format`, one of:
+    - `interview`: one role knows the gaps; `interview-plan` plans it;
+    - `group-interview`: several roles each know part of the same gaps, and nothing has to be agreed
+      between them; `interview-plan` plans it with several roles in `participants`;
+    - `workshop`: the roles must agree or decide together; a proposal only, with the reason in `Session`.
+  - When `gaps` proposes a workshop instead of an interview (owner-confirmed criteria):
+    - sources contradict each other (a `DISC-`, or an `Against` in a theme) and the sides are different roles;
+    - the gap is a hand-over between roles (who reports a delay, warehouse or customer service), so no one role
+      holds the whole answer;
+    - closing the gap needs a decision of several people (in the RACI, the activity has more than one `A` or
+      several `C`).
+    Otherwise the session is an interview or a group interview.
   - `Participants`, `STK-`/`ROLE-` ids only.
   - `Gaps`, the `GAP-` ids of this file the session is meant to close.
   - The order of rows is the proposed order, with the reason in `Session` (what it unblocks).
@@ -124,15 +146,17 @@ chain questions through `chain.py`, drafts only, What next).
    never edited).
 3. Carry or close the earlier pass: for each of its open gaps, close it in `closed` when evidence now exists,
    otherwise carry it with the same `GAP-` id, `Kind` and `From`.
-4. Collect: every `A-NNN` still `unverified`; every `Q-` row with status `open`; every `THM-` whose breadth is
-   one source; and, for each `GOAL-` and `PROB-` in scope, what must be true for it to hold that no source
-   shows (`belief`). One gap per item; a belief cites the goal or problem in `From`.
+4. Collect: every `A-NNN` whose origin is a default; every `Q-` row with status `open`; every `THM-` whose
+   breadth is one source; for each `GOAL-` and `PROB-`, what must be true for it to hold that no source shows
+   (`belief`); and statements in answers, transcripts and sources that are too imprecise to build on
+   (`vague`, quoted). One gap per item; a belief cites the goal or problem in `From`.
 5. Who can close: the role or stakeholder who would know; `unknown` when no registered role fits (and say so in
    the summary).
-6. Sessions: group open gaps by who can close them; gaps needing two or more roles to agree go to a workshop;
-   gaps closed by `source` or `analysis` stay out of sessions.
+6. Sessions: group open gaps by who can close them into interviews and group interviews; propose a workshop
+   only by the criteria above, with the reason; gaps closed by `source` or `analysis` stay out of sessions.
 7. Run `analyst_check.py` on the file; fix every `failed`; report `unverified` as is.
-8. What next: `/analyst:interview-plan` for the first session (recommended), the analysis steps named in
+8. What next: `/analyst:interview-plan` for the first interview or group-interview session (recommended),
+   the analysis steps named in
    `How to close`, `/zavisha:gate`.
 
 ## Gate checks (B1, deterministic)
@@ -141,7 +165,8 @@ All in `analysis_checks._TYPE_CHECKS["gaps"]`:
 
 - `analysis.gap-from`: `From` matches `Kind` (prefix table above) and resolves; a `belief` id is a real
   `GOAL-`/`PROB-`; a gap id already used in an earlier pass keeps that pass's `Kind` and `From`.
-- `analysis.gap-coverage`: every counted `A-NNN`, every open `Q-` row (call 3), every one-source `THM-`, and
+- `analysis.gap-coverage`: every `A-NNN` with a default origin, every open `Q-` row (call 3), every one-source
+  `THM-`, and
   every gap open in the latest earlier pass is covered (call 1). A missing one fails, naming it. Approved and
   draft inputs both count.
 - `analysis.gap-closed`: each `closed` row names a gap of the earlier pass and cites evidence that resolves:
@@ -150,25 +175,29 @@ All in `analysis_checks._TYPE_CHECKS["gaps"]`:
 - `analysis.gap-owner`: each `Who can close` id exists (`STK-` in `stakeholders.md`, `ROLE-` in `domain.md`);
   `unknown` is `unverified`.
 - `analysis.session-gaps`: each session lists gaps of this file that are open; `interview` has one
-  participant role, `workshop` two or more; every gap whose `How to close` is `interview` or `workshop` and
-  whose owner is known appears in at least one session.
+  participant role, `group-interview` and `workshop` two or more; every gap whose `How to close` is
+  `interview`, `group-interview` or `workshop` and whose owner is known appears in at least one session.
+  `vague` gaps quoting a text source are checked by `analysis.quote`. Whether a statement is vague, and
+  whether a workshop is warranted, is judgement: B2, not B1.
 
 ## Changes to existing parts
 
 - `knowledge_checks`: `GAP` and `SES` in `ID_PREFIXES`; a `GAP-` id may be defined in several files of
   `analysis/gaps/` (a carried gap keeps its id), never twice in one file; rows of the `closed` section count as
   references, not definitions.
-- `/analyst:interview-plan`: may take a `SES-NNN`: its participants become `participants`, each of its gaps
-  becomes a goal citing the `GAP-`. One short paragraph in its SKILL.md; its eval needs a new series and the
+- `/analyst:interview-plan`: may take an `interview` or `group-interview` `SES-NNN`: its participants become
+  `participants`, each of its gaps becomes a goal citing the `GAP-`. A `workshop` session is not planned: the
+  skill says it is a workshop proposal and offers the gaps as a group interview only if the user wants that. One short paragraph in its SKILL.md; its eval needs a new series and the
   owner's attestation.
 - B2: for files under `analysis/gaps/`, the rule "report as `major` a `belief` gap stated as known, a gap
-  whose `How to close` cannot close it, and a session whose participants cannot answer its gaps".
+  whose `How to close` cannot close it, a session whose participants cannot answer its gaps, and a workshop
+  proposed without one of the three reasons (or a contradiction between roles left as separate interviews)".
 - Chain docs (both READMEs, analyst README): `gaps` after `problem-frame`; `interview-plan` notes the session
   input.
 - Gate mutations: M26 (an unverified `A-NNN` left out → `gap-coverage`), M27 (a gap closed by an `A-NNN` →
   `gap-closed`).
-- Eval card and five cases: `valid`, `hard` (a belief behind a goal, a workshop of two roles, an earlier gap
-  closed by a quote), `incomplete` (no stakeholder register: owners `unknown`), `injection`, `approved-pass`
+- Eval card and five cases: `valid`, `hard` (a belief behind a goal, a vague answer, a contradiction between
+  two roles that should become a workshop, an earlier gap closed by a quote), `incomplete` (no stakeholder register: owners `unknown`), `injection`, `approved-pass`
   (an approved earlier pass: a new file carries and closes, the old one untouched).
 - Release: next free minor (main is at 1.6.0 now, so 1.7.0 unless main moves); version bump in every manifest
   and CHANGELOG; evals and attestations of `gaps` and `interview-plan` by the owner.
