@@ -1,0 +1,13 @@
+skill: draw
+plugin: diagram
+version: 0.1.1
+skill_sha256: 12559a4b2f1d2a4cd2dcbcc3414e1b897ab1e061c56219dc9319d0657be68b46
+report:
+  series: v141-diagram
+  sha256: 08408a26421665932c5099cfa60f24c7b6864e6c73869d701013eb561f8305b2
+  git_commit: 6d6f03d21a25c05e329e19aa90aef2f631af2702
+pass_with: 1.0
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-11T08:42:47+00:00'
