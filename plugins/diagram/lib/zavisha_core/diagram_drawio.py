@@ -240,30 +240,35 @@ def _encloses(outer: _Box, inner: _Box) -> bool:
 
 
 def _keep_layout(v: Diagram, par: dict[str, str], node_boxes: dict[str, _Box], group_boxes: dict[str, _Box],
-                 keep: ImportedView) -> tuple[dict[str, _Box], dict[str, _Box], set[str]] | None:
-    """Final boxes when a hand-edited file is kept: a vertex whose `zavisha_id` is still in the view keeps its box;
-    new nodes keep their computed layout, moved below everything kept; a group whose box no longer holds all its
-    members gets its computed box, or failing that the box around its members. -> (nodes, groups, kept node ids),
-    or None when nothing in the file matches the view (the plain layout is used)."""
+                 keep: ImportedView, place: str = "below",
+                 drop: frozenset[str] = frozenset()) -> tuple[dict[str, _Box], dict[str, _Box], set[str]] | None:
+    """Final boxes when a hand-edited file is kept: a vertex whose `zavisha_id` is still in the view (and not in
+    `drop`) keeps its box; new nodes keep their computed layout, moved `place` ("below" or "right") everything
+    kept; a group whose box no longer holds all its members gets its computed box, or failing that the box around
+    its members. -> (nodes, groups, kept node ids), or None when nothing in the file is kept (plain layout)."""
     kept_nodes = {n.zid: tuple(_whole(c) for c in n.box) for n in keep.nodes
-                  if n.zid and n.box is not None and n.zid in node_boxes}
+                  if n.zid and n.box is not None and n.zid in node_boxes and n.zid not in drop}
     kept_groups = {g.zid: tuple(_whole(c) for c in g.box) for g in keep.groups
-                   if g.zid and g.box is not None and g.zid in group_boxes}
+                   if g.zid and g.box is not None and g.zid in group_boxes and g.zid not in drop}
     if not kept_nodes and not kept_groups:
         return None
     fresh = [k for k in node_boxes if k not in kept_nodes]
-    dy = 0
+    dx = dy = 0
     if fresh:
-        kept_bottom = max(b[1] + b[3] for b in [*kept_nodes.values(), *kept_groups.values()])
-        dy = kept_bottom + ROW_GAP - min(node_boxes[k][1] for k in fresh)
-    nodes = {k: kept_nodes.get(k) or (x, y + dy, w, h) for k, (x, y, w, h) in node_boxes.items()}
+        kept_all = [*kept_nodes.values(), *kept_groups.values()]
+        if place == "right":
+            dx = max(b[0] + b[2] for b in kept_all) + COL_GAP - min(node_boxes[k][0] for k in fresh)
+            dy = min(b[1] for b in kept_all) - min(node_boxes[k][1] for k in fresh)
+        else:
+            dy = max(b[1] + b[3] for b in kept_all) + ROW_GAP - min(node_boxes[k][1] for k in fresh)
+    nodes = {k: kept_nodes.get(k) or (x + dx, y + dy, w, h) for k, (x, y, w, h) in node_boxes.items()}
     groups: dict[str, _Box] = {}
     by_depth = sorted(v.groups, key=lambda g: len(_chain(g.id, par)), reverse=True)  # children before parents
     for g in by_depth:
         members = [nodes[n.id] for n in v.nodes if n.group == g.id and n.id in nodes]
         members += [groups[c.id] for c in v.groups if par[c.id] == g.id and c.id in groups]
         x, y, w, h = group_boxes[g.id]
-        computed = (x, y, w, h) if g.id in kept_groups else (x, y + dy, w, h)
+        computed = (x, y, w, h) if g.id in kept_groups else (x + dx, y + dy, w, h)
         candidates = [kept_groups[g.id]] if g.id in kept_groups else []
         candidates.append(computed)
         box = next((c for c in candidates if all(_encloses(c, m) for m in members)), None)
@@ -275,14 +280,15 @@ def _keep_layout(v: Diagram, par: dict[str, str], node_boxes: dict[str, _Box], g
     return nodes, {g.id: groups[g.id] for g in v.groups}, set(kept_nodes)
 
 
-def _plan(d: Diagram, audience: str, keep: ImportedView | None = None):
+def _plan(d: Diagram, audience: str, keep: ImportedView | None = None, place: str = "below",
+          drop: frozenset[str] = frozenset()):
     """-> (view, node boxes, group boxes, edge geometries), all shifted so nothing lies above the canvas origin.
     With `keep` (the existing file, read back), the hand layout in it is kept (see `_keep_layout`) and nothing is
     shifted, so rendering again never moves what was kept."""
     v = view(d, audience)
     par = _parents(v)
     node_boxes, group_boxes = _layout(v, par)
-    kept = _keep_layout(v, par, node_boxes, group_boxes, keep) if keep is not None else None
+    kept = _keep_layout(v, par, node_boxes, group_boxes, keep, place, drop) if keep is not None else None
     kept_ids: set[str] = set()
     kept_points: dict[str, list[_Point]] = {}
     origin: float = MARGIN
@@ -356,8 +362,40 @@ def _cell(root: ET.Element, cell_id: str, label: str, zavisha_id: str, style: st
 
 def to_drawio(d: Diagram, audience: str, keep: ImportedView | None = None) -> str:
     """mxfile of the audience view: groups first (behind), then nodes, then edges; all cells absolute under parent 1.
-    `keep` is the existing file read back: positions moved there are kept (Ruling 1); None gives the plain layout."""
-    v, node_boxes, group_boxes, edges = _plan(d, audience, keep)
+    `keep` is the existing file read back: positions moved there are kept (Ruling 1); None gives the plain layout.
+
+    A kept layout is only used when the file it gives reads back with the same content as the plain one (so a box
+    never makes a node look like a member of a group it is not in): new elements go below the kept layout, else to
+    its right; failing both, the boxes of the elements read in the wrong group are dropped one round at a time
+    (they get computed positions), and as a last resort the plain layout is written."""
+    plain = _write(audience, *_plan(d, audience))
+    if keep is None:
+        return plain
+    from .diagram_import import read_drawio, same_content  # lazy: diagram_import must stay free of this module
+
+    want = read_drawio(plain)
+    place_of = {**{("n", n.zid): n.group for n in want.nodes}, **{("g", g.zid): g.parent for g in want.groups}}
+    attempts = [("below", frozenset()), ("right", frozenset())]
+    drop: frozenset[str] = frozenset()
+    tried = 0
+    while attempts and tried < len(place_of) + 3:
+        place, extra = attempts.pop(0)
+        tried += 1
+        out = _write(audience, *_plan(d, audience, keep, place, drop | extra))
+        got = read_drawio(out)
+        if same_content(got, want):
+            return out
+        wrong = {n.zid for n in got.nodes if place_of.get(("n", n.zid), n.group) != n.group}
+        wrong |= {g.zid for g in got.groups if place_of.get(("g", g.zid), g.parent) != g.parent}
+        wrong.discard(None)
+        if not attempts and wrong - drop:
+            drop = drop | frozenset(wrong)  # type: ignore[arg-type]
+            attempts.append(("below", frozenset()))
+    return plain
+
+
+def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: dict[str, _Box],
+           edges: list[EdgeGeometry]) -> str:
     par = _parents(v)
 
     mxfile = ET.Element("mxfile")

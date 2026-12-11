@@ -111,9 +111,11 @@ def _section_body(path: Path, mermaid: dict[str, str]) -> str:
     return "".join(parts) + "\n"
 
 
-def expected_output(path: Path, meta: dict, text: str) -> tuple[list[CheckResult], dict[Path, str], str | None]:
+def expected_output(path: Path, meta: dict, text: str,
+                    keep_layout: bool = True) -> tuple[list[CheckResult], dict[Path, str], str | None]:
     """Results of parsing and validating a diagram, and what `render` would write: the four text files and the
-    markdown text with the new `diagram` section. With any FAILED result, no files and no text."""
+    markdown text with the new `diagram` section. With any FAILED result, no files and no text. `keep_layout`
+    False gives the `.drawio` files in the plain layout (what the tables say, ignoring the existing files)."""
     path = Path(path)
     diagram_type = str(meta.get("diagram_type") or "")
     if diagram_type not in DIAGRAM_TYPES:
@@ -131,7 +133,7 @@ def expected_output(path: Path, meta: dict, text: str) -> tuple[list[CheckResult
     for audience, _ in VIEWS:
         out[files[f"{audience}.mmd"]] = mermaid[audience]
         target = files[f"{audience}.drawio"]
-        out[target] = to_drawio(d, audience, _read_view(target))
+        out[target] = to_drawio(d, audience, _read_view(target) if keep_layout else None)
     block = _section_body(path, mermaid)
     return results, out, _SECTION_RE.sub(lambda m: m.group(1) + block, text, count=1)
 
@@ -263,7 +265,7 @@ def _read_lf(path: Path) -> str | None:
 def _rendered(art: Artifact) -> list[CheckResult]:
     path = art.path
     text = _read_lf(path) or ""
-    results, files, new_text = expected_output(path, art.meta, text)
+    results, files, new_text = expected_output(path, art.meta, text, keep_layout=False)  # .drawio: content only
     if new_text is None:
         return results + [_result("diagram.rendered", CheckStatus.SKIPPED,
                                   "the diagram is invalid; the generated files were not compared", path)]

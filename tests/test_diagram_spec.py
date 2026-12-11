@@ -389,3 +389,54 @@ def test_sketch_block_must_parse(tmp_path):
     assert not (path.parent / "idea.mmd").exists()
     root2, ok = _sketch(tmp_path / "ok")
     assert _status(check_diagram_artifact(parse_artifact(ok), root2), "diagram.sketch-block") == [CheckStatus.PASSED]
+
+
+def _set_box(xml, zid, x, y):
+    root = ET.fromstring(xml)
+    for obj in root.iter("object"):
+        if obj.get("zavisha_id") == zid:
+            gm = obj.find("mxCell/mxGeometry")
+            gm.set("x", str(x))
+            gm.set("y", str(y))
+    return ET.tostring(root, encoding="unicode")
+
+
+def test_node_dragged_into_a_group_fails_rendered_and_reads_as_move(tmp_path):
+    from zavisha_core.diagram_import import diff_view, read_drawio
+    from zavisha_core.diagram_model import parse_diagram
+    root, path = _diagram(tmp_path)
+    render(path, root, None)
+    drawio = _generated(path)["tech.drawio"]
+    xml = drawio.read_text(encoding="utf-8")
+    sx, sy, sw, sh = _boxes(xml)["shop"]
+    xml = _set_box(xml, "user", sx + sw / 2 - 80, sy + sh - 65)  # centre inside the shop boundary
+    drawio.write_text(xml, encoding="utf-8")
+    res = [r for r in check_diagram_artifact(parse_artifact(path), root) if r.check_id == "diagram.rendered"]
+    assert [r.status for r in res] == [CheckStatus.FAILED] and "/diagram:import" in res[0].message
+    d, _ = parse_diagram(path, "data-flow")
+    diff = diff_view(d, "tech", read_drawio(xml))
+    assert [(c.action, c.element, c.key) for c in diff.changes] == [("move", "node", "user")]
+    render(path, root, None)  # render writes what the tables say: user leaves the group again
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.PASSED]
+
+
+def test_new_member_of_a_group_with_nodes_below_it_still_passes(tmp_path):
+    root, path = _diagram(tmp_path)
+    render(path, root, None)
+    kept = {}
+    for name in ("business.drawio", "tech.drawio"):
+        drawio = _generated(path)[name]
+        xml = drawio.read_text(encoding="utf-8")
+        sx, sy, sw, sh = _boxes(xml)["shop"]
+        xml = _set_box(xml, "user", sx, sy + sh + 40)  # under the group, inside its width
+        drawio.write_text(xml, encoding="utf-8")
+        kept[name] = _boxes(xml)["user"]
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.PASSED]
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        NODES[2], NODES[2] + "\n| pay | process | Payments | shop |  | ASSUMPTION |"), encoding="utf-8")
+    render(path, root, None)
+    assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.PASSED]
+    for name in ("business.drawio", "tech.drawio"):
+        boxes = _boxes(_generated(path)[name].read_text(encoding="utf-8"))
+        assert boxes["user"] == kept[name], name  # the hand layout survived, not the plain fallback
+        assert "pay" in boxes

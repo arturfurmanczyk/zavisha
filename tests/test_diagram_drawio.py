@@ -324,3 +324,27 @@ def test_kept_group_that_no_longer_encloses_its_member_is_recomputed():
     for member in ("a", "b", "inner"):
         mx, my, mw, mh = boxes[member]
         assert gx <= mx and gy <= my and mx + mw <= gx + gw and my + mh <= gy + gh, member
+
+
+def test_kept_render_never_puts_a_non_member_in_a_group():
+    from zavisha_core.diagram_drawio import _plan, _write
+    from zavisha_core.diagram_import import same_content
+    base = d([n("user", "actor"), n("app", group="shop"), n("db", "store", group="shop")],
+             [e("user", "app", "orders"), e("app", "db")], [g("shop", "boundary")])
+    xml = to_drawio(base, "tech")
+    sx, sy, sw, sh = boxes_by_zid(xml)["shop"]
+    hand = read_drawio(move(xml, "user", sx, sy + sh + 40))  # user sits under the group
+    grown = d(base.nodes + [n("pay", group="shop")], base.edges, base.groups)
+    want = read_drawio(to_drawio(grown, "tech"))
+    # new elements below the kept layout would stretch `shop` over `user`
+    assert not same_content(read_drawio(_write("tech", *_plan(grown, "tech", hand, "below"))), want)
+    out = to_drawio(grown, "tech", hand)
+    assert same_content(read_drawio(out), want)
+    assert boxes_by_zid(out)["user"] == (sx, sy + sh + 40, 160, 60)
+    # a node dragged into a group it is not in is put back by render (its box is dropped)
+    dragged = read_drawio(move(xml, "user", sx + PADX, sy + 35))
+    again = to_drawio(base, "tech", dragged)
+    assert same_content(read_drawio(again), read_drawio(xml))
+
+
+PADX = 20
