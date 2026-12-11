@@ -108,6 +108,10 @@ a personal name into a table or a label: an imported label with a person's name 
 
 ## 6. Render and check
 
+Before rendering, ask whether the other view's file (`<slug>.tech.drawio` after the business one, or the reverse)
+was edited too. If it was, offer `/diagram:import` for that file first: `render` never overwrites a `.drawio`
+whose edits are not in the tables yet.
+
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" render knowledge/diagrams/<slug>.md
 ```
@@ -119,7 +123,12 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagr
 For a sketch, render and check `knowledge/diagrams/sketches/<slug>.md` instead; the `EDIT-NNN` step above does
 not apply to it (a sketch keeps no sources).
 
-Show the output unchanged and keep the statuses. Read the source rows this way:
+Show the output unchanged and keep the statuses. `diagram.render-unimported` (`failed`) means a `.drawio` holds
+edits that were never imported; `render` wrote nothing for that view. Show the row unchanged and stop; offer
+`/diagram:import` for that file. Never pass `--force` (it discards those edits) unless the user says to discard
+them.
+
+Read the source rows this way:
 
 - `diagram.edit-source` (`unverified`): rows still sourced by an EDIT. Allowed in a draft; say a reviewer sees
   them as hand changes.

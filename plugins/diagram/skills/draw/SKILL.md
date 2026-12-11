@@ -108,8 +108,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagr
 
 `diagram.rendered` fails when the generated files differ from the tables. After you edited a table again, run
 `render` again, never edit the files. When the message says a `.drawio` file differs because someone edited it
-in draw.io, ask before running `render` (it would drop those edits) and offer `/diagram:import` to bring them
-into the tables.
+in draw.io, offer `/diagram:import` to bring those edits into the tables. `render` refuses to overwrite such a
+file: `diagram.render-unimported` (`failed`) means it wrote nothing for that view. Show the row unchanged, offer
+`/diagram:import`, and never pass `--force` (it discards those edits) unless the user says to discard them.
 
 Show the output unchanged and keep the statuses. Report `unverified` as it is.
 
@@ -120,8 +121,8 @@ draw.io import in Lucid), the `.mmd` files in VS Code (a Mermaid preview) or thr
 Lucid, and the `.png` and `.svg` pictures anywhere. Say that every `render` rebuilds the `.drawio` and `.mmd` files
 from the tables, but positions moved in draw.io are kept: the user may tidy the layout in the `.drawio` file
 and save it under the same name. Other hand edits (a renamed label, a new box or arrow, a box moved into another
-group) are not kept by `render`: `diagram.rendered` fails on them, and `/diagram:import` brings them back into the
-tables. Say that the diagram is a draft that a person approves.
+group) belong in the tables: `diagram.rendered` fails on them, `render` refuses to overwrite them, and
+`/diagram:import` brings them back into the tables. Say that the diagram is a draft that a person approves.
 
 ## Next steps
 

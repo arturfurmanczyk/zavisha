@@ -417,7 +417,10 @@ def test_node_dragged_into_a_group_fails_rendered_and_reads_as_move(tmp_path):
     d, _ = parse_diagram(path, "data-flow")
     diff = diff_view(d, "tech", read_drawio(xml))
     assert [(c.action, c.element, c.key) for c in diff.changes] == [("move", "node", "user")]
-    render(path, root, None)  # render writes what the tables say: user leaves the group again
+    refused = render(path, root, None)  # the move was never imported: render keeps the file
+    assert _status(refused, "diagram.render-unimported") == [CheckStatus.FAILED]
+    assert drawio.read_text(encoding="utf-8") == xml
+    render(path, root, None, force=True)  # forced, render writes what the tables say: user leaves the group
     assert _status(check_diagram_artifact(parse_artifact(path), root), "diagram.rendered") == [CheckStatus.PASSED]
 
 

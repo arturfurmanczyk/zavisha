@@ -327,11 +327,12 @@ def read_drawio(text: str) -> ImportedView:
 def same_content(a: ImportedView, b: ImportedView) -> bool:
     """Do two views show the same thing? Node keys, labels and groups; group keys, labels and parents; edge keys,
     ends and labels. Positions, sizes, waypoints, shapes, fills, dashes and draw.io cell ids are layout, as in
-    `diff_view`, and are ignored."""
+    `diff_view`, and are ignored; labels are compared as import would write them (spaces normalised, comment
+    markers removed)."""
     def content(v: ImportedView) -> tuple[list, list, list]:
-        return (sorted((key(n), n.label, n.group or "") for n in v.nodes),
-                sorted((key(g), g.label, g.parent or "") for g in v.groups),
-                sorted((e.zid or "", e.src, e.dst, e.label) for e in v.edges))
+        return (sorted((key(n), _clean(n.label), n.group or "") for n in v.nodes),
+                sorted((key(g), _clean(g.label), g.parent or "") for g in v.groups),
+                sorted((e.zid or "", e.src, e.dst, _clean(e.label)) for e in v.edges))
     return content(a) == content(b)
 
 

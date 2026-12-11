@@ -307,8 +307,45 @@ def _render_sketch(art: Artifact, renderer: PictureExporter | None) -> list[Chec
     return results
 
 
-def render(path: Path, root: Path, renderer: PictureExporter | None) -> list[CheckResult]:
-    """Render a diagram or a sketch. A diagram with any FAILED check writes nothing."""
+def _rendered_block(text: str, title: str) -> str | None:
+    """The Mermaid block of one view in the generated `diagram` section (what the last render wrote)."""
+    section = _SECTION_RE.search(text)
+    found = re.search(rf"###[ \t]+{re.escape(title)}[ \t]*\n\s*```mermaid[ \t]*\n(.*?)```", section.group(2),
+                      re.DOTALL) if section else None
+    return found.group(1) if found else None
+
+
+def _unimported(path: Path, text: str, plain: dict[Path, str]) -> list[str]:
+    """Views whose existing `.drawio` holds edits that were never imported: its content differs from every
+    reference, namely the last render of the view (its `.mmd` file, and the view's block in the generated `diagram`
+    section, which stays the last render when the `.mmd` itself was edited and imported) and the plain view of the
+    current tables. A reference that is missing or unreadable is skipped; an absent or unreadable `.drawio` has
+    nothing to protect."""
+    files = _files(path)
+    refused = []
+    for audience, title in VIEWS:
+        target = files[f"{audience}.drawio"]
+        existing = _read_view(target)
+        if existing is None:
+            continue
+        references = []
+        for mmd in (_read_lf(files[f"{audience}.mmd"]), _rendered_block(text, title)):
+            if mmd is None:
+                continue
+            try:
+                references.append(read_mermaid(mmd))
+            except Exception:  # noqa: BLE001 - an unreadable reference is skipped
+                pass
+        if target in plain:
+            references.append(read_drawio(plain[target]))
+        if references and not any(same_content(existing, ref) for ref in references):
+            refused.append(audience)
+    return refused
+
+
+def render(path: Path, root: Path, renderer: PictureExporter | None, force: bool = False) -> list[CheckResult]:
+    """Render a diagram or a sketch. A diagram with any FAILED check writes nothing. A view whose `.drawio` holds
+    edits that were never imported is not written (FAILED `diagram.render-unimported`) unless `force`."""
     path = Path(path)
     art = parse_artifact(path) if path.is_file() else None
     if art is None:
@@ -325,6 +362,15 @@ def render(path: Path, root: Path, renderer: PictureExporter | None) -> list[Che
     results, files, new_text = expected_output(path, art.meta, text)
     if new_text is None:
         return results
+    refused = [] if force else _unimported(path, text, expected_output(path, art.meta, text, keep_layout=False)[1])
+    names = _files(path)
+    for audience in refused:
+        drawio = names[f"{audience}.drawio"]
+        for skipped in (drawio, names[f"{audience}.mmd"]):
+            files.pop(skipped, None)
+        results.append(_result("diagram.render-unimported", CheckStatus.FAILED,
+                               f"{drawio.name} has edits that are not in the tables yet; bring them back with "
+                               "/diagram:import (or render with --force to discard them)", drawio))
     for target, content in files.items():
         _atomic_write(target, content)
     if new_text != text:
@@ -334,9 +380,11 @@ def render(path: Path, root: Path, renderer: PictureExporter | None) -> list[Che
     if renderer is None:
         results.append(_result("diagram.picture", CheckStatus.SKIPPED, _NO_RENDERER, path))
         return results
-    names = _files(path)
     ext = "mmd" if renderer.name == MERMAID_CLI else "drawio"
-    jobs = [(names[f"{a}.{ext}"], path.parent / f"{path.stem}.{a}.{pic}") for a, _ in VIEWS for pic in ("png", "svg")]
+    jobs = [(names[f"{a}.{ext}"], path.parent / f"{path.stem}.{a}.{pic}") for a, _ in VIEWS if a not in refused
+            for pic in ("png", "svg")]
+    if not jobs:
+        return results
     results.append(_pictures(renderer, jobs))
     return results
 

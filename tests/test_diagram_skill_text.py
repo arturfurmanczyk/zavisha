@@ -362,3 +362,16 @@ def test_import_passes_the_count_it_showed():  # final review M6, M5, I2, I3
     assert "comment markers removed" in flat
     assert "shapes" in flat and "colours" in flat  # both are layout only
     assert "when at least one change would be applied" in flat
+
+
+def test_render_unimported_is_shown_and_never_forced():  # final review I1
+    for skill in (IMPORT, DRAW):
+        flat = _flat(skill / "SKILL.md")
+        assert "`diagram.render-unimported`" in flat
+        assert "--force" in flat and "never pass `--force`" in flat.lower()
+        assert "/diagram:import" in flat
+    imp = _flat(IMPORT / "SKILL.md")
+    assert imp.index("other view") < imp.index('diagram.py" render')
+    draw = _flat(DRAW / "SKILL.md")
+    assert "Other hand edits (a renamed label, a new box or arrow, a box moved into another group) are not kept" \
+        not in draw

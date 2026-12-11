@@ -432,3 +432,64 @@ def test_edits_register_has_frontmatter_for_gate_b1(tmp_path, capsys):  # M7
     results = run_b1(root, [edits], None)
     assert not [r for r in results if r.check_id == "artifact.parse"]
     assert not [r for r in results if r.status is CheckStatus.ERROR]
+
+
+# --- I1: render never drops hand edits that were never imported --------------------------------------------
+
+def test_render_refuses_over_unimported_edits(tmp_path, capsys):  # the reviewer's lost-tech-rename case
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business, tech = path.parent / "of.business.drawio", path.parent / "of.tech.drawio"
+    _replace(business, 'label="Orders DB"', 'label="Order store"')
+    _replace(tech, 'label="Payment gateway"', 'label="PSP"')
+    tech_mmd = (path.parent / "of.tech.mmd").read_bytes()
+    assert cli.main(["import", str(business), "--apply", "--root", str(root)]) == 0
+    capsys.readouterr()
+    assert cli.main(["render", str(path), "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "diagram.render-unimported" in out
+    assert "of.tech.drawio has edits that are not in the tables yet; bring them back with /diagram:import " \
+           "(or render with --force to discard them)" in out
+    assert 'label="PSP"' in tech.read_text(encoding="utf-8")  # the tech rename is kept
+    assert (path.parent / "of.tech.mmd").read_bytes() == tech_mmd  # nothing written for that view
+    assert "Order store" in (path.parent / "of.business.mmd").read_text(encoding="utf-8")
+
+
+def test_render_after_import_of_the_edited_view_passes(tmp_path, capsys):
+    from zavisha_core.diagram_import import read_drawio, read_mermaid, same_content
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    business, tech = path.parent / "of.business.drawio", path.parent / "of.tech.drawio"
+    _replace(business, 'label="Orders DB"', 'label="Order store"')
+    old_tech_mmd = (path.parent / "of.tech.mmd").read_text(encoding="utf-8")
+    assert same_content(read_drawio(tech.read_text(encoding="utf-8")), read_mermaid(old_tech_mmd))
+    assert cli.main(["import", str(business), "--apply", "--root", str(root)]) == 0
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    for view in ("business", "tech"):
+        drawio = read_drawio((path.parent / f"of.{view}.drawio").read_text(encoding="utf-8"))
+        assert same_content(drawio, read_mermaid((path.parent / f"of.{view}.mmd").read_text(encoding="utf-8")))
+        assert "Order store" in (path.parent / f"of.{view}.drawio").read_text(encoding="utf-8")
+    assert cli.main(["check", str(path), "--root", str(root)]) == 0
+
+
+def test_render_force_overwrites_unimported_edits(tmp_path, capsys):
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    tech = path.parent / "of.tech.drawio"
+    _replace(tech, 'label="Payment gateway"', 'label="PSP"')
+    assert cli.main(["render", str(path), "--root", str(root)]) == 1
+    assert 'label="PSP"' in tech.read_text(encoding="utf-8")
+    assert cli.main(["render", str(path), "--force", "--root", str(root)]) == 0
+    text = tech.read_text(encoding="utf-8")
+    assert 'label="PSP"' not in text and 'label="Payment gateway"' in text
+
+
+def test_render_accepts_a_drawio_that_matches_the_new_tables(tmp_path, capsys):
+    cli = _cli()
+    root, path = _grouped(cli, tmp_path)
+    tech = path.parent / "of.tech.drawio"
+    _replace(tech, 'label="Payment gateway"', 'label="PSP"')  # the same change made in the tables by hand
+    _replace(path, "| pay | external | Payment gateway |", "| pay | external | PSP |")
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert "PSP" in (path.parent / "of.tech.mmd").read_text(encoding="utf-8")
+    assert 'label="PSP"' in tech.read_text(encoding="utf-8")
