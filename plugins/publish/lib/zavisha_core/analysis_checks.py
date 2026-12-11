@@ -17,7 +17,7 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .gates import _language, _terms_in
 from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, table_rows,
                                theme_ids)
-from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, source_kind, source_text,
+from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, SOURCE_KINDS, source_kind, source_text,
                      transcript_sources)
 from .results import CheckResult, CheckStatus
 
@@ -751,10 +751,16 @@ def parse_breadth(text: str) -> tuple[int, int, dict[str, int]] | None:
     return int(m.group(1)), int(m.group(2)), {k: v for k, v in kinds.items() if v}
 
 
-def _refs(cell: str) -> list[tuple[str, str | None, str | None]]:
-    """Distinct `(id, kind, name)` source references of a cell, in order (`kind`/`name`: page/sheet/slide)."""
-    seen = dict.fromkeys((m.group("id"), m.group("kind"), m.group("name")) for m in SOURCE_REF_RE.finditer(cell))
+def _refs(cell: str) -> list[tuple[str, str | None, str | None, bool]]:
+    """Distinct `(id, kind, name, quoted)` source references of a cell, in order (`kind`/`name`: page/sheet/slide;
+    `quoted`: a verbatim quote follows the reference)."""
+    seen = dict.fromkeys((m.group("id"), m.group("kind"), m.group("name"),
+                          any(m.group(g) for g in ("q1", "q2", "q3"))) for m in SOURCE_REF_RE.finditer(cell))
     return list(seen)
+
+
+def _label(ref: tuple) -> str:
+    return ref[0] + (f"#{ref[1]}-{ref[2]}" if ref[1] else "")
 
 
 def _is_picture_ref(ref: tuple, root: Path) -> bool:
@@ -763,7 +769,7 @@ def _is_picture_ref(ref: tuple, root: Path) -> bool:
 
 def _ref_missing(ref: tuple, root: Path) -> str | None:
     """Why the reference does not resolve (None: it does). A page of a picture source is an image file."""
-    sid, kind, name = ref
+    sid, _, name, _ = ref
     if _is_picture_ref(ref, root):
         return None if picture_page_exists(sid, str(name), root) else f"{sid} has no image for page {name}"
     text, problem = source_text(sid, root)
@@ -794,7 +800,10 @@ def _source_kinds(sources: list, root: Path, path: Path) -> list[CheckResult]:
     for s in sources:
         sid, given = _plain(s.cells[0]), _plain(_cell(s, "Kind")).lower()
         derived = source_kind(sid, root)
-        if derived is None:
+        if given not in SOURCE_KINDS:
+            found.append(_r("analysis.source-kind", CheckStatus.FAILED,
+                            f"{sid}: Kind '{given}' is not one of {', '.join(SOURCE_KINDS)}", _loc(s)))
+        elif derived is None:
             found.append(_r("analysis.source-kind", CheckStatus.UNVERIFIED,
                             f"{sid}: no entry in sources/manifest.yml, so its kind cannot be derived", _loc(s)))
         elif given != derived:
@@ -806,8 +815,13 @@ def _source_kinds(sources: list, root: Path, path: Path) -> list[CheckResult]:
 def _source_duplicates(sources: list, root: Path, path: Path) -> list[CheckResult]:
     ids = {_plain(s.cells[0]) for s in sources}
     found = []
+    seen: set[str] = set()
     for s in sources:
         sid = _plain(s.cells[0])
+        if sid in seen:
+            found.append(_r("analysis.source-duplicate", CheckStatus.FAILED,
+                            f"{sid} is listed more than once; N counts rows", _loc(s)))
+        seen.add(sid)
         if not sid.startswith("INT-"):
             continue
         recorded = transcript_sources(sid, root)
@@ -824,6 +838,7 @@ def _source_duplicates(sources: list, root: Path, path: Path) -> list[CheckResul
 
 def _theme_evidence(themes: list, listed: set[str], root: Path, path: Path) -> list[CheckResult]:
     known_themes: set[str] | None = None
+    own = {_plain(t.cells[0]) for t in themes}
     cache: dict[tuple, str | None] = {}
     found = []
     for t in themes:
@@ -841,12 +856,14 @@ def _theme_evidence(themes: list, listed: set[str], root: Path, path: Path) -> l
                     cache[ref] = _ref_missing(ref, root)
                 if cache[ref]:
                     problems.append(f"{part} cites {ref[0]}, which does not resolve ({cache[ref]})")
+                elif not ref[3] and not _is_picture_ref(ref, root):
+                    problems.append(f"{_label(ref)}: a text source needs a verbatim quote")
         for part in ("Evidence", "Against"):
             for thm in dict.fromkeys(_THM_REF_RE.findall(SOURCE_REF_RE.sub(" ", _cell(t, part)))):
                 if known_themes is None:
-                    known_themes = set(theme_ids(root / "knowledge"))
-                if thm == tid:
-                    problems.append(f"{part} cites the theme itself")
+                    known_themes = set(theme_ids(root / "knowledge")) - own
+                if thm in own:
+                    problems.append(f"{part} cites {thm}, a theme of this file; only an earlier round's theme counts")
                 elif thm not in known_themes:
                     problems.append(f"{part} cites {thm}, which is not a theme in knowledge/analysis/research")
         found += [_r("analysis.theme-evidence", CheckStatus.FAILED, f"{tid}: {p}", _loc(t)) for p in problems]

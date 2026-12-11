@@ -1010,13 +1010,72 @@ def test_source_duplicate_without_sources_frontmatter_unverified(tmp_path):
 
 
 def test_theme_evidence_missing_source_fails(tmp_path):
-    cases = {"S-009": '"x"', "S-003": '"x"', "": ""}
-    for i, (sid, quote) in enumerate(cases.items()):
+    ghost = SOURCE_ROWS + ["| S-009 | document | listed but absent |"]
+    cases = [("S-009", ghost), ("S-009", SOURCE_ROWS), ("S-003", SOURCE_ROWS), ("", SOURCE_ROWS)]
+    for i, (sid, rows) in enumerate(cases):
         root = tmp_path / str(i)
-        evidence = f"{sid}#page-1 {quote}" if sid else ""
+        evidence = f'{sid}#page-1 "x"' if sid else ""
         path = _research(root, themes=(_theme(evidence=evidence, breadth="1 of 3: 1 document"),),
-                         int_sources="[S-009]")
-        assert CheckStatus.FAILED in _statuses(_run(path, root), "analysis.theme-evidence"), sid
+                         sources=rows, int_sources="[S-009]")
+        found = _msgs(_run(path, root), "analysis.theme-evidence")
+        assert [st for st, _ in found] == [CheckStatus.FAILED], (i, found)
+    root = tmp_path / "listed"
+    path = _research(root, themes=(_theme(evidence='S-009#page-1 "x"', breadth="1 of 4: 1 document"),),
+                     sources=ghost, int_sources="[S-009]")
+    assert "does not resolve" in _msgs(_run(path, root), "analysis.theme-evidence")[0][1]
+
+
+def test_bare_text_reference_fails(tmp_path):
+    theme = _theme(evidence="INT-001@09:59:59; S-001#page-99")
+    found = _msgs(_run(_research(tmp_path, themes=(theme,), int_sources="[S-009]"), tmp_path),
+                  "analysis.theme-evidence")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] * 2 and "verbatim quote" in found[0][1]
+    against = _theme(against="S-001#page-1")
+    assert CheckStatus.FAILED in _statuses(_run(_research(tmp_path / "b", themes=(against,),
+                                                          int_sources="[S-009]"), tmp_path / "b"),
+                                           "analysis.theme-evidence")
+
+
+def test_picture_plus_bare_text_ref_not_passed(tmp_path):
+    rows = ["| S-004 | picture | x |", "| S-001 | document | x |"]
+    theme = _theme(evidence="S-004#page-2 a whiteboard; S-001#page-1", breadth="2 of 2: 1 picture, 1 document")
+    path = _research(tmp_path, themes=(theme,), sources=rows, int_sources="[S-009]")
+    (tmp_path / "sources" / "S-004" / "S-004-p2.png").write_bytes(b"png")
+    assert _statuses(_run(path, tmp_path), "analysis.theme-evidence") == [CheckStatus.FAILED]
+
+
+def test_source_kind_outside_allowed_values_fails(tmp_path):
+    rows = SOURCE_ROWS[:1] + ["| S-001 | pdf | x |", "| S-777 | report | no manifest entry |"]
+    found = _msgs(_run(_research(tmp_path, sources=rows, int_sources="[S-009]"), tmp_path), "analysis.source-kind")
+    assert [s for s, _ in found] == [CheckStatus.FAILED, CheckStatus.FAILED]
+
+
+def test_source_listed_twice_fails(tmp_path):
+    rows = SOURCE_ROWS + ["| S-001 | document | again |"]
+    found = _msgs(_run(_research(tmp_path, sources=rows, int_sources="[S-009]"), tmp_path), "analysis.source-duplicate")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "S-001" in found[0][1]
+
+
+def test_theme_of_same_file_is_not_a_cited_theme(tmp_path):
+    rows = [_theme(), _theme(id="THM-002", evidence='THM-001; S-001#page-1 "no delivery date"',
+                             breadth="1 of 3: 1 document")]
+    path = _research(tmp_path, themes=rows, int_sources="[S-009]")
+    found = _msgs(_run(path, tmp_path), "analysis.theme-evidence")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "THM-002" in found[0][1]
+
+
+def test_two_research_rounds_may_list_the_same_interview(tmp_path):
+    from zavisha_core.knowledge_checks import check_dead_refs, check_unique_ids
+    first = _research(tmp_path, int_sources="[S-009]")
+    second = _make(tmp_path, "research-synthesis", slug="second")
+    _replace_line(second, "| <source>", ["| INT-001 | interview | again |"])
+    _replace_line(second, "| THM-NNN", [_theme(id="THM-002", evidence='INT-001@00:12:40 "orders ship late"',
+                                                breadth="1 of 1: 1 interview")])
+    assert first != second
+    assert [r.status for r in check_unique_ids(tmp_path / "knowledge")] == [CheckStatus.PASSED]
+    assert [r.status for r in check_dead_refs(tmp_path / "knowledge")] == [CheckStatus.PASSED]
+    _replace_line(second, "| INT-001 | interview", ["| INT-077 | interview | gone |"])
+    assert CheckStatus.FAILED in [r.status for r in check_dead_refs(tmp_path / "knowledge")]
 
 
 def test_picture_only_theme_unverified(tmp_path):

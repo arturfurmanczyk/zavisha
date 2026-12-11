@@ -126,7 +126,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                 in_table = True
                 header = cells
                 texts = cells
-            elif definitions and cells and ID_RE.fullmatch(_plain(cells[0])):
+            elif (definitions and cells and ID_RE.fullmatch(_plain(cells[0]))
+                  and not (section == "sources" and path.parent.name == "research")):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             elif include_all and cells:
