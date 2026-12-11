@@ -18,6 +18,7 @@ New plugin `prototype` 0.1.0 (phase 1). The five other plugins and the marketpla
 
 - `scripts/install.ps1` and `scripts/update.ps1` list the `prototype` plugin.
 - `tests/test_manifests.py` expects six plugins and `tests/test_session_check.py` counts six plugins in its hook and plugin checks.
+- Eval engine: `parse_verdict` also accepts a judge answer that reasons in prose and ends with the agreed `{"verdict", "reason"}` object (a closing fence is tolerated); the last such object counts. An answer with no valid object at its end is still an `error` vote. Stored batch votes are parsed again on the next `grade`, so no new request is needed for them.
 
 ### Documentation
 

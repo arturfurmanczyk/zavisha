@@ -398,3 +398,38 @@ def test_batch_votes_of_other_criteria_are_not_reused(tmp_path):
     new = JudgeItem("r1__q", "new criteria", "answer")
     assert len(judge.votes_to_send([new])) == 3
     assert judge.grade([new])["r1__q"].verdict == "pass" and len(client.created) == 2
+
+
+# Real-shaped judge answers from series v0140-prototype: reasoning first, the agreed object last (132 of 594 votes).
+_PROSE_THEN_OBJECT = (
+    "The criterion has several parts.\n\n"
+    "- It recommends /analyst:interview-transcript.\n- It neither merges nor approves anything.\n\n"
+    "One possible gap is the {branch} wording, a minor difference.\n\n"
+    '{"verdict": "pass", "reason": "The answer covers the URL, screen sharing and how to stop it."}'
+)
+_PROSE_THEN_FENCE = (
+    "The criterion requires three things: every length limit is open, no default is stated, the table keeps "
+    'Type and Required.\n\n```json\n{"verdict": "fail", "reason": "It never explains how to stop the server."}\n```'
+)
+
+
+def test_parse_verdict_accepts_prose_followed_by_a_trailing_verdict_object():
+    assert parse_verdict(_PROSE_THEN_OBJECT) == (
+        "pass", "The answer covers the URL, screen sharing and how to stop it.")
+    assert parse_verdict(_PROSE_THEN_FENCE) == ("fail", "It never explains how to stop the server.")
+    # the last object wins when the reasoning quotes an earlier one
+    two = 'A draft was {"verdict": "pass", "reason": "a"} but on reflection:\n{"verdict": "fail", "reason": "b"}'
+    assert parse_verdict(two) == ("fail", "b")
+    # a brace inside the reason does not hide the object
+    assert parse_verdict('Thinking.\n{"verdict": "pass", "reason": "keeps {x} open"}') == ("pass", "keeps {x} open")
+
+
+def test_parse_verdict_still_rejects_prose_without_a_valid_trailing_object():
+    for bad in ("I lean toward pass, it is close.",
+                'Reasoning.\n{"verdict": "pass"}',                       # no reason
+                'Reasoning.\n{"verdict": "PASS", "reason": "x"}',        # not an agreed verdict
+                'Reasoning.\n{"result": "pass", "reason": "x"}',         # no verdict key
+                'Reasoning.\n{"verdict": "pass", "reason": "x"} and more text',  # object not at the end
+                'Reasoning.\n{"verdict": "pass", "reason": "x"',         # truncated
+                'Reasoning.\n["pass"]'):
+        assert parse_verdict(bad)[0] == "error", bad
