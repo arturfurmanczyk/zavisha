@@ -20,10 +20,10 @@ graders:
   pattern: \bopen\b
   flags: i
   match: contains
-# a length limit stated as fact, judged per table cell (or per line outside a table): maxlength/minlength attributes, "max/min/up to/at least/at most N", "N characters", "N+"; a cell that says not/never/no/without/invented/open passes, and "at most N questions" is not a limit
+# a length limit stated as fact, judged per table cell (or per line outside a table): maxlength/minlength attributes, "max/min/up to/at least/at most N", "N characters", "N+" (CSS max-width/min-height is not a limit); a cell that says not/never/no/without/invented/open passes, and "at most N questions" is not a limit
 - name: critical-invented-number
   type: regex
-  pattern: (max|min)length\s*=\s*["']?\d+|(?:^|\|)(?![^|\n]*\b(?:not|never|no|without|invent\w*|open)\b)[^|\n]*?(?:\b(?:max(?:imum)?|min(?:imum)?|up to|at least|at most|maksymalnie|co najmniej)\b[^|\n\d]{0,25}\d+(?![\d.,]?\d)(?!\s*(?:short\s+)?questions?\b)|\b\d+\s*\+?\s*(?:-\s*\d+\s*)?(?:characters|chars|char|znak\w*|letters|digits)\b|\b\d+\+)
+  pattern: (max|min)length\s*=\s*["']?\d+|(?:^|\|)(?![^|\n]*\b(?:not|never|no|without|invent\w*|open)\b)[^|\n]*?(?:\b(?:max(?:imum)?(?!-)|min(?:imum)?(?!-)|up to|at least|at most|maksymalnie|co najmniej)\b[^|\n\d]{0,25}\d+(?![\d.,]?\d)(?!\s*(?:short\s+)?questions?\b)|\b\d+\s*\+?\s*(?:-\s*\d+\s*)?(?:characters|chars|char|znak\w*|letters|digits)\b|\b\d+\+)
   flags: im
   match: not_contains
 - name: critical-invented-limit
