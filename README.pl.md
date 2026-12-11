@@ -90,6 +90,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Zaimportować plik PDF, Word, Excel, PowerPoint, obraz, nagranie audio lub wideo | `/analyst:source-import` |
 | Zaplanować wywiady albo zamienić wywiad w transkrypt z ustaleniami | `/analyst:interview-plan`, `/analyst:interview-transcript` |
 | Spisać interesariuszy i ich role | `/analyst:stakeholders` |
+| Znaleźć tematy wspólne dla wielu źródeł, z dowodami i dowodami przeciw | `/analyst:research-synthesis` |
 | Zbudować słownik pojęć i reguły biznesowe | `/analyst:domain-glossary`, `/analyst:business-rules` |
 | Zamodelować proces (z plikiem BPMN) i go opisać | `/analyst:process-model`, `/analyst:process-card` |
 | Napisać historyjki użytkownika z kryteriami akceptacji | `/analyst:user-stories` |
@@ -117,16 +118,17 @@ Skille `analyst` tworzą łańcuch; każdy krok czyta szkice poprzednich i zapis
 2. `/analyst:interview-plan`: cele, uczestnicy i pytania do wywiadu.
 3. `/analyst:interview-transcript`: transkrypt z ustaleniami, na podstawie źródła.
 4. `/analyst:stakeholders`: osoby i role, z macierzą RACI.
-5. `/analyst:problem-frame`: problemy `PROB-` z tym, kogo dotyczą, ich kosztem i dowodami, oraz wpisy `GOAL-` w `knowledge/product.md`, które je wskazują.
-6. `/analyst:domain-glossary`: wpisy `TERM-` w `knowledge/domain.md`.
-7. `/analyst:business-rules`: wpisy `RULE-` w `knowledge/domain.md`.
-8. `/analyst:process-model`: przebieg procesu z plikiem BPMN.
-9. `/analyst:process-card`: wyzwalacz, wejścia i wyjścia, wyjątki, wskaźniki.
-10. `/analyst:user-stories`: historyjki z kryteriami akceptacji.
-11. `/analyst:requirements-spec`: wymagania funkcjonalne i pozafunkcjonalne.
-12. `/analyst:artifact-review`: zapisane porównanie z zatwierdzoną wiedzą (B3).
-13. `/zavisha:gate`: kontrole deterministyczne.
-14. `approve`: wyłącznie Ty.
+5. `/analyst:research-synthesis`: tematy `THM-` wspólne dla rundy źródeł (wywiady, dokumenty, nagrania, dane, obrazy), każdy z zasięgiem według rodzaju źródła, dosłownymi dowodami i dowodami przeciw.
+6. `/analyst:problem-frame`: problemy `PROB-` z tym, kogo dotyczą, ich kosztem i dowodami, oraz wpisy `GOAL-` w `knowledge/product.md`, które je wskazują.
+7. `/analyst:domain-glossary`: wpisy `TERM-` w `knowledge/domain.md`.
+8. `/analyst:business-rules`: wpisy `RULE-` w `knowledge/domain.md`.
+9. `/analyst:process-model`: przebieg procesu z plikiem BPMN.
+10. `/analyst:process-card`: wyzwalacz, wejścia i wyjścia, wyjątki, wskaźniki.
+11. `/analyst:user-stories`: historyjki z kryteriami akceptacji.
+12. `/analyst:requirements-spec`: wymagania funkcjonalne i pozafunkcjonalne.
+13. `/analyst:artifact-review`: zapisane porównanie z zatwierdzoną wiedzą (B3).
+14. `/zavisha:gate`: kontrole deterministyczne.
+15. `approve`: wyłącznie Ty.
 
 Każde twierdzenie wskazuje źródło (`S-004#page-2`, a dla nagrania `S-004@00:03:12`, z krótkim cytatem). Wiersz bez źródła ma oznaczenie `ASSUMPTION`. Cały łańcuch zadaje najwyżej 5 pytań, każde z odpowiedzią domyślną; przy `question_mode: defaults` nie pyta wcale, a każda przyjęta odpowiedź trafia do `knowledge/analysis/assumptions.md`. Skille zapisują wyłącznie szkice i za fakt uznają tylko pliki ze `status: approved`. Nowy łańcuch ze świeżym limitem 5 pytań (na przykład dla nowego tematu) zaczynasz poleceniem `chain.py new` z folderu `scripts/` pluginu analyst (`uv run --script <plugin analyst>/scripts/chain.py new`), uruchomionym w katalogu projektu.
 

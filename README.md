@@ -91,6 +91,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Import a PDF, Word, Excel, PowerPoint, image, audio or video file | `/analyst:source-import` |
 | Plan interviews, or turn an interview into a transcript with findings | `/analyst:interview-plan`, `/analyst:interview-transcript` |
 | List stakeholders and their roles | `/analyst:stakeholders` |
+| Find themes shared by many sources, with evidence and evidence against | `/analyst:research-synthesis` |
 | Build the glossary and the business rules | `/analyst:domain-glossary`, `/analyst:business-rules` |
 | Model a process (with a BPMN file) and describe it | `/analyst:process-model`, `/analyst:process-card` |
 | Write user stories with acceptance criteria | `/analyst:user-stories` |
@@ -118,16 +119,17 @@ The `analyst` skills form a chain; each step reads the drafts of the previous on
 2. `/analyst:interview-plan`: goals, participants and questions for an interview.
 3. `/analyst:interview-transcript`: a transcript with findings, from a source.
 4. `/analyst:stakeholders`: people and roles, with a RACI.
-5. `/analyst:problem-frame`: `PROB-` problems with who, cost and evidence, and the `GOAL-` entries in `knowledge/product.md` that cite them.
-6. `/analyst:domain-glossary`: `TERM-` entries in `knowledge/domain.md`.
-7. `/analyst:business-rules`: `RULE-` entries in `knowledge/domain.md`.
-8. `/analyst:process-model`: the flow, with a BPMN file.
-9. `/analyst:process-card`: trigger, inputs and outputs, exceptions, KPIs.
-10. `/analyst:user-stories`: stories with acceptance criteria.
-11. `/analyst:requirements-spec`: functional and non-functional requirements.
-12. `/analyst:artifact-review`: a recorded comparison with approved knowledge (B3).
-13. `/zavisha:gate`: the deterministic checks.
-14. `approve`: only you.
+5. `/analyst:research-synthesis`: `THM-` themes across a round of sources (interviews, documents, recordings, data, pictures), each with its breadth by source kind, verbatim evidence and the evidence against.
+6. `/analyst:problem-frame`: `PROB-` problems with who, cost and evidence, and the `GOAL-` entries in `knowledge/product.md` that cite them.
+7. `/analyst:domain-glossary`: `TERM-` entries in `knowledge/domain.md`.
+8. `/analyst:business-rules`: `RULE-` entries in `knowledge/domain.md`.
+9. `/analyst:process-model`: the flow, with a BPMN file.
+10. `/analyst:process-card`: trigger, inputs and outputs, exceptions, KPIs.
+11. `/analyst:user-stories`: stories with acceptance criteria.
+12. `/analyst:requirements-spec`: functional and non-functional requirements.
+13. `/analyst:artifact-review`: a recorded comparison with approved knowledge (B3).
+14. `/zavisha:gate`: the deterministic checks.
+15. `approve`: only you.
 
 Every claim cites its source (`S-004#page-2`, or `S-004@00:03:12` for a recording, with a short quote). A row without a source is marked `ASSUMPTION`. The whole chain asks at most 5 questions, each with a default; with `question_mode: defaults` it asks none, and every accepted answer is recorded in `knowledge/analysis/assumptions.md`. The skills write drafts only and treat only `status: approved` files as fact. To start a new chain with a fresh budget of 5 questions (for example for a new topic), run `chain.py new` from the analyst plugin's `scripts/` folder (`uv run --script <analyst plugin>/scripts/chain.py new`) in the project root.
 

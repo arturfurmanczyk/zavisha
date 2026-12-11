@@ -8,7 +8,8 @@ REPO = Path(__file__).resolve().parents[1]
 SKILLS_DIR = REPO / "plugins" / "analyst" / "skills"
 
 # source-import predates the chain: it only imports files and neither asks questions nor writes artifacts.
-CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "problem-frame", "domain-glossary",
+CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "research-synthesis", "problem-frame",
+                "domain-glossary",
                 "business-rules", "process-model", "process-card", "user-stories", "requirements-spec",
                 "artifact-review"]
 ALL_SKILLS = ["source-import"] + CHAIN_SKILLS
@@ -199,3 +200,56 @@ def test_problem_frame_reopen_and_approved_slug():
 def test_problem_frame_cites_themes():
     text = _text("problem-frame")
     assert "THM-" in text and "/analyst:research-synthesis" in text
+
+
+RESEARCH_SYNTHESIS_DESCRIPTION = (
+    "Zavisha workshop (the user may write Zawisza). Synthesise a research round across sources (interview "
+    "transcripts, documents, recordings, data exports, pictures) into THM- themes with breadth by source kind, "
+    "verbatim evidence and evidence against, in knowledge/analysis/research/<slug>.md (synteza badań, wspólne "
+    "tematy, dowody z wielu źródeł). Use when the user runs /analyst:research-synthesis or has several sources to "
+    "compare before framing problems. Do not use to write problems, goals or solutions, to settle a contradiction "
+    "between sources, for statistics or market research, or to approve the theme map.")
+
+
+def test_research_synthesis_text():
+    text = _text("research-synthesis")
+    flat = _flat("research-synthesis")
+    desc = _description(text)
+    assert desc == RESEARCH_SYNTHESIS_DESCRIPTION
+    last = desc.split(". ")[-1]
+    assert last.startswith("Do not use")
+    assert "problems, goals or solutions" in last and "settle a contradiction" in last
+    assert "approve the theme map" in last
+    assert "analysis_new.py\" research-synthesis --slug" in text
+    assert "--skill research-synthesis" in text
+    for phrase in ("relation", "observation", "Against", "DISC-", "no data", "knowledge/domain.md",
+                   "all sources not yet synthesised", "analysis.source-kind", "analysis.source-duplicate",
+                   "analysis.theme-evidence", "analysis.theme-breadth", "analysis.theme-not-conclusion"):
+        assert phrase in text, phrase
+    # The five kinds, derived from the source; notes kept as a document count as a document.
+    assert "interview | document | recording | data | picture" in text
+    assert "Interview notes kept as a document count as `document`" in flat
+    # A recording with a transcript enters once, as the INT-, never also as its S-.
+    dup = flat[flat.index("enters once"):][:300]
+    assert "INT-" in dup and "S-" in dup
+    # Only the interviewee's relation/observation findings are evidence.
+    assert "never a `conclusion` or `proposal`" in flat
+    assert "`Analyst` or `Interviewer`" in flat
+    # Pictures are described, not quoted, and never the only evidence.
+    assert "without quotation marks" in flat and "never the only evidence" in flat
+    # Earlier rounds: cite the theme, never copy; an approved round is never edited.
+    assert "cite it instead of" in flat
+    assert "is approved, pick a new slug" in flat
+    # `status: approved` appears only in a "Never set" sentence.
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", flat) if "status: approved" in s]
+    assert sentences and all("Never set" in s for s in sentences), sentences
+    assert (text.index("## 0.") < text.index("## 1.") < text.index("## 2.") < text.index("## 3.")
+            < text.index("## 4.") < text.index("## 5.") < text.index("## 6.") < text.index("## Next steps")
+            < text.index("## Hard rules"))
+    nxt = text[text.index("## Next steps"):text.index("## Hard rules")]
+    assert "/analyst:problem-frame" in nxt and "/zavisha:approve" in nxt and "/analyst:research-synthesis" in nxt
+    rules = text[text.index("## Hard rules"):]
+    for rule in ("Never count a source with no evidence row toward a theme", "Never drop evidence against a theme",
+                 "Never write a problem, a goal or a solution as a theme", "Never settle a contradiction",
+                 "Never write a personal name", "Never edit an approved"):
+        assert rule in rules, rule
