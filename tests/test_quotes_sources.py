@@ -98,3 +98,52 @@ def test_transcript_findings_and_sources(tmp_path):
         encoding="utf-8")
     assert transcript_findings("INT-002", tmp_path) == [(760, "relation", "ROLE-002")]
     assert transcript_sources("INT-002", tmp_path) == ["S-005"]
+
+
+def _image_manifest(root, entry_id, files):
+    (root / "sources").mkdir(parents=True, exist_ok=True)
+    listed = "".join(f"\n    - {f}" for f in files)
+    (root / "sources" / "manifest.yml").write_text(
+        f"sources:\n- id: {entry_id}\n  kind: image\n  files:{listed}\n", encoding="utf-8")
+    for f in files:
+        (root / "sources" / f).parent.mkdir(parents=True, exist_ok=True)
+        (root / "sources" / f).write_bytes(b"x")
+
+
+def test_picture_page_raw_file_name_at_level_off(tmp_path):
+    _image_manifest(tmp_path, "S-004", ["whiteboard/whiteboard.png"])
+    assert picture_page_exists("S-004", "1", tmp_path)
+    assert not picture_page_exists("S-004", "2", tmp_path)
+
+
+def test_picture_page_upper_case_suffix(tmp_path):
+    _image_manifest(tmp_path, "S-004", ["whiteboard/whiteboard.PNG"])
+    assert picture_page_exists("S-004", "1", tmp_path)
+    folder = tmp_path / "b" / "sources" / "S-005"
+    folder.mkdir(parents=True)
+    (folder / "S-005.JPG").write_bytes(b"x")
+    assert picture_page_exists("S-005", "1", tmp_path / "b")
+
+
+def test_picture_page_multi_page_names_from_manifest(tmp_path):
+    _image_manifest(tmp_path, "S-004", ["board/board-p1.png", "board/board-p2.JPEG", "board/board.md"])
+    assert picture_page_exists("S-004", "1", tmp_path)
+    assert picture_page_exists("S-004", "2", tmp_path)
+    assert not picture_page_exists("S-004", "3", tmp_path)
+
+
+def test_picture_page_manifest_file_outside_sources_ignored(tmp_path):
+    _image_manifest(tmp_path, "S-004", ["../outside.png"])
+    assert not picture_page_exists("S-004", "1", tmp_path)
+
+
+def test_transcript_findings_strip_markdown(tmp_path):
+    d = tmp_path / "knowledge" / "analysis" / "interviews"
+    d.mkdir(parents=True)
+    (d / "INT-002-transcript.md").write_text(
+        "---\nlayer: domain\nsources: [S-005]\nartifact: interview-transcript\n---\n\n"
+        "<!-- section: findings -->\n## Findings\n\n"
+        "| ID | Kind | Finding | Time | Speaker |\n|----|------|---------|------|---------|\n"
+        "| F-001 | `relation` | x | `00:12:40` | **ROLE-002** |\n",
+        encoding="utf-8")
+    assert transcript_findings("INT-002", tmp_path) == [(760, "relation", "ROLE-002")]

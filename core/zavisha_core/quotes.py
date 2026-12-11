@@ -234,11 +234,57 @@ def source_kind(ref_id: str, root: Path) -> str | None:
     return "document"
 
 
+def _manifest_pictures(root: Path, ref_id: str) -> list[Path]:
+    """The image files the manifest lists for `ref_id` (suffix case ignored; empty when the manifest is missing,
+    broken or silent). At privacy level `off` they keep the raw file name, e.g. `whiteboard/whiteboard.PNG`."""
+    base = root / "sources"
+    try:
+        data = yaml.safe_load((base / "manifest.yml").read_text(encoding="utf-8"))
+        entries = data.get("sources", []) if isinstance(data, dict) else []
+        files: list[Path] = []
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("id") == ref_id and isinstance(entry.get("files"), list):
+                for name in entry["files"]:
+                    path = (base / str(name)).resolve()
+                    if (path.suffix.lower() in _PICTURE_SUFFIXES and path.is_file()
+                            and path.is_relative_to(base.resolve())):
+                        files.append(path)
+        return files
+    except Exception:  # a broken manifest must never fail a check; the folder lookup takes over
+        return []
+
+
+_PAGE_SUFFIX_RE = re.compile(r"-p(\d+)$", re.IGNORECASE)
+
+
+def _is_page(stem: str, page: str) -> bool:
+    """`<name>-p<page>` is that page; a name without a `-pN` suffix is page 1."""
+    m = _PAGE_SUFFIX_RE.search(stem)
+    return int(m.group(1)) == int(page) if m else str(page).lstrip("0") == "1"
+
+
 def picture_page_exists(ref_id: str, page: str, root: Path) -> bool:
-    """True when `sources/<ref_id>/` holds an image `<ref_id>-p<page>.<ext>` (or, for page 1, `<ref_id>.<ext>`)."""
-    folder = Path(root) / "sources" / ref_id
-    names = [f"{ref_id}-p{page}"] + ([ref_id] if str(page) == "1" else [])
-    return any((folder / f"{name}{ext}").is_file() for name in names for ext in _PICTURE_SUFFIXES)
+    """True when the image for `page` exists: among the manifest's files for `ref_id` (`<name>-p<page>.<ext>`,
+    or, for page 1, a name without a page suffix), else in `sources/<ref_id>/` (`<ref_id>-p<page>.<ext>` or,
+    for page 1, `<ref_id>.<ext>`). Image suffixes are compared case-insensitively."""
+    if not str(page).isdigit():
+        return False
+    root = Path(root)
+    listed = _manifest_pictures(root, ref_id)
+    if listed:
+        return any(_is_page(f.stem, page) for f in listed)
+    folder = root / "sources" / ref_id
+    names = {f"{ref_id}-p{page}".lower()} | ({ref_id.lower()} if str(page).lstrip("0") == "1" else set())
+    try:
+        return any(f.is_file() and f.suffix.lower() in _PICTURE_SUFFIXES and f.stem.lower() in names
+                   for f in folder.iterdir())
+    except OSError:
+        return False
+
+
+def _strip_md(cell: str) -> str:
+    """Cell text without simple Markdown emphasis (`**x**`, `*x*`, backticks)."""
+    return re.sub(r"[*`]", "", cell).strip()
 
 
 def _transcript(int_id: str, root: Path) -> Artifact | None:
@@ -264,9 +310,9 @@ def transcript_findings(int_id: str, root: Path) -> list[tuple[int, str, str]] |
             continue
         if re.fullmatch(r"[*`]*F-NNN[*`]*", row.cells[0].strip()) or row.cells[4].strip() == "<speaker>":
             continue  # the template's placeholder row is not a finding
-        when = row.cells[3].strip()
+        when = _strip_md(row.cells[3])
         if _FINDING_TIME_RE.fullmatch(when):
-            out.append((parse_time(when), row.cells[1].strip().lower(), row.cells[4].strip()))
+            out.append((parse_time(when), _strip_md(row.cells[1]).lower(), _strip_md(row.cells[4])))
     return out
 
 
