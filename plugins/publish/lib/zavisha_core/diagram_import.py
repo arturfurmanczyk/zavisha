@@ -170,6 +170,13 @@ def read_drawio(text: str) -> ImportedView:
     """Read an mxfile (plain or compressed) into a view; ValueError with a plain message when it is not one."""
     model, fmt = _model(text)
     cells = _cells(model)
+    has_ids = any(c.zid for c in cells if c.vertex or c.edge)
+    seen: set[tuple[bool, str]] = set()
+    for c in cells:  # a copy pasted in draw.io keeps the attribute: the first cell keeps the id, later ones read as new
+        if c.zid and (c.edge, c.zid) in seen:
+            c.zid = None
+        elif c.zid:
+            seen.add((c.edge, c.zid))
     by_id = {c.id: c for c in cells}
 
     def origin(cell_id: str, seen: frozenset[str] = frozenset()) -> tuple[float, float]:
@@ -248,5 +255,5 @@ def read_drawio(text: str) -> ImportedView:
         ox, oy = origin(c.parent)
         view.edges.append(ImportedEdge(c.zid, src, dst, _plain(c.label, c.html),
                                        tuple((x + ox, y + oy) for x, y in c.points)))
-    view.has_ids = any(c.zid for c in cells if c.vertex or c.edge)
+    view.has_ids = has_ids
     return view

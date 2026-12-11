@@ -7,7 +7,7 @@ import pytest
 
 from test_diagram_drawio import sample
 from zavisha_core.diagram_drawio import edge_geometry, to_drawio
-from zavisha_core.diagram_import import read_drawio
+from zavisha_core.diagram_import import key, read_drawio
 from zavisha_core.diagram_mermaid import view
 
 _HINT = {"actor": "round", "person": "round", "store": "cylinder", "external": "external"}
@@ -123,3 +123,18 @@ def test_nested_groups_and_edge_keys():
 def test_not_an_mxfile(text):
     with pytest.raises(ValueError):
         read_drawio(text)
+
+
+def test_duplicate_zavisha_id_reads_as_new():
+    xml = _mx(
+        _vertex("n-a", "A", "rounded=1;", (0, 0, 100, 40), zid="a")
+        + _vertex("n-b", "B", "rounded=1;", (200, 0, 100, 40), zid="b")
+        + _vertex("copy", "A copy", "rounded=1;", (0, 100, 100, 40), zid="a")
+        + '<object id="e-1" label="x" zavisha_id="a-&gt;b"><mxCell edge="1" parent="1" source="n-a" target="n-b">'
+          '<mxGeometry relative="1" as="geometry"/></mxCell></object>'
+        + '<object id="e-2" label="y" zavisha_id="a-&gt;b"><mxCell edge="1" parent="1" source="copy" target="n-b">'
+          '<mxGeometry relative="1" as="geometry"/></mxCell></object>')
+    got = read_drawio(xml)
+    assert got.has_ids is True
+    assert [(n.zid, key(n)) for n in got.nodes] == [("a", "a"), ("b", "b"), (None, "cell:copy")]
+    assert [(e.zid, e.src, e.dst) for e in got.edges] == [("a->b", "a", "b"), (None, "cell:copy", "b")]
