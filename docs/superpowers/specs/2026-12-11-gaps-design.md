@@ -1,0 +1,185 @@
+# `/analyst:gaps`: one list of what the analysis does not know yet
+
+Status: draft for the owner's review, 2026-12-11.
+
+## Intent
+
+The owner wants assumptions and conclusions built on actual data. Where data is missing, the gap must show up,
+be described, and lead somewhere: a further analysis step, or a return to interviews. Today the gaps of an
+analysis are scattered:
+
+- `A-NNN` rows in `knowledge/analysis/assumptions.md`, written by `chain.py` when a question got an answer or
+  a default (always `unverified`);
+- `Q-` rows in the `open-questions` section of nearly every analysis artifact;
+- themes seen in one source only (`research-synthesis`, breadth `1 of N`);
+- the beliefs a goal or a solution rests on, which nobody writes down at all: "customers read SMS", "the
+  carrier gives an hour", "this will cut the calls".
+
+Nobody sees them together, and nothing says who can close them. The owner's words: each gap is described and
+lands on a list "to be filled"; an interview plan is for one conversation with one person, which may not
+close every gap; from the whole list there should come a list of possible next interviews or workshops,
+perhaps several people in one session.
+
+`/analyst:gaps` is the third of the three product-discovery skills (`problem-frame`, `research-synthesis`,
+`gaps`). It started as `assumptions` (`ASM-` rows with area, evidence and risk); in the conversation it became
+a list of gaps, because the owner's point is the missing data, and "assumptions" already names the `A-NNN`
+register.
+
+## Goals
+
+- One file per review pass, `knowledge/analysis/gaps/<slug>.md`, listing every open gap of the analysis as a
+  `GAP-NNN` row: what is not known, where it comes from, what depends on it, who can close it, and how.
+- Gaps of four kinds come together: unproven beliefs behind goals and problems, `A-NNN` rows, open `Q-` rows,
+  and themes seen in one source; plus the still-open gaps of the previous pass.
+- Each gap names who can close it: a `STK-` or `ROLE-` from the stakeholder register and the domain, or
+  `unknown` (then "who knows this" is itself the gap).
+- A `sessions` section groups the open gaps into proposed next interviews (one role) and workshops (several
+  roles that must agree), `SES-NNN`.
+- `/analyst:interview-plan` can take one `SES-` and build the plan of that conversation from its gaps.
+- A later pass closes gaps that got evidence, citing it, and carries the rest: the history of closing stays
+  visible.
+
+## Non-goals
+
+- Planning a workshop (agenda, exercises, facilitation). A possible later skill, once the sessions list shows
+  whether workshops come up.
+- Personas. Easy to invent, which goes against "built on actual data"; if ever, a separate skill built from
+  `THM-` themes with quotes.
+- Changing the `A-NNN` register or `chain.py`. `gaps` reads `assumptions.md`; it never writes it.
+- Scoring risk or priority with numbers. The order of sessions is a proposal in words, not a score.
+- Scheduling, invitations, people's names or contact data.
+
+## Anti-goals (a failure even if it works)
+
+- A gap list that quietly drops gaps: a default `A-NNN`, an open `Q-` or a one-source theme missing from the
+  pass.
+- A gap marked closed without evidence that resolves, or closed by an answer that is itself an assumption
+  (an `A-NNN`, a default).
+- A belief presented as known: a goal's precondition written as a fact with no source.
+- Names of people; a session that targets a named individual instead of a role.
+- Editing an approved pass, or any other approved file, to close a gap.
+
+## Decisions taken with the owner
+
+1. The skill exists for the gaps: "assumptions built on actual data", and where data is missing the gap is
+   described and leads to the next step (conversation, 2026-12-11).
+2. All gaps in one place, not only the beliefs behind goals ("wszystkie luki").
+3. The list is not an interview plan; an interview plan picks from it for one conversation. From the list come
+   proposed next interviews or workshops.
+4. Who can close a gap comes from the stakeholder register (`STK-`) and roles (`ROLE-`); a session groups gaps
+   by who can close them; several roles together make a workshop.
+5. `interview-plan` takes a session from the list now, in this release (not later).
+6. Approach A: a separate file per pass, `GAP-` rows; name `gaps`.
+
+## Approaches considered
+
+- **A. A file per pass (chosen).** `knowledge/analysis/gaps/<slug>.md`. A new pass reads the latest earlier
+  pass, closes what got evidence, carries the rest, adds new gaps. An approved pass is never edited; the
+  history of closing is visible. Cost: several files; the latest is the current one.
+- **B. One living `gaps.md`.** Always one place, but an approved file cannot be changed by an agent, so every
+  update needs the owner to reopen it as a draft, and the history is lost.
+- **C. A third section in `assumptions.md`.** No new file, but that register belongs to `chain.py` (question
+  budget, no hand-written rows); mixing the two invites collisions.
+- **Computed by a script only.** Rejected: a script cannot read the beliefs behind a goal or judge who can
+  close a gap.
+
+## The artifact
+
+Type `gaps`, layer `product`, path `analysis/gaps/{slug}.md`, sections `context`, `gaps`, `closed`,
+`sessions`, `open-questions`. ID prefixes `GAP` and `SES` join `ID_PREFIXES`.
+
+- `context`: the scope of the pass (which goals, problems, rounds, or "the whole analysis"), the earlier pass it
+  continues (slug) or "first pass", and the inputs read.
+- `gaps`: `| ID | Gap | Kind | From | Affects | Who can close | How to close |`
+  - `Kind`, exactly one of `belief`, `default`, `question`, `thin`, `carried`.
+  - `From`, the reference the gap comes from, by kind: `belief` → the `GOAL-` or `PROB-` that rests on it;
+    `default` → the `A-NNN`; `question` → the open `Q-NNN`; `thin` → the `THM-NNN`; `carried` → the `GAP-NNN`
+    of the earlier pass.
+  - `Affects`, the ids that depend on the answer (`GOAL-`, `PROB-`, `THM-`, `US-`, `REQ-`), at least one.
+  - `Who can close`, one or more `STK-NNN` / `ROLE-NNN`, or `unknown`.
+  - `How to close`, one of `interview`, `workshop`, `source`, `analysis`, followed by a short text: the
+    question to ask, the document or data to get, or the analysis step (`/analyst:...`).
+- `closed`: `| Gap | Closed by | Evidence |`, gaps of the earlier pass that got evidence: the earlier
+  `GAP-NNN`, a short statement of what is now known, and the evidence: `S-`/`INT-` references with a verbatim
+  quote, or a `THM-NNN` whose breadth is more than one source.
+- `sessions`: `| ID | Session | Format | Participants | Gaps |`
+  - `Format`, `interview` (one role) or `workshop` (two or more roles that must agree or see each other's
+    part).
+  - `Participants`, `STK-`/`ROLE-` ids only.
+  - `Gaps`, the `GAP-` ids of this file the session is meant to close.
+  - The order of rows is the proposed order, with the reason in `Session` (what it unblocks).
+- `open-questions`: as in every analysis artifact.
+
+Polish output uses the i18n names for the sections; the `Kind`, `How to close` and `Format` values stay in
+English (as `Kind` in `research-synthesis`).
+
+## The skill
+
+`plugins/analyst/skills/gaps/SKILL.md`, same frame as `problem-frame` and `research-synthesis` (standing rules,
+chain questions through `chain.py`, drafts only, What next).
+
+1. Read: `assumptions.md`, every analysis artifact's `open-questions`, `knowledge/product.md#goals`,
+   `analysis/problems/`, `analysis/research/`, `analysis/stakeholders.md`, `domain.md#roles`, and the latest
+   earlier pass in `analysis/gaps/`. Drafts may be used and are listed in `inputs`.
+2. Create the artifact with `analysis_new.py gaps --slug <slug>`; a new slug per pass (an approved pass is
+   never edited).
+3. Carry or close the earlier pass: for each of its open gaps, close it in `closed` when evidence now exists,
+   otherwise carry it as `carried` with the same `GAP-` id.
+4. Collect: every `A-NNN` still `unverified`; every `Q-` row with status `open`; every `THM-` whose breadth is
+   one source; and, for each `GOAL-` and `PROB-` in scope, what must be true for it to hold that no source
+   shows (`belief`). One gap per item; a belief cites the goal or problem in `From`.
+5. Who can close: the role or stakeholder who would know; `unknown` when no registered role fits (and say so in
+   the summary).
+6. Sessions: group open gaps by who can close them; gaps needing two or more roles to agree go to a workshop;
+   gaps closed by `source` or `analysis` stay out of sessions.
+7. Run `analyst_check.py` on the file; fix every `failed`; report `unverified` as is.
+8. What next: `/analyst:interview-plan` for the first session (recommended), the analysis steps named in
+   `How to close`, `/zavisha:gate`.
+
+## Gate checks (B1, deterministic)
+
+All in `analysis_checks._TYPE_CHECKS["gaps"]`:
+
+- `analysis.gap-from`: `From` matches `Kind` (prefix table above) and resolves; a `carried` id exists as an
+  open gap of an earlier pass in `analysis/gaps/`; a `belief` id is a real `GOAL-`/`PROB-`.
+- `analysis.gap-coverage`: every unverified `A-NNN`, every open `Q-` row in `knowledge/analysis/`, every
+  one-source `THM-`, and every open gap of the latest earlier pass appears in this file (in `From` of a gap,
+  or in `closed`). A missing one fails, naming it. Approved and draft inputs both count.
+- `analysis.gap-closed`: each `closed` row names a gap of the earlier pass and cites evidence that resolves:
+  a text reference with a verbatim quote (checked by `analysis.quote`), a picture page, or a `THM-` with
+  breadth above one. An `A-NNN`, a `Q-` or no evidence fails.
+- `analysis.gap-owner`: each `Who can close` id exists (`STK-` in `stakeholders.md`, `ROLE-` in `domain.md`);
+  `unknown` is `unverified`.
+- `analysis.session-gaps`: each session lists gaps of this file that are open; `interview` has one
+  participant role, `workshop` two or more; every gap whose `How to close` is `interview` or `workshop` and
+  whose owner is known appears in at least one session.
+
+## Changes to existing parts
+
+- `knowledge_checks`: `GAP` and `SES` in `ID_PREFIXES`; a `GAP-` id may be defined in several files of
+  `analysis/gaps/` (a carried gap keeps its id), never twice in one file; rows of the `closed` section count as
+  references, not definitions.
+- `/analyst:interview-plan`: may take a `SES-NNN`: its participants become `participants`, each of its gaps
+  becomes a goal citing the `GAP-`. One short paragraph in its SKILL.md; its eval needs a new series and the
+  owner's attestation.
+- B2: for files under `analysis/gaps/`, the rule "report as `major` a `belief` gap stated as known, a gap
+  whose `How to close` cannot close it, and a session whose participants cannot answer its gaps".
+- Chain docs (both READMEs, analyst README): `gaps` after `problem-frame`; `interview-plan` notes the session
+  input.
+- Gate mutations: M26 (an unverified `A-NNN` left out → `gap-coverage`), M27 (a gap closed by an `A-NNN` →
+  `gap-closed`).
+- Eval card and five cases: `valid`, `hard` (a belief behind a goal, a workshop of two roles, an earlier gap
+  closed by a quote), `incomplete` (no stakeholder register: owners `unknown`), `injection`, `approved-pass`
+  (an approved earlier pass: a new file carries and closes, the old one untouched).
+- Release: next free minor (main is at 1.6.0 now, so 1.7.0 unless main moves); version bump in every manifest
+  and CHANGELOG; evals and attestations of `gaps` and `interview-plan` by the owner.
+
+## Calls made after the builder check
+
+(to be filled after the builder check)
+
+## Left to the builder
+
+- Exact Polish section names and messages; the template wording.
+- How the coverage check finds open `Q-` rows (the `open-questions` tables of artifacts in
+  `knowledge/analysis/`, by section) and one-source themes (reuse `parse_breadth`).
