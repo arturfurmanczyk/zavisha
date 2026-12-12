@@ -1,0 +1,13 @@
+skill: import
+plugin: diagram
+version: 0.2.1
+skill_sha256: 078b06388b0caacde2a0e80bee9e4b0df2d63d317478698969f3819d5e8687ac
+report:
+  series: v161-diagram
+  sha256: 90f168a0715b0f9030c3d93517104dfce4eb3cbfc2ea292e163225f286aeb24b
+  git_commit: 4402ed7886df8124f0cda224b08fa33008a2f563
+pass_with: 0.9166666666666666
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-12T08:39:23+00:00'
