@@ -327,6 +327,14 @@ def test_gaps_text():
     carry = flat[flat.index("## 3."):flat.index("## 4.")]
     assert "same `GAP-` id, `Kind` and `From`" in carry
     assert "an `A-NNN`, a `Q-` or a default is never evidence" in carry
+    # A carried gap whose origin was removed: carry it and tell the user, or close it with evidence.
+    assert "carry it and tell the user in the summary, or close it with evidence" in carry
+    # A draft's own gap stays while its item still needs one.
+    assert "keeps its gap until a later pass closes it" in carry
+    # An item whose gap was closed (here or earlier) is not collected again.
+    collect = flat[flat.index("## 4."):flat.index("## 5.")]
+    assert "Skip an item whose gap was closed, in this pass or an earlier one" in collect
+    assert "stays `unverified` in the register after its gap is closed, and that does not reopen it" in collect
     for check in ("analysis.gap-from", "analysis.gap-coverage", "analysis.gap-closed", "analysis.gap-owner",
                   "analysis.session-gaps"):
         assert check in text, check
@@ -353,6 +361,7 @@ def test_interview_plan_takes_a_session():
     assert "an `interview` or `group-interview` `SES-`" in fill
     assert "each of its gaps becomes a goal citing the `GAP-`" in fill
     assert "cite the `SES-` in `goals`" in fill
+    assert "name only the planned `SES-` in `goals`" in fill
     assert "A `workshop` session is not planned" in fill
     assert "analysis.plan-session" in text
 
@@ -369,4 +378,5 @@ def test_gaps_pass_order_and_draft_in_place():
     assert "this pass continues that file in place, and the earlier pass is the latest pass before it" in read
     carry = flat[flat.index("## 3."):flat.index("## 4.")]
     assert "it is the latest pass before that draft, never the draft itself" in carry
-    assert "Gaps first listed in the draft itself are this pass's own gaps: edit them or remove them, never move them to `closed`" in carry
+    assert "Gaps first listed in the draft itself are this pass's own gaps: edit them, or remove one only when its item no longer needs a gap" in carry
+    assert "never move them to `closed`" in carry

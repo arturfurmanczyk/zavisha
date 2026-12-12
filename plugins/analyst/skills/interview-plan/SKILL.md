@@ -61,7 +61,8 @@ and `sources` to what you used.
 When the user names a session `SES-NNN` from `knowledge/analysis/gaps/` (or picks one), plan an `interview` or
 `group-interview` `SES-`: its participants become `participants`, each of its gaps becomes a goal citing the
 `GAP-` (`G1: <what is not known> (GAP-004)`), and cite the `SES-` in `goals` so that the gate checks the plan
-against the session (`analysis.plan-session`). A `workshop` session is not planned: tell the user it is a
+against the session (`analysis.plan-session`); name only the planned `SES-` in `goals`, never another session's
+id. A `workshop` session is not planned: tell the user it is a
 workshop proposal to prepare outside Zavisha, and offer its gaps as a group interview only if the user wants
 that (then the goals cite the `GAP-` ids but not the workshop `SES-`).
 

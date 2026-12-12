@@ -94,7 +94,9 @@ never cite them. In a Polish file the section names follow the Polish template, 
 
 "The earlier pass" is the one named in step 1: when you continue a draft pass in place, it is the latest pass
 before that draft, never the draft itself. Gaps first listed in the draft itself are this pass's own gaps:
-edit them or remove them, never move them to `closed` (`closed` takes only gaps open in an earlier pass).
+edit them, or remove one only when its item no longer needs a gap (a default `A-`, an open `Q-` or a one-source
+`THM-` keeps its gap until a later pass closes it); never move them to `closed` (`closed` takes only gaps open
+in an earlier pass).
 
 For each gap still open in the earlier passes (listed in a `gaps` table and not yet in a `closed` table):
 
@@ -104,7 +106,9 @@ For each gap still open in the earlier passes (listed in a `gaps` table and not 
   breadth is more than one source; an `A-NNN`, a `Q-` or a default is never evidence: an answer that is itself
   an assumption does not close a gap. A closed gap is not listed again in `gaps`.
 - **Otherwise carry it**: a row in `gaps` with the same `GAP-` id, `Kind` and `From` as in the earlier pass.
-  `Gap`, `Affects`, `Who can close` and `How to close` may be updated.
+  `Gap`, `Affects`, `Who can close` and `How to close` may be updated. When its `From` no longer exists (the
+  `GOAL-`, `PROB-` or `THM-` was removed, `analysis.gap-from` reports it `unverified`), carry it and tell the
+  user in the summary, or close it with evidence.
 
 Do not drop a gap because it seems minor or old: an open gap of the earlier pass is either carried or closed
 (`analysis.gap-coverage`).
@@ -113,7 +117,9 @@ Do not drop a gap because it seems minor or old: an open gap of the earlier pass
 
 The `gaps` table is `| ID | Gap | Kind | From | Affects | Who can close | How to close |`. New gaps take the
 next `GAP-` number (the highest `GAP` in all of `knowledge/` plus one). One gap per item. `Kind` is exactly one
-of `belief | default | question | thin | vague`, and `From` follows the kind:
+of `belief | default | question | thin | vague`, and `From` follows the kind. Skip an item whose gap was
+closed, in this pass or an earlier one: a default `A-NNN` stays `unverified` in the register after its gap is
+closed, and that does not reopen it (the same holds for an open `Q-` or a one-source `THM-`).
 
 - **`belief`**: for each `GOAL-` and `PROB-`, what must be true for it to hold that no source shows ("customers
   read the SMS", "the carrier gives an hour's notice"). `From` is the `GOAL-` or `PROB-` that rests on it. Write

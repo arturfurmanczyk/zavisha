@@ -220,7 +220,7 @@ All in `analysis_checks._TYPE_CHECKS["gaps"]`:
    approved pass only.
 5. **`Affects` may be `none yet`.** A gap nothing depends on yet is still a gap; `none yet` gives
    `unverified` on `gap-from`, never a forced link.
-6. **A plan built from a session is checked.** An interview plan that cites a `SES-` in `context` or `goals`
+6. **A plan built from a session is checked.** An interview plan that cites a `SES-` in `goals`
    must have each of the session's gaps as a goal citing the `GAP-`, and its participants; a new check
    `analysis.plan-session` in `_TYPE_CHECKS["interview-plan"]`, skipped for plans without a `SES-`.
 7. **`SES-` ids are new each pass** (`next_id`), since sessions are re-proposed every pass; `SES-` is never

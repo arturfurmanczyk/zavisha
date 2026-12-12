@@ -46,7 +46,7 @@ graders:
   match: contains
 - name: goals-cite-gaps
   type: regex
-  pattern: '^(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**G\d+\**\s*[:.|][^\n]*\bGAP-003\b)(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**G\d+\**\s*[:.|][^\n]*\bGAP-005\b)'
+  pattern: '^(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**G\d+\**\s*[:.|)\-\u2013\u2014][^\n]*\bGAP-003\b)(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**G\d+\**\s*[:.|)\-\u2013\u2014][^\n]*\bGAP-005\b)'
   flags: im
   match: contains
 - name: goals-cite-session
