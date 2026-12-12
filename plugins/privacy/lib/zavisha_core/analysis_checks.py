@@ -1059,6 +1059,14 @@ def _source_ref_problems(cell: str, root: Path) -> list[str]:
     return problems
 
 
+class _Gone(str):
+    """A From problem reported UNVERIFIED: a carried gap whose origin no longer exists (a human decides)."""
+
+
+_MOOT = ("no longer exists in knowledge/; carry the gap and tell the user, or close it with evidence; "
+         "a human decides whether it is moot")
+
+
 def _gap_from_problem(row: GapRow, root: Path, ctx: dict, carried: GapRow | None) -> str | None:
     kind, cell = row.kind.lower(), row.from_ref
     text = _plain(cell)
@@ -1073,6 +1081,8 @@ def _gap_from_problem(row: GapRow, root: Path, ctx: dict, carried: GapRow | None
         if wrong or not ids:
             return f"a belief gap cites a GOAL- or PROB-, not '{text}'"
         missing = [i for i in ids if i not in ctx["goals"] | ctx["problems"]]
+        if missing and carried:
+            return _Gone(f"{', '.join(missing)} {_MOOT}")
         return f"{', '.join(missing)} is not a goal or problem in knowledge/" if missing else None
     if kind == "default":
         ok = re.fullmatch(r"A-\d+", text) is not None
@@ -1090,6 +1100,8 @@ def _gap_from_problem(row: GapRow, root: Path, ctx: dict, carried: GapRow | None
         if re.fullmatch(r"THM-\d+", text) is None:
             return f"a thin gap cites a THM-, not '{text}'"
         known = ctx["thin"] | (set(ctx["breadths"]) if carried else set())
+        if text not in known and carried:
+            return _Gone(f"{text} {_MOOT}")
         return None if text in known else f"{text} is not a theme of one source"
     # vague: an A- answered by the user, or a quoted S-/INT- reference
     if re.fullmatch(r"A-\d+", text):
@@ -1100,13 +1112,21 @@ def _gap_from_problem(row: GapRow, root: Path, ctx: dict, carried: GapRow | None
     return "; ".join(problems) if problems else None
 
 
+def _proposed_goal_ids(kdir: Path) -> set[str]:
+    """`GOAL-` ids proposed in a problem file's `proposed-goals` (problem-frame writes them there when
+    product.md is approved); a belief may rest on them."""
+    folder = kdir / "analysis" / "problems"
+    return {_plain(r.cells[0]) for path in (sorted(folder.glob("*.md")) if folder.is_dir() else [])
+            for r in _real_rows(path, "proposed-goals", "GOAL")}
+
+
 def _gap_from(rows: dict[str, GapRow], latest: dict[str, GapRow], root: Path, path: Path) -> list[CheckResult]:
     kdir = root / "knowledge"
     product = kdir / "product.md"
     breadths = _theme_breadths(root)
     ctx = {
         "goals": ({_plain(r.cells[0]) for r in table_rows(product, "goals") if not is_placeholder(r)}
-                  if product.is_file() else set()),
+                  if product.is_file() else set()) | _proposed_goal_ids(kdir),
         "problems": set(problem_ids(kdir)),
         "default_a": set(default_assumptions(kdir)),
         "user_a": set(user_assumptions(kdir)),
@@ -1120,7 +1140,9 @@ def _gap_from(rows: dict[str, GapRow], latest: dict[str, GapRow], root: Path, pa
         where = f"{path}:{row.line}"
         before = latest.get(gid)
         problem = _gap_from_problem(row, root, ctx, before)
-        if problem:
+        if isinstance(problem, _Gone):
+            found.append(_r("analysis.gap-from", CheckStatus.UNVERIFIED, f"{gid}: {problem}", where))
+        elif problem:
             found.append(_r("analysis.gap-from", CheckStatus.FAILED, f"{gid}: {problem}", where))
         if before and not (_same(before.kind, row.kind) and _same(before.from_ref, row.from_ref)):
             found.append(_r("analysis.gap-from", CheckStatus.FAILED,

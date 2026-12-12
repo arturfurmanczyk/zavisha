@@ -1373,6 +1373,39 @@ def test_carried_gap_keeps_origin(tmp_path):
     assert _statuses(_run(same, tmp_path), "analysis.gap-from") == [CheckStatus.PASSED]
 
 
+def test_belief_from_proposed_goal(tmp_path):
+    """A GOAL- that lives only in a problem file's proposed-goals resolves for a belief gap."""
+    _gap_root(tmp_path)
+    goal = "| GOAL-007 | PROB-001 | fewer lost orders | 12 | 2 | 2027-06-30 | orders lost per week | S-001#page-1 |"
+    _problem_frame(tmp_path, goal=goal)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "belief", "GOAL-007")])
+    assert _statuses(_run(path, tmp_path), "analysis.gap-from") == [CheckStatus.PASSED]
+
+
+def test_carried_belief_with_removed_goal_unverified(tmp_path):
+    """A carried belief whose GOAL- was removed is UNVERIFIED (a human decides); a new one stays FAILED."""
+    _gap_root(tmp_path)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "belief", "GOAL-002")])
+    second = _gap_pass(tmp_path, "pass-2", "2026-12-05",
+                       [_gap_row("GAP-001", "belief", "GOAL-002"), _gap_row("GAP-002", "belief", "GOAL-003")])
+    found = sorted(_gap_msgs(second, tmp_path, "analysis.gap-from"), key=lambda f: f[1])
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED, CheckStatus.FAILED]
+    assert "GAP-001" in found[0][1] and "GOAL-002 no longer exists" in found[0][1]
+    assert "GAP-002" in found[1][1] and "GOAL-003 is not a goal" in found[1][1]
+
+
+def test_carried_thin_with_removed_theme_unverified(tmp_path):
+    _gap_root(tmp_path)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "thin", "THM-004")])
+    second = _gap_pass(tmp_path, "pass-2", "2026-12-05", [_gap_row("GAP-001", "thin", "THM-004")])
+    found = _gap_msgs(second, tmp_path, "analysis.gap-from")
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED] and "THM-004 no longer exists" in found[0][1]
+    new = _gap_pass(tmp_path, "pass-3", "2026-12-09", [_gap_row("GAP-001", "thin", "THM-004"),
+                                                       _gap_row("GAP-002", "thin", "THM-005")])
+    statuses = {m.split(":")[0]: s for s, m in _gap_msgs(new, tmp_path, "analysis.gap-from")}
+    assert statuses == {"GAP-001": CheckStatus.UNVERIFIED, "GAP-002": CheckStatus.FAILED}
+
+
 def test_gap_owner(tmp_path):
     _gap_root(tmp_path)
     rows = [_gap_row("GAP-001", who="STK-001"), _gap_row("GAP-002", who="ROLE-002"),
