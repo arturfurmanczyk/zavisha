@@ -1,6 +1,6 @@
 # `/analyst:gaps`: one list of what the analysis does not know yet
 
-Status: draft for the owner's review, 2026-12-11.
+Status: approved by the owner, 2026-12-12.
 
 ## Intent
 
