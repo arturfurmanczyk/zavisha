@@ -975,16 +975,20 @@ def _earlier_passes(art: Artifact, root: Path) -> list[Path]:
     return [p for p in passes if p.resolve() != mine] if index is None else passes[:index]
 
 
-def _earlier_state(earlier: list[Path]) -> tuple[dict[str, GapRow], set[str]]:
-    """(gap id -> its row in the latest earlier pass that lists it, ids still open after the earlier passes)."""
+def _earlier_state(earlier: list[Path]) -> tuple[dict[str, GapRow], set[str], set[str]]:
+    """(gap id -> its row in the latest earlier pass that lists it, ids still open after the earlier passes,
+    ids closed in any earlier pass)."""
     latest: dict[str, GapRow] = {}
     open_ids: set[str] = set()
+    closed_ids: set[str] = set()
     for p in earlier:
         gaps = pass_gaps(p)
+        closed = set(pass_closed(p))
         latest.update(gaps)
         open_ids |= set(gaps)
-        open_ids -= set(pass_closed(p))
-    return latest, open_ids
+        open_ids -= closed
+        closed_ids |= closed
+    return latest, open_ids, closed_ids
 
 
 def _same(a: str, b: str) -> bool:
@@ -1151,16 +1155,41 @@ def _gap_closed(art: Artifact, open_ids: set[str], root: Path) -> list[CheckResu
     return _verdict("analysis.gap-closed", found, "every closed gap cites evidence that resolves", path)
 
 
+def _gap_coverage(art: Artifact, rows: dict[str, GapRow], latest: dict[str, GapRow], open_ids: set[str],
+                  closed_ids: set[str], root: Path) -> list[CheckResult]:
+    """No gap goes missing: every default `A-`, open `Q-`, one-source `THM-` and gap still open after the
+    earlier passes is a gap's `From` here, was closed (here or earlier), or (a gap id) is carried or closed here."""
+    path, kdir = art.path, root / "knowledge"
+    closed_here = set(pass_closed(path))
+    demanded = (set(default_assumptions(kdir)) | set(open_questions(kdir)) | set(one_source_themes(kdir))
+                | open_ids)
+    if not demanded and not rows:
+        return [_r("analysis.gap-coverage", CheckStatus.SKIPPED, "nothing to cover yet", path)]
+    known = {**latest, **rows}
+    covered = set(rows) | closed_here
+    for gid in rows:
+        covered |= set(re.findall(r"(?<![\w-])[A-Z]+-\d+", SOURCE_REF_RE.sub(" ", _plain(rows[gid].from_ref))))
+    for gid in closed_ids | closed_here:
+        if gid in known:
+            covered |= set(re.findall(r"(?<![\w-])[A-Z]+-\d+", SOURCE_REF_RE.sub(" ", _plain(known[gid].from_ref))))
+    missing = sorted(demanded - covered, key=lambda i: (i.split("-")[0], int(i.split("-")[1])))
+    if missing:
+        return [_r("analysis.gap-coverage", CheckStatus.FAILED,
+                   f"not covered by any gap: {', '.join(missing)}", path)]
+    return [_r("analysis.gap-coverage", CheckStatus.PASSED, "every gap source is covered or closed", path)]
+
+
 def _gaps(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     path = art.path
     rows = pass_gaps(path)
     earlier = _earlier_passes(art, root)
-    latest, open_ids = _earlier_state(earlier)
+    latest, open_ids, closed_ids = _earlier_state(earlier)
     if rows:
         results = (_gap_from(rows, latest, root, path) + _gap_owner(rows, root, path))
     else:
         results = [_r(c, CheckStatus.SKIPPED, "no gaps yet", path) for c in ("analysis.gap-from", "analysis.gap-owner")]
-    return results + _gap_closed(art, open_ids, root)
+    return (results + _gap_coverage(art, rows, latest, open_ids, closed_ids, root)
+            + _gap_closed(art, open_ids, root))
 
 
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {

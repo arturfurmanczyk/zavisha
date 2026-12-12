@@ -1440,3 +1440,88 @@ def test_gap_passes_survives_unreadable_pass(tmp_path, monkeypatch):
 
     monkeypatch.setattr(gaps_mod, "parse_artifact", boom)
     assert [p.name for p in gap_passes(tmp_path)] == ["a.md", "b.md"]
+
+
+# --- gap coverage ------------------------------------------------------------------------------------
+
+def _cov_root(tmp_path, register=None, themes=None):
+    """Gap root with a controlled register: default A-001, user A-002, open Q-003 (unless `register` given)."""
+    _gap_root(tmp_path)
+    reg = tmp_path / "knowledge" / "analysis" / "assumptions.md"
+    text = _REGISTER_HEAD.replace("| Q-001 | q | d | gaps | CH-001 | open |", "| Q-003 | q | d | gaps | CH-001 | open |")
+    reg.write_text(register if register is not None else text, encoding="utf-8")
+    if themes:
+        _research(tmp_path, themes=themes, sources=["| S-001 | document | Policy |"], transcript=False)
+
+
+_ONE_SOURCE = _theme(id="THM-001", breadth="1 of 1: 1 document", evidence='S-001#page-1 "no delivery date"')
+_FULL_GAPS = [_gap_row("GAP-001", "default", "A-001"), _gap_row("GAP-002", "default", "A-003"),
+              _gap_row("GAP-003", "question", "Q-003"), _gap_row("GAP-004", "thin", "THM-001")]
+
+
+def _coverage(path, root):
+    return _gap_msgs(path, root, "analysis.gap-coverage")
+
+
+def test_coverage_all_present_passes(tmp_path):
+    _cov_root(tmp_path, themes=(_ONE_SOURCE,))
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", _FULL_GAPS)
+    assert [s for s, _ in _coverage(path, tmp_path)] == [CheckStatus.PASSED]
+
+
+@pytest.mark.parametrize("missing", ["A-001", "Q-003", "THM-001"])
+def test_coverage_missing_fails(tmp_path, missing):
+    _cov_root(tmp_path, themes=(_ONE_SOURCE,))
+    rows = [r for r in _FULL_GAPS if f"| {missing} |" not in r]
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", rows)
+    found = _coverage(path, tmp_path)
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and missing in found[0][1]
+
+
+def test_coverage_ignores_user_answers(tmp_path):
+    reg = _REGISTER_HEAD.replace("| A-001 | x | default", "| A-001 | x | user").replace(
+        "| A-003 | z | default", "| A-003 | z | user").replace("| Q-001 | q | d | gaps | CH-001 | open |", "")
+    _cov_root(tmp_path, register=reg)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01")
+    assert [s for s, _ in _coverage(path, tmp_path)] == [CheckStatus.SKIPPED]
+    with_gap = _gap_pass(tmp_path, "pass-2", "2026-12-02", [_gap_row("GAP-001", "belief", "GOAL-001")])
+    assert [s for s, _ in _coverage(with_gap, tmp_path)] == [CheckStatus.PASSED]
+
+
+def test_coverage_respects_earlier_closure(tmp_path):
+    reg = _REGISTER_HEAD.replace("| A-003 | z | default", "| A-003 | z | user").replace(
+        "| Q-001 | q | d | gaps | CH-001 | open |", "")
+    _cov_root(tmp_path, register=reg)
+    _research(tmp_path, themes=(GOOD_THEME,), sources=SOURCE_ROWS, transcript=False)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "default", "A-001")])
+    _gap_pass(tmp_path, "pass-2", "2026-12-05",
+              closed=['| GAP-001 | known | S-001#page-1 "no delivery date" |'])
+    third = _gap_pass(tmp_path, "pass-3", "2026-12-09", [_gap_row("GAP-005", "belief", "GOAL-001")])
+    assert [s for s, _ in _coverage(third, tmp_path)] == [CheckStatus.PASSED]
+    assert [s for s, _ in _coverage(tmp_path / "knowledge" / "analysis" / "gaps" / "pass-2.md", tmp_path)] \
+        == [CheckStatus.PASSED]
+
+
+def test_coverage_carried_open_gap_required(tmp_path):
+    reg = _REGISTER_HEAD.replace("| Q-001 | q | d | gaps | CH-001 | open |", "")
+    reg = reg.replace("| A-001 | x | default", "| A-001 | x | user").replace("| A-003 | z | default", "| A-003 | z | user")
+    _cov_root(tmp_path, register=reg)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-002", "belief", "GOAL-001")])
+    second = _gap_pass(tmp_path, "pass-2", "2026-12-05", [_gap_row("GAP-003", "belief", "GOAL-001")])
+    found = _coverage(second, tmp_path)
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "GAP-002" in found[0][1]
+    carried = _gap_pass(tmp_path, "pass-3", "2026-12-09",
+                        [_gap_row("GAP-002", "belief", "GOAL-001"), _gap_row("GAP-003", "belief", "GOAL-001")])
+    assert [s for s, _ in _coverage(carried, tmp_path)] == [CheckStatus.PASSED]
+
+
+def test_coverage_skips_gap_files_questions(tmp_path):
+    reg = _REGISTER_HEAD.replace("| Q-001 | q | d | gaps | CH-001 | open |", "")
+    reg = reg.replace("| A-001 | x | default", "| A-001 | x | user").replace("| A-003 | z | default", "| A-003 | z | user")
+    _cov_root(tmp_path, register=reg)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "belief", "GOAL-001")])
+    text = path.read_text(encoding="utf-8")
+    text += "\n<!-- section: open-questions -->\n## Open questions\n\n| ID | Question | Default | Asked in | Chain | Status |\n" \
+            "|----|----------|---------|----------|-------|--------|\n| Q-006 | q | d | gaps | CH-001 | open |\n"
+    path.write_text(text, encoding="utf-8")
+    assert [s for s, _ in _coverage(path, tmp_path)] == [CheckStatus.PASSED]
