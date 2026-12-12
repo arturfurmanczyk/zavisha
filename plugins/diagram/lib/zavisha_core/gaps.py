@@ -38,8 +38,10 @@ def gap_passes(knowledge_dir: Path) -> list[Path]:
         return []
 
     def key(path: Path) -> tuple[str, str]:
-        art = parse_artifact(path)
-        meta = getattr(art, "meta", None)
+        try:
+            meta = getattr(parse_artifact(path), "meta", None)
+        except Exception:  # an unreadable pass sorts by name; its own checks report the problem
+            meta = None
         return (str(meta.get("date", "")) if isinstance(meta, dict) else "", path.name)
 
     return sorted((p for p in folder.glob("*.md") if p.is_file()), key=key)
