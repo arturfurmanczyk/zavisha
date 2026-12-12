@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.7.0]
 
-The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.7.0. The `diagram` plugin stays at 0.2.1: its vendored `lib/zavisha_core` was synced with the shared core, but its skills do not change and its owner attestations are pinned to 0.2.1, so its version is held. The new `gaps` skill and the changed `interview-plan` skill have no evaluation series yet and await the owner's series and attestation.
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.7.0. The `diagram` plugin stays at 0.2.1: its vendored `lib/zavisha_core` was synced with the shared core, but its skills do not change and its owner attestations are pinned to 0.2.1, so its version is held. The new `gaps` skill and the changed `interview-plan` skill were evaluated and meet the release bar: `interview-plan` 90% with the skill and 0% without (series v0170-gaps), `gaps` 100% and 0% (series v0171-gaps, run again after its graders were corrected: the first series showed rubrics failing answers the skill allows), no critical failure with the skill; the owner attested both at 1.7.0.
 
 ### Added
 
