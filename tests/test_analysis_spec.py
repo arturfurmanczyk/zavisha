@@ -41,7 +41,7 @@ def test_every_template_metadata_valid(name):
 def test_registry_has_nine_types():
     assert set(ARTIFACTS) == {"interview-plan", "interview-transcript", "stakeholders", "process-model",
                               "process-card", "user-stories", "requirements-spec", "assumptions",
-                              "problem-frame", "research-synthesis"}
+                              "problem-frame", "research-synthesis", "gaps"}
 
 
 def test_templates_define_no_ids():
@@ -200,3 +200,15 @@ def test_research_synthesis_created_under_research(tmp_path):
     kdir = tmp_path / "knowledge"
     (kdir / "x.md").write_text("| ID | Theme |\n|----|-------|\n| THM-004 | something |\n", encoding="utf-8")
     assert next_id(kdir, "THM") == "THM-005"
+
+
+def test_gaps_created_under_gaps(tmp_path):
+    path, results = _make(tmp_path, "gaps", slug="pass-1")
+    assert not _failed(results)
+    assert path == tmp_path / "knowledge" / "analysis" / "gaps" / "pass-1.md"
+    art = parse_artifact(path)
+    assert art.meta["artifact"] == "gaps"
+    assert not _failed(required_sections(art, ["context", "gaps", "closed", "sessions", "open-questions"]))
+    kdir = tmp_path / "knowledge"
+    (kdir / "x.md").write_text("| ID | Gap |\n|----|-----|\n| GAP-004 | something |\n", encoding="utf-8")
+    assert next_id(kdir, "GAP") == "GAP-005"

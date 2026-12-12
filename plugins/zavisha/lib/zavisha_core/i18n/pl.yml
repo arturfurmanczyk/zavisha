@@ -38,6 +38,9 @@ sections:
   problems: Problemy
   sources: Źródła
   themes: Tematy
+  gaps: Luki
+  closed: Zamknięte
+  sessions: Spotkania
   proposed-goals: Proponowane cele
   scope: Zakres
   functional: Wymagania funkcjonalne

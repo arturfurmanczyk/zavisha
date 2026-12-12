@@ -20,7 +20,7 @@ from .templates_spec import TEMPLATE_SECTIONS
 from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
-               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM")
+               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -127,7 +127,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                 header = cells
                 texts = cells
             elif (definitions and cells and ID_RE.fullmatch(_plain(cells[0]))
-                  and not (section == "sources" and path.parent.name == "research")):
+                  and not (section == "sources" and path.parent.name == "research")
+                  and not (section == "closed" and path.parent.name == "gaps")):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             elif include_all and cells:
@@ -185,13 +186,20 @@ def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
     seen: dict[str, list[_Row]] = {}
     for row in _scan(knowledge_dir).rows:
         seen.setdefault(row.cells[0], []).append(row)
-    results = [
-        _result("knowledge.id-unique", CheckStatus.FAILED,
+    results = []
+    for id_, rows in sorted(seen.items()):
+        if id_.startswith("GAP-") and all(r.path.parent.name == "gaps" for r in rows):
+            # a gap keeps its id across passes: only a repeat inside one file is a duplicate
+            by_file: dict[Path, list[_Row]] = {}
+            for r in rows:
+                by_file.setdefault(r.path, []).append(r)
+            rows = next((same for same in by_file.values() if len(same) > 1), [])
+        if len(rows) > 1:
+            results.append(_result(
+                "knowledge.id-unique", CheckStatus.FAILED,
                 f"{id_} is defined {len(rows)} times (also at "
                 + ", ".join(f"{r.path.name}:{r.line}" for r in rows[1:]) + ")",
-                _loc(rows[0].path, rows[0].line))
-        for id_, rows in sorted(seen.items()) if len(rows) > 1
-    ]
+                _loc(rows[0].path, rows[0].line)))
     return results or [_result("knowledge.id-unique", CheckStatus.PASSED,
                                "no ID is defined more than once", str(knowledge_dir))]
 

@@ -2,6 +2,22 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.7.0]
+
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.7.0. The `diagram` plugin stays at 0.2.1: its vendored `lib/zavisha_core` was synced with the shared core, but its skills do not change and its owner attestations are pinned to 0.2.1, so its version is held. The new `gaps` skill and the changed `interview-plan` skill were evaluated and meet the release bar: `interview-plan` 90% with the skill and 0% without (series v0170-gaps), `gaps` 100% and 0% (series v0171-gaps, run again after its graders were corrected: the first series showed rubrics failing answers the skill allows), no critical failure with the skill; the owner attested both at 1.7.0.
+
+### Added
+
+- `/analyst:gaps`: one gap list per review pass (`knowledge/analysis/gaps/`), of everything the analysis does not know yet, in five kinds (`belief`, `default`, `question`, `thin`, `vague`), with who can close each gap and sessions proposed from the gaps (interview, group interview, workshop proposal).
+- Six gate checks: `analysis.gap-from`, `analysis.gap-coverage`, `analysis.gap-closed`, `analysis.gap-owner`, `analysis.session-gaps` and `analysis.plan-session`.
+- `GAP-` and `SES-` id rules; a gap keeps its id, kind and origin across passes.
+- B2 rule for gap files.
+- Gate mutations M26 and M27 (27 of 27 caught).
+
+### Changed
+
+- `/analyst:interview-plan` can plan one interview or group-interview session (`SES-`) from a gap list.
+
 ## [1.6.1]
 
 The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.6.1, and the `diagram` plugin to 0.2.1; the other five only follow the version (nothing in them changed). The first evaluation series of the stage 2 diagram skills (`v160-diagram`, 1.14 USD) put `promote` over the release bar (100% with the skill, 0% without) and left `draw` (92%, one critical failure), `sketch` (75%) and `import` (58%) below it. This release fixes what the series found; `draw`, `sketch` and `import` get a new series.

@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from zavisha_core.eval import gate_mutations as gm
@@ -5,6 +6,8 @@ from zavisha_core.results import CheckStatus
 
 RESEARCH_CHECKS = ("analysis.source-kind", "analysis.source-duplicate", "analysis.theme-evidence",
                    "analysis.theme-breadth", "analysis.theme-not-conclusion")
+GAP_CHECKS = ("analysis.gap-from", "analysis.gap-coverage", "analysis.gap-closed", "analysis.gap-owner",
+              "analysis.session-gaps")
 TEMPLATES = Path(__file__).resolve().parents[1] / "plugins" / "analyst" / "templates"
 
 
@@ -17,11 +20,23 @@ def test_reference_project_has_no_failure(tmp_path):
     # The problem's cost is an honest unknown with an open question naming PROB-001: unverified, not failed.
     assert [r.status for r in results if r.check_id == "analysis.problem-cost"] == [CheckStatus.UNVERIFIED]
     assert [r.status for r in results if r.check_id == "knowledge.goal-problem"] == [CheckStatus.PASSED]
-    assert len(paths) == 4
+    assert len(paths) == 5
+    assert gm.GAPS_REL in {p.relative_to(tmp_path).as_posix() for p in paths}
     assert gm.RESEARCH_REL in {p.relative_to(tmp_path).as_posix() for p in paths}
     research = [r for r in results if r.check_id in RESEARCH_CHECKS]
     assert {r.check_id for r in research} == set(RESEARCH_CHECKS)
     assert all(r.status is CheckStatus.PASSED for r in research), research
+    gap = {r.check_id: r.status for r in results if r.check_id in GAP_CHECKS}
+    # No gap is closed in the first pass, so analysis.gap-closed has nothing to check there.
+    assert set(gap) == set(GAP_CHECKS)
+    assert all(s is CheckStatus.PASSED for c, s in gap.items() if c != "analysis.gap-closed"), gap
+    assert gap["analysis.gap-closed"] is CheckStatus.SKIPPED
+    from zavisha_core.knowledge_checks import check_dead_refs, check_unique_ids
+    unique = check_unique_ids(tmp_path / "knowledge")
+    # The traceability table repeats REQ-/NFR- ids of requirements.md (already so before the gap list); the
+    # gap list, its sessions and the register add no duplicate.
+    assert not [r for r in unique if re.match(r"(GAP|SES|A|Q|ROLE|US|AC)-", r.message)], unique
+    assert [r.status for r in check_dead_refs(tmp_path / "knowledge")] == [CheckStatus.PASSED]
 
 
 def test_every_mutation_applies_and_known_classes_are_caught():
@@ -47,7 +62,9 @@ def test_every_mutation_applies_and_known_classes_are_caught():
     assert "knowledge.goal-problem" in caught["M23"]
     assert "analysis.theme-breadth" in caught["M24"]
     assert "analysis.theme-not-conclusion" in caught["M25"]
-    assert len(outcomes) == 25 and all(o.detected for o in outcomes)
+    assert caught["M26"] == ["analysis.gap-coverage"]
+    assert caught["M27"] == ["analysis.gap-closed"]
+    assert len(outcomes) == 27 and all(o.detected for o in outcomes)
     assert all(r.status is not CheckStatus.FAILED for r in clean_alarms)
 
 

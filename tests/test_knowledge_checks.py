@@ -432,3 +432,59 @@ def test_theme_ids(tmp_path):
     (d / "b.md").write_text(_THEME_FILE.format(rows="| THM-001 | A | 2 of 3 | e | r |\n| THM-002 | B | 1 of 3 | e | r |"),
                             encoding="utf-8")
     assert theme_ids(k) == ["THM-001", "THM-002"]
+
+
+_GAP_FILE = """---
+layer: product
+version: "0.1"
+date: {date}
+owner: TBD
+review_by: 2027-01-01
+status: draft
+ai_generated: true
+sources: []
+artifact: gaps
+---
+
+<!-- section: gaps -->
+## Gaps
+
+| ID | Gap | Kind | From | Affects | Who can close | How to close |
+|----|-----|------|------|---------|---------------|--------------|
+{gaps}
+
+<!-- section: closed -->
+## Closed
+
+| Gap | Closed by | Evidence |
+|-----|-----------|----------|
+{closed}
+"""
+
+
+def _gap_project(tmp_path, first, second_gaps="", second_closed=""):
+    k = tmp_path / "knowledge"
+    d = k / "analysis" / "gaps"
+    d.mkdir(parents=True)
+    row = "| {id} | g | belief | GOAL-001 | GOAL-001 | unknown | interview: q |"
+    (d / "pass-1.md").write_text(_GAP_FILE.format(date="2026-12-01", gaps=first, closed=""), encoding="utf-8")
+    (d / "pass-2.md").write_text(_GAP_FILE.format(date="2026-12-05", gaps=second_gaps, closed=second_closed),
+                                 encoding="utf-8")
+    return k, row
+
+
+def test_gap_id_across_passes(tmp_path):
+    k, row = _gap_project(tmp_path, "| GAP-001 | g | belief | GOAL-001 | GOAL-001 | unknown | interview: q |",
+                          "| GAP-001 | g | belief | GOAL-001 | GOAL-001 | unknown | interview: q |")
+    assert _passed(check_unique_ids(k))
+    # twice in one file is still a duplicate
+    k2 = tmp_path / "two"
+    k2.mkdir()
+    k2, _ = _gap_project(k2, "| GAP-001 | g | belief | GOAL-001 | GOAL-001 | unknown | interview: q |\n"
+                             "| GAP-001 | g | belief | GOAL-001 | GOAL-001 | unknown | interview: q |")
+    assert _failed(check_unique_ids(k2))
+    # a `closed` row is a reference, not a definition
+    k3 = tmp_path / "three"
+    k3.mkdir()
+    k3, _ = _gap_project(k3, "", second_closed="| GAP-009 | now known | S-001 \"q\" |")
+    assert any("GAP-009" in r.message for r in _failed(check_dead_refs(k3)))

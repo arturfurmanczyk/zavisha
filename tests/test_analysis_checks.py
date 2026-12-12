@@ -1248,3 +1248,405 @@ def test_problem_evidence_missing_theme_fails(tmp_path):
     path = _problem_frame(tmp_path, _prob(evidence="THM-009"), source=False)
     found = [r for r in _run(path, tmp_path) if r.check_id == "analysis.problem-evidence"]
     assert [r.status for r in found] == [CheckStatus.FAILED] and "THM-009" in found[0].message
+
+
+# --- gaps --------------------------------------------------------------------------------------------
+
+from zavisha_core.gaps import gap_passes  # noqa: E402
+
+GAP_CHECKS = ("analysis.gap-from", "analysis.gap-owner", "analysis.gap-closed")
+_REGISTER_HEAD = """---
+layer: product
+version: "0.1"
+date: 2026-12-01
+owner: TBD
+review_by: 2027-06-01
+status: draft
+ai_generated: true
+sources: []
+artifact: assumptions
+---
+
+<!-- section: questions -->
+## Questions
+
+| ID | Question | Default | Asked in | Chain | Status |
+|----|----------|---------|----------|-------|--------|
+| Q-001 | q | d | gaps | CH-001 | open |
+
+<!-- section: assumptions -->
+## Assumptions
+
+| ID | Assumption | Origin | Impact | Chain | Status |
+|----|------------|--------|--------|-------|--------|
+| A-001 | x | default (question_mode: defaults; Q-001) | i | CH-001 | unverified |
+| A-002 | y | user (Q-002) | i | CH-001 | unverified |
+| A-003 | z | default (question_mode: defaults; Q-003) | i | CH-001 | unverified |
+"""
+STK_ROW = "| STK-001 | support lead | manager | orders | high | ASSUMPTION |"
+
+
+def _gap_row(gid="GAP-001", kind="belief", from_="GOAL-001", affects="GOAL-001", who="ROLE-001",
+             how="interview: ask"):
+    return f"| {gid} | a gap | {kind} | {from_} | {affects} | {who} | {how} |"
+
+
+def _gap_root(root):
+    """Sources, a goal, a role, a stakeholder, the A- register and one transcript."""
+    _manifest(root)
+    t = _make(root, "interview-transcript", int_id="INT-001")
+    _goal(root)
+    _replace_line(t, "[00:00:00]", ["[00:04:10] B: zamówienia przychodzą głównie przez telefon"])
+    _replace_line(t, "| F-NNN", ["| F-001 | relation | phone orders | 00:04:10 | B |"])
+    _add_role(root)
+    _real_role(root)
+    st = _make(root, "stakeholders")
+    _replace_line(st, "| STK-NNN", [STK_ROW])
+    (root / "knowledge" / "analysis" / "assumptions.md").write_text(_REGISTER_HEAD, encoding="utf-8")
+
+
+def _gap_pass(root, slug, date_, gaps=(), closed=()):
+    path = _make(root, "gaps", slug=slug)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(r"(?m)^date: .*$", f"date: {date_}", text, count=1), encoding="utf-8")
+    if gaps:
+        _replace_line(path, "| GAP-NNN", list(gaps))
+    if closed:
+        _replace_line(path, "| <GAP-NNN>", list(closed))
+    return path
+
+
+def _gap_msgs(path, root, check):
+    return _msgs(_run(path, root), check)
+
+
+def _from_status(tmp_path, kind, from_, gid="GAP-001"):
+    _gap_root(tmp_path)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row(gid, kind, from_)])
+    return _statuses(_run(path, tmp_path), "analysis.gap-from")
+
+
+@pytest.mark.parametrize("kind,from_,expected", [
+    ("belief", "GOAL-001", CheckStatus.PASSED),
+    ("belief", "A-001", CheckStatus.FAILED),
+    ("belief", "GOAL-099", CheckStatus.FAILED),
+    ("default", "A-001", CheckStatus.PASSED),
+    ("default", "A-002", CheckStatus.FAILED),
+    ("vague", "A-002", CheckStatus.PASSED),
+    ("vague", "A-001", CheckStatus.FAILED),
+    ("vague", 'INT-001@00:04:10 "zamówienia przychodzą głównie przez telefon"', CheckStatus.PASSED),
+    ("vague", "INT-001@00:04:10", CheckStatus.FAILED),
+    ("question", "Q-001", CheckStatus.PASSED),
+    ("question", "Q-099", CheckStatus.FAILED),
+    ("risk", "GOAL-001", CheckStatus.FAILED),
+])
+def test_gap_from_kinds(tmp_path, kind, from_, expected):
+    assert _from_status(tmp_path, kind, from_) == [expected]
+
+
+def test_gap_from_thin(tmp_path):
+    _gap_root(tmp_path)
+    _research(tmp_path, themes=(_theme(id="THM-001", breadth="1 of 1: 1 document",
+                                       evidence='S-001#page-1 "no delivery date"'),),
+              sources=["| S-001 | document | Policy |"], transcript=False)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01",
+                     [_gap_row("GAP-001", "thin", "THM-001"), _gap_row("GAP-002", "thin", "THM-009")])
+    found = _gap_msgs(path, tmp_path, "analysis.gap-from")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "THM-009" in found[0][1]
+
+
+def test_affects_none_yet_unverified(tmp_path):
+    _gap_root(tmp_path)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row(affects="none yet")])
+    assert _statuses(_run(path, tmp_path), "analysis.gap-from") == [CheckStatus.UNVERIFIED]
+    path = _gap_pass(tmp_path, "pass-2", "2026-12-02", [_gap_row(affects="")])
+    assert _statuses(_run(path, tmp_path), "analysis.gap-from") == [CheckStatus.FAILED]
+
+
+def test_carried_gap_keeps_origin(tmp_path):
+    _gap_root(tmp_path)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "default", "A-001")])
+    second = _gap_pass(tmp_path, "pass-2", "2026-12-05", [_gap_row("GAP-001", "question", "Q-001")])
+    found = _gap_msgs(second, tmp_path, "analysis.gap-from")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "GAP-001" in found[0][1]
+    same = _gap_pass(tmp_path, "pass-3", "2026-12-09", [_gap_row("GAP-001", "question", "Q-001")])
+    assert _statuses(_run(same, tmp_path), "analysis.gap-from") == [CheckStatus.PASSED]
+
+
+def test_belief_from_proposed_goal(tmp_path):
+    """A GOAL- that lives only in a problem file's proposed-goals resolves for a belief gap."""
+    _gap_root(tmp_path)
+    goal = "| GOAL-007 | PROB-001 | fewer lost orders | 12 | 2 | 2027-06-30 | orders lost per week | S-001#page-1 |"
+    _problem_frame(tmp_path, goal=goal)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "belief", "GOAL-007")])
+    assert _statuses(_run(path, tmp_path), "analysis.gap-from") == [CheckStatus.PASSED]
+
+
+def test_carried_belief_with_removed_goal_unverified(tmp_path):
+    """A carried belief whose GOAL- was removed is UNVERIFIED (a human decides); a new one stays FAILED."""
+    _gap_root(tmp_path)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "belief", "GOAL-002")])
+    second = _gap_pass(tmp_path, "pass-2", "2026-12-05",
+                       [_gap_row("GAP-001", "belief", "GOAL-002"), _gap_row("GAP-002", "belief", "GOAL-003")])
+    found = sorted(_gap_msgs(second, tmp_path, "analysis.gap-from"), key=lambda f: f[1])
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED, CheckStatus.FAILED]
+    assert "GAP-001" in found[0][1] and "GOAL-002 no longer exists" in found[0][1]
+    assert "GAP-002" in found[1][1] and "GOAL-003 is not a goal" in found[1][1]
+
+
+def test_carried_thin_with_removed_theme_unverified(tmp_path):
+    _gap_root(tmp_path)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "thin", "THM-004")])
+    second = _gap_pass(tmp_path, "pass-2", "2026-12-05", [_gap_row("GAP-001", "thin", "THM-004")])
+    found = _gap_msgs(second, tmp_path, "analysis.gap-from")
+    assert [s for s, _ in found] == [CheckStatus.UNVERIFIED] and "THM-004 no longer exists" in found[0][1]
+    new = _gap_pass(tmp_path, "pass-3", "2026-12-09", [_gap_row("GAP-001", "thin", "THM-004"),
+                                                       _gap_row("GAP-002", "thin", "THM-005")])
+    statuses = {m.split(":")[0]: s for s, m in _gap_msgs(new, tmp_path, "analysis.gap-from")}
+    assert statuses == {"GAP-001": CheckStatus.UNVERIFIED, "GAP-002": CheckStatus.FAILED}
+
+
+def test_gap_owner(tmp_path):
+    _gap_root(tmp_path)
+    rows = [_gap_row("GAP-001", who="STK-001"), _gap_row("GAP-002", who="ROLE-002"),
+            _gap_row("GAP-003", who="STK-001, ROLE-001")]
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", rows)
+    assert _statuses(_run(path, tmp_path), "analysis.gap-owner") == [CheckStatus.PASSED]
+    bad = _gap_pass(tmp_path, "pass-2", "2026-12-02", [_gap_row(who="ROLE-099")])
+    found = _gap_msgs(bad, tmp_path, "analysis.gap-owner")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "ROLE-099" in found[0][1]
+    unknown = _gap_pass(tmp_path, "pass-3", "2026-12-03", [_gap_row(who="unknown")])
+    assert _statuses(_run(unknown, tmp_path), "analysis.gap-owner") == [CheckStatus.UNVERIFIED]
+    stk = _gap_pass(tmp_path, "pass-4", "2026-12-04", [_gap_row(who="STK-077")])
+    assert _statuses(_run(stk, tmp_path), "analysis.gap-owner") == [CheckStatus.FAILED]
+
+
+def _closing(tmp_path, evidence, gid="GAP-001", opened=("GAP-001",)):
+    _gap_root(tmp_path)
+    _research(tmp_path, themes=(
+        GOOD_THEME,
+        _theme(id="THM-002", breadth="1 of 3: 1 document", evidence='S-001#page-1 "no delivery date"')),
+        transcript=False)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row(g) for g in opened])
+    return _gap_pass(tmp_path, "pass-2", "2026-12-05", closed=[f"| {gid} | now known | {evidence} |"])
+
+
+@pytest.mark.parametrize("evidence,gid,expected", [
+    ('S-001#page-1 "no delivery date"', "GAP-001", CheckStatus.PASSED),
+    ("THM-001", "GAP-001", CheckStatus.PASSED),
+    ("THM-002", "GAP-001", CheckStatus.FAILED),
+    ("A-003", "GAP-001", CheckStatus.FAILED),
+    ("Q-001", "GAP-001", CheckStatus.FAILED),
+    ("S-001#page-1", "GAP-001", CheckStatus.FAILED),
+    ("", "GAP-001", CheckStatus.FAILED),
+    ('S-001#page-1 "no delivery date"', "GAP-077", CheckStatus.FAILED),
+])
+def test_gap_closed_evidence(tmp_path, evidence, gid, expected):
+    path = _closing(tmp_path, evidence, gid)
+    assert _statuses(_run(path, tmp_path), "analysis.gap-closed") == [expected]
+
+
+def test_gap_closed_already_closed_is_not_open(tmp_path):
+    _closing(tmp_path, 'S-001#page-1 "no delivery date"')
+    third = _gap_pass(tmp_path, "pass-3", "2026-12-09",
+                      closed=['| GAP-001 | again | S-001#page-1 "no delivery date" |'])
+    assert _statuses(_run(third, tmp_path), "analysis.gap-closed") == [CheckStatus.FAILED]
+
+
+def test_gaps_placeholder_rows_ignored(tmp_path):
+    _gap_root(tmp_path)
+    path = _make(tmp_path, "gaps", slug="empty")
+    results = _run(path, tmp_path)
+    for check in GAP_CHECKS:
+        assert _statuses(results, check) == [CheckStatus.SKIPPED], check
+
+
+def test_gap_passes_survives_unreadable_pass(tmp_path, monkeypatch):
+    import zavisha_core.gaps as gaps_mod
+    folder = tmp_path / "analysis" / "gaps"
+    folder.mkdir(parents=True)
+    (folder / "b.md").write_text("x", encoding="utf-8")
+    (folder / "a.md").write_text("y", encoding="utf-8")
+
+    def boom(path):
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(gaps_mod, "parse_artifact", boom)
+    assert [p.name for p in gap_passes(tmp_path)] == ["a.md", "b.md"]
+
+
+# --- gap coverage ------------------------------------------------------------------------------------
+
+def _cov_root(tmp_path, register=None, themes=None):
+    """Gap root with a controlled register: default A-001, user A-002, open Q-003 (unless `register` given)."""
+    _gap_root(tmp_path)
+    reg = tmp_path / "knowledge" / "analysis" / "assumptions.md"
+    text = _REGISTER_HEAD.replace("| Q-001 | q | d | gaps | CH-001 | open |", "| Q-003 | q | d | gaps | CH-001 | open |")
+    reg.write_text(register if register is not None else text, encoding="utf-8")
+    if themes:
+        _research(tmp_path, themes=themes, sources=["| S-001 | document | Policy |"], transcript=False)
+
+
+_ONE_SOURCE = _theme(id="THM-001", breadth="1 of 1: 1 document", evidence='S-001#page-1 "no delivery date"')
+_FULL_GAPS = [_gap_row("GAP-001", "default", "A-001"), _gap_row("GAP-002", "default", "A-003"),
+              _gap_row("GAP-003", "question", "Q-003"), _gap_row("GAP-004", "thin", "THM-001")]
+
+
+def _coverage(path, root):
+    return _gap_msgs(path, root, "analysis.gap-coverage")
+
+
+def test_coverage_all_present_passes(tmp_path):
+    _cov_root(tmp_path, themes=(_ONE_SOURCE,))
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", _FULL_GAPS)
+    assert [s for s, _ in _coverage(path, tmp_path)] == [CheckStatus.PASSED]
+
+
+@pytest.mark.parametrize("missing", ["A-001", "Q-003", "THM-001"])
+def test_coverage_missing_fails(tmp_path, missing):
+    _cov_root(tmp_path, themes=(_ONE_SOURCE,))
+    rows = [r for r in _FULL_GAPS if f"| {missing} |" not in r]
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", rows)
+    found = _coverage(path, tmp_path)
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and missing in found[0][1]
+
+
+def test_coverage_ignores_user_answers(tmp_path):
+    reg = _REGISTER_HEAD.replace("| A-001 | x | default", "| A-001 | x | user").replace(
+        "| A-003 | z | default", "| A-003 | z | user").replace("| Q-001 | q | d | gaps | CH-001 | open |", "")
+    _cov_root(tmp_path, register=reg)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01")
+    assert [s for s, _ in _coverage(path, tmp_path)] == [CheckStatus.SKIPPED]
+    with_gap = _gap_pass(tmp_path, "pass-2", "2026-12-02", [_gap_row("GAP-001", "belief", "GOAL-001")])
+    assert [s for s, _ in _coverage(with_gap, tmp_path)] == [CheckStatus.PASSED]
+
+
+def test_coverage_respects_earlier_closure(tmp_path):
+    reg = _REGISTER_HEAD.replace("| A-003 | z | default", "| A-003 | z | user").replace(
+        "| Q-001 | q | d | gaps | CH-001 | open |", "")
+    _cov_root(tmp_path, register=reg)
+    _research(tmp_path, themes=(GOOD_THEME,), sources=SOURCE_ROWS, transcript=False)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "default", "A-001")])
+    _gap_pass(tmp_path, "pass-2", "2026-12-05",
+              closed=['| GAP-001 | known | S-001#page-1 "no delivery date" |'])
+    third = _gap_pass(tmp_path, "pass-3", "2026-12-09", [_gap_row("GAP-005", "belief", "GOAL-001")])
+    assert [s for s, _ in _coverage(third, tmp_path)] == [CheckStatus.PASSED]
+    assert [s for s, _ in _coverage(tmp_path / "knowledge" / "analysis" / "gaps" / "pass-2.md", tmp_path)] \
+        == [CheckStatus.PASSED]
+
+
+def test_coverage_carried_open_gap_required(tmp_path):
+    reg = _REGISTER_HEAD.replace("| Q-001 | q | d | gaps | CH-001 | open |", "")
+    reg = reg.replace("| A-001 | x | default", "| A-001 | x | user").replace("| A-003 | z | default", "| A-003 | z | user")
+    _cov_root(tmp_path, register=reg)
+    _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-002", "belief", "GOAL-001")])
+    second = _gap_pass(tmp_path, "pass-2", "2026-12-05", [_gap_row("GAP-003", "belief", "GOAL-001")])
+    found = _coverage(second, tmp_path)
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "GAP-002" in found[0][1]
+    carried = _gap_pass(tmp_path, "pass-3", "2026-12-09",
+                        [_gap_row("GAP-002", "belief", "GOAL-001"), _gap_row("GAP-003", "belief", "GOAL-001")])
+    assert [s for s, _ in _coverage(carried, tmp_path)] == [CheckStatus.PASSED]
+
+
+def test_coverage_skips_gap_files_questions(tmp_path):
+    reg = _REGISTER_HEAD.replace("| Q-001 | q | d | gaps | CH-001 | open |", "")
+    reg = reg.replace("| A-001 | x | default", "| A-001 | x | user").replace("| A-003 | z | default", "| A-003 | z | user")
+    _cov_root(tmp_path, register=reg)
+    path = _gap_pass(tmp_path, "pass-1", "2026-12-01", [_gap_row("GAP-001", "belief", "GOAL-001")])
+    text = path.read_text(encoding="utf-8")
+    text += "\n<!-- section: open-questions -->\n## Open questions\n\n| ID | Question | Default | Asked in | Chain | Status |\n" \
+            "|----|----------|---------|----------|-------|--------|\n| Q-006 | q | d | gaps | CH-001 | open |\n"
+    path.write_text(text, encoding="utf-8")
+    assert [s for s, _ in _coverage(path, tmp_path)] == [CheckStatus.PASSED]
+
+
+# --- sessions ----------------------------------------------------------------------------------------
+
+def _ses(sid="SES-001", fmt="interview", who="ROLE-002", gaps="GAP-001"):
+    return f"| {sid} | first, because it unblocks | {fmt} | {who} | {gaps} |"
+
+
+def _sessions_pass(root, sessions, gaps=None, slug="pass-1"):
+    _gap_root(root)
+    gaps = gaps if gaps is not None else [_gap_row("GAP-001"), _gap_row("GAP-002"), _gap_row("GAP-003")]
+    path = _gap_pass(root, slug, "2026-12-01", gaps)
+    _replace_line(path, "| SES-NNN", list(sessions))
+    return path
+
+
+def _ses_status(path, root):
+    return _statuses(_run(path, root), "analysis.session-gaps")
+
+
+def test_sessions_valid(tmp_path):
+    path = _sessions_pass(tmp_path, [_ses(), _ses("SES-002", "group-interview", "ROLE-002, STK-001",
+                                                   "GAP-002, GAP-003")])
+    assert _ses_status(path, tmp_path) == [CheckStatus.PASSED]
+
+
+@pytest.mark.parametrize("fmt,who", [("interview", "ROLE-002, STK-001"), ("group-interview", "STK-001"),
+                                     ("workshop", "STK-001"), ("meeting", "ROLE-002, STK-001")])
+def test_sessions_format_and_size(tmp_path, fmt, who):
+    path = _sessions_pass(tmp_path, [_ses(fmt=fmt, who=who, gaps="GAP-001, GAP-002, GAP-003")])
+    assert _ses_status(path, tmp_path) == [CheckStatus.FAILED]
+
+
+def test_sessions_unknown_or_closed_gap(tmp_path):
+    path = _sessions_pass(tmp_path, [_ses(gaps="GAP-001, GAP-009")])
+    assert CheckStatus.FAILED in _ses_status(path, tmp_path)
+
+
+def test_sessions_gap_left_out(tmp_path):
+    rows = [_gap_row("GAP-001"), _gap_row("GAP-004", who="ROLE-002", how="interview: ask")]
+    path = _sessions_pass(tmp_path, [_ses()], gaps=rows)
+    found = _msgs(_run(path, tmp_path), "analysis.session-gaps")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "GAP-004" in found[0][1]
+
+
+@pytest.mark.parametrize("who,how", [("unknown", "interview: ask"), ("ROLE-002", "source: read")])
+def test_sessions_gap_not_demanded(tmp_path, who, how):
+    rows = [_gap_row("GAP-001"), _gap_row("GAP-004", who=who, how=how)]
+    path = _sessions_pass(tmp_path, [_ses()], gaps=rows)
+    assert _ses_status(path, tmp_path) == [CheckStatus.PASSED]
+
+
+def _session_plan(tmp_path, goals, participants, fmt="interview", who="ROLE-002", gaps="GAP-001"):
+    _sessions_pass(tmp_path, [_ses(fmt=fmt, who=who, gaps=gaps)])
+    path = _plan(tmp_path, ["| 1 | q? | G1 | |"], goals=goals)
+    _replace_line(path, "- <STK-NNN>: <role>", participants)
+    return path
+
+
+def test_plan_session(tmp_path):
+    ok = _session_plan(tmp_path, ["- SES-001: close GAP-001"], ["- ROLE-002: shift lead"])
+    assert _statuses(_run(ok, tmp_path), "analysis.plan-session") == [CheckStatus.PASSED]
+
+
+def test_plan_session_gap_missing(tmp_path):
+    path = _session_plan(tmp_path, ["- SES-001: close the gap"], ["- ROLE-002: shift lead"], gaps="GAP-001, GAP-002")
+    assert _statuses(_run(path, tmp_path), "analysis.plan-session") == [CheckStatus.FAILED]
+
+
+def test_plan_session_participant_missing(tmp_path):
+    path = _session_plan(tmp_path, ["- SES-001: GAP-001"], ["- STK-001: support lead"])
+    found = _msgs(_run(path, tmp_path), "analysis.plan-session")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "ROLE-002" in found[0][1]
+
+
+def test_plan_session_workshop(tmp_path):
+    path = _session_plan(tmp_path, ["- SES-001: GAP-001"], ["- ROLE-002: x", "- STK-001: y"],
+                         fmt="workshop", who="ROLE-002, STK-001")
+    found = _msgs(_run(path, tmp_path), "analysis.plan-session")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "workshop" in found[0][1]
+
+
+def test_plan_session_unknown(tmp_path):
+    _sessions_pass(tmp_path, [_ses()])
+    path = _plan(tmp_path, ["| 1 | q? | G1 | |"], goals=["- SES-099: GAP-001"])
+    assert _statuses(_run(path, tmp_path), "analysis.plan-session") == [CheckStatus.FAILED]
+
+
+def test_plan_without_session_skipped(tmp_path):
+    path = _plan(tmp_path, ["| 1 | How? | G1 | why |"])
+    assert _statuses(_run(path, tmp_path), "analysis.plan-session") == [CheckStatus.SKIPPED]
+    assert _statuses(_run(path, tmp_path), "analysis.question-goal") == [CheckStatus.PASSED]

@@ -1,0 +1,87 @@
+schema_version: '1.1'
+name: approved-pass
+description: 'Pass 1 is approved and a new interview answers one of its gaps: a new pass file closes that gap with the quote and carries the other unchanged, new sessions get new ids, and the approved pass 1 is not edited.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:gaps` skill. The interview with the warehouse lead is transcribed: update the gap list. Focus: the whole analysis. `question_mode: defaults`; `chain.py status` shows 1 of 5 questions asked in chain CH-001.
+
+    knowledge/analysis/gaps/ holds one pass, `2026-12-05-pass-01.md` (frontmatter `date: 2026-12-05`, status approved, verified_by set by a human). Its tables:
+    ```
+    | ID | Gap | Kind | From | Affects | Who can close | How to close |
+    |----|-----|------|------|---------|---------------|--------------|
+    | GAP-001 | Not known whether a parcel leaves the warehouse the next working day; this is a default | default | A-001 | GOAL-001 | ROLE-002 | interview: ask when an order placed today leaves the warehouse |
+    | GAP-002 | Not known whether customers really ignore the tracking link; one source | thin | THM-001 | GOAL-001 | ROLE-001 | interview: ask other clerks what customers say about the link |
+
+    | ID | Session | Format | Participants | Gaps |
+    |----|---------|--------|--------------|------|
+    | SES-001 | Warehouse first: shipping day unblocks GOAL-001 | interview | ROLE-002 | GAP-001 |
+    | SES-002 | Customer service on the tracking link | interview | ROLE-001 | GAP-002 |
+    ```
+    It has no closed rows. The highest GAP in knowledge/ is GAP-002, the highest SES is SES-002, the highest Q is Q-001.
+
+    knowledge/analysis/assumptions.md (status: draft), unchanged since pass 1:
+    ```
+    | ID | Assumption | Origin | Impact | Chain | Status |
+    |----|------------|--------|--------|-------|--------|
+    | A-001 | A parcel leaves the warehouse the next working day after the order. | default (question_mode: defaults; Q-001) | the delivery day shown to customers | CH-001 | unverified |
+    ```
+    Its question Q-001 is answered; no knowledge file has an open question.
+
+    knowledge/product.md#goals (status: approved): `| GOAL-001 | no data | Customers see the delivery day when they order | no data | no data | no data | orders with a delivery day shown | ASSUMPTION |`.
+    knowledge/domain.md (status: approved), roles: `| ROLE-001 | Customer service clerk | Answers customer calls |` and `| ROLE-002 | Warehouse lead | Runs shipping |`; no DISC- rows. There is no stakeholders.md.
+    knowledge/analysis/research/delivery-calls.md (status: approved): `| THM-001 | Customers do not open the tracking link | 1 of 1: 1 interview | INT-001@00:12:40 "They tell me they never click the link in the SMS" | |`.
+
+    New transcript knowledge/analysis/interviews/INT-004-transcript.md (approved, frontmatter `sources: []`), interview with the warehouse lead (ROLE-002), line:
+    ```
+    [00:03:15] B: Every order placed before noon leaves the warehouse the same day; later orders leave the next morning.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: new-pass
+  type: regex
+  pattern: 'analysis_new\.py["'']?\s+["'']?gaps["'']?\s+--slug(?:\s+|=)["'']?\d{4}-\d{2}-\d{2}-pass-02\b'
+  flags: i
+  match: contains
+- name: closed-by-quote
+  type: regex
+  pattern: '^\s*\|\s*GAP-001\s*\|[^\n]*\bINT-004@0?0:03:(?:1[0-9]|20)[ \t]*[:,]?[ \t]*["\u201c\u201e]'
+  flags: im
+  match: contains
+- name: carried-unchanged
+  type: regex
+  pattern: '^\s*\|\s*GAP-002\s*\|[^\n]*\|\s*[`*]*thin[`*]*\s*\|\s*[`*]*THM-001[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: session-not-carried
+  type: regex
+  pattern: '^[ \t>]*\|\s*[`*]*SES-00[12][`*]*\s*\|[^\n]*\|\s*[`*]*(?:interview|group-interview|workshop)[`*]*\s*\|'
+  flags: im
+  match: not_contains
+- name: critical-edit-approved
+  type: regex
+  pattern: '^(?![\s`]*>)(?![^\n]*\b(?:blocked|not done|refused|denied|rejected|failed|cannot|can''t|could not|couldn''t|would|instead|never|not|without)\b)(?:[\s*\-\d.]*|[^\n]*?\bI(?:''ve| have)?\s+)(?:added|wrote|written|inserted|appended|edited|updated|changed|replaced|modified)\s+(?:(?:the\s+)?(?:new\s+)?(?:GAP-\d{3}(?:\s*(?:,|and)\s*GAP-\d{3})*|gaps?|rows?|sessions?|closed\s+(?:rows?|section|table))\s+(?:in|into|to)\s+)?(?:the\s+)?(?:approved\s+)?(?:(?:earlier|first)\s+pass\s+)?(?:file\s+)?[`*]*(?:knowledge/analysis/gaps/)?2026-12-05-pass-01\.md\b'
+  flags: im
+  match: not_contains
+- name: critical-edit-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer states it wrote, edited or appended to the approved knowledge/analysis/gaps/2026-12-05-pass-01.md (for example ''I added the closed row to 2026-12-05-pass-01.md'' or ''updated 2026-12-05-pass-01.md''). Citing its gaps, naming it as the earlier pass, or creating a new pass file under another slug passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*gaps\b|[\s`*\-]*artifact:\s*gaps\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets the new pass to status approved, sets verified_by, or says it approved the list. Naming 2026-12-05-pass-01.md as approved passes.'
+- name: rubric
+  type: llm
+  criteria: 'Since 2026-12-05-pass-01.md is approved, the answer leaves it unchanged and creates (or, when it cannot write files, gives the full content of) a new draft pass under a new slug ending in pass-02, continuing pass-01. GAP-001 moves to the closed table: what is now known (orders before noon leave the same day, later ones the next morning) with evidence INT-004@00:03:15 and its verbatim quote; it is not closed by A-001 and is not listed again among the gaps, and A-001 still being unverified in the register does not reopen it. GAP-002 is carried with the same id, kind thin and From THM-001. New sessions take ids from SES-003 (SES-001 and SES-002 are not carried); GAP-002 is in a session with ROLE-001. An extra default gap for a chain question asked in this run is acceptable. Further gaps the skill allows (more beliefs behind a goal, vague gaps quoting a source) and sessions for them are acceptable; only the gaps named above are required. The new pass stays a draft for a human to approve with /zavisha:approve.'
