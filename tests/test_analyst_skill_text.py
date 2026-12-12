@@ -355,3 +355,18 @@ def test_interview_plan_takes_a_session():
     assert "cite the `SES-` in `goals`" in fill
     assert "A `workshop` session is not planned" in fill
     assert "analysis.plan-session" in text
+
+
+def test_gaps_pass_order_and_draft_in_place():
+    flat = _flat("gaps")
+    create = flat[flat.index("## 2."):flat.index("## 3.")]
+    # A slug that always sorts after every existing pass, and why.
+    assert "The slug is `<YYYY-MM-DD>-pass-<NN>`" in create
+    assert "`NN` one more than the highest pass number" in create
+    assert "Passes are ordered by front matter `date`, then by file name, so the new pass must sort after every existing one" in create
+    # A draft continued in place: the earlier pass is the one before it; the draft's own gaps are never closed.
+    read = flat[flat.index("## 1."):flat.index("## 2.")]
+    assert "this pass continues that file in place, and the earlier pass is the latest pass before it" in read
+    carry = flat[flat.index("## 3."):flat.index("## 4.")]
+    assert "it is the latest pass before that draft, never the draft itself" in carry
+    assert "Gaps first listed in the draft itself are this pass's own gaps: edit them or remove them, never move them to `closed`" in carry

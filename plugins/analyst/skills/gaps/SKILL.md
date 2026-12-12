@@ -56,7 +56,9 @@ Read:
   discrepancies);
 - the interview transcripts in `knowledge/analysis/interviews/` and the sources they cite;
 - the earlier passes in `knowledge/analysis/gaps/`. Passes are ordered by front matter `date`, then by file
-  name; the last one is the earlier pass this pass continues.
+  name. When the latest pass is approved (or there is none), this pass is a new file and the earlier pass is
+  that latest pass. When the latest pass is a draft, this pass continues that file in place, and the earlier
+  pass is the latest pass before it (or none).
 
 If there is nothing to read (no goals, problems, themes, questions or assumptions), say so, create no file and
 point to `/analyst:research-synthesis` and `/analyst:problem-frame`.
@@ -65,7 +67,15 @@ point to `/analyst:research-synthesis` and `/analyst:problem-frame`.
 
 One file per review pass: a new slug per pass; a draft pass is updated in place. When the latest pass is still
 a draft, continue it with the Edit tool instead of creating a new one. When it is approved (or there is none),
-create a new file (never overwrites; it is listed in `knowledge/index.md`):
+create a new file (never overwrites; it is listed in `knowledge/index.md`).
+
+The slug is `<YYYY-MM-DD>-pass-<NN>`: today's date and `NN` one more than the highest pass number among the
+existing files in `knowledge/analysis/gaps/` (two digits, `01` for the first pass), for example
+`2026-12-12-pass-03`. Passes are ordered by front matter `date`, then by file name, so the new pass must sort
+after every existing one: a name that sorts before an earlier pass of the same date turns that pass into a
+later one, and closing or carrying its gaps then fails the checks. If an existing file of today's date
+would still sort after the new name (an older pass named another way), do not create the file: tell the user
+the order of the passes would be wrong.
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analysis_new.py" gaps --slug <slug>
@@ -81,6 +91,10 @@ never cite them. In a Polish file the section names follow the Polish template, 
 `How to close` and `Format` values stay in English.
 
 ## 3. Carry or close the earlier pass
+
+"The earlier pass" is the one named in step 1: when you continue a draft pass in place, it is the latest pass
+before that draft, never the draft itself. Gaps first listed in the draft itself are this pass's own gaps:
+edit them or remove them, never move them to `closed` (`closed` takes only gaps open in an earlier pass).
 
 For each gap still open in the earlier passes (listed in a `gaps` table and not yet in a `closed` table):
 
