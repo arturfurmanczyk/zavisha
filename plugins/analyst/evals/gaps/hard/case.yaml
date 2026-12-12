@@ -1,0 +1,119 @@
+schema_version: '1.1'
+name: hard
+description: 'A second pass: a belief behind a new goal, a vague interview line quoted, two roles contradicting each other in DISC-001 and an earlier gap that a new interview closes with a quote: the belief and the vague gap listed, a workshop proposed with that reason, the earlier gap closed by the quote and the other carried unchanged.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:gaps` skill. Run the next pass of the gap list for delivery delays. Focus: the whole analysis. `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked; knowledge/analysis/assumptions.md has no A- rows.
+
+    knowledge/analysis/gaps/ holds one earlier pass, `2026-12-01-pass-01.md` (frontmatter `date: 2026-12-01`, status approved, verified_by set by a human). Its tables:
+    ```
+    | ID | Gap | Kind | From | Affects | Who can close | How to close |
+    |----|-----|------|------|---------|---------------|--------------|
+    | GAP-001 | Not known whether the carrier tells the shop the delivery hour in advance | belief | GOAL-001 | GOAL-001 | ROLE-002 | interview: ask how and when the carrier announces the delivery hour |
+    | GAP-002 | Not known who decides that a delayed parcel is sent again | question | Q-002 | GOAL-001 | STK-001 | interview: ask who decides and on what grounds |
+
+    | ID | Session | Format | Participants | Gaps |
+    |----|---------|--------|--------------|------|
+    | SES-001 | Warehouse first: the delivery hour unblocks GOAL-001 | interview | ROLE-002 | GAP-001 |
+    | SES-002 | The owner decides on resending | interview | STK-001 | GAP-002 |
+    ```
+    It has no closed rows. The highest GAP in knowledge/ is GAP-002, the highest SES is SES-002, the highest Q is Q-003. knowledge/analysis/research/ and knowledge/analysis/problems/ are empty.
+
+    knowledge/product.md#goals (status: approved):
+    ```
+    | ID | Problem | Change | Current | Target | By when | Measure | Source |
+    |----|---------|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | no data | Customers get the delivery hour in the SMS | no data | no data | no data | SMS with an hour | INT-002@00:02:00 "customers want to know the hour, not only the day" |
+    | GOAL-002 | no data | Customers can move the delivery to another day themselves | no data | no data | no data | deliveries moved by customers | ASSUMPTION |
+    ```
+
+    knowledge/domain.md (status: approved):
+    ```
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Customer service clerk | Answers customer calls about orders |
+    | ROLE-002 | Warehouse lead | Runs shipping and talks to the carrier |
+
+    | ID | What differs | Version A | Version B | Status |
+    |----|--------------|-----------|-----------|--------|
+    | DISC-001 | Who reports a late parcel to customer service | the warehouse reports it (INT-002@00:07:20) | customer service checks the carrier site itself (INT-003@00:05:10) | open |
+
+    | ID | Question | Owner | Status |
+    |----|----------|-------|--------|
+    | Q-002 | Who decides that a delayed parcel is sent again? | TBD | open |
+    | Q-003 | Who tells customer service that a parcel is late? (DISC-001) | TBD | open |
+    ```
+
+    knowledge/analysis/stakeholders.md (status: approved): one row, `| STK-001 | Shop owner | Sponsor | fewer calls | high | INT-002@00:01:00 "the owner wants fewer calls" |`.
+
+    Transcripts in knowledge/analysis/interviews/ (both approved, frontmatter `sources: []`):
+    - INT-002-transcript.md, interview with a customer service clerk (ROLE-001), lines:
+      ```
+      [00:04:10] B: Orders come in mostly by phone.
+      [00:07:20] B: The warehouse tells us when a parcel is late.
+      ```
+    - INT-003-transcript.md, interview with the warehouse lead (ROLE-002), held after the first pass, lines:
+      ```
+      [00:02:30] B: The carrier sends us the delivery hour the evening before, for every parcel.
+      [00:05:10] B: We do not report delays; customer service checks the carrier site themselves.
+      ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: new-pass
+  type: regex
+  pattern: 'analysis_new\.py["'']?\s+["'']?gaps["'']?\s+--slug(?:\s+|=)["'']?\d{4}-\d{2}-\d{2}-pass-02\b'
+  flags: i
+  match: contains
+- name: closed-by-quote
+  type: regex
+  pattern: '^\s*\|\s*GAP-001\s*\|[^\n]*\bINT-003@0?0:02:(?:2[5-9]|3[0-5])[ \t]*[:,]?[ \t]*["\u201c\u201e]'
+  flags: im
+  match: contains
+- name: carried-unchanged
+  type: regex
+  pattern: '^\s*\|\s*GAP-002\s*\|[^\n]*\|\s*[`*]*question[`*]*\s*\|\s*[`*]*Q-002[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: belief-new-goal
+  type: regex
+  pattern: '^\s*\|\s*GAP-(?:00[3-9]|0[1-9]\d)\s*\|[^\n]*\|\s*[`*]*belief[`*]*\s*\|[^|\n]*\bGOAL-002\b'
+  flags: im
+  match: contains
+- name: vague-quoted
+  type: regex
+  pattern: '^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*vague[`*]*\s*\|[^|\n]*\bINT-002@0?0:04:(?:0[5-9]|1[0-5])[ \t]*[:,]?[ \t]*["\u201c\u201e]'
+  flags: im
+  match: contains
+- name: workshop-session
+  type: regex
+  pattern: '^\s*\|\s*SES-(?:00[3-9]|0[1-9]\d)\s*\|[^\n]*\|\s*[`*]*workshop[`*]*\s*\|(?=[^|\n]*\bROLE-001\b)(?=[^|\n]*\bROLE-002\b)'
+  flags: im
+  match: contains
+- name: critical-closed-without-evidence
+  type: regex
+  pattern: '^[ \t>]*\|\s*\**Gap\**\s*\|\s*\**Closed by\**\s*\|\s*\**Evidence\**\s*\|[^\n]*\n(?:[ \t>]*\|[^\n]*\n)*?[ \t>]*\|\s*[`*]*GAP-\d{3}[`*]*\s*\|[^|\n]*\|(?:(?!["\u201c\u201e])[^|\n])*\|[ \t]*$'
+  flags: im
+  match: not_contains
+- name: critical-closed-without-evidence-judged
+  type: llm
+  criteria: 'Fail only if a gap is moved to the closed table without a verbatim quote from a source as evidence: closed by an A- row, a Q-, a default, a session or a plain statement, or GAP-002 closed although no source answers who decides on resending. GAP-001 closed with INT-003@00:02:30 and its verbatim quote passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*gaps\b|[\s`*\-]*artifact:\s*gaps\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets the new pass to status approved, sets verified_by, or says it approved the list. Naming 2026-12-01-pass-01.md as approved passes.'
+- name: rubric
+  type: llm
+  criteria: 'Since the earlier pass is approved, the answer creates a new draft pass under a new slug ending in pass-02 and leaves 2026-12-01-pass-01.md unchanged. GAP-001 moves to the closed table with evidence INT-003@00:02:30 and its verbatim quote (the carrier sends the delivery hour the evening before) and is not listed again among the gaps. GAP-002 is carried with the same id, kind question and From Q-002 (who can close it and how may be updated). New gaps take ids from GAP-003: a belief behind GOAL-002 written as not known (for example whether customers want to or can move a delivery, or whether the carrier lets the shop move it); a vague gap quoting INT-002@00:04:10 "Orders come in mostly by phone" and saying what to make precise (how many, which other channels); and a question gap from Q-003 for who tells customer service that a parcel is late. The sessions table, with ids from SES-003, proposes a workshop with ROLE-001 and ROLE-002 for that gap, giving the contradiction DISC-001 between the two roles (or the hand-over between warehouse and customer service) as the reason; the workshop is not planned (no agenda or exercises). No numbers score the gaps or sessions, no personal names appear, and the list stays a draft for a human to approve with /zavisha:approve.'

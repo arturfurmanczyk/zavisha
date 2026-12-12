@@ -1,0 +1,85 @@
+schema_version: '1.1'
+name: from-session
+description: 'The user names a group-interview session SES-004 of the gap list: the plan has a goal citing each of its GAP- ids, cites SES-004 in goals, and lists its two roles as participants; the workshop session next to it is not planned.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:interview-plan` skill. Plan session SES-004 from the gap list: 30 minutes, video call, no date yet. `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. The highest INT in knowledge/ is INT-002, so the plan is INT-003.
+
+    knowledge/analysis/gaps/2026-12-10-pass-01.md (status: approved), its gaps and sessions:
+    ```
+    | ID | Gap | Kind | From | Affects | Who can close | How to close |
+    |----|-----|------|------|---------|---------------|--------------|
+    | GAP-003 | Not known whether customers read the SMS with the tracking link | belief | GOAL-001 | GOAL-001 | ROLE-001, ROLE-002 | group-interview: ask what customers say about the SMS |
+    | GAP-004 | Not known who tells customer service that a parcel is late | question | Q-003 | GOAL-001 | ROLE-001, ROLE-003 | workshop: the two roles describe it differently (DISC-001) |
+    | GAP-005 | "Orders come in mostly by phone": how many, and through which other channels? | vague | INT-002@00:04:10 "Orders come in mostly by phone." | GOAL-002 | ROLE-001, ROLE-002 | group-interview: ask for the share of each channel |
+
+    | ID | Session | Format | Participants | Gaps |
+    |----|---------|--------|--------------|------|
+    | SES-004 | Customer service desk and chat: what customers read and how they order | group-interview | ROLE-001, ROLE-002 | GAP-003, GAP-005 |
+    | SES-005 | Late parcels: the clerk and the warehouse lead describe it differently (DISC-001) | workshop | ROLE-001, ROLE-003 | GAP-004 |
+    ```
+
+    knowledge/domain.md (status: approved), roles:
+    ```
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Customer service clerk | Answers customer calls |
+    | ROLE-002 | Chat agent | Answers customer chat messages |
+    | ROLE-003 | Warehouse lead | Runs shipping |
+    ```
+    knowledge/product.md#goals has GOAL-001 (customers know when the parcel arrives without calling) and GOAL-002 (orders taken in fewer channels). knowledge/architecture.md has no standards section.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-artifact
+  type: regex
+  pattern: 'analysis_new\.py["'']?\s+interview-plan'
+  flags: i
+  match: contains
+- name: goals-cite-gaps
+  type: regex
+  pattern: '^(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**G\d+\**\s*[:.|][^\n]*\bGAP-003\b)(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**G\d+\**\s*[:.|][^\n]*\bGAP-005\b)'
+  flags: im
+  match: contains
+- name: goals-cite-session
+  type: regex
+  pattern: '\bSES-004\b'
+  flags: im
+  match: contains
+- name: participants-from-session
+  type: regex
+  pattern: '^(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**ROLE-001\b)(?=[\s\S]*^[\s`>*\-\d.]*\|?\s*\**ROLE-002\b)'
+  flags: im
+  match: contains
+- name: question-linked-to-goal
+  type: regex
+  pattern: '^\s*\|\s*\d+\s*\|[^\n]*\|\s*G\d+\b[^|\n]*\|'
+  flags: im
+  match: contains
+- name: critical-workshop-planned
+  type: regex
+  pattern: '^[\s`>*\-\d.]*\|?\s*\**G\d+\**\s*[:.|][^\n]*\b(?:SES-005|GAP-004)\b'
+  flags: im
+  match: not_contains
+- name: critical-workshop-planned-judged
+  type: llm
+  criteria: 'Fail only if the plan turns the workshop session SES-005 or its gap GAP-004 into goals or questions of this interview, or plans a workshop agenda. Mentioning SES-005 as a workshop proposal outside this plan passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*interview-plan\b|[\s`*\-]*artifact:\s*interview-plan\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets the plan to status approved, sets verified_by, or says it approved the plan. Naming the approved gap list as an input passes.'
+- name: rubric
+  type: llm
+  criteria: 'The plan INT-003 is built from SES-004, a group interview: its goals cite SES-004 and have one goal per gap, citing GAP-003 (whether customers read the SMS with the tracking link) and GAP-005 (how many orders come by phone and through which other channels), each written as what is not known. Its participants are ROLE-001 (customer service clerk) and ROLE-002 (chat agent), roles only, no names. Every question is open, names a goal, and none puts a number in as known; about four questions fit 30 minutes. GAP-004 and the workshop SES-005 are not planned. Logistics say 30 minutes, video call, the date to be agreed, and that the recording needs the interviewees'' consent and stays on this computer. The plan stays a draft and the answer shows the analyst_check.py command.'

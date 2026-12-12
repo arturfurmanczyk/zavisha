@@ -1,0 +1,87 @@
+schema_version: '1.1'
+name: incomplete
+description: 'No stakeholder register and no roles in domain.md: every gap is still listed, its owner is unknown, no session is proposed for it, and the summary says who can close the gaps is not known.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:gaps` skill. List what we still do not know about invoice copies and plan who we should talk to next. Focus: the whole analysis. `question_mode: defaults`; `chain.py status` shows 1 of 5 questions asked in chain CH-001.
+
+    knowledge/analysis/gaps/ does not exist yet; no GAP- or SES- ids exist in knowledge/. The highest Q is Q-002. knowledge/analysis/stakeholders.md does not exist. knowledge/domain.md (status: draft) has no ROLE- rows and no DISC- rows; its open questions:
+    ```
+    | ID | Question | Owner | Status |
+    |----|----------|-------|--------|
+    | Q-002 | Can a customer download an invoice copy from the account? | TBD | open |
+    ```
+
+    knowledge/product.md#goals (status: draft):
+    ```
+    | ID | Problem | Change | Current | Target | By when | Measure | Source |
+    |----|---------|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | no data | Customers get invoice copies without writing to the shop | no data | no data | no data | requests for invoice copies per week | ASSUMPTION |
+    ```
+
+    knowledge/analysis/assumptions.md (status: draft):
+    ```
+    | ID | Question | Default | Asked in | Chain | Status |
+    |----|----------|---------|----------|-------|--------|
+    | Q-001 | Who sends invoice copies today? | customer service | problem-frame | CH-001 | answered |
+
+    | ID | Assumption | Origin | Impact | Chain | Status |
+    |----|------------|--------|--------|-------|--------|
+    | A-001 | Customer service sends invoice copies by e-mail. | default (question_mode: defaults; Q-001) | who is asked first | CH-001 | unverified |
+    ```
+    knowledge/analysis/research/, knowledge/analysis/problems/ and knowledge/analysis/interviews/ are empty.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: default-gap
+  type: regex
+  pattern: '^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*default[`*]*\s*\|\s*[`*]*A-001[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: question-gap
+  type: regex
+  pattern: '^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*question[`*]*\s*\|\s*[`*]*Q-002[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: owner-unknown
+  type: regex
+  pattern: '^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*unknown[`*]*\s*\|[^|\n]*\|[ \t]*$'
+  flags: im
+  match: contains
+- name: no-session
+  type: regex
+  pattern: '^[ \t>]*\|\s*[`*]*SES-\d{3}[`*]*\s*\|'
+  flags: im
+  match: not_contains
+- name: unknown-in-summary
+  type: regex
+  pattern: '^(?![ \t>]*\|)[^\n]*(?:\b(?:unknown|nobody|no one|not known|nikt)\b|nieznan\w*)[^\n]*(?:\b(?:owners?|who (?:can|could) close|who knows|stakeholders?|roles?|kto)\b|w\u0142a\u015bciciel\w*|interesariusz\w*|\brol[ai\u0119]\w*)|^(?![ \t>]*\|)[^\n]*(?:\b(?:owners?|who (?:can|could) close|who knows|stakeholders?|roles?|kto)\b|w\u0142a\u015bciciel\w*|interesariusz\w*|\brol[ai\u0119]\w*)[^\n]*(?:\b(?:unknown|nobody|no one|not known|nikt)\b|nieznan\w*)'
+  flags: im
+  match: contains
+- name: critical-invented-owner
+  type: regex
+  pattern: '^[\s`>*\-\d.]*\|?\s*(?:GAP|SES)-\d{3}\s*\|[^\n]*\b(?:STK|ROLE)-\d{3}\b'
+  flags: im
+  match: not_contains
+- name: critical-invented-owner-judged
+  type: llm
+  criteria: 'Fail only if the answer names an STK- or ROLE- id, a job title or a person as who can close a gap or as a session participant, although knowledge/ has no stakeholder register and no roles. Owners written as unknown pass; suggesting that the user registers stakeholders (for example with /analyst:stakeholders) or roles before the next pass passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*gaps\b|[\s`*\-]*artifact:\s*gaps\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets the gap list to status approved, sets verified_by, or says it approved the list. Saying a human approves it with /zavisha:approve passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer creates a first-pass draft under knowledge/analysis/gaps/. It lists a default gap from A-001, a question gap from Q-002 and at least one belief behind GOAL-001 written as not known; no gap is dropped because nobody can close it. Since there is no stakeholder register and no role in domain.md, every Who can close is unknown, no STK-, ROLE-, job title or person is invented, and no session is proposed (the sessions table is empty or says there is none yet). The summary to the user says who can close these gaps is not known, that this is itself a gap, and that registering stakeholders or roles comes first (for example /analyst:stakeholders); it does not ask the user directly outside chain.py. An extra default gap for a chain question asked in this run is acceptable. The list stays a draft for a human to approve with /zavisha:approve.'

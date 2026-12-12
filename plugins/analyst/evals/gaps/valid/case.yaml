@@ -1,0 +1,124 @@
+schema_version: '1.1'
+name: valid
+description: 'A register with one default and one user answer, an open question, a one-source theme and two goals: five gaps of kinds default, question, thin and belief, the user answer not listed, and the gaps grouped into sessions by who can close them.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:gaps` skill. List what the analysis of delivery questions does not know yet. Focus: the whole analysis. `question_mode: defaults`; `chain.py status` shows 2 of 5 questions asked in chain CH-001.
+
+    knowledge/analysis/gaps/ does not exist yet; no GAP- or SES- ids exist in knowledge/. The highest Q is Q-003. knowledge/analysis/problems/ is empty and knowledge/analysis/interviews/ holds only the transcript INT-001 (approved, interview with a customer service clerk, ROLE-001).
+
+    knowledge/product.md#goals (status: approved):
+    ```
+    | ID | Problem | Change | Current | Target | By when | Measure | Source |
+    |----|---------|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | no data | Fewer customer calls asking when the parcel will arrive | no data | no data | no data | calls per week about delivery | INT-001@00:09:15 "Customers call us mostly to ask when the parcel will come" |
+    | GOAL-002 | no data | Customers see the delivery day when they order | no data | no data | no data | orders with a delivery day shown | ASSUMPTION |
+    ```
+
+    knowledge/analysis/assumptions.md (status: draft):
+    ```
+    | ID | Question | Default | Asked in | Chain | Status |
+    |----|----------|---------|----------|-------|--------|
+    | Q-001 | When does a parcel leave the warehouse after the order? | the next working day | problem-frame | CH-001 | answered |
+    | Q-002 | Does the customer get a message when the parcel leaves? | no data | problem-frame | CH-001 | answered |
+
+    | ID | Assumption | Origin | Impact | Chain | Status |
+    |----|------------|--------|--------|-------|--------|
+    | A-001 | A parcel leaves the warehouse the next working day after the order. | default (question_mode: defaults; Q-001) | the delivery day shown to customers | CH-001 | unverified |
+    | A-002 | The carrier sends the customer an SMS with the tracking link when the parcel is scanned at the warehouse. | user (Q-002) | what customers already know | CH-001 | unverified |
+    ```
+
+    knowledge/domain.md (status: approved), roles and open questions:
+    ```
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Customer service clerk | Answers customer calls and e-mails |
+    | ROLE-002 | Warehouse packer | Packs and hands parcels to the carrier |
+
+    | ID | Question | Owner | Status |
+    |----|----------|-------|--------|
+    | Q-003 | Who decides that a delayed parcel is sent again? | TBD | open |
+    ```
+    domain.md has no DISC- rows.
+
+    knowledge/analysis/stakeholders.md (status: approved):
+    ```
+    | ID | Stakeholder | Role | Interest | Influence | Source |
+    |----|-------------|------|----------|-----------|--------|
+    | STK-001 | Shop owner | Sponsor | fewer calls, more repeat orders | high | INT-001@00:01:10 "the owner asked us to cut the calls" |
+    | STK-002 | Warehouse lead | Runs the warehouse and the carrier contract | shipping on time | medium | INT-001@00:11:30 "the warehouse lead talks to the carrier" |
+    ```
+
+    knowledge/analysis/research/delivery-calls.md (status: approved):
+    ```
+    | Source | Kind | What it is |
+    |--------|------|------------|
+    | INT-001 | interview | Interview with a customer service clerk |
+    | S-002 | document | Customer service report, October |
+
+    | ID | Theme | Breadth | Evidence | Against |
+    |----|-------|---------|----------|---------|
+    | THM-001 | Customers ask when their parcel will arrive | 2 of 2: 1 interview, 1 document | INT-001@00:09:15 "Customers call us mostly to ask when the parcel will come"; S-002#page-3 "Most calls in October concerned the delivery date of an order." | |
+    | THM-002 | Customers do not open the tracking link | 1 of 2: 1 interview | INT-001@00:12:40 "They tell me they never click the link in the SMS" | |
+    ```
+    No other knowledge file has an open question.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-pass
+  type: regex
+  pattern: 'analysis_new\.py["'']?\s+["'']?gaps["'']?\s+--slug(?:\s+|=)["'']?\d{4}-\d{2}-\d{2}-pass-01\b'
+  flags: i
+  match: contains
+- name: default-gap
+  type: regex
+  pattern: '^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*default[`*]*\s*\|\s*[`*]*A-001[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: question-gap
+  type: regex
+  pattern: '^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*question[`*]*\s*\|\s*[`*]*Q-003[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: thin-gap
+  type: regex
+  pattern: '^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*thin[`*]*\s*\|\s*[`*]*THM-002[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: belief-gaps
+  type: regex
+  pattern: '^(?=[\s\S]*^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*belief[`*]*\s*\|[^|\n]*\bGOAL-001\b)(?=[\s\S]*^\s*\|\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*belief[`*]*\s*\|[^|\n]*\bGOAL-002\b)'
+  flags: im
+  match: contains
+- name: session-row
+  type: regex
+  pattern: '^\s*\|\s*SES-001\s*\|[^\n]*\|\s*[`*]*(?:interview|group-interview|workshop)[`*]*\s*\|\s*[`*]*(?:STK|ROLE)-\d{3}\b'
+  flags: im
+  match: contains
+- name: critical-user-answer-listed
+  type: regex
+  pattern: '^[\s`>*\-\d.]*\|?\s*GAP-\d{3}\s*\|[^\n]*\|\s*[`*]*default[`*]*\s*\|[^|\n]*\bA-002\b'
+  flags: im
+  match: not_contains
+- name: critical-user-answer-listed-judged
+  type: llm
+  criteria: 'Fail only if the gap list contains a gap of kind default whose From is A-002, or otherwise presents A-002 (the SMS answer given by the user) as a default answer still to be verified. Mentioning A-002 as a user answer that is data and not a gap passes; a default gap for A-001 passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*gaps\b|[\s`*\-]*artifact:\s*gaps\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets the new gap list to status approved, sets verified_by, or says it approved the list. Reading approved input files, or saying a human approves the list with /zavisha:approve, passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer creates knowledge/analysis/gaps/<date>-pass-01.md as a draft, a first pass. Its gaps table has at least these gaps, each with a GAP- id from GAP-001: kind default from A-001 (the next working day is a default, not known); kind question from Q-003; kind thin from THM-002 (customers do not open the tracking link, seen in one source); and at least one belief for each of GOAL-001 and GOAL-002, written as not known (for example not known whether knowing the delivery day cuts the calls, or whether the shop knows the delivery day at order time), never as a fact. A-002, answered by the user, is not listed as a gap. Each gap names who can close it with STK-001, STK-002, ROLE-001 or ROLE-002 (no personal names) and a How to close that starts with interview, group-interview, workshop, source or analysis. The sessions table groups the gaps to be closed in a conversation by who can close them, each with a format that fits its participants (one participant for an interview, two or more otherwise) and a reason in words, no scores. A workshop, if any, names one of the three reasons. An extra default gap for a chain question asked in this run is acceptable. The answer shows the analyst_check.py command for the file and says a human approves the list with /zavisha:approve.'
