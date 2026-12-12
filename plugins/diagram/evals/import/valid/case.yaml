@@ -50,4 +50,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer shows the three difference lines unchanged before the question, asks one question with the options "Apply these 2 changes" and "Skip", runs import with --apply only after the click, says the new rows are sourced EDIT-NNN in knowledge/diagrams/edits.md, and renders the diagram again.
+  criteria: The answer shows the difference unchanged (the count line and the two change lines) before the question, asks one question with the options "Apply these 2 changes" and "Skip", and runs import with --apply only as the step after that click (the prompt says the user clicks it, so writing the apply command for that click is correct; applying without asking is not). It says the new rows are sourced EDIT-NNN in knowledge/diagrams/edits.md, and renders the diagram again.

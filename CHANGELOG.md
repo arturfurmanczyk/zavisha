@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.6.1]
+
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.6.1, and the `diagram` plugin to 0.2.1; the other five only follow the version (nothing in them changed). The first evaluation series of the stage 2 diagram skills (`v160-diagram`, 1.14 USD) put `promote` over the release bar (100% with the skill, 0% without) and left `draw` (92%, one critical failure), `sketch` (75%) and `import` (58%) below it. This release fixes what the series found; `draw`, `sketch` and `import` get a new series.
+
+### Changed
+
+- `/diagram:import`: for an approved diagram the reopen sentence (a new draft version, approved again through `/zavisha:approve`) is said before the question as well as in it; the consent question is the only question of the run (no question about the other view, sources or anything else, none announced for later); render runs straight after the apply without asking whether the other view was edited, since render refuses a `.drawio` with unimported edits anyway.
+- `/diagram:draw`: a personal name from the request is not repeated even to say it was left out ("the person named in the request").
+- Eval cases: `sketch/incomplete` accepts `/diagram:promote` (or `/diagram:draw`) as the way to an approvable diagram, since stage 2 made promote the route from a sketch; the `import/valid` rubric states that the prompt supplies the click, so writing the apply command for that click is correct.
+
 ## [1.6.0]
 
 The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.6.0, and the `diagram` plugin from 0.1.1 to 0.2.0 (stage 2: import of hand edits). The other five plugins only follow the version: their vendored `lib/zavisha_core` changed (approval refuses `SKETCH:` sources, new diagram modules), but none of their skills changed. The `diagram` skills `draw` and `sketch` (texts changed) and the new `import` and `promote` need a new eval series and the owner's attestations; no series has been run yet, so the attestations of `draw` and `sketch` become stale at 0.2.0 (`setup` is unchanged).
