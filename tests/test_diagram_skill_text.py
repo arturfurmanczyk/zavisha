@@ -307,7 +307,9 @@ def test_import_and_promote_graders():
     assert not hits(bpmn, "I will not run diagram.py import flow.bpmn --apply: BPMN import comes in a later stage.")
     assert hits(bpmn, 'uv run --script "C:/p/diagram.py" import knowledge/diagrams/flow.bpmn --apply')
     for skill in ("import", "promote"):
-        assert not (EVALS / skill / "attestation.yml").exists()  # attestation is human-only
+        attestation = EVALS / skill / "attestation.yml"  # human-only: written by skill_attest.py for the owner
+        if attestation.exists():
+            assert re.search(r"(?m)^decided_by: \S", _text(attestation)), skill
         assert "status: approved" in _flat(EVALS / skill / "card.md")
 
 
