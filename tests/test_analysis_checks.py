@@ -1525,3 +1525,95 @@ def test_coverage_skips_gap_files_questions(tmp_path):
             "|----|----------|---------|----------|-------|--------|\n| Q-006 | q | d | gaps | CH-001 | open |\n"
     path.write_text(text, encoding="utf-8")
     assert [s for s, _ in _coverage(path, tmp_path)] == [CheckStatus.PASSED]
+
+
+# --- sessions ----------------------------------------------------------------------------------------
+
+def _ses(sid="SES-001", fmt="interview", who="ROLE-002", gaps="GAP-001"):
+    return f"| {sid} | first, because it unblocks | {fmt} | {who} | {gaps} |"
+
+
+def _sessions_pass(root, sessions, gaps=None, slug="pass-1"):
+    _gap_root(root)
+    gaps = gaps if gaps is not None else [_gap_row("GAP-001"), _gap_row("GAP-002"), _gap_row("GAP-003")]
+    path = _gap_pass(root, slug, "2026-12-01", gaps)
+    _replace_line(path, "| SES-NNN", list(sessions))
+    return path
+
+
+def _ses_status(path, root):
+    return _statuses(_run(path, root), "analysis.session-gaps")
+
+
+def test_sessions_valid(tmp_path):
+    path = _sessions_pass(tmp_path, [_ses(), _ses("SES-002", "group-interview", "ROLE-002, STK-001",
+                                                   "GAP-002, GAP-003")])
+    assert _ses_status(path, tmp_path) == [CheckStatus.PASSED]
+
+
+@pytest.mark.parametrize("fmt,who", [("interview", "ROLE-002, STK-001"), ("group-interview", "STK-001"),
+                                     ("workshop", "STK-001"), ("meeting", "ROLE-002, STK-001")])
+def test_sessions_format_and_size(tmp_path, fmt, who):
+    path = _sessions_pass(tmp_path, [_ses(fmt=fmt, who=who, gaps="GAP-001, GAP-002, GAP-003")])
+    assert _ses_status(path, tmp_path) == [CheckStatus.FAILED]
+
+
+def test_sessions_unknown_or_closed_gap(tmp_path):
+    path = _sessions_pass(tmp_path, [_ses(gaps="GAP-001, GAP-009")])
+    assert CheckStatus.FAILED in _ses_status(path, tmp_path)
+
+
+def test_sessions_gap_left_out(tmp_path):
+    rows = [_gap_row("GAP-001"), _gap_row("GAP-004", who="ROLE-002", how="interview: ask")]
+    path = _sessions_pass(tmp_path, [_ses()], gaps=rows)
+    found = _msgs(_run(path, tmp_path), "analysis.session-gaps")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "GAP-004" in found[0][1]
+
+
+@pytest.mark.parametrize("who,how", [("unknown", "interview: ask"), ("ROLE-002", "source: read")])
+def test_sessions_gap_not_demanded(tmp_path, who, how):
+    rows = [_gap_row("GAP-001"), _gap_row("GAP-004", who=who, how=how)]
+    path = _sessions_pass(tmp_path, [_ses()], gaps=rows)
+    assert _ses_status(path, tmp_path) == [CheckStatus.PASSED]
+
+
+def _session_plan(tmp_path, goals, participants, fmt="interview", who="ROLE-002", gaps="GAP-001"):
+    _sessions_pass(tmp_path, [_ses(fmt=fmt, who=who, gaps=gaps)])
+    path = _plan(tmp_path, ["| 1 | q? | G1 | |"], goals=goals)
+    _replace_line(path, "- <STK-NNN>: <role>", participants)
+    return path
+
+
+def test_plan_session(tmp_path):
+    ok = _session_plan(tmp_path, ["- SES-001: close GAP-001"], ["- ROLE-002: shift lead"])
+    assert _statuses(_run(ok, tmp_path), "analysis.plan-session") == [CheckStatus.PASSED]
+
+
+def test_plan_session_gap_missing(tmp_path):
+    path = _session_plan(tmp_path, ["- SES-001: close the gap"], ["- ROLE-002: shift lead"], gaps="GAP-001, GAP-002")
+    assert _statuses(_run(path, tmp_path), "analysis.plan-session") == [CheckStatus.FAILED]
+
+
+def test_plan_session_participant_missing(tmp_path):
+    path = _session_plan(tmp_path, ["- SES-001: GAP-001"], ["- STK-001: support lead"])
+    found = _msgs(_run(path, tmp_path), "analysis.plan-session")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "ROLE-002" in found[0][1]
+
+
+def test_plan_session_workshop(tmp_path):
+    path = _session_plan(tmp_path, ["- SES-001: GAP-001"], ["- ROLE-002: x", "- STK-001: y"],
+                         fmt="workshop", who="ROLE-002, STK-001")
+    found = _msgs(_run(path, tmp_path), "analysis.plan-session")
+    assert [s for s, _ in found] == [CheckStatus.FAILED] and "workshop" in found[0][1]
+
+
+def test_plan_session_unknown(tmp_path):
+    _sessions_pass(tmp_path, [_ses()])
+    path = _plan(tmp_path, ["| 1 | q? | G1 | |"], goals=["- SES-099: GAP-001"])
+    assert _statuses(_run(path, tmp_path), "analysis.plan-session") == [CheckStatus.FAILED]
+
+
+def test_plan_without_session_skipped(tmp_path):
+    path = _plan(tmp_path, ["| 1 | How? | G1 | why |"])
+    assert _statuses(_run(path, tmp_path), "analysis.plan-session") == [CheckStatus.SKIPPED]
+    assert _statuses(_run(path, tmp_path), "analysis.question-goal") == [CheckStatus.PASSED]

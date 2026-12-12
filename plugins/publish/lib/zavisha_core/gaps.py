@@ -58,6 +58,26 @@ def pass_gaps(path: Path) -> dict[str, GapRow]:
     return found
 
 
+@dataclass
+class SessionRow:
+    id: str
+    format: str
+    participants: list[str]
+    gaps: list[str]
+    line: int
+
+
+def pass_sessions(path: Path) -> dict[str, SessionRow]:
+    """Sessions of one pass (section `sessions`), keyed by id; placeholders excluded."""
+    found: dict[str, SessionRow] = {}
+    for row in _real_rows(path, "sessions", "SES"):
+        sid = _plain(row.cells[0])
+        participants = re.findall(r"(?<![\w-])(?:STK|ROLE)-\d+", _plain(_cell(row, 3)))
+        gaps = re.findall(r"(?<![\w-])GAP-\d+", _plain(_cell(row, 4)))
+        found.setdefault(sid, SessionRow(sid, _plain(_cell(row, 2)).lower(), participants, gaps, row.line))
+    return found
+
+
 def pass_closed(path: Path) -> dict[str, str]:
     """Gap id -> evidence cell for the rows of section `closed`."""
     closed: dict[str, str] = {}

@@ -16,7 +16,7 @@ from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
 from .gates import _language, _terms_in
 from .gaps import (GapRow, default_assumptions, gap_passes, one_source_themes, open_questions, pass_closed,
-                   pass_gaps, user_assumptions)
+                   pass_gaps, pass_sessions, user_assumptions)
 from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, problem_ids,
                                table_rows, theme_ids)
 from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, SOURCE_KINDS, source_kind, source_text,
@@ -569,6 +569,46 @@ def _goal_ids(section: str) -> set[str]:
     return ids
 
 
+_SES_RE = re.compile(r"(?<![\w-])SES-\d+")
+SESSION_FORMATS = ("interview", "group-interview", "workshop")
+_CLOSE_FORMATS = ("interview", "group-interview", "workshop")
+
+
+def _plan_session(art: Artifact, root: Path) -> list[CheckResult]:
+    """A plan that names a `SES-` session must cover that session's gaps and participants."""
+    path = art.path
+    goals_text = art.sections.get("goals", "")
+    cited = list(dict.fromkeys(_SES_RE.findall(goals_text)))
+    if not cited:
+        return [_r("analysis.plan-session", CheckStatus.SKIPPED, "the plan is not built from a session", path)]
+    sessions: dict = {}
+    for p in gap_passes(root / "knowledge"):
+        sessions.update(pass_sessions(p))
+    goal_gaps = set(re.findall(r"(?<![\w-])GAP-\d+", goals_text))
+    listed = set(re.findall(r"(?<![\w-])(?:STK|ROLE)-\d+", art.sections.get("participants", "")))
+    found = []
+    for sid in cited:
+        ses = sessions.get(sid)
+        if ses is None:
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid} is not a session in any gaps file", path))
+            continue
+        if ses.format == "workshop":
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid} is a workshop: a workshop is a proposal, plan it outside Zavisha "
+                            "or as a group interview session", path))
+            continue
+        missing = [g for g in ses.gaps if g not in goal_gaps]
+        if missing:
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid}: no goal cites {', '.join(missing)}", path))
+        absent = [x for x in ses.participants if x not in listed]
+        if absent:
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid}: participants do not list {', '.join(absent)}", path))
+    return _verdict("analysis.plan-session", found, "the plan covers its session's gaps and participants", path)
+
+
 def _plan(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     path = art.path
     goals = _goal_ids(art.sections.get("goals", ""))
@@ -579,7 +619,8 @@ def _plan(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
             bad.append(_r("analysis.question-goal", CheckStatus.FAILED,
                           f"question {row.cells[0]} must cite a goal from the goals section "
                           f"({', '.join(sorted(goals)) or 'none defined'})", _loc(row)))
-    return _verdict("analysis.question-goal", bad, "every question cites a goal", path)
+    return (_verdict("analysis.question-goal", bad, "every question cites a goal", path)
+            + _plan_session(art, root))
 
 
 def _process_model(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
@@ -1179,6 +1220,46 @@ def _gap_coverage(art: Artifact, rows: dict[str, GapRow], latest: dict[str, GapR
     return [_r("analysis.gap-coverage", CheckStatus.PASSED, "every gap source is covered or closed", path)]
 
 
+def _session_gaps(art: Artifact, rows: dict[str, GapRow]) -> list[CheckResult]:
+    path = art.path
+    sessions = pass_sessions(path)
+    closed_here = set(pass_closed(path))
+    if not sessions and not rows:
+        return [_r("analysis.session-gaps", CheckStatus.SKIPPED, "no sessions yet", path)]
+    found = []
+    in_sessions: set[str] = set()
+    for sid, ses in sessions.items():
+        where = f"{path}:{ses.line}"
+        if ses.format not in SESSION_FORMATS:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                            f"{sid}: format must be one of {', '.join(SESSION_FORMATS)}", where))
+        elif ses.format == "interview" and len(ses.participants) != 1:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                            f"{sid}: an interview has exactly one participant", where))
+        elif ses.format != "interview" and len(ses.participants) < 2:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                            f"{sid}: a {ses.format} has at least two participants", where))
+        if not ses.gaps:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED, f"{sid}: lists no gaps", where))
+        for gid in ses.gaps:
+            in_sessions.add(gid)
+            if gid not in rows or gid in closed_here:
+                found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                                f"{sid}: {gid} is not an open gap of this file", where))
+    for gid, row in rows.items():
+        if gid in in_sessions or gid in closed_here:
+            continue
+        how = _plain(row.how).lower()
+        if not any(how.startswith(f) for f in _CLOSE_FORMATS):
+            continue
+        if not [o for o in row.owners if o.lower() != "unknown"]:
+            continue
+        found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                        f"{gid}: to be closed in a conversation and owned, but in no session",
+                        f"{path}:{row.line}"))
+    return _verdict("analysis.session-gaps", found, "every session has a valid format, size and open gaps", path)
+
+
 def _gaps(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     path = art.path
     rows = pass_gaps(path)
@@ -1189,7 +1270,7 @@ def _gaps(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     else:
         results = [_r(c, CheckStatus.SKIPPED, "no gaps yet", path) for c in ("analysis.gap-from", "analysis.gap-owner")]
     return (results + _gap_coverage(art, rows, latest, open_ids, closed_ids, root)
-            + _gap_closed(art, open_ids, root))
+            + _gap_closed(art, open_ids, root) + _session_gaps(art, rows))
 
 
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
