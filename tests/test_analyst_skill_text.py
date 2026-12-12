@@ -9,6 +9,7 @@ SKILLS_DIR = REPO / "plugins" / "analyst" / "skills"
 
 # source-import predates the chain: it only imports files and neither asks questions nor writes artifacts.
 CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "research-synthesis", "problem-frame",
+                "gaps",
                 "domain-glossary",
                 "business-rules", "process-model", "process-card", "user-stories", "requirements-spec",
                 "artifact-review"]
@@ -279,3 +280,78 @@ def test_research_synthesis_text():
                  "Never write a problem, a goal or a solution as a theme", "Never settle a contradiction",
                  "Never write a personal name", "Never edit an approved"):
         assert rule in rules, rule
+
+
+GAPS_DESCRIPTION = (
+    "Zavisha workshop (the user may write Zawisza). List everything the analysis does not know yet \u2014 unproven "
+    "beliefs behind goals, default answers, open questions, one-source themes and vague statements \u2014 with who can "
+    "close each gap and how, and propose the next interviews, group interviews or workshops, as a draft in "
+    "knowledge/analysis/gaps/ (luki w analizie, czego nie wiemy, kolejne wywiady). Use when the user runs "
+    "/analyst:gaps or wants to see what is still unknown before planning the next conversations. Do not use to plan "
+    "one interview (use /analyst:interview-plan), to plan a workshop agenda, to edit assumptions.md, or to approve "
+    "the list.")
+
+
+def test_gaps_text():
+    text = _text("gaps")
+    flat = _flat("gaps")
+    desc = _description(text)
+    assert desc == GAPS_DESCRIPTION
+    last = desc.split(". ")[-1]
+    assert last.startswith("Do not use") and "plan a workshop agenda" in last and "approve the list" in last
+    assert "analysis_new.py\" gaps --slug" in text
+    assert "--skill gaps" in text
+    assert "analyst_check.py\" knowledge/analysis/gaps/<slug>.md" in text
+    # The five kinds and what each cites in From.
+    assert "belief | default | question | thin | vague" in text
+    for phrase in ("`GOAL-` or `PROB-`", "`Origin` starts with `default`", "status `open`", "breadth is one source",
+                   "verbatim quote"):
+        assert phrase in flat, phrase
+    # A user's answer is data; only an imprecise one becomes a vague gap quoting it.
+    assert "A user's or interviewee's answer is data, not a gap" in flat
+    assert "only an imprecise one becomes a `vague` gap" in flat
+    # The How to close words, the owners and `none yet`.
+    assert "interview | group-interview | workshop | source | analysis" in text
+    assert "`unknown`" in text and "`none yet`" in text
+    # The three formats and the three workshop reasons; a workshop is only proposed.
+    assert "interview | group-interview | workshop" in text
+    sessions = flat[flat.index("## 6."):flat.index("## 7.")]
+    for phrase in ("exactly one participant", "two or more", "sources contradict each other",
+                   "hand-over between roles", "decision of several people", "proposal only",
+                   "never plan the workshop"):
+        assert phrase in sessions, phrase
+    # One pass per file: a new slug per pass; a draft pass is updated in place.
+    assert "a new slug per pass; a draft pass is updated in place" in flat
+    assert "is approved, pick a new slug" in flat
+    # Carried gaps keep their id, Kind and From; closure needs evidence, never an A- or a Q-.
+    carry = flat[flat.index("## 3."):flat.index("## 4.")]
+    assert "same `GAP-` id, `Kind` and `From`" in carry
+    assert "an `A-NNN`, a `Q-` or a default is never evidence" in carry
+    for check in ("analysis.gap-from", "analysis.gap-coverage", "analysis.gap-closed", "analysis.gap-owner",
+                  "analysis.session-gaps"):
+        assert check in text, check
+    # `status: approved` appears only in a "Never set" sentence.
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", flat) if "status: approved" in s]
+    assert sentences and all("Never set" in s for s in sentences), sentences
+    assert (text.index("## 0.") < text.index("## 1.") < text.index("## 2.") < text.index("## 3.")
+            < text.index("## 4.") < text.index("## 5.") < text.index("## 6.") < text.index("## 7.")
+            < text.index("## Next steps") < text.index("## Hard rules"))
+    nxt = text[text.index("## Next steps"):text.index("## Hard rules")]
+    assert "`/analyst:interview-plan` (recommended)" in nxt and "/zavisha:gate" in nxt
+    rules = text[text.index("## Hard rules"):]
+    for rule in ("Never write a personal name", "Never edit an approved", "Never write `assumptions.md`",
+                 "Never plan a workshop", "Never close a gap without evidence", "Never drop a gap"):
+        assert rule in rules, rule
+
+
+def test_interview_plan_takes_a_session():
+    text = _text("interview-plan")
+    flat = _flat("interview-plan")
+    read = flat[flat.index("## 0."):flat.index("## 1.")]
+    assert "knowledge/analysis/gaps/" in read
+    fill = flat[flat.index("## 3."):flat.index("## 4.")]
+    assert "an `interview` or `group-interview` `SES-`" in fill
+    assert "each of its gaps becomes a goal citing the `GAP-`" in fill
+    assert "cite the `SES-` in `goals`" in fill
+    assert "A `workshop` session is not planned" in fill
+    assert "analysis.plan-session" in text

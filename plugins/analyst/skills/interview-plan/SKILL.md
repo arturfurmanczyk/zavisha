@@ -14,7 +14,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/standing-rules.md` before anything else a
 drafts only, source references or `ASSUMPTION` plus `A-NNN`, defaults never replace unknown facts, and
 questions only through `chain.py`. Read `knowledge/domain.md`, `knowledge/architecture.md#standards`,
 `knowledge/index.md` and, if present,
-`knowledge/analysis/stakeholders.md` and `knowledge/analysis/assumptions.md`. An input with `status: draft`
+`knowledge/analysis/stakeholders.md`, `knowledge/analysis/assumptions.md` and the gap lists in
+`knowledge/analysis/gaps/`. An input with `status: draft`
 may be used, but list it in `inputs` and do not present its content as confirmed.
 
 ## 1. Ask only what you cannot find out
@@ -56,6 +57,13 @@ new file with the Edit tool; keep the front matter (`status: draft`, `ai_generat
 and `sources` to what you used.
 
 ## 3. Fill the sections
+
+When the user names a session `SES-NNN` from `knowledge/analysis/gaps/` (or picks one), plan an `interview` or
+`group-interview` `SES-`: its participants become `participants`, each of its gaps becomes a goal citing the
+`GAP-` (`G1: <what is not known> (GAP-004)`), and cite the `SES-` in `goals` so that the gate checks the plan
+against the session (`analysis.plan-session`). A `workshop` session is not planned: tell the user it is a
+workshop proposal to prepare outside Zavisha, and offer its gaps as a group interview only if the user wants
+that (then the goals cite the `GAP-` ids but not the workshop `SES-`).
 
 - `goals`: one goal per line, labelled `G1`, `G2`, ... Each names a concrete gap in `knowledge/` (an unclear rule,
   process step, term or conflict), not a topic ("understand the business").
