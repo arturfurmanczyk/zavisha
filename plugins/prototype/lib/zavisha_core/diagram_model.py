@@ -1,8 +1,9 @@
 """Diagram artifact tables -> typed model.
 
-A diagram artifact keeps three tables: `nodes` (`| Id | Kind | Name | Group | Audience | Source |`), `edges`
-(`| From | To | Label | Data | Personal | Audience | Source |`) and `groups`
-(`| Id | Name | Kind | Parent | Source |`). Column order is free; header names match case-insensitively.
+A `data-flow` or `context` artifact keeps three tables: `nodes` (`| Id | Kind | Name | Group | Audience | Source |`),
+`edges` (`| From | To | Label | Data | Personal | Audience | Source |`) and `groups`
+(`| Id | Name | Kind | Parent | Source |`). Other types name their tables and columns in their `TypeSchema`
+(`diagram_types`), which maps them onto the same model. Column order is free; header names match case-insensitively.
 A row whose first cell starts with `<` is a template placeholder and is skipped. An empty `Audience` means `all`.
 Only the standard library is used; parsing is deterministic.
 """
@@ -13,22 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .analysis_spec import _result
+from .diagram_types import GROUP_COLUMNS, SCHEMAS, TypeSchema
 from .knowledge_checks import table_rows
 from .results import CheckResult, CheckStatus
 
-DIAGRAM_TYPES: dict[str, frozenset[str]] = {
-    "data-flow": frozenset({"actor", "process", "store", "external"}),
-    "context": frozenset({"person", "system", "external"}),
-}
+DIAGRAM_TYPES: dict[str, frozenset[str]] = {name: s.kinds for name, s in SCHEMAS.items()}
 PERSONAL_VALUES = ("personal", "pseudonymised", "none")
 AUDIENCES = ("all", "tech")
 GROUP_KINDS = ("boundary", "group")
-
-_COLUMNS = {
-    "nodes": ("Id", "Kind", "Name", "Group", "Audience", "Source"),
-    "edges": ("From", "To", "Label", "Data", "Personal", "Audience", "Source"),
-    "groups": ("Id", "Name", "Kind", "Parent", "Source"),
-}
 
 
 @dataclass(frozen=True)
@@ -40,6 +33,8 @@ class Node:
     audience: str
     source: str
     line: int
+    term: str = ""  # domain-model: the glossary TERM-NNN id
+    tech: str = ""  # c4-container: technology
 
 
 @dataclass(frozen=True)
@@ -52,6 +47,8 @@ class Edge:
     audience: str
     source: str
     line: int
+    tech: str = ""  # c4-container: technology / protocol
+    order: str = ""  # sequence: the `#` cell
 
 
 @dataclass(frozen=True)
@@ -77,16 +74,25 @@ def _plain(text: str) -> str:
     return re.sub(r"[*`]", "", text).strip()
 
 
-def _table(path: Path, section: str) -> tuple[list[dict[str, str]], list[int], list[CheckResult]]:
+# Columns whose `*` is content, not emphasis (domain-model multiplicity `0..*`): only backticks are taken out.
+_STARS_KEPT = frozenset({"multiplicity"})
+
+
+def _cell_text(text: str, column: str) -> str:
+    return re.sub(r"`", "", text).strip() if column.lower() in _STARS_KEPT else _plain(text)
+
+
+def _table(path: Path, section: str, columns: tuple[str, ...],
+           optional: bool = False) -> tuple[list[dict[str, str]], list[int], list[CheckResult]]:
     """Rows of one section as {Column: cell} dicts (placeholders skipped), their lines, and structural results."""
     rows = table_rows(path, section)
-    if not rows and section == "groups":
+    if not rows and optional:
         return [], [], []  # a diagram without groups is valid; an empty table cannot be told from a missing one
     if not rows:
         return [], [], [_result("diagram.table", CheckStatus.FAILED,
                                 f"section '{section}' has no table rows", path)]
     header = [_plain(h).lower() for h in (rows[0].header or [])]
-    missing = [c for c in _COLUMNS[section] if c.lower() not in header]
+    missing = [c for c in columns if c.lower() not in header]
     if missing:
         return [], [], [_result("diagram.table", CheckStatus.FAILED,
                                 f"table in '{section}' lacks column(s): {', '.join(missing)}",
@@ -94,29 +100,45 @@ def _table(path: Path, section: str) -> tuple[list[dict[str, str]], list[int], l
     out: list[dict[str, str]] = []
     lines: list[int] = []
     for row in rows:
-        cells = [_plain(c) for c in row.cells]
-        if not cells or cells[0].startswith("<"):
+        if not row.cells or _plain(row.cells[0]).startswith("<"):
             continue
-        out.append({c: (cells[header.index(c.lower())] if header.index(c.lower()) < len(cells) else "")
-                    for c in _COLUMNS[section]})
+        out.append({c: (_cell_text(row.cells[header.index(c.lower())], c)
+                        if header.index(c.lower()) < len(row.cells) else "") for c in columns})
         lines.append(row.line)
     return out, lines, []
 
 
+def _fields(row: dict[str, str], columns: dict[str, str]) -> dict[str, str]:
+    return {columns[c]: value for c, value in row.items()}
+
+
+def _node(row: dict[str, str], line: int, s: TypeSchema) -> Node:
+    f = _fields(row, s.node_columns)
+    return Node(f["id"], s.fixed_kind or f.get("kind", ""), f.get("name", ""), f.get("group", ""),
+                f.get("audience") or "all", f.get("source", ""), line, f.get("term", ""), f.get("tech", ""))
+
+
+def _edge(row: dict[str, str], line: int, s: TypeSchema) -> Edge:
+    f = _fields(row, s.edge_columns)
+    return Edge(f["src"], f["dst"], f.get("label", ""), f.get("data", ""), f.get("personal", ""),
+                f.get("audience") or "all", f.get("source", ""), line, f.get("tech", ""), f.get("order", ""))
+
+
 def parse_diagram(path: Path, diagram_type: str) -> tuple[Diagram, list[CheckResult]]:
-    """Model of the `nodes`, `edges` and `groups` tables; results hold structural problems (missing table or column)."""
+    """Model of the type's node, edge and group tables (see `diagram_types`); results hold structural problems
+    (missing table or column), naming the type's own tables."""
     path = Path(path)
+    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
     results: list[CheckResult] = []
-    node_rows, node_lines, res = _table(path, "nodes")
+    node_rows, node_lines, res = _table(path, s.node_table, tuple(s.node_columns))
     results += res
-    edge_rows, edge_lines, res = _table(path, "edges")
+    edge_rows, edge_lines, res = _table(path, s.edge_table, tuple(s.edge_columns))
     results += res
-    group_rows, group_lines, res = _table(path, "groups")
+    group_rows, group_lines, res = (_table(path, s.group_table, tuple(GROUP_COLUMNS), optional=True)
+                                    if s.group_table else ([], [], []))
     results += res
-    nodes = [Node(r["Id"], r["Kind"], r["Name"], r["Group"], r["Audience"] or "all", r["Source"], n)
-             for r, n in zip(node_rows, node_lines)]
-    edges = [Edge(r["From"], r["To"], r["Label"], r["Data"], r["Personal"], r["Audience"] or "all", r["Source"], n)
-             for r, n in zip(edge_rows, edge_lines)]
+    nodes = [_node(r, n, s) for r, n in zip(node_rows, node_lines)]
+    edges = [_edge(r, n, s) for r, n in zip(edge_rows, edge_lines)]
     groups = [Group(r["Id"], r["Name"], r["Kind"], r["Parent"], r["Source"], n)
               for r, n in zip(group_rows, group_lines)]
     return Diagram(diagram_type, nodes, edges, groups, path), results

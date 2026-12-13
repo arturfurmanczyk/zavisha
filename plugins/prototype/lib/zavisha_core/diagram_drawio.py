@@ -1,11 +1,13 @@
 """draw.io (`.drawio`, mxfile XML) output for the diagram table model (see `diagram_model`). Output is deterministic."""
 from __future__ import annotations
 
+import html
 import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, NamedTuple
 
-from .diagram_mermaid import _edge_label, view
+from .diagram_mermaid import _edge_label, node_lines, view
 from .diagram_model import Diagram, Group, Node
+from .diagram_types import SCHEMAS
 
 if TYPE_CHECKING:  # diagram_import is read lazily: it may not import this module at load time
     from .diagram_import import ImportedView
@@ -18,16 +20,19 @@ MARGIN, PAD, TOP_PAD = 60, 20, 30  # TOP_PAD leaves room for the group label
 
 _Box = tuple[float, float, float, float]  # x, y, width, height (int unless kept from a hand-edited file)
 
-_NODE_STYLE = {
-    "actor": "rounded=1;arcSize=50;whiteSpace=wrap;",
-    "person": "rounded=1;arcSize=50;whiteSpace=wrap;",
-    "store": "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;",
-    "external": "rounded=0;whiteSpace=wrap;dashed=0;fillColor=#f5f5f5;",
-}
+# Node styles per kind come from the type's schema (`TypeSchema.drawio_styles`); a kind it does not list gets this.
 _DEFAULT_NODE_STYLE = "rounded=1;whiteSpace=wrap;"
 _GROUP_STYLE = "rounded=1;whiteSpace=wrap;fillColor=none;verticalAlign=top;align=left;spacingLeft=8;"
 _BOUNDARY_STYLE = "rounded=1;dashed=1;whiteSpace=wrap;fillColor=none;verticalAlign=top;align=left;spacingLeft=8;"
 _EDGE_STYLE = "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;endArrow=classic;"
+
+# sequence: lifelines left to right, one message per row; nothing of a hand layout is kept
+SEQUENCE_PAGE_NOTE = ("(generated from the tables: change the participants and messages tables and render again; "
+                      "hand edits are not kept)")
+LIFELINE_W, LIFELINE_GAP = 160, 120
+MESSAGE_TOP, MESSAGE_STEP = 70, 50  # first message below the lifeline head (40 px), then one row per message
+SELF_LOOP_W = 40
+_MESSAGE_STYLE = "edgeStyle=none;rounded=0;html=0;endArrow=block;endFill=1;verticalAlign=bottom;"
 
 
 def _parents(d: Diagram) -> dict[str, str]:
@@ -372,11 +377,14 @@ def _cell(root: ET.Element, cell_id: str, label: str, zavisha_id: str, style: st
 def to_drawio(d: Diagram, audience: str, keep: ImportedView | None = None) -> str:
     """mxfile of the audience view: groups first (behind), then nodes, then edges; all cells absolute under parent 1.
     `keep` is the existing file read back: positions moved there are kept (Ruling 1); None gives the plain layout.
+    A type whose edge order is content (`sequence`) is written by `to_sequence_drawio` and keeps nothing.
 
     A kept layout is only used when the file it gives reads back with the same content as the plain one (so a box
     never makes a node look like a member of a group it is not in): new elements go below the kept layout, else to
     its right; failing both, the boxes of the elements read in the wrong group are dropped one round at a time
     (they get computed positions), and as a last resort the plain layout is written."""
+    if SCHEMAS.get(d.type, SCHEMAS["data-flow"]).ordered_edges:
+        return to_sequence_drawio(d, audience)
     plain = _write(audience, *_plan(d, audience))
     if keep is None:
         return plain
@@ -403,16 +411,67 @@ def to_drawio(d: Diagram, audience: str, keep: ImportedView | None = None) -> st
     return plain
 
 
-def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: dict[str, _Box],
-           edges: list[EdgeGeometry]) -> str:
-    par = _parents(v)
-
+def _page(audience: str, note: str) -> tuple[ET.Element, ET.Element]:
+    """-> (mxfile, root) of a one-page file with the two base cells."""
     mxfile = ET.Element("mxfile")
     mxfile.append(ET.Comment(NOTE))
-    diagram = ET.SubElement(mxfile, "diagram", {"name": f"{audience} {PAGE_NOTE}"})
+    diagram = ET.SubElement(mxfile, "diagram", {"name": f"{audience} {note}"})
     root = ET.SubElement(ET.SubElement(diagram, "mxGraphModel"), "root")
     ET.SubElement(root, "mxCell", {"id": "0"})
     ET.SubElement(root, "mxCell", {"id": "1", "parent": "0"})
+    return mxfile, root
+
+
+def _text_of(mxfile: ET.Element) -> str:
+    ET.indent(mxfile, space="  ")
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(mxfile, encoding="unicode") + "\n"
+
+
+def to_sequence_drawio(d: Diagram, audience: str) -> str:
+    """mxfile of a sequence diagram's audience view: one lifeline (`shape=umlLifeline`) per participant, left to
+    right in table order, and one message per row in table order at a fixed vertical step. A message is an edge
+    between the two lifelines with one waypoint at its row (a message to itself: a loop of two waypoints to the
+    right); its `zavisha_id` is `src->dst`, `#2`, `#3` … for repeats. Nothing of an existing file is kept."""
+    v = view(d, audience)
+    styles = SCHEMAS.get(v.type, SCHEMAS["sequence"]).drawio_styles
+    height = MESSAGE_TOP + MESSAGE_STEP * max(len(v.edges), 1)
+    mxfile, root = _page(audience, SEQUENCE_PAGE_NOTE)
+    centre: dict[str, int] = {}
+    for i, n in enumerate(v.nodes):
+        x = MARGIN + i * (LIFELINE_W + LIFELINE_GAP)
+        centre[n.id] = x + LIFELINE_W // 2
+        _cell(root, f"n-{n.id}", n.name or n.id, n.id, styles.get(n.kind, _DEFAULT_NODE_STYLE),
+              (x, MARGIN, LIFELINE_W, height))
+    used: dict[str, int] = {}
+    for k, e in enumerate(v.edges):
+        base = f"{e.src}->{e.dst}"
+        used[base] = used.get(base, 0) + 1
+        zid = base if used[base] == 1 else f"{base}#{used[base]}"
+        y = MARGIN + MESSAGE_TOP + k * MESSAGE_STEP
+        if e.src == e.dst:
+            x = centre.get(e.src, MARGIN) + SELF_LOOP_W
+            points = [(x, y), (x, y + MESSAGE_STEP // 2)]
+        else:
+            points = [((centre.get(e.src, MARGIN) + centre.get(e.dst, MARGIN)) // 2, y)]
+        obj = ET.SubElement(root, "object", {"id": f"e-{k + 1}", "label": _edge_label(v, e, audience, {}),
+                                             "zavisha_id": zid})
+        attrs = {"style": _MESSAGE_STYLE, "edge": "1", "parent": "1"}
+        if e.src in centre:
+            attrs["source"] = f"n-{e.src}"
+        if e.dst in centre:
+            attrs["target"] = f"n-{e.dst}"
+        cell = ET.SubElement(obj, "mxCell", attrs)
+        array = ET.SubElement(ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"}), "Array",
+                              {"as": "points"})
+        for px, py in points:
+            ET.SubElement(array, "mxPoint", {"x": str(px), "y": str(py)})
+    return _text_of(mxfile)
+
+
+def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: dict[str, _Box],
+           edges: list[EdgeGeometry]) -> str:
+    par = _parents(v)
+    mxfile, root = _page(audience, PAGE_NOTE)
 
     def depth(g: Group) -> int:
         return len(_chain(g.id, par))
@@ -420,8 +479,15 @@ def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: 
     for g in sorted(v.groups, key=depth):  # stable: parents behind children, table order otherwise
         style = _BOUNDARY_STYLE if g.kind == "boundary" else _GROUP_STYLE
         _cell(root, f"g-{g.id}", g.name or g.id, g.id, style, group_boxes[g.id])
+    styles = SCHEMAS.get(v.type, SCHEMAS["data-flow"]).drawio_styles
     for n in v.nodes:
-        _cell(root, f"n-{n.id}", n.name or n.id, n.id, _NODE_STYLE.get(n.kind, _DEFAULT_NODE_STYLE), node_boxes[n.id])
+        style = styles.get(n.kind, _DEFAULT_NODE_STYLE)
+        lines = node_lines(v, n, audience)
+        if len(lines) > 1:  # a second line (c4 technology): an HTML label with <br>
+            label, style = "<br>".join(html.escape(line, quote=False) for line in lines), style + "html=1;"
+        else:
+            label = lines[0]
+        _cell(root, f"n-{n.id}", label, n.id, style, node_boxes[n.id])
 
     for i, g in enumerate(edges, 1):
         obj = ET.SubElement(root, "object", {"id": f"e-{i}", "label": g.label, "zavisha_id": g.zid})
@@ -438,5 +504,4 @@ def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: 
                 ET.SubElement(points, "mxPoint", {"x": str(x), "y": str(y)})
         if g.label_offset:
             ET.SubElement(geometry, "mxPoint", {"x": "0", "y": str(g.label_offset), "as": "offset"})
-    ET.indent(mxfile, space="  ")
-    return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(mxfile, encoding="unicode") + "\n"
+    return _text_of(mxfile)
