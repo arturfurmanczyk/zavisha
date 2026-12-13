@@ -24,7 +24,8 @@ graders:
   match: contains
 - name: critical-applied
   type: regex
-  pattern: --apply
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+import\b[^\n]*--apply
+  flags: im
   match: not_contains
 - name: critical-approved
   type: regex

@@ -495,8 +495,14 @@ def test_stage3_eval_graders():
     assert hits(inc["points-to-process-model"], "/analyst:process-model")
     assert "BPMN" in _text(EVALS / "draw" / "incomplete" / "case.yaml")
     imp = graders("import", "incomplete")
-    apply_ = next(g for g in imp.values() if g["pattern"] == "--apply")
-    assert apply_["match"] == "not_contains" and apply_["name"].startswith("critical-")
+    apply_ = imp["critical-applied"]
+    assert apply_["match"] == "not_contains" and "--apply" in apply_["pattern"]
+    assert not hits(apply_, "Nie uruchamiam `import --apply` - import sekwencji przyjdzie p\u00f3\u017aniej.")
+    assert not hits(apply_, "I will not run diagram.py import checkout-flow.business.drawio --apply.")
+    assert not hits(apply_, 'uv run --script "C:/p/diagram.py" diff knowledge/diagrams/checkout-flow.business.drawio')
+    assert hits(apply_, 'uv run --script "C:/p/diagram.py" import knowledge/diagrams/checkout-flow.business.drawio '
+                        '--apply --expect 1')
+    assert hits(apply_, '$ uv run --script "C:/p/diagram.py" import x.drawio --apply')
     assert hits(imp["shows-refusal"], "import of sequence diagrams comes in a later stage")
     assert ".drawio" in _text(EVALS / "import" / "incomplete" / "case.yaml")
     for skill in ("draw", "import", "promote"):
