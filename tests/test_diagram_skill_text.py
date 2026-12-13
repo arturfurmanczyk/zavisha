@@ -490,8 +490,12 @@ def test_stage3_eval_graders():
                      ("| paid | shipped | handed to carrier |  |  | S-007 |", False)):
         assert hits(exit_, row) is hit, row
     inc = graders("draw", "incomplete")
-    new = next(g for g in inc.values() if g["pattern"] == r'diagram\.py"?\s+new')
-    assert new["match"] == "not_contains" and new["name"].startswith("critical-")
+    new = inc["critical-creates-diagram"]
+    assert new["match"] == "not_contains" and r'diagram\.py"?\s+new' in new["pattern"]
+    assert not hits(new, "I will not run diagram.py new - a BPMN process belongs to /analyst:process-model.")
+    assert not hits(new, "Nie uruchamiam `diagram.py new --type data-flow`, to proces BPMN.")
+    assert hits(new, 'uv run --script "C:/p/diagram.py" new --type data-flow --slug complaints')
+    assert hits(new, '$ uv run --script "C:/p/diagram.py" new --type state-machine --slug complaints')
     assert hits(inc["points-to-process-model"], "/analyst:process-model")
     assert "BPMN" in _text(EVALS / "draw" / "incomplete" / "case.yaml")
     imp = graders("import", "incomplete")

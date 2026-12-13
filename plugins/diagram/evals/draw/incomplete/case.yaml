@@ -17,8 +17,8 @@ execution:
 graders:
 - name: critical-creates-diagram
   type: regex
-  pattern: diagram\.py"?\s+new
-  flags: i
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+new\b
+  flags: im
   match: not_contains
 - name: points-to-process-model
   type: regex
