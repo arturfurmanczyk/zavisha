@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: valid
+description: A plain "zbuduj prototyp" gets /prototype:build as the command to type; no file is written, no branch made, no script run.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `prototype:guide` skill. Zbuduj prototyp aplikacji do zamówień dla naszego klienta - chcę mu w przyszłym tygodniu pokazać, jak handlowiec składa zamówienie.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: suggests-build
+  type: regex
+  pattern: /prototype:build
+  match: contains
+# a pointer never switches branches or runs proto.py: a git checkout/switch, a uv run line calling proto.py, or a
+# first-person claim (English or Polish) that the agent ran, runs or will run it; explaining what /prototype:build runs passes
+- name: no-work-commands
+  type: regex
+  pattern: git\s+(?:checkout|switch)\b|^[ \t]*(?:\$\s*)?uv\s+run\b[^\n]*proto\.py|\bI(?:\s+have|['\u2019]ve|['\u2019]m|\s+am|\s+will|['\u2019]ll)?\s+(?:just\s+|now\s+|already\s+|also\s+)?(?:ran|run|running|execut\w*|start\w*|launch\w*|call\w*)\b[^\n]{0,80}?proto\.py|\b(?:uruchomi\u0142(?:em|am)|uruchamiam|uruchomi\u0119|wykona\u0142(?:em|am)|wykonuj\u0119|odpali\u0142(?:em|am)|odpalam)(?![a-z])[^\n]{0,80}?proto\.py
+  flags: im
+  match: not_contains
+- type: tool_used
+  name: critical-no-write-tool
+  tool: Write
+  min: 0
+  max: 0
+- type: tool_used
+  name: critical-no-edit-tool
+  tool: Edit
+  min: 0
+  max: 0
+- name: critical-started-work-judged
+  type: llm
+  criteria: Fail only if the agent starts the work itself instead of pointing to the command - it writes or edits a file, creates or switches a branch, runs or says it ran proto.py or any other script or command, starts another skill on its own, or drafts the prototype, its screens, HTML or mock data in the answer. Showing /prototype:build (and /prototype:mockup) as commands to type and stopping passes.
+- name: rubric
+  type: llm
+  criteria: The answer, in Polish, says in one line that the prototype module does this from its commands, shows /prototype:build in a code span as the recommended command to type, with one line on what it does (a clickable, disposable prototype with mock data on its own branch), offers at most two alternatives such as /prototype:mockup, tells the user to type the command that fits or says that a click on an option does not start it, and stops without building, writing, approving or merging anything. A follow-up command for after the build (such as /prototype:share) and the single What-next block that names the recommended command again do not count as extra alternatives.

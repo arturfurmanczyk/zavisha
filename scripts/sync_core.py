@@ -68,6 +68,7 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
     rules_src = root / "plugins" / "analyst" / "references" / "standing-rules.md"
     chain_src = root / "plugins" / "analyst" / "scripts" / "chain.py"
     assumptions_src = root / "plugins" / "analyst" / "templates" / "analysis" / "assumptions.md"
+    change_src = root / "plugins" / "zavisha" / "templates" / "change" / "change.md"
     groups = []
     for name, plugin in _plugin_dirs(root):
         if name == "analyst":
@@ -87,6 +88,10 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
         elif name == "diagram":
             groups.append(("sync.diagram.standing-rules", "plugins/diagram/references",
                            "standing rules", [(rules_src, plugin / "references" / "standing-rules.md")]))
+        elif name == "prototype":
+            groups.append(("sync.prototype.change-template", "plugins/prototype/templates/change",
+                           "change record template",
+                           [(change_src, plugin / "templates" / "change" / "change.md")]))
     return groups
 
 
