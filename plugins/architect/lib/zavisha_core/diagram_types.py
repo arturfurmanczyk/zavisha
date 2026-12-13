@@ -33,9 +33,9 @@ class TypeSchema:
     slug_sep: str  # separator of slugged ids ("-" or "_"), also before the counter that makes one unique
     importable: bool
     drawio_styles: Mapping[str, str]  # kind -> draw.io node style (read-only; a kind not listed: rounded box)
-    # shape hint (`round`, `cylinder`, `external`; see `diagram_import._kind_hint`) -> kind. Read back on import, and
-    # read the other way for Mermaid: a kind listed here is written in its hint's Mermaid shape (`(["…"])`,
-    # `[("…")]`, `[["…"]]`), any other kind as `["…"]`
+    # shape hint (`round`, `cylinder`, `external`, `thick`, `double`; see `diagram_import._kind_hint`) -> kind.
+    # Read back on import, and read the other way by the flowchart writer: a kind listed here is written in its
+    # hint's Mermaid shape (`(["…"])`, `[("…")]`, `[["…"]]`), any other kind as `["…"]`
     shape_kinds: Mapping[str, str]
     # (d, e, audience, group_of) -> the edge's label text in a view
     edge_label: Callable[..., str] | None
@@ -70,8 +70,8 @@ def _flow_parse_label(text, audience, crossing, old):
 
 
 def _flow_to_mermaid(d, audience):
-    from .diagram_mermaid import to_mermaid
-    return to_mermaid(d, audience)
+    from .diagram_mermaid import flow_to_mermaid
+    return flow_to_mermaid(d, audience)
 
 
 def _flow_read_mermaid(text):
@@ -117,6 +117,35 @@ def _c4_parse_node_label(text, audience):
     return text, {}
 
 
+_GUARD_TAIL = re.compile(r"^(.*?)\s*\[(.*)\]$")
+
+
+def _state_edge_label(d, e, audience, group_of):
+    """`event [guard]` in both views (`event` without a guard, `[guard]` without an event)."""
+    if not e.data:
+        return e.label
+    return f"{e.label} [{e.data}]" if e.label else f"[{e.data}]"
+
+
+def _state_parse_label(text, audience, crossing, old):
+    """`event [guard]` -> Event and Guard; without a `[guard]` tail the whole text is the event and Guard is kept."""
+    text = re.sub(r"\s+", " ", text).strip()
+    m = _GUARD_TAIL.match(text)
+    if m:
+        return {"label": m.group(1), "data": m.group(2).strip()}
+    return {"label": text, "data": None}
+
+
+def _state_to_mermaid(d, audience):
+    from .diagram_mermaid import to_state_mermaid
+    return to_state_mermaid(d, audience)
+
+
+def _state_read_mermaid(text):
+    from .diagram_import import read_state_mermaid
+    return read_state_mermaid(text)
+
+
 def _not_yet(d, audience):
     raise NotImplementedError(f"Mermaid output for {d.type} diagrams is not written yet")
 
@@ -129,6 +158,8 @@ _EXTERNAL = "rounded=0;whiteSpace=wrap;dashed=0;fillColor=#f5f5f5;"
 _FLOW = {"edge_label": _flow_edge_label, "parse_label": _flow_parse_label, "to_mermaid": _flow_to_mermaid,
          "read_mermaid": _flow_read_mermaid}
 _CYLINDER = "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;"
+_INITIAL = "rounded=1;whiteSpace=wrap;strokeWidth=3;"
+_FINAL = "rounded=1;whiteSpace=wrap;double=1;"
 _LATER = {"edge_label": None, "parse_label": None, "to_mermaid": _not_yet, "read_mermaid": None}
 
 
@@ -162,7 +193,9 @@ SCHEMAS: dict[str, TypeSchema] = {s.name: s for s in (
                {"Id": "id", "Kind": "kind", "Name": "name", "Audience": "audience", "Source": "source"},
                {"From": "src", "To": "dst", "Event": "label", "Guard": "data", "Audience": "audience",
                 "Source": "source"},
-               None, _UNDERSCORE_ID, "_", True, _ro(), _ro(), **_LATER),
+               None, _UNDERSCORE_ID, "_", True, _ro({"initial": _INITIAL, "final": _FINAL}),
+               _ro({"thick": "initial", "double": "final"}),
+               _state_edge_label, _state_parse_label, _state_to_mermaid, _state_read_mermaid),
     TypeSchema("domain-model", frozenset({"concept"}), "concept",
                "concepts", "relations", None,
                {"Id": "id", "Term": "term", "Name": "name", "Audience": "audience", "Source": "source"},

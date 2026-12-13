@@ -51,7 +51,7 @@ def test_new_type_schemas():
     for name in ("state-machine", "domain-model"):
         assert schema(name).slug_sep == "_" and not schema(name).id_pattern.match("a-b")
     with pytest.raises(NotImplementedError):
-        sm.to_mermaid(Diagram("state-machine", [], [], [], Path("d.md")), "tech")
+        sq.to_mermaid(Diagram("sequence", [], [], [], Path("d.md")), "tech")  # until its writer exists
 
 
 def test_write_tables_uses_type_columns():

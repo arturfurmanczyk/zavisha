@@ -85,6 +85,11 @@ def flow_edge_label(d: Diagram, e: Edge, audience: str, group_of: dict[str, str]
 
 
 def to_mermaid(d: Diagram, audience: str) -> str:
+    """Mermaid text of the audience view, written by the diagram type's writer (`TypeSchema.to_mermaid`)."""
+    return _schema(d).to_mermaid(d, audience)
+
+
+def flow_to_mermaid(d: Diagram, audience: str) -> str:
     """`flowchart LR` of the audience view: groups as nested subgraphs, boundaries dashed, one class per node kind."""
     v = view(d, audience)
     group_ids = {g.id for g in v.groups}
@@ -133,4 +138,27 @@ def to_mermaid(d: Diagram, audience: str) -> str:
     for kind in sorted(kinds):
         lines.append(f"  classDef {kind} stroke-width:1px")
         lines.append(f"  class {','.join(kinds[kind])} {kind}")
+    return "\n".join(lines) + "\n"
+
+
+# Words of a state diagram that cannot be a state id; the writer adds `_` (the reader takes it off again).
+STATE_RESERVED_IDS = frozenset(("state", "note", "direction", "class", "classdef", "style", "end", "as"))
+
+
+def state_mid(item_id: str) -> str:
+    """Mermaid id of a state: a reserved state diagram word gets a `_` suffix."""
+    return item_id + "_" if item_id.lower() in STATE_RESERVED_IDS else item_id
+
+
+def to_state_mermaid(d: Diagram, audience: str) -> str:
+    """`stateDiagram-v2` of the audience view: `state "Name" as id` for every state, `[*] --> id` for an initial
+    state, `a --> b : event [guard]` for a transition and `id --> [*]` for a final state."""
+    v = view(d, audience)
+    lines = [NOTE, "stateDiagram-v2"]
+    lines += [f'  state "{_text(n.name or n.id)}" as {state_mid(n.id)}' for n in v.nodes]
+    lines += [f"  [*] --> {state_mid(n.id)}" for n in v.nodes if n.kind == "initial"]
+    for e in v.edges:
+        label = _text(_edge_label(v, e, audience, {}))
+        lines.append(f"  {state_mid(e.src)} --> {state_mid(e.dst)}" + (f" : {label}" if label else ""))
+    lines += [f"  {state_mid(n.id)} --> [*]" for n in v.nodes if n.kind == "final"]
     return "\n".join(lines) + "\n"

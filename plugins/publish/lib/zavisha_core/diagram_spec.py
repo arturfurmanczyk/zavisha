@@ -22,6 +22,7 @@ from .diagram_import import (EDITS_FILE, ImportedView, imported_digest, read_dra
                              tables_from_view, write_tables)
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
+from .diagram_types import SCHEMAS
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
 
@@ -490,6 +491,13 @@ def _source_rules(art: Artifact, root: Path) -> list[CheckResult]:
     return out
 
 
+def _diagram_sections(art: Artifact) -> list[str]:
+    """Sections a diagram must have: its type's node and edge tables (`nodes`/`edges` for an unknown type), the
+    `diagram` and `open-questions` sections."""
+    s = SCHEMAS.get(str(art.meta.get("diagram_type") or ""), SCHEMAS["data-flow"])
+    return [s.node_table, s.edge_table, *DIAGRAM_SECTIONS[2:]]
+
+
 def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
     """B1 checks of one diagram or sketch."""
     kind = art.meta.get("artifact")
@@ -506,5 +514,5 @@ def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
                                    art.path))
         return results
     if kind == "diagram":
-        return required_sections(art, list(DIAGRAM_SECTIONS)) + _rendered(art) + _source_rules(art, root)
+        return required_sections(art, _diagram_sections(art)) + _rendered(art) + _source_rules(art, root)
     return []
