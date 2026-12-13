@@ -380,3 +380,9 @@ def test_gaps_pass_order_and_draft_in_place():
     assert "it is the latest pass before that draft, never the draft itself" in carry
     assert "Gaps first listed in the draft itself are this pass's own gaps: edit them, or remove one only when its item no longer needs a gap" in carry
     assert "never move them to `closed`" in carry
+
+
+def test_stakeholders_next_step_is_gaps():
+    text = (SKILLS_DIR / "stakeholders" / "SKILL.md").read_text(encoding="utf-8")
+    line = next(x for x in text.splitlines() if x.startswith("- Register written and the check passes:"))
+    assert line.index("`/analyst:gaps` (recommended") < line.index("`/analyst:interview-plan`")
