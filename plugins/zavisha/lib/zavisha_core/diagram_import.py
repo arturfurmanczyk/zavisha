@@ -600,7 +600,7 @@ _STATE_NAME = re.compile(r"(\w+)\s*:\s*(.*)")
 
 def _state_id(mid: str) -> str:
     """Table id of a state's Mermaid id: the `_` the writer adds to a reserved word is taken off again."""
-    return mid[:-1] if mid.endswith("_") and mid[:-1].lower() in STATE_RESERVED_IDS else mid
+    return mid[:-1] if mid.endswith("_") and mid.rstrip("_").lower() in STATE_RESERVED_IDS else mid
 
 
 def read_state_mermaid(text: str) -> ImportedView:

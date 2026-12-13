@@ -146,8 +146,9 @@ STATE_RESERVED_IDS = frozenset(("state", "note", "direction", "class", "classdef
 
 
 def state_mid(item_id: str) -> str:
-    """Mermaid id of a state: a reserved state diagram word gets a `_` suffix."""
-    return item_id + "_" if item_id.lower() in STATE_RESERVED_IDS else item_id
+    """Mermaid id of a state: a reserved state diagram word gets a `_` suffix, and so does such a word that already
+    ends in `_` (`state_` -> `state__`), so the reader can always take exactly one `_` off again."""
+    return item_id + "_" if item_id.rstrip("_").lower() in STATE_RESERVED_IDS else item_id
 
 
 def to_state_mermaid(d: Diagram, audience: str) -> str:

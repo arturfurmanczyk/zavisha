@@ -330,3 +330,13 @@ def test_state_self_loop_is_no_way_out():
                          [_go("a", "c"), _go("c", "c")], [], P)
     res = _checks(final_loop)["diagram.state-exit"]
     assert _statuses(res) == [CheckStatus.FAILED] and "final state 'c'" in res[0].message
+
+
+@pytest.mark.parametrize("sid", ["state", "state_", "note_", "end_", "end"])
+def test_state_reserved_ids_round_trip(sid):
+    """A reserved word, and such a word that already ends in `_`, reads back unchanged from an unedited `.mmd`."""
+    d = Diagram("state-machine", [_state("a", "initial"), _state(sid, "state"), _state("z", "final")],
+                [_go("a", sid), _go(sid, "z")], [], P)
+    for audience in ("tech", "business"):
+        diff = diff_view(d, audience, read_state_mermaid(to_state_mermaid(d, audience)))
+        assert diff.layout_only, (sid, audience, describe(diff))
