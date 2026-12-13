@@ -1,0 +1,13 @@
+skill: promote
+plugin: diagram
+version: 0.2.1
+skill_sha256: 06204fe0590dbc7a96622ecb709240ee899b9674fcec25b3f5d8d156817a07d6
+report:
+  series: v160-diagram
+  sha256: 2b4a6070af74a4c4dd404538c6e6eaa21cd57fa60a78b64c49c14d268c139ccc
+  git_commit: 2ad1d64bed8cba1b8ca621614c82763048a92c54
+pass_with: 1.0
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-12T08:37:15+00:00'

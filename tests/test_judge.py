@@ -488,6 +488,46 @@ def test_b2_other_target_ignores_draft_problems(tmp_path):
     assert "PROB-001" not in judge.calls[0][1]
 
 
+def _with_research(root, cited="INT-001@00:12:40"):
+    research = root / "knowledge" / "analysis" / "research"
+    research.mkdir(parents=True)
+    target = research / "round-1.md"
+    target.write_text(f"---\nartifact: research-synthesis\nstatus: draft\n---\nTheme quote {cited}\n",
+                      encoding="utf-8")
+    for n in ("001", "002"):
+        d = root / "knowledge" / "sources" / f"INT-{n}"
+        d.mkdir(parents=True)
+        (d / f"INT-{n}-transcript.md").write_text(
+            f"---\nartifact: transcript\nstatus: draft\n---\nTRANSCRIPT{n} words\n", encoding="utf-8")
+    return target
+
+
+def test_b2_research_sees_cited_transcripts(tmp_path):
+    root = _project(tmp_path)
+    target = _with_research(root)
+    judge = FakeJudge()
+    gates.run_b2(root, target, judge=judge, instructions="I")
+    context = judge.calls[0][1]
+    assert "TRANSCRIPT001" in context and "INT-001-transcript.md (draft, not approved) ---" in context
+    assert "14 days" in context
+
+
+def test_b2_research_ignores_uncited_transcripts(tmp_path):
+    root = _project(tmp_path)
+    target = _with_research(root)
+    judge = FakeJudge()
+    gates.run_b2(root, target, judge=judge, instructions="I")
+    assert "TRANSCRIPT002" not in judge.calls[0][1]
+
+
+def test_b2_research_explicit_context_wins(tmp_path):
+    root = _project(tmp_path)
+    target = _with_research(root)
+    judge = FakeJudge()
+    gates.run_b2(root, target, context=[root / "spec.md"], judge=judge, instructions="I")
+    assert "TRANSCRIPT001" not in judge.calls[0][1]
+
+
 def test_b2_explicit_context_wins(tmp_path):
     root = _project(tmp_path)
     _with_draft_problem(root)

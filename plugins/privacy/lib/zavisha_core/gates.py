@@ -685,7 +685,8 @@ def _approved_context(root: Path) -> list[Path]:
 
 
 def _b2_context(root: Path, target: Path) -> list[Path]:
-    """Approved knowledge; plus every problem-frame draft when `target` is knowledge/product.md."""
+    """Approved knowledge; plus every problem-frame draft when `target` is knowledge/product.md;
+    plus the transcripts cited by a research synthesis under knowledge/analysis/research/."""
     paths = _approved_context(root)
     try:
         is_product = Path(target).resolve() == (root / "knowledge" / "product.md").resolve()
@@ -697,6 +698,18 @@ def _b2_context(root: Path, target: Path) -> list[Path]:
         for p in sorted(problems.glob("*.md")) if problems.is_dir() else []:
             if p.is_file() and p.resolve() not in seen:
                 paths.append(p)
+    try:
+        in_research = Path(target).resolve().parent == (root / "knowledge" / "analysis" / "research").resolve()
+        cited = set(re.findall(r"INT-\d+", Path(target).read_text(encoding="utf-8"))) if in_research else set()
+    except (OSError, UnicodeDecodeError):
+        cited = set()
+    if cited:  # a research synthesis is judged against the transcripts it cites
+        seen = {p.resolve() for p in paths}
+        for int_id in sorted(cited):
+            for p in sorted((root / "knowledge").rglob(f"{int_id}-transcript.md")):
+                if p.is_file() and p.resolve() not in seen:
+                    seen.add(p.resolve())
+                    paths.append(p)
     return paths
 
 

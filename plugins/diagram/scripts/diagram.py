@@ -2,13 +2,18 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
-"""Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH | check PATH
+"""Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH [--force] | check PATH
+                                      | diff FILE | import FILE --apply [--by ROLE] [--expect N]
+                                      | promote SKETCH --type T --slug S
                                       | renderers | setup --pictures auto|off} [--root PATH]
 
 new and sketch create knowledge/diagrams/... from a template and list it in knowledge/index.md (never overwrite).
 render writes the Mermaid and draw.io files next to the artifact, then PNG and SVG pictures through draw.io Desktop
 (or mermaid-cli) as `diagrams.pictures` in .zavisha/config.yml allows (missing key: auto); check verifies the
-artifact and its generated files. renderers lists the picture renderers found on this computer (read-only);
+artifact and its generated files. diff prints what an edited .drawio or .mmd changed against the tables and writes
+nothing; import --apply writes those changes into the tables (a new draft; run render next; --expect N refuses
+when the file no longer gives the N changes diff showed); promote turns a
+sketch into a diagram. The target is `<stem>.md` for `<stem>.business|tech.drawio|mmd`, else give --into and --view. renderers lists the picture renderers found on this computer (read-only);
 setup writes only diagrams.pictures into .zavisha/config.yml. Nothing is installed.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Nothing leaves the computer.
 Exit codes: 0 all passed, 1 a check failed, 2 unverified or error.
@@ -18,6 +23,8 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import re
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -27,9 +34,12 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 from zavisha_core.artifact import Artifact, parse_artifact  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.diagram_pictures import PICTURES_VALUES, find_renderer, renderer_report, set_pictures  # noqa: E402
-from zavisha_core.diagram_model import DIAGRAM_TYPES  # noqa: E402
+from zavisha_core.diagram_import import (  # noqa: E402
+    apply_difference, describe, diff_view, read_drawio, read_mermaid, record_import, reopen_note)
+from zavisha_core.diagram_model import DIAGRAM_TYPES, parse_diagram  # noqa: E402
 from zavisha_core.diagram_spec import (  # noqa: E402
-    SKETCH_AUDIENCES, check_diagram_artifact, create_diagram, create_sketch, render)
+    SKETCH_AUDIENCES, check_diagram_artifact, create_diagram, create_sketch, promote_sketch, render,
+    replace_sketch_block)
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 TEMPLATES = PLUGIN / "templates" / "diagram"
@@ -57,6 +67,112 @@ def _pictures_setting(root: Path) -> tuple[str | None, list[CheckResult]]:
                                    str(root / ".zavisha" / "config.yml"))]
 
 
+_VIEW_FILE = re.compile(r"^(?P<stem>.+)\.(?P<view>business|tech)\.(?:drawio|mmd)$")
+
+
+def _abs(path: str, root: Path) -> Path:
+    p = Path(path)
+    return p if p.is_absolute() or p.exists() else root / p
+
+
+def _import(args, root: Path, apply: bool) -> list[CheckResult]:
+    """`diff` (apply False) and `import --apply`: compare an edited .drawio/.mmd with the tables."""
+    check = "diagram.import" if apply else "diagram.diff"
+    file = _abs(args.file, root)
+    ext = file.suffix.lower()
+    if ext == ".bpmn":
+        return [CheckResult("diagram.import", CheckStatus.ERROR, "BPMN import comes in a later stage", str(file))]
+    if ext not in (".drawio", ".mmd"):
+        return [CheckResult("diagram.import", CheckStatus.ERROR,
+                            f"cannot import '{file.name}': only .drawio and .mmd files", str(file))]
+    if not file.is_file():
+        return [CheckResult("diagram.file", CheckStatus.ERROR, "file not found", str(file))]
+    named = _VIEW_FILE.match(file.name)
+    if args.into:
+        target = _abs(args.into, root)
+    elif named:
+        target = file.parent / f"{named['stem']}.md"
+    else:
+        return [CheckResult("diagram.import", CheckStatus.ERROR,
+                            f"cannot tell which diagram '{file.name}' belongs to; name it <stem>.business|tech.{ext[1:]} "
+                            "or pass --into <diagram.md> --view business|tech", str(file))]
+    art = parse_artifact(target) if target.is_file() else None
+    if art is None:
+        return [CheckResult("diagram.file", CheckStatus.ERROR, "target diagram not found", str(target))]
+    if not isinstance(art, Artifact):
+        return [art]
+    kind = art.meta.get("artifact")
+    try:
+        text = file.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [CheckResult(check, CheckStatus.FAILED, f"cannot read {file.name}: {exc}", str(file))]
+    if kind == "diagram-sketch":
+        if ext != ".mmd":
+            return [CheckResult(check, CheckStatus.FAILED,
+                                "a sketch has no .drawio; import a .mmd file or promote the sketch", str(target))]
+        if not apply:
+            block = "\n".join(ln for ln in text.split("\n") if not ln.lstrip().startswith("%% generated"))
+            try:
+                read_mermaid(block)
+            except Exception as exc:  # noqa: BLE001 - see above
+                return [CheckResult(check, CheckStatus.FAILED,
+                                    f"the Mermaid file cannot be read ({exc}); nothing written", str(target))]
+            print("the Mermaid block of the sketch would be replaced by this file")
+            return [CheckResult(check, CheckStatus.PASSED, "sketch block would be replaced; nothing written", str(target))]
+        return replace_sketch_block(target, text)
+    if kind != "diagram":
+        return [CheckResult("diagram.file", CheckStatus.ERROR,
+                            f"artifact '{kind}' is not a diagram or a diagram-sketch", str(target))]
+    view = args.view or (named["view"] if named else None)
+    if view is None:
+        return [CheckResult("diagram.import", CheckStatus.ERROR,
+                            "--into needs --view business|tech", str(file))]
+    try:
+        imported = read_drawio(text) if ext == ".drawio" else read_mermaid(text)
+    except Exception as exc:  # noqa: BLE001 - any failure of a hand-edited file is "unreadable", never a traceback
+        return [CheckResult(check, CheckStatus.FAILED, f"cannot read {file.name}: {exc}", str(file))]
+    d, problems = parse_diagram(target, str(art.meta.get("diagram_type") or ""))
+    broken = [r for r in problems if r.status is CheckStatus.FAILED]
+    if broken:
+        return broken
+    diff = diff_view(d, view, imported)
+    applicable = sum(1 for c in diff.changes if c.action != "ambiguous")
+    if apply:
+        if args.expect is not None and args.expect != applicable:
+            return [CheckResult("diagram.import", CheckStatus.FAILED,
+                                f"the file changed since diff ({args.expect} expected, {applicable} now); "
+                                "run diff again", str(target))]
+        outside = False
+        try:
+            source = file.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            source, outside = file.name, True  # never record a local absolute path
+        results = apply_difference(target, root, diff, source, args.by, date.today(), TEMPLATES)
+        # record what was applied, so render accepts this file (held changes included: the skill warns that
+        # render drops them, so a re-import never churns the ids of boxes already applied)
+        if results and results[-1].status is CheckStatus.PASSED:
+            try:
+                note = record_import(root, file)
+                if note is not None:
+                    results.append(note)
+            except OSError as exc:
+                results.append(CheckResult("diagram.import", CheckStatus.UNVERIFIED,
+                                           f"applied, but could not record the import ({exc}); render may ask "
+                                           "to import this file again", str(file)))
+        if outside and results and results[-1].status is CheckStatus.PASSED and "applied" in results[-1].message \
+                and "layout only" not in results[-1].message:
+            last = results[-1]
+            results[-1] = replace(last, message=f"{last.message}; the file is outside the project, "
+                                                f"so edits.md records only its name '{file.name}'")
+        return results
+    for line in describe(diff):
+        print(line)
+    note = reopen_note(art.meta, target.name) if applicable else None
+    if note:
+        print(note)
+    return [CheckResult("diagram.diff", CheckStatus.PASSED, "difference shown; nothing written", str(target))]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Create, render and check diagrams.")
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
@@ -70,6 +186,24 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("render", "check"):
         p = sub.add_parser(name)
         p.add_argument("path")
+        if name == "render":
+            p.add_argument("--force", action="store_true",
+                           help="overwrite a .drawio whose edits were never imported (they are lost)")
+    for name in ("diff", "import"):
+        p = sub.add_parser(name, help="compare an edited .drawio/.mmd with the tables" if name == "diff"
+                           else "write the changes of an edited .drawio/.mmd into the tables")
+        p.add_argument("file")
+        p.add_argument("--into", default=None, help="the diagram .md when the file is not named <stem>.<view>.<ext>")
+        p.add_argument("--view", default=None, choices=("business", "tech"))
+        if name == "import":
+            p.add_argument("--apply", action="store_true", required=True, help="write the changes")
+            p.add_argument("--by", default="user", help="role recorded in edits.md (default: user)")
+            p.add_argument("--expect", type=int, default=None,
+                           help="number of changes diff showed; nothing is written when the file now gives another")
+    promote = sub.add_parser("promote", help="turn a sketch into a diagram")
+    promote.add_argument("sketch")
+    promote.add_argument("--type", required=True, choices=list(DIAGRAM_TYPES))
+    promote.add_argument("--slug", required=True)
     sub.add_parser("renderers", help="list the picture renderers found on this computer")
     setup = sub.add_parser("setup", help="write diagrams.pictures into .zavisha/config.yml")
     setup.add_argument("--pictures", required=True, choices=list(PICTURES_VALUES))
@@ -89,7 +223,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(path)
         elif args.command == "render":
             pictures, results = _pictures_setting(root)
-            results = results + render(Path(args.path), root, find_renderer(pictures))
+            results = results + render(Path(args.path), root, find_renderer(pictures), force=args.force)
+        elif args.command in ("diff", "import"):
+            results = _import(args, root, args.command == "import")
+        elif args.command == "promote":
+            results = promote_sketch(root, _abs(args.sketch, root).resolve(), args.type, args.slug, TEMPLATES,
+                                     date.today())
         elif args.command == "renderers":
             pictures, results = _pictures_setting(root)
             results = results + renderer_report(pictures)

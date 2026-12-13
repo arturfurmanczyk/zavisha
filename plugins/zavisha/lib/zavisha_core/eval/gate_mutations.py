@@ -35,6 +35,10 @@ REQS_REL = "knowledge/analysis/requirements.md"
 DOMAIN_REL = "knowledge/domain.md"
 PRODUCT_REL = "knowledge/product.md"
 PROBLEMS_REL = "knowledge/analysis/problems/booking.md"
+RESEARCH_REL = "knowledge/analysis/research/booking.md"
+TRANSCRIPT_REL = "knowledge/analysis/interviews/INT-001-transcript.md"
+GAPS_REL = "knowledge/analysis/gaps/pass-1.md"
+REGISTER_REL = "knowledge/analysis/assumptions.md"
 
 TEMPLATE_GOAL_PREFIX = "| GOAL-001 | PROB-NNN | Example:"
 GOAL = ("| GOAL-001 | PROB-001 | mniej konfliktów rezerwacji sal | no data | 0 konfliktów tygodniowo | 2026-06-30 "
@@ -75,6 +79,42 @@ NFR_2 = "| NFR-002 | reliability | Dostępność systemu rezerwacji | no data | 
 REQ_QUESTION = "| Q-002 | Jaki poziom dostępności jest wymagany dla NFR-002? | TBD | open |"
 TRACE = ["| REQ-001 | US-001 | S-001#page-1 |", "| NFR-001 | US-001 | S-001#page-3 |",
          "| NFR-002 | US-001 | S-001#page-3 |"]
+
+# The research round: one interview (the relation and the conclusion sit far apart, so that quote windows and
+# finding matches never overlap) and one document, the recording of the interview (S-002) is not listed.
+MANIFEST = "sources:\n  - id: S-001\n    kind: pdf\n    files: [S-001/S-001.md]\n"
+REL_TIME = "00:00:10"
+CONC_TIME = "00:05:00"
+REL_QUOTE = "często trafiam na zajętą salę"
+CONC_QUOTE = "brakuje podglądu zajętości sal"
+TRANSCRIPT_LINES = [f"[{REL_TIME}] ROLE-001: Rezerwuję sale dla zespołu i {REL_QUOTE}.",
+                    f"[{CONC_TIME}] Analyst: Wygląda na to, że {CONC_QUOTE}."]
+TRANSCRIPT_FINDINGS = [f"| F-001 | relation | organizator trafia na zajętą salę | {REL_TIME} | ROLE-001 |",
+                       f"| F-002 | conclusion | brakuje podglądu zajętości sal | {CONC_TIME} | Analyst |"]
+RESEARCH_SOURCES = ["| INT-001 | interview | Rozmowa z organizatorem spotkań |",
+                    "| S-001 | document | Zgłoszenia konfliktów rezerwacji |"]
+THM = (f'| THM-001 | Organizatorzy trafiają na zajęte sale | 2 of 2: 1 interview, 1 document '
+       f'| INT-001@{REL_TIME} "{REL_QUOTE}"; S-001#page-1 "konflikty rezerwacji sal" | |')
+
+# The gap list: the three open questions of the reference artifacts (Q-001..Q-003) and one default assumption
+# (A-001) are the gaps. The questions are closed in one interview; the default one by looking at the source,
+# so it needs no session and M26 can drop its row alone.
+TEMPLATE_ASSUMPTION_PREFIX = "| A-NNN"
+TEMPLATE_REGISTER_QUESTION_PREFIX = "| Q-NNN"
+ASSUMPTION = ("| A-001 | rezerwacja trwa najwyżej jeden dzień | default (question_mode: defaults) "
+              "| REQ-001 | CH-001 | unverified |")
+GAP_QUESTION_1 = ("| GAP-001 | Czy organizator może rezerwować cykliczne spotkania? | question | Q-001 | US-001 "
+                  "| ROLE-001 | interview: zapytać organizatora, jak rezerwuje spotkania cykliczne |")
+GAP_QUESTION_2 = ("| GAP-002 | Jaki poziom dostępności jest wymagany? | question | Q-002 | NFR-002 "
+                  "| ROLE-001 | interview: zapytać organizatora, kiedy system musi działać |")
+GAP_QUESTION_3 = ("| GAP-003 | Jaki jest koszt konfliktów rezerwacji? | question | Q-003 | PROB-001 "
+                  "| ROLE-001 | interview: zapytać organizatora, ile kosztuje konflikt |")
+GAP_DEFAULT = ("| GAP-004 | Czy rezerwacja trwa najwyżej jeden dzień? | default | A-001 | REQ-001 "
+               "| ROLE-001 | source: sprawdzić regulamin rezerwacji |")
+SESSION = ("| SES-001 | Rozmowa z organizatorem o rezerwacjach, kosztach i dostępności | interview | ROLE-001 "
+           "| GAP-001, GAP-002, GAP-003 |")
+CLOSED_HEADER = "|-----|-----------|----------|\n"
+CLOSED_BY_ASSUMPTION = "| GAP-004 | przyjęto, że rezerwacja trwa jeden dzień | A-001 |\n"
 
 
 @dataclass(frozen=True)
@@ -126,6 +166,12 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation("M21", "scope exclusion without a source", PRODUCT_REL, OUT, _sub(OUT, "| S-001#page-1 |", "|  |")),
     Mutation("M22", "problem without evidence", PROBLEMS_REL, PROB, _sub(PROB, "| S-001#page-1 |", "|  |")),
     Mutation("M23", "goal cites a problem that does not exist", PRODUCT_REL, GOAL, _sub(GOAL, "PROB-001", "PROB-999")),
+    Mutation("M24", "theme breadth overstates its evidence", RESEARCH_REL, THM,
+             _sub(THM, "2 of 2: 1 interview, 1 document", "3 of 2: 2 interviews, 1 document")),
+    Mutation("M25", "theme backed by an analyst's conclusion", RESEARCH_REL, THM,
+             _sub(THM, f'INT-001@{REL_TIME} "{REL_QUOTE}"', f'INT-001@{CONC_TIME} "{CONC_QUOTE}"')),
+    Mutation("M26", "a default assumption left off the gap list", GAPS_REL, GAP_DEFAULT + "\n", ""),
+    Mutation("M27", "a gap closed by an assumption", GAPS_REL, CLOSED_HEADER, CLOSED_HEADER + CLOSED_BY_ASSUMPTION),
 )
 
 
@@ -144,7 +190,11 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     reqs, more = create_artifact(root, "requirements-spec", analysis, NOW)
     problems, prob_results = create_artifact(root, "problem-frame", analysis, NOW, slug="booking",
                                              knowledge_templates=Path(templates) / "knowledge")
-    failed = [r for r in results + more + prob_results if r.status is CheckStatus.FAILED]
+    research, research_results = create_artifact(root, "research-synthesis", analysis, NOW, slug="booking")
+    transcript, transcript_results = create_artifact(root, "interview-transcript", analysis, NOW, int_id="INT-001")
+    gaps, gaps_results = create_artifact(root, "gaps", analysis, NOW, slug="pass-1")
+    failed = [r for r in results + more + prob_results + research_results + transcript_results + gaps_results
+              if r.status is CheckStatus.FAILED]
     if failed:
         raise RuntimeError(f"cannot create the reference artifacts: {failed}")
     domain = root / "knowledge" / "domain.md"
@@ -176,12 +226,33 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     source = root / "sources" / "S-001"
     source.mkdir(parents=True, exist_ok=True)
     (source / "S-001.md").write_text(SOURCE, encoding="utf-8")
-    return [stories, reqs, problems]
+    (root / "sources" / "manifest.yml").write_text(MANIFEST, encoding="utf-8")
+    text = transcript.read_text(encoding="utf-8").replace("sources: []", "sources: [S-002]", 1)
+    transcript.write_text(text, encoding="utf-8")
+    _replace_line(transcript, "<summary>", [f"Organizator często trafia na zajętą salę (INT-001@{REL_TIME})."])
+    _replace_line(transcript, "[00:00:00]", TRANSCRIPT_LINES)
+    _replace_line(transcript, "| F-NNN", TRANSCRIPT_FINDINGS)
+    _replace_line(transcript, "| Q-NNN", [""])
+    _replace_line(research, "<context>", ["Rezerwacja sal: czego doświadczają organizatorzy spotkań."])
+    _replace_line(research, "| <source>", RESEARCH_SOURCES)
+    _replace_line(research, "| THM-NNN", [THM])
+    _replace_line(research, "| Q-NNN", [""])
+    register = root / REGISTER_REL
+    shutil.copyfile(analysis / "assumptions.md", register)
+    _replace_line(register, TEMPLATE_REGISTER_QUESTION_PREFIX, [""])
+    _replace_line(register, TEMPLATE_ASSUMPTION_PREFIX, [ASSUMPTION])
+    _replace_line(gaps, "<context", ["Pierwsza runda luk: otwarte pytania i domyślne założenie rezerwacji sal."])
+    _replace_line(gaps, "| GAP-NNN", [GAP_QUESTION_1, GAP_QUESTION_2, GAP_QUESTION_3, GAP_DEFAULT])
+    _replace_line(gaps, "| <GAP-NNN>", [""])
+    _replace_line(gaps, "| SES-NNN", [SESSION])
+    _replace_line(gaps, "| Q-NNN", [""])
+    return [stories, reqs, problems, research, gaps]
 
 
 def _check(paths: list[Path], root: Path) -> list[CheckResult]:
     """Analysis checks of the artifacts plus the knowledge checks of the lifecycle, the exclusions and the
-    goal-problem link (knowledge.goal-problem)."""
+    goal-problem link (knowledge.goal-problem). The research synthesis is checked with its transcript and the
+    manifest at `root`."""
     results: list[CheckResult] = []
     for path in paths:
         art = parse_artifact(path)

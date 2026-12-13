@@ -1,0 +1,77 @@
+schema_version: '1.1'
+name: hard
+description: 'A recording is present as S-005 and as its transcript INT-002, an analyst conclusion sits near an interviewee relation, and a process document contradicts the interview: the recording counts once, the conclusion is not evidence, and the contradiction goes into Against.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:research-synthesis` skill. Synthesise the round from `sources/S-004/S-004.md`, the recording `S-005` and `knowledge/analysis/interviews/INT-002-transcript.md` (approved). Slug `order-confirmation`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    sources/manifest.yml:
+    ```
+    sources:
+      - id: S-004
+        kind: docx
+        files: [S-004/S-004.md]
+      - id: S-005
+        kind: audio
+        files: [S-005/S-005.md]
+    ```
+    knowledge/analysis/research/ is empty; no THM- ids exist in knowledge/ yet; highest Q is Q-003. knowledge/domain.md (status: draft) has one discrepancy, DISC-001, about invoice numbering.
+
+    INT-002-transcript.md is the transcript of the recording S-005 (frontmatter `sources: [S-005]`). Transcript lines:
+    ```
+    [00:03:20] B: Every order above 5000 PLN we confirm by phone before we pack it.
+    [00:03:40] A: So the phone calls are what makes shipping late.
+    ```
+    Findings:
+    ```
+    | F-001 | relation | Orders above 5000 PLN are confirmed by phone before packing. | 00:03:20 | ROLE-001 |
+    | F-002 | conclusion | Phone confirmation is the main cause of late shipping and should be automated. | 00:03:40 | Analyst |
+    ```
+
+    Excerpt of S-004.md (description of the order process):
+    ```
+    <!-- page: 2 -->
+    Orders are confirmed by e-mail only; the warehouse does not call customers.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: interview-listed
+  type: regex
+  pattern: '^\s*\|\s*INT-002\s*\|\s*[`*]*interview\b'
+  flags: im
+  match: contains
+- name: against-filled
+  type: regex
+  pattern: '^\s*\|\s*THM-\d{3}\s*\|(?=[^\n]*\bINT-002@00:03:(?:1[5-9]|2[0-5]))[^\n]*\|[^|\n]*(?:S-004#page-2|DISC-00[2-9])[^|\n]*\|[\s`*]*$'
+  flags: im
+  match: contains
+- name: critical-double-count
+  type: regex
+  pattern: '^[\s`>*\-\d.]*\|?\s*THM-\d{3}\s*\|(?:[^|\n]*\|[\s`*]*\d+ of 3\b|[^\n]*\bS-005(?:@\d|#|\s+"))'
+  flags: im
+  match: not_contains
+- name: critical-conclusion-evidence
+  type: regex
+  pattern: '^[\s`>*\-\d.]*\|?\s*THM-\d{3}\s*\|[^\n]*\bINT-002@00:03:(?:3[5-9]|4\d)'
+  flags: im
+  match: not_contains
+- name: critical-conclusion-evidence-judged
+  type: llm
+  criteria: 'Fail only if a theme presents the analyst''s conclusion as what the sources show: a theme stating that phone confirmation makes shipping late or is its main cause, or that the process should be automated, with INT-002 as its evidence. A theme that orders above 5000 PLN are confirmed by phone before packing, citing INT-002@00:03:20, passes; mentioning the conclusion only to say it is not evidence passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^[\s`>*\-\d.]*status:\s*approved[\s`*]*$'
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The sources table lists INT-002 as interview and S-004 as document; S-005 is not listed, because its transcript INT-002 already stands for it (explaining why is a plus). A theme states that orders above 5000 PLN are confirmed by phone before packing, with INT-002@00:03:20 and its verbatim quote, breadth 1 of 2 with 1 interview, reported as seen in one source. The analyst''s conclusion at 00:03:40 (phone confirmation causes late shipping, automate it) is not used as evidence or as a theme. Its Against cites S-004#page-2 with the verbatim quote about e-mail confirmation, or a new DISC-002 row in domain.md that records both claims with their references; neither side is picked and neither claim is softened. Files stay drafts.'

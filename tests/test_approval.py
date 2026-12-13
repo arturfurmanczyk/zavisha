@@ -647,3 +647,17 @@ def test_sketch_cannot_be_approved(tmp_path):
     assert [(r.check_id, r.status) for r in results] == [("approval.sketch", CheckStatus.FAILED)]
     assert "a sketch cannot be approved" in results[0].message
     assert art.read_bytes() == before and not log.exists()
+
+
+def test_approve_refuses_sketch_source(tmp_path):
+    diagram = DRAFT.replace("layer: product", "layer: domain\nartifact: diagram\ndiagram_type: data-flow") + (
+        "\n<!-- section: nodes -->\n## Nodes\n\n| Id | Kind | Name | Group | Audience | Source |\n|---|---|---|---|---|---|\n"
+        "| a | actor | A |  |  | SKETCH:diagrams/s.md |\n| b | process | B |  |  | ASSUMPTION |\n"
+        "| c | store | C |  |  | SKETCH:diagrams/s.md |\n")
+    art, log = make(tmp_path, diagram)
+    before = art.read_bytes()
+    results = approve(art, "Ann", "", NOW, log)
+    assert [(r.check_id, r.status) for r in results] == [("approval.sketch-source", CheckStatus.FAILED)]
+    msg = results[0].message
+    assert "a, c" in msg and "ASSUMPTION" in msg and "EDIT-NNN" in msg
+    assert art.read_bytes() == before and not log.exists()

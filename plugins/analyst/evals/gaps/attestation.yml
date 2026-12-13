@@ -1,0 +1,13 @@
+skill: gaps
+plugin: analyst
+version: 1.7.0
+skill_sha256: 8718c7eeef184aa14417b9f778ee0bd97e5a68becd4b7113fcf71ef3f4512802
+report:
+  series: v0171-gaps
+  sha256: 22244b041a4866f3e9066475cda3465788dd0f2228360103a5153f33b5398c31
+  git_commit: 50dd05c1c790bc2dd8255ee9f2d97bf9bc1b2f6f
+pass_with: 1.0
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-12T17:14:37+00:00'

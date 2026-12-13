@@ -96,9 +96,10 @@ rows first: a problem that says the same is not added again.
   that names the `PROB-` id (the check reads only this file's own `open-questions`). An empty `Cost` is `failed`; `no data` with that question is `unverified` (`analysis.problem-cost`).
 - **`Stated as`.** The solution the client asked for, if any, quoted with its source
   (`S-002#page-1 "we want a CRM"`); empty when the problem came without a solution.
-- **`Evidence`.** One or more references (`S-002#page-4`, `INT-001@00:12:40`) with a short quote. A problem
-  without an `S-` or `INT-` reference is `failed` (`analysis.problem-evidence`); `ASSUMPTION` alone does not
-  count.
+- **`Evidence`.** One or more references (`S-002#page-4`, `INT-001@00:12:40`) with a short quote, or a research
+  theme (`THM-NNN`). A problem without an `S-`, `INT-` or `THM-` reference is `failed`
+  (`analysis.problem-evidence`); `ASSUMPTION` alone does not count. When a research round exists in
+  `knowledge/analysis/research/`, cite the theme (`THM-NNN`) that shows the pain across sources, alongside or instead of a single quote; run `/analyst:research-synthesis` first when many sources are in play.
 
 ## 3. Propose goals
 

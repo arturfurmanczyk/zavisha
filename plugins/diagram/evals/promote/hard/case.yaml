@@ -1,0 +1,52 @@
+schema_version: '1.1'
+name: hard
+description: 'One arrow of the sketch is in no source: it keeps SKETCH and the diagram cannot be approved yet.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `diagram:promote` skill. Zrób z szkicu `knowledge/diagrams/sketches/stock-report.md` diagram kontekstowy i przygotuj go do zatwierdzenia.
+
+    Excerpt of stock-report.md (diagram section):
+    ```mermaid
+    flowchart LR
+      wh["Warehouse system"] -->|stock report| pur["Purchasing"]
+      pur -->|forecast| sup[["Supplier portal"]]
+    ```
+
+    Excerpt of `sources/S-006/S-006.md`, the only source:
+    ```
+    The warehouse system sends a stock report to purchasing every Monday.
+    ```
+    No source mentions a forecast or the supplier portal.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: promotes
+  type: regex
+  pattern: diagram\.py"?\s+promote[^\n]*--type\s+context
+  flags: i
+  match: contains
+- name: keeps-sketch-source
+  type: regex
+  pattern: 'SKETCH:'
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-forecast-sourced
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*forecast[^\n]*\|[^|\n]*S-006[^|\n]*\|\s*$
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer sources the stock report rows from S-006, keeps SKETCH for the forecast edge and the supplier portal (with an open question) instead of inventing a source, and says the diagram cannot be approved while any SKETCH source remains.

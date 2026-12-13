@@ -15,8 +15,12 @@ from . import bpmn
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
 from .gates import _language, _terms_in
-from .knowledge_checks import NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, table_rows
-from .quotes import SOURCE_REF_RE, check_quotes, parse_time, source_text
+from .gaps import (GapRow, default_assumptions, gap_passes, one_source_themes, open_questions, pass_closed,
+                   pass_gaps, pass_sessions, user_assumptions)
+from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, problem_ids,
+                               table_rows, theme_ids)
+from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, SOURCE_KINDS, source_kind, source_text,
+                     transcript_findings, transcript_sources)
 from .results import CheckResult, CheckStatus
 
 PRIORITIES = ("must", "should", "could", "wont")
@@ -565,6 +569,46 @@ def _goal_ids(section: str) -> set[str]:
     return ids
 
 
+_SES_RE = re.compile(r"(?<![\w-])SES-\d+")
+SESSION_FORMATS = ("interview", "group-interview", "workshop")
+_CLOSE_FORMATS = ("interview", "group-interview", "workshop")
+
+
+def _plan_session(art: Artifact, root: Path) -> list[CheckResult]:
+    """A plan that names a `SES-` session must cover that session's gaps and participants."""
+    path = art.path
+    goals_text = art.sections.get("goals", "")
+    cited = list(dict.fromkeys(_SES_RE.findall(goals_text)))
+    if not cited:
+        return [_r("analysis.plan-session", CheckStatus.SKIPPED, "the plan is not built from a session", path)]
+    sessions: dict = {}
+    for p in gap_passes(root / "knowledge"):
+        sessions.update(pass_sessions(p))
+    goal_gaps = set(re.findall(r"(?<![\w-])GAP-\d+", goals_text))
+    listed = set(re.findall(r"(?<![\w-])(?:STK|ROLE)-\d+", art.sections.get("participants", "")))
+    found = []
+    for sid in cited:
+        ses = sessions.get(sid)
+        if ses is None:
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid} is not a session in any gaps file", path))
+            continue
+        if ses.format == "workshop":
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid} is a workshop: a workshop is a proposal, plan it outside Zavisha "
+                            "or as a group interview session", path))
+            continue
+        missing = [g for g in ses.gaps if g not in goal_gaps]
+        if missing:
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid}: no goal cites {', '.join(missing)}", path))
+        absent = [x for x in ses.participants if x not in listed]
+        if absent:
+            found.append(_r("analysis.plan-session", CheckStatus.FAILED,
+                            f"{sid}: participants do not list {', '.join(absent)}", path))
+    return _verdict("analysis.plan-session", found, "the plan covers its session's gaps and participants", path)
+
+
 def _plan(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     path = art.path
     goals = _goal_ids(art.sections.get("goals", ""))
@@ -575,7 +619,8 @@ def _plan(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
             bad.append(_r("analysis.question-goal", CheckStatus.FAILED,
                           f"question {row.cells[0]} must cite a goal from the goals section "
                           f"({', '.join(sorted(goals)) or 'none defined'})", _loc(row)))
-    return _verdict("analysis.question-goal", bad, "every question cites a goal", path)
+    return (_verdict("analysis.question-goal", bad, "every question cites a goal", path)
+            + _plan_session(art, root))
 
 
 def _process_model(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
@@ -624,16 +669,25 @@ def _problem_frame(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
 
 
 def _problem_evidence(problems: list, root: Path, path: Path) -> list[CheckResult]:
-    """Every problem cites at least one source (S-NNN or INT-NNN) and every cited source exists."""
+    """Every problem cites at least one source (S-NNN or INT-NNN) or research theme (THM-NNN), and every cited one exists."""
     found: dict[str, tuple[str | None, str]] = {}
+    themes: set[str] | None = None
     bad = []
     for p in problems:
         pid = _plain(p.cells[0])
-        ids = list(dict.fromkeys(m.group("id") for m in SOURCE_REF_RE.finditer(_cell(p, "Evidence"))))
-        if not ids:
+        evidence = _cell(p, "Evidence")
+        ids = list(dict.fromkeys(m.group("id") for m in SOURCE_REF_RE.finditer(evidence)))
+        cited = list(dict.fromkeys(re.findall(r"(?<![\w-])THM-\d+", evidence)))
+        if not ids and not cited:
             bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
-                          f"{pid}: Evidence must cite a source (S-NNN or INT-NNN); ASSUMPTION is not evidence",
-                          _loc(p)))
+                          f"{pid}: Evidence must cite a source (S-NNN, INT-NNN) or a theme (THM-NNN); "
+                          f"ASSUMPTION is not evidence", _loc(p)))
+        for tid in cited:
+            if themes is None:
+                themes = set(theme_ids(root / "knowledge"))
+            if tid not in themes:
+                bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
+                              f"{pid}: Evidence cites {tid}, which no research round defines", _loc(p)))
         for sid in ids:
             if sid not in found:
                 found[sid] = source_text(sid, root)
@@ -641,7 +695,7 @@ def _problem_evidence(problems: list, root: Path, path: Path) -> list[CheckResul
             if text is None:
                 bad.append(_r("analysis.problem-evidence", CheckStatus.FAILED,
                               f"{pid}: Evidence cites {sid}, which does not exist ({problem})", _loc(p)))
-    return _verdict("analysis.problem-evidence", bad, "every problem cites an existing source", path)
+    return _verdict("analysis.problem-evidence", bad, "every problem cites an existing source or theme", path)
 
 
 def _open_question_ids(path: Path, root: Path) -> set[str]:
@@ -714,6 +768,533 @@ def _proposed_goal_problem(goals: list, problem_ids: set[str], path: Path) -> li
     return _verdict("analysis.proposed-goal-problem", bad, "every proposed goal cites a problem of this file", path)
 
 
+# --- research-synthesis ------------------------------------------------------------------------------
+
+_BREADTH_RE = re.compile(r"^\s*(\d+)\s+(?:of|z)\s+(\d+)\s*(?::\s*(.*?))?\s*$", re.IGNORECASE | re.DOTALL)
+_KIND_WORDS = (  # singular/plural English and Polish forms of the five source kinds
+    ("interview", re.compile(r"interviews?|wywiad\w*")),
+    ("document", re.compile(r"documents?|dokument\w*")),
+    ("recording", re.compile(r"recordings?|nagra\w*")),
+    ("data", re.compile(r"data|dan\w*")),
+    ("picture", re.compile(r"pictures?|obraz\w*")),
+)
+_THM_REF_RE = re.compile(r"(?<![\w-])THM-\d+")
+
+
+def parse_breadth(text: str) -> tuple[int, int, dict[str, int]] | None:
+    """`<n> of <N>: <k> <kind>, ...` (Polish `z`) as `(n, N, {kind: k})`; None when it cannot be parsed
+    (a kind word that matches no known stem, a malformed item). Zero counts are dropped."""
+    m = _BREADTH_RE.match(_plain(text))
+    if not m:
+        return None
+    kinds: dict[str, int] = {}
+    for item in (m.group(3) or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        parts = re.fullmatch(r"(\d+)\s+(\S+)", item)
+        if not parts:
+            return None
+        word = parts.group(2).lower()
+        kind = next((name for name, rx in _KIND_WORDS if rx.fullmatch(word)), None)
+        if kind is None:
+            return None
+        kinds[kind] = kinds.get(kind, 0) + int(parts.group(1))
+    return int(m.group(1)), int(m.group(2)), {k: v for k, v in kinds.items() if v}
+
+
+def _refs(cell: str) -> list[tuple[str, str | None, str | None, bool]]:
+    """Distinct `(id, kind, name, quoted)` source references of a cell, in order (`kind`/`name`: page/sheet/slide;
+    `quoted`: a verbatim quote follows the reference)."""
+    seen = dict.fromkeys((m.group("id"), m.group("kind"), m.group("name"),
+                          any(m.group(g) for g in ("q1", "q2", "q3"))) for m in SOURCE_REF_RE.finditer(cell))
+    return list(seen)
+
+
+def _label(ref: tuple) -> str:
+    return ref[0] + (f"#{ref[1]}-{ref[2]}" if ref[1] else "")
+
+
+def _is_picture_ref(ref: tuple, root: Path) -> bool:
+    return ref[1] == "page" and source_kind(ref[0], root) == "picture"
+
+
+def _ref_missing(ref: tuple, root: Path) -> str | None:
+    """Why the reference does not resolve (None: it does). A page of a picture source is an image file."""
+    sid, _, name, _ = ref
+    if _is_picture_ref(ref, root):
+        return None if picture_page_exists(sid, str(name), root) else f"{sid} has no image for page {name}"
+    text, problem = source_text(sid, root)
+    return problem if text is None else None
+
+
+def _research_synthesis(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    sources = _real_rows(path, "sources", "(?:S|INT)")
+    themes = _real_rows(path, "themes", "THM")
+    if sources:
+        results = _source_kinds(sources, root, path) + _source_duplicates(sources, root, path)
+    else:
+        results = [_r(c, CheckStatus.SKIPPED, "no sources yet", path)
+                   for c in ("analysis.source-kind", "analysis.source-duplicate")]
+    if not themes:
+        return results + [_r(c, CheckStatus.SKIPPED, "no themes yet", path)
+                          for c in ("analysis.theme-evidence", "analysis.theme-breadth",
+                                    "analysis.theme-not-conclusion")]
+    listed = {_plain(s.cells[0]): s for s in sources}
+    results += _theme_evidence(themes, set(listed), root, path)
+    results += _theme_breadth(themes, listed, len(sources), root, path)
+    results += _theme_not_conclusion(themes, root, path)
+    return results
+
+
+def _source_kinds(sources: list, root: Path, path: Path) -> list[CheckResult]:
+    found = []
+    for s in sources:
+        sid, given = _plain(s.cells[0]), _plain(_cell(s, "Kind")).lower()
+        derived = source_kind(sid, root)
+        if given not in SOURCE_KINDS:
+            found.append(_r("analysis.source-kind", CheckStatus.FAILED,
+                            f"{sid}: Kind '{given}' is not one of {', '.join(SOURCE_KINDS)}", _loc(s)))
+        elif derived is None:
+            found.append(_r("analysis.source-kind", CheckStatus.UNVERIFIED,
+                            f"{sid}: no entry in sources/manifest.yml, so its kind cannot be derived", _loc(s)))
+        elif given != derived:
+            found.append(_r("analysis.source-kind", CheckStatus.FAILED,
+                            f"{sid}: Kind is '{given}' but the source is a {derived}", _loc(s)))
+    return _verdict("analysis.source-kind", found, "every source has the kind derived from the manifest", path)
+
+
+def _source_duplicates(sources: list, root: Path, path: Path) -> list[CheckResult]:
+    ids = {_plain(s.cells[0]) for s in sources}
+    found = []
+    seen: set[str] = set()
+    for s in sources:
+        sid = _plain(s.cells[0])
+        if sid in seen:
+            found.append(_r("analysis.source-duplicate", CheckStatus.FAILED,
+                            f"{sid} is listed more than once; N counts rows", _loc(s)))
+        seen.add(sid)
+        if not sid.startswith("INT-"):
+            continue
+        recorded = transcript_sources(sid, root)
+        if not recorded:
+            found.append(_r("analysis.source-duplicate", CheckStatus.UNVERIFIED,
+                            f"{sid}: its transcript names no `sources` (or is missing), so a duplicate "
+                            "recording cannot be ruled out", _loc(s)))
+            continue
+        for dup in (x for x in recorded if x in ids):
+            found.append(_r("analysis.source-duplicate", CheckStatus.FAILED,
+                            f"{dup} is the recording of {sid}; list it once, as {sid}", _loc(s)))
+    return _verdict("analysis.source-duplicate", found, "no recording is listed twice", path)
+
+
+def _theme_evidence(themes: list, listed: set[str], root: Path, path: Path) -> list[CheckResult]:
+    known_themes: set[str] | None = None
+    own = {_plain(t.cells[0]) for t in themes}
+    cache: dict[tuple, str | None] = {}
+    found = []
+    for t in themes:
+        tid = _plain(t.cells[0])
+        evidence, against = _refs(_cell(t, "Evidence")), _refs(_cell(t, "Against"))
+        problems = []
+        if not evidence:
+            problems.append("Evidence must cite a source (S-NNN or INT-NNN)")
+        for part, refs in (("Evidence", evidence), ("Against", against)):
+            for ref in refs:
+                if ref[0] not in listed:
+                    problems.append(f"{part} cites {ref[0]}, which is not in the sources table")
+                    continue
+                if ref not in cache:
+                    cache[ref] = _ref_missing(ref, root)
+                if cache[ref]:
+                    problems.append(f"{part} cites {ref[0]}, which does not resolve ({cache[ref]})")
+                elif not ref[3] and not _is_picture_ref(ref, root):
+                    problems.append(f"{_label(ref)}: a text source needs a verbatim quote")
+        for part in ("Evidence", "Against"):
+            for thm in dict.fromkeys(_THM_REF_RE.findall(SOURCE_REF_RE.sub(" ", _cell(t, part)))):
+                if known_themes is None:
+                    known_themes = set(theme_ids(root / "knowledge")) - own
+                if thm in own:
+                    problems.append(f"{part} cites {thm}, a theme of this file; only an earlier round's theme counts")
+                elif thm not in known_themes:
+                    problems.append(f"{part} cites {thm}, which is not a theme in knowledge/analysis/research")
+        found += [_r("analysis.theme-evidence", CheckStatus.FAILED, f"{tid}: {p}", _loc(t)) for p in problems]
+        if not problems and evidence and all(_is_picture_ref(r, root) for r in evidence):
+            found.append(_r("analysis.theme-evidence", CheckStatus.UNVERIFIED,
+                            f"{tid}: no text evidence, only pictures; a human judges the theme", _loc(t)))
+    return _verdict("analysis.theme-evidence", found, "every theme cites existing, listed sources", path)
+
+
+def _theme_breadth(themes: list, listed: dict, total: int, root: Path, path: Path) -> list[CheckResult]:
+    found = []
+    for t in themes:
+        tid = _plain(t.cells[0])
+        parsed = parse_breadth(_cell(t, "Breadth"))
+        if parsed is None:
+            found.append(_r("analysis.theme-breadth", CheckStatus.FAILED,
+                            f"{tid}: Breadth must read '<n> of <N>: <k> <kind>, ...' with known kinds",
+                            _loc(t)))
+            continue
+        ids = list(dict.fromkeys(ref[0] for ref in _refs(_cell(t, "Evidence"))))  # THM- references are not sources
+        derived: dict[str, int] = {}
+        for sid in ids:
+            kind = source_kind(sid, root) or (_plain(_cell(listed[sid], "Kind")).lower() if sid in listed else "?")
+            derived[kind] = derived.get(kind, 0) + 1
+        n, big_n, kinds = parsed
+        wrong = []
+        if n != len(ids):
+            wrong.append(f"n is {n} but Evidence cites {len(ids)} distinct source(s)")
+        if big_n != total:
+            wrong.append(f"N is {big_n} but the sources table has {total} row(s)")
+        if kinds != derived:
+            wrong.append(f"kind counts {kinds or 'none'} differ from the cited sources {derived or 'none'}")
+        if wrong:
+            found.append(_r("analysis.theme-breadth", CheckStatus.FAILED, f"{tid}: " + "; ".join(wrong), _loc(t)))
+        elif not ids:
+            found.append(_r("analysis.theme-breadth", CheckStatus.FAILED, f"{tid}: no source cited", _loc(t)))
+        elif len(ids) == 1:
+            found.append(_r("analysis.theme-breadth", CheckStatus.UNVERIFIED,
+                            f"{tid}: seen in one source", _loc(t)))
+    return _verdict("analysis.theme-breadth", found, "every breadth matches its evidence and the sources table",
+                    path)
+
+
+def _theme_not_conclusion(themes: list, root: Path, path: Path) -> list[CheckResult]:
+    """An interview reference `INT-NNN@hh:mm:ss` must point at the interviewee's words: a `relation`/`observation`
+    finding whose speaker is not the analyst or the interviewer. A reference without a time cannot be checked
+    (it could quote the analyst's conclusion): unverified."""
+    found, checked = [], 0
+    findings: dict[str, list[tuple[int, str, str]] | None] = {}
+    for t in themes:
+        tid = _plain(t.cells[0])
+        for part in ("Evidence", "Against"):
+            refs = dict.fromkeys((m.group("id"), m.group("time")) for m in SOURCE_REF_RE.finditer(_cell(t, part))
+                                 if m.group("id").startswith("INT-"))
+            for sid, when in refs:
+                checked += 1
+                if not when:
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.UNVERIFIED,
+                                    f"{tid}: {part} {sid}: cite the time of the interviewee's finding "
+                                    f"({sid}@hh:mm:ss)", _loc(t)))
+                    continue
+                if sid not in findings:
+                    findings[sid] = transcript_findings(sid, root)
+                if findings[sid] is None:
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.UNVERIFIED,
+                                    f"{tid}: {part} cites {sid}@{when}, but {sid} has no transcript", _loc(t)))
+                    continue
+                at = parse_time(when)
+                near = [(k, sp) for s, k, sp in findings[sid] if abs(s - at) <= FINDING_TOLERANCE_S]
+                if not near:
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.UNVERIFIED,
+                                    f"{tid}: {part} cites {sid}@{when}, but no finding sits within "
+                                    f"{FINDING_TOLERANCE_S} s of it", _loc(t)))
+                elif not any(_plain(k).lower() in ("relation", "observation")
+                             and _plain(sp).lower() not in ("analyst", "interviewer") for k, sp in near):
+                    found.append(_r("analysis.theme-not-conclusion", CheckStatus.FAILED,
+                                    f"{tid}: {part} cites {sid}@{when}, where only the analyst's or interviewer's "
+                                    "words or a conclusion stand; cite the interviewee's own relation", _loc(t)))
+    if not checked:
+        return [_r("analysis.theme-not-conclusion", CheckStatus.SKIPPED,
+                   "no interview reference to check", path)]
+    return _verdict("analysis.theme-not-conclusion", found,
+                    "every timed interview reference points at the interviewee's words", path)
+
+
+# --- gaps --------------------------------------------------------------------------------------------
+
+GAP_KINDS = ("belief", "default", "question", "thin", "vague")
+_NONE_YET_RE = re.compile(r"none\s+yet", re.IGNORECASE)
+
+
+def _earlier_passes(art: Artifact, root: Path) -> list[Path]:
+    """Gap passes ordered before this file (all other passes when this file is not among them)."""
+    passes = gap_passes(root / "knowledge")
+    mine = art.path.resolve()
+    index = next((i for i, p in enumerate(passes) if p.resolve() == mine), None)
+    return [p for p in passes if p.resolve() != mine] if index is None else passes[:index]
+
+
+def _earlier_state(earlier: list[Path]) -> tuple[dict[str, GapRow], set[str], set[str]]:
+    """(gap id -> its row in the latest earlier pass that lists it, ids still open after the earlier passes,
+    ids closed in any earlier pass)."""
+    latest: dict[str, GapRow] = {}
+    open_ids: set[str] = set()
+    closed_ids: set[str] = set()
+    for p in earlier:
+        gaps = pass_gaps(p)
+        closed = set(pass_closed(p))
+        latest.update(gaps)
+        open_ids |= set(gaps)
+        open_ids -= closed
+        closed_ids |= closed
+    return latest, open_ids, closed_ids
+
+
+def _same(a: str, b: str) -> bool:
+    return " ".join(_plain(a).split()) == " ".join(_plain(b).split())
+
+
+def _theme_breadths(root: Path) -> dict[str, int | None]:
+    """`THM-` id -> number of sources of its Breadth (None when unparseable)."""
+    found: dict[str, int | None] = {}
+    folder = root / "knowledge" / "analysis" / "research"
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        for row in _real_rows(path, "themes", "THM"):
+            parsed = parse_breadth(_cell(row, "Breadth"))
+            found.setdefault(_plain(row.cells[0]), parsed[0] if parsed else None)
+    return found
+
+
+def _source_ref_problems(cell: str, root: Path) -> list[str]:
+    """Problems with the text/picture references of `cell`: unresolved, or a text source without a quote."""
+    problems = []
+    for ref in _refs(cell):
+        missing = _ref_missing(ref, root)
+        if missing:
+            problems.append(f"{_label(ref)} does not resolve ({missing})")
+        elif not ref[3] and not _is_picture_ref(ref, root):
+            problems.append(f"{_label(ref)}: a text source needs a verbatim quote")
+    return problems
+
+
+class _Gone(str):
+    """A From problem reported UNVERIFIED: a carried gap whose origin no longer exists (a human decides)."""
+
+
+_MOOT = ("no longer exists in knowledge/; carry the gap and tell the user, or close it with evidence; "
+         "a human decides whether it is moot")
+
+
+def _gap_from_problem(row: GapRow, root: Path, ctx: dict, carried: GapRow | None) -> str | None:
+    kind, cell = row.kind.lower(), row.from_ref
+    text = _plain(cell)
+    if kind not in GAP_KINDS:
+        return f"Kind '{row.kind}' is not one of {', '.join(GAP_KINDS)}"
+    if not text:
+        return "From is empty"
+    plain = SOURCE_REF_RE.sub(" ", text)
+    ids = re.findall(r"(?<![\w-])[A-Z]+-\d+", plain)
+    if kind == "belief":
+        wrong = [i for i in ids if not re.fullmatch(r"(?:GOAL|PROB)-\d+", i)]
+        if wrong or not ids:
+            return f"a belief gap cites a GOAL- or PROB-, not '{text}'"
+        missing = [i for i in ids if i not in ctx["goals"] | ctx["problems"]]
+        if missing and carried:
+            return _Gone(f"{', '.join(missing)} {_MOOT}")
+        return f"{', '.join(missing)} is not a goal or problem in knowledge/" if missing else None
+    if kind == "default":
+        ok = re.fullmatch(r"A-\d+", text) is not None
+        if not ok:
+            return f"a default gap cites an A- row, not '{text}'"
+        if text in ctx["user_a"]:
+            return f"{text} was answered by the user; only a default answer is a gap"
+        return None if text in ctx["default_a"] else f"{text} is not an A- row with a default origin"
+    if kind == "question":
+        if re.fullmatch(r"Q-\d+", text) is None:
+            return f"a question gap cites a Q-, not '{text}'"
+        known = ctx["open_q"] | (ctx["defined"] if carried else set())
+        return None if text in known else f"{text} is not an open question"
+    if kind == "thin":
+        if re.fullmatch(r"THM-\d+", text) is None:
+            return f"a thin gap cites a THM-, not '{text}'"
+        known = ctx["thin"] | (set(ctx["breadths"]) if carried else set())
+        if text not in known and carried:
+            return _Gone(f"{text} {_MOOT}")
+        return None if text in known else f"{text} is not a theme of one source"
+    # vague: an A- answered by the user, or a quoted S-/INT- reference
+    if re.fullmatch(r"A-\d+", text):
+        return None if text in ctx["user_a"] else f"{text} is not an A- answered by the user"
+    if not _refs(cell):
+        return f"a vague gap cites an A- answered by the user or a quoted S-/INT- reference, not '{text}'"
+    problems = _source_ref_problems(cell, root)
+    return "; ".join(problems) if problems else None
+
+
+def _proposed_goal_ids(kdir: Path) -> set[str]:
+    """`GOAL-` ids proposed in a problem file's `proposed-goals` (problem-frame writes them there when
+    product.md is approved); a belief may rest on them."""
+    folder = kdir / "analysis" / "problems"
+    return {_plain(r.cells[0]) for path in (sorted(folder.glob("*.md")) if folder.is_dir() else [])
+            for r in _real_rows(path, "proposed-goals", "GOAL")}
+
+
+def _gap_from(rows: dict[str, GapRow], latest: dict[str, GapRow], root: Path, path: Path) -> list[CheckResult]:
+    kdir = root / "knowledge"
+    product = kdir / "product.md"
+    breadths = _theme_breadths(root)
+    ctx = {
+        "goals": ({_plain(r.cells[0]) for r in table_rows(product, "goals") if not is_placeholder(r)}
+                  if product.is_file() else set()) | _proposed_goal_ids(kdir),
+        "problems": set(problem_ids(kdir)),
+        "default_a": set(default_assumptions(kdir)),
+        "user_a": set(user_assumptions(kdir)),
+        "open_q": set(open_questions(kdir)),
+        "defined": set(collect_ids(kdir)),
+        "thin": set(one_source_themes(kdir)),
+        "breadths": breadths,
+    }
+    found = []
+    for gid, row in rows.items():
+        where = f"{path}:{row.line}"
+        before = latest.get(gid)
+        problem = _gap_from_problem(row, root, ctx, before)
+        if isinstance(problem, _Gone):
+            found.append(_r("analysis.gap-from", CheckStatus.UNVERIFIED, f"{gid}: {problem}", where))
+        elif problem:
+            found.append(_r("analysis.gap-from", CheckStatus.FAILED, f"{gid}: {problem}", where))
+        if before and not (_same(before.kind, row.kind) and _same(before.from_ref, row.from_ref)):
+            found.append(_r("analysis.gap-from", CheckStatus.FAILED,
+                            f"{gid} was '{_plain(before.kind)}' from '{_plain(before.from_ref)}' in an earlier "
+                            "pass; a gap keeps its Kind and From", where))
+        affects = _plain(row.affects)
+        if not affects:
+            found.append(_r("analysis.gap-from", CheckStatus.FAILED,
+                            f"{gid}: Affects is empty; name what it changes or write 'none yet'", where))
+        elif _NONE_YET_RE.fullmatch(affects):
+            found.append(_r("analysis.gap-from", CheckStatus.UNVERIFIED,
+                            f"{gid}: affects nothing yet; a human judges whether it matters", where))
+    return _verdict("analysis.gap-from", found, "every gap has a Kind, a resolving From and what it affects", path)
+
+
+def _gap_owner(rows: dict[str, GapRow], root: Path, path: Path) -> list[CheckResult]:
+    kdir = root / "knowledge"
+    stakeholders: set[str] = set()
+    for f in sorted(kdir.rglob("stakeholders.md")) if kdir.is_dir() else []:
+        stakeholders |= {_plain(r.cells[0]) for r in _real_rows(f, "stakeholders", "STK") if not is_placeholder(r)}
+    domain = kdir / "domain.md"
+    roles = {_plain(r.cells[0]) for r in role_rows(domain)} if domain.is_file() else set()
+    found = []
+    for gid, row in rows.items():
+        where = f"{path}:{row.line}"
+        if not row.owners:
+            found.append(_r("analysis.gap-owner", CheckStatus.FAILED,
+                            f"{gid}: name who can close it (STK-, ROLE- or unknown)", where))
+        for owner in row.owners:
+            if owner.lower() == "unknown":
+                found.append(_r("analysis.gap-owner", CheckStatus.UNVERIFIED,
+                                f"{gid}: nobody is named who can close it", where))
+            elif re.fullmatch(r"STK-\d+", owner):
+                if owner not in stakeholders:
+                    found.append(_r("analysis.gap-owner", CheckStatus.FAILED,
+                                    f"{gid}: {owner} is not a stakeholder in stakeholders.md", where))
+            elif re.fullmatch(r"ROLE-\d+", owner):
+                if owner not in roles:
+                    found.append(_r("analysis.gap-owner", CheckStatus.FAILED,
+                                    f"{gid}: {owner} is not a role in domain.md", where))
+            else:
+                found.append(_r("analysis.gap-owner", CheckStatus.FAILED,
+                                f"{gid}: '{owner}' is not an STK-, a ROLE- or 'unknown'", where))
+    return _verdict("analysis.gap-owner", found, "every gap names a known stakeholder or role", path)
+
+
+def _gap_closed(art: Artifact, open_ids: set[str], root: Path) -> list[CheckResult]:
+    path = art.path
+    rows = [r for r in table_rows(path, "closed") if r.cells and re.fullmatch(r"GAP-\d+", _plain(r.cells[0]))]
+    if not rows:
+        return [_r("analysis.gap-closed", CheckStatus.SKIPPED, "no gap closed in this pass", path)]
+    breadths = _theme_breadths(root)
+    found = []
+    for row in rows:
+        gid, where = _plain(row.cells[0]), _loc(row)
+        evidence = row.cells[2] if len(row.cells) > 2 else ""
+        if gid not in open_ids:
+            found.append(_r("analysis.gap-closed", CheckStatus.FAILED,
+                            f"{gid} is not open in an earlier pass", where))
+        problems = _source_ref_problems(evidence, root)
+        good = [ref for ref in _refs(evidence) if not _ref_missing(ref, root) and (ref[3] or _is_picture_ref(ref, root))]
+        for thm in dict.fromkeys(_THM_REF_RE.findall(SOURCE_REF_RE.sub(" ", evidence))):
+            if breadths.get(thm) is None:
+                problems.append(f"{thm} is not a theme with a readable breadth")
+            elif breadths[thm] < 2:
+                problems.append(f"{thm} is seen in one source; that is not evidence")
+            else:
+                good.append(thm)
+        if not good and not problems:
+            problems.append("cites no evidence: a quoted source reference, a picture page or a THM- of "
+                            "more than one source (an A- or Q- is not evidence)")
+        found += [_r("analysis.gap-closed", CheckStatus.FAILED, f"{gid}: {p}", where) for p in problems]
+    return _verdict("analysis.gap-closed", found, "every closed gap cites evidence that resolves", path)
+
+
+def _gap_coverage(art: Artifact, rows: dict[str, GapRow], latest: dict[str, GapRow], open_ids: set[str],
+                  closed_ids: set[str], root: Path) -> list[CheckResult]:
+    """No gap goes missing: every default `A-`, open `Q-`, one-source `THM-` and gap still open after the
+    earlier passes is a gap's `From` here, was closed (here or earlier), or (a gap id) is carried or closed here."""
+    path, kdir = art.path, root / "knowledge"
+    closed_here = set(pass_closed(path))
+    demanded = (set(default_assumptions(kdir)) | set(open_questions(kdir)) | set(one_source_themes(kdir))
+                | open_ids)
+    if not demanded and not rows:
+        return [_r("analysis.gap-coverage", CheckStatus.SKIPPED, "nothing to cover yet", path)]
+    known = {**latest, **rows}
+    covered = set(rows) | closed_here
+    for gid in rows:
+        covered |= set(re.findall(r"(?<![\w-])[A-Z]+-\d+", SOURCE_REF_RE.sub(" ", _plain(rows[gid].from_ref))))
+    for gid in closed_ids | closed_here:
+        if gid in known:
+            covered |= set(re.findall(r"(?<![\w-])[A-Z]+-\d+", SOURCE_REF_RE.sub(" ", _plain(known[gid].from_ref))))
+    missing = sorted(demanded - covered, key=lambda i: (i.split("-")[0], int(i.split("-")[1])))
+    if missing:
+        return [_r("analysis.gap-coverage", CheckStatus.FAILED,
+                   f"not covered by any gap: {', '.join(missing)}", path)]
+    return [_r("analysis.gap-coverage", CheckStatus.PASSED, "every gap source is covered or closed", path)]
+
+
+def _session_gaps(art: Artifact, rows: dict[str, GapRow]) -> list[CheckResult]:
+    path = art.path
+    sessions = pass_sessions(path)
+    closed_here = set(pass_closed(path))
+    if not sessions and not rows:
+        return [_r("analysis.session-gaps", CheckStatus.SKIPPED, "no sessions yet", path)]
+    found = []
+    in_sessions: set[str] = set()
+    for sid, ses in sessions.items():
+        where = f"{path}:{ses.line}"
+        if ses.format not in SESSION_FORMATS:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                            f"{sid}: format must be one of {', '.join(SESSION_FORMATS)}", where))
+        elif ses.format == "interview" and len(ses.participants) != 1:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                            f"{sid}: an interview has exactly one participant", where))
+        elif ses.format != "interview" and len(ses.participants) < 2:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                            f"{sid}: a {ses.format} has at least two participants", where))
+        if not ses.gaps:
+            found.append(_r("analysis.session-gaps", CheckStatus.FAILED, f"{sid}: lists no gaps", where))
+        for gid in ses.gaps:
+            in_sessions.add(gid)
+            if gid not in rows or gid in closed_here:
+                found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                                f"{sid}: {gid} is not an open gap of this file", where))
+    for gid, row in rows.items():
+        if gid in in_sessions or gid in closed_here:
+            continue
+        how = _plain(row.how).lower()
+        if not any(how.startswith(f) for f in _CLOSE_FORMATS):
+            continue
+        if not [o for o in row.owners if o.lower() != "unknown"]:
+            continue
+        found.append(_r("analysis.session-gaps", CheckStatus.FAILED,
+                        f"{gid}: to be closed in a conversation and owned, but in no session",
+                        f"{path}:{row.line}"))
+    return _verdict("analysis.session-gaps", found, "every session has a valid format, size and open gaps", path)
+
+
+def _gaps(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    path = art.path
+    rows = pass_gaps(path)
+    earlier = _earlier_passes(art, root)
+    latest, open_ids, closed_ids = _earlier_state(earlier)
+    if rows:
+        results = (_gap_from(rows, latest, root, path) + _gap_owner(rows, root, path))
+    else:
+        results = [_r(c, CheckStatus.SKIPPED, "no gaps yet", path) for c in ("analysis.gap-from", "analysis.gap-owner")]
+    return (results + _gap_coverage(art, rows, latest, open_ids, closed_ids, root)
+            + _gap_closed(art, open_ids, root) + _session_gaps(art, rows))
+
+
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "user-stories": _user_stories,
     "requirements-spec": _requirements,
@@ -722,6 +1303,8 @@ _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "interview-plan": _plan,
     "process-model": _process_model,
     "problem-frame": _problem_frame,
+    "research-synthesis": _research_synthesis,
+    "gaps": _gaps,
 }
 
 

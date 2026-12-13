@@ -82,6 +82,22 @@ def test_review_prompt_problem_rule():
     assert "a missing solution" in prompt
 
 
+def test_review_prompt_theme_rule():
+    prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
+    assert "a theme stated as a problem or a solution" in prompt
+
+
+def test_review_prompt_gaps_rule():
+    prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
+    line = (
+        "- Gaps: report as `major` a `belief` gap stated as known, a gap whose `How to close` cannot close it, "
+        "a session whose participants cannot answer its gaps, a workshop proposed without a contradiction "
+        "between roles, a hand-over between roles or a decision of several people, and a contradiction "
+        "between roles left as separate interviews."
+    )
+    assert line in prompt.splitlines()
+
+
 def test_review_prompt_draft_context_rule():
     prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
     assert "A context file marked draft is not approved knowledge; never report `critical` against it." in prompt

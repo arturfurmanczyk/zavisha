@@ -290,6 +290,24 @@ in `plugins/diagram/evals/<skill>/` like the other skills.
 
 Each step can ship as its own release.
 
+### Backlog after stage 2
+
+Found while building and reviewing stage 2 (release 1.6.0/1.6.1, `diagram` 0.2.1) and left for later on purpose.
+None of these blocks the current skills.
+
+- Colours and fills set by hand in draw.io are lost on the next `render`: only positions, sizes and waypoints
+  are kept (Ruling 1). A fill now counts as layout, so `check` and `diff` do not report it.
+- A changed shape (for example a process redrawn as a cylinder) is treated as layout, so the node's kind in the
+  table is not updated; the user changes the kind in the table instead.
+- Reading a large `.drawio` is slow: about 4 s for 3000 dashed boxes, because group detection compares every
+  pair of boxes.
+- `diagram_import.diff_view` is about 250 lines mixing groups, nodes, held rows and edges; split it into
+  smaller steps before stage 3 touches it.
+- Smaller gaps from the reviews: a `.drawio` with several pages is read from the first page only; an edit of
+  only the data part of a business edge label is read as a label change; ids with `--` or a trailing `-` do not
+  survive Mermaid (writer side); removals and renames are not recorded in `edits.md` (only new elements are).
+- Still open from stage 1: the role colours of the owner's example (see the 1.4.0 "Known gaps").
+
 ## Risks
 
 - draw.io layout from a simple layered algorithm may look crowded on larger diagrams. Mitigation: the user
