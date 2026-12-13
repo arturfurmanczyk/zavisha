@@ -137,13 +137,13 @@ def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templ
             return _refused(f"the sketch {rel} has no nodes to promote", sketch)
         template = Path(templates_dir) / f"{diagram_type}.md"
         if template.is_file():  # dry run: the template must have the tables before anything is created
-            write_tables(_read(template), nodes, edges, groups)
+            write_tables(_read(template), nodes, edges, groups, diagram_type=diagram_type)
     except ValueError as exc:
         return _refused(f"the sketch {rel} cannot be promoted: {exc}", sketch)
     path, results = create_diagram(root, diagram_type, name, templates_dir, now, {"inputs": f"[{rel}]"})
     if results[0].status is not CheckStatus.PASSED:
         return [_result("diagram.promote", CheckStatus.FAILED, results[0].message, path)]
-    _write(path, write_tables(_read(path), nodes, edges, groups))
+    _write(path, write_tables(_read(path), nodes, edges, groups, diagram_type=diagram_type))
     return [_result("diagram.promote", CheckStatus.PASSED,
                     f"promoted {rel} into knowledge/diagrams/{name}.md: {len(nodes)} node(s), {len(edges)} edge(s), "
                     f"{len(groups)} group(s), all sourced {source}; replace the sources before approval", path),

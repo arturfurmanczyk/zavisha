@@ -26,11 +26,11 @@ from .analysis_spec import REVIEW_DAYS, _result, _set_meta
 from .approval import bump_minor
 from .artifact import SECTION_RE, Artifact, parse_artifact
 from .chain import _atomic_write, _cell
-from .diagram_checks import _ID as _TABLE_ID
 from .diagram_checks import boundary_path
 from .diagram_mermaid import NOTE, RESERVED_IDS, _edge_label, view
 from .diagram_model import DIAGRAM_TYPES, PERSONAL_VALUES, Diagram, Edge, Group, Node, parse_diagram
 from .diagram_model import _plain as _plain_cell
+from .diagram_types import SCHEMAS, TypeSchema
 from .knowledge_checks import _SEPARATOR_CELL_RE, _body_start, _split_row
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
@@ -554,9 +554,6 @@ class Difference:
 
 
 _FOLD = str.maketrans({"ł": "l", "Ł": "L", "ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D"})
-_SHAPE_KINDS = {"data-flow": {"round": "actor", "cylinder": "store", "external": "external"},
-                "context": {"round": "person", "external": "external"}}
-_DEFAULT_KINDS = {"data-flow": "process", "context": "system"}
 _PERSONAL_TAIL = re.compile(rf"^(.*?)\s*\(({'|'.join(PERSONAL_VALUES)})\)$", re.I)
 
 
@@ -598,27 +595,36 @@ def _marked(text: str) -> str:
     return MARKERS_REMOVED if clean_label(text)[1] else ""
 
 
-def _slug(label: str, prefix: str, fallback: str) -> str:
-    """Ruling 5: ASCII, lowercase, `-`; `n-`/`g-` before a leading digit (Polish ł folded first, R4)."""
+def _schema(diagram_type: str) -> TypeSchema:
+    """The schema of `diagram_type`; an unknown type is read with the tables of `data-flow`."""
+    return SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+
+
+def _slug(label: str, letter: str, fallback: str, sep: str = "-") -> str:
+    """Ruling 5: ASCII, lowercase, `sep` (the type's: `-` or `_`); `n`/`g` + `sep` before a leading digit (Polish ł
+    folded first, R4)."""
     text = unicodedata.normalize("NFKD", label.translate(_FOLD))
     text = "".join(ch for ch in text if not unicodedata.combining(ch)).encode("ascii", "ignore").decode()
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or fallback
-    return prefix + slug if slug[0].isdigit() else slug
+    slug = re.sub(r"[^a-z0-9]+", sep, text.lower()).strip(sep) or fallback
+    return letter + sep + slug if slug[0].isdigit() else slug
 
 
-def _unique(base: str, used: set[str]) -> str:
+def _unique(base: str, used: set[str], sep: str = "-") -> str:
     out, i = base, 1
     while out in used:
         i += 1
-        out = f"{base}-{i}"
+        out = f"{base}{sep}{i}"
     used.add(out)
     return out
 
 
 def kind_for_shape(diagram_type: str, hint: str) -> tuple[str, bool]:
     """(kind, known) for a drawn shape in a diagram of `diagram_type`; an unknown shape gets the type's default."""
-    shaped = _SHAPE_KINDS.get(diagram_type, {}).get(hint)
-    return (shaped or _DEFAULT_KINDS.get(diagram_type, "process")), bool(shaped)
+    if diagram_type not in SCHEMAS:
+        return "process", False
+    s = SCHEMAS[diagram_type]
+    shaped = s.shape_kinds.get(hint)
+    return (shaped or s.default_kind), bool(shaped)
 
 
 def tables_from_view(view_: ImportedView, diagram_type: str,
@@ -626,16 +632,17 @@ def tables_from_view(view_: ImportedView, diagram_type: str,
     """Table rows for a whole imported view (promoting a sketch). An id the view carries is kept when it fits the
     table id grammar and is unique, else it is slugged from the label (Ruling 5). Every row gets `source`; Audience,
     Data and Personal stay empty. Raises ValueError when an edge ends at something that is not a node."""
+    s = _schema(diagram_type)
     ids: dict[str, str] = {}
     used: set[str] = set()
-    items = [("g-", "group", g) for g in view_.groups] + [("n-", "node", n) for n in view_.nodes]
+    items = [("g", "group", g) for g in view_.groups] + [("n", "node", n) for n in view_.nodes]
     for _, _, item in items:  # keep the valid, unique ids first so that a slug never takes one of them
-        if item.zid and _TABLE_ID.match(item.zid) and item.zid not in used:
+        if item.zid and s.id_pattern.match(item.zid) and item.zid not in used:
             ids[key(item)] = item.zid
             used.add(item.zid)
-    for prefix, fallback, item in items:
+    for letter, fallback, item in items:
         if key(item) not in ids:
-            ids[key(item)] = _unique(_slug(_clean(item.label), prefix, fallback), used)
+            ids[key(item)] = _unique(_slug(_clean(item.label), letter, fallback, s.slug_sep), used, s.slug_sep)
     groups = [Group(ids[key(g)], _clean(g.label), "boundary" if g.dashed else "group",
                     ids.get(g.parent or "", ""), source, 0) for g in view_.groups]
     nodes = [Node(ids[key(n)], kind_for_shape(diagram_type, n.kind_hint)[0], _clean(n.label),
@@ -798,7 +805,8 @@ def _diff_groups(st: _DiffState) -> None:
             st.group_late.append(Change("ambiguous", "group", _clean(g.label), f'ambiguous group "{_clean(g.label)}": '
                                         "the group around it is not matched; nothing applied", None))
             continue
-        new_id = _unique(_slug(_clean(g.label), "g-", "group"), st.used)
+        sep = _schema(st.d.type).slug_sep
+        new_id = _unique(_slug(_clean(g.label), "g", "group", sep), st.used, sep)
         st.gid[key(g)] = new_id
         parent = st.gid[g.parent] if g.parent else ""
         kind = "boundary" if g.dashed else "group"
@@ -895,7 +903,8 @@ def _new_nodes(st: _DiffState) -> None:
             st.node_late.append(Change("ambiguous", "node", label, f'ambiguous node "{label}": the group around it '
                                        "is not matched; nothing applied", None))
             continue
-        new_id = _unique(_slug(label, "n-", "node"), st.used)
+        sep = _schema(st.d.type).slug_sep
+        new_id = _unique(_slug(label, "n", "node", sep), st.used, sep)
         st.nid[key(f)] = new_id
         kind, shaped = kind_for_shape(st.d.type, f.kind_hint)
         row = Node(new_id, kind, label, group, st.new_audience, "", 0)
@@ -1144,10 +1153,11 @@ def record_import(root: Path, file: Path) -> CheckResult | None:
 EDITS_FILE = "knowledge/diagrams/edits.md"
 _EDITS_REL = "diagrams/edits.md"  # as listed in knowledge/index.md
 _EDIT_ID = re.compile(r"(?m)^[ \t]*\|[ \t]*EDIT-(\d+)[ \t]*\|")
-_TABLES = ("nodes", "edges", "groups")
-# Columns a change may rewrite; every other cell of an existing row keeps its original text.
-_EDITED = {"node": ("Name", "Group"), "group": ("Name", "Parent", "Kind"),
-           "edge": ("From", "To", "Label", "Data", "Personal")}
+_ELEMENTS = ("node", "edge", "group")
+# Model fields a change may rewrite (written to the columns the type maps them to); every other cell of an existing
+# row keeps its original text.
+_EDITED = {"node": ("name", "group"), "group": ("name", "parent", "kind"),
+           "edge": ("src", "dst", "label", "data", "personal")}
 
 
 class _NotApplied(Exception):
@@ -1162,14 +1172,18 @@ class _Table:
     body: list[int] = field(default_factory=list)  # indexes of body rows (separator excluded)
 
 
-def _values(row: Node | Edge | Group) -> dict[str, str]:
-    if isinstance(row, Node):
-        return {"Id": row.id, "Kind": row.kind, "Name": row.name, "Group": row.group, "Audience": row.audience,
-                "Source": row.source}
-    if isinstance(row, Edge):
-        return {"From": row.src, "To": row.dst, "Label": row.label, "Data": row.data, "Personal": row.personal,
-                "Audience": row.audience, "Source": row.source}
-    return {"Id": row.id, "Name": row.name, "Kind": row.kind, "Parent": row.parent, "Source": row.source}
+def _element(row: Node | Edge | Group) -> str:
+    return "node" if isinstance(row, Node) else "edge" if isinstance(row, Edge) else "group"
+
+
+def _values(row: Node | Edge | Group, s: TypeSchema) -> dict[str, str]:
+    """{table column: cell} of a row in the tables of the type `s`."""
+    return {col: getattr(row, f) for col, f in s.columns_of(_element(row)).items()}
+
+
+def _tables(s: TypeSchema) -> dict[str, str]:
+    """element word -> table name, for the tables the type has."""
+    return {el: t for el in _ELEMENTS if (t := s.table_of(el))}
 
 
 def _ending(line: str) -> tuple[str, str]:
@@ -1179,8 +1193,8 @@ def _ending(line: str) -> tuple[str, str]:
     return body, line[len(body):]
 
 
-def _locate(lines: list[str]) -> dict[str, _Table]:
-    """The first table of the `nodes`, `edges` and `groups` sections, found the way `table_rows` reads them
+def _locate(lines: list[str], sections: tuple[str, ...] = ("nodes", "edges", "groups")) -> dict[str, _Table]:
+    """The first table of each of `sections` (a type's tables), found the way `table_rows` reads them
     (frontmatter and fenced blocks skipped, so line indexes agree with the `line` of a parsed row)."""
     found: dict[str, _Table] = {}
     fence = FenceTracker()
@@ -1204,7 +1218,7 @@ def _locate(lines: list[str]) -> dict[str, _Table]:
             continue
         if not in_table:
             in_table = True
-            if section in _TABLES and section not in found:
+            if section in sections and section not in found:
                 current = found[section] = _Table([_plain_cell(c).lower() for c in cells], idx, idx)
             continue
         if current is not None:
@@ -1253,18 +1267,22 @@ def _rebuild(lines: list[str], tables: dict[str, _Table], dropped: set[int], upd
     return "".join(out)
 
 
-def write_tables(text: str, nodes: list[Node], edges: list[Edge], groups: list[Group]) -> str:
-    """`text` with the body rows of the `nodes`, `edges` and `groups` tables replaced by the given rows (written in
+def write_tables(text: str, nodes: list[Node], edges: list[Edge], groups: list[Group],
+                 diagram_type: str = "data-flow") -> str:
+    """`text` with the body rows of the type's node, edge and group tables replaced by the given rows (written in
     each table's own column order, `|` escaped, placeholder rows dropped); everything else stays byte-identical.
-    Raises ValueError when a section with rows to write has no table."""
+    Raises ValueError when a section with rows to write has no table (or the type has no such table)."""
+    s = _schema(diagram_type)
+    names = _tables(s)
     lines = text.splitlines(keepends=True)
-    tables = _locate(lines)
-    rows = {"nodes": nodes, "edges": edges, "groups": groups}
-    missing = [s for s in _TABLES if rows[s] and s not in tables]
+    tables = _locate(lines, tuple(names.values()))
+    given = {"node": nodes, "edge": edges, "group": groups}
+    missing = [names.get(el, el + "s") for el in _ELEMENTS if given[el] and names.get(el) not in tables]
     if missing:
         raise ValueError(f"no table in section(s): {', '.join(missing)}")
     dropped = {i for t in tables.values() for i in t.body}
-    appended = {s: [_row_text(tables[s].header, _values(r)) for r in rows[s]] for s in _TABLES if s in tables}
+    appended = {t: [_row_text(tables[t].header, _values(r, s)) for r in given[el]]
+                for el, t in names.items() if t in tables}
     return _rebuild(lines, tables, dropped, {}, {}, appended)
 
 
@@ -1272,8 +1290,10 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
     """`text` with `changes` made: rows of renamed, moved, relabelled and reconnected elements edited in place
     (only the cells the change is about), removed rows deleted, new rows appended to their table in change order.
     Raises _NotApplied when the tables no longer match the difference."""
+    s = _schema(d.type)
+    names = _tables(s)
     lines = text.splitlines(keepends=True)
-    tables = _locate(lines)
+    tables = _locate(lines, tuple(names.values()))
     v = view(d, audience)
     rows: dict[str, dict[str, Node | Edge | Group]] = {"node": {}, "group": {},
                                                        "edge": dict(view_edge_rows(d, audience))}
@@ -1284,9 +1304,9 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
     dropped: set[int] = set()
     updates: dict[int, dict[str, str]] = {}
     header_of: dict[int, list[str]] = {}
-    appended: dict[str, list[str]] = {s: [] for s in _TABLES}
+    appended: dict[str, list[str]] = {t: [] for t in names.values()}
     for c in changes:
-        section = c.element + "s"
+        section = names.get(c.element, c.element + "s")
         if c.action == "add":
             if section not in tables:
                 raise _NotApplied(f"the artifact has no {section} table for {c.element} {c.key}; "
@@ -1295,7 +1315,7 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
                 raise _NotApplied(f"the {section} table has no Source column, so the EDIT id of {c.element} {c.key} "
                                   "would be lost; add the column from the template")
             appended[section].append(_row_text(tables[section].header,
-                                               {**_values(c.row), "Source": sources[id(c)]}))  # type: ignore[arg-type]
+                                               {**_values(c.row, s), "Source": sources[id(c)]}))  # type: ignore[arg-type]
             continue
         fresh = rows[c.element].get(c.key)
         if fresh is None or (c.row is not None and c.row.line != fresh.line):
@@ -1311,8 +1331,10 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
             continue
         if idx in dropped:
             raise _NotApplied(f"{c.element} {c.key} is both changed and removed")
-        new, old = _values(c.row), _values(fresh)  # type: ignore[arg-type]
-        cells = {col: new[col] for col in _EDITED[c.element] if new[col] != old[col]}
+        new, old = _values(c.row, s), _values(fresh, s)  # type: ignore[arg-type]
+        column = {f: col for col, f in s.columns_of(c.element).items()}
+        edited = [column[f] for f in _EDITED[c.element] if f in column]
+        cells = {col: new[col] for col in edited if new[col] != old[col]}
         lost = [col for col in cells if col.lower() not in tables[section].header]
         if lost:
             raise _NotApplied(f"the {section} table has no {', '.join(lost)} column for {c.element} {c.key}; "

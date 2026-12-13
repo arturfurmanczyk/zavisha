@@ -1,13 +1,12 @@
 """Checks over the diagram table model (see `diagram_model`). Warnings are UNVERIFIED; output order is fixed."""
 from __future__ import annotations
 
-import re
-
 from .analysis_spec import _result
 from .diagram_model import AUDIENCES, DIAGRAM_TYPES, GROUP_KINDS, PERSONAL_VALUES, Diagram
+from .diagram_types import SCHEMAS
 from .results import CheckResult, CheckStatus
 
-_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+_ID = SCHEMAS["data-flow"].id_pattern  # the grammar of `data-flow` and `context` ids
 _IDS = ("diagram.empty", "diagram.id", "diagram.kind", "diagram.group-ref", "diagram.edge-endpoints",
         "diagram.orphan-node", "diagram.boundary-crossing", "diagram.source")
 
@@ -35,13 +34,16 @@ def validate_diagram(d: Diagram) -> list[CheckResult]:
     def fail(cid: str, msg: str, line: int, status: CheckStatus = CheckStatus.FAILED) -> None:
         bad[cid].append(_result(cid, status, msg, at(line)))
 
+    s = SCHEMAS.get(d.type, SCHEMAS["data-flow"])
     if not d.nodes:
-        bad["diagram.empty"].append(_result("diagram.empty", CheckStatus.FAILED, "diagram has no nodes", d.path))
+        bad["diagram.empty"].append(_result("diagram.empty", CheckStatus.FAILED, f"diagram has no {s.node_table}",
+                                            d.path))
 
     seen: set[str] = set()
+    grammar = s.id_pattern.pattern.strip("^$")
     for item in [*d.nodes, *d.groups]:
-        if not _ID.match(item.id):
-            fail("diagram.id", f"id '{item.id}' must match [A-Za-z][A-Za-z0-9_-]*", item.line)
+        if not s.id_pattern.match(item.id):
+            fail("diagram.id", f"id '{item.id}' must match {grammar}", item.line)
         elif item.id in seen:
             fail("diagram.id", f"duplicate id '{item.id}' (nodes and groups share one id space)", item.line)
         seen.add(item.id)
