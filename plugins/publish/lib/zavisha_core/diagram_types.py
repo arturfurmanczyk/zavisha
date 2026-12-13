@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Callable
+from types import MappingProxyType
+from typing import Any, Callable, Mapping
 
 # Columns of the `groups` table (types with groups); table column -> model field.
 GROUP_COLUMNS: dict[str, str] = {"Id": "id", "Name": "name", "Kind": "kind", "Parent": "parent", "Source": "source"}
@@ -31,14 +32,22 @@ class TypeSchema:
     id_pattern: re.Pattern
     slug_sep: str  # separator of slugged ids ("-" or "_"), also before the counter that makes one unique
     importable: bool
-    drawio_styles: dict[str, str]  # kind -> draw.io style
-    shape_kinds: dict[str, str]  # shape hint read from a drawn file -> kind
+    drawio_styles: Mapping[str, str]  # kind -> draw.io node style (read-only; a kind not listed: rounded box)
+    # shape hint (`round`, `cylinder`, `external`; see `diagram_import._kind_hint`) -> kind. Read back on import, and
+    # read the other way for Mermaid: a kind listed here is written in its hint's Mermaid shape (`(["…"])`,
+    # `[("…")]`, `[["…"]]`), any other kind as `["…"]`
+    shape_kinds: Mapping[str, str]
     # (d, e, audience, group_of) -> the edge's label text in a view
     edge_label: Callable[..., str] | None
     # (text, audience, crossing, old Edge) -> {model field: value}; None = the part is absent (column kept)
     parse_label: Callable[..., dict[str, str | None]] | None
     to_mermaid: Callable[..., str]  # (d, audience) -> Mermaid text
     read_mermaid: Callable[[str], Any] | None  # text -> ImportedView; None: the type has no Mermaid reader
+    # (node, audience) -> the lines of a box's text, plain (each writer escapes and joins them); None: the name alone
+    node_lines: Callable[..., list[str]] | None = None
+    # (text, audience) -> (name, {model field: value}) of a box's text read back (lines joined by a space); None:
+    # the whole text is the name
+    parse_node_label: Callable[..., tuple[str, dict[str, str]]] | None = None
 
     def table_of(self, element: str) -> str | None:
         """Table name of an element word (`node`, `edge`, `group`); None when the type has no such table."""
@@ -50,8 +59,8 @@ class TypeSchema:
 
 
 def _flow_edge_label(d, e, audience, group_of):
-    from .diagram_mermaid import _edge_label
-    return _edge_label(d, e, audience, group_of)
+    from .diagram_mermaid import flow_edge_label
+    return flow_edge_label(d, e, audience, group_of)
 
 
 def _flow_parse_label(text, audience, crossing, old):
@@ -70,6 +79,44 @@ def _flow_read_mermaid(text):
     return read_mermaid(text)
 
 
+_TECH_TAIL = re.compile(r"^(.*?)\s*\[([^\[\]]*)\]$")
+_BREAK = re.compile(r"<\s*br\s*/?\s*>", re.I)
+
+
+def _c4_edge_label(d, e, audience, group_of):
+    """tech: `label · data (personal) [technology]`; business: as `context` (no technology)."""
+    text = _flow_edge_label(d, e, audience, group_of)
+    if audience == "business" or not e.tech:
+        return text
+    return f"{text} [{e.tech}]" if text else f"[{e.tech}]"
+
+
+def _c4_parse_label(text, audience, crossing, old):
+    """The `[technology]` tail is the edge's Technology (tech view only); absent, the column is kept."""
+    tech = None
+    if audience != "business":
+        m = _TECH_TAIL.match(re.sub(r"\s+", " ", text).strip())
+        if m:
+            text, tech = m.group(1), m.group(2).strip()
+    return {**_flow_parse_label(text, audience, crossing, old), "tech": tech}
+
+
+def _c4_node_lines(node, audience):
+    """A container's technology is a second line `[Technology]`, in the tech view only."""
+    name = node.name or node.id
+    return [name, f"[{node.tech}]"] if audience != "business" and node.tech else [name]
+
+
+def _c4_parse_node_label(text, audience):
+    """`Name [Technology]` (tech view) -> (name, {"tech": ...}); a box without the tail keeps its technology."""
+    text = re.sub(r"\s+", " ", _BREAK.sub(" ", text)).strip()
+    if audience != "business":
+        m = _TECH_TAIL.match(text)
+        if m and m.group(1):
+            return m.group(1), {"tech": m.group(2).strip()}
+    return text, {}
+
+
 def _not_yet(d, audience):
     raise NotImplementedError(f"Mermaid output for {d.type} diagrams is not written yet")
 
@@ -81,43 +128,53 @@ _ROUND = "rounded=1;arcSize=50;whiteSpace=wrap;"
 _EXTERNAL = "rounded=0;whiteSpace=wrap;dashed=0;fillColor=#f5f5f5;"
 _FLOW = {"edge_label": _flow_edge_label, "parse_label": _flow_parse_label, "to_mermaid": _flow_to_mermaid,
          "read_mermaid": _flow_read_mermaid}
-_LATER = {"edge_label": None, "parse_label": None, "to_mermaid": _not_yet, "read_mermaid": None,
-          "drawio_styles": {}, "shape_kinds": {}}
+_CYLINDER = "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;"
+_LATER = {"edge_label": None, "parse_label": None, "to_mermaid": _not_yet, "read_mermaid": None}
+
+
+def _ro(mapping: dict[str, str] | None = None) -> Mapping[str, str]:
+    """A read-only mapping of its own (one per schema, so nothing is shared or changed between types)."""
+    return MappingProxyType(dict(mapping or {}))
+
 
 SCHEMAS: dict[str, TypeSchema] = {s.name: s for s in (
     TypeSchema("data-flow", frozenset({"actor", "process", "store", "external"}), "process",
                "nodes", "edges", "groups", dict(_NODES), dict(_EDGES), None, _HYPHEN_ID, "-", True,
-               {"actor": _ROUND, "store": "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;", "external": _EXTERNAL},
-               {"round": "actor", "cylinder": "store", "external": "external"}, **_FLOW),
+               _ro({"actor": _ROUND, "store": _CYLINDER, "external": _EXTERNAL}),
+               _ro({"round": "actor", "cylinder": "store", "external": "external"}), **_FLOW),
     TypeSchema("context", frozenset({"person", "system", "external"}), "system",
                "nodes", "edges", "groups", dict(_NODES), dict(_EDGES), None, _HYPHEN_ID, "-", True,
-               {"person": _ROUND, "external": _EXTERNAL},
-               {"round": "person", "external": "external"}, **_FLOW),
+               _ro({"person": _ROUND, "external": _EXTERNAL}),
+               _ro({"round": "person", "external": "external"}), **_FLOW),
     TypeSchema("c4-container", frozenset({"person", "container", "database", "external"}), "container",
                "nodes", "edges", "groups",
                {"Id": "id", "Kind": "kind", "Name": "name", "Group": "group", "Technology": "tech",
                 "Audience": "audience", "Source": "source"},
                {"From": "src", "To": "dst", "Label": "label", "Data": "data", "Personal": "personal",
                 "Technology": "tech", "Audience": "audience", "Source": "source"},
-               None, _HYPHEN_ID, "-", True, **_LATER),
+               None, _HYPHEN_ID, "-", True,
+               _ro({"person": _ROUND, "database": _CYLINDER, "external": _EXTERNAL}),
+               _ro({"round": "person", "cylinder": "database", "external": "external"}),
+               _c4_edge_label, _c4_parse_label, _flow_to_mermaid, _flow_read_mermaid,
+               _c4_node_lines, _c4_parse_node_label),
     TypeSchema("state-machine", frozenset({"initial", "state", "final"}), "state",
                "states", "transitions", None,
                {"Id": "id", "Kind": "kind", "Name": "name", "Audience": "audience", "Source": "source"},
                {"From": "src", "To": "dst", "Event": "label", "Guard": "data", "Audience": "audience",
                 "Source": "source"},
-               None, _UNDERSCORE_ID, "_", True, **_LATER),
+               None, _UNDERSCORE_ID, "_", True, _ro(), _ro(), **_LATER),
     TypeSchema("domain-model", frozenset({"concept"}), "concept",
                "concepts", "relations", None,
                {"Id": "id", "Term": "term", "Name": "name", "Audience": "audience", "Source": "source"},
                {"From": "src", "To": "dst", "Verb": "label", "Multiplicity": "data", "Audience": "audience",
                 "Source": "source"},
-               "concept", _UNDERSCORE_ID, "_", True, **_LATER),
+               "concept", _UNDERSCORE_ID, "_", True, _ro(), _ro(), **_LATER),
     TypeSchema("sequence", frozenset({"actor", "system"}), "system",
                "participants", "messages", None,
                {"Id": "id", "Kind": "kind", "Name": "name", "Audience": "audience", "Source": "source"},
                {"#": "order", "From": "src", "To": "dst", "Message": "label", "Data": "data", "Audience": "audience",
                 "Source": "source"},
-               None, _HYPHEN_ID, "-", False, **_LATER),
+               None, _HYPHEN_ID, "-", False, _ro(), _ro(), **_LATER),
 )}
 
 

@@ -1,11 +1,13 @@
 """draw.io (`.drawio`, mxfile XML) output for the diagram table model (see `diagram_model`). Output is deterministic."""
 from __future__ import annotations
 
+import html
 import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, NamedTuple
 
-from .diagram_mermaid import _edge_label, view
+from .diagram_mermaid import _edge_label, node_lines, view
 from .diagram_model import Diagram, Group, Node
+from .diagram_types import SCHEMAS
 
 if TYPE_CHECKING:  # diagram_import is read lazily: it may not import this module at load time
     from .diagram_import import ImportedView
@@ -18,12 +20,7 @@ MARGIN, PAD, TOP_PAD = 60, 20, 30  # TOP_PAD leaves room for the group label
 
 _Box = tuple[float, float, float, float]  # x, y, width, height (int unless kept from a hand-edited file)
 
-_NODE_STYLE = {
-    "actor": "rounded=1;arcSize=50;whiteSpace=wrap;",
-    "person": "rounded=1;arcSize=50;whiteSpace=wrap;",
-    "store": "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;",
-    "external": "rounded=0;whiteSpace=wrap;dashed=0;fillColor=#f5f5f5;",
-}
+# Node styles per kind come from the type's schema (`TypeSchema.drawio_styles`); a kind it does not list gets this.
 _DEFAULT_NODE_STYLE = "rounded=1;whiteSpace=wrap;"
 _GROUP_STYLE = "rounded=1;whiteSpace=wrap;fillColor=none;verticalAlign=top;align=left;spacingLeft=8;"
 _BOUNDARY_STYLE = "rounded=1;dashed=1;whiteSpace=wrap;fillColor=none;verticalAlign=top;align=left;spacingLeft=8;"
@@ -420,8 +417,15 @@ def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: 
     for g in sorted(v.groups, key=depth):  # stable: parents behind children, table order otherwise
         style = _BOUNDARY_STYLE if g.kind == "boundary" else _GROUP_STYLE
         _cell(root, f"g-{g.id}", g.name or g.id, g.id, style, group_boxes[g.id])
+    styles = SCHEMAS.get(v.type, SCHEMAS["data-flow"]).drawio_styles
     for n in v.nodes:
-        _cell(root, f"n-{n.id}", n.name or n.id, n.id, _NODE_STYLE.get(n.kind, _DEFAULT_NODE_STYLE), node_boxes[n.id])
+        style = styles.get(n.kind, _DEFAULT_NODE_STYLE)
+        lines = node_lines(v, n, audience)
+        if len(lines) > 1:  # a second line (c4 technology): an HTML label with <br>
+            label, style = "<br>".join(html.escape(line, quote=False) for line in lines), style + "html=1;"
+        else:
+            label = lines[0]
+        _cell(root, f"n-{n.id}", label, n.id, style, node_boxes[n.id])
 
     for i, g in enumerate(edges, 1):
         obj = ET.SubElement(root, "object", {"id": f"e-{i}", "label": g.label, "zavisha_id": g.zid})

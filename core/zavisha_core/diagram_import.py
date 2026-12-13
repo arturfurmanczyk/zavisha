@@ -18,7 +18,7 @@ import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -27,7 +27,7 @@ from .approval import bump_minor
 from .artifact import SECTION_RE, Artifact, parse_artifact
 from .chain import _atomic_write, _cell
 from .diagram_checks import boundary_path
-from .diagram_mermaid import NOTE, RESERVED_IDS, _edge_label, view
+from .diagram_mermaid import NOTE, RESERVED_IDS, _edge_label, node_lines, view
 from .diagram_model import DIAGRAM_TYPES, PERSONAL_VALUES, Diagram, Edge, Group, Node, parse_diagram
 from .diagram_model import _plain as _plain_cell
 from .diagram_types import SCHEMAS, TypeSchema
@@ -757,6 +757,7 @@ class _DiffState:
     vgroups: dict[str, Group]
     file_groups: dict[str, ImportedGroup]
     file_nodes: dict[str, ImportedNode]
+    node_fields: dict[str, dict[str, str]]  # file node key -> fields its box text holds besides the name (c4 tech)
     gid: dict[str, str] = field(default_factory=dict)  # file group key -> group id (table or new)
     nid: dict[str, str] = field(default_factory=dict)  # file node key -> node id (table or new)
     unresolved: set[str] = field(default_factory=set)  # file group keys that cannot be told
@@ -873,16 +874,20 @@ def _diff_nodes(st: _DiffState) -> None:
         name = _clean(f.label)
         group = _group_ref(st, f.group)
         old_group = t.group if t.group in st.vgroups else ""
+        extra = {k: val for k, val in st.node_fields.get(key(f), {}).items() if val != getattr(t, k)}
         if _emptied(f.label):
             st.node_changes.append(Change("ambiguous", "node", t.id, f"rename node {t.id}: {EMPTIED}", None))
-            name = _norm(t.name or t.id)
-        renamed = name != _norm(t.name or t.id)
+            name, extra = _norm(t.name or t.id), {}
+        renamed = name != _norm(t.name or t.id) or bool(extra)
         moved = group is not None and group != old_group
-        row = Node(t.id, t.kind, name if renamed else t.name, group if moved else t.group, t.audience, "", t.line)
+        row = replace(t, name=name if name != _norm(t.name or t.id) else t.name, group=group if moved else t.group,
+                      source="", **extra)
         st.final_nodes[t.id] = row
         if renamed:
-            st.node_changes.append(Change("rename", "node", t.id, f'rename node {t.id}: "{t.name or t.id}" '
-                                          f'\u2192 "{name}"' + _marked(f.label), row))
+            old_text = " ".join(node_lines(v, t, st.audience))
+            new_text = " ".join(node_lines(v, replace(t, name=name, **extra), st.audience)) if extra else name
+            st.node_changes.append(Change("rename", "node", t.id, f'rename node {t.id}: "{old_text}" '
+                                          f'\u2192 "{new_text}"' + _marked(f.label), row))
         if moved:
             st.node_changes.append(Change("move", "node", t.id, f"move node {t.id}: {old_group or '(no group)'} "
                                           f"\u2192 {group or '(no group)'}", row))
@@ -907,7 +912,7 @@ def _new_nodes(st: _DiffState) -> None:
         new_id = _unique(_slug(label, "n", "node", sep), st.used, sep)
         st.nid[key(f)] = new_id
         kind, shaped = kind_for_shape(st.d.type, f.kind_hint)
-        row = Node(new_id, kind, label, group, st.new_audience, "", 0)
+        row = replace(Node(new_id, kind, label, group, st.new_audience, "", 0), **st.node_fields.get(key(f), {}))
         st.final_nodes[new_id] = row
         st.node_adds.append(Change("add", "node", new_id, f'add node {new_id} "{label}" ({kind}'
                                    + ("" if shaped else ", kind guessed") + ")" + (f" in {group}" if group else "")
@@ -1028,18 +1033,16 @@ def _diff_edges(st: _DiffState) -> None:
             st.edge_changes.append(Change("remove", "edge", k, f"remove edge {k}", None))
             continue
         old_text = _edge_label(v, e, audience, group_of)
-        label, data, personal = e.label, e.data, e.personal
+        parts: dict[str, str] = {}
         if _emptied(f.label):
             st.edge_changes.append(Change("ambiguous", "edge", k, f"relabel edge {k}: {EMPTIED}", None))
         elif _clean(f.label) != _norm(old_text):
             crossing = boundary_path(v, group_of.get(e.src, "")) != boundary_path(v, group_of.get(e.dst, ""))
-            p_label, p_data, p_personal = parse_edge_label(_clean(f.label), audience, crossing, e.label)
-            label = p_label
-            data = data if p_data is None else p_data
-            personal = personal if p_personal is None else p_personal
-        relabelled = (label, data, personal) != (e.label, e.data, e.personal)
+            parsed = _parse_label(st.d.type, _clean(f.label), audience, crossing, e)
+            parts = {k2: val for k2, val in parsed.items() if val is not None and val != getattr(e, k2)}
+        relabelled = bool(parts)
         moved = (src, dst) != (e.src, e.dst)
-        row = Edge(src, dst, label, data, personal, e.audience, "", e.line)
+        row = replace(e, src=src, dst=dst, source="", **parts)
         if moved:
             st.edge_changes.append(Change("reconnect", "edge", k, f"reconnect edge {k} \u2192 {src}->{dst}", row))
         if relabelled:
@@ -1060,10 +1063,38 @@ def _diff_edges(st: _DiffState) -> None:
                                        f'-> "{names[1]}": an end is not a node that stays; nothing applied', None))
             continue
         crossing = boundary_path(after, group_after.get(src, "")) != boundary_path(after, group_after.get(dst, ""))
-        label, data, personal = parse_edge_label(text, audience, crossing)
-        row = Edge(src, dst, label, data or "", personal or "", st.new_audience, "", 0)
+        parsed = _parse_label(st.d.type, text, audience, crossing, _NO_EDGE)
+        row = replace(Edge(src, dst, "", "", "", st.new_audience, "", 0),
+                      **{k2: val or "" for k2, val in parsed.items()})
         st.edge_adds.append(Change("add", "edge", f"{src}->{dst}", f"add edge {src}->{dst}"
                                    + (f' "{text}"' if text else "") + _marked(f.label), row))
+
+
+_NO_EDGE = Edge("", "", "", "", "", "", "", 0)  # the "old" edge of a new one: every column empty
+
+
+def _parse_label(diagram_type: str, text: str, audience: str, crossing: bool, old: Edge) -> dict[str, str | None]:
+    """{edge field: value} of an edge label in the type's format (its `parse_label`; `data-flow`'s when it has
+    none); None = that part is absent, so the column is kept."""
+    parse = _schema(diagram_type).parse_label or SCHEMAS["data-flow"].parse_label
+    return parse(text, audience, crossing, old)  # type: ignore[misc]
+
+
+def _split_node_labels(diagram_type: str, audience: str,
+                       imported: ImportedView) -> tuple[ImportedView, dict[str, dict[str, str]]]:
+    """The view with each box's text cut down to its name, and the other fields the text held (c4: `Name
+    [Technology]` in the tech view), by file node key; unchanged for a type without `parse_node_label`."""
+    parse = _schema(diagram_type).parse_node_label
+    if parse is None:
+        return imported, {}
+    nodes: list[ImportedNode] = []
+    fields: dict[str, dict[str, str]] = {}
+    for n in imported.nodes:
+        name, extra = parse(n.label, audience)
+        nodes.append(replace(n, label=name))
+        if extra:
+            fields[key(n)] = {k: _clean(val) for k, val in extra.items()}
+    return replace(imported, nodes=nodes), fields
 
 
 def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
@@ -1072,11 +1103,12 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     Matching is by `zavisha_id` when the file has any, else by unique labels (Ruling 7). Only rows of the view are
     compared (Ruling 3); positions, sizes, colours, waypoints and shapes of existing elements are layout."""
     v = view(d, audience)
+    imported, node_fields = _split_node_labels(d.type, audience, imported)
     used = {n.id for n in d.nodes} | {g.id for g in d.groups}
     st = _DiffState(d, audience, imported, v, "ids" if imported.has_ids else "names",
                     "" if audience == "business" else "tech", used, set(used), [e for e in d.edges if e not in v.edges],
                     {g.id: g for g in v.groups}, {key(g): g for g in imported.groups},
-                    {key(n): n for n in imported.nodes})
+                    {key(n): n for n in imported.nodes}, node_fields)
     _diff_groups(st)
     _diff_nodes(st)
     _held_groups(st)
@@ -1156,8 +1188,9 @@ _EDIT_ID = re.compile(r"(?m)^[ \t]*\|[ \t]*EDIT-(\d+)[ \t]*\|")
 _ELEMENTS = ("node", "edge", "group")
 # Model fields a change may rewrite (written to the columns the type maps them to); every other cell of an existing
 # row keeps its original text.
-_EDITED = {"node": ("name", "group"), "group": ("name", "parent", "kind"),
-           "edge": ("src", "dst", "label", "data", "personal")}
+# `tech` is written only for a type that maps it to a column (c4-container's Technology).
+_EDITED = {"node": ("name", "group", "tech"), "group": ("name", "parent", "kind"),
+           "edge": ("src", "dst", "label", "data", "personal", "tech")}
 
 
 class _NotApplied(Exception):
