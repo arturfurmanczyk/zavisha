@@ -33,8 +33,8 @@ class TypeSchema:
     slug_sep: str  # separator of slugged ids ("-" or "_"), also before the counter that makes one unique
     importable: bool
     drawio_styles: Mapping[str, str]  # kind -> draw.io node style (read-only; a kind not listed: rounded box)
-    # shape hint (`round`, `cylinder`, `external`, `thick`, `double`; see `diagram_import._kind_hint`) -> kind.
-    # Read back on import, and read the other way by the flowchart writer: a kind listed here is written in its
+    # shape hint (`round`, `cylinder`, `external`, `thick`, `double`, `rect`; see `diagram_import._kind_hint`)
+    # -> kind. Read back on import, and read the other way by the flowchart writer: a kind listed here is written in its
     # hint's Mermaid shape (`(["…"])`, `[("…")]`, `[["…"]]`), any other kind as `["…"]`
     shape_kinds: Mapping[str, str]
     # (d, e, audience, group_of) -> the edge's label text in a view
@@ -146,6 +146,51 @@ def _state_read_mermaid(text):
     return read_state_mermaid(text)
 
 
+_SIDES = re.compile(r"^([^:]*):([^:]*)$")
+_MULTIPLICITY_TAIL = re.compile(r"^(.*?)\s*\(([^()]*:[^()]*)\)$")
+
+
+def multiplicity_sides(value: str) -> tuple[str, str] | None:
+    """(from side, to side) of a multiplicity `<from> : <to>` (spaces around the sides dropped); None when the value
+    is not of that form (no `:`, or more than one)."""
+    m = _SIDES.match(value.strip())
+    return (m.group(1).strip(), m.group(2).strip()) if m else None
+
+
+def multiplicity_text(value: str) -> str:
+    """A multiplicity as the labels show it: `1 : 0..*` (one space each side of `:`); other values as written."""
+    sides = multiplicity_sides(value)
+    return f"{sides[0]} : {sides[1]}".strip() if sides else value.strip()
+
+
+def _class_edge_label(d, e, audience, group_of):
+    """tech: `verb (1 : 0..*)`; business: `verb` (the multiplicity is hidden)."""
+    if audience == "business" or not e.data.strip():
+        return e.label
+    tail = f"({multiplicity_text(e.data)})"
+    return f"{e.label} {tail}" if e.label else tail
+
+
+def _class_parse_label(text, audience, crossing, old):
+    """`verb (1 : 0..*)` -> Verb and Multiplicity; without a `(<from> : <to>)` tail the whole text is the verb and
+    Multiplicity is kept (also in the business view, which never shows it)."""
+    text = re.sub(r"\s+", " ", text).strip()
+    m = _MULTIPLICITY_TAIL.match(text)
+    if m:
+        return {"label": m.group(1), "data": multiplicity_text(m.group(2))}
+    return {"label": text, "data": None}
+
+
+def _class_to_mermaid(d, audience):
+    from .diagram_mermaid import to_class_mermaid
+    return to_class_mermaid(d, audience)
+
+
+def _class_read_mermaid(text):
+    from .diagram_import import read_class_mermaid
+    return read_class_mermaid(text)
+
+
 def _not_yet(d, audience):
     raise NotImplementedError(f"Mermaid output for {d.type} diagrams is not written yet")
 
@@ -160,6 +205,7 @@ _FLOW = {"edge_label": _flow_edge_label, "parse_label": _flow_parse_label, "to_m
 _CYLINDER = "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;"
 _INITIAL = "rounded=1;whiteSpace=wrap;strokeWidth=3;"
 _FINAL = "rounded=1;whiteSpace=wrap;double=1;"
+_CONCEPT = "rounded=0;whiteSpace=wrap;"
 _LATER = {"edge_label": None, "parse_label": None, "to_mermaid": _not_yet, "read_mermaid": None}
 
 
@@ -201,7 +247,8 @@ SCHEMAS: dict[str, TypeSchema] = {s.name: s for s in (
                {"Id": "id", "Term": "term", "Name": "name", "Audience": "audience", "Source": "source"},
                {"From": "src", "To": "dst", "Verb": "label", "Multiplicity": "data", "Audience": "audience",
                 "Source": "source"},
-               "concept", _UNDERSCORE_ID, "_", True, _ro(), _ro(), **_LATER),
+               "concept", _UNDERSCORE_ID, "_", True, _ro({"concept": _CONCEPT}), _ro({"rect": "concept"}),
+               _class_edge_label, _class_parse_label, _class_to_mermaid, _class_read_mermaid),
     TypeSchema("sequence", frozenset({"actor", "system"}), "system",
                "participants", "messages", None,
                {"Id": "id", "Kind": "kind", "Name": "name", "Audience": "audience", "Source": "source"},

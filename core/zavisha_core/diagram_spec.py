@@ -23,6 +23,7 @@ from .diagram_import import (EDITS_FILE, ImportedView, imported_digest, read_dra
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
 from .diagram_types import SCHEMAS
+from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
 
@@ -498,6 +499,38 @@ def _diagram_sections(art: Artifact) -> list[str]:
     return [s.node_table, s.edge_table, *DIAGRAM_SECTIONS[2:]]
 
 
+_TERM_ID = re.compile(r"^TERM-\d+$")
+
+
+def glossary_terms(root: Path) -> set[str]:
+    """`TERM-` ids of the glossary in `knowledge/domain.md` (template `Example:` rows left out); empty without the
+    file."""
+    domain = Path(root) / "knowledge" / "domain.md"
+    if not domain.is_file():
+        return set()
+    ids = {re.sub(r"[*`]", "", r.cells[0]).strip() for r in table_rows(domain, "glossary")
+           if r.cells and not is_placeholder(r)}
+    return {i for i in ids if _TERM_ID.match(i)}
+
+
+def _glossary_term(art: Artifact, root: Path) -> list[CheckResult]:
+    """`diagram.glossary-term` (warning) for a domain model: every concept's Term is a `TERM-` id of the glossary.
+    A project without `knowledge/domain.md` gets the warning for every concept (concepts come from the glossary)."""
+    d, _ = parse_diagram(art.path, "domain-model")
+    terms = glossary_terms(root)
+    out = []
+    for n in d.nodes:
+        where = f"{d.path}:{n.line}"
+        if not n.term:
+            msg = f"concept '{n.id}' has no Term; give it the TERM- id of its glossary entry in knowledge/domain.md"
+        elif n.term not in terms:
+            msg = f"concept '{n.id}': Term '{n.term}' is not a TERM- id of the glossary in knowledge/domain.md"
+        else:
+            continue
+        out.append(_result("diagram.glossary-term", CheckStatus.UNVERIFIED, msg, where))
+    return out or [_result("diagram.glossary-term", CheckStatus.PASSED, "every concept is a glossary term", art.path)]
+
+
 def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
     """B1 checks of one diagram or sketch."""
     kind = art.meta.get("artifact")
@@ -514,5 +547,8 @@ def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
                                    art.path))
         return results
     if kind == "diagram":
-        return required_sections(art, _diagram_sections(art)) + _rendered(art) + _source_rules(art, root)
+        results = required_sections(art, _diagram_sections(art)) + _rendered(art) + _source_rules(art, root)
+        if art.meta.get("diagram_type") == "domain-model":
+            results += _glossary_term(art, root)
+        return results
     return []
