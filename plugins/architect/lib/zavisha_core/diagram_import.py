@@ -1365,18 +1365,40 @@ def _split_node_labels(v: Diagram, audience: str,
     return replace(imported, nodes=nodes), fields
 
 
+def groups_left_out(diagram_type: str, label: str) -> str:
+    """The `not applied` line of a group in a type without groups."""
+    return (f"group {label}: groups are not part of a {diagram_type} diagram; its members are kept, "
+            "the group is not applied")
+
+
+def drop_groups(diagram_type: str, imported: ImportedView) -> tuple[ImportedView, list[Change]]:
+    """For a type without groups (state-machine, domain-model): the view without its groups, every member kept as if
+    the group were not there, and one `ambiguous` change per group (outermost first). Unchanged otherwise. An edge
+    that ends at a dropped group still names it, so it is reported as not ending at a node."""
+    if _schema(diagram_type).group_table is not None or not imported.groups:
+        return imported, []
+    by_key = {key(g): g for g in imported.groups}
+    changes = [Change("ambiguous", "group", _clean(g.label) or key(g),
+                      groups_left_out(diagram_type, _clean(g.label) or key(g)), None)
+               for g in sorted(imported.groups, key=lambda g: _depth(g, by_key))]
+    nodes = [replace(n, group=None) for n in imported.nodes]
+    return replace(imported, nodes=nodes, groups=[]), changes
+
+
 def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     """Changes that make the `audience` view of the tables show what `imported` shows (pure; nothing is written).
 
     Matching is by `zavisha_id` when the file has any, else by unique labels (Ruling 7). Only rows of the view are
     compared (Ruling 3); positions, sizes, colours, waypoints and shapes of existing elements are layout."""
     v = view(d, audience)
+    file_groups = {key(g): g for g in imported.groups}
+    imported, dropped = drop_groups(d.type, imported)
     imported, node_fields = _split_node_labels(v, audience, imported)
     used = {n.id for n in d.nodes} | {g.id for g in d.groups}
     st = _DiffState(d, audience, imported, v, "ids" if imported.has_ids else "names",
                     "" if audience == "business" else "tech", used, set(used), [e for e in d.edges if e not in v.edges],
-                    {g.id: g for g in v.groups}, {key(g): g for g in imported.groups},
-                    {key(n): n for n in imported.nodes}, node_fields)
+                    {g.id: g for g in v.groups}, file_groups, {key(n): n for n in imported.nodes}, node_fields)
+    st.group_late.extend(dropped)
     _diff_groups(st)
     _diff_nodes(st)
     _held_groups(st)
@@ -1707,9 +1729,13 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
     held = len(diff.changes) - len(applied)
     if not applied:
         return [_result("diagram.import", CheckStatus.PASSED, f"0 change(s) applied; {held} not applied", path)]
-    foreign = sorted({c.row.kind for c in applied if isinstance(c.row, Node)} - DIAGRAM_TYPES[dtype])
+    s = _schema(dtype)
+    foreign = sorted({c.row.kind for c in applied if isinstance(c.row, Node)} - s.kinds)
     if foreign:
         return fail(f"the difference is not for a {dtype} diagram (kind {', '.join(foreign)})")
+    if s.group_table is None and any(c.element == "group" or (isinstance(c.row, Node) and c.row.group)
+                                     for c in applied):
+        return fail(f"groups are not part of a {dtype} diagram; the difference is not for it")
     d, problems = parse_diagram(path, dtype)
     broken = [r for r in problems if r.status is CheckStatus.FAILED]
     if broken:

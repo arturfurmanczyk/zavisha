@@ -1362,3 +1362,89 @@ def test_describe_is_stable_for_fixtures():
     assert got.keys() == PINNED.keys()
     for name, lines in got.items():
         assert lines == PINNED[name], name
+
+
+# --- stage 3: groups in a type without groups ------------------------------------------------------
+
+def _dropped(dtype, label):
+    return (f"group {label}: groups are not part of a {dtype} diagram; its members are kept, "
+            "the group is not applied")
+
+
+def test_groups_dropped_for_types_without_groups(tmp_path):
+    from datetime import date
+    from pathlib import Path
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import apply_difference
+    from zavisha_core.diagram_model import parse_diagram
+    from zavisha_core.results import CheckStatus
+    root, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    f = _File(d, "tech")
+    boxes = [f.box("paid"), f.box("shipped")]
+    x0 = min(b[0] for b in boxes) - 20
+    y0 = min(b[1] for b in boxes) - 20
+    x1 = max(b[0] + b[2] for b in boxes) + 20
+    y1 = max(b[1] + b[3] for b in boxes) + 20
+    f.vertex("box", "Fulfilment", "rounded=0;dashed=1;fillColor=none;", (x0, y0, x1 - x0, y1 - y0))
+    imported = f.read()
+    assert [g.label for g in imported.groups] == ["Fulfilment"]  # the reader still sees the box
+    diff = diff_view(d, "tech", imported)
+    assert [(c.action, c.element, c.row) for c in diff.changes] == [("ambiguous", "group", None)]
+    assert diff.changes[0].detail == _dropped("state-machine", "Fulfilment")
+    assert diff.layout_only is False
+    assert describe(diff) == ["0 change(s) (matched by ids); 1 not applied", _dropped("state-machine", "Fulfilment")]
+    before = path.read_bytes()
+    templates = Path(__file__).resolve().parents[1] / "plugins" / "diagram" / "templates" / "diagram"
+    results = apply_difference(path, root, diff, "diagrams/order.tech.drawio", "user", date(2026, 12, 13), templates)
+    assert [(r.status, r.message) for r in results] == [(CheckStatus.PASSED, "0 change(s) applied; 1 not applied")]
+    assert path.read_bytes() == before
+    assert not (root / "knowledge" / "diagrams" / "edits.md").exists()
+
+
+def test_groups_dropped_keep_other_changes_and_members(tmp_path):
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import read_state_mermaid
+    from zavisha_core.diagram_mermaid import to_state_mermaid
+    from zavisha_core.diagram_model import parse_diagram
+    _, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    mmd = to_state_mermaid(d, "tech").replace(
+        '  state "Paid" as paid\n',
+        '  state "Paying" as billing {\n    state "Paid" as paid\n    state "Refunded" as refunded\n  }\n')
+    diff = diff_view(d, "tech", read_state_mermaid(mmd))
+    assert describe(diff) == ["1 change(s) (matched by ids); 1 not applied",
+                              _dropped("state-machine", "Paying"),
+                              'add node refunded "Refunded" (state, kind guessed)']
+    assert [c.row.group for c in diff.changes if c.row is not None] == [""]
+
+
+def test_groups_dropped_for_domain_model_namespace(tmp_path):
+    from zavisha_core.diagram_import import read_class_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Node
+    d = Diagram("domain-model", [Node("order", "concept", "Order", "", "all", "ASSUMPTION", 1),
+                                 Node("line", "concept", "Order line", "", "all", "ASSUMPTION", 2)],
+                [Edge("order", "line", "contains", "", "", "all", "ASSUMPTION", 3)], [], None)
+    text = ('classDiagram\n  namespace Sales {\n    class order["Order"]\n    namespace Inner {\n'
+            '      class line["Order line"]\n    }\n  }\n  order --> line : contains\n')
+    diff = diff_view(d, "tech", read_class_mermaid(text))
+    assert describe(diff) == ["0 change(s) (matched by names); 2 not applied",
+                              _dropped("domain-model", "Sales"), _dropped("domain-model", "Inner")]
+
+
+def test_apply_refuses_group_changes_for_a_type_without_groups(tmp_path):
+    from datetime import date
+    from pathlib import Path
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import Change, Difference, apply_difference
+    from zavisha_core.diagram_model import Group
+    from zavisha_core.results import CheckStatus
+    root, path = _artifact(tmp_path)
+    before = path.read_bytes()
+    templates = Path(__file__).resolve().parents[1] / "plugins" / "diagram" / "templates" / "diagram"
+    add = Change("add", "group", "zone", 'add group zone "Zone" (group)', Group("zone", "Zone", "group", "", "", 0))
+    results = apply_difference(path, root, Difference("tech", "ids", (add,), False), "x.drawio", "user",
+                               date(2026, 12, 13), templates)
+    assert [r.status for r in results] == [CheckStatus.FAILED]
+    assert "groups are not part of a state-machine diagram" in results[0].message
+    assert path.read_bytes() == before

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Protocol
@@ -18,7 +19,7 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
-from .diagram_import import (EDITS_FILE, ImportedView, imported_digest, read_drawio, read_mermaid,
+from .diagram_import import (EDITS_FILE, ImportedView, drop_groups, imported_digest, read_drawio, read_mermaid,
                              read_sequence_reference, same_content, tables_from_view, write_tables)
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
@@ -145,7 +146,11 @@ def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templ
         return _refused(f"the sketch {rel} has no Mermaid flowchart to promote", sketch)
     source = f"SKETCH:{rel}"
     try:
-        nodes, edges, groups = tables_from_view(read_mermaid(block), diagram_type, source)
+        sketched, left_out = drop_groups(diagram_type, read_mermaid(block))
+        nodes, edges, groups = tables_from_view(sketched, diagram_type, source)
+        if nodes and "initial" in SCHEMAS[diagram_type].kinds:  # state-machine: the first node starts the lifecycle
+            nodes = [replace(n, kind="initial" if i == 0 else SCHEMAS[diagram_type].default_kind)
+                     for i, n in enumerate(nodes)]
         if not nodes:
             return _refused(f"the sketch {rel} has no nodes to promote", sketch)
         template = Path(templates_dir) / f"{diagram_type}.md"
@@ -157,9 +162,12 @@ def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templ
     if results[0].status is not CheckStatus.PASSED:
         return [_result("diagram.promote", CheckStatus.FAILED, results[0].message, path)]
     _write(path, write_tables(_read(path), nodes, edges, groups, diagram_type=diagram_type))
+    counted = f"{len(nodes)} node(s), {len(edges)} edge(s)" + (
+        f", {len(groups)} group(s)" if SCHEMAS[diagram_type].group_table else "")
     return [_result("diagram.promote", CheckStatus.PASSED,
-                    f"promoted {rel} into knowledge/diagrams/{name}.md: {len(nodes)} node(s), {len(edges)} edge(s), "
-                    f"{len(groups)} group(s), all sourced {source}; replace the sources before approval", path),
+                    f"promoted {rel} into knowledge/diagrams/{name}.md: {counted}, all sourced {source}; "
+                    "replace the sources before approval" + (f"; {len(left_out)} group(s) left out" if left_out else ""),
+                    path),
             *results]
 
 
