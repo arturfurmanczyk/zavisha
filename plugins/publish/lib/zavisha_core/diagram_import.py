@@ -1080,16 +1080,34 @@ def _parse_label(diagram_type: str, text: str, audience: str, crossing: bool, ol
     return parse(text, audience, crossing, old)  # type: ignore[misc]
 
 
-def _split_node_labels(diagram_type: str, audience: str,
+def _split_node_labels(v: Diagram, audience: str,
                        imported: ImportedView) -> tuple[ImportedView, dict[str, dict[str, str]]]:
     """The view with each box's text cut down to its name, and the other fields the text held (c4: `Name
-    [Technology]` in the tech view), by file node key; unchanged for a type without `parse_node_label`."""
-    parse = _schema(diagram_type).parse_node_label
+    [Technology]` in the tech view), by file node key; unchanged for a type without `parse_node_label`.
+
+    A box whose whole text is what the writer gives a table row (the row it is matched to by id, else any row of
+    the view) is that row unchanged: its label becomes the row's name and nothing is split, so a name that itself
+    ends in `[...]` reads back as written."""
+    parse = _schema(v.type).parse_node_label
     if parse is None:
         return imported, {}
+    written: dict[str, str] = {}  # the text the writer gives a row -> the row's name (first row wins)
+    by_id: dict[str, tuple[str, str]] = {}
+    for t in v.nodes:
+        text = _norm(" ".join(node_lines(v, t, audience)))
+        written.setdefault(text, t.name or t.id)
+        by_id.setdefault(t.id, (text, t.name or t.id))
     nodes: list[ImportedNode] = []
     fields: dict[str, dict[str, str]] = {}
     for n in imported.nodes:
+        whole = _clean(_BREAKS.sub(" ", n.label))
+        if imported.has_ids and n.zid in by_id:
+            same = by_id[n.zid][1] if by_id[n.zid][0] == whole else None
+        else:
+            same = written.get(whole)
+        if same is not None:
+            nodes.append(replace(n, label=same))
+            continue
         name, extra = parse(n.label, audience)
         nodes.append(replace(n, label=name))
         if extra:
@@ -1103,7 +1121,7 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     Matching is by `zavisha_id` when the file has any, else by unique labels (Ruling 7). Only rows of the view are
     compared (Ruling 3); positions, sizes, colours, waypoints and shapes of existing elements are layout."""
     v = view(d, audience)
-    imported, node_fields = _split_node_labels(d.type, audience, imported)
+    imported, node_fields = _split_node_labels(v, audience, imported)
     used = {n.id for n in d.nodes} | {g.id for g in d.groups}
     st = _DiffState(d, audience, imported, v, "ids" if imported.has_ids else "names",
                     "" if audience == "business" else "tech", used, set(used), [e for e in d.edges if e not in v.edges],

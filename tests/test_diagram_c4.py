@@ -1,4 +1,5 @@
 """c4-container diagrams: technology on boxes and arrows in the tech view, shapes per kind, import round trip."""
+import re
 from datetime import date
 from pathlib import Path
 
@@ -230,3 +231,32 @@ def test_c4_schema_styles_and_shapes_are_its_own():
     assert len({id(s.shape_kinds) for s in SCHEMAS.values()}) == len(SCHEMAS)
     with pytest.raises(TypeError):
         c4.drawio_styles["container"] = "x"  # read-only: nothing leaks between types
+
+
+def _bracketed() -> Diagram:
+    return Diagram("c4-container",
+                   [Node("app", "container", "Shop [EU]", "", "all", "ASSUMPTION", 1),
+                    Node("db", "database", "Order store", "", "all", "ASSUMPTION", 2, tech="SQL")],
+                   [Edge("app", "db", "reads", "", "", "all", "ASSUMPTION", 3)], [], P)
+
+
+@pytest.mark.parametrize("audience", ["tech", "business"])
+def test_c4_bracketed_name_round_trip(audience):
+    """A name ending in `[...]` with no technology reads back unchanged, matched by ids or by names."""
+    d = _bracketed()
+    xml, mmd = to_drawio(d, audience), to_mermaid(d, audience)
+    no_ids_xml = re.sub(r' zavisha_id="[^"]*"', "", xml)
+    no_ids_mmd = "\n".join(line for line in mmd.splitlines() if not line.startswith("%%")) + "\n"
+    for imported, matching in ((read_drawio(xml), "ids"), (read_mermaid(mmd), "ids"),
+                               (read_drawio(no_ids_xml), "names"), (read_mermaid(no_ids_mmd), "names")):
+        diff = diff_view(d, audience, imported)
+        assert diff.matching == matching
+        assert diff.layout_only, describe(diff)
+
+
+def test_c4_bracketed_name_technology_still_edited():
+    d = _bracketed()
+    f = _File(d, "tech")
+    f.label("app", "Shop [EU]<br>[Go]")
+    change = diff_view(d, "tech", f.read()).changes[0]
+    assert (change.action, change.row.name, change.row.tech) == ("rename", "Shop [EU]", "Go")
