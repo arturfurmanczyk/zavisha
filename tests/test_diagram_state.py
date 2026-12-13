@@ -312,3 +312,21 @@ def test_state_render_and_sections(tmp_path):
     assert [r.check_id for r in sections] == ["section.states", "section.transitions", "section.diagram",
                                               "section.open-questions"]
     assert all(r.status is CheckStatus.PASSED for r in sections)
+
+
+def test_state_self_loop_is_no_way_out():
+    """A state whose only transition leads back to itself is a dead end; a final state with a self-loop still has a
+    transition out."""
+    loop = Diagram("state-machine", [_state("a", "initial"), _state("b", "state"), _state("c", "final")],
+                   [_go("a", "b"), _go("b", "b"), _go("a", "c")], [], P)
+    res = _checks(loop)["diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.FAILED] and "'b'" in res[0].message and "business" not in res[0].message
+    business = Diagram("state-machine", loop.nodes, [_go("a", "b"), _go("b", "b"), _go("b", "c", audience="tech"),
+                                                     _go("a", "c")], [], P)
+    res = _checks(business)["diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.FAILED] and "'b'" in res[0].message
+    assert "in the business view" in res[0].message
+    final_loop = Diagram("state-machine", [_state("a", "initial"), _state("c", "final")],
+                         [_go("a", "c"), _go("c", "c")], [], P)
+    res = _checks(final_loop)["diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.FAILED] and "final state 'c'" in res[0].message

@@ -130,7 +130,8 @@ def validate_diagram(d: Diagram) -> list[CheckResult]:
 def _state_problems(nodes: list, edges: list) -> dict[str, list[tuple[tuple, str, int]]]:
     """Problems of one view of a state machine per check id, as (problem key, message, line): exactly one initial
     state; every state reachable from it (a walk from the initial states over the view's transitions); every state
-    that is not final has a way out, a final state none. Transitions to or from an unknown state are left out."""
+    that is not final has a way out to another state (a self-loop alone is a dead end), a final state no transition
+    out at all (a self-loop included). Transitions to or from an unknown state are left out."""
     out: dict[str, list[tuple[tuple, str, int]]] = {cid: [] for cid in _STATE_IDS}
     by_id = {n.id: n for n in nodes}
     transitions = [e for e in edges if e.src in by_id and e.dst in by_id]
@@ -155,15 +156,16 @@ def _state_problems(nodes: list, edges: list) -> dict[str, list[tuple[tuple, str
             if n.id not in reached:
                 out["diagram.state-reachable"].append(((n.id,), f"state '{n.id}' cannot be reached from the initial "
                                                                "state", n.line))
-    exits: dict[str, list[str]] = {}
+    exits: dict[str, list[str]] = {}  # every transition out, a self-loop too (a final state has none at all)
     for e in transitions:
         exits.setdefault(e.src, []).append(e.dst)
     for n in nodes:
         if n.kind == "final" and n.id in exits:
             out["diagram.state-exit"].append(((n.id, "final"), f"final state '{n.id}' has a transition out "
                                                                f"(to {', '.join(exits[n.id])})", n.line))
-        elif n.kind != "final" and n.id not in exits:
-            out["diagram.state-exit"].append(((n.id, "dead end"), f"state '{n.id}' has no transition out; add one, "
-                                                                  "make it final, or leave the state out and ask "
-                                                                  "in open-questions", n.line))
+        elif n.kind != "final" and all(dst == n.id for dst in exits.get(n.id, [])):
+            # no transition, or only back to itself: the lifecycle can never leave the state
+            out["diagram.state-exit"].append(((n.id, "dead end"), f"state '{n.id}' has no transition to another "
+                                                                  "state; add one, make it final, or leave the state "
+                                                                  "out and ask in open-questions", n.line))
     return out
