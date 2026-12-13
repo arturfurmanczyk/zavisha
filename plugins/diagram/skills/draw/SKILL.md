@@ -181,9 +181,6 @@ technical view). With any `failed` row it writes nothing: fix every `failed` row
   The three state checks also run on the business view: a message that ends with "in the business view" means
   the problem appears only once the `tech` rows are dropped; fix it by not making the initial state, the only way
   into a state or the only way out of it `tech`.
-- `diagram.glossary-term` (`unverified`): a concept's `Term` is empty or is not a `TERM-` id of the glossary in
-  `knowledge/domain.md` (without that file, every concept gets it). Write the id, or add the term to the glossary
-  first; a warning does not stop `render`.
 - `diagram.multiplicity`: a relation's `Multiplicity` is not empty and not `<from side> : <to side>` (one `:` with a
   value on each side, `1 : 0..*`). Write both sides from the source, or leave it empty.
 - `diagram.message-order`: `#` is not 1, 2, 3 … in table order. Put the rows in order and renumber them.
@@ -197,6 +194,11 @@ Then run the artifact check:
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagrams/<slug>.md
 ```
+
+For a `domain-model`, only `check` (not `render`) reports `diagram.glossary-term` (`unverified`): a concept's
+`Term` is empty or is not a `TERM-` id of the glossary in `knowledge/domain.md`. Without that file every concept
+with a `Term` gets it, and the message says `knowledge/domain.md` was not found under the project root. Write the
+id, or add the term to the glossary first; it is a warning.
 
 `diagram.rendered` fails when the generated files differ from the tables. After you edited a table again, run
 `render` again, never edit the files. When the message says a `.drawio` file differs because someone edited it
