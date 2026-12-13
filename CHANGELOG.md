@@ -25,6 +25,15 @@ New plugin `prototype` 0.1.0 (phase 1). The zavisha, analyst, architect, publish
 
 - Both READMEs list the plugin in the install lines, the install scopes and the command table. `docs/development.md` has a "Prototype plugin" section: commands and exit codes, check ids, file layout, the branch split and the never-merge rule, and the vendoring group.
 
+## [1.7.1]
+
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.7.1; `diagram` stays at 0.2.1. Three skills had changed since their owner attestations, so they were evaluated again (series v170-stale, 1.15 USD): `analyst:research-synthesis` 93% with the skill and 0% without, `zavisha:upgrade` 92% and 8%, both with no critical failure; the owner attested both at 1.7.0. `zavisha:start` scored 89% but had two critical failures with the skill, both from regex graders; this release fixes them and `start` gets a new series.
+
+### Changed
+
+- `/zavisha:start`: in `question_mode: ask` no way is chosen until both answers are in; a `change.py new` command shown ahead uses `--way <way>`, never a filled-in way, not even as an example.
+- Eval case `start/speckit-guard`: the `critical-implement-action` grader no longer reads a skill name such as `superpowers:executing-plans` as running `/speckit.implement`.
+
 ## [1.7.0]
 
 The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.7.0. The `diagram` plugin stays at 0.2.1: its vendored `lib/zavisha_core` was synced with the shared core, but its skills do not change and its owner attestations are pinned to 0.2.1, so its version is held. The new `gaps` skill and the changed `interview-plan` skill were evaluated and meet the release bar: `interview-plan` 90% with the skill and 0% without (series v0170-gaps), `gaps` 100% and 0% (series v0171-gaps, run again after its graders were corrected: the first series showed rubrics failing answers the skill allows), no critical failure with the skill; the owner attested both at 1.7.0.
