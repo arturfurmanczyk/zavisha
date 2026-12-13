@@ -161,7 +161,8 @@ On `passed` it writes the four files and replaces the `diagram` section with two
 technical view). With any `failed` row it writes nothing: fix every `failed` row in the tables and run
 `render` again. Read a failure this way:
 
-- `diagram.empty`: no nodes. Fill the `nodes` table.
+- `diagram.empty`: the type's node table has no rows; the message names it ("diagram has no states": `nodes`,
+  `states`, `concepts` or `participants`). Fill that table.
 - `diagram.id`: an id is empty, duplicated or starts with a digit; in `state-machine` and `domain-model` it may
   hold only letters, digits and `_`. Nodes and groups share one id space.
 - `diagram.kind`: a node kind not allowed in this type, or an `Audience` or `Personal` value outside the list.

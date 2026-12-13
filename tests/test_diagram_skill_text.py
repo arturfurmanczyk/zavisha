@@ -432,6 +432,8 @@ def test_draw_explains_new_checks():
         assert f"`{cid}`" in step4, cid
     assert "in the business view" in step4 and "loop back to itself" in step4
     assert "`diagram.glossary-term` (`unverified`)" in step4
+    assert "Fill the `nodes` table" not in step4  # the message names the type's own node table
+    assert '"diagram has no states"' in step4 and "`participants`" in step4
     assert "dragging a message" in flat.lower() or "dragged" in flat  # sequence order is content
 
 
