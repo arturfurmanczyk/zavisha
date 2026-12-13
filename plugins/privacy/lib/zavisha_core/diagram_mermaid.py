@@ -194,3 +194,40 @@ def to_class_mermaid(d: Diagram, audience: str) -> str:
         text = _text(label)
         lines.append(f"  {class_mid(e.src)}{left} --> {right}{class_mid(e.dst)}" + (f" : {text}" if text else ""))
     return "\n".join(lines) + "\n"
+
+
+# Words of a sequence diagram that cannot be a participant id; the writer adds `_` (as for class ids, also to such a
+# word that already ends in `_`, so exactly one `_` can be taken off again).
+SEQUENCE_RESERVED_IDS = frozenset(("participant", "actor", "as", "end", "loop", "alt", "else", "opt", "par", "and",
+                                   "rect", "critical", "option", "break", "note", "over", "left", "right", "of",
+                                   "activate", "deactivate", "autonumber", "box", "create", "destroy", "title",
+                                   "link", "links", "properties", "details"))
+
+
+def sequence_mid(item_id: str) -> str:
+    """Mermaid id of a participant: a reserved sequence diagram word gets a `_` suffix."""
+    return item_id + "_" if item_id.rstrip("_").lower() in SEQUENCE_RESERVED_IDS else item_id
+
+
+_SEQUENCE_ESCAPES = str.maketrans({"#": "#35;", "&": "#amp;", '"': "#quot;", "|": "#124;", "<": "#lt;", ">": "#gt;",
+                                   ";": "#59;", "\r": "", "\n": " "})
+
+
+def sequence_text(text: str) -> str:
+    """Text of a participant name or a message: escaped as in flowcharts, and `;` (a statement break in a sequence
+    diagram) as `#59;`, in one pass so the `;` of an entity is never escaped again."""
+    return text.translate(_SEQUENCE_ESCAPES)
+
+
+def to_sequence_mermaid(d: Diagram, audience: str) -> str:
+    """`sequenceDiagram` of the audience view: `actor id as Name` or `participant id as Name` in table order, then
+    one `a->>b: message` line per message in table order (tech: `message (data)`)."""
+    v = view(d, audience)
+    lines = [NOTE, "sequenceDiagram"]
+    for n in v.nodes:
+        word = "actor" if n.kind == "actor" else "participant"
+        lines.append(f"  {word} {sequence_mid(n.id)} as {sequence_text(n.name or n.id)}")
+    for e in v.edges:
+        text = sequence_text(_edge_label(v, e, audience, {}))
+        lines.append(f"  {sequence_mid(e.src)}->>{sequence_mid(e.dst)}: {text}".rstrip())
+    return "\n".join(lines) + "\n"

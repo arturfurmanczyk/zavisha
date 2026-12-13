@@ -50,8 +50,8 @@ def test_new_type_schemas():
     assert sq.edge_columns["#"] == "order" and not sq.importable
     for name in ("state-machine", "domain-model"):
         assert schema(name).slug_sep == "_" and not schema(name).id_pattern.match("a-b")
-    with pytest.raises(NotImplementedError):
-        sq.to_mermaid(Diagram("sequence", [], [], [], Path("d.md")), "tech")  # until its writer exists
+    assert sq.read_mermaid is None  # render-only: written, never imported
+    assert sq.to_mermaid(Diagram("sequence", [], [], [], Path("d.md")), "tech").splitlines()[1] == "sequenceDiagram"
 
 
 def test_write_tables_uses_type_columns():

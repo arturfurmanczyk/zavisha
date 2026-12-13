@@ -10,6 +10,7 @@ _ID = SCHEMAS["data-flow"].id_pattern  # the grammar of `data-flow` and `context
 _IDS = ("diagram.empty", "diagram.id", "diagram.kind", "diagram.group-ref", "diagram.edge-endpoints",
         "diagram.orphan-node", "diagram.boundary-crossing", "diagram.source")
 _STATE_IDS = ("diagram.state-initial", "diagram.state-reachable", "diagram.state-exit")  # state-machine only
+_SEQUENCE_IDS = ("diagram.message-order",)  # sequence only
 _BUSINESS = " in the business view"
 
 
@@ -28,7 +29,7 @@ def boundary_path(d: Diagram, group_id: str) -> tuple[str, ...]:
 
 
 def validate_diagram(d: Diagram) -> list[CheckResult]:
-    bad: dict[str, list[CheckResult]] = {cid: [] for cid in (*_IDS, *_STATE_IDS)}
+    bad: dict[str, list[CheckResult]] = {cid: [] for cid in (*_IDS, *_STATE_IDS, *_SEQUENCE_IDS)}
 
     def at(line: int) -> str:
         return f"{d.path}:{line}"
@@ -120,6 +121,13 @@ def validate_diagram(d: Diagram) -> list[CheckResult]:
             for problem, msg, line in business[cid]:
                 if problem not in found:  # shown only because the business view drops `tech` rows
                     fail(cid, msg + _BUSINESS, line)
+    if d.type == "sequence":
+        ids += _SEQUENCE_IDS
+        for i, edge in enumerate(d.edges, 1):  # `#` is the order: 1, 2, 3 ... in table order
+            if edge.order != str(i):
+                fail("diagram.message-order", f"message {edge.src}->{edge.dst}: # is '{edge.order}', expected {i}; "
+                                              "number the messages 1, 2, 3 ... in table order, without gaps or "
+                                              "repeats", edge.line)
 
     results: list[CheckResult] = []
     for cid in ids:

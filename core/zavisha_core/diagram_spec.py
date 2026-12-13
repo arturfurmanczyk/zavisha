@@ -18,8 +18,8 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
-from .diagram_import import (EDITS_FILE, ImportedView, imported_digest, read_drawio, read_mermaid, same_content,
-                             tables_from_view, write_tables)
+from .diagram_import import (EDITS_FILE, ImportedView, imported_digest, read_drawio, read_mermaid,
+                             read_sequence_reference, same_content, tables_from_view, write_tables)
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
 from .diagram_types import SCHEMAS
@@ -36,6 +36,13 @@ MERMAID_CLI = "mmdc"  # renderer name of mermaid-cli; any other renderer takes t
 PICTURE_TIMEOUT = "diagram.picture.timeout"  # check id of an export that timed out: `render` stops exporting
 REBUILT = ("render rebuilds these files from the tables; positions moved in draw.io are kept, "
            "other hand changes come back through /diagram:import")
+REBUILT_KEPT_NOTHING = ("render rebuilds these files from the tables; nothing changed in draw.io is kept, "
+                        "change the tables instead")  # sequence: no hand layout, no import
+
+
+def _rebuilt(diagram_type: str) -> str:
+    return REBUILT_KEPT_NOTHING if SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges else REBUILT
+
 
 _SECTION_RE = re.compile(r"(<!--\s*section:\s*diagram\s*-->)(.*?)(?=<!--\s*section:|\Z)", re.DOTALL)
 _MERMAID_RE = re.compile(r"```mermaid[ \t]*\n(.*?)```", re.DOTALL)
@@ -114,6 +121,10 @@ def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templ
     sketch = Path(sketch)
     if diagram_type not in DIAGRAM_TYPES:
         return _refused(f"unknown diagram type '{diagram_type}'; known: {', '.join(DIAGRAM_TYPES)}")
+    if not SCHEMAS[diagram_type].importable:
+        return _refused(f"a sketch cannot be promoted to {diagram_type}: a flowchart sketch has no message order; "
+                        f"create the diagram and fill its {SCHEMAS[diagram_type].node_table} and "
+                        f"{SCHEMAS[diagram_type].edge_table} tables")
     name = slugify(slug or "")
     if not name:
         return _refused("a diagram needs a name (slug)")
@@ -191,10 +202,10 @@ def _files(path: Path) -> dict[str, Path]:
     return {f"{v}.{ext}": path.parent / f"{path.stem}.{v}.{ext}" for v, _ in VIEWS for ext in ("mmd", "drawio")}
 
 
-def _section_body(path: Path, mermaid: dict[str, str]) -> str:
+def _section_body(path: Path, mermaid: dict[str, str], rebuilt: str = REBUILT) -> str:
     names = ", ".join(f"`{p.name}`" for p in _files(path).values())
     parts = [f"\n## Diagram\n\nGenerated from the tables by `diagram.py render` ({names}); do not edit by hand: "
-             f"{REBUILT}.\n"]
+             f"{rebuilt}.\n"]
     for audience, title in VIEWS:
         parts.append(f"\n### {title}\n\n```mermaid\n{mermaid[audience]}```\n")
     return "".join(parts) + "\n"
@@ -223,7 +234,7 @@ def expected_output(path: Path, meta: dict, text: str,
         out[files[f"{audience}.mmd"]] = mermaid[audience]
         target = files[f"{audience}.drawio"]
         out[target] = to_drawio(d, audience, _read_view(target) if keep_layout else None)
-    block = _section_body(path, mermaid)
+    block = _section_body(path, mermaid, _rebuilt(diagram_type))
     return results, out, _SECTION_RE.sub(lambda m: m.group(1) + block, text, count=1)
 
 
@@ -318,13 +329,31 @@ def _rendered_block(text: str, title: str) -> str | None:
     return found.group(1) if found else None
 
 
-def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str]) -> list[str]:
+def _reference_reader(diagram_type: str):
+    """Reader of a view's last render (`.mmd`): the type's own Mermaid reader, the sequence writer's reference reader
+    for a type without one, the flowchart reader for an unknown type."""
+    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+    return s.read_mermaid or (read_sequence_reference if s.ordered_edges else read_mermaid)
+
+
+def _not_importable(diagram_type: str) -> str | None:
+    """What to do with hand edits of a type that cannot be imported (sequence); None for the other types."""
+    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+    if s.importable:
+        return None
+    return f"import of {diagram_type} diagrams comes in a later stage: change the {s.edge_table} table"
+
+
+def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str], diagram_type: str = "") -> list[str]:
     """Views whose existing `.drawio` holds edits that were never imported. A file whose bytes match the digest
     `import --apply` recorded for it was applied and is accepted. Otherwise its content must match one reference:
     the last render of the view (its `.mmd` file, and the view's block in the generated `diagram` section, which
     stays the last render when the `.mmd` itself was edited and imported) or the plain view of the current tables.
-    A reference that is missing or unreadable is skipped; an absent or unreadable `.drawio` has nothing to protect."""
+    A reference that is missing or unreadable is skipped; an absent or unreadable `.drawio` has nothing to protect.
+    The `.mmd` references are read with the type's reader; for `sequence` the messages are compared in order."""
     files = _files(path)
+    reader = _reference_reader(diagram_type)
+    ordered = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges
     refused = []
     for audience, title in VIEWS:
         target = files[f"{audience}.drawio"]
@@ -343,12 +372,12 @@ def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str]) -> li
             if mmd is None:
                 continue
             try:
-                references.append(read_mermaid(mmd))
+                references.append(reader(mmd))
             except Exception:  # noqa: BLE001 - an unreadable reference is skipped
                 pass
         if target in plain:
             references.append(read_drawio(plain[target]))
-        if references and not any(same_content(existing, ref) for ref in references):
+        if references and not any(same_content(existing, ref, ordered) for ref in references):
             refused.append(audience)
     return refused
 
@@ -374,13 +403,16 @@ def render(path: Path, root: Path, renderer: PictureExporter | None, force: bool
     if new_text is None:
         return results
     names = _files(path)
+    diagram_type = str(art.meta.get("diagram_type") or "")
     refused = [] if force else _unimported(path, Path(root), text,
-                                           expected_output(path, art.meta, text, keep_layout=False)[1])
+                                           expected_output(path, art.meta, text, keep_layout=False)[1], diagram_type)
     if refused:  # all or nothing: no view, no section, no picture
+        later = _not_importable(diagram_type)
+        fix = (f"{later} or render with --force to discard them" if later else
+               "bring them back with /diagram:import (or render with --force to discard them)")
         return results + [_result("diagram.render-unimported", CheckStatus.FAILED,
-                                  f"{names[f'{a}.drawio'].name} has edits that are not in the tables yet; bring them "
-                                  "back with /diagram:import (or render with --force to discard them); nothing written",
-                                  names[f"{a}.drawio"]) for a in refused]
+                                  f"{names[f'{a}.drawio'].name} has edits that are not in the tables yet; {fix}; "
+                                  "nothing written", names[f"{a}.drawio"]) for a in refused]
     for target, content in files.items():
         _atomic_write(target, content)
     if new_text != text:
@@ -412,7 +444,9 @@ def _rendered(art: Artifact) -> list[CheckResult]:
     if new_text is None:
         return results + [_result("diagram.rendered", CheckStatus.SKIPPED,
                                   "the diagram is invalid; the generated files were not compared", path)]
-    fix = f"run diagram.py render {path.name} ({REBUILT})"
+    diagram_type = str(art.meta.get("diagram_type") or "")
+    fix = f"run diagram.py render {path.name} ({_rebuilt(diagram_type)})"
+    ordered = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges
     stale, edited = [], []
     for p, content in files.items():
         existing = _read_lf(p)
@@ -423,12 +457,16 @@ def _rendered(art: Artifact) -> list[CheckResult]:
         view_now = _read_view(p) if existing is not None else None
         if view_now is None:
             stale.append(p.name)
-        elif not same_content(view_now, read_drawio(content)):
+        elif not same_content(view_now, read_drawio(content), ordered):
             edited.append(p.name)
     if new_text != text:
         stale.append("the diagram section")
     messages = []
-    if edited:
+    later = _not_importable(diagram_type)
+    if edited and later:
+        messages.append(f"{', '.join(edited)} differ(s) from the tables; {later} and render; render refuses until "
+                        "then (render --force discards the hand changes)")
+    elif edited:
         messages.append(f"{', '.join(edited)} differ(s) from the tables; bring hand changes back with "
                         "/diagram:import; render refuses until they are imported (render --force discards them)")
     if stale:

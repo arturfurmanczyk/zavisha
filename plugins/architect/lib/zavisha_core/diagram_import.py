@@ -2,7 +2,8 @@
 
 `read_drawio` turns an mxfile into nodes, groups and edges with plain-text labels, absolute boxes, group membership
 and the `zavisha_id` the writer put on every cell; `read_mermaid` does the same for a flowchart,
-`read_state_mermaid` for a state diagram and `read_class_mermaid` for a class diagram. `diff_view`
+`read_state_mermaid` for a state diagram and `read_class_mermaid` for a class diagram (`read_sequence_reference`
+reads back only what the sequence writer writes, for `render`; sequence diagrams are not imported). `diff_view`
 compares such a view with the tables and `describe` puts the changes in words; `apply_difference` is the only
 writer: it edits the table rows a difference is about, in place, and keeps the `edits.md` register. Standard
 library only; reading is deterministic. This module must not import `diagram_drawio` at module level (that module
@@ -28,8 +29,8 @@ from .approval import bump_minor
 from .artifact import SECTION_RE, Artifact, parse_artifact
 from .chain import _atomic_write, _cell
 from .diagram_checks import boundary_path
-from .diagram_mermaid import (CLASS_RESERVED_IDS, NOTE, RESERVED_IDS, STATE_RESERVED_IDS, _edge_label, node_lines,
-                              view)
+from .diagram_mermaid import (CLASS_RESERVED_IDS, NOTE, RESERVED_IDS, SEQUENCE_RESERVED_IDS, STATE_RESERVED_IDS,
+                              _edge_label, node_lines, view)
 from .diagram_model import DIAGRAM_TYPES, PERSONAL_VALUES, Diagram, Edge, Group, Node, parse_diagram
 from .diagram_model import _plain as _plain_cell
 from .diagram_types import SCHEMAS, TypeSchema
@@ -332,15 +333,26 @@ def read_drawio(text: str) -> ImportedView:
     return view
 
 
-def same_content(a: ImportedView, b: ImportedView) -> bool:
+def edges_in_order(v: ImportedView) -> list[ImportedEdge]:
+    """The view's edges from top to bottom: by the y of their first waypoint; an edge without waypoints (a Mermaid
+    view has none) comes after those with one, and ties keep the order of the file."""
+    def y(item: tuple[int, ImportedEdge]) -> tuple[float, int]:
+        i, e = item
+        return (e.points[0][1] if e.points else float("inf"), i)
+    return [e for _, e in sorted(enumerate(v.edges), key=y)]
+
+
+def same_content(a: ImportedView, b: ImportedView, ordered: bool = False) -> bool:
     """Do two views show the same thing? Node keys, labels and groups; group keys, labels and parents; edge keys,
     ends and labels. Positions, sizes, waypoints, shapes, fills, dashes and draw.io cell ids are layout, as in
     `diff_view`, and are ignored; labels are compared as import would write them (spaces normalised, comment
-    markers removed)."""
+    markers removed). With `ordered` (sequence diagrams) the edges are also compared in their vertical order
+    (`edges_in_order`): a message dragged above another is content, a message nudged within its place is not."""
     def content(v: ImportedView) -> tuple[list, list, list]:
+        edges = [(e.zid or "", e.src, e.dst, _clean(e.label)) for e in (edges_in_order(v) if ordered else v.edges)]
         return (sorted((key(n), _clean(n.label), n.group or "") for n in v.nodes),
                 sorted((key(g), _clean(g.label), g.parent or "") for g in v.groups),
-                sorted((e.zid or "", e.src, e.dst, _clean(e.label)) for e in v.edges))
+                edges if ordered else sorted(edges))
     return content(a) == content(b)
 
 
@@ -526,6 +538,56 @@ def read_mermaid(text: str) -> ImportedView:
         used[base] = used.get(base, 0) + 1
         view.edges.append(ImportedEdge(base if used[base] == 1 else f"{base}#{used[base]}", src, dst, label, ()))
     return view
+
+
+# --- Mermaid sequence diagrams (render's reference only) ---------------------------------------------------
+
+_SEQUENCE_PARTICIPANT = re.compile(r"(actor|participant)\s+(\S+)\s+as\s+(.*)")
+_SEQUENCE_MESSAGE = re.compile(r"([^\s>-]+(?:-[^\s>-]+)*)->>([^\s:]+):\s?(.*)")
+_SEQUENCE_ENTITIES = {**_ENTITIES, "59": ";"}
+
+
+def _sequence_id(mid: str) -> str:
+    return mid[:-1] if mid.endswith("_") and mid[:-1].rstrip("_").lower() in SEQUENCE_RESERVED_IDS else mid
+
+
+def read_sequence_reference(text: str) -> ImportedView:
+    """Read back a `sequenceDiagram` as `to_sequence_mermaid` writes it (participants with `as`, `a->>b: text`
+    messages), so `render` can tell the last render of a sequence `.drawio` from hand edits. Not an import reader:
+    ValueError `line N: ...` for any other line."""
+    view_ = ImportedView(has_ids=True, source_format="mmd")
+    seen_header = False
+    used: dict[str, int] = {}
+
+    def plain(raw: str) -> str:
+        return _ENTITY.sub(lambda m: _SEQUENCE_ENTITIES.get(m.group(1), m.group(0)), raw.strip())
+
+    for number, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        line = raw.strip()
+        if not line or line.startswith("%%"):
+            continue
+        if not seen_header:
+            if line != "sequenceDiagram":
+                raise ValueError(f"line {number}: only sequenceDiagram is read")
+            seen_header = True
+            continue
+        participant = _SEQUENCE_PARTICIPANT.fullmatch(line)
+        message = _SEQUENCE_MESSAGE.fullmatch(line)
+        if participant:
+            pid = _sequence_id(participant.group(2))
+            view_.nodes.append(ImportedNode(pid, plain(participant.group(3)),
+                                            "round" if participant.group(1) == "actor" else "rect", None, None, pid))
+        elif message:
+            src, dst = _sequence_id(message.group(1)), _sequence_id(message.group(2))
+            base = f"{src}->{dst}"
+            used[base] = used.get(base, 0) + 1
+            view_.edges.append(ImportedEdge(base if used[base] == 1 else f"{base}#{used[base]}", src, dst,
+                                            plain(message.group(3)), ()))
+        else:
+            raise ValueError(f"line {number}: not a participant or a message")
+    if not seen_header:
+        raise ValueError("line 1: only sequenceDiagram is read")
+    return view_
 
 
 # --- Mermaid state diagrams ----------------------------------------------------------------------------

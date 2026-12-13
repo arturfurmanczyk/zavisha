@@ -2,8 +2,8 @@
 model, its kinds, id grammar and shapes, and the writer and reader functions of the type.
 
 This module imports no other diagram module at load time (they import it): the functions of `data-flow` and
-`context` are thin wrappers that import `diagram_mermaid` / `diagram_import` when they are called. Types whose
-writers and readers come later have `to_mermaid` raising NotImplementedError and `None` for the rest.
+`context` are thin wrappers that import `diagram_mermaid` / `diagram_import` when they are called. `sequence` is
+render-only: it has a writer but no Mermaid reader (`read_mermaid` None) and is not importable.
 """
 from __future__ import annotations
 
@@ -48,6 +48,9 @@ class TypeSchema:
     # (text, audience) -> (name, {model field: value}) of a box's text read back (lines joined by a space); None:
     # the whole text is the name
     parse_node_label: Callable[..., tuple[str, dict[str, str]]] | None = None
+    # the vertical order of the edges is content (sequence): its draw.io file is written by `to_sequence_drawio`,
+    # keeps no hand layout, and is compared with the tables in message order
+    ordered_edges: bool = False
 
     def table_of(self, element: str) -> str | None:
         """Table name of an element word (`node`, `edge`, `group`); None when the type has no such table."""
@@ -191,8 +194,16 @@ def _class_read_mermaid(text):
     return read_class_mermaid(text)
 
 
-def _not_yet(d, audience):
-    raise NotImplementedError(f"Mermaid output for {d.type} diagrams is not written yet")
+def _sequence_edge_label(d, e, audience, group_of):
+    """tech: `message (data)`; business: `message` (the data is hidden)."""
+    if audience == "business" or not e.data:
+        return e.label
+    return f"{e.label} ({e.data})" if e.label else f"({e.data})"
+
+
+def _sequence_to_mermaid(d, audience):
+    from .diagram_mermaid import to_sequence_mermaid
+    return to_sequence_mermaid(d, audience)
 
 
 _NODES = {"Id": "id", "Kind": "kind", "Name": "name", "Group": "group", "Audience": "audience", "Source": "source"}
@@ -206,7 +217,9 @@ _CYLINDER = "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;"
 _INITIAL = "rounded=1;whiteSpace=wrap;strokeWidth=3;"
 _FINAL = "rounded=1;whiteSpace=wrap;double=1;"
 _CONCEPT = "rounded=0;whiteSpace=wrap;"
-_LATER = {"edge_label": None, "parse_label": None, "to_mermaid": _not_yet, "read_mermaid": None}
+_LIFELINE = "shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;size=40;outlineConnect=0;"
+_ACTOR_LIFELINE = ("shape=umlLifeline;participant=umlActor;perimeter=lifelinePerimeter;whiteSpace=wrap;size=40;"
+                   "verticalAlign=top;spacingTop=36;outlineConnect=0;")
 
 
 def _ro(mapping: dict[str, str] | None = None) -> Mapping[str, str]:
@@ -254,7 +267,8 @@ SCHEMAS: dict[str, TypeSchema] = {s.name: s for s in (
                {"Id": "id", "Kind": "kind", "Name": "name", "Audience": "audience", "Source": "source"},
                {"#": "order", "From": "src", "To": "dst", "Message": "label", "Data": "data", "Audience": "audience",
                 "Source": "source"},
-               None, _HYPHEN_ID, "-", False, _ro(), _ro(), **_LATER),
+               None, _HYPHEN_ID, "-", False, _ro({"actor": _ACTOR_LIFELINE, "system": _LIFELINE}), _ro(),
+               _sequence_edge_label, None, _sequence_to_mermaid, None, ordered_edges=True),
 )}
 
 

@@ -89,7 +89,7 @@ def test_create_refuses_overwrite_and_missing_index(tmp_path):
     _, results = create_diagram(root, "data-flow", "x", TEMPLATES, TODAY)
     assert _status(results, "diagram.create") == [CheckStatus.FAILED]
     assert path.read_text(encoding="utf-8") == "mine"
-    _, results = create_diagram(root, "sequence", "y", TEMPLATES, TODAY)
+    _, results = create_diagram(root, "flowchart", "y", TEMPLATES, TODAY)  # not a diagram type
     assert _status(results, "diagram.create") == [CheckStatus.FAILED]
     _, results = create_sketch(root, "z", "everyone", TEMPLATES, TODAY)
     assert _status(results, "diagram.create") == [CheckStatus.FAILED]
