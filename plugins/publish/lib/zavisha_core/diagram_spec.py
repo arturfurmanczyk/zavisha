@@ -561,14 +561,19 @@ def glossary_terms(root: Path) -> set[str]:
 
 def _glossary_term(art: Artifact, root: Path) -> list[CheckResult]:
     """`diagram.glossary-term` (warning) for a domain model: every concept's Term is a `TERM-` id of the glossary.
-    A project without `knowledge/domain.md` gets the warning for every concept (concepts come from the glossary)."""
+    A project without `knowledge/domain.md` gets the warning for every concept (concepts come from the glossary);
+    the message then says the file was not found, not that the Term is wrong."""
     d, _ = parse_diagram(art.path, "domain-model")
     terms = glossary_terms(root)
+    found = (Path(root) / "knowledge" / "domain.md").is_file()
     out = []
     for n in d.nodes:
         where = f"{d.path}:{n.line}"
         if not n.term:
             msg = f"concept '{n.id}' has no Term; give it the TERM- id of its glossary entry in knowledge/domain.md"
+        elif not found:
+            msg = (f"concept '{n.id}': Term '{n.term}' cannot be checked; knowledge/domain.md was not found under the "
+                   "project root")
         elif n.term not in terms:
             msg = f"concept '{n.id}': Term '{n.term}' is not a TERM- id of the glossary in knowledge/domain.md"
         else:

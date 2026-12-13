@@ -288,7 +288,10 @@ def test_glossary_term_without_domain_md(tmp_path):
     root, path = _artifact(tmp_path, glossary=None)
     res = _glossary_results(root, path)
     assert [r.status for r in res] == [CheckStatus.UNVERIFIED, CheckStatus.UNVERIFIED]
-    assert all("knowledge/domain.md" in r.message for r in res)
+    for r in res:  # the Term may well be right: the file to check it against is missing
+        assert "knowledge/domain.md was not found under the project root" in r.message, r.message
+        assert "is not a TERM- id" not in r.message
+    assert "'customer'" in res[0].message and "TERM-001" in res[0].message
 
 
 def test_glossary_check_only_for_domain_model(tmp_path):
