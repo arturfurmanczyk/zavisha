@@ -183,6 +183,8 @@ technical view). With any `failed` row it writes nothing: fix every `failed` row
 - `diagram.glossary-term` (`unverified`): a concept's `Term` is empty or is not a `TERM-` id of the glossary in
   `knowledge/domain.md` (without that file, every concept gets it). Write the id, or add the term to the glossary
   first; a warning does not stop `render`.
+- `diagram.multiplicity`: a relation's `Multiplicity` is not empty and not `<from side> : <to side>` (one `:` with a
+  value on each side, `1 : 0..*`). Write both sides from the source, or leave it empty.
 - `diagram.message-order`: `#` is not 1, 2, 3 … in table order. Put the rows in order and renumber them.
 - `diagram.source`: a row has no `Source`. Write the reference or `ASSUMPTION`.
 - `diagram.orphan-node` (`unverified`): a node is in no edge. Add the edge from the source or remove the node.

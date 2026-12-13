@@ -6,6 +6,7 @@ import pytest
 
 from test_diagram_import import _File
 from zavisha_core.artifact import parse_artifact
+from zavisha_core.diagram_checks import validate_diagram
 from zavisha_core.diagram_drawio import to_drawio
 from zavisha_core.diagram_import import apply_difference, describe, diff_view, read_class_mermaid, read_drawio
 from zavisha_core.diagram_mermaid import to_class_mermaid, to_mermaid
@@ -308,3 +309,48 @@ def test_domain_render_and_sections(tmp_path):
     sections = [r for r in check_diagram_artifact(parse_artifact(path), root) if r.check_id.startswith("section.")]
     assert [r.check_id for r in sections] == ["section.concepts", "section.relations", "section.diagram",
                                               "section.open-questions"]
+
+
+@pytest.mark.parametrize("multiplicity, ok", [
+    ("", True), ("1 : 0..*", True), ("1:*", True), (" 0..1 :  1 ", True),
+    ("0..*", False), ("many", False), ("1 :", False), (": *", False), ("1 : 2 : 3", False), (" : ", False),
+])
+def test_multiplicity_check(multiplicity, ok):
+    """`diagram.multiplicity` fails a Multiplicity that is not `<from> : <to>` (one `:`, both sides filled)."""
+    d = Diagram("domain-model", [_concept("a"), _concept("b")], [_rel("a", "b", "has", multiplicity, line=12)],
+                [], P)
+    res = [r for r in validate_diagram(d) if r.check_id == "diagram.multiplicity"]
+    if ok:
+        assert [r.status for r in res] == [CheckStatus.PASSED]
+    else:
+        assert [r.status for r in res] == [CheckStatus.FAILED]
+        assert "a->b" in res[0].message and "<from> : <to>" in res[0].message
+        assert res[0].location.endswith("shop.md:12")
+
+
+def test_multiplicity_check_only_for_domain_model():
+    from test_diagram_state import _go, _state
+    d = Diagram("state-machine", [_state("a", "initial"), _state("b", "final")], [_go("a", "b")], [], P)
+    assert [r for r in validate_diagram(d) if r.check_id == "diagram.multiplicity"] == []
+
+
+def test_bad_multiplicity_is_not_rendered(tmp_path):
+    """A Multiplicity such as `0..*` stops `render`, so a label edit can never fold it into the Verb."""
+    text = DOMAIN_MD.replace("| places | 1 : 0..* |", "| places | 0..* |")
+    root, path = _artifact(tmp_path, text=text)
+    results, files, new_text = expected_output(path, {"diagram_type": "domain-model"}, text)
+    failed = [r for r in results if r.status is CheckStatus.FAILED]
+    assert [r.check_id for r in failed] == ["diagram.multiplicity"]
+    assert files == {} and new_text is None
+
+
+def test_business_label_tail_is_verb(tmp_path):
+    """The business view never shows Multiplicity: a `(a : b)` tail typed there is part of the Verb."""
+    d = _diagram(tmp_path)
+    f = _File(d, "business")
+    f.label("customer->order", "ships (to : from)")
+    row = diff_view(d, "business", f.read()).changes[0].row
+    assert (row.label, row.data) == ("ships (to : from)", "1 : 0..*")
+    mmd = to_class_mermaid(d, "business").replace("order : places", "order : ships (to : from)")
+    row = diff_view(d, "business", read_class_mermaid(mmd)).changes[0].row
+    assert (row.label, row.data) == ("ships (to : from)", "1 : 0..*")

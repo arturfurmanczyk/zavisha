@@ -175,10 +175,11 @@ def _class_edge_label(d, e, audience, group_of):
 
 
 def _class_parse_label(text, audience, crossing, old):
-    """`verb (1 : 0..*)` -> Verb and Multiplicity; without a `(<from> : <to>)` tail the whole text is the verb and
-    Multiplicity is kept (also in the business view, which never shows it)."""
+    """tech: `verb (1 : 0..*)` -> Verb and Multiplicity; without a `(<from> : <to>)` tail the whole text is the verb
+    and Multiplicity is kept. business: the whole text is the verb and Multiplicity is kept (that view never shows
+    it, so a `(a : b)` tail typed there belongs to the verb)."""
     text = re.sub(r"\s+", " ", text).strip()
-    m = _MULTIPLICITY_TAIL.match(text)
+    m = _MULTIPLICITY_TAIL.match(text) if audience != "business" else None
     if m:
         return {"label": m.group(1), "data": multiplicity_text(m.group(2))}
     return {"label": text, "data": None}

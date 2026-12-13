@@ -179,7 +179,8 @@ def class_mid(item_id: str) -> str:
 def to_class_mermaid(d: Diagram, audience: str) -> str:
     """`classDiagram` of the audience view: `class id["Name"]` for every concept, then one line per relation:
     tech `a "1" --> "0..*" b : verb` (the multiplicity's sides in quotes), business `a --> b : verb`. A tech
-    multiplicity that is not `<from> : <to>` is written in the label instead (`verb (value)`)."""
+    multiplicity that is not `<from> : <to>` is written in the label instead (`verb (value)`); `render` never gets
+    here with one, `diagram.multiplicity` fails it first."""
     v = view(d, audience)
     lines = [NOTE, "classDiagram"]
     lines += [f'  class {class_mid(n.id)}["{_text(n.name or n.id)}"]' for n in v.nodes]

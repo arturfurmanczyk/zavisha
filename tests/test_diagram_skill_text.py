@@ -428,7 +428,7 @@ def test_draw_explains_new_checks():
     flat = _flat(DRAW / "SKILL.md")
     step4 = flat[flat.index("## 4. Render and check"):flat.index("## 5. Tell the user")]
     for cid in ("diagram.state-initial", "diagram.state-reachable", "diagram.state-exit", "diagram.glossary-term",
-                "diagram.message-order"):
+                "diagram.message-order", "diagram.multiplicity"):
         assert f"`{cid}`" in step4, cid
     assert "in the business view" in step4 and "loop back to itself" in step4
     assert "`diagram.glossary-term` (`unverified`)" in step4

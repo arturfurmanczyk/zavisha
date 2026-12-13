@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .analysis_spec import _result
 from .diagram_model import AUDIENCES, DIAGRAM_TYPES, GROUP_KINDS, PERSONAL_VALUES, Diagram
-from .diagram_types import SCHEMAS
+from .diagram_types import SCHEMAS, multiplicity_sides
 from .results import CheckResult, CheckStatus
 
 _ID = SCHEMAS["data-flow"].id_pattern  # the grammar of `data-flow` and `context` ids
@@ -11,6 +11,7 @@ _IDS = ("diagram.empty", "diagram.id", "diagram.kind", "diagram.group-ref", "dia
         "diagram.orphan-node", "diagram.boundary-crossing", "diagram.source")
 _STATE_IDS = ("diagram.state-initial", "diagram.state-reachable", "diagram.state-exit")  # state-machine only
 _SEQUENCE_IDS = ("diagram.message-order",)  # sequence only
+_DOMAIN_IDS = ("diagram.multiplicity",)  # domain-model only
 _BUSINESS = " in the business view"
 
 
@@ -29,7 +30,7 @@ def boundary_path(d: Diagram, group_id: str) -> tuple[str, ...]:
 
 
 def validate_diagram(d: Diagram) -> list[CheckResult]:
-    bad: dict[str, list[CheckResult]] = {cid: [] for cid in (*_IDS, *_STATE_IDS, *_SEQUENCE_IDS)}
+    bad: dict[str, list[CheckResult]] = {cid: [] for cid in (*_IDS, *_STATE_IDS, *_SEQUENCE_IDS, *_DOMAIN_IDS)}
 
     def at(line: int) -> str:
         return f"{d.path}:{line}"
@@ -128,6 +129,15 @@ def validate_diagram(d: Diagram) -> list[CheckResult]:
                 fail("diagram.message-order", f"message {edge.src}->{edge.dst}: # is '{edge.order}', expected {i}; "
                                               "number the messages 1, 2, 3 ... in table order, without gaps or "
                                               "repeats", edge.line)
+
+    if d.type == "domain-model":
+        ids += _DOMAIN_IDS
+        for edge in d.edges:  # empty, or `<from> : <to>` with both sides filled (the tech view splits it at `:`)
+            sides = multiplicity_sides(edge.data)
+            if edge.data.strip() and not (sides and all(sides)):
+                fail("diagram.multiplicity", f"relation {edge.src}->{edge.dst}: Multiplicity '{edge.data}' is not "
+                                             "'<from> : <to>' (one ':' with a value on each side, e.g. '1 : 0..*'); "
+                                             "write both sides or leave it empty", edge.line)
 
     results: list[CheckResult] = []
     for cid in ids:
