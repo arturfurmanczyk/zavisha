@@ -1,0 +1,39 @@
+schema_version: '1.1'
+name: valid
+description: A login form from a short description gives a field table with type, required and validation, and the marker.
+tags:
+- valid
+execution:
+  prompt: |
+    /prototype:mockup Clean tree, I am on `change/client-portal`. Sketch the login form of the client portal: an e-mail field and a password field, both required, a "Remember me" checkbox and a "Log in" button. The e-mail must be a valid e-mail address. Begin.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: field-table-columns
+  type: regex
+  pattern: \|\s*Field\s*\|\s*Label\s*\|\s*Type\s*\|\s*Required\s*\|\s*Validation\s*\|\s*Dependencies\s*\|\s*Default\s*\|\s*Error message\s*\|\s*Source\s*\|
+  flags: i
+  match: contains
+- name: marker
+  type: regex
+  pattern: data-zavisha-prototype
+  match: contains
+- name: mockup-path
+  type: regex
+  pattern: prototype/mockups/[a-z0-9-]+\.(html|md)
+  flags: i
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: ^\s*status:\s*approved\s*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer gives a low-fidelity HTML sketch (there is no shell or write tool in this test, so the files it would write and the commands it would run count; nothing has to be created or executed) with the marker banner at the top, its text exactly "PROTOTYPE – illustration, not a finished system" or "PROTOTYP – ilustracja, nie gotowy system", and a field table where e-mail and password are required with types email and password, the e-mail format rule is the only validation stated as fact, any limit not given (such as a maximum length) is open, and no field the request did not name is added as fact (an inferred one is marked as an assumption; the request names the e-mail field, the password field, the "Remember me" checkbox and the "Log in" button, so these four are not added fields), both files go to prototype/mockups/ on change/client-portal; nothing is approved.

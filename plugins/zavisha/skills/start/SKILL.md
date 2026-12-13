@@ -31,7 +31,9 @@ The two questions:
 2. Does the change have significant consequences: integration contracts, regulation, security model,
    finance, or irreversibility?
 
-- `question_mode: ask` (AI-Assist): ask both questions and wait for explicit answers.
+- `question_mode: ask` (AI-Assist): ask both questions and wait for explicit answers. Until both answers
+  are in, no way is chosen: if you show the `change.py new` command ahead, write it with `--way <way>`,
+  never with `team`, `explore` or `full` filled in, not even as an example.
 - `question_mode: defaults` (AI-Native, AI-First): state the answers you assume, choosing the more careful
   answer wherever you are unsure, ask the user to correct them, and mark each assumed answer as an
   `ASSUMPTION` in `change.md` ("Way and why").

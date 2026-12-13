@@ -1,0 +1,125 @@
+"""Change records (.zavisha/changes/<date>-<slug>/), progress log and model choice per stage."""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from .config import WorkshopConfig
+from .profiles import escalate
+from .spec_engine import slugify
+
+WAYS = ("team", "explore", "full")
+STAGES = ("explore", "specify", "plan", "build", "review")
+REVIEW_AFTER_DAYS = 182  # review_by of a new change record: about six months after it was created
+
+_WAY_STAGES = {
+    "team": ("specify", "plan", "build", "review"),
+    "explore": ("explore",),
+    "full": STAGES,
+}
+_STAGE_TIER = {"explore": "explore", "specify": "specify", "plan": "specify", "build": "build",
+               "review": "review_task"}
+# at most 3 fix rounds: rounds 1-2 on the stage tier, round 3 (after 2 failures) one tier up
+_ESCALATE_AFTER = 2
+_WAY_BLOCK = re.compile(r"<!-- way:(\w+) -->\n(.*?)<!-- /way -->\n", re.DOTALL)
+_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+# every code point str.splitlines() splits on
+_LINE_BREAKS = re.compile("[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029|]")
+_PROGRESS_LINE = re.compile(
+    r"^- (?P<time>.+?) \| stage: (?P<stage>.*?) \| task: (?P<task>.*?) \| model: (?P<model>.*?) "
+    r"\| result: (?P<result>.*)$"
+)
+
+
+def _template_path() -> Path:
+    """change.md template: plugins/zavisha/templates/change (vendored lib: <plugin>/templates/change)."""
+    here = Path(__file__).resolve()
+    for base in (here.parents[2], here.parents[2] / "plugins" / "zavisha"):
+        candidate = base / "templates" / "change" / "change.md"
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError("change.md template not found")
+
+
+def _render(template: str, values: dict[str, str], way: str) -> str:
+    text = _WAY_BLOCK.sub(lambda m: m.group(2) if m.group(1) == way else "", template)
+    return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
+
+
+def new_change(root: Path, title: str, way: str, now: datetime, template: Path | None = None) -> Path:
+    """Create .zavisha/changes/<YYYYMMDD>-<slug>/ with change.md and an empty progress.md."""
+    if way not in WAYS:
+        raise ValueError(f"unknown way '{way}'; expected one of {list(WAYS)}")
+    slug = slugify(title)
+    if not slug:
+        raise ValueError("title has no letters or digits to build a name from")
+    base = Path(root) / ".zavisha" / "changes"
+    stem = f"{now:%Y%m%d}-{slug}"
+    directory, n = base / stem, 1
+    while directory.exists():
+        n += 1
+        directory = base / f"{stem}-{n}"
+    text = _render(
+        (template or _template_path()).read_text(encoding="utf-8"),
+        {
+            "title": json.dumps(title, ensure_ascii=False),
+            "way": way,
+            "created": now.replace(microsecond=0).isoformat(),
+            "date": now.date().isoformat(),
+            "review_by": (now.date() + timedelta(days=REVIEW_AFTER_DAYS)).isoformat(),
+            "stages": "[" + ", ".join(_WAY_STAGES[way]) + "]",
+        },
+        way,
+    )
+    directory.mkdir(parents=True)
+    (directory / "change.md").write_text(text, encoding="utf-8", newline="\n")
+    (directory / "progress.md").write_text("", encoding="utf-8", newline="\n")
+    return directory
+
+
+def _one_line(value: str) -> str:
+    return _LINE_BREAKS.sub(" ", value)
+
+
+def log_progress(change_dir: Path, stage: str, task: str, model: str, result: str, now: datetime) -> None:
+    """Append one line to progress.md; task and result are flattened to a single line."""
+    change_dir = Path(change_dir)
+    if not (change_dir / "change.md").is_file():
+        raise ValueError(f"'{change_dir}' is not a change directory (no change.md)")
+    if stage not in STAGES:
+        raise ValueError(f"unknown stage '{stage}'; expected one of {list(STAGES)}")
+    line = (f"- {now.replace(microsecond=0).isoformat()} | stage: {stage} | task: {_one_line(task)} "
+            f"| model: {_one_line(model)} | result: {_one_line(result)}\n")
+    with (Path(change_dir) / "progress.md").open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(line)
+
+
+def read_progress(change_dir: Path) -> list[dict]:
+    """Parsed progress lines (keys time, stage, task, model, result); unparseable lines are skipped."""
+    path = Path(change_dir) / "progress.md"
+    if not path.is_file():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = _PROGRESS_LINE.match(line)
+        if m:
+            rows.append(m.groupdict())
+    return rows
+
+
+def model_for(cfg: WorkshopConfig, stage: str, mechanical: bool = False, failed_rounds: int = 0,
+              final: bool = False) -> str:
+    """Model for a stage per the configured tiers; escalated one tier once 2 rounds have failed
+    (round 3 is the last; after it the human takes over)."""
+    if stage not in STAGES:
+        raise ValueError(f"unknown stage '{stage}'; expected one of {list(STAGES)}")
+    if stage == "build" and mechanical:
+        tier = "build_mechanical"
+    elif stage == "review" and final:
+        tier = "review_final"
+    else:
+        tier = _STAGE_TIER[stage]
+    model = cfg.model_tiers[tier]
+    return escalate(model) if failed_rounds >= _ESCALATE_AFTER else model

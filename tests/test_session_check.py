@@ -100,7 +100,7 @@ def test_guard_self_test_ok_on_repo(zavisha_project):
 
 PS = shutil.which("pwsh") or shutil.which("powershell")
 pytestmark_ps = pytest.mark.skipif(PS is None, reason="no PowerShell available")
-PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy", "diagram"]
+PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy", "diagram", "prototype"]
 
 
 def _run(script, *args, env=None, check=True):
