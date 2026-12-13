@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.8.0]
 
-New plugin `prototype` 0.1.0 (phase 1). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.8.0 and only follow the version: no skill text of theirs changed (their vendored `lib/zavisha_core` gains `prototype.py` and the judge-parser fix below). The `diagram` plugin stays at 0.2.1: its vendored core was synced, but its skills do not change and its owner attestations are pinned to 0.2.1. The four new skills were evaluated (series v0150-prototype): `build` 100%, `guide` 93%, `mockup` 100%, `share` 100% with the skill (0–25% without), no critical failure with the skill; the owner attests them at 0.1.0.
+New plugin `prototype` 0.1.0 (phase 1). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.8.0 and only follow the version: no skill text of theirs changed (their vendored `lib/zavisha_core` gains `prototype.py` and the judge-parser fix below). The `diagram` plugin stays at 0.2.1: its vendored core was synced, but its skills do not change and its owner attestations are pinned to 0.2.1. The four new skills were evaluated (series v0150-prototype): `build` 100%, `guide` 93%, `mockup` 100%, `share` 100% with the skill (0–25% without), no critical failure with the skill; the owner attested all four at 0.1.0.
 ### Added
 
 - Plugin `prototype` 0.1.0: clickable, disposable prototypes as evidence for requirements. It is not `/zavisha:prototype`, the engineer's idea-check.
