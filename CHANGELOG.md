@@ -2,6 +2,32 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.9.0]
+
+The `diagram` plugin moves to 0.3.0 and draws four more diagram types (stage 3). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.0 and only follow the version; the `prototype` plugin moves to 0.1.1 because its vendored `lib/zavisha_core` was synced with the shared core and nothing else of it changed. The `draw`, `import` and `promote` skills of `diagram` changed, so they need a new eval series (paid; the amount is for the owner to approve) and new owner attestations; none has been run yet, and the owner attestations of those three skills stay pinned to 0.2.1 until then.
+### Added
+
+- Four diagram types in `/diagram:draw`, each with its own tables, both audiences (business and technical), `.mmd` and `.drawio` files and pictures as before:
+  - `c4-container`: the `context` tables (`nodes`, `edges`, `groups`) plus a `Technology` column in `nodes` and `edges`; kinds `person`, `container`, `database`, `external`; the system boundary is a group. Mermaid is a `flowchart LR`; the technology shows only in the technical view.
+  - `state-machine`: `states` (`Id | Kind | Name | Audience | Source`, kind `initial`, `state` or `final`) and `transitions` (`From | To | Event | Guard | Audience | Source`); Mermaid `stateDiagram-v2`.
+  - `domain-model`: `concepts` (`Id | Term | Name | Audience | Source`, `Term` is the `TERM-` id of the glossary) and `relations` (`From | To | Verb | Multiplicity | Audience | Source`); Mermaid `classDiagram`; the multiplicity shows only in the technical view.
+  - `sequence`: `participants` (kind `actor` or `system`) and `messages` (`# | From | To | Message | Data | Audience | Source`, `#` is the order); Mermaid `sequenceDiagram`; the data shows only in the technical view. The vertical order of the messages in the `.drawio` is content: a message dragged above another makes `check` fail and `render` refuse, while moving a lifeline sideways is layout.
+  - Ids in `state-machine` and `domain-model` use letters, digits and `_` only (Mermaid does not accept a hyphen there); ids made by import or promote for these two types are slugged with `_`.
+- New check ids: `diagram.state-initial` (exactly one initial state), `diagram.state-reachable` (every state reachable from it), `diagram.state-exit` (every state that is not final has a way out, a final state has none; also run on the business view, where a failure says so), `diagram.glossary-term` (warning: a concept without a `TERM-` id from the glossary of `knowledge/domain.md`), `diagram.message-order` (`#` is 1, 2, 3 without gaps or repeats). The shared checks use each type's own table names in their messages.
+- `/diagram:import` and `/diagram:promote` work for `c4-container`, `state-machine` and `domain-model`, from `.drawio` and `.mmd`; the `.mmd` reader is chosen from the target diagram's type. A box drawn around elements in a type without groups (`state-machine`, `domain-model`) is one `not applied` line and its members are imported as if it were not there; `promote` says how many groups it left out. `sequence` is render only: `import` and `diff` refuse it ("import of sequence diagrams comes in a later stage; change the messages table and render") and `promote --type sequence` is refused.
+- Templates `c4-container.md`, `state-machine.md`, `domain-model.md` and `sequence.md` for `diagram.py new --type`; `core/zavisha_core/diagram_types.py` holds one `TypeSchema` per type (tables, columns, kinds, shapes, edge labels, Mermaid writer and reader).
+
+### Changed
+
+- `diagram_import.diff_view` is split into four steps (groups, nodes, groups missing from the file, edges) that share one small state; no change in behaviour, and the output of `data-flow` and `context` is byte-identical.
+- `render` and `check` read each type's own Mermaid reference (the last rendered `.mmd`) with the type's reader; a sequence diagram uses the sequence writer's reference reader.
+- Skill texts of `draw`, `import` and `promote` know the six types and the new checks. Eval cases: `draw/incomplete` now asks for a type `draw` still does not draw (a BPMN process model, which belongs to `/analyst:process-model`), `draw/hard` is a state machine whose sources leave a dead end that has to become an open question, and `import/incomplete` expects the refusal to import a sequence diagram; the grader of `import/incomplete` matches only a real `import --apply` command. The cards list the six types.
+- The `prototype` plugin 0.1.1 carries the updated vendored `lib/zavisha_core`.
+
+### Documentation
+
+- `docs/development.md` (Diagrams) lists `diagram_types.py`, the tables per type and the new check ids; the backlog item on splitting `diff_view` in the stage 1-2 design is marked done.
+
 ## [1.8.0]
 
 New plugin `prototype` 0.1.0 (phase 1). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.8.0 and only follow the version: no skill text of theirs changed (their vendored `lib/zavisha_core` gains `prototype.py` and the judge-parser fix below). The `diagram` plugin stays at 0.2.1: its vendored core was synced, but its skills do not change and its owner attestations are pinned to 0.2.1. The four new skills were evaluated (series v0150-prototype): `build` 100%, `guide` 93%, `mockup` 100%, `share` 100% with the skill (0–25% without), no critical failure with the skill; the owner attested all four at 0.1.0.
