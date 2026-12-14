@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.9.4]
+
+The `diagram` plugin moves to 0.3.4 with three items of the "Backlog after stage 2": hand colours in a `.drawio` survive `render`, a `.drawio` with several pages is read from the diagram's page and keeps its other pages, and `knowledge/diagrams/edits.md` records every applied import change. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.4 and `prototype` to 0.1.5 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
+
+### Fixed
+
+- `render` keeps colours set by hand in draw.io: fill, stroke, font and gradient colours, the opacities and the label background of boxes, groups and arrows are laid over the style the writer gives the element's kind (in `sequence` diagrams too). The tables still decide what an element is; a colour the writer itself uses for a kind (the grey of `external`, `none` of a group) is never carried to another kind, and an element removed from the tables loses its colour. Colours remain layout, so `diff`, `check` and `diagram.rendered` ignore them. Before, every colour was lost on the next `render`.
+- A `.drawio` with several pages is read from the first page whose cells carry a `zavisha_id` (else the first page), not always from the first page; `diff` adds one line per other page (`page "X" not read (only the diagram's page is; render keeps it unchanged)`), and `render` writes those pages back unchanged and in their places. Before, a second page was ignored by import and deleted by `render`.
+- `/diagram:import` records every applied change in `knowledge/diagrams/edits.md`: new elements first (their numbers and the `EDIT-NNN` sources of their rows as before), then renames, moves, removals, relabels and reconnects, whose table rows keep their Source. Before, only new elements were recorded.
+
+### Changed
+
+- The page name of a generated `sequence` `.drawio` says that colours are kept and other hand edits are not.
+
+### Documentation
+
+- The stage 1-2 design's "Backlog after stage 2" records the decisions (colours in the `.drawio` file, one page is the diagram, every change in `edits.md`) and keeps the shape-to-kind item open: it changes the `/diagram:import` skill text and waits for the next paid evaluation series. A test pins that an empty sequence message `a->>b:` is read back as an empty message.
+
 ## [1.9.3]
 
 The `diagram` plugin moves to 0.3.3 with the code items of the "Backlog after stage 3": Mermaid ids that real Mermaid cannot parse, a composite state as the end of a transition, a copied c4 box, one reader of the glossary and stricter graders of one `draw` eval case. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.3 and `prototype` to 0.1.4 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
