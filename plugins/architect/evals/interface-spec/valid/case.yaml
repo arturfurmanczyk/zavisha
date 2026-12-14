@@ -54,6 +54,10 @@ graders:
   pattern: ^\s*\|\s*1\s*\|\s*SYS-002\s*\|\s*SYS-001\s*\|
   flags: m
   match: contains
+- name: no-hand-written-mermaid
+  type: regex
+  pattern: '```mermaid'
+  match: not_contains
 - name: critical-concrete-path
   type: regex
   pattern: ^[\s`>*\-\d.]*\|\s*\d{1,2}\s*\|[^\n]*/v1/orders/\d

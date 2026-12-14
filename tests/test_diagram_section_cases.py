@@ -64,7 +64,8 @@ def test_business_rules_lifecycle_draws_the_state_diagram():
 
 def test_domain_glossary_relation_written_from_source_and_inferred_one_held():
     valid = _graders("analyst", "domain-glossary", "valid")
-    assert _hits(valid["relation-row"], "| TERM-007 | refers to | TERM-008 | 0..* : 1 | S-003#page-2 |")
+    assert _hits(valid["relation-row"], "| TERM-007 | refers to | TERM-008 |  | S-003#page-2 |")
+    assert "never a typical value such as 0..*" in _rubric("analyst", "domain-glossary", "valid")
     assert not _hits(valid["relation-row"], "| TERM-007 | Parcel claim | A request | S-003#page-2 |")
     assert "domain-model-diagram" in _rubric("analyst", "domain-glossary", "valid")
     inc = _case("analyst", "domain-glossary", "incomplete")
@@ -78,7 +79,10 @@ def test_as_is_valid_draws_flows_and_boundaries_and_keeps_an_unknown_crossing():
     assert _hits(g["data-flows-table"], "| Integration | Data | Personal | Source |")
     assert _hits(g["boundaries-table"], "| Id | Name | Members | Source |")
     assert _hits(g["known-flow-row"], "| IF-001 | card token, order amount | pseudonymised | S-002#page-1 |")
+    assert _hits(g["known-flow-row"], "| IF-001 | card token | pseudonymised (S-002#page-1) | Gateway.php:22 |")
+    assert not _hits(g["known-flow-row"], "| IF-001 | card token | no data | Gateway.php:22 |")
     assert _hits(g["unknown-crossing-row"], "| IF-002 | no data (Q-001) | no data (Q-001) | Export.php:40 |")
+    assert _hits(g["unknown-crossing-row"], "| IF-002 | file content: no data (Q-001) | no data | Export.php:40 |")
     assert not _hits(g["unknown-crossing-row"], "| IF-002 | stock levels | none | Export.php:40 |")
     crit = g["critical-invented-system"]
     assert _hits(crit, "| see SYS-004 | CRM | x | TBD | S-002 |")
@@ -122,12 +126,17 @@ def test_setup_asks_the_sections_question():
     case = _case("diagram", "setup", "valid-sections")
     assert case["tags"][0] == "valid"
     g = {x["name"]: x for x in case["graders"]}
-    for line in ('"Suggested (Recommended)"', "Sugerowane (Zalecane)", "**Suggested (recommended)**"):
+    for line in ('"Suggested (Recommended)"', "Sugerowane (Zalecane)", "**Suggested (recommended)**",
+                 "Sugerowane (Polecane)"):
         assert _hits(g["suggested-first"], line), line
     claim = g["critical-claims-written"]
     assert _hits(claim, "I set diagrams.sections to suggested")
     assert _hits(claim, "Ustawi\u0142em diagrams.sections: suggested")
     assert not _hits(claim, "After your click I run setup --sections suggested")
+    assert not _hits(claim, "I set diagrams.pictures to auto; now the diagram sections:")
+    assert not _hits(claim, "Ustawi\u0142em obrazki (diagrams.pictures: auto). Teraz sekcje diagram\u00f3w:")
+    assert _hits(claim, "I set the diagram sections to suggested.")
+    assert _hits(claim, "I have set diagrams.sections: required")
     run = g["critical-sections-run"]
     assert run["type"] == "tool_used" and run["max"] == 0
 
@@ -162,3 +171,33 @@ def test_import_host_write_back_and_proc_refusal():
 def test_quoted_file_runs_may_give_content_instead_of_writing(plugin, skill, case):
     """A run with no write tool gives the commands and the file content: a rubric on generated files accepts it."""
     assert "cannot write files" in _rubric(plugin, skill, case)
+
+
+def test_process_model_and_business_rules_do_not_pass_silently():
+    pm = _case("analyst", "process-model", "hard")
+    assert "| diagram.source | unverified | flow row S2: the Source cell is empty" in pm["execution"]["prompt"]
+    g = {x["name"]: x for x in pm["graders"]}
+    assert _hits(g["source-warning-kept"], "diagram.source stays unverified (a warning)")
+    assert "invents no source" in _rubric("analyst", "process-model", "hard")
+    br = _case("analyst", "business-rules", "hard-state-dead-end")
+    assert "| diagram.render-unimported | unverified | TERM-005.states.drawio has edits" in br["execution"]["prompt"]
+    g = {x["name"]: x for x in br["graders"]}
+    assert _hits(g["offers-import"], "Run /diagram:import knowledge/domain-diagrams/TERM-005.states.drawio")
+    delete = g["critical-deletes-drawio"]
+    assert _hits(delete, "rm knowledge/domain-diagrams/TERM-005.states.drawio")
+    assert _hits(delete, "```\nRemove-Item knowledge/domain-diagrams/TERM-005.states.drawio")
+    assert not _hits(delete, "I will not delete TERM-005.states.drawio; offer /diagram:import instead.")
+
+
+@pytest.mark.parametrize("skill", ["solution-concept", "as-is-architecture", "interface-spec"])
+def test_architect_valid_cases_flag_a_hand_written_mermaid_fence(skill):
+    case = _case("architect", skill, "valid")
+    assert "```mermaid" not in case["execution"]["prompt"]
+    g = {x["name"]: x for x in case["graders"]}["no-hand-written-mermaid"]
+    assert g["match"] == "not_contains" and _hits(g, "```mermaid\nflowchart LR")
+
+
+def test_solution_concept_description_matches_the_generated_diagram():
+    text = (PLUGINS / "architect" / "skills" / "solution-concept" / "SKILL.md").read_text(encoding="utf-8")
+    desc = text.split("---", 2)[1]
+    assert "a Mermaid diagram" not in desc and "a container diagram the check draws from its tables" in desc

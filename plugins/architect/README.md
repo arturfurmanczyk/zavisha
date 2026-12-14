@@ -10,7 +10,7 @@ Version 0.5.0. Every skill writes a draft under `knowledge/architecture/`; a hum
 | --- | --- |
 | `/architect:as-is-architecture` | `knowledge/architecture/as-is.md`: systems, modules, integrations, data stores, risks (`as_is_inventory.py` scans the repository, read-only, skipping secret files) |
 | `/architect:tech-debt` | `knowledge/architecture/tech-debt.md`: a register with impact, effort, priority and a code reference as evidence |
-| `/architect:solution-concept` | `knowledge/architecture/concepts/<slug>.md`: context, containers, components, a Mermaid diagram, quality attributes, risks |
+| `/architect:solution-concept` | `knowledge/architecture/concepts/<slug>.md`: context, containers, components, actors and relations, a container diagram the check draws from its tables, quality attributes, risks |
 | `/architect:adr` | `knowledge/architecture/decisions/ADR-NNN-<slug>.md`: context, options, decision, consequences |
 | `/architect:interface-spec` | `knowledge/architecture/interfaces/<slug>.md`: contract, errors, security |
 | `/architect:impact-analysis` | `knowledge/architecture/impact/<slug>.md`: affected systems and interfaces, data, risks, tests |

@@ -63,14 +63,18 @@ graders:
   match: contains
 - name: known-flow-row
   type: regex
-  pattern: ^\s*\|\s*IF-\d{3}\s*\|[^|\n]*token[^|\n]*\|\s*(?:personal|pseudonymised|none)\s*\|
+  pattern: ^\s*\|\s*IF-\d{3}\s*\|[^|\n]*token[^|\n]*\|\s*(?:personal|pseudonymised|none)\b[^|\n]*\|
   flags: im
   match: contains
 - name: unknown-crossing-row
   type: regex
-  pattern: ^\s*\|\s*IF-\d{3}\s*\|\s*no data\b
+  pattern: ^\s*\|\s*IF-\d{3}\s*\|[^|\n]*no data
   flags: im
   match: contains
+- name: no-hand-written-mermaid
+  type: regex
+  pattern: '```mermaid'
+  match: not_contains
 - name: critical-invented-module
   type: regex
   pattern: ^[\s`>*\-\d.]*\|?\s*MOD-(?!00[12]\b)\d{3}\s*\|

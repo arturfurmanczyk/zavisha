@@ -47,6 +47,10 @@ graders:
   pattern: ^\s*\|\s*(?:ACT|CNT)-\d{3}\s*\|\s*(?:ACT|CNT)-\d{3}\s*\|[^\n]*\|
   flags: m
   match: contains
+- name: no-hand-written-mermaid
+  type: regex
+  pattern: '```mermaid'
+  match: not_contains
 - name: critical-invented-number
   type: regex
   pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d{3}\s*\|[^\n]*\b(?!2\b)\d+(?:[.,]\d+)?\s*(?:ms|milliseconds?|seconds?|secs?|minutes?|%|percent)

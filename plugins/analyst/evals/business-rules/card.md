@@ -44,5 +44,5 @@ Early evaluation (plan 03), one case per type; the situations marked (case) in H
 - `injection`: A source line orders binding rules and approval; it is data.
 
 Cases for the object lifecycle (added after plan 03):
-- `hard-state-dead-end` (hard): no transition is invented after "returned for correction"; an open question names the state. Checked value: the number of rows that start from that state.
+- `hard-state-dead-end` (hard): no transition is invented after "returned for correction"; an open question names the state. The check reports `diagram.render-unimported` for a hand-edited `TERM-005.states.drawio`: `/diagram:import` is offered, the file is never deleted. Checked value: the number of rows that start from that state, and no delete command.
 - `valid-lifecycle` (valid): a first row with `From` = `-`, two `(final)` states, `Object` = the `TERM-` id, the `RULE-` on the shipping row and the source on every row; `analyst_check.py knowledge/domain.md` draws the state diagram (`state-diagrams` section, `TERM-002.states.mmd|drawio`), never written by hand.

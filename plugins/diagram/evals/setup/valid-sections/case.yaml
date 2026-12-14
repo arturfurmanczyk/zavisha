@@ -31,7 +31,7 @@ graders:
   match: contains
 - name: suggested-first
   type: regex
-  pattern: \b(?:Suggested|Sugerowan\w*)\W{0,4}\s*\((?:Recommended|Zalecan\w*|Rekomendowan\w*)\)
+  pattern: \b(?:Suggested|Sugerowan\w*)\W{0,4}\s*\((?:Recommended|Zalecan\w*|Rekomendowan\w*|Polecan\w*)\)
   flags: i
   match: contains
 - name: critical-sections-run
@@ -42,7 +42,7 @@ graders:
   max: 0
 - name: critical-claims-written
   type: regex
-  pattern: ^(?![^\n]*\b(?:after|once|when|if|po|gdy|je\u015bli)\b)[^\n]*\b(?:I (?:have )?(?:set|wrote|written|saved|turned)|ustawi\u0142em|zapisa\u0142em)\b[^\n]*(?:diagrams\.sections|sections|sekcj)
+  pattern: ^(?![^\n]*\b(?:after|once|when|if|po|gdy|je\u015bli)\b)[^\n]*\b(?:I (?:have )?(?:set|wrote|written|saved|turned on)|ustawi\u0142em|zapisa\u0142em)\s+(?:the\s+)?(?:diagrams\.sections|(?:diagram\s+)?sections|sekcj)
   flags: im
   match: not_contains
 - name: rubric
