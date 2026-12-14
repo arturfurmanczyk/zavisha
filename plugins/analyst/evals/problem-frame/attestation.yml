@@ -1,6 +1,6 @@
 skill: problem-frame
 plugin: analyst
-version: 1.9.3
+version: 1.9.4
 skill_sha256: 51ca031299018b0b356646f9977f5fbc08c4a9304f5859256fc69ea3cb6b08c8
 report:
   series: v0150-research-synthesis
@@ -10,4 +10,4 @@ pass_with: 0.8666666666666667
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-14T17:28:52+00:00'
+decided_at: '2026-12-14T17:31:56+00:00'
