@@ -107,7 +107,7 @@ a draft that a human approves.
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
-- Register written and the check passes: `/analyst:interview-plan` (recommended) or `/analyst:user-stories`.
+- Register written and the check passes: `/analyst:gaps` (recommended: the gap list says who in the register can close each gap and proposes the next sessions), `/analyst:interview-plan` (when the next conversation is already known) or `/analyst:user-stories`.
 - A check failed: fix the file and run `/analyst:stakeholders` again.
 - Ready for review: `/analyst:artifact-review`, then `/zavisha:gate` and `/zavisha:approve`.
 
