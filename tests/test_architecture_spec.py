@@ -66,6 +66,9 @@ def test_template_tables_and_blocks():
     assert "| ID | Module | Path | Kind | Depends on | Source |" in text("as-is-architecture")
     assert "| ID | Item | Location | Impact | Effort | Evidence | Priority |" in text("tech-debt")
     assert text("interface-spec").count("```yaml") == 1
+    assert "| Id | Kind | Name | Source |" in text("interface-spec")
+    assert "| # | From | To | Message | Data | Source |" in text("interface-spec")
+    assert text("interface-spec").count("```mermaid") == 0  # the diagram section is generated: no data yet
 
 
 def test_id_re_new_prefixes():

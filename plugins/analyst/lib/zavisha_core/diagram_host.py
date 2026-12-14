@@ -342,13 +342,14 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
 
 # --- the check ---------------------------------------------------------------------------------------
 
-def _drawio_current(path: Path, expected: str) -> bool:
-    """Same content as `expected` (positions are free) and the same host marker."""
+def _drawio_current(path: Path, expected: str, ordered: bool = False) -> bool:
+    """Same content as `expected` (positions are free; with `ordered`, a sequence diagram's, the message order is
+    content) and the same host marker."""
     existing = _read_lf(path)
     if existing is None:
         return False
     try:
-        if not same_content(read_drawio(existing), read_drawio(expected)):
+        if not same_content(read_drawio(existing), read_drawio(expected), ordered):
             return False
         want = ET.fromstring(expected).get(HOST_MARKER)
         return ET.fromstring(existing).get(HOST_MARKER) == want
@@ -375,14 +376,17 @@ def section_current(art: Artifact, root: Path) -> list[CheckResult]:
     if kept:  # a warning also under `required`: the hand-written section is still valid
         return [_result(SECTION_CHECK, CheckStatus.UNVERIFIED, kept, art.path)]
     stale = []
+    diagrams = adapter_for(art).diagrams(art, root)
+    ordered = {hd.files_base.with_name(f"{hd.files_base.name}{suffix}.drawio") for hd in diagrams
+               if SCHEMAS[hd.diagram.type].ordered_edges for _, suffix in _views(hd)}
     for p, content in files.items():
         if p.suffix == ".drawio":
-            if not _drawio_current(p, content):
+            if not _drawio_current(p, content, p in ordered):
                 stale.append(p.name)
         elif _read_lf(p) != content:
             stale.append(p.name)
     text = art.path.read_bytes().decode("utf-8")
-    for section in dict.fromkeys(hd.section for hd in adapter_for(art).diagrams(art, root) if hd.section):
+    for section in dict.fromkeys(hd.section for hd in diagrams if hd.section):
         found = _section_re(section).search(text)
         expected = _section_re(section).search(new_text)
         if found is None:
@@ -867,3 +871,178 @@ class ConceptAdapter:
 
 
 register(ConceptAdapter())
+
+
+# --- interface-spec (knowledge/architecture/interfaces/<slug>.md) ------------------------------------
+
+_PARTICIPANT_KINDS = {"actor": "actor", "system": "system", "provider": "system"}  # host Kind -> sequence kind
+_PARTICIPANT_IDS = {"actor": re.compile(r"^(?:ROLE|ACT)-\d+$"), "system": re.compile(r"^SYS-\d+$"),
+                    "provider": re.compile(r"^SYS-\d+$")}
+_PARTICIPANT_ID_TEXT = {"actor": "a ROLE- or ACT- id", "system": "a SYS- id", "provider": "a SYS- id"}
+_UNFILLED = re.compile(r"^(?:[A-Z]+-NNN|<.*)$")
+_CONTRACT_BLOCK = re.compile(r"```ya?ml[ \t]*\r?\n(.*?)```", re.DOTALL)
+_NAME_BEFORE = r"(?<![\w/{}-])"  # an operation name is not part of a longer word or path
+_NAME_AFTER = r"(?![\w/{}-]|\.\w)"
+
+
+def contract_operations(contract_section: str) -> list[str]:
+    """Names of the operations of the one YAML block of an interface spec's `contract` section, in document order
+    (none when there is not exactly one block or it does not parse as a mapping). OpenAPI: every `operationId` and
+    every `METHOD /path` (method in upper case) under `paths`. AsyncAPI 2.x: every channel name and every
+    `operationId` of its `publish`/`subscribe`; 3.x: every key of `operations` (the operation id) and every channel
+    key and `address`."""
+    import yaml  # the contract's own reader (architecture_checks); loaded only for interface specs
+
+    from .architecture_checks import HTTP_METHODS  # lazy: architecture_checks imports this module
+
+    blocks = _CONTRACT_BLOCK.findall(contract_section)
+    try:
+        doc = yaml.safe_load(blocks[0]) if len(blocks) == 1 else None
+    except yaml.YAMLError:
+        doc = None
+    if not isinstance(doc, dict):
+        return []
+
+    def mapping(value) -> dict:
+        return value if isinstance(value, dict) else {}
+
+    names: list[str] = []
+    if doc.get("openapi") is not None:
+        for route, item in mapping(doc.get("paths")).items():
+            for method, op in mapping(item).items():
+                if str(method).lower() in HTTP_METHODS:
+                    names.append(f"{str(method).upper()} {route}")
+                    if mapping(op).get("operationId"):
+                        names.append(str(op["operationId"]))
+    elif doc.get("asyncapi") is not None:
+        for channel, item in mapping(doc.get("channels")).items():
+            names.append(str(channel))
+            if mapping(item).get("address"):
+                names.append(str(item["address"]))
+            for action in ("publish", "subscribe"):
+                op = mapping(mapping(item).get(action))
+                if op.get("operationId"):
+                    names.append(str(op["operationId"]))
+        names += [str(key) for key in mapping(doc.get("operations"))]
+    return list(dict.fromkeys(n for n in names if n.strip()))
+
+
+def names_operation(message: str, operations: list[str]) -> bool:
+    """`message` names one of `operations` as a whole word: an operation id or channel name not inside a longer one,
+    a `METHOD /path` with the method in any case and the path exactly."""
+    for op in operations:
+        method, _, route = op.partition(" ")
+        if route.startswith("/") and method.isalpha():
+            pattern = rf"(?<![A-Za-z])(?i:{method})\s+{re.escape(route)}{_NAME_AFTER}"
+        else:
+            pattern = rf"{_NAME_BEFORE}{re.escape(op)}{_NAME_AFTER}"
+        if re.search(pattern, message):
+            return True
+    return False
+
+
+class InterfaceAdapter:
+    """`knowledge/architecture/interfaces/<slug>.md`: one `sequence` diagram (key `interface`, section `diagram`,
+    files `<slug>.business|tech.mmd|drawio` beside the host). The `participants` rows are lifelines in table order
+    (`actor` an actor, `system` and `provider` a system); the `flow` rows are the messages in table order (`#` the
+    order, Message the text, Data shown in the technical view). The tables have no Audience column: every row is in
+    both views. Nothing is drawn while `flow` has no rows. A participant `Id` cites an id defined elsewhere in
+    `knowledge/` (`actor`: a `ROLE-` of the domain or an `ACT-` of a concept; `system`, `provider`: a `SYS-`); the
+    participants table defines nothing (`knowledge_checks.REFERENCE_TABLES`)."""
+    host_type = "interface-spec"
+
+    @staticmethod
+    def _tables(path: Path) -> tuple[list, list]:
+        """(participants, flow): real rows, the template's placeholder rows left out."""
+        participants = [r for r in _real_rows(path, "participants") if not _UNFILLED.match(_plain(r.cells[0]))]
+        flow = [r for r in table_rows(path, "flow") if r.cells and not is_placeholder(r)
+                and not any(_UNFILLED.match(_cell(r, c)) for c in ("from", "to"))]
+        return participants, flow
+
+    def checks(self, art: Artifact, root: Path) -> list[CheckResult]:
+        """`diagram.participant`: a participant's Kind is `actor`, `system` or `provider`, its Id fits the kind, and
+        no Id is listed twice. `diagram.provider`: exactly one provider (none is fine while the flow is empty).
+        `diagram.flow-endpoint`: a message's From and To are participants. `diagram.contract-operation` (a warning):
+        a message to the provider names an operation of the contract (`contract_operations`). Nothing while the
+        tables have no such rows."""
+        path = art.path
+        participants, flow = self._tables(path)
+        out: list[CheckResult] = []
+        if participants:
+            bad, seen = [], set()
+            for r in participants:
+                pid, kind = _plain(r.cells[0]), _cell(r, "kind").lower()
+                if kind not in _PARTICIPANT_KINDS:
+                    bad.append(_result("diagram.participant", CheckStatus.FAILED, f"participant {pid}: Kind "
+                                       f"'{_cell(r, 'kind')}' is not actor, system or provider", f"{path}:{r.line}"))
+                elif not _PARTICIPANT_IDS[kind].match(pid):
+                    bad.append(_result("diagram.participant", CheckStatus.FAILED, f"participant {pid}: Kind {kind} "
+                                       f"needs {_PARTICIPANT_ID_TEXT[kind]}", f"{path}:{r.line}"))
+                if pid in seen:
+                    bad.append(_result("diagram.participant", CheckStatus.FAILED, f"participant {pid} is listed "
+                                       "twice; keep one row", f"{path}:{r.line}"))
+                seen.add(pid)
+            out += bad or [_result("diagram.participant", CheckStatus.PASSED,
+                                   "every participant is an actor, system or provider with a fitting id", path)]
+        providers = [r for r in participants if _cell(r, "kind").lower() == "provider"]
+        if len(providers) > 1:
+            out.append(_result("diagram.provider", CheckStatus.FAILED, "more than one provider ("
+                               f"{', '.join(_plain(r.cells[0]) for r in providers)}); exactly one participant offers "
+                               "this interface", f"{path}:{providers[1].line}"))
+        elif flow and not providers:
+            out.append(_result("diagram.provider", CheckStatus.FAILED, "no provider among the participants; mark the "
+                               "system that offers this interface as provider", path))
+        elif providers:
+            out.append(_result("diagram.provider", CheckStatus.PASSED, "one provider", path))
+        if flow:
+            known = {_plain(r.cells[0]) for r in participants}
+            bad = [_result("diagram.flow-endpoint", CheckStatus.FAILED, f"message {_cell(r, '#')} "
+                           f"{_cell(r, 'from')} -> {_cell(r, 'to')}: '{end}' is not a participant of this interface",
+                           f"{path}:{r.line}")
+                   for r in flow for end in dict.fromkeys((_cell(r, "from"), _cell(r, "to"))) if end not in known]
+            out += bad or [_result("diagram.flow-endpoint", CheckStatus.PASSED,
+                                   "every message joins participants of this interface", path)]
+        if len(providers) == 1:
+            provider = _plain(providers[0].cells[0])
+            calls = [r for r in flow if _cell(r, "to") == provider]
+            if calls:
+                operations = contract_operations(art.sections.get("contract", ""))
+                warn = [_result("diagram.contract-operation", CheckStatus.UNVERIFIED, f"message {_cell(r, '#')} "
+                                f"to the provider {provider}: '{_cell(r, 'message')}' names no operation of the "
+                                "contract; name its operationId or METHOD /path", f"{path}:{r.line}")
+                        for r in calls if not names_operation(_cell(r, "message"), operations)]
+                out += warn or [_result("diagram.contract-operation", CheckStatus.PASSED,
+                                        "every message to the provider names an operation of the contract", path)]
+        return out
+
+    def diagrams(self, art: Artifact, root: Path) -> list[HostDiagram]:
+        path = art.path
+        participants, flow = self._tables(path)
+        schema = SCHEMAS["sequence"]
+        taken: set[str] = set()
+        ids: dict[str, str] = {}
+        refs: dict[str, RowRef] = {}
+        nodes = []
+        if flow:  # no message yet: nothing is drawn (the section says no data yet)
+            for r in participants:
+                pid = _plain(r.cells[0])
+                if pid in ids:
+                    continue
+                ids[pid] = diagram_id(pid, schema, taken)
+                kind = _cell(r, "kind").lower()
+                nodes.append(Node(ids[pid], _PARTICIPANT_KINDS.get(kind, kind), _cell(r, "name") or pid, "", "all",
+                                  _cell(r, "source"), r.line))
+                refs[ids[pid]] = RowRef("participants", pid, r.line)
+        edges = []
+        seen: dict[str, int] = {}
+        for r in flow:
+            src, dst = _cell(r, "from"), _cell(r, "to")
+            a, b = ids.get(src, src), ids.get(dst, dst)  # an unknown end keeps its raw id (checks fail it first)
+            edges.append(Edge(a, b, _cell(r, "message"), _cell(r, "data"), "", "all", _cell(r, "source"), r.line,
+                              order=_cell(r, "#")))
+            refs[edge_ref_key(a, b, seen)] = RowRef("flow", _cell(r, "#"), r.line)
+        d = Diagram("sequence", nodes, edges, [], path)
+        return [HostDiagram("interface", d, refs, path.parent / path.stem, True, "diagram", "")]
+
+
+register(InterfaceAdapter())

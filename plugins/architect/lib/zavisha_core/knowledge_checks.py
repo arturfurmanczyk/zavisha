@@ -30,9 +30,10 @@ REFERENCE_DIRS = ("specs", "openspec")
 LAYER_FILES = ("product", "domain", "architecture")
 # (`<folder>/<file name>`, section) of tables whose first column cites an ID defined elsewhere (`<folder>/*`: every
 # file of the folder): domain `relations` starts with `From` (a glossary TERM-), `data-flows` with `Integration` (an
-# IF- of the `integrations` table), a solution concept's `relations` with `From` (a CNT- or ACT- of the concept).
+# IF- of the `integrations` table), a solution concept's `relations` with `From` (a CNT- or ACT- of the concept), an
+# interface spec's `participants` with `Id` (a SYS- of the architecture, a ROLE- of the domain or an ACT- of a concept).
 REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architecture/as-is.md", "data-flows"),
-                              ("concepts/*", "relations")})
+                              ("concepts/*", "relations"), ("interfaces/*", "participants")})
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
