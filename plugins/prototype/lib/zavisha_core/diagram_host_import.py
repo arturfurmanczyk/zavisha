@@ -1,7 +1,9 @@
 """`/diagram:import` of a file the check script drew from a host: edits written back into the host's own rows.
 
-`host_of` reads the marker a generated file carries (`%% zavisha-host: <path>#<key>` on the first line of a `.mmd`,
-the `zavisha-host` attribute of a `.drawio`'s `<mxfile>`). The difference is the standalone one (`diff_view` of the
+`host_of` reads the marker a generated file carries (`%% zavisha-host: <path>#<key>` on the first line of a `.mmd`;
+for a `.drawio` the `zavisha-host` attribute of `<mxfile>`, else the `zavisha-host:` id of its first `<diagram>` page,
+which draw.io Desktop keeps when it rebuilds `<mxfile>` on save); a file with neither is found by its place and name
+(`located_host`), confirmed through the host's adapter. The difference is the standalone one (`diff_view` of the
 host diagram's model); `plan_host_difference` says, change by change, where the host holds that fact:
 
 - a name defined in the host row is renamed there (a container, actor, data store, a system the file defines
@@ -12,7 +14,10 @@ host diagram's model); `plan_host_difference` says, change by change, where the 
 - a new edge is a new relation row of the host (`domain.md#relations` or `#states`, the concept's `relations`, the
   as-is `integrations` with a new `IF-NNN` and its `data-flows` row) with `Source: EDIT-NNN` and an entry in the one
   register of diagram edits, `knowledge/diagrams/edits.md`;
-- any other change (a removed or reconnected edge, a new box, a moved box) has no host row to go to: listed, left out.
+- a new box of a kind the host has a table for is a new row (the next free id, its other cells `TBD`,
+  `Source: EDIT-NNN`); a box whose fact lives outside the host (a `SYS-` system, a glossary term) is listed;
+- any other change (a removed or reconnected edge, a moved box, a group change) has no host row to go to: listed,
+  never written. While any change is listed, the import is not recorded, so render keeps protecting the file.
 
 Files of a host whose diagrams are export only are refused (`refusal`): `PROC-NNN.*` (the flow table; `.bpmn`
 import comes later) and the interface `sequence`. Standard library only.
@@ -454,7 +459,7 @@ def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, so
     listed = [_result(CHECK, CheckStatus.SKIPPED, f"not written: {e.detail}", host) for e in edits if not e.written]
     written = [e for e in edits if e.written]
     if not written:
-        return listed + [_result(CHECK, CheckStatus.PASSED, f"0 change(s) written{_held(len(listed))}", host)]
+        return listed + [_result(CHECK, CheckStatus.PASSED, f"0 change(s) written{_held(len(listed), source_file)}", host)]
     adds = [e for e in written if e.rows]
     try:
         text = _decode(host)
@@ -483,7 +488,7 @@ def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, so
     if error:
         return fail(f"cannot write: {error}")
     message = f"{len(written)} change(s) written into {host.name}" + (
-        _held(len(listed)) if listed else "") + (
+        _held(len(listed), source_file) if listed else "") + (
         f"; new draft version {reopened}" if reopened else "")
     return listed + [_result(CHECK, CheckStatus.PASSED, message, host)]
 
@@ -496,10 +501,17 @@ def _template_row(line: str) -> bool:
                             or any(c.startswith("Example:") for c in cells[1:3]))
 
 
-def _held(listed: int) -> str:
-    """The end of the summary when changes were listed: the file stays protected until the tables show them."""
-    return (f"; {listed} listed change(s) not written: make them in the tables (render then accepts the file) or "
-            "delete the .drawio to discard them") if listed else ""
+def _held(listed: int, file: str) -> str:
+    """The end of the summary when changes were listed, naming the imported `file`: a `.drawio` stays protected until
+    the tables show them; a `.mmd` is not protected, the next check draws it again without them."""
+    if not listed:
+        return ""
+    name = Path(file).name
+    if name.lower().endswith(".drawio"):
+        what = f"make them in the tables (render then accepts {name}) or delete {name} to discard them"
+    else:
+        what = f"make them in the tables; the next check draws {name} again without them"
+    return f"; {listed} listed change(s) not written: {what}"
 
 
 def _write_edits(text: str, edits: list[HostEdit], sources: dict[int, str]) -> str:

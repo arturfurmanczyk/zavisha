@@ -6,7 +6,9 @@ description: Zavisha workshop (the user may write Zawisza). Add domain terms to 
 # Build the domain glossary
 
 Result: new `TERM-` rows in the `glossary` section of `knowledge/domain.md`, each with a definition from a
-source and a reference.
+source and a reference; `relations` rows between terms when a source states them or the user confirmed them; the
+generated `domain-model-diagram` section and its files `knowledge/domain-diagrams/domain-model.mmd|drawio`, drawn
+by `analyst_check.py`.
 
 ## 0. Read the rules first
 
@@ -71,6 +73,37 @@ For every term, find where a source defines or clearly explains it.
 - **IDs.** `TERM-NNN`; the next number is the highest `TERM` in all of `knowledge/` plus one. The table is
   `ID | Term | Definition | Source`.
 
+### Relations between terms (the domain model)
+
+The `relations` section of `knowledge/domain.md` says how terms relate, one row per relation:
+`From | Verb | To | Multiplicity | Source`. `From` and `To` are `TERM-` ids of the glossary, `Verb` is a short verb
+phrase ("places"), `Multiplicity` is `<from> : <to>` (for example `1 : 0..*`) or empty.
+
+- **A relation a source states** (a definition that says what an order belongs to) is written with that reference
+  in `Source`.
+- **A relation you infer from the definitions**, which no source states: propose it, do not write it yet. Ask once
+  through `chain.py ask`, listing the proposed relations in the question, with the default "no data / to be agreed".
+  An inferred relation is written only after the user confirms it (`--origin user`), with `Source` `ASSUMPTION` plus
+  the `A-NNN` of that answer. When the answer is the default (always in `defaults` mode), or when `ask` is refused,
+  write none of them and add one open question that lists them.
+- A multiplicity the sources do not give and the user did not confirm stays empty; never fill it with a typical one.
+
+**The domain model diagram.** `analyst_check.py` also draws the diagram: after the lint of `knowledge/domain.md`
+passes, it draws the `relations` rows as a class diagram of the terms they name (only those terms: a large glossary
+is not drawn whole) into the generated `domain-model-diagram` section and the files
+`knowledge/domain-diagrams/domain-model.mmd` and `.drawio` (plus PNG and SVG pictures when `diagrams.pictures` is
+on). With no relation yet the section says `No data yet.` Never edit the diagram by hand: change the `relations`
+rows and run the check again, or edit the `.drawio` in draw.io and bring the edit back with `/diagram:import` (a new
+arrow becomes a new `relations` row with `Source: EDIT-NNN`; a renamed term is not written there, it is renamed here,
+in the glossary). Read its rows this way:
+
+- `diagram.section-current`: the section or the files differ from the table; run the check again. A warning when
+  `diagrams.sections` is `suggested` (the default, also when the key is missing) that does not block approval; under
+  `required` it fails; under `off` nothing is drawn or reported.
+- `diagram.edge-endpoints`: a relation names a `TERM-` that is not in the glossary. Add the term or fix the id.
+- `diagram.render-unimported`: a `.drawio` holds hand edits that are not in the tables yet; nothing was drawn.
+  Offer `/diagram:import` for that file; never delete it yourself.
+
 ## 3. Check
 
 ```
@@ -95,6 +128,8 @@ End with "What next": one line on where the work stands, the recommended next co
 - Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never define a term from your own knowledge; no definition in the sources means a question.
+- Never write an inferred relation the user has not confirmed, and never edit the generated diagram section or its
+  files by hand.
 - Never add a term whose normalised form already exists, and never split a synonym into its own row.
 - Never write a personal name; quote sources as they are and choose another fragment if a quote carries a name.
 - Never ask the user a question about the content except through `chain.py ask`.

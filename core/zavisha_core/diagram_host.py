@@ -7,7 +7,9 @@ existing Mermaid and draw.io writers, the host's generated section and the pictu
 compares (it writes nothing). Both honour `diagrams.sections` (`diagram_pictures.sections_mode`).
 
 Every generated file names its host: the first line of a `.mmd` is `%% zavisha-host: <path from root>#<key>`, the
-`<mxfile>` of a `.drawio` carries the attribute `zavisha-host="<path from root>#<key>"`. Their notes say the check
+`<mxfile>` of a `.drawio` carries the attribute `zavisha-host="<path from root>#<key>"` and its first `<diagram>` page
+the id `zavisha-host:<path from root>#<key>` (draw.io Desktop may drop the `<mxfile>` attribute on save but keeps the
+page id); import falls back to the file's place and name when both are gone. Their notes say the check
 script wrote them and name `/diagram:import` only where it takes the file back (`importable`); `diagram_host_import`
 writes such edits into the host rows, and `render_host` keeps a `.drawio` whose edits were never imported.
 

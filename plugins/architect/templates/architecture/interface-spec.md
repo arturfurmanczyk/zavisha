@@ -37,8 +37,9 @@ system that offers this interface. The ids are cited here, not defined.
 ## Flow
 
 The messages in order, one row per arrow of the diagram. `#` numbers them 1, 2, 3 ... `From` and `To` cite an `Id` of
-the participants table. A message to the provider names an operation of the contract: its `operationId` or
-`METHOD /path` (AsyncAPI: an operation or channel name).
+the participants table. A message to the provider names an operation of the contract as written there: its
+`operationId` or `METHOD /path` with the contract's own path (for example `/orders/{id}`; a concrete path such as
+`/orders/123` matches no operation). AsyncAPI: an operation or channel name.
 
 | # | From | To | Message | Data | Source |
 |---|------|----|---------|------|--------|

@@ -546,3 +546,17 @@ def test_approved_host_becomes_a_draft(tmp_path, capsys):
     assert code == 0 and "new draft version 1.1" in out, out
     text = path.read_text(encoding="utf-8")
     assert re.search(r"(?m)^status: draft$", text) and re.search(r'(?m)^version: "1.1"$', text)
+
+
+def test_listed_changes_name_the_imported_file(tmp_path, capsys):
+    path = _concept(tmp_path)
+    mmd = path.parent / "shop.business.mmd"
+    _edit(mmd, '  CNT-001 -->|"Writes orders"| CNT-002\n', "")  # a removed relation, listed
+    code, out = _run(tmp_path, capsys, "import", str(mmd), "--apply")
+    assert code == 0 and "shop.business.mmd" in out and ".drawio" not in out, out
+    drawio = path.parent / "shop.tech.drawio"
+    text = drawio.read_text(encoding="utf-8")
+    edge = re.search(r'\n\s*<object id="e-\d+" label="Writes orders[^"]*"[^>]*>.*?</object>', text, re.DOTALL)
+    drawio.write_text(text.replace(edge.group(0), ""), encoding="utf-8")
+    code, out = _run(tmp_path, capsys, "import", str(drawio), "--apply")
+    assert code == 0 and "delete shop.tech.drawio" in out, out

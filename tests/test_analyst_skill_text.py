@@ -386,3 +386,52 @@ def test_stakeholders_next_step_is_gaps():
     text = (SKILLS_DIR / "stakeholders" / "SKILL.md").read_text(encoding="utf-8")
     line = next(x for x in text.splitlines() if x.startswith("- Register written and the check passes:"))
     assert line.index("`/analyst:gaps` (recommended") < line.index("`/analyst:interview-plan`")
+
+
+# --- diagram sections (stage 4): the host skills draw their own diagrams -----------------------------------
+
+ANALYST_HOSTS = {  # skill -> (its table that feeds the diagram, the generated files and section named in Result:)
+    "process-model": ("flow", ("`PROC-NNN.mmd`", "`PROC-NNN.drawio`")),
+    "business-rules": ("states", ("`state-diagrams`", "`knowledge/domain-diagrams/TERM-NNN.states.mmd|drawio`")),
+    "domain-glossary": ("relations", ("`domain-model-diagram`", "`knowledge/domain-diagrams/domain-model.mmd|drawio`")),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ANALYST_HOSTS))
+def test_host_skill_says_its_check_draws_the_diagram(name):
+    table, generated = ANALYST_HOSTS[name]
+    flat = _flat(name)
+    result = flat[flat.index("Result:"):flat.index("## 0.")]
+    for item in generated:
+        assert item in result, (name, item)
+    assert f"`{table}`" in flat
+    assert "`analyst_check.py` also draws" in flat
+    assert "never edit the diagram by hand" in flat.lower()
+    assert "`diagram.section-current`" in flat and "`diagrams.sections`" in flat
+    assert "check-only" not in flat
+
+
+def test_process_model_flowchart_is_export_only():
+    flat = _flat("process-model")
+    assert "`/diagram:import` refuses them" in flat
+    assert "`diagram.source`" in flat
+
+
+def test_domain_glossary_asks_before_writing_an_inferred_relation():
+    flat = _flat("domain-glossary")
+    assert "`From | Verb | To | Multiplicity | Source`" in flat
+    assert "propose" in flat and "inferred" in flat
+    assert "An inferred relation is written only after the user confirms it" in flat
+    assert "`ASSUMPTION` plus the `A-NNN`" in flat
+
+
+def test_business_rules_draws_one_state_diagram_per_object():
+    flat = _flat("business-rules")
+    assert "one state diagram per `Object`" in flat
+
+
+@pytest.mark.parametrize("name", sorted(ANALYST_HOSTS))
+def test_host_eval_card_does_not_promise_an_unchanged_table(name):
+    card = re.sub(r"\s+", " ", (REPO / "plugins" / "analyst" / "evals" / name / "card.md").read_text(encoding="utf-8"))
+    assert "table unchanged" not in card and "tables unchanged" not in card
+    assert "shown as printed" in card and "`diagram.section-current`" in card

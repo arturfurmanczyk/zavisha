@@ -10,7 +10,7 @@ Writes draft `TERM-` rows and never approves them. Does not define a term from g
 `sources/`, interview transcripts, process files, `knowledge/domain.md`, `knowledge/index.md`, `.zavisha/config.yml` (`question_mode`), and the standing rules.
 
 ## Output
-New rows `ID | Term | Definition | Source` in `knowledge/domain.md#glossary` (synonyms named in `Definition`), `DISC-` rows for conflicting definitions, and the `analyst_check.py knowledge/domain.md` table unchanged (for domain.md it runs the knowledge-base lint). Example (synthetic):
+New rows `ID | Term | Definition | Source` in `knowledge/domain.md#glossary` (synonyms named in `Definition`), `DISC-` rows for conflicting definitions, `relations` rows only when a source states them or the user confirmed them, the generated `domain-model-diagram` section and `knowledge/domain-diagrams/domain-model.mmd|drawio`, and the `analyst_check.py knowledge/domain.md` result table (for domain.md it runs the knowledge-base lint and draws the domain diagrams) shown as printed, statuses kept (a `diagram.section-current` warning row is relayed as a warning, neither hidden nor read as a failure). Example (synthetic):
 
 ```
 | TERM-007 | Parcel claim | A request to compensate a damaged parcel; also called "damage report" | S-003#page-2 "a claim is a request for compensation" |

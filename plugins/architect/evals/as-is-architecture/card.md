@@ -10,7 +10,7 @@ Writes a draft and never approves it. Reads only files the inventory points to, 
 The project root, `as_is_inventory.py --json`, the profile pages in `references/profiles/`, `knowledge/architecture.md`, `.zavisha/config.yml` (`question_mode`), `standing-rules.md` and `architect-rules.md`.
 
 ## Output
-A new `knowledge/architecture/as-is.md`, rows added to `knowledge/architecture.md` systems and `knowledge/index.md`, and the `architect_check.py` table unchanged. Example (synthetic):
+A new `knowledge/architecture/as-is.md`, rows added to `knowledge/architecture.md` systems and `knowledge/index.md`, the generated `diagram` section with `as-is.business.mmd|drawio` and `as-is.tech.mmd|drawio`, and the `architect_check.py` result table shown as printed, statuses kept (a `diagram.section-current` warning row is relayed as a warning, neither hidden nor read as a failure). Example (synthetic):
 
 ```
 | MOD-001 | Acme_Orders | app/code/Acme/Orders/ | module | none | app/code/Acme/Orders/etc/module.xml:1 |

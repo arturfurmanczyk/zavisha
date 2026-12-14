@@ -109,7 +109,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Find what a change touches | `/architect:impact-analysis` |
 | Draw a sourced data-flow or context diagram (business and technical view, Mermaid and draw.io files), or a quick draft sketch | `/diagram:draw`, `/diagram:sketch` |
 | Bring hand edits of a diagram back into the tables, or turn a sketch into a sourced diagram | `/diagram:import`, `/diagram:promote` |
-| Turn on pictures (PNG, SVG) of diagrams | `/diagram:setup` |
+| Turn on pictures (PNG, SVG) of diagrams, and choose how strict the skills' own diagram sections are | `/diagram:setup` |
 | Publish approved stories and requirements to ClickUp or Jira | `/publish:publish` |
 | Bring a change made in the tracker back as a new source | `/publish:tracker-import` |
 
@@ -160,6 +160,10 @@ The `architect` skills write drafts under `knowledge/architecture/` and read app
 8. `approve`: only you.
 
 A claim cites its source or is marked as an assumption; a number (a latency, a cost, an SLA) that no source gives is never invented.
+
+### Diagrams drawn by the skills
+
+Six skills draw their own diagram from the tables they fill, whenever their check script (`analyst_check.py`, `architect_check.py`) runs, with no extra step and without the `diagram` plugin: `/analyst:process-model` (a flowchart, `PROC-NNN.mmd` and `PROC-NNN.drawio`, next to the BPMN file), `/analyst:business-rules` (one state diagram per object), `/analyst:domain-glossary` (a domain model from a new `relations` table), `/architect:as-is-architecture` (data flows with trust boundaries, from new `data-flows` and `boundaries` tables), `/architect:solution-concept` (C4 containers, from new `actors` and `relations` tables) and `/architect:interface-spec` (a sequence, from new `participants` and `flow` tables). Each diagram goes into a generated section of the file and into Mermaid and draw.io files next to it (the domain diagrams in `knowledge/domain-diagrams/`); a diagram never holds a fact of its own, so you change the tables, never the diagram. Edits made in draw.io come back into the tables through `/diagram:import` (the process flowchart and the sequence are export only). `diagrams.sections` in `.zavisha/config.yml`, asked by `/diagram:setup`, sets how strict this is: `suggested` (the default: a missing or stale diagram is a warning), `required` (it fails the gate) or `off` (nothing is drawn or reported). An existing solution concept keeps its hand-written diagram until its `relations` table has rows.
 
 ## Publishing to a tracker
 

@@ -31,7 +31,7 @@ def test_setup_skill_passes_lint():
 def test_setup_skill_description():
     desc = _description(_text(SETUP / "SKILL.md"))
     assert desc.startswith("Zavisha workshop (the user may write Zawisza).")
-    assert "(obrazki diagramów, PNG, SVG, draw.io)" in desc
+    assert "(obrazki diagramów, PNG, SVG, draw.io, sekcje diagramów)" in desc
     assert "Do not use" in desc and len(desc) <= 1024
 
 
@@ -546,3 +546,42 @@ def test_stage3_eval_graders():
         for dtype in ("c4-container", "state-machine", "domain-model"):
             assert dtype in card, (skill, dtype)
     assert "sequence" in _flat(EVALS / "draw" / "card.md")
+
+
+# --- stage 4 (Task 9): diagram sections in the host skills ----------------------------------------------
+
+
+def test_setup_asks_sections_after_pictures():
+    text = _text(SETUP / "SKILL.md")
+    flat = " ".join(text.split())
+    assert flat.index("setup --pictures auto") < flat.index("setup --sections")
+    for value in ("required", "suggested", "off"):
+        assert f"setup --sections {value}" in flat, value
+    for option in ("Suggested (Recommended)", "Required", "No diagram sections"):
+        assert f'"{option}"' in flat, option
+    assert "`diagrams.sections`" in _description(text)
+    assert "never change any key other than `diagrams.pictures` and `diagrams.sections`" in flat
+    assert "`doctor.diagram.sections`" in flat
+
+
+def test_import_writes_back_into_host_tables():
+    flat = _flat(IMPORT / "SKILL.md")
+    assert "zavisha-host" in flat and "marker missing; host found by its location" in flat
+    assert "in every row of that object" in flat
+    assert "`/analyst:domain-glossary`" in flat and "`/architect:as-is-architecture`" in flat
+    assert "`PROC-NNN.mmd`" in flat and "refused" in flat
+    assert "next free id" in flat and "`TBD`" in flat
+    assert "listed, never written" in flat and "not recorded" in flat
+    assert "analyst_check.py" in flat and "architect_check.py" in flat
+
+
+def test_parent_design_points_default_sections_to_stage_4():
+    text = _text(REPO / "docs" / "superpowers" / "specs" / "2026-12-10-diagram-plugin-design.md")
+    section = text[text.index("### Default sections"):text.index("### Checks (B1)")]
+    assert "2026-12-14-diagram-default-sections-design.md" in section
+
+
+def test_readmes_name_the_diagram_sections_setting():
+    for name in ("README.md", "README.pl.md"):
+        text = _text(REPO / name)
+        assert "`diagrams.sections`" in text and "/diagram:setup" in text, name

@@ -5,8 +5,10 @@ description: Zavisha workshop (the user may write Zawisza). Write the as-is arch
 
 # As-is architecture
 
-Result: `knowledge/architecture/as-is.md` with the systems, modules (`MOD-`), integrations (`IF-`), data stores and
-risks of the current codebase. Every sentence about code carries a reference `path:LINE`.
+Result: `knowledge/architecture/as-is.md` with the systems, modules (`MOD-`), integrations (`IF-`), data stores,
+data flows, trust boundaries and risks of the current codebase, and its generated `diagram` section with the files
+`as-is.business.mmd|drawio` and `as-is.tech.mmd|drawio` in `knowledge/architecture/` (drawn by
+`architect_check.py`). Every sentence about code carries a reference `path:LINE`.
 
 ## 0. Read the rules first
 
@@ -112,6 +114,14 @@ an id, so never repeat an existing id in a first column, and take the next numbe
 - **Data stores.** Rows `SRC-NNN | Store | Holds | Owner | Source` from `data_stores` (a table, a queue, a cache).
   Owner is TBD unless a source says. Never print the content of a connection setting; a file in `excluded` that
   holds one is named as "present, not read" and the connection details are "no data" plus an open question.
+- **Data flows.** The `data-flows` table, `Integration | Data | Personal | Source`: one row per `IF-NNN` of the
+  integrations (the `Integration` cell cites it, it does not define it), saying what data it carries and whether it
+  is `personal`, `pseudonymised` or `none`, only as the code or a source shows it; otherwise "no data" plus an open
+  question. An integration that crosses a boundary needs its row (`diagram.boundary-crossing` fails without it).
+- **Boundaries.** The `boundaries` table, `Id | Name | Members | Source`: trust boundaries (a network zone, an
+  organisation, a vendor) that the code or a source shows. `Members` lists `SYS-` and `SRC-` ids of this file, each
+  in at most one boundary. A boundary nobody states is not drawn; leave the table with no rows.
+- **Diagram.** Leave the `diagram` section to the check script (see step 5); never write a Mermaid block there.
 - **Risks.** Rows `Risk | Impact | Mitigation | Source`, each with `path:LINE`, `S-NNN`, or `ASSUMPTION` plus an
   `A-NNN`. A performance, cost or SLA number only when a source gives it, with a quote; otherwise "no data".
 - **Unknowns.** An unknown is written as plain `no data (Q-NNN)` and is never tagged `ASSUMPTION`; `ASSUMPTION`
@@ -129,6 +139,25 @@ Show the output unchanged and keep the statuses. Fix every `failed` and run agai
 `unverified` as it is; an unexecuted check is never passed. Then show the user the file and remind them that it
 is a draft that a human approves.
 
+**The diagram.** `architect_check.py` also draws the diagram: after the file's own checks pass, it draws the data
+flows with their trust boundaries from the tables (systems and data stores as boxes, integrations as arrows carrying
+their `data-flows` row, a store linked to its system as the data stores section of the file says, boundaries as
+frames) and writes the generated `diagram` section and the files `as-is.business.mmd|drawio` and
+`as-is.tech.mmd|drawio` next to the file (plus PNG and SVG pictures when `diagrams.pictures` is on). An integration
+whose `From` or `To` is not a `SYS-` or `SRC-` id (for example "no data") is not drawn. With no integrations yet
+the section says `No data yet.` Never edit the diagram by hand: change the tables and run the check again, or edit
+the `.drawio` in draw.io and bring the edit back with `/diagram:import` (a new arrow becomes a new `IF-` row with its
+`data-flows` row and `Source: EDIT-NNN`; a `see SYS-NNN` system is renamed in `knowledge/architecture.md`, not
+here). Read its rows this way:
+
+- `diagram.section-current`: the section or the files differ from the tables; run the check again. A warning when
+  `diagrams.sections` is `suggested` (the default, also when the key is missing) that does not block approval; under
+  `required` it fails; under `off` nothing is drawn or reported.
+- `diagram.boundary-crossing`: an integration crosses a boundary without a `data-flows` row; add it from the code or
+  a source, or "no data" plus an open question.
+- `diagram.render-unimported`: a `.drawio` holds hand edits that are not in the tables yet; nothing was drawn. Offer
+  `/diagram:import` for that file; never delete it yourself.
+
 ## Next steps
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
@@ -142,6 +171,7 @@ End with "What next": one line on where the work stands, the recommended next co
 - Never describe code you did not read; every sentence about code has `path:LINE` or `path/to/dir/`, otherwise it
   is a conclusion with `Kind: conclusion` and a source.
 - Never invent a `SYS-`, `MOD-` or `IF-` id; define each id once, and never repeat it in a first column.
+- Never edit the generated `diagram` section or its `.mmd` and `.drawio` files by hand; change the tables.
 - Never present a `truncated` or `unverified` inventory as complete.
 - Never write a performance, cost or SLA number that no source gives.
 - Never set `status: approved`; only a human approves.

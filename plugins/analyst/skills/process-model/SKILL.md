@@ -7,7 +7,8 @@ description: Zavisha workshop (the user may write Zawisza). Model a business pro
 
 Result: a `PROC-` row in the `processes` section of `knowledge/domain.md`, a draft
 `knowledge/analysis/processes/PROC-NNN-model.md` with a validated `flow` table, the generated
-`PROC-NNN.bpmn` next to it and a generated Mermaid `diagram` section.
+`PROC-NNN.bpmn` next to it, a generated Mermaid `diagram` section, and the generated flowchart files
+`PROC-NNN.mmd` and `PROC-NNN.drawio` next to the model (drawn by `analyst_check.py`).
 
 ## 0. Read the rules first
 
@@ -126,8 +127,21 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/analy
 ```
 
 `analysis.bpmn-sync` fails when `PROC-NNN.bpmn` is missing or differs from the table (for example after you
-edited the table again): run `process_model.py` again, never edit the `.bpmn`. After writing the `domain.md`
-row, also check:
+edited the table again): run `process_model.py` again, never edit the `.bpmn`.
+
+**The flowchart files.** `analyst_check.py` also draws the diagram: after the model's own checks pass, it reads the
+`flow` table (no new table) and writes `PROC-NNN.mmd` and `PROC-NNN.drawio` next to the model, steps as boxes,
+lanes as groups and gateway conditions on the arrows (plus PNG and SVG pictures when `diagrams.pictures` is on and
+a renderer is found). Never edit the diagram by hand: these files are export only and `/diagram:import` refuses
+them; change the flow table and run the check again. Read its rows this way:
+
+- `diagram.section-current`: the files differ from the table. Run `analyst_check.py` again. It is a warning when
+  `diagrams.sections` is `suggested` (the default, also when the key is missing) and does not block approval; under
+  `required` it fails. Under `off` nothing is drawn or reported.
+- `diagram.source`: a flow row with an empty `Source` (a model written before sources were required). The step is
+  still drawn, with one warning per row; write the source, or `ASSUMPTION` plus an `A-NNN`.
+
+After writing the `domain.md` row, also check:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/domain.md
@@ -149,7 +163,8 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - Rows whose text starts with `Example:` are template placeholders: replace them with real rows, never cite them.
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
-- Never edit the `.bpmn` file or the generated `diagram` section by hand; change the table and run `process_model.py`.
+- Never edit the `.bpmn` file, the generated `diagram` section or the `PROC-NNN.mmd` and `PROC-NNN.drawio` files by
+  hand; change the table and run `process_model.py` and `analyst_check.py`.
 - Never draw a step, a condition or an exception path that no source states.
 - Never write a gateway with one exit, and never copy a lane to a step no source assigns; use a `task` and
   `no data` with an open question.

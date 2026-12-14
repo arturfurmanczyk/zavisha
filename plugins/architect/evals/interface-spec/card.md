@@ -10,7 +10,7 @@ Writes a draft and never approves it. Every field, type and error code comes fro
 Sources and code references that describe the interface, `knowledge/architecture/as-is.md`, `knowledge/architecture.md`, existing interface specs and ADRs, `.zavisha/config.yml` (`question_mode`), `standing-rules.md` and `architect-rules.md`.
 
 ## Output
-A new `<slug>.md` under `knowledge/architecture/interfaces/` whose contract block passes `arch.contract`, an entry in `knowledge/index.md`, and the `architect_check.py` table unchanged. Example (synthetic):
+A new `<slug>.md` under `knowledge/architecture/interfaces/` whose contract block passes `arch.contract`, an entry in `knowledge/index.md`, the generated sequence `diagram` section and its files when the participants and flow tables have rows, and the `architect_check.py` result table shown as printed, statuses kept (a `diagram.section-current` warning row, or a `diagram.contract-operation` warning, is relayed as a warning, neither hidden nor read as a failure). Example (synthetic):
 
 ```
 | 404 | Order not found | Show a not-found message | src/orders/api.py:42 |

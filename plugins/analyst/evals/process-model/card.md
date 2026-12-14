@@ -10,7 +10,7 @@ Writes drafts only and never approves them. Edits the flow table, never the `.bp
 `sources/`, interview transcripts, existing process files, `knowledge/domain.md` (roles, processes), `knowledge/index.md`, `.zavisha/config.yml` (`question_mode`), and the standing rules.
 
 ## Output
-A `PROC-` row, `knowledge/analysis/processes/PROC-NNN-model.md` with a passing `process_model.py` run (it writes `PROC-NNN.bpmn` and the `diagram` section), the `analyst_check.py` tables unchanged, and open questions for anything unknown. Example flow row (synthetic):
+A `PROC-` row, `knowledge/analysis/processes/PROC-NNN-model.md` with a passing `process_model.py` run (it writes `PROC-NNN.bpmn` and the `diagram` section), the `PROC-NNN.mmd` and `PROC-NNN.drawio` flowchart files that `analyst_check.py` draws, its result table shown as printed, statuses kept (a `diagram.section-current` warning row, or one `diagram.source` row per flow row with an empty Source in an old model, is relayed as a warning, neither hidden nor read as a failure), and open questions for anything unknown. Example flow row (synthetic):
 
 ```
 | S3 | gateway-xor | Is the parcel intact? | ROLE-002 | S4 (intact), S5 (damaged) | INT-001@00:07:10 "if it is damaged we photograph it" |

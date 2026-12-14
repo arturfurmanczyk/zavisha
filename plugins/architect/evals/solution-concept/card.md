@@ -10,7 +10,7 @@ Writes a draft and never approves it. Draws components only when the user asks, 
 `knowledge/architecture.md`, `domain.md`, `requirements.md`, existing ADRs, `sources/`, `.zavisha/config.yml` (`question_mode`), `standing-rules.md` and `architect-rules.md`.
 
 ## Output
-A new `<slug>.md` under `knowledge/architecture/concepts/`, an entry in `knowledge/index.md`, and the `architect_check.py` table unchanged. Example (synthetic):
+A new `<slug>.md` under `knowledge/architecture/concepts/`, an entry in `knowledge/index.md`, the generated `diagram` section with `<slug>.business.mmd|drawio` and `<slug>.tech.mmd|drawio` once `relations` has rows (a hand-written diagram is kept until then), and the `architect_check.py` result table shown as printed, statuses kept (a `diagram.section-current` warning row is relayed as a warning, neither hidden nor read as a failure). Example (synthetic):
 
 ```
 | CNT-001 | Order service | Python web app | Accepts and validates orders | SYS-001 | src/orders/ |

@@ -108,7 +108,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Sprawdzić, czego dotyka zmiana | `/architect:impact-analysis` |
 | Narysować diagram przepływu danych lub kontekstu ze źródłami (widok biznesowy i techniczny, pliki Mermaid i draw.io) albo szybki szkic roboczy | `/diagram:draw`, `/diagram:sketch` |
 | Wprowadzić ręczne poprawki diagramu z powrotem do tabel albo zamienić szkic w diagram ze źródłami | `/diagram:import`, `/diagram:promote` |
-| Włączyć obrazy (PNG, SVG) diagramów | `/diagram:setup` |
+| Włączyć obrazy (PNG, SVG) diagramów i wybrać, jak ściśle sprawdzane są sekcje diagramów w skillach | `/diagram:setup` |
 | Opublikować zatwierdzone historyjki i wymagania w ClickUp lub Jirze | `/publish:publish` |
 | Wciągnąć zmianę zrobioną w trackerze jako nowe źródło | `/publish:tracker-import` |
 
@@ -159,6 +159,10 @@ Skille `architect` zapisują szkice w `knowledge/architecture/` i za fakt uznaj�
 8. `approve`: wyłącznie Ty.
 
 Twierdzenie wskazuje źródło albo ma oznaczenie założenia; liczba (opóźnienie, koszt, SLA), której żadne źródło nie podaje, nigdy nie jest wymyślana.
+
+### Diagramy rysowane przez skille
+
+Sześć skilli rysuje własny diagram z tabel, które wypełnia, za każdym razem, gdy działa ich skrypt sprawdzający (`analyst_check.py`, `architect_check.py`), bez dodatkowego kroku i bez pluginu `diagram`: `/analyst:process-model` (schemat blokowy `PROC-NNN.mmd` i `PROC-NNN.drawio` obok pliku BPMN), `/analyst:business-rules` (jeden diagram stanów na obiekt), `/analyst:domain-glossary` (model domeny z nowej tabeli `relations`), `/architect:as-is-architecture` (przepływy danych z granicami zaufania, z nowych tabel `data-flows` i `boundaries`), `/architect:solution-concept` (kontenery C4, z nowych tabel `actors` i `relations`) oraz `/architect:interface-spec` (diagram sekwencji, z nowych tabel `participants` i `flow`). Każdy diagram trafia do generowanej sekcji pliku oraz do plików Mermaid i draw.io obok niego (diagramy domeny do `knowledge/domain-diagrams/`); diagram nie przechowuje żadnego własnego faktu, więc zmieniasz tabele, nigdy diagram. Poprawki zrobione w draw.io wracają do tabel przez `/diagram:import` (schemat procesu i diagram sekwencji są tylko eksportem). Ustawienie `diagrams.sections` w `.zavisha/config.yml`, o które pyta `/diagram:setup`, określa, jak ściśle jest to sprawdzane: `suggested` (domyślnie: brakujący lub nieaktualny diagram to ostrzeżenie), `required` (bramka go odrzuca) albo `off` (nic nie jest rysowane ani zgłaszane). Istniejąca koncepcja rozwiązania zachowuje ręcznie narysowany diagram, dopóki jej tabela `relations` nie ma wierszy.
 
 ## Publikacja do trackera (publish)
 
