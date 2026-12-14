@@ -57,7 +57,9 @@ def test_template_tables_and_blocks():
     assert "| ID | Container | Technology | Responsibility | System | Source |" in text("solution-concept")
     assert "| ID | Component | Container | Responsibility | Source |" in text("solution-concept")
     assert "| ID | Attribute | Scenario | Measure | Source |" in text("solution-concept")
-    assert text("solution-concept").count("```mermaid") == 1
+    assert "| Id | Kind | Name | Source |" in text("solution-concept")
+    assert "| From | To | Label | Data | Personal | Technology | Source |" in text("solution-concept")
+    assert text("solution-concept").count("```mermaid") == 0  # the diagram section is generated: no data yet
     assert "| Option | Summary | Pros | Cons | Source |" in text("adr")
     assert "decision_status: proposed" in text("adr")
     assert "| ID | System | Impact | Kind | Source |" in text("impact-analysis")

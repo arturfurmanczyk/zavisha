@@ -16,6 +16,7 @@ import yaml
 from .analysis_checks import _cell, _loc, _plain, _r, _terms, _verdict
 from .architecture_spec import architecture_type, checked_sections
 from .artifact import Artifact, required_sections
+from .diagram_host import generated_current
 from .knowledge_checks import collect_ids, file_defined_ids, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .tech_profiles import is_secret_path
@@ -201,6 +202,15 @@ def _ref_defined(art: Artifact, atype, root: Path) -> list[CheckResult]:
 # --- per type ----------------------------------------------------------------------------------------
 
 def _solution_concept(art: Artifact, root: Path, rows: list) -> list[CheckResult]:
+    """`arch.diagram`. A section generated from the tables (`diagram_host.is_generated`) passes when it is current,
+    else a warning (`diagram.section-current` fails it under `required`). A hand-written one: exactly one Mermaid
+    block, every container in it."""
+    current = generated_current(art, root, "diagram")
+    if current is not None:
+        if current:
+            return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables", art.path)]
+        return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the generated diagram section differs from the tables; "
+                   "run the check script to draw it again", art.path)]
     blocks = _MERMAID_RE.findall(art.sections.get("diagram", ""))
     if len(blocks) != 1:
         return [_r("arch.diagram", CheckStatus.FAILED,

@@ -71,6 +71,7 @@ sections:
   data-stores: Magazyny danych
   data-flows: Przepływy danych
   boundaries: Granice
+  actors: Aktorzy
   register: Rejestr
 terms:
   assumption: ZAŁOŻENIE

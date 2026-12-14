@@ -27,6 +27,11 @@ What problem this solution addresses, for whom, and the constraints that shape i
 
 C4 containers (deployable units). Source: a code reference `path/to/file.ext:LINE` or `path/to/dir/`, a document reference, or `ASSUMPTION` plus `A-NNN`.
 
+In the diagram a container is drawn as a database (a cylinder) only when its `Technology` names nothing but
+database technology: every part of the cell (split at `,` `;` `+` `/` and "and") names a database product
+(PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, Oracle Database, MongoDB, Cassandra, DynamoDB, CouchDB, Neo4j) or
+the word `database`/`DB`. Anything else, caches and brokers too (Redis, Kafka, Elasticsearch), is a container.
+
 | ID | Container | Technology | Responsibility | System | Source |
 |----|-----------|------------|----------------|--------|--------|
 | CNT-NNN | <container> | <technology> | <responsibility> | SYS-NNN | ASSUMPTION |
@@ -40,15 +45,34 @@ C4 components inside the containers.
 |----|-----------|-----------|----------------|--------|
 | CMP-NNN | <component> | CNT-NNN | <responsibility> | ASSUMPTION |
 
+<!-- section: actors -->
+## Actors
+
+The people and external systems the concept names, for the diagram. `Kind` is `person` or `external`. An `ACT-`
+id is unique across `knowledge/`, like a `CNT-` id.
+
+| Id | Kind | Name | Source |
+|----|------|------|--------|
+| ACT-NNN | <person or external> | <name> | ASSUMPTION |
+
+<!-- section: relations -->
+## Relations
+
+Who talks to whom, one row per arrow of the diagram. `From` and `To` cite a `CNT-` id of the containers table or an
+`ACT-` id of the actors table (they do not define it). `Personal` is `personal`, `pseudonymised` or `none`.
+Components are not drawn. While this table has no rows, a hand-written diagram section is kept as it is; from the
+first row on, the check script draws the diagram section from the tables.
+
+| From | To | Label | Data | Personal | Technology | Source |
+|------|----|-------|------|----------|------------|--------|
+| CNT-NNN | CNT-NNN | <label> | <data> | <personal, pseudonymised or none> | <technology> | ASSUMPTION |
+
 <!-- section: diagram -->
 ## Diagram
 
-One Mermaid diagram of the containers and their relations.
+Generated from the tables by the check script; do not edit by hand: change the tables and run the check again.
 
-```mermaid
-flowchart LR
-  A[Sample container] --> B[Sample container]
-```
+No data yet.
 
 <!-- section: quality-attributes -->
 ## Quality attributes

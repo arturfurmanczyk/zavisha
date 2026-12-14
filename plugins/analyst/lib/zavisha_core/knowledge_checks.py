@@ -22,15 +22,17 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND")
+               "BND", "ACT")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
 REFERENCE_DIRS = ("specs", "openspec")
 LAYER_FILES = ("product", "domain", "architecture")
-# (`<folder>/<file name>`, section) of tables whose first column cites an ID defined elsewhere: `relations` starts
-# with `From` (a glossary TERM-), `data-flows` with `Integration` (an IF- of the `integrations` table).
-REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architecture/as-is.md", "data-flows")})
+# (`<folder>/<file name>`, section) of tables whose first column cites an ID defined elsewhere (`<folder>/*`: every
+# file of the folder): domain `relations` starts with `From` (a glossary TERM-), `data-flows` with `Integration` (an
+# IF- of the `integrations` table), a solution concept's `relations` with `From` (a CNT- or ACT- of the concept).
+REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architecture/as-is.md", "data-flows"),
+                              ("concepts/*", "relations")})
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -134,7 +136,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
             elif (definitions and cells and ID_RE.fullmatch(_plain(cells[0]))
                   and not (section == "sources" and path.parent.name == "research")
                   and not (section == "closed" and path.parent.name == "gaps")
-                  and (f"{path.parent.name}/{path.name}", section) not in REFERENCE_TABLES):
+                  and not {(f"{path.parent.name}/{path.name}", section),
+                           (f"{path.parent.name}/*", section)} & REFERENCE_TABLES):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             elif include_all and cells:

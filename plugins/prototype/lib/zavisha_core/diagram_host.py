@@ -9,9 +9,13 @@ compares (it writes nothing). Both honour `diagrams.sections` (`diagram_pictures
 Every generated file names its host: the first line of a `.mmd` is `%% zavisha-host: <path from root>#<key>`, the
 `<mxfile>` of a `.drawio` carries the attribute `zavisha-host="<path from root>#<key>"`.
 
+A generated section holds the same Mermaid as the files, so each of its blocks starts with that marker line too.
+
 A later host type adds an adapter class and one `register` call. An adapter may also define
 `checks(art, root) -> list[CheckResult]`: the host's own structural checks, run before the model checks; any FAILED
-result among them writes nothing. Standard library only; output is deterministic (LF, UTF-8, fixed order).
+result among them writes nothing. And `kept_section(art, root) -> str | None`: a reason to leave the host's
+hand-written section as it is (nothing drawn, nothing written; `diagram.section-current` reports the reason as a
+warning under every mode but `off`). Standard library only; output is deterministic (LF, UTF-8, fixed order).
 """
 from __future__ import annotations
 
@@ -43,6 +47,8 @@ HOST_MARKER = "zavisha-host"
 SECTION_CHECK = "diagram.section-current"
 NO_DATA = "No data yet."
 NOT_DRAWN = "Not drawn: the tables do not make a valid diagram yet; see the check results."
+GENERATED = "Generated from the tables by the check script"  # the first words of every generated section
+_BLOCK_MARKER = re.compile(rf"```mermaid[ \t]*\r?\n%% {HOST_MARKER}: ")
 SINGLE_VIEW = "business"  # the view written when a host has no audience split
 
 
@@ -154,8 +160,8 @@ def _section_re(section: str) -> re.Pattern:
 def _section_body(section: str, parts: list[tuple[HostDiagram, dict[str, str]]], names: list[str]) -> str:
     title = section.replace("-", " ").capitalize()
     files = f" ({', '.join(f'`{n}`' for n in names)})" if names else ""
-    out = [f"\n## {title}\n\nGenerated from the tables by the check script{files}; do not edit by hand: change the "
-           "tables and run the check again.\n"]
+    out = [f"\n## {title}\n\n{GENERATED}{files}; do not edit by hand: change the tables and run the check "
+           "again.\n"]
     for hd, mermaid in parts:
         level = "###"
         if hd.heading:
@@ -196,6 +202,8 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
     host: list[CheckResult] = list(checks(art, root)) if checks else []
     if any(r.status is CheckStatus.FAILED for r in host):
         return host, [], {}, None
+    if _kept(art, root):
+        return host, [], {}, text
     diagrams = adapter.diagrams(art, root)
     model: list[CheckResult] = []
     drawn: set[str] = set()  # keys of the diagrams with data whose model checks pass
@@ -214,10 +222,10 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
         mermaid: dict[str, str] = {}
         if hd.key in drawn:
             for audience, suffix in _views(hd):
-                mermaid[audience] = to_mermaid(hd.diagram, audience)
+                mermaid[audience] = f"%% {HOST_MARKER}: {marker}\n{to_mermaid(hd.diagram, audience)}"
                 mmd = hd.files_base.with_name(f"{hd.files_base.name}{suffix}.mmd")
                 drawio = hd.files_base.with_name(f"{hd.files_base.name}{suffix}.drawio")
-                files[mmd] = f"%% {HOST_MARKER}: {marker}\n{mermaid[audience]}"
+                files[mmd] = mermaid[audience]
                 keep = _read_view(drawio) if keep_layout else None
                 files[drawio] = _mark_drawio(to_drawio(hd.diagram, audience, keep), marker)
                 names.setdefault(hd.section, []).extend((mmd.name, drawio.name))
@@ -234,6 +242,35 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
             text += "".join(nl for end in (nl, nl + nl) if not text.endswith(end))
             text += f"<!-- section: {section} -->{body}"
     return host, model, files, text
+
+
+def _kept(art: Artifact, root: Path) -> str | None:
+    """The adapter's reason to keep the host's hand-written section as it is, or None."""
+    hook = getattr(adapter_for(art), "kept_section", None)
+    return hook(art, root) if hook else None
+
+
+def is_generated(body: str) -> bool:
+    """A section body written by the check script: a Mermaid block starting with the host marker, or the generated
+    wording (a section with no data yet has no block)."""
+    return bool(_BLOCK_MARKER.search(body)) or GENERATED in body
+
+
+def generated_current(art: Artifact, root: Path, section: str) -> bool | None:
+    """True when the host's `section` is generated and matches its tables, False when it is generated but stale
+    (or the tables do not make a valid diagram), None when it is not a generated section (hand-written, kept by the
+    adapter, missing, or not a host). Under `diagrams.sections: off` a generated section is not compared: True.
+    Writes nothing."""
+    if adapter_for(art) is None or _kept(art, root):
+        return None
+    found = _section_re(section).search(art.path.read_bytes().decode("utf-8"))
+    if found is None or not is_generated(found.group(2)):
+        return None
+    if sections_mode(root) == "off":
+        return True
+    _, _, _, new_text = _expected(art, root, False)
+    expected = _section_re(section).search(new_text) if new_text is not None else None
+    return expected is not None and found.group(2) == expected.group(2)
 
 
 def _renderer(root: Path) -> PictureExporter | None:
@@ -268,6 +305,9 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     results = host + model
     if new_text is None:
         return results
+    kept = _kept(art, root)
+    if kept:
+        return results + [_result("diagram.render", CheckStatus.SKIPPED, kept, path)]
     changed = [p for p, content in files.items() if _read_lf(p) != content]
     for target in changed:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -311,7 +351,8 @@ def _drawio_current(path: Path, expected: str) -> bool:
 def section_current(art: Artifact, root: Path) -> list[CheckResult]:
     """`diagram.section-current`: the generated files and sections of a host match its tables. FAILED under
     `diagrams.sections: required`, a warning (UNVERIFIED) under `suggested`, nothing under `off` or for a file that
-    is not a host. Writes nothing."""
+    is not a host. A hand-written section the adapter keeps (`kept_section`) is a warning under every mode but
+    `off`. Writes nothing."""
     root = Path(root)
     mode = sections_mode(root)
     if mode == "off" or adapter_for(art) is None:
@@ -322,6 +363,9 @@ def section_current(art: Artifact, root: Path) -> list[CheckResult]:
     if first is not None:
         return [_result(SECTION_CHECK, bad, f"the tables do not make a valid diagram yet ({first.check_id}: "
                                             f"{first.message}); fix them and run the check again", art.path)]
+    kept = _kept(art, root)
+    if kept:  # a warning also under `required`: the hand-written section is still valid
+        return [_result(SECTION_CHECK, CheckStatus.UNVERIFIED, kept, art.path)]
     stale = []
     for p, content in files.items():
         if p.suffix == ".drawio":
@@ -710,3 +754,108 @@ class AsIsAdapter:
 
 
 register(AsIsAdapter())
+
+
+# --- solution-concept (knowledge/architecture/concepts/<slug>.md) ------------------------------------
+
+_ACTOR_KINDS = ("person", "external")
+_CONCEPT_END = re.compile(r"^(?:CNT|ACT)-\d+$")
+# Clear database products only (the template's containers section says so): a cache, broker or search engine is a
+# container, and so is an application whose Technology names its database next to other technology.
+_DATABASE = re.compile(r"\b(?:database|db|postgres(?:ql)?|mysql|mariadb|sql server|mssql|sqlite|mongodb|cassandra"
+                       r"|dynamodb|couchdb|neo4j)\b", re.I)
+_TECH_PARTS = re.compile(r"\s*(?:[,;+/]|\band\b)\s*", re.I)
+KEPT_CONCEPT = ("the diagram section is hand-written and not generated yet: it is kept as it is while the relations "
+                "table has no rows; add relations (and actors) rows to draw it from the tables")
+
+
+def is_database(technology: str) -> bool:
+    """A container whose Technology names nothing but database technology (every part of the cell)."""
+    parts = [p for p in _TECH_PARTS.split(technology) if p.strip()]
+    return bool(parts) and all(_DATABASE.search(p) for p in parts)
+
+
+class ConceptAdapter:
+    """`knowledge/architecture/concepts/<slug>.md`: one `c4-container` diagram (key `concept`, section `diagram`,
+    files `<slug>.business|tech.mmd|drawio` beside the host). Containers (`containers` rows: `database` when
+    `is_database(Technology)`, else `container`; Technology on the node) and actors (`actors` rows, Kind `person` or
+    `external`) are nodes; `relations` rows are edges (Label, Data, Personal, Technology). Components are not drawn.
+    The tables have no Audience column: every row is in both views.
+    Owner variant A: while `relations` has no rows, nothing is drawn and a hand-written `diagram` section (one that
+    `is_generated` does not recognise) is kept byte for byte (`kept_section`); from the first row on the section is
+    generated and replaces it."""
+    host_type = "solution-concept"
+
+    @staticmethod
+    def _tables(path: Path) -> tuple[list, list, list]:
+        """(containers, actors, relations): rows with a real id (relations: real rows), template rows left out."""
+        relations = [r for r in _real_rows(path, "relations") if not re.fullmatch(r"[A-Z]+-NNN", _plain(r.cells[0]))]
+        return _id_rows(path, "containers", r"CNT-\d+"), _id_rows(path, "actors", r"ACT-\d+"), relations
+
+    def checks(self, art: Artifact, root: Path) -> list[CheckResult]:
+        """`diagram.actor-kind`: an actor's Kind is `person` or `external`. `diagram.relation-endpoint`: a relation's
+        From and To are each a container or an actor of this concept. Nothing while the tables have no such rows."""
+        path = art.path
+        containers, actors, relations = self._tables(path)
+        out: list[CheckResult] = []
+        if actors:
+            bad = [_result("diagram.actor-kind", CheckStatus.FAILED, f"actor {_plain(r.cells[0])}: Kind "
+                           f"'{_cell(r, 'kind')}' is not {' or '.join(_ACTOR_KINDS)}", f"{path}:{r.line}")
+                   for r in actors if _cell(r, "kind").lower() not in _ACTOR_KINDS]
+            out += bad or [_result("diagram.actor-kind", CheckStatus.PASSED, "every actor is a person or external",
+                                   path)]
+        if relations:
+            known = {_plain(r.cells[0]) for r in containers + actors}
+            bad = [_result("diagram.relation-endpoint", CheckStatus.FAILED, f"relation {_cell(r, 'from')} -> "
+                           f"{_cell(r, 'to')}: '{end}' is not a container (CNT-) or actor (ACT-) of this concept",
+                           f"{path}:{r.line}")
+                   for r in relations for end in dict.fromkeys((_cell(r, "from"), _cell(r, "to")))
+                   if end not in known]
+            out += bad or [_result("diagram.relation-endpoint", CheckStatus.PASSED,
+                                   "every relation joins containers or actors of this concept", path)]
+        return out
+
+    def kept_section(self, art: Artifact, root: Path) -> str | None:
+        """KEPT_CONCEPT while `relations` has no rows and the `diagram` section is hand-written; else None."""
+        if self._tables(art.path)[2]:
+            return None
+        found = _section_re("diagram").search(art.path.read_bytes().decode("utf-8"))
+        if found is None or is_generated(found.group(2)):
+            return None
+        return KEPT_CONCEPT
+
+    def diagrams(self, art: Artifact, root: Path) -> list[HostDiagram]:
+        path = art.path
+        containers, actors, relations = self._tables(path)
+        schema = SCHEMAS["c4-container"]
+        taken: set[str] = set()
+        ids: dict[str, str] = {}
+        refs: dict[str, RowRef] = {}
+        nodes = []
+        if relations:  # no relation yet: nothing is drawn (the section says no data yet)
+            for section, rows in (("containers", containers), ("actors", actors)):
+                for r in rows:
+                    rid = _plain(r.cells[0])
+                    if rid in ids:
+                        continue
+                    ids[rid] = diagram_id(rid, schema, taken)
+                    if section == "containers":
+                        tech = _cell(r, "technology")
+                        kind, name = ("database" if is_database(tech) else "container"), _cell(r, "container")
+                    else:
+                        tech, kind, name = "", _cell(r, "kind").lower(), _cell(r, "name")
+                    nodes.append(Node(ids[rid], kind, name or rid, "", "all", _cell(r, "source"), r.line, tech=tech))
+                    refs[ids[rid]] = RowRef(section, rid, r.line)
+        edges = []
+        seen: dict[str, int] = {}
+        for r in relations:
+            src, dst = _cell(r, "from"), _cell(r, "to")
+            a, b = ids.get(src, src), ids.get(dst, dst)  # an unknown end keeps its raw id (checks fail it first)
+            edges.append(Edge(a, b, _cell(r, "label"), _cell(r, "data"), _cell(r, "personal"), "all",
+                              _cell(r, "source"), r.line, tech=_cell(r, "technology")))
+            refs[edge_ref_key(a, b, seen)] = RowRef("relations", f"{src} -> {dst}", r.line)
+        d = Diagram("c4-container", nodes, edges, [], path)
+        return [HostDiagram("concept", d, refs, path.parent / path.stem, True, "diagram", "")]
+
+
+register(ConceptAdapter())
