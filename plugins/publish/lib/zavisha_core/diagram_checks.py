@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .analysis_spec import _result
-from .diagram_model import AUDIENCES, DIAGRAM_TYPES, GROUP_KINDS, PERSONAL_VALUES, Diagram
+from .diagram_model import AUDIENCES, DIAGRAM_TYPES, GROUP_KINDS, INITIAL, PERSONAL_VALUES, Diagram
 from .diagram_types import SCHEMAS, multiplicity_sides
 from .results import CheckResult, CheckStatus
 from .states import names_state
@@ -93,10 +93,12 @@ def validate_diagram(d: Diagram, open_questions: list[str] = ()) -> list[CheckRe
     used: set[str] = set()
     for edge in d.edges:
         used.update((edge.src, edge.dst))
-        missing = [x for x in (edge.src, edge.dst) if x not in node_group]
+        missing = [x for x in (edge.src, edge.dst) if x not in node_group
+                   and not (x == edge.src == INITIAL and d.type == "state-machine")]
         for x in missing:
             fail("diagram.edge-endpoints", f"edge {edge.src}->{edge.dst}: '{x}' is not a node", edge.line)
-        if not missing and boundary_path(d, node_group[edge.src]) != boundary_path(d, node_group[edge.dst]) \
+        if not missing and edge.src in node_group \
+                and boundary_path(d, node_group[edge.src]) != boundary_path(d, node_group[edge.dst]) \
                 and not (edge.data and edge.personal):
             fail("diagram.boundary-crossing", f"edge {edge.src}->{edge.dst} crosses a boundary: "
                                               "fill Data and Personal", edge.line)
@@ -118,7 +120,7 @@ def validate_diagram(d: Diagram, open_questions: list[str] = ()) -> list[CheckRe
         business_nodes = [n for n in d.nodes if n.audience != "tech"]
         kept = {n.id for n in business_nodes}
         business = _state_problems(business_nodes, [e for e in d.edges if e.audience != "tech"
-                                                    and e.src in kept and e.dst in kept], questions)
+                                                    and e.src in kept | {INITIAL} and e.dst in kept], questions)
         for cid in _STATE_IDS:
             found = {problem for problem, _, _, _ in full[cid]}
             for _, msg, line, status in full[cid]:
@@ -156,22 +158,28 @@ def _state_problems(nodes: list, edges: list,
     state that is not final has a way out to another state (a self-loop alone is a dead end), a final state no
     transition out at all (a self-loop included). A dead end that an open question names (by id or name, as
     `domain.state-exit` does) is UNVERIFIED, everything else FAILED. Transitions to or from an unknown state are
-    left out."""
+    left out. Transitions from `INITIAL` (the implicit initial pseudo-state) count as one initial source: the walk
+    starts at their targets, and a diagram with them and a state of kind initial has two initials."""
     failed = CheckStatus.FAILED
     out: dict[str, list[tuple[tuple, str, int, CheckStatus]]] = {cid: [] for cid in _STATE_IDS}
     by_id = {n.id: n for n in nodes}
     transitions = [e for e in edges if e.src in by_id and e.dst in by_id]
+    implicit = [e for e in edges if e.src == INITIAL and e.dst in by_id]
     initial = [n for n in nodes if n.kind == "initial"]
-    if not initial:
+    if implicit and initial:
+        out["diagram.state-initial"].append((("many",), f"{len(initial) + 1} initials ([*] and "
+                                                         f"{', '.join(n.id for n in initial)}); keep exactly one",
+                                             initial[0].line, failed))
+    elif not initial and not implicit:
         out["diagram.state-initial"].append((("none",), "no state of kind initial; mark the one state the "
                                                          "lifecycle starts in", nodes[0].line if nodes else 0, failed))
     elif len(initial) > 1:
         out["diagram.state-initial"].append((("many",), f"{len(initial)} states of kind initial "
                                                          f"({', '.join(n.id for n in initial)}); keep exactly one",
                                              initial[1].line, failed))
-    if initial:
-        reached = {n.id for n in initial}
-        queue = [n.id for n in initial]
+    if initial or implicit:
+        reached = {n.id for n in initial} | {e.dst for e in implicit}
+        queue = list(dict.fromkeys([n.id for n in initial] + [e.dst for e in implicit]))
         while queue:
             current = queue.pop(0)
             for e in transitions:

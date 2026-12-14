@@ -211,6 +211,8 @@ def _cells(model: ET.Element) -> list[_Cell]:
 
 
 def _kind_hint(style: dict[str, str]) -> str:
+    if "ellipse" in style and style.get("fillColor", "").lower() == "#000000":
+        return "dot"  # the implicit initial of a state machine (`diagram_drawio._DOT_STYLE`)
     if style.get("arcSize") == "50":
         return "round"
     if style.get("shape") == "cylinder3":
@@ -607,8 +609,9 @@ def read_state_mermaid(text: str) -> ImportedView:
     """Read a Mermaid `stateDiagram` / `stateDiagram-v2` into a view (ids are the Mermaid ids, no boxes).
 
     Reads `state "Name" as id`, `id : Name`, `[*] --> id` (kind hint `thick`: initial), `id --> [*]` (`double`:
-    final), `a --> b` and `a --> b : text`. A `state X {` ... `}` block is reported as a group (`dashed` False) with
-    its states as members. ValueError `line N: ...` for any other line."""
+    final), `a --> b` and `a --> b : text`. A `[*] --> id : text` (a transition from the implicit initial, which a
+    host lifecycle writes) is a node `[*]` (hint `dot`, as the draw.io dot reads) and an edge `[*]` -> id. A
+    `state X {` ... `}` block is reported as a group (`dashed` False) with its states as members. ValueError `line N: ...` for any other line."""
     nodes: dict[str, list] = {}  # id -> [label, kind_hint, group]
     groups: dict[str, list] = {}  # id -> [label, parent]
     edges: list[tuple[str, str, str]] = []
@@ -654,7 +657,10 @@ def read_state_mermaid(text: str) -> ImportedView:
             src, dst, label = m.groups()
             if src == "[*]" and dst == "[*]":
                 raise ValueError(f"line {number}: '[*] --> [*]' joins no state")
-            if src == "[*]":
+            if src == "[*]" and label is not None and label.strip():
+                nodes.setdefault("[*]", ["", "dot", None])
+                edges.append(("[*]", state(dst), _unescape(label.strip())))
+            elif src == "[*]":
                 nodes[state(dst)][1] = "thick"
             elif dst == "[*]":
                 sid = state(src)

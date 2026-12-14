@@ -31,7 +31,7 @@ from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
 from .diagram_import import read_drawio, same_content
 from .diagram_mermaid import to_mermaid
-from .diagram_model import Diagram, Edge, Group, Node
+from .diagram_model import INITIAL, Diagram, Edge, Group, Node
 from .diagram_pictures import find_renderer, sections_mode
 from .diagram_spec import _NO_RENDERER, MERMAID_CLI, VIEWS, PictureExporter, _pictures, _read_lf, _read_view
 from .diagram_types import SCHEMAS, TypeSchema
@@ -417,8 +417,6 @@ register(ProcessAdapter())
 # --- domain (knowledge/domain.md) --------------------------------------------------------------------
 
 _TERM_ID = re.compile(r"^TERM-\d+$")
-_START_KEY = "\0start"  # a state key no table name can have
-_START_NAME = "start"
 
 
 def _cell(row, column: str, keep_stars: bool = False) -> str:
@@ -438,9 +436,9 @@ def _real_rows(path: Path, section: str) -> list:
 
 class DomainAdapter:
     """`knowledge/domain.md`. One `state-machine` per `Object` of the `states` table (key `states-TERM-NNN`, a
-    block headed by the term's name in `state-diagrams`): the `To` of a `From` `-` row is the initial state (with
-    several `-` rows: one initial state `start` with a transition to each of their `To`s), a `To`
-    with `(final)` a final state, `Event` the transition's event and `Rule` its guard. One `domain-model` (key
+    block headed by the term's name in `state-diagrams`): each `From` `-` row is a transition from the implicit
+    initial (`INITIAL`, Mermaid `[*]`, no state of its own) with its Event and Rule, a `To` with `(final)` a final
+    state, `Event` the transition's event and `Rule` its guard. One `domain-model` (key
     `domain-model`, the block of `domain-model-diagram`) from the `relations` table: its concepts are only the
     glossary terms a relation names; a relation to a term the glossary lacks has no node to end at
     (`diagram.edge-endpoints`). States and concepts get valid diagram ids; `refs` lead back to the row (a state:
@@ -486,7 +484,6 @@ class DomainAdapter:
             taken: set[str] = set()
             states: dict[str, Node] = {}  # state key (lower case, single spaces) -> node
             refs: dict[str, RowRef] = {}
-            initial: list[tuple[str, object]] = []  # (state key, `-` row) of each first transition
             final: set[str] = set()
             pairs = []
             for row in rows:
@@ -506,30 +503,16 @@ class DomainAdapter:
                         refs[nid] = RowRef("states", name, row.line)
                     ends.append(key)
                 src, dst = ends
-                if src is None and dst is not None:
-                    initial.append((dst, row))
-                elif src is not None and dst is not None:
+                if dst is not None:  # a `-` row (src None) leaves the implicit initial
                     pairs.append((src, dst, row))
-            if len({key for key, _ in initial}) > 1:
-                # several first transitions: the `-` cells are one start state with a transition (its `-` row,
-                # with its Event and Rule) to each first state, so the machine keeps exactly one initial state
-                row = initial[0][1]
-                nid = diagram_id(_START_NAME, schema, taken)
-                states[_START_KEY] = Node(nid, "initial", _START_NAME, "", "all", _cell(row, "source"), row.line)
-                refs[nid] = RowRef("states", "-", row.line)
-                pairs = [(_START_KEY, key, r) for key, r in initial] + pairs
-                initial = []
-            first = {key for key, _ in initial}
-            nodes = [n if key == _START_KEY else
-                     replace(n, kind="initial" if key in first else "final" if key in final else "state")
-                     for key, n in states.items()]
+            nodes = [replace(n, kind="final" if key in final else "state") for key, n in states.items()]
             edges = []
             seen: dict[str, int] = {}
             for src, dst, row in pairs:
-                a, b = states[src].id, states[dst].id
+                a, b = (INITIAL if src is None else states[src].id), states[dst].id
                 edges.append(Edge(a, b, _cell(row, "event"), _cell(row, "rule"), "", "all", _cell(row, "source"),
                                   row.line))
-                left = "-" if src == _START_KEY else states[src].name
+                left = "-" if src is None else states[src].name
                 refs[edge_ref_key(a, b, seen)] = RowRef("states", f"{left} -> {states[dst].name}", row.line)
             heading = glossary.get(obj, ("", "", 0))[0] or obj
             out.append(HostDiagram(f"states-{obj}", Diagram("state-machine", nodes, edges, [], path), refs,

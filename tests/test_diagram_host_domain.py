@@ -11,7 +11,8 @@ import pytest
 
 from zavisha_core import diagram_host as dh
 from zavisha_core.artifact import parse_artifact
-from zavisha_core.diagram_import import read_drawio
+from zavisha_core.diagram_import import read_drawio, read_state_mermaid
+from zavisha_core.diagram_model import INITIAL
 from zavisha_core.knowledge_checks import check_dead_refs, check_duplicate_terms, check_unique_ids
 from zavisha_core.results import CheckResult, CheckStatus
 
@@ -143,18 +144,35 @@ def test_state_names_with_spaces_render(tmp_path):
 
 
 def test_final_and_initial_mapping(tmp_path):
+    """A `-` row is a transition from the implicit initial `[*]` (no state of its own), a `(final)` To a final state."""
     path = _domain(tmp_path, states=STATES)
     d = _diagrams(path, tmp_path)["states-TERM-001"].diagram
     assert d.type == "state-machine"
-    assert {n.id: n.kind for n in d.nodes} == {"placed": "initial", "paid": "state", "shipped": "final"}
+    assert {n.id: n.kind for n in d.nodes} == {"placed": "state", "paid": "state", "shipped": "final"}
     assert [(e.src, e.dst, e.label, e.data) for e in d.edges] == [
+        (INITIAL, "placed", "the customer places the order", ""),
         ("placed", "paid", "payment arrives", "RULE-001"),  # Rule is the guard
         ("paid", "shipped", "the parcel leaves", ""),
     ]
     dh.render_host(path, tmp_path)
     text = (tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.mmd").read_text(encoding="utf-8")
-    assert "[*] --> placed" in text and "shipped --> [*]" in text
+    assert "shipped --> [*]" in text
     assert "placed --> paid : payment arrives [RULE-001]" in text
+
+
+def test_single_first_transition_event_is_drawn(tmp_path):
+    path = _domain(tmp_path, states=STATES)
+    hd = _diagrams(path, tmp_path)["states-TERM-001"]
+    assert hd.refs["edge:[*]->placed#1"].row_id == "- -> placed"
+    assert not _failed(dh.render_host(path, tmp_path))
+    out = tmp_path / "knowledge" / "domain-diagrams"
+    mmd = (out / "TERM-001.states.mmd").read_text(encoding="utf-8")
+    assert mmd.count("[*] -->") == 1 and "[*] --> placed : the customer places the order" in mmd
+    drawio = read_drawio((out / "TERM-001.states.drawio").read_text(encoding="utf-8"))
+    [dot] = [n for n in drawio.nodes if n.zid == INITIAL]
+    assert dot.kind_hint == "dot" and dot.label == ""
+    assert [(e.src, e.dst, e.label) for e in drawio.edges if e.src == INITIAL] == [
+        (INITIAL, "placed", "the customer places the order")]
 
 
 def test_domain_model_only_related_terms(tmp_path):
@@ -218,7 +236,8 @@ def test_relations_only_to_unknown_terms_are_not_no_data(tmp_path):
 
 
 def test_several_first_transitions_render(tmp_path):
-    """Two `-` rows for one object (`states.py` accepts that): one initial state with a transition to each."""
+    """Two `-` rows for one object (`states.py` accepts that): two transitions from the one implicit initial, no
+    state that is not in the table."""
     rows = [
         "| - | the customer places the order | placed | TERM-001 | | SRC-001 |",
         "| - | a sales rep drafts the order | draft | TERM-001 | RULE-001 | SRC-002 |",
@@ -227,17 +246,28 @@ def test_several_first_transitions_render(tmp_path):
     ]
     path = _domain(tmp_path, states=rows)
     hd = _diagrams(path, tmp_path)["states-TERM-001"]
-    assert [n.id for n in hd.diagram.nodes if n.kind == "initial"] == ["start"]
-    assert {n.id: n.kind for n in hd.diagram.nodes} == {"placed": "state", "draft": "state", "shipped": "final",
-                                                        "start": "initial"}
-    assert hd.refs["start"].row_id == "-" and hd.refs["edge:start->draft#1"].row_id == "- -> draft"
+    assert {n.id: n.kind for n in hd.diagram.nodes} == {"placed": "state", "draft": "state", "shipped": "final"}
+    assert hd.refs["edge:[*]->draft#1"].row_id == "- -> draft"
     results = dh.render_host(path, tmp_path)
     assert not _failed(results), results
     assert not [r for r in results if r.status is CheckStatus.UNVERIFIED and r.check_id.startswith("diagram.state")]
-    mmd = (tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.mmd").read_text(encoding="utf-8")
-    assert mmd.count("[*] -->") == 1 and "[*] --> start" in mmd
-    assert "start --> placed : the customer places the order" in mmd
-    assert "start --> draft : a sales rep drafts the order [RULE-001]" in mmd
+    out = tmp_path / "knowledge" / "domain-diagrams"
+    mmd = (out / "TERM-001.states.mmd").read_text(encoding="utf-8")
+    assert mmd.count("[*] -->") == 2
+    assert "[*] --> placed : the customer places the order" in mmd
+    assert "[*] --> draft : a sales rep drafts the order [RULE-001]" in mmd
+    assert "start" not in mmd.lower()
+    raw = (out / "TERM-001.states.drawio").read_text(encoding="utf-8")
+    assert "start" not in raw.lower()
+    drawio = read_drawio(raw)
+    assert [n.zid for n in drawio.nodes if n.kind_hint == "dot"] == [INITIAL]  # one dot
+    assert sorted(e.dst for e in drawio.edges if e.src == INITIAL) == ["draft", "placed"]
+    assert {n.label for n in drawio.nodes} == {"", "placed", "draft", "shipped"}
+    # the Mermaid file reads back the same: one `[*]` and its two transitions
+    view = read_state_mermaid(mmd)
+    assert sorted((e.src, e.dst, e.label) for e in view.edges if e.src == INITIAL) == [
+        (INITIAL, "draft", "a sales rep drafts the order [RULE-001]"),
+        (INITIAL, "placed", "the customer places the order")]
 
 
 def test_broken_object_does_not_block_the_others(tmp_path):
