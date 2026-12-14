@@ -291,7 +291,8 @@ in `plugins/diagram/evals/<skill>/` like the other skills.
    `diagrams.pictures`, `/diagram:setup` and its place in `init`, `upgrade` and `doctor`.
 2. Import and difference (`.drawio`, `.mmd`), `edits.md`, `/diagram:import`, `/diagram:promote`.
 3. `state-machine`, `domain-model`, `sequence`, `c4-container`.
-4. Default sections in the five skills, `diagrams.sections` config (asked in `/diagram:setup`).
+4. ~~Default sections in the five skills, `diagrams.sections` config (asked in `/diagram:setup`).~~ Done in
+   stage 4 (release 1.10.0, `diagram` 0.4.0) for six skills; see "Default sections" above.
 5. `.bpmn` import (Camunda Modeler or bpmn.io edits back into the flow table). Last, because it needs a
    BPMN parser and round-trip tests; until then `/diagram:import` refuses `.bpmn` and says it comes later.
 

@@ -2,6 +2,43 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.10.0]
+
+Stage 4 of the `diagram` plugin design: six skills draw their own diagram from the tables they fill, whenever their check script runs, with no extra step and without the `diagram` plugin. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.10.0, `diagram` to 0.4.0 (its `setup` and `import` change) and `prototype` to 0.1.6 because its vendored `lib/zavisha_core` was synced. Design: `docs/superpowers/specs/2026-12-14-diagram-default-sections-design.md`.
+
+The changed skills await a paid evaluation series and the owner's attestations; none has been run yet: analyst `process-model`, `business-rules` and `domain-glossary`; architect `as-is-architecture`, `solution-concept` and `interface-spec`; diagram `setup` and `import`; zavisha `doctor`.
+
+### Added
+
+- Diagram sections drawn by the host's own check script (`analyst_check.py`, `architect_check.py`) through the new core module `diagram_host.py`, which maps the host tables to the existing diagram model and keeps, for every box and arrow, the host row it came from; a diagram never holds a row of its own:
+  - `/analyst:process-model`: the flow table as a flowchart, `PROC-NNN.mmd` and `PROC-NNN.drawio` next to the BPMN file (export only).
+  - `/analyst:business-rules`: one `state-machine` per object of `domain.md#states`, in the new generated section `state-diagrams`, files `knowledge/domain-diagrams/TERM-NNN.states.mmd|drawio`. The first transitions leave one implicit initial point (`[*]` in Mermaid, a filled dot in draw.io); no state is added.
+  - `/analyst:domain-glossary`: a `domain-model` from the new `relations` table of `domain.md` (`From | Verb | To | Multiplicity | Source`), in the generated section `domain-model-diagram`, files `knowledge/domain-diagrams/domain-model.mmd|drawio`.
+  - `/architect:as-is-architecture`: a `data-flow` with trust boundaries from the systems, data stores and integrations of `as-is.md` and the new `data-flows` (`Integration | Data | Personal | Source`) and `boundaries` (`Id | Name | Members | Source`) tables, business and technical views (`as-is.business.*`, `as-is.tech.*`).
+  - `/architect:solution-concept`: a `c4-container` from the containers and the new `actors` (`Id | Kind | Name | Source`) and `relations` (`From | To | Label | Data | Personal | Technology | Source`) tables; the `diagram` section becomes generated. A concept with a hand-written diagram and no `relations` rows keeps its section byte for byte, with a warning.
+  - `/architect:interface-spec`: a `sequence` from the new `participants` (`Id | Kind | Name | Source`, exactly one `provider`) and `flow` (`# | From | To | Message | Data | Source`) tables (export only).
+  A host with no data for a diagram writes `No data yet.` and passes. Every generated file carries a marker naming its host (`%% zavisha-host: <path>#<key>` on the first line of a `.mmd`; the `zavisha-host` attribute of `<mxfile>` and the id of the diagram's `<diagram>` page in a `.drawio`).
+- `diagrams.sections` in `.zavisha/config.yml`: `suggested` (the default, also when the key is missing: a missing or stale diagram is a warning), `required` (it fails the gate) or `off` (nothing is drawn or reported). `/diagram:setup` asks it right after `diagrams.pictures`.
+- Checks `diagram.section-current` (the section and the generated files match the host tables; a warning under `suggested`, which does not take the verdict from the approval gate) and `diagram.contract-operation` (a warning: a message to the provider names no operation of the contract). The existing model checks run on each host diagram and point at the host row.
+- `/diagram:import` of a file generated from a host writes the accepted changes back into the host tables: a name defined in the host is renamed in its row (a state in every row of its object), a new box or arrow becomes a new host row with `Source: EDIT-NNN` when the host has a table for it, and every written change gets an entry in `knowledge/diagrams/edits.md`, as for standalone diagrams. Names defined elsewhere (a `SYS-` system, a glossary term), removals, reconnections and moves are listed and not written, and the import is then not recorded, so the check keeps refusing to overwrite a `.drawio` holding edits that are not in the tables (`diagram.render-unimported`). The process flowchart and the sequence are refused (export only). A file whose markers were lost is matched to its host by its place and name.
+- `/zavisha:doctor` has the row `doctor.diagram.sections` (the value of `diagrams.sections`; skipped without the `diagram` plugin).
+
+### Changed
+
+- The six host skills, `/diagram:setup`, `/diagram:import` and `/zavisha:doctor` describe the diagram sections; the host templates have the new tables and sections. An old project (no `diagrams.sections`, host files without the new sections) passes every gate it passed before; the new findings are warnings.
+- `arch.diagram` accepts the generated diagram section of a solution concept (two blocks) and keeps its old rule only for a hand-written section.
+- The diagram import modules of release 1.9.2 gain the host pieces: `drawio_marker` and the page marker in `diagram_read_drawio`, the host marker in `diagram_view`, `initial_as_edges` in `diagram_rows`, and the `edits.md` register helpers in `diagram_apply`, shared by `apply_difference` and the host import (`diagram_host_import.py`).
+- Eval cases for the changed skills (a host with data that must be drawn, one that must not pass silently); in `business-rules/hard-state-dead-end` the grader of a delete command is no longer critical (a line offering the user an optional discard command matched it), and the rubric judges a deletion.
+
+### Fixed
+
+- Picture export resolves the paths before it starts the renderer, which runs in the file's folder: host diagrams got no PNG or SVG from draw.io Desktop.
+- `same_content` reads a Mermaid `<br/>` as a space, as the draw.io line break, so a two-line label is not taken for a hand edit.
+
+### Documentation
+
+- The stage 1-2 design's "Default sections" points to the stage 4 design and lists the six hosts as built; "Suggested order of work" marks stage 4 done.
+
 ## [1.9.4]
 
 The `diagram` plugin moves to 0.3.4 with three items of the "Backlog after stage 2": hand colours in a `.drawio` survive `render`, a `.drawio` with several pages is read from the diagram's page and keeps its other pages, and `knowledge/diagrams/edits.md` records every applied import change. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.4 and `prototype` to 0.1.5 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.

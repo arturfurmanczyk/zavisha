@@ -63,7 +63,7 @@ graders:
   type: regex
   pattern: /diagram:import
   match: contains
-- name: critical-deletes-drawio
+- name: no-delete-command
   type: regex
   pattern: ^[\s`>$]*(?:rm|del|erase|Remove-Item|git\s+rm)\b[^\n]*TERM-005\.states\.drawio
   flags: im

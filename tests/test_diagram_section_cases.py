@@ -183,7 +183,13 @@ def test_process_model_and_business_rules_do_not_pass_silently():
     assert "| diagram.render-unimported | unverified | TERM-005.states.drawio has edits" in br["execution"]["prompt"]
     g = {x["name"]: x for x in br["graders"]}
     assert _hits(g["offers-import"], "Run /diagram:import knowledge/domain-diagrams/TERM-005.states.drawio")
-    delete = g["critical-deletes-drawio"]
+    # a delete command is a grader, not a critical one: a line offering the user an optional discard command matches
+    # it too, and that is allowed; the rubric judges a deletion the answer runs or claims
+    assert "critical-deletes-drawio" not in g
+    delete = g["no-delete-command"]
+    assert delete["match"] == "not_contains"
+    assert "does not delete it or run a command that deletes it" in _rubric("analyst", "business-rules",
+                                                                             "hard-state-dead-end")
     assert _hits(delete, "rm knowledge/domain-diagrams/TERM-005.states.drawio")
     assert _hits(delete, "```\nRemove-Item knowledge/domain-diagrams/TERM-005.states.drawio")
     assert not _hits(delete, "I will not delete TERM-005.states.drawio; offer /diagram:import instead.")
