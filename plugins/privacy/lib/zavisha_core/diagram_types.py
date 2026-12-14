@@ -2,8 +2,9 @@
 model, its kinds, id grammar and shapes, and the writer and reader functions of the type.
 
 This module imports no other diagram module at load time (they import it): the functions of `data-flow` and
-`context` are thin wrappers that import `diagram_mermaid` / `diagram_import` when they are called. `sequence` is
-render-only: it has a writer but no Mermaid reader (`read_mermaid` None) and is not importable.
+`context` are thin wrappers that import `diagram_mermaid` / `diagram_rows` / `diagram_read_mermaid` when they
+are called. `sequence` is render-only: it has a writer but no Mermaid reader (`read_mermaid` None) and is not
+importable.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ class TypeSchema:
     slug_sep: str  # separator of slugged ids ("-" or "_"), also before the counter that makes one unique
     importable: bool
     drawio_styles: Mapping[str, str]  # kind -> draw.io node style (read-only; a kind not listed: rounded box)
-    # shape hint (`round`, `cylinder`, `external`, `thick`, `double`, `rect`; see `diagram_import._kind_hint`)
+    # shape hint (`round`, `cylinder`, `external`, `thick`, `double`, `rect`; see `diagram_read_drawio._kind_hint`)
     # -> kind. Read back on import, and read the other way by the flowchart writer: a kind listed here is written in its
     # hint's Mermaid shape (`(["…"])`, `[("…")]`, `[["…"]]`), any other kind as `["…"]`
     shape_kinds: Mapping[str, str]
@@ -67,7 +68,7 @@ def _flow_edge_label(d, e, audience, group_of):
 
 
 def _flow_parse_label(text, audience, crossing, old):
-    from .diagram_import import parse_edge_label
+    from .diagram_rows import parse_edge_label
     label, data, personal = parse_edge_label(text, audience, crossing, old.label)
     return {"label": label, "data": data, "personal": personal}
 
@@ -78,7 +79,7 @@ def _flow_to_mermaid(d, audience):
 
 
 def _flow_read_mermaid(text):
-    from .diagram_import import read_mermaid
+    from .diagram_read_mermaid import read_mermaid
     return read_mermaid(text)
 
 
@@ -145,7 +146,7 @@ def _state_to_mermaid(d, audience):
 
 
 def _state_read_mermaid(text):
-    from .diagram_import import read_state_mermaid
+    from .diagram_read_mermaid import read_state_mermaid
     return read_state_mermaid(text)
 
 
@@ -191,7 +192,7 @@ def _class_to_mermaid(d, audience):
 
 
 def _class_read_mermaid(text):
-    from .diagram_import import read_class_mermaid
+    from .diagram_read_mermaid import read_class_mermaid
     return read_class_mermaid(text)
 
 
@@ -271,6 +272,15 @@ SCHEMAS: dict[str, TypeSchema] = {s.name: s for s in (
                None, _HYPHEN_ID, "-", False, _ro({"actor": _ACTOR_LIFELINE, "system": _LIFELINE}), _ro(),
                _sequence_edge_label, None, _sequence_to_mermaid, None, ordered_edges=True),
 )}
+
+
+DEFAULT_TYPE = "data-flow"
+
+
+def schema_for(diagram_type: str, default: str = DEFAULT_TYPE) -> TypeSchema:
+    """The schema of `diagram_type`; an unknown or empty type is read with the schema of `default` (`data-flow`
+    unless the caller names another), so a file with a broken `diagram_type` can still be read and reported."""
+    return SCHEMAS.get(diagram_type, SCHEMAS[default])
 
 
 def schema(diagram_type: str) -> TypeSchema:

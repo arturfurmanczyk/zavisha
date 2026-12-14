@@ -603,7 +603,7 @@ def test_view_edge_rows_skip_tech_only_parallel_edge():
 from datetime import date as _date  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 
-from zavisha_core import diagram_import as di  # noqa: E402
+from zavisha_core import diagram_apply as di  # noqa: E402  (the writer: apply_difference and what it calls)
 from zavisha_core.diagram_import import (EDITS_FILE, Difference, apply_difference, reopen_note,  # noqa: E402
                                          write_tables)
 from zavisha_core.diagram_model import parse_diagram  # noqa: E402
