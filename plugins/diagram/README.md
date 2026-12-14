@@ -2,7 +2,7 @@
 
 Diagrams from the knowledge base and quick sketches: data-flow, context, C4 container, state-machine, domain-model and sequence diagrams, each in a business and a technical view, written as Mermaid and draw.io files.
 
-Status: early preview (0.3.4).
+Status: early preview (0.3.5).
 
 Skills: `/diagram:draw` (a sourced diagram from the tables), `/diagram:sketch` (a quick draft sketch), `/diagram:import` (hand edits from a `.drawio` or `.mmd` file back into the tables: shows the difference, asks once, applies it as a draft), `/diagram:promote` (a sketch into a sourced diagram), `/diagram:setup` (pictures of diagrams: finds the renderer, asks one question, writes `diagrams.pictures`).
 

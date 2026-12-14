@@ -2,6 +2,30 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.9.5]
+
+The `diagram` plugin moves to 0.3.5 with the remaining code items of the two backlogs of its design: the role colours of the owner's example (open since 1.4.0), faster reading of a large `.drawio`, the state-machine and sequence Mermaid words swept with `mmdc`, and `bpmn.py`'s own Mermaid id writer. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.5 and `prototype` to 0.1.6 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
+
+### Added
+
+- Role colours of the owner's example, accepted by the owner on 2026-12-14, in draw.io and Mermaid (`classDef` and `style` lines): gate `#fff2cc`/`#d6b656` for a group of kind `group` and a process gateway (XOR, AND), human decision `#dae8fc`/`#6c8ebf` for `actor`, `person` and a process user task, external `#f5f5f5`/`#666666` for `external` (the grey it had, now with a darker border), and result `#d5e8d4`/`#82b366` for a `final` state and a process end event. A trust boundary and the other kinds stay uncoloured. A Mermaid sequence diagram has no classes, so only its draw.io actor lifeline is coloured. This closes the 1.4.0 known gap "only `external` nodes are shaded in draw.io".
+
+### Changed
+
+- Every box of a generated `.drawio` records the kind it was drawn as (`zavisha_kind`). `render` counts the colours of that kind's style as the writer's and any other colour as set by hand, which still wins: a role colour is never carried to a new kind, and a hand colour that matches another kind's role (draw.io's own palette has these colours) is kept. In a file without the attribute (written before 1.9.5) only the old grey of `external` and the `none` of a group are the writer's.
+- The generated files of existing diagrams change on the next `render` (role colours in the `.drawio`, `.mmd` and the `diagram` section; process models get theirs on the next render of the flow). Until then `diagram.rendered` reports the `.mmd` files and the `diagram` section as not matching the tables: run `render` again; positions and hand colours are kept.
+- Mermaid of a process model (`bpmn.py`) writes step ids with the shared flowchart writer (`diagram_mermaid.any_mid`) instead of its own: hyphenated ids stay hyphenated (`S-1`, before `S_1`), ids Mermaid refuses (`class`, `end-user`, `a--b`) are escaped as in the other flowcharts, and any other character is escaped so two step ids never get the same Mermaid id (before, `a-b` and `a.b` both became `a_b`, and `class` or `style` broke the diagram). Checked with `mmdc` (mermaid 12.4.1).
+
+### Fixed
+
+- Reading a `.drawio` with thousands of dashed boxes: group detection compared every box with every other (about 6 s for 3000 dashed frames); a grid over the page now hands out only nearby boxes (about 0.1 s), with the same result as a full comparison.
+- State-machine Mermaid: a state id `accDescr`, `accTitle`, `click`, `default`, `href`, `scale` or `stateDiagram` is written with a `_` (the reader takes it off); before, Mermaid refused the file. Sequence Mermaid: the same for a participant id `accDescr`, `accTitle`, `off`, `par_over` or `sequenceDiagram`, and for a hyphenated id whose first part is one of them. Found by trying every word of the two Mermaid lexers as an id with `mmdc` (mermaid 12.4.1); a word with anything added (`scale1`, `xdefault`) passes. A `.mmd` written before with an id such as `default_` is read back as `default`, so run `render` again (it writes `default__`).
+- The state-machine Mermaid reader skips `classDef`, `class` and `style` lines.
+
+### Documentation
+
+- The design's backlogs after stage 2 and stage 3 mark these four items done; the shape-to-kind change and the `c4-container` column order stay open for the next paid evaluation series. `docs/development.md` describes the role colours, the recorded kind, the grid and the Mermaid id lists.
+
 ## [1.9.4]
 
 The `diagram` plugin moves to 0.3.4 with three items of the "Backlog after stage 2": hand colours in a `.drawio` survive `render`, a `.drawio` with several pages is read from the diagram's page and keeps its other pages, and `knowledge/diagrams/edits.md` records every applied import change. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.4 and `prototype` to 0.1.5 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
