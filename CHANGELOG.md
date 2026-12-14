@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.9.1]
+
+The `diagram` plugin moves to 0.3.1 with two fixes in the shared core; the zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.1 and `prototype` to 0.1.2 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the five `diagram` skills await the owner's attestation at 0.3.1 on the same series as 0.3.0.
+
+### Fixed
+
+- Open questions: `domain.state-exit` and `diagram.state-exit` read only the `Question` cell of an `open-questions` row (a table without that column still uses every cell after the ID). Before, the `Owner` and `Status` cells counted as question text, so a dead-end state named `open` or `tbd` was always taken as named by an open question and became a warning instead of a failure.
+- `/diagram:import` for `domain-model`: a technical-view label whose multiplicity misses a side (`places (1 : )`) is refused as ambiguous with a message to write both sides, for a relabelled and for a new relation. Before, it was taken into `Multiplicity` and then stopped `render` at `diagram.multiplicity`.
+
 ## [1.9.0]
 
 The `diagram` plugin moves to 0.3.0 and draws four more diagram types (stage 3). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.0 and only follow the version; the `prototype` plugin moves to 0.1.1 because its vendored `lib/zavisha_core` was synced with the shared core and nothing else of it changed. The `draw`, `import` and `promote` skills of `diagram` changed and were evaluated again (series v190-diagram for `import`, v190-diagram-r3 for `draw` and `promote`: 100%, 100% and 92% with the skill, 0% without, no critical failure with the skill); the owner attested all five `diagram` skills at 0.3.0 (`setup` and `sketch`, unchanged, on their earlier series).

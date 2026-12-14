@@ -260,6 +260,29 @@ def test_multiplicity_relabel_in_tech(tmp_path):
     assert (row.label, row.data) == ("submits", "1 : 0..*")
 
 
+@pytest.mark.parametrize("label", ["places (1 : )", "places ( : 0..*)", "places ( : )"])
+def test_one_sided_multiplicity_is_not_imported(tmp_path, label):
+    """A tech label whose multiplicity misses a side would import and then stop `render`: it is refused instead."""
+    d = _diagram(tmp_path)
+    f = _File(d, "tech")
+    f.label("customer->order", label)
+    diff = diff_view(d, "tech", f.read())
+    assert [c.row for c in diff.changes if c.element == "edge"] == [None]
+    text = " ".join(describe(diff))
+    assert "customer->order" in text and "both sides" in text, text
+
+
+def test_one_sided_multiplicity_on_new_edge_is_not_imported(tmp_path):
+    d = _diagram(tmp_path)
+    f = _File(d, "tech")
+    ids = {el.get("zavisha_id"): el.get("id") for el in f.root if el.get("zavisha_id")}
+    f.edge("hand1", ids["order"], ids["customer"], "belongs to (1 : )")
+    diff = diff_view(d, "tech", f.read())
+    adds = [c for c in diff.changes if c.element == "edge" and c.action == "add"]
+    assert adds == []
+    assert "both sides" in " ".join(describe(diff))
+
+
 def _glossary_results(root, path):
     return [r for r in check_diagram_artifact(parse_artifact(path), root) if r.check_id == "diagram.glossary-term"]
 

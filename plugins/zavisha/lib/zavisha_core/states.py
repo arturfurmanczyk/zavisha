@@ -43,8 +43,10 @@ def _state(text: str) -> str:
 
 
 def question_texts(path: Path, open_only: bool = False) -> list[str]:
-    """Lower-case text (every cell after the ID) of each real row of the `open-questions` section of `path`;
-    `open_only` keeps only rows whose `Status` is `open` (a table without a `Status` column counts as open)."""
+    """Lower-case text of each real row of the `open-questions` section of `path`: its `Question` cell, or every
+    cell after the ID in a table without that column (`Owner` and `Status` are no question text, so a state named
+    `open` or `tbd` is not named by them); `open_only` keeps only rows whose `Status` is `open` (a table without a
+    `Status` column counts as open)."""
     texts = []
     for r in table_rows(Path(path), "open-questions"):
         if is_placeholder(r):
@@ -52,7 +54,7 @@ def question_texts(path: Path, open_only: bool = False) -> list[str]:
         header = [h.strip().lower() for h in (r.header or [])]
         if open_only and "status" in header and _plain(_col(r, "status")).lower() != "open":
             continue
-        texts.append(" ".join(r.cells[1:]).lower())
+        texts.append((_col(r, "question") if "question" in header else " ".join(r.cells[1:])).lower())
     return texts
 
 
