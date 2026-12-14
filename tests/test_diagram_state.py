@@ -122,6 +122,8 @@ def test_state_mermaid_output(tmp_path):
         "  placed --> paid : payment received [amount matches]",
         "  paid --> shipped : dispatched",
         "  shipped --> [*]",
+        "  classDef result fill:#d5e8d4,stroke:#82b366",
+        "  class shipped result",
     ]) + "\n"
     assert to_state_mermaid(d, "tech") == expected
     assert to_state_mermaid(d, "business") == expected  # the label is the same in both views

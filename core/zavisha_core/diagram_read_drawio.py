@@ -73,6 +73,7 @@ class _Cell:
     box: _Box | None  # relative to the parent
     points: list[tuple[float, float]]
     html: bool
+    drawn_as: str = ""  # `zavisha_kind`: the kind the writer drew the cell as
 
 
 _BREAKS = re.compile(r"<\s*/?\s*(?:br|div|p)\b[^>]*>", re.I)
@@ -209,7 +210,8 @@ def _cells(model: ET.Element) -> list[_Cell]:
                 raise ValueError(f"not a draw.io file (bad geometry in cell {el.get('id')})") from exc
         out.append(_Cell(el.get("id") or "", label, zid or None, style, cell.get("vertex") == "1",
                          cell.get("edge") == "1", cell.get("parent", ""), cell.get("source", ""),
-                         cell.get("target", ""), box, points, style.get("html") == "1"))
+                         cell.get("target", ""), box, points, style.get("html") == "1",
+                         el.get("zavisha_kind", "") if el is not cell else ""))
     return out
 
 
@@ -335,11 +337,12 @@ def read_drawio(text: str) -> ImportedView:
         label = _plain(c.label, c.html)
         if c.id in group_ids:
             item: ImportedNode | ImportedGroup = ImportedGroup(c.zid, label, c.style.get("dashed") == "1",
-                                                               enclosing(c), absolute[c.id], c.id, colours_of(c.style))
+                                                               enclosing(c), absolute[c.id], c.id, colours_of(c.style),
+                                                               c.drawn_as)
             view.groups.append(item)
         else:
             item = ImportedNode(c.zid, label, _kind_hint(c.style), enclosing(c), absolute[c.id], c.id,
-                                colours_of(c.style))
+                                colours_of(c.style), c.drawn_as)
             view.nodes.append(item)
     for c in cells:
         if not c.edge:

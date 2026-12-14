@@ -16,7 +16,7 @@ from pathlib import Path
 from .analysis_spec import _result
 from .artifact import Artifact, parse_artifact
 from .chain import _atomic_write
-from .diagram_mermaid import any_mid
+from .diagram_mermaid import any_mid, role_classes
 from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 
@@ -290,8 +290,13 @@ def _label(text: str) -> str:
     return text.replace('"', "#quot;").replace("\n", " ")
 
 
+# role colours of the owner's example (see `diagram_types.ROLE_COLOURS`) per step type
+STEP_ROLES = {"gateway-xor": "gate", "gateway-and": "gate", "user-task": "human", "end": "result"}
+
+
 def to_mermaid(steps: list[Step]) -> str:
-    """`flowchart LR`: start/end as circles, gateways as diamonds, tasks as rectangles."""
+    """`flowchart LR`: start/end as circles, gateways as diamonds, tasks as rectangles; gateways, user tasks and end
+    events in the role colours (gate, human decision, result)."""
     lines = ["flowchart LR"]
     for s in steps:
         label, node = _label(s.name or s.id), any_mid(s.id)
@@ -307,6 +312,7 @@ def to_mermaid(steps: list[Step]) -> str:
             if target in ids:
                 arrow = f'-->|"{_label(cond)}"|' if cond else "-->"
                 lines.append(f"  {any_mid(s.id)} {arrow} {any_mid(target)}")
+    lines += role_classes([(s.id, STEP_ROLES.get(s.type)) for s in steps], any_mid)
     return "\n".join(lines) + "\n"
 
 

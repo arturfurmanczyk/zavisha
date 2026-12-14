@@ -22,6 +22,7 @@ class ImportedNode:
     box: _Box | None  # absolute
     cell: str = field(default="", compare=False)  # draw.io cell id (names the element when it has no `zid`)
     colours: Colours = field(default=(), compare=False)  # colour keys of its draw.io style (layout, never content)
+    drawn_as: str = field(default="", compare=False)  # the kind the writer drew it as (`zavisha_kind`); "" = unknown
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class ImportedGroup:
     box: _Box | None  # absolute
     cell: str = field(default="", compare=False)
     colours: Colours = field(default=(), compare=False)
+    drawn_as: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)

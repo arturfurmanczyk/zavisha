@@ -46,7 +46,8 @@ def test_nested_subgraphs_and_dashed_boundary():
     assert 'subgraph outer["Outer"]' in out and 'subgraph inner["Inner"]' in out
     assert out.index('subgraph outer') < out.index('subgraph inner')
     assert "style outer stroke-dasharray: 5 5" in out
-    assert "style inner" not in out
+    assert "style inner fill:#fff2cc,stroke:#d6b656" in out  # a group has the gate colour (1.9.5)
+    assert "style inner stroke-dasharray" not in out
     assert 'b[("b")]' in out and 'x[["x"]]' in out and 'p(["p"])' in out and 'a["a"]' in out
     assert "classDef store" in out and "class b store" in out
     assert out.count("end") == 2

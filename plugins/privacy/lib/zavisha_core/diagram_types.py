@@ -211,17 +211,41 @@ def _sequence_to_mermaid(d, audience):
 _NODES = {"Id": "id", "Kind": "kind", "Name": "name", "Group": "group", "Audience": "audience", "Source": "source"}
 _EDGES = {"From": "src", "To": "dst", "Label": "label", "Data": "data", "Personal": "personal",
           "Audience": "audience", "Source": "source"}
+# The four role colours of the owner's example, (fill, stroke), the same in draw.io styles and Mermaid `classDef`s
+# (owner, 2026-12-14). A colour set by hand in draw.io still wins (see `diagram_drawio._kept`).
+ROLE_COLOURS: Mapping[str, tuple[str, str]] = MappingProxyType({
+    "gate": ("#fff2cc", "#d6b656"), "human": ("#dae8fc", "#6c8ebf"), "external": ("#f5f5f5", "#666666"),
+    "result": ("#d5e8d4", "#82b366")})
+# role of a node kind (the same word means the same role in every type) and of a group kind
+KIND_ROLES: Mapping[str, str] = MappingProxyType({"actor": "human", "person": "human", "external": "external",
+                                                  "final": "result"})
+GROUP_ROLES: Mapping[str, str] = MappingProxyType({"group": "gate"})
+
+
+def drawio_role(role: str) -> str:
+    """draw.io colour keys of a role (`fillColor=…;strokeColor=…;`)."""
+    fill, stroke = ROLE_COLOURS[role]
+    return f"fillColor={fill};strokeColor={stroke};"
+
+
+def mermaid_role(role: str) -> str:
+    """Mermaid style of a role, for a `classDef` or a `style` line (`fill:…,stroke:…`)."""
+    fill, stroke = ROLE_COLOURS[role]
+    return f"fill:{fill},stroke:{stroke}"
+
+
 _ROUND = "rounded=1;arcSize=50;whiteSpace=wrap;"
-_EXTERNAL = "rounded=0;whiteSpace=wrap;dashed=0;fillColor=#f5f5f5;"
+_HUMAN = _ROUND + drawio_role("human")
+_EXTERNAL = "rounded=0;whiteSpace=wrap;dashed=0;" + drawio_role("external")
 _FLOW = {"edge_label": _flow_edge_label, "parse_label": _flow_parse_label, "to_mermaid": _flow_to_mermaid,
          "read_mermaid": _flow_read_mermaid}
 _CYLINDER = "shape=cylinder3;whiteSpace=wrap;boundedLbl=1;"
 _INITIAL = "rounded=1;whiteSpace=wrap;strokeWidth=3;"
-_FINAL = "rounded=1;whiteSpace=wrap;double=1;"
+_FINAL = "rounded=1;whiteSpace=wrap;double=1;" + drawio_role("result")
 _CONCEPT = "rounded=0;whiteSpace=wrap;"
 _LIFELINE = "shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;size=40;outlineConnect=0;"
 _ACTOR_LIFELINE = ("shape=umlLifeline;participant=umlActor;perimeter=lifelinePerimeter;whiteSpace=wrap;size=40;"
-                   "verticalAlign=top;spacingTop=36;outlineConnect=0;")
+                   "verticalAlign=top;spacingTop=36;outlineConnect=0;" + drawio_role("human"))
 
 
 def _ro(mapping: dict[str, str] | None = None) -> Mapping[str, str]:
@@ -232,11 +256,11 @@ def _ro(mapping: dict[str, str] | None = None) -> Mapping[str, str]:
 SCHEMAS: dict[str, TypeSchema] = {s.name: s for s in (
     TypeSchema("data-flow", frozenset({"actor", "process", "store", "external"}), "process",
                "nodes", "edges", "groups", dict(_NODES), dict(_EDGES), None, _HYPHEN_ID, "-", True,
-               _ro({"actor": _ROUND, "store": _CYLINDER, "external": _EXTERNAL}),
+               _ro({"actor": _HUMAN, "store": _CYLINDER, "external": _EXTERNAL}),
                _ro({"round": "actor", "cylinder": "store", "external": "external"}), **_FLOW),
     TypeSchema("context", frozenset({"person", "system", "external"}), "system",
                "nodes", "edges", "groups", dict(_NODES), dict(_EDGES), None, _HYPHEN_ID, "-", True,
-               _ro({"person": _ROUND, "external": _EXTERNAL}),
+               _ro({"person": _HUMAN, "external": _EXTERNAL}),
                _ro({"round": "person", "external": "external"}), **_FLOW),
     TypeSchema("c4-container", frozenset({"person", "container", "database", "external"}), "container",
                "nodes", "edges", "groups",
@@ -245,7 +269,7 @@ SCHEMAS: dict[str, TypeSchema] = {s.name: s for s in (
                {"From": "src", "To": "dst", "Label": "label", "Data": "data", "Personal": "personal",
                 "Technology": "tech", "Audience": "audience", "Source": "source"},
                None, _HYPHEN_ID, "-", True,
-               _ro({"person": _ROUND, "database": _CYLINDER, "external": _EXTERNAL}),
+               _ro({"person": _HUMAN, "database": _CYLINDER, "external": _EXTERNAL}),
                _ro({"round": "person", "cylinder": "database", "external": "external"}),
                _c4_edge_label, _c4_parse_label, _flow_to_mermaid, _flow_read_mermaid,
                _c4_node_lines, _c4_parse_node_label),
