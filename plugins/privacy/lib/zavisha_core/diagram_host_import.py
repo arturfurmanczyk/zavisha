@@ -1,0 +1,447 @@
+"""`/diagram:import` of a file the check script drew from a host: edits written back into the host's own rows.
+
+`host_of` reads the marker a generated file carries (`%% zavisha-host: <path>#<key>` on the first line of a `.mmd`,
+the `zavisha-host` attribute of a `.drawio`'s `<mxfile>`). The difference is the standalone one (`diff_view` of the
+host diagram's model); `plan_host_difference` says, change by change, where the host holds that fact:
+
+- a name defined in the host row is renamed there (a container, actor, data store, a system the file defines
+  itself, a boundary); a state name is renamed in every `From`/`To` of its object in `domain.md#states`;
+- a label (a relation's verb, label, data, an event or rule, an integration's name and data) is changed in its row;
+- a name defined elsewhere is listed and not written: a `see SYS-NNN` system (`knowledge/architecture.md`,
+  `/architect:as-is-architecture`) and a glossary term (`/analyst:domain-glossary`);
+- a new edge is a new relation row of the host (`domain.md#relations` or `#states`, the concept's `relations`, the
+  as-is `integrations` with a new `IF-NNN` and its `data-flows` row) with `Source: EDIT-NNN` and an entry in the one
+  register of diagram edits, `knowledge/diagrams/edits.md`;
+- any other change (a removed or reconnected edge, a new box, a moved box) has no host row to go to: listed, left out.
+
+Files of a host whose diagrams are export only are refused (`refusal`): `PROC-NNN.*` (the flow table; `.bpmn`
+import comes later) and the interface `sequence`. Standard library only.
+"""
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from .analysis_spec import _result
+from .approval import bump_minor
+from .artifact import Artifact, parse_artifact
+from .diagram_host import SINGLE_VIEW, HostDiagram, _cell, _plain, adapter_for, importable
+from .diagram_import import (HOST_MARKER, Change, Difference, ImportedView, _decode, _is_placeholder, _locate,
+                             _no_doctype, _rebuild, _reopen, _row_text, edits_register, initial_as_edges,
+                             next_edit, read_drawio, read_mermaid, view_edge_rows, write_with_register)
+from .diagram_model import INITIAL, Edge, Node
+from .diagram_types import SCHEMAS
+from .knowledge_checks import table_rows
+from .results import CheckResult, CheckStatus
+from .states import _FINAL_RE as _FINAL
+
+CHECK = "diagram.import"
+_MMD_MARKER = re.compile(rf"^%% {HOST_MARKER}: (\S+)[ \t]*$")
+GLOSSARY_SKILL = "/analyst:domain-glossary"
+ARCHITECTURE_SKILL = "/architect:as-is-architecture"
+# host key -> why its files are not imported (keys are those of `diagram_host`)
+_EXPORT_ONLY = {
+    "process": ("PROC-NNN diagrams are drawn from the flow table and are not imported (BPMN import comes in a later "
+                "stage): change the flow table of the process model and run the check again"),
+    "interface": ("import of sequence diagrams comes in a later stage: change the participants and flow tables of "
+                  "the interface spec and run the check again"),
+}
+# (diagram type, host section of the edge row) -> {Edge field: host column} a relabel writes
+_EDGE_COLUMNS = {
+    ("state-machine", "states"): {"label": "Event", "data": "Rule"},
+    ("domain-model", "relations"): {"label": "Verb", "data": "Multiplicity"},
+    ("c4-container", "relations"): {"label": "Label", "data": "Data", "personal": "Personal", "tech": "Technology"},
+    ("data-flow", "integrations"): {"label": "Integration"},
+    ("data-flow", "data-stores"): {"data": "Holds"},
+}
+_FLOW_COLUMNS = {"data": "Data", "personal": "Personal"}  # as-is: an integration's data lives in data-flows
+_NAME_COLUMNS = {"systems": "System", "data-stores": "Store", "containers": "Container", "actors": "Name",
+                 "boundaries": "Name"}
+_THINGS = {"states": "state", "glossary": "concept", "systems": "system", "data-stores": "data store",
+           "containers": "container", "actors": "actor", "boundaries": "boundary"}
+
+
+@dataclass
+class HostEdit:
+    """One change of the difference in the host's words. `written`: it goes into the host (`cells`: host line ->
+    {column: value} edited in place; `rows`: (section, {column: value}) appended, `Source` set on apply to the EDIT id
+    of this edit); otherwise it is only listed. `entry` is the change as `edits.md` records it."""
+    detail: str
+    written: bool
+    cells: dict[int, dict[str, str]] = field(default_factory=dict)
+    rows: list[tuple[str, dict[str, str]]] = field(default_factory=list)
+    entry: str = ""
+
+
+def host_of(file: Path, root: Path) -> tuple[Path, str] | None:
+    """(host file, diagram key) named by the marker of a generated `.mmd`/`.drawio`; None when it has none (a
+    standalone file, or one whose marker was lost) or cannot be read. A relative marker path is from `root`."""
+    file = Path(file)
+    try:
+        text = file.read_bytes().decode("utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return None
+    value = None
+    if file.suffix.lower() == ".mmd":
+        m = _MMD_MARKER.match(text.replace("\r\n", "\n").split("\n", 1)[0])
+        value = m.group(1) if m else None
+    elif file.suffix.lower() == ".drawio":
+        try:
+            _no_doctype(text)
+            value = ET.fromstring(text).get(HOST_MARKER)
+        except (ValueError, ET.ParseError):
+            return None
+    if not value or "#" not in value:
+        return None
+    rel, _, key = value.rpartition("#")
+    host = Path(rel)
+    return (host if host.is_absolute() else Path(root) / host), key
+
+
+def refusal(key: str) -> str | None:
+    """Why the files of host diagram `key` are not imported; None when they are."""
+    return _EXPORT_ONLY.get(key)
+
+
+def host_diagram(host: Path, key: str, root: Path) -> tuple[Artifact, HostDiagram] | CheckResult:
+    """The host artifact and its diagram `key`, or the FAILED result saying why there is none."""
+    art = parse_artifact(host) if Path(host).is_file() else None
+    if art is None:
+        return _result(CHECK, CheckStatus.FAILED, "the host file the zavisha-host marker names is not found; nothing "
+                       "written", host)
+    if not isinstance(art, Artifact):
+        return art
+    adapter = adapter_for(art)
+    hd = next((h for h in adapter.diagrams(art, root) if h.key == key), None) if adapter else None
+    if hd is None:
+        return _result(CHECK, CheckStatus.FAILED, f"the host has no diagram '{key}' (any more); run the check script "
+                       "to draw it again; nothing written", host)
+    if not importable(adapter, hd):
+        return _result(CHECK, CheckStatus.FAILED, f"{refusal(key) or 'its files are export only'}; nothing written",
+                       host)
+    return art, hd
+
+
+def host_audience(file: Path, hd: HostDiagram) -> str:
+    """The view a generated file shows: `business`/`tech` from `<base>.business|tech.<ext>`, else the single view."""
+    if hd.split_audience and Path(file).name.split(".")[-2:-1] == ["tech"]:
+        return "tech"
+    return SINGLE_VIEW
+
+
+def read_host_view(text: str, ext: str, diagram_type: str) -> ImportedView:
+    """A generated file read with its type's reader; a lifecycle with both forms of its first transitions read
+    alike (`initial_as_edges`). Raises what the reader raises."""
+    s = SCHEMAS[diagram_type]
+    view_ = read_drawio(text) if ext.lower() == ".drawio" else (s.read_mermaid or read_mermaid)(text)
+    return initial_as_edges(view_) if diagram_type == "state-machine" else view_
+
+
+# --- the plan -----------------------------------------------------------------------------------------
+
+def _rows(path: Path, section: str) -> dict[int, object]:
+    return {r.line: r for r in table_rows(path, section) if r.cells}
+
+
+def _listed(detail: str) -> HostEdit:
+    return HostEdit(detail, False)
+
+
+@dataclass
+class _Plan:
+    art: Artifact
+    hd: HostDiagram
+    root: Path
+    nodes: dict[str, Node]
+    new_nodes: dict[str, Node]  # nodes the file adds (a new state of a new transition)
+    edge_rows: dict[str, Edge]  # view edge key -> its edge (with its host line)
+    edge_refs: dict[int, object]  # host line of an edge -> its RowRef
+    next_if: list[int]  # the next IF- number (as-is), counted on as new integrations take one
+
+    def name(self, nid: str) -> str:
+        n = self.nodes.get(nid) or self.new_nodes.get(nid)
+        return (n.name or n.id) if n else nid
+
+
+def plan_host_difference(art: Artifact, hd: HostDiagram, diff: Difference, root: Path) -> list[HostEdit]:
+    """Each change of `diff` (a difference of `hd`'s model) as a `HostEdit`: written into a host row or listed."""
+    p = _Plan(art, hd, Path(root), {n.id: n for n in hd.diagram.nodes},
+              {c.key: c.row for c in diff.changes if c.action == "add" and c.element == "node"},
+              view_edge_rows(hd.diagram, diff.audience),
+              {ref.line: ref for k, ref in hd.refs.items() if k.startswith("edge:")}, [])
+    ends = {e for c in diff.changes if c.action == "add" and c.element == "edge" for e in (c.row.src, c.row.dst)}
+    out: list[HostEdit] = []
+    for c in diff.changes:
+        if c.action == "ambiguous":
+            out.append(_listed(c.detail))
+        elif c.element == "edge":
+            out += _edge(p, c)
+        elif c.action == "rename":
+            out.append(_rename(p, c))
+        elif c.action == "add" and c.element == "node" and hd.diagram.type == "state-machine" and c.key in ends:
+            continue  # a new state comes with its new transition row
+        elif c.action == "add":
+            out.append(_listed(f'{c.detail}: the host has no row for a new {c.element}; add it to its table and run '
+                               "the check"))
+        else:
+            out.append(_listed(f"{c.detail}: not written; change the host table by hand"))
+    return out
+
+
+def _rename(p: _Plan, c: Change) -> HostEdit:
+    """A renamed node or group: its name (and a container's technology) in its own row."""
+    ref = p.hd.refs.get(c.key)
+    old = p.nodes.get(c.key)
+    if ref is None or c.row is None:
+        return _listed(f"{c.detail}: the host has no row for it; not written")
+    new_name = c.row.name
+    thing = _THINGS.get(ref.section, ref.section)
+    if ref.section == "states":
+        return _rename_state(p, c, (old.name if old else c.key), new_name)
+    if ref.section == "glossary":
+        return _listed(f'{c.detail}: concept {ref.row_id} is a glossary Term; not written: rename it with '
+                       f"{GLOSSARY_SKILL}")
+    rows = _rows(p.art.path, ref.section)
+    row = rows.get(ref.line)
+    if row is None:
+        return _listed(f"{c.detail}: the {ref.section} row of {ref.row_id} is not found; not written")
+    if ref.section == "systems" and _plain(row.cells[0]) != ref.row_id:
+        return _listed(f"{c.detail}: system {ref.row_id} is defined in knowledge/architecture.md; not written: rename "
+                       f"it with {ARCHITECTURE_SKILL}")
+    column = _NAME_COLUMNS.get(ref.section)
+    if column is None:
+        return _listed(f"{c.detail}: not written; change the {ref.section} table by hand")
+    cells: dict[str, str] = {}
+    if old is None or new_name != (old.name or old.id) or not isinstance(c.row, Node):
+        cells[column] = new_name
+    if isinstance(c.row, Node) and old is not None and c.row.tech != old.tech:
+        if ref.section != "containers":
+            return _listed(f"{c.detail}: a {thing} has no Technology column; not written")
+        cells["Technology"] = c.row.tech
+    changes = ", ".join(f'{col} "{_cell(row, col.lower())}" → "{val}"' for col, val in cells.items())
+    return HostEdit(f"{thing} {ref.row_id} ({ref.section} row {ref.line}): {changes}", True, {ref.line: cells})
+
+
+def _rename_state(p: _Plan, c: Change, old: str, new: str) -> HostEdit:
+    """A state renamed in every From/To of its object's rows (its `(final)` mark kept), each row listed."""
+    obj = p.hd.key.removeprefix("states-")
+    want = " ".join(old.split()).lower()
+    cells: dict[int, dict[str, str]] = {}
+    lines = []
+    for line, row in sorted(_rows(p.art.path, "states").items()):
+        if _cell(row, "object") != obj:
+            continue
+        for column in ("From", "To"):
+            raw = _cell(row, column.lower())
+            if " ".join(_FINAL.sub("", raw).split()).lower() != want:
+                continue
+            mark = _FINAL.search(raw)
+            value = f"{new} {mark.group(0)}" if mark else new
+            cells.setdefault(line, {})[column] = value
+            lines.append(f'\n    states row {line}: {column} "{raw}" → "{value}"')
+    if not cells:
+        return _listed(f"{c.detail}: no states row of {obj} names it; not written")
+    return HostEdit(f'rename state "{old}" → "{new}" of {obj} in {len(cells)} states row(s):' + "".join(lines),
+                    True, cells)
+
+
+def _edge(p: _Plan, c: Change) -> list[HostEdit]:
+    if c.action == "add":
+        return [_new_edge(p, c)]
+    if c.action != "relabel":
+        return [_listed(f"{c.detail}: not written; change the relation row in the host table by hand")]
+    old = p.edge_rows.get(c.key)
+    ref = p.edge_refs.get(old.line) if old is not None else None
+    if ref is None or not isinstance(c.row, Edge):
+        return [_listed(f"{c.detail}: the host has no row for it; not written")]
+    fields = {f: getattr(c.row, f) for f in ("label", "data", "personal", "tech")
+              if getattr(c.row, f) != getattr(old, f)}
+    columns = _EDGE_COLUMNS.get((p.hd.diagram.type, ref.section), {})
+    out: list[HostEdit] = []
+    cells = {columns[f]: v for f, v in fields.items() if f in columns}
+    flow = {_FLOW_COLUMNS[f]: v for f, v in fields.items() if ref.section == "integrations" and f in _FLOW_COLUMNS}
+    left = [f for f in fields if f not in columns and not (ref.section == "integrations" and f in _FLOW_COLUMNS)]
+    edits: dict[int, dict[str, str]] = {ref.line: cells} if cells else {}
+    if flow:
+        line = next((ln for ln, r in _rows(p.art.path, "data-flows").items() if _plain(r.cells[0]) == ref.row_id), None)
+        if line is None:
+            out.append(_listed(f"{c.detail}: {ref.row_id} has no data-flows row for its data; not written: add the row "
+                               "by hand"))
+        else:
+            edits[line] = flow
+    if edits:
+        words = ", ".join(f'{col} "{val}"' for part in edits.values() for col, val in part.items())
+        out.insert(0, HostEdit(f"{ref.section} row {ref.row_id} (line {ref.line}): {words}", True, edits))
+    if left:
+        out.append(_listed(f"{c.detail}: the {ref.section} row has no column for its {', '.join(left)}; not written"))
+    return out
+
+
+def _host_id(p: _Plan, nid: str, sections: tuple[str, ...]) -> str | None:
+    ref = p.hd.refs.get(nid)
+    return ref.row_id if ref is not None and ref.section in sections else None
+
+
+def _new_edge(p: _Plan, c: Change) -> HostEdit:
+    """A new edge as a new row of the host's relation table (Source set on apply)."""
+    e = c.row
+    dtype = p.hd.diagram.type
+    words = f'"{e.label}"' if e.label else "(no label)"
+    if dtype == "state-machine":
+        if e.dst == INITIAL:
+            return _listed(f"{c.detail}: a transition back to the initial is not a states row; not written")
+        src = "-" if e.src == INITIAL else p.name(e.src)
+        row = {"From": src, "Event": e.label, "To": p.name(e.dst), "Object": p.hd.key.removeprefix("states-"),
+               "Rule": e.data}
+        detail = f"add transition {src} -> {row['To']} {words} of {row['Object']} (domain.md states)"
+        return HostEdit(detail, True, rows=[("states", row)], entry=detail)
+    if dtype == "domain-model":
+        a, b = _host_id(p, e.src, ("glossary",)), _host_id(p, e.dst, ("glossary",))
+        if not (a and b):
+            return _listed(f"{c.detail}: an end is not a glossary term of the diagram; not written: add the term "
+                           f"with {GLOSSARY_SKILL}")
+        detail = f"add relation {a} {words} {b} (domain.md relations)"
+        return HostEdit(detail, True, rows=[("relations", {"From": a, "Verb": e.label, "To": b,
+                                                           "Multiplicity": e.data})], entry=detail)
+    if dtype == "c4-container":
+        a, b = (_host_id(p, n, ("containers", "actors")) for n in (e.src, e.dst))
+        if not (a and b):
+            return _listed(f"{c.detail}: an end is not a container or actor row; not written: add the row first")
+        detail = f"add relation {a} -> {b} {words} (concept relations)"
+        return HostEdit(detail, True, rows=[("relations", {"From": a, "To": b, "Label": e.label, "Data": e.data,
+                                                           "Personal": e.personal, "Technology": e.tech})],
+                        entry=detail)
+    a, b = (_host_id(p, n, ("systems", "data-stores")) for n in (e.src, e.dst))
+    if not (a and b):
+        return _listed(f"{c.detail}: an end is not a system or data store row; not written: add the row first")
+    iid = _next_integration(p)
+    rows = [("integrations", {"ID": iid, "Integration": e.label, "From": a, "To": b})]
+    if e.data or e.personal:
+        rows.append(("data-flows", {"Integration": iid, "Data": e.data, "Personal": e.personal}))
+    detail = f"add integration {iid} {a} -> {b} {words}" + (" and its data-flows row" if len(rows) > 1 else "") \
+        + " (as-is)"
+    return HostEdit(detail, True, rows=rows, entry=detail)
+
+
+def _next_integration(p: _Plan) -> str:
+    """A new `IF-NNN`: one past the highest of `knowledge/` (and of the ones this plan gave out)."""
+    if not p.next_if:
+        top = 0
+        knowledge = p.root / "knowledge"
+        for md in [*(knowledge.rglob("*.md") if knowledge.is_dir() else []), p.art.path]:
+            try:
+                top = max([top, *(int(n) for n in re.findall(r"\bIF-(\d+)\b", md.read_text(encoding="utf-8")))])
+            except (OSError, UnicodeDecodeError):
+                continue
+        p.next_if.append(top + 1)
+    number = p.next_if[0]
+    p.next_if[0] += 1
+    return f"IF-{number:03d}"
+
+
+def describe_host(diff: Difference, edits: list[HostEdit], host: str) -> list[str]:
+    """Plain English lines: a count, then one line per change, written or listed."""
+    if diff.layout_only:
+        return ["layout only: no change to the tables"]
+    written = sum(1 for e in edits if e.written)
+    return ([f"{written} change(s) to write into {host} (matched by {diff.matching}); "
+             f"{len(edits) - written} listed and not written"]
+            + [("write: " if e.written else "not written: ") + e.detail for e in edits])
+
+
+# --- applying -----------------------------------------------------------------------------------------
+
+def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, source_file: str, by: str,
+                          today: date, templates_dir: Path | None = None) -> list[CheckResult]:
+    """Write the changes of `diff` that the host holds (`plan_host_difference`) into the host file `host`: cells in
+    place, new rows appended with `Source: EDIT-NNN` and an entry each in `knowledge/diagrams/edits.md` (a new
+    register from `templates_dir`'s `edits.md`). One SKIPPED result per change listed and not written, then the
+    summary (PASSED, or FAILED with nothing written). An approved host becomes a draft with its version raised.
+    Refused for export-only diagrams (`refusal`)."""
+    host, root = Path(host), Path(root)
+
+    def fail(message: str) -> list[CheckResult]:
+        return [_result(CHECK, CheckStatus.FAILED, f"{message}; nothing written", host)]
+
+    if refusal(key):
+        return fail(refusal(key))
+    found = host_diagram(host, key, root)
+    if isinstance(found, CheckResult):
+        return [found]
+    art, hd = found
+    if diff.layout_only:
+        return [_result(CHECK, CheckStatus.PASSED, "layout only: no change to the tables; nothing written", host)]
+    edits = plan_host_difference(art, hd, diff, root)
+    listed = [_result(CHECK, CheckStatus.SKIPPED, f"not written: {e.detail}", host) for e in edits if not e.written]
+    written = [e for e in edits if e.written]
+    if not written:
+        return listed + [_result(CHECK, CheckStatus.PASSED, f"0 change(s) written; {len(listed)} listed and not "
+                                 "written", host)]
+    adds = [e for e in written if e.rows]
+    try:
+        text = _decode(host)
+        register = edits_register(root, templates_dir, today) if adds else None
+    except (OSError, UnicodeDecodeError) as exc:
+        return fail(f"cannot read: {exc}")
+    if adds and register is None:
+        return fail("template edits.md not found")
+    start = next_edit(register[0]) if register else 1
+    sources = {id(e): f"EDIT-{start + i:03d}" for i, e in enumerate(adds)}
+    try:
+        new_text = _write_edits(text, written, sources)
+    except ValueError as exc:
+        return fail(str(exc))
+    reopened = None
+    if art.meta.get("status") == "approved":
+        reopened = bump_minor(art.meta.get("version"))
+        if reopened is None:
+            return fail(f"the host is approved and its version {art.meta.get('version')!r} cannot be raised")
+        edited = _reopen(new_text, reopened)
+        if edited == new_text:
+            return fail("the host is approved and its status could not be set to draft")
+        new_text = edited
+    error = write_with_register(root, host, new_text, register, [(sources[id(e)], e.entry) for e in adds],
+                                source_file, by, today)
+    if error:
+        return fail(f"cannot write: {error}")
+    message = f"{len(written)} change(s) written into {host.name}" + (
+        f"; {len(listed)} listed and not written" if listed else "") + (
+        f"; new draft version {reopened}" if reopened else "")
+    return listed + [_result(CHECK, CheckStatus.PASSED, message, host)]
+
+
+def _write_edits(text: str, edits: list[HostEdit], sources: dict[int, str]) -> str:
+    """`text` with the cells of `edits` set in place and their rows appended (placeholder rows of a table that gets
+    rows dropped). ValueError when a row or column is not where the plan found it."""
+    lines = text.splitlines(keepends=True)
+    appended: dict[str, list[str]] = {}
+    sections = {s for e in edits for s, _ in e.rows}
+    tables = _locate(lines, tuple(sorted(sections | {"states", "relations", "systems", "data-stores", "containers",
+                                                      "actors", "boundaries", "integrations", "data-flows"})))
+    by_line = {i: name for name, t in tables.items() for i in t.body}
+    updates: dict[int, dict[str, str]] = {}
+    header_of: dict[int, list[str]] = {}
+    for e in edits:
+        for line, cells in e.cells.items():
+            name = by_line.get(line - 1)
+            if name is None:
+                raise ValueError(f"host line {line} is not a row of a host table; the host changed, run diff again")
+            lost = [col for col in cells if col.lower() not in tables[name].header]
+            if lost:
+                raise ValueError(f"the {name} table has no {', '.join(lost)} column")
+            updates.setdefault(line - 1, {}).update(cells)
+            header_of[line - 1] = tables[name].header
+        for section, values in e.rows:
+            if section not in tables:
+                raise ValueError(f"the host has no {section} table; add the section from the template")
+            header = tables[section].header
+            missing = [col for col in [*values, "Source"] if col.lower() not in header and values.get(col, "x")]
+            if missing:
+                raise ValueError(f"the {section} table has no {', '.join(missing)} column")
+            appended.setdefault(section, []).append(_row_text(header, {**values, "Source": sources[id(e)]}))
+    dropped = {i for s in appended for i in tables[s].body if _is_placeholder(lines[i])
+               or re.search(r"\b[A-Z]+-NNN\b|Example:", lines[i])}
+    return _rebuild(lines, tables, dropped, updates, header_of, appended)
