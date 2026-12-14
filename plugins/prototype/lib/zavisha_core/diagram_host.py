@@ -42,6 +42,7 @@ from .states import _FINAL_RE as _FINAL, _START, question_texts
 HOST_MARKER = "zavisha-host"
 SECTION_CHECK = "diagram.section-current"
 NO_DATA = "No data yet."
+NOT_DRAWN = "Not drawn: the tables do not make a valid diagram yet; see the check results."
 SINGLE_VIEW = "business"  # the view written when a host has no audience split
 
 
@@ -59,7 +60,8 @@ class HostDiagram:
     `files_base`: the generated files are `<base>.mmd|drawio`, or `<base>.business|tech.mmd|drawio` with
     `split_audience`. `section`: the host section its Mermaid goes into ("" = none, files only); several diagrams
     may share one section, each block in list order under its own `heading` ("" = none). A diagram with no nodes
-    has no data yet: no files, the line `No data yet.`"""
+    has no data yet: no files, the line `No data yet.`; one whose model checks fail gets no files and the line
+    `NOT_DRAWN` (the other diagrams of the host are still written)."""
     key: str
     diagram: Diagram
     refs: dict[str, RowRef]
@@ -159,8 +161,10 @@ def _section_body(section: str, parts: list[tuple[HostDiagram, dict[str, str]]],
         if hd.heading:
             out.append(f"\n### {hd.heading}\n")
             level = "####"
-        if not hd.diagram.nodes:
+        if not hd.diagram.nodes and not hd.diagram.edges:
             out.append(f"\n{NO_DATA}\n")
+        elif not mermaid:  # its model checks failed
+            out.append(f"\n{NOT_DRAWN}\n")
         elif hd.split_audience:
             out += [f"\n{level} {title_}\n\n```mermaid\n{mermaid[a]}```\n" for a, title_ in VIEWS]
         else:
@@ -171,7 +175,9 @@ def _section_body(section: str, parts: list[tuple[HostDiagram, dict[str, str]]],
 def expected_host_output(art: Artifact, root: Path,
                          keep_layout: bool = True) -> tuple[list[CheckResult], dict[Path, str], str | None]:
     """Results of the host's own checks and the model checks of each diagram, and what `render_host` would write:
-    the generated files and the host text with its generated sections. With any FAILED result, no files and None.
+    the generated files and the host text with its generated sections. A FAILED result of the host's own checks
+    gives no files and None; a diagram whose model checks fail is left out (no files, `NOT_DRAWN` in its section)
+    and the others are still given.
     A host that is not one (no adapter) gives no results, no files and its text unchanged. `keep_layout` False gives
     the `.drawio` files in the plain layout (what the tables say, ignoring the existing files)."""
     host, model, files, text = _expected(art, root, keep_layout)
@@ -192,19 +198,21 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
         return host, [], {}, None
     diagrams = adapter.diagrams(art, root)
     model: list[CheckResult] = []
+    drawn: set[str] = set()  # keys of the diagrams with data whose model checks pass
     for hd in diagrams:
         if hd.diagram.nodes or hd.diagram.edges:  # edges alone (every endpoint unknown) are data that fails
             questions = question_texts(art.path, open_only=True) if hd.diagram.type == "state-machine" else []
-            model += validate_diagram(hd.diagram, questions)
-    if any(r.status is CheckStatus.FAILED for r in model):
-        return host, model, {}, None
+            found = validate_diagram(hd.diagram, questions)
+            model += found
+            if not any(r.status is CheckStatus.FAILED for r in found):
+                drawn.add(hd.key)
     files: dict[Path, str] = {}
     by_section: dict[str, list[tuple[HostDiagram, dict[str, str]]]] = {}
     names: dict[str, list[str]] = {}
     for hd in diagrams:
         marker = _marker(art, root, hd.key)
         mermaid: dict[str, str] = {}
-        if hd.diagram.nodes:
+        if hd.key in drawn:
             for audience, suffix in _views(hd):
                 mermaid[audience] = to_mermaid(hd.diagram, audience)
                 mmd = hd.files_base.with_name(f"{hd.files_base.name}{suffix}.mmd")
@@ -239,8 +247,10 @@ def _renderer(root: Path) -> PictureExporter | None:
 
 def render_host(path: Path, root: Path) -> list[CheckResult]:
     """Write the generated files, the generated sections and the pictures of a host file. Nothing at all (no result
-    either) under `diagrams.sections: off` or for a file that is not a host; nothing written when a check fails.
-    A failed model check (`validate_diagram`, new with this stage) is FAILED only under `required`; under
+    either) under `diagrams.sections: off` or for a file that is not a host; nothing written when one of the
+    adapter's own checks fails.
+    A failed model check (`validate_diagram`, new with this stage) leaves out only that diagram (the others are
+    written) and is FAILED only under `required`; under
     `suggested` it is reported as a warning (UNVERIFIED), so an old host that passed its gates still does. The
     adapter's own checks stay FAILED. Pictures are exported only for generated files that changed or whose
     pictures are missing."""
@@ -252,6 +262,7 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     if not isinstance(art, Artifact) or adapter_for(art) is None:
         return []
     host, model, files, new_text = _expected(art, root, True)
+    model_failed = any(r.status is CheckStatus.FAILED for r in model)
     if mode != "required":
         model = [replace(r, status=CheckStatus.UNVERIFIED) if r.status is CheckStatus.FAILED else r for r in model]
     results = host + model
@@ -264,7 +275,8 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     if new_text != path.read_bytes().decode("utf-8"):
         _atomic_write(path, new_text)
     if not files:
-        return results + [_result("diagram.render", CheckStatus.PASSED, "no data yet; no diagram drawn", path)]
+        return results if model_failed else results + [_result("diagram.render", CheckStatus.PASSED,
+                                                               "no data yet; no diagram drawn", path)]
     results.append(_result("diagram.render", CheckStatus.PASSED,
                            f"wrote {', '.join(p.name for p in changed)}" if changed
                            else f"{', '.join(p.name for p in files)} already match the tables", path))
@@ -306,8 +318,8 @@ def section_current(art: Artifact, root: Path) -> list[CheckResult]:
         return []
     bad = CheckStatus.FAILED if mode == "required" else CheckStatus.UNVERIFIED
     results, files, new_text = expected_host_output(art, root, keep_layout=False)
-    if new_text is None:
-        first = next(r for r in results if r.status is CheckStatus.FAILED)
+    first = next((r for r in results if r.status is CheckStatus.FAILED), None)
+    if first is not None:
         return [_result(SECTION_CHECK, bad, f"the tables do not make a valid diagram yet ({first.check_id}: "
                                             f"{first.message}); fix them and run the check again", art.path)]
     stale = []
@@ -405,6 +417,8 @@ register(ProcessAdapter())
 # --- domain (knowledge/domain.md) --------------------------------------------------------------------
 
 _TERM_ID = re.compile(r"^TERM-\d+$")
+_START_KEY = "\0start"  # a state key no table name can have
+_START_NAME = "start"
 
 
 def _cell(row, column: str, keep_stars: bool = False) -> str:
@@ -424,7 +438,8 @@ def _real_rows(path: Path, section: str) -> list:
 
 class DomainAdapter:
     """`knowledge/domain.md`. One `state-machine` per `Object` of the `states` table (key `states-TERM-NNN`, a
-    block headed by the term's name in `state-diagrams`): the `To` of a `From` `-` row is the initial state, a `To`
+    block headed by the term's name in `state-diagrams`): the `To` of a `From` `-` row is the initial state (with
+    several `-` rows: one initial state `start` with a transition to each of their `To`s), a `To`
     with `(final)` a final state, `Event` the transition's event and `Rule` its guard. One `domain-model` (key
     `domain-model`, the block of `domain-model-diagram`) from the `relations` table: its concepts are only the
     glossary terms a relation names; a relation to a term the glossary lacks has no node to end at
@@ -471,7 +486,7 @@ class DomainAdapter:
             taken: set[str] = set()
             states: dict[str, Node] = {}  # state key (lower case, single spaces) -> node
             refs: dict[str, RowRef] = {}
-            initial: set[str] = set()
+            initial: list[tuple[str, object]] = []  # (state key, `-` row) of each first transition
             final: set[str] = set()
             pairs = []
             for row in rows:
@@ -492,10 +507,21 @@ class DomainAdapter:
                     ends.append(key)
                 src, dst = ends
                 if src is None and dst is not None:
-                    initial.add(dst)
+                    initial.append((dst, row))
                 elif src is not None and dst is not None:
                     pairs.append((src, dst, row))
-            nodes = [replace(n, kind="initial" if key in initial else "final" if key in final else "state")
+            if len({key for key, _ in initial}) > 1:
+                # several first transitions: the `-` cells are one start state with a transition (its `-` row,
+                # with its Event and Rule) to each first state, so the machine keeps exactly one initial state
+                row = initial[0][1]
+                nid = diagram_id(_START_NAME, schema, taken)
+                states[_START_KEY] = Node(nid, "initial", _START_NAME, "", "all", _cell(row, "source"), row.line)
+                refs[nid] = RowRef("states", "-", row.line)
+                pairs = [(_START_KEY, key, r) for key, r in initial] + pairs
+                initial = []
+            first = {key for key, _ in initial}
+            nodes = [n if key == _START_KEY else
+                     replace(n, kind="initial" if key in first else "final" if key in final else "state")
                      for key, n in states.items()]
             edges = []
             seen: dict[str, int] = {}
@@ -503,8 +529,8 @@ class DomainAdapter:
                 a, b = states[src].id, states[dst].id
                 edges.append(Edge(a, b, _cell(row, "event"), _cell(row, "rule"), "", "all", _cell(row, "source"),
                                   row.line))
-                refs[edge_ref_key(a, b, seen)] = RowRef("states", f"{states[src].name} -> {states[dst].name}",
-                                                        row.line)
+                left = "-" if src == _START_KEY else states[src].name
+                refs[edge_ref_key(a, b, seen)] = RowRef("states", f"{left} -> {states[dst].name}", row.line)
             heading = glossary.get(obj, ("", "", 0))[0] or obj
             out.append(HostDiagram(f"states-{obj}", Diagram("state-machine", nodes, edges, [], path), refs,
                                    out_dir / f"{obj}.states", False, "state-diagrams", heading))

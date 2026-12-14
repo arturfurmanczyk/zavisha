@@ -197,21 +197,68 @@ def test_relation_to_unknown_term_fails(tmp_path):
     bad = _failed(results)
     assert [r.check_id for r in bad] == ["diagram.edge-endpoints"] and "TERM-099" in bad[0].message
     assert bad[0].location.endswith(f":{RELATION_LINE(path)}")
-    assert path.read_bytes() == before
-    assert not (tmp_path / "knowledge" / "domain-diagrams").exists()
+    assert not (tmp_path / "knowledge" / "domain-diagrams").exists()  # no files for the failing diagram
+    after = path.read_text(encoding="utf-8")
+    assert dh.NOT_DRAWN in _section(after, "domain-model-diagram")  # its block says why it is missing
+    assert _section(after, "state-diagrams") == _section(before.decode("utf-8"), "state-diagrams")
+    assert [r.status for r in _current(path, tmp_path)] == [CheckStatus.FAILED]
     _config(tmp_path, "suggested")
-    assert not _failed(dh.render_host(path, tmp_path))  # a warning under suggested; still nothing written
-    assert path.read_bytes() == before
+    assert not _failed(dh.render_host(path, tmp_path))  # a warning under suggested; still no files
+    assert not (tmp_path / "knowledge" / "domain-diagrams").exists()
+    assert [r.status for r in _current(path, tmp_path)] == [CheckStatus.UNVERIFIED]
 
 
 def test_relations_only_to_unknown_terms_are_not_no_data(tmp_path):
     """Relation rows whose terms are all missing from the glossary draw no concept, yet they are data: they fail."""
     _config(tmp_path, "required")
     path = _domain(tmp_path, relations=["| TERM-098 | places | TERM-099 | | SRC-001 |"])
-    before = path.read_bytes()
     assert "diagram.edge-endpoints" in {r.check_id for r in _failed(dh.render_host(path, tmp_path))}
-    assert path.read_bytes() == before
+    assert dh.NOT_DRAWN in _section(path.read_text(encoding="utf-8"), "domain-model-diagram")
     assert [r.status for r in _current(path, tmp_path)] == [CheckStatus.FAILED]
+
+
+def test_several_first_transitions_render(tmp_path):
+    """Two `-` rows for one object (`states.py` accepts that): one initial state with a transition to each."""
+    rows = [
+        "| - | the customer places the order | placed | TERM-001 | | SRC-001 |",
+        "| - | a sales rep drafts the order | draft | TERM-001 | RULE-001 | SRC-002 |",
+        "| draft | the customer confirms | placed | TERM-001 | | SRC-001 |",
+        "| placed | the parcel leaves | shipped (final) | TERM-001 | | SRC-001 |",
+    ]
+    path = _domain(tmp_path, states=rows)
+    hd = _diagrams(path, tmp_path)["states-TERM-001"]
+    assert [n.id for n in hd.diagram.nodes if n.kind == "initial"] == ["start"]
+    assert {n.id: n.kind for n in hd.diagram.nodes} == {"placed": "state", "draft": "state", "shipped": "final",
+                                                        "start": "initial"}
+    assert hd.refs["start"].row_id == "-" and hd.refs["edge:start->draft#1"].row_id == "- -> draft"
+    results = dh.render_host(path, tmp_path)
+    assert not _failed(results), results
+    assert not [r for r in results if r.status is CheckStatus.UNVERIFIED and r.check_id.startswith("diagram.state")]
+    mmd = (tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.mmd").read_text(encoding="utf-8")
+    assert mmd.count("[*] -->") == 1 and "[*] --> start" in mmd
+    assert "start --> placed : the customer places the order" in mmd
+    assert "start --> draft : a sales rep drafts the order [RULE-001]" in mmd
+
+
+def test_broken_object_does_not_block_the_others(tmp_path):
+    """One object's table fails its model checks: it is reported and not drawn, the other diagrams are written."""
+    _config(tmp_path, "required")
+    broken = ["| - | the invoice is issued | issued | TERM-002 | | SRC-001 |",
+              "| issued | the customer pays | paid | TERM-002 | | SRC-001 |"]  # `paid` is a dead end, not final
+    path = _domain(tmp_path, states=STATES[:3] + broken, relations=RELATION)
+    results = dh.render_host(path, tmp_path)
+    bad = _failed(results)
+    assert [r.check_id for r in bad] == ["diagram.state-exit"] and "paid" in bad[0].message
+    out = tmp_path / "knowledge" / "domain-diagrams"
+    assert (out / "TERM-001.states.mmd").is_file() and (out / "domain-model.mmd").is_file()
+    assert not (out / "TERM-002.states.mmd").exists() and not (out / "TERM-002.states.drawio").exists()
+    text = path.read_text(encoding="utf-8")
+    section = _section(text, "state-diagrams")
+    assert "### Order" in section and section.count("```mermaid") == 1
+    assert dh.NOT_DRAWN in section.split("### Invoice")[1]
+    assert _section(text, "domain-model-diagram").count("```mermaid") == 1
+    [current] = _current(path, tmp_path)  # the failing object keeps the check from passing
+    assert current.status is CheckStatus.FAILED and "diagram.state-exit" in current.message
 
 
 def RELATION_LINE(path: Path) -> int:  # noqa: N802 - reads as a constant in the assertion
