@@ -1,6 +1,6 @@
 # Diagram plugin, stage 4: default diagram sections in the host skills
 
-Status: draft for the owner's review, 2026-12-14. Extends `2026-12-10-diagram-plugin-design.md` ("Default
+Status: draft for the owner's review, 2026-12-14 (after the builder check). Extends `2026-12-10-diagram-plugin-design.md` ("Default
 sections" and "Suggested order of work", item 4). Where this document is more specific, it wins.
 
 ## Intent
@@ -24,7 +24,7 @@ it never keeps a copy that can drift.
   | `analyst:business-rules` | `knowledge/domain.md` (`states`) | `state-machine`, one per `Object` |
   | `analyst:domain-glossary` | `knowledge/domain.md` (`glossary` + new `relations`) | `domain-model` |
   | `architect:interface-spec` | `knowledge/architecture/interfaces/<slug>.md` | `sequence` |
-  | `architect:as-is-architecture` | `knowledge/architecture/as-is/<slug>.md` | `data-flow` with trust boundaries |
+  | `architect:as-is-architecture` | `knowledge/architecture/as-is.md` | `data-flow` with trust boundaries |
   | `architect:solution-concept` | `knowledge/architecture/concepts/<slug>.md` | `c4-container` |
 
 - New config key `diagrams.sections` (`required`, `suggested`, `off`), asked by `/diagram:setup`.
@@ -51,7 +51,8 @@ it never keeps a copy that can drift.
 ## Constraints
 
 - Release: the five core plugins and the marketplace go to the next minor (1.10.0 if main is still at 1.9.0);
-  `diagram` goes to 0.4.0 (its `setup` and `import` change). Version bump plus CHANGELOG in the same PR.
+  `diagram` goes to 0.4.0 (its `setup` and `import` change); `prototype` gets a patch bump because its vendored
+  core changes (builder's call, by the version rule). Version bump plus CHANGELOG in the same PR.
 - Every changed `SKILL.md` (the six hosts, `diagram:setup`, `diagram:import`) needs a paid evaluation series and
   a new owner attestation. Paid runs only after the owner approves an amount.
 - The core is vendored with `scripts/sync_core.py`; never hand-edit `plugins/*/lib`.
@@ -92,7 +93,7 @@ A new core module `diagram_host.py`:
   table is mapped to a flowchart (steps as nodes, lanes as groups, gateway conditions as edge labels) and
   written as `PROC-NNN.mmd` and `PROC-NNN.drawio` next to the model. No audience split, no new tables.
 - **business-rules (`domain.md#states`).** One `state-machine` per distinct `Object` (a `TERM-NNN`). `From`
-  `-` is the initial state; a `To` with `(final)` is final; `Event` is the event, `Rule` (a `BR-NNN`) the
+  `-` is the initial state; a `To` with `(final)` is final; `Event` is the event, `Rule` (a `RULE-NNN`) the
   guard. New section `state-diagrams` in `domain.md`: one Mermaid block per object, headed by the term name.
   No new table.
 - **domain-glossary (`domain.md#glossary` + new `relations`).** New section `relations` in `domain.md`:
@@ -100,8 +101,9 @@ A new core module `diagram_host.py`:
   `ASSUMPTION`. Concepts are only the terms that appear in a relation (a glossary of 80 terms is not drawn
   whole). New section `domain-model-diagram` with one Mermaid block. The skill proposes relations from the
   definitions and asks the user before writing an inferred one.
-- **interface-spec.** New sections `participants` (`Id | Kind | Name | Source`, `Kind` is `actor` or
-  `system`) and `flow` (`# | From | To | Message | Data | Source`). A message to the interface's own system
+- **interface-spec.** New sections `participants` (`Id | Kind | Name | Source`, `Kind` is `actor`, `system`
+  or `provider`; exactly one `provider`, the system that offers this interface; a `system` or `provider` `Id`
+  is a `SYS-NNN` defined in `knowledge/`; builder's call) and `flow` (`# | From | To | Message | Data | Source`). A message to the `provider`
   names an operation of the contract (`operationId` or `METHOD /path`); a message naming no operation of the
   contract is a warning (`diagram.contract-operation`). Generated section `diagram`. Both sections are optional:
   an interface spec without them gets the `diagrams.sections` finding, nothing else.
@@ -118,12 +120,22 @@ A new core module `diagram_host.py`:
   `From | To | Label | Data | Personal | Technology | Source`. The existing hand-written `diagram` section
   becomes generated (business and technical views). Components are not drawn (non-goal of the skill already).
 
+  Existing concepts with a hand-written diagram (owner, 2026-12-14, variant A): while a concept has no
+  `relations` rows, the check does not render; it keeps the hand-written section and reports a warning that the
+  diagram is not generated yet (also under `required`, so old projects keep passing). When the skill next runs
+  on such a concept, the agent proposes `relations` and `actors` rows read from the old diagram, each with a
+  real source or `ASSUMPTION`, and writes them only after the user confirms. From the first `relations` row on,
+  the section is generated and replaces the hand-written one. `arch.diagram` changes: it accepts the generated
+  section (two blocks) and keeps its current rule (one block, every container shown) only for a hand-written
+  section.
+
 ### Files
 
 Generated files sit next to the host file, named after it:
 
 - `PROC-NNN.mmd`, `PROC-NNN.drawio` (no audience split).
-- `<slug>.business.mmd|drawio` and `<slug>.tech.mmd|drawio` for the architecture hosts.
+- `<base>.business.mmd|drawio` and `<base>.tech.mmd|drawio` for the architecture hosts (`as-is.business.*` in
+  `knowledge/architecture/`, `<slug>.business.*` for concepts and interfaces).
 - `domain.md` is shared, so its diagrams go to `knowledge/domain-diagrams/`: `TERM-NNN.states.mmd|drawio` per
   object and `domain-model.mmd|drawio`. No audience split (the domain is the business view).
 - Pictures (`.png`/`.svg`) next to them when `diagrams.pictures` is on.
@@ -155,7 +167,16 @@ and `.mmd`, naming the host file and diagram). It shows the difference as today 
 accepted change into the host row the fact lives in, through the adapter: a renamed container changes the
 `containers` row; a new relation becomes a new `relations` row with `Source: EDIT-NNN` and an `edits.md` entry,
 as for standalone diagrams. A change the host cannot hold (a new node kind the host has no table for) is
-listed and left out. Refused: `PROC-NNN.*` (stage 5) and `sequence` (as today).
+listed and left out.
+
+Renames (builder's call, from the anti-goal against silent changes):
+
+- A name defined in the host file (container, participant, actor, data store) is renamed in its row.
+- A state name repeats in `From`/`To` of one table (`domain.md#states`): all rows of that object are renamed
+  together, and the difference lists each row.
+- A name defined outside the host file (a `SYS-` name in `knowledge/architecture.md`, a glossary `Term`) is not
+  written: import lists it and says which skill changes it (`/architect:as-is-architecture`,
+  `/analyst:domain-glossary`). Refused: `PROC-NNN.*` (stage 5) and `sequence` (as today).
 
 ### Skills
 
@@ -171,6 +192,15 @@ Each changed skill gets at least one new case that exercises the diagram (a host
 drawn, and one with an inferred relation or a crossing without data that must not pass silently). Series and
 attestations at release, as in earlier releases.
 
+## Calls made after the builder check
+
+- The as-is host is the single file `knowledge/architecture/as-is.md` (as in the repository).
+- `interface-spec` participants gain the kind `provider` (exactly one); `system`/`provider` ids are `SYS-NNN`.
+- Import renames: written in the host row when the name is defined there; state renames apply to all rows of
+  the object; `SYS-` names and glossary terms are listed and not written.
+- `prototype` gets a patch bump (vendored core changes).
+- `Rule` in `domain.md#states` holds a `RULE-NNN`.
+
 ## Left to the builder
 
 - The flowchart layout of `PROC-NNN.drawio` and how gateways look.
@@ -178,3 +208,6 @@ attestations at release, as in earlier releases.
 - The rule for `container` vs `database` in solution-concept.
 - The exact marker that ties a generated file to its host.
 - The wording of findings and of the "no data yet" line.
+- `domain.md` is rendered by both `analyst_check.py` and `architect_check.py` (both plugins ship it).
+- `diagram.section-current` lives in the shared `check_artifact` path, so B1 sees it without rendering.
+- `process_model.py` stays; the PROC flowchart files are written by the check script.
