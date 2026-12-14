@@ -236,16 +236,23 @@ def _stub(kind: str):
 
 
 def test_empty_source_is_a_warning_unless_required(tmp_path):
+    """An old flow row without Source is still drawn under `suggested`, with one warning naming the row; under
+    `required` it fails and stops the drawing."""
     rows = [*XOR[:1], "| S2 | task | Review | Support | S3 |  |", *XOR[2:]]  # a flow row without Source
     path = _model(tmp_path, rows)
-    results = dh.render_host(path, tmp_path)  # no config: suggested
-    assert not _failed(results), results
-    assert any(r.check_id == "diagram.source" and r.status is CheckStatus.UNVERIFIED for r in results)
-    assert not any(p.exists() for p in _files(path))  # still nothing written
     _config(tmp_path, "required")
     results = dh.render_host(path, tmp_path)
-    assert {r.check_id for r in _failed(results)} == {"diagram.source"}  # the step and its edge
+    assert {r.check_id for r in _failed(results)} == {"diagram.source"}
     assert not any(p.exists() for p in _files(path))
+    assert [r.status for r in dh.section_current(parse_artifact(path), tmp_path)] == [CheckStatus.FAILED]
+    _config(tmp_path, None)  # no key: suggested
+    results = dh.render_host(path, tmp_path)
+    assert not _failed(results), results
+    source = [r for r in results if r.check_id == "diagram.source"]
+    assert [(r.status, r.message) for r in source] == [
+        (CheckStatus.UNVERIFIED, "flow row S2: the Source cell is empty; write a source or ASSUMPTION")]
+    assert all(p.is_file() for p in _files(path))
+    assert [r.status for r in dh.section_current(parse_artifact(path), tmp_path)] == [CheckStatus.PASSED]
 
 
 def test_bpmn_failures_stay_failed_under_suggested(tmp_path):

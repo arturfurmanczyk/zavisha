@@ -23,6 +23,9 @@ FAST_MIN_LINES = 150
 NO_B2_VERDICT = ("unverified", "not_run", "skipped")
 GATE_PATHS = ("short", "full")
 NOT_B1_PREFIXES = ("b2.", "gate.")  # every other row of a gate report comes from B1
+# B1 rows whose `unverified` is advice, not a missing verdict: `diagram.section-current` warns under
+# `diagrams.sections: suggested` (under `required` it is `failed` and counts as any failed row)
+ADVISORY_B1_IDS = ("diagram.section-current",)
 
 LOG_TITLE = "# Knowledge log"
 LOG_HEADER = "| Date | Action | File | By | Commit | Note |"
@@ -122,7 +125,8 @@ def _gate_state(root: Path, rel: str, outside: bool, raw: bytes) -> tuple[str, s
     A report counts only when its sha256 matches `raw`. States, in this order:
     "critical" (blocks), "findings" (open failed checks or majors), "missing" (no usable report, or
     one that does not name its gate path; text is the reason), "no-verdict" (current report, but it
-    holds no B1 rows, a B1 row is `error`/`unverified`, or the judge of a full path gave no verdict),
+    holds no B1 rows, a B1 row is `error`/`unverified` (an advisory `unverified` row, `ADVISORY_B1_IDS`, does
+    not count), or the judge of a full path gave no verdict),
     "passed" (short path with clean B1, or full path with clean B1 and B2).
     """
     if outside:
@@ -152,7 +156,8 @@ def _gate_state(root: Path, rel: str, outside: bool, raw: bytes) -> tuple[str, s
     b1 = [r for r in rows if isinstance(r, dict) and not str(r.get("check_id", "")).startswith(NOT_B1_PREFIXES)]
     if not b1:
         return "no-verdict", "the gate report holds no B1 checks; run /zavisha:gate", 0
-    unchecked = sorted({str(r.get("check_id")) for r in b1 if r.get("status") in ("error", "unverified")})
+    unchecked = sorted({str(r.get("check_id")) for r in b1 if r.get("status") in ("error", "unverified")
+                        and not (r.get("status") == "unverified" and r.get("check_id") in ADVISORY_B1_IDS)})
     if unchecked:
         return "no-verdict", f"B1 checks without a verdict: {', '.join(unchecked)}", 0
     if mode == "short" and b2 == "not_run":

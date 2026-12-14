@@ -4,9 +4,11 @@ file after its own checks pass (`knowledge/domain.md` too, when named); B1 and `
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import shutil
 import subprocess
+import time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -15,7 +17,7 @@ import pytest
 from zavisha_core import bpmn
 from zavisha_core import diagram_host as dh
 from zavisha_core.analysis_spec import create_artifact
-from zavisha_core.approval import approve
+from zavisha_core.approval import _gate_state, approve
 from zavisha_core.architecture_spec import create_arch_artifact
 from zavisha_core.gates import run_b1, run_gate
 from zavisha_core.results import CheckResult, CheckStatus
@@ -151,37 +153,65 @@ def old_project(root: Path) -> dict[str, Path]:
     return {"domain": domain, "proc": proc, "asis": asis, "concept": concept, "interface": interface}
 
 
+def _open(results: list[CheckResult]) -> set[tuple[str, str, str]]:
+    """(check id, status, file name) of every result that is not passed or skipped."""
+    out = set()
+    for r in results:
+        if r.status in (CheckStatus.PASSED, CheckStatus.SKIPPED):
+            continue
+        out.add((r.check_id, r.status.value, Path(re.sub(r"(:\d+)+$", "", r.location or "")).name))
+    return out
+
+
+HOSTS = ("PROC-001-model.md", "as-is.md", "domain.md", "payments.md", "shop.md")
+
+
 def test_old_project_passes_gates(tmp_path):
-    """Review Focus 1. The same project at the branch base gives no FAILED or ERROR result in B1 or either check
-    script (see the task report); here nothing FAILED or ERROR either, before and after the check scripts draw, and
-    every new diagram finding is a warning. The adapters' own structural checks (FAILED in every mode) stay silent
-    on the old files."""
+    """Review Focus 1. The same project at the branch base gives no FAILED, ERROR or UNVERIFIED result in B1 or
+    either check script (see the task report). Here nothing FAILED or ERROR either, before and after the check
+    scripts draw, and the only new results are the warnings pinned below. The adapters' own structural checks
+    (FAILED in every mode) stay silent on the old files."""
     root = tmp_path / "p"
     files = old_project(root)
-    before = run_b1(root, None, None, today=TODAY)
-    assert not _bad(before), _bad(before)
-    assert {r.status for r in _ids(before, SECTION)} <= {CheckStatus.PASSED, CheckStatus.UNVERIFIED}
-    assert {str(Path(r.location).resolve()) for r in _ids(before, SECTION)} == {
-        str(files[k].resolve()) for k in ("domain", "proc", "asis", "concept", "interface")}
+    warn = "unverified"
+    assert _open(run_b1(root, None, None, today=TODAY)) == {(SECTION, warn, name) for name in HOSTS}
     for host in files.values():  # the adapters' own structural checks: FAILED in every mode but `off`
         art = dh.parse_artifact(host)
         own = dh.adapter_for(art).checks(art, root)
         assert not _bad(own), (host.name, _bad(own))
     analyst, architect = _cli("analyst"), _cli("architect")
-    runs = [analyst.run(root), analyst.run(root, [files["domain"]]), architect.run(root),
-            architect.run(root, [files["domain"]])]
-    for results in runs:
-        assert not _bad(results), _bad(results)
-    # the empty Source column fails the model check `diagram.source`: a warning, the flowchart is not drawn yet
-    assert not (root / "knowledge" / "analysis" / "processes" / "PROC-001.mmd").exists()
-    assert {r.status for r in _ids(runs[0], "diagram.source")} == {CheckStatus.UNVERIFIED}
-    assert (root / "knowledge" / "domain-diagrams").is_dir() is False  # no states, no relations: no data yet
+    # the old flow rows have an empty Source: drawn, one warning per row naming its step
+    assert _open(analyst.run(root)) == {("diagram.source", warn, "PROC-001-model.md")}
+    assert _open(analyst.run(root, [files["domain"]])) == set()
+    # the hand-written concept diagram is kept (no relations): a warning in every mode but `off`
+    assert _open(architect.run(root)) == {(SECTION, warn, "shop.md")}
+    assert _open(architect.run(root, [files["domain"]])) == set()
+    assert (root / "knowledge" / "analysis" / "processes" / "PROC-001.mmd").is_file()
+    assert not (root / "knowledge" / "domain-diagrams").exists()  # no states, no relations: no data yet
     assert "<!-- section: state-diagrams -->" in files["domain"].read_text(encoding="utf-8")
     assert files["concept"].read_text(encoding="utf-8").count(HAND_WRITTEN) == 1  # kept byte for byte
-    after = run_b1(root, None, None, today=TODAY)
-    assert not _bad(after), _bad(after)
-    for check_id in ("analysis.bpmn-sync", "arch.diagram", "arch.sections", "b1.version-bump"):
-        assert CheckStatus.FAILED not in {r.status for r in _ids(after, check_id)}, check_id
+    assert _open(run_b1(root, None, None, today=TODAY)) == {(SECTION, warn, "shop.md")}
+
+
+def test_old_project_hosts_approve_after_gate(tmp_path):
+    """Gate then approve each old host file: the gate state is `passed` (an advisory `diagram.section-current`
+    warning is not a missing verdict) and `approve.py` exits 0, also for the concept whose hand-written diagram
+    keeps that warning for good. Nothing is drawn."""
+    root = tmp_path / "p"
+    files = old_project(root)
+    spec = importlib.util.spec_from_file_location("approve_cli", REPO / "plugins" / "zavisha" / "scripts" / "approve.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    for name, host in files.items():
+        _edit(host, lambda t: t.replace("owner: TBD", "owner: Ann", 1).replace("sources: []", 'sources: ["interview"]', 1))
+        os.utime(host, (time.time() - 3600, time.time() - 3600))  # not just edited: no `approval.fast` note
+        gate = run_gate(root, host, "short")
+        assert not _bad(gate), (name, _bad(gate))
+        assert [r.status for r in _ids(gate, SECTION)] == [CheckStatus.UNVERIFIED], name
+        rel = host.resolve().relative_to(root.resolve()).as_posix()
+        assert _gate_state(root, rel, False, host.read_bytes())[0] == "passed", name
+        assert cli.main([str(host), "--by", "Ann"]) == 0, name
+    assert not list(root.rglob("*.mmd")) and not list(root.rglob("*.drawio"))
 
 
 # --- the check scripts draw ---------------------------------------------------------------------------

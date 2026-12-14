@@ -15,7 +15,9 @@ A later host type adds an adapter class and one `register` call. An adapter may 
 `checks(art, root) -> list[CheckResult]`: the host's own structural checks, run before the model checks; any FAILED
 result among them writes nothing. And `kept_section(art, root) -> str | None`: a reason to leave the host's
 hand-written section as it is (nothing drawn, nothing written; `diagram.section-current` reports the reason as a
-warning under every mode but `off`). Standard library only; output is deterministic (LF, UTF-8, fixed order).
+warning under every mode but `off`). And `drawn_despite`: model check ids whose failures do not stop the drawing
+(still reported; under `required` they stop it as any other), and `reword(found, hd)`: the model findings in the
+host's own words. Standard library only; output is deterministic (LF, UTF-8, fixed order).
 """
 from __future__ import annotations
 
@@ -207,12 +209,16 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
     diagrams = adapter.diagrams(art, root)
     model: list[CheckResult] = []
     drawn: set[str] = set()  # keys of the diagrams with data whose model checks pass
+    # model check ids that do not stop the drawing (the adapter's `drawn_despite`), except under `required`
+    despite = set(getattr(adapter, "drawn_despite", ())) if sections_mode(root) != "required" else set()
     for hd in diagrams:
         if hd.diagram.nodes or hd.diagram.edges:  # edges alone (every endpoint unknown) are data that fails
             questions = question_texts(art.path, open_only=True) if hd.diagram.type == "state-machine" else []
             found = validate_diagram(hd.diagram, questions)
+            reword = getattr(adapter, "reword", None)
+            found = reword(found, hd) if reword else found
             model += found
-            if not any(r.status is CheckStatus.FAILED for r in found):
+            if not any(r.status is CheckStatus.FAILED and r.check_id not in despite for r in found):
                 drawn.add(hd.key)
     files: dict[Path, str] = {}
     by_section: dict[str, list[tuple[HostDiagram, dict[str, str]]]] = {}
@@ -396,7 +402,8 @@ def section_current(art: Artifact, root: Path) -> list[CheckResult]:
         return []
     bad = CheckStatus.FAILED if mode == "required" else CheckStatus.UNVERIFIED
     results, files, new_text = expected_host_output(art, root, keep_layout=False)
-    first = next((r for r in results if r.status is CheckStatus.FAILED), None)
+    despite = set(getattr(adapter_for(art), "drawn_despite", ())) if mode != "required" else set()
+    first = next((r for r in results if r.status is CheckStatus.FAILED and r.check_id not in despite), None)
     if first is not None:
         return [_result(SECTION_CHECK, bad, f"the tables do not make a valid diagram yet ({first.check_id}: "
                                             f"{first.message}); fix them and run the check again", art.path)]
@@ -440,6 +447,7 @@ class ProcessAdapter:
     and end round, tasks boxes, gateways framed boxes), lanes are groups, gateway conditions edge labels. Writes
     `PROC-NNN.mmd` and `PROC-NNN.drawio` only; the BPMN and the Mermaid `diagram` section stay with `bpmn.render`."""
     host_type = "process-model"
+    drawn_despite = ("diagram.source",)  # an empty Source cell (old flows): drawn, a warning (FAILED under required)
 
     @staticmethod
     def _rows(path: Path) -> tuple[list[bpmn.Step], dict[int, str]]:
@@ -462,6 +470,23 @@ class ProcessAdapter:
         all_steps, results = bpmn.parse_flow(art.path)
         results += bpmn.validate_flow(all_steps)
         return [r for r in results if r.status is CheckStatus.FAILED]
+
+    @staticmethod
+    def reword(found: list[CheckResult], hd: HostDiagram) -> list[CheckResult]:
+        """`diagram.source` findings as one per flow row, naming its Step id (a step and its outgoing edges share
+        the row)."""
+        steps = {ref.line: ref.row_id for ref in hd.refs.values()}
+        out, seen = [], set()
+        for r in found:
+            line = int(m.group(1)) if r.check_id == "diagram.source" and (m := re.search(r":(\d+)$", r.location or "")) \
+                else None
+            if line is None or line not in steps:
+                out.append(r)
+            elif line not in seen:
+                seen.add(line)
+                out.append(replace(r, message=f"flow row {steps[line]}: the Source cell is empty; write a source "
+                                              "or ASSUMPTION"))
+        return out
 
     def diagrams(self, art: Artifact, root: Path) -> list[HostDiagram]:
         path = art.path
