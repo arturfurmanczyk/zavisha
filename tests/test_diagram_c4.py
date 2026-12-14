@@ -260,3 +260,16 @@ def test_c4_bracketed_name_technology_still_edited():
     f.label("app", "Shop [EU]<br>[Go]")
     change = diff_view(d, "tech", f.read()).changes[0]
     assert (change.action, change.row.name, change.row.tech) == ("rename", "Shop [EU]", "Go")
+
+
+def test_c4_copied_box_without_id_keeps_its_technology():
+    """Matched by ids, a box without one is new: its text is split, so a copy of a box keeps the technology (a
+    name of its own that ends in `[...]` is read the same way as on any new box)."""
+    d = Diagram("c4-container",
+                [Node("app", "container", "Shop app", "", "all", "ASSUMPTION", 1, tech="Python")], [], [], P)
+    f = _File(d, "tech")
+    x, y, w, h = f.box("app")
+    f.vertex("copy", "Shop app&lt;br&gt;[Python]", "rounded=1;", (x + w + 60, y, w, h))
+    diff = diff_view(d, "tech", f.read())
+    assert diff.matching == "ids"
+    assert [(c.action, c.row.name, c.row.tech) for c in diff.changes] == [("add", "Shop app", "Python")]

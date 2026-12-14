@@ -30,10 +30,9 @@ from .diagram_rows import tables_from_view
 from .diagram_table_write import write_tables
 from .diagram_types import SCHEMAS, schema_for
 from .diagram_view import ImportedView, same_content
-from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
-from .states import question_texts
+from .states import glossary_ids, question_texts
 
 SKETCH_AUDIENCES = ("business", "tech")
 VIEWS = (("business", "Business view"), ("tech", "Technical view"))
@@ -560,12 +559,7 @@ _TERM_ID = re.compile(r"^TERM-\d+$")
 def glossary_terms(root: Path) -> set[str]:
     """`TERM-` ids of the glossary in `knowledge/domain.md` (template `Example:` rows left out); empty without the
     file."""
-    domain = Path(root) / "knowledge" / "domain.md"
-    if not domain.is_file():
-        return set()
-    ids = {re.sub(r"[*`]", "", r.cells[0]).strip() for r in table_rows(domain, "glossary")
-           if r.cells and not is_placeholder(r)}
-    return {i for i in ids if _TERM_ID.match(i)}
+    return {i for i in glossary_ids(Path(root) / "knowledge" / "domain.md") if _TERM_ID.match(i)}
 
 
 def _glossary_term(art: Artifact, root: Path) -> list[CheckResult]:

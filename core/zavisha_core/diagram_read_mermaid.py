@@ -9,7 +9,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from .diagram_mermaid import CLASS_RESERVED_IDS, NOTE, RESERVED_IDS, SEQUENCE_RESERVED_IDS, STATE_RESERVED_IDS
+from .diagram_mermaid import (CLASS_RESERVED_IDS, NOTE, RESERVED_IDS, SEQUENCE_RESERVED_IDS, STATE_RESERVED_IDS,
+                              plain_hyphen_id)
 from .diagram_view import ImportedEdge, ImportedGroup, ImportedNode, ImportedView, numbered_keys
 
 # --- Mermaid -----------------------------------------------------------------------------------------
@@ -34,8 +35,12 @@ def _unescape(text: str) -> str:
 
 
 def _plain_id(mid: str) -> str:
-    """Table id of a Mermaid id: the `_` the writer adds to a reserved flowchart word is taken off again."""
-    return mid[:-1] if mid.endswith("_") and mid[:-1].lower() in RESERVED_IDS else mid
+    """Table id of a Mermaid id: the `_` the writer adds to a reserved flowchart word is taken off again, and so is
+    the escape of a hyphenated id."""
+    plain = plain_hyphen_id(mid)
+    if plain is not None:
+        return plain
+    return mid[:-1] if mid.endswith("_") and mid.rstrip("_").lower() in RESERVED_IDS else mid
 
 
 def _label(raw: str) -> str:
@@ -220,6 +225,9 @@ _SEQUENCE_ENTITIES = {**_ENTITIES, "59": ";"}
 
 
 def _sequence_id(mid: str) -> str:
+    plain = plain_hyphen_id(mid)
+    if plain is not None:
+        return plain
     return mid[:-1] if mid.endswith("_") and mid[:-1].rstrip("_").lower() in SEQUENCE_RESERVED_IDS else mid
 
 
@@ -265,7 +273,9 @@ def read_state_mermaid(text: str) -> ImportedView:
 
     Reads `state "Name" as id`, `id : Name`, `[*] --> id` (kind hint `thick`: initial), `id --> [*]` (`double`:
     final), `a --> b` and `a --> b : text`. A `state X {` ... `}` block is reported as a group (`dashed` False) with
-    its states as members. ValueError `line N: ...` for any other line."""
+    its states as members; an id that opens a block is that group only, so a transition to or from it names the
+    group (the import reports it as not ending at a state, as a box in a `.drawio` file is). ValueError `line N:
+    ...` for any other line."""
     nodes: dict[str, list] = {}  # id -> [label, kind_hint, group]
     groups: dict[str, list] = {}  # id -> [label, parent]
     edges: list[tuple[str, str, str]] = []
@@ -316,6 +326,10 @@ def read_state_mermaid(text: str) -> ImportedView:
         raise ValueError(f"line {number}: cannot read {line!r}")
     if stack:
         raise ValueError(f"line {len(text.splitlines())}: state block '{stack[-1]}' is not closed with '}}'")
+    for gid, entry in groups.items():  # a composite state is a group, not also a state of the same id
+        named = nodes.pop(gid, None)
+        if named is not None and entry[0] == gid:
+            entry[0] = named[0]
     return _view(_generated(text),
                  [ImportedGroup(gid, label, False, parent, None, gid) for gid, (label, parent) in groups.items()],
                  [ImportedNode(sid, label, hint, group, None, sid) for sid, (label, hint, group) in nodes.items()],

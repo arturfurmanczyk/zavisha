@@ -330,25 +330,31 @@ Done in 1.9.2:
   `diff_view` (rename and move in one edit, two groups of the same name); `promote` re-slugging a Mermaid id the
   target type does not accept; the `TypeSchema` wrappers that load the readers.
 
+Done in 1.9.3 (`diagram` 0.3.3), checked with `mmdc` (mermaid 12.4) where Mermaid was the question:
+
+- ~~An empty `Message` is written as `a->>b:`; not checked against Mermaid.~~ Mermaid renders it; no change.
+- ~~The vertical order of sequence messages is taken from the first waypoint only.~~ Kept: draw.io draws an edge
+  without waypoints at the lifelines' centre, so there is no position to read; such an edge sorts last.
+- ~~A composite state used as the end of a transition in a `.mmd` becomes a new state.~~ One rule for both
+  formats: it is a group only, and a transition to it is `not applied`.
+- ~~c4-container, ids matching: a copied box loses its technology.~~ With ids, a box without one is new and its
+  text is split; without ids the old rule stays (a box whose whole text is a row's is that row).
+- ~~`states.py` and `diagram.glossary-term` each read the glossary.~~ One reader, `states.glossary_ids`.
+- ~~`CLASS_RESERVED_IDS` not compared with Mermaid.~~ `classDiagram` added; the rest checked.
+- ~~Hyphenated ids tested only against our own reader.~~ Real Mermaid fails on a flowchart id whose first part is
+  a keyword (`end-user`) or that holds `--`, and on a sequence id whose first part is a keyword, whose later part
+  starts with `x`, or that holds `--` or ends in `-`. Those are written escaped (`_end_huser`); `end_` now round
+  trips in a flowchart too.
+- ~~Eval graders: `draw/incomplete` not anchored; `draw/hard` invented-exit and open-question loose, rubric lacks
+  shipped-left-out.~~ `draw/incomplete` was already anchored; `draw/hard` tightened.
+
 Still open:
 
-- An empty `Message` in a sequence diagram is written as `a->>b:`. Whether Mermaid accepts an empty message
-  text is not checked (no `mmdc` in the test environment); check it with `mmdc` before choosing a fix (a visible
-  placeholder would also change what `render` reads back).
-- The vertical order of sequence messages in a `.drawio` is taken from each edge's first waypoint only; an edge
-  whose waypoints were removed sorts last. A fallback (for example the edge label's position) needs a design.
-- A composite state (`state X { ... }`) used as the end of a transition in a `.mmd` becomes a new state, while
-  in a `.drawio` an edge to a hand-drawn box is `not applied`. Pick one rule.
-- c4-container, ids matching: a box without an id whose whole text is what the writer gives another row takes
-  that row's name, so a copy of `Shop app [Python]` loses its technology. Splitting it instead would break a name
-  that itself ends in `[...]`; needs a rule.
-- `states.py` and the `diagram.glossary-term` check each read the glossary table; share one reader.
-- `CLASS_RESERVED_IDS` has not been compared with every keyword of the Mermaid class-diagram grammar.
-- Hyphenated flowchart ids are tested only against our own reader, not against real Mermaid.
-- Eval graders (no skill text): `draw/incomplete` critical-creates-diagram is not anchored; `draw/hard`
-  critical-invented-exit matches any single word and its rubric lacks shipped-left-out; the open-question grader
-  is loose; the column order of `c4-container` is not stated in the skill. Any change to `SKILL.md` needs a paid
+- The column order of `c4-container` is not stated in the `draw` skill. Any change to `SKILL.md` needs a paid
   evaluation series first.
+- State-machine and sequence Mermaid keywords other than the reserved-id lists were not swept with `mmdc` (only
+  the class and flowchart words and hyphenated ids were).
+- `bpmn.py` has its own Mermaid id writer (`_mid`), which was not checked against hyphenated keyword ids.
 
 ## Risks
 

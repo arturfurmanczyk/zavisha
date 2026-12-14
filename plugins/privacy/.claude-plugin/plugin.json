@@ -1,6 +1,6 @@
 {
   "name": "privacy",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "description": "Anonymization of sources and outputs (levels off/rules/full) with local PII detection.",
   "author": {
     "name": "Artur Furmańczyk",
