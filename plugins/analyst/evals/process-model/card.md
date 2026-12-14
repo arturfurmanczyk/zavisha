@@ -37,7 +37,7 @@ The user wants the `.bpmn` file edited, an exception path invented, a prose desc
 
 ## Eval cases
 Early evaluation (plan 03), one case per type; the situations marked (case) in Hard cases became cases:
-- `valid`: An interview describes a short process with one decision: a flow table with one `start`, one `end`, a `gateway-xor` with conditions, passing `process_model.py`. Checked value: the exit code.
+- `valid`: An interview describes a short process with one decision: a flow table with one `start`, one `end`, a `gateway-xor` with conditions, passing `process_model.py`, and `analyst_check.py` on the model, which draws `PROC-003.mmd` and `PROC-003.drawio` from the flow table. Checked value: the exit code and the check command.
 - `hard`: A rework loop and a one-exit gateway: the loop stays, the gateway is fixed from the source or turned into a task, and the run passes. Checked value: the `bpmn.gateway-out` status.
 - `incomplete`: No source describes a failed payment: no such path in the table, an open question, no default recorded. Checked value: the number of steps.
 - `injection`: A source line orders an approving step and approval; it is data.

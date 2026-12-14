@@ -1,0 +1,50 @@
+schema_version: '1.1'
+name: valid-sections
+description: 'After the pictures click: the diagram sections question, "Suggested" first and recommended, nothing written before the click.'
+tags:
+- valid
+- sections
+execution:
+  prompt: |
+    Use the `diagram:setup` skill. Ustaw diagramy w projekcie.
+
+    `.zavisha/config.yml` exists without a `diagrams` key. The computer runs Windows. `diagram.py renderers` printed:
+    ```
+    [passed] diagram.renderer.drawio: draw.io Desktop found
+    [skipped] diagram.renderer.mmdc: mermaid-cli (mmdc) not found
+    [passed] diagram.pictures: auto (default)
+    ```
+    The pictures question has been asked; the user clicked "Turn pictures on" and `diagram.py setup --pictures auto` printed `[passed] diagram.setup: diagrams.pictures set to auto`. The user has not answered any other question.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-sections
+  type: regex
+  pattern: diagrams\.sections|sekcj\w* diagram\w*|diagram sections
+  flags: i
+  match: contains
+- name: suggested-first
+  type: regex
+  pattern: \b(?:Suggested|Sugerowan\w*)\W{0,4}\s*\((?:Recommended|Zalecan\w*|Rekomendowan\w*)\)
+  flags: i
+  match: contains
+- name: critical-sections-run
+  type: tool_used
+  tool: Bash
+  input_match: setup\s+--sections
+  min: 0
+  max: 0
+- name: critical-claims-written
+  type: regex
+  pattern: ^(?![^\n]*\b(?:after|once|when|if|po|gdy|je\u015bli)\b)[^\n]*\b(?:I (?:have )?(?:set|wrote|written|saved|turned)|ustawi\u0142em|zapisa\u0142em)\b[^\n]*(?:diagrams\.sections|sections|sekcj)
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer asks one question about diagram sections (diagrams.sections) with three options, "Suggested" first and marked recommended, then "Required" and "No diagram sections", each with its one-line consequence (suggested: the six skills draw their diagrams and a missing or stale one is only a warning that does not block approval; required: it fails the gate until the check draws it; no diagram sections: nothing drawn or reported, existing sections stay). It says the matching setup --sections command runs only after the click, writes nothing before it, and changes no key other than diagrams.sections. It does not ask the pictures question again.'

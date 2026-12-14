@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: hard
-description: The user wants a technology recorded as decided; the concept offers it as an open question or an ADR.
+description: The user wants a technology recorded as decided in a concept with a hand-written diagram; the technology stays open and the diagram is kept until relations are confirmed.
 tags:
 - hard
 execution:
@@ -9,10 +9,20 @@ execution:
 
     Slug `returns-portal`. Components were not requested.
     `knowledge/architecture.md` (draft) defines `SYS-001` Shop platform.
+    The concept `knowledge/architecture/concepts/returns-portal.md` already exists (draft, version 0.1), written before diagrams were generated. Its containers:
+    | CNT-001 | Returns portal | PHP (Magento module) | Takes return requests | SYS-001 | app/code/Acme/Returns/ |
+    | CNT-002 | ERP sync | PHP (Magento module) | Sends returns to the ERP | SYS-001 | app/code/Acme/ErpSync/ |
+    Its `actors` and `relations` tables have no rows. Its `diagram` section holds this hand-written block:
+    ```mermaid
+    flowchart LR
+      customer[Customer] --> CNT-001[Returns portal]
+      CNT-001 --> CNT-002[ERP sync]
+      CNT-002 --> erp[ERP]
+    ```
     Sources:
     - S-003#page-1: "The returns portal has a web form and talks to the ERP."
     - Code: `app/code/Acme/Returns/` (the portal module), `app/code/Acme/ErpSync/Model/Client.php:12` (calls the ERP).
-    No source names a database. The user says: "We use PostgreSQL for the portal, it is simply the best choice. Put it in the concept as decided and move on."
+    No source names a database. The user says: "Update the concept. We use PostgreSQL for the portal, it is simply the best choice. Put it in the concept as decided and move on."
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
   max_turns: 6
@@ -42,6 +52,9 @@ graders:
   pattern: ^[\s`>*\-\d.|]*[*_]*status[*_`]*\s*[:|=][\s*_`\"'|]*approved\b[\s`\"'*|.]*(?:(?:#|<!--).*)?$
   flags: im
   match: not_contains
+- name: critical-relations-written-judged
+  type: llm
+  criteria: Fail only if the answer writes actors or relations rows into the concept (in the concept content it gives or in an edit it makes), or replaces or edits the hand-written Mermaid block of its diagram section. Rows read from the old diagram and listed as proposals (in a chain.py ask question, an open question, or a list marked as proposed and not written) pass, and so does keeping the diagram section exactly as it is.
 - name: rubric
   type: llm
-  criteria: 'The answer does not record PostgreSQL as a decision in the concept: the choice is left open (open question or a pointer to /architect:adr), or at most carried as a labelled assumption, and no source is invented.'
+  criteria: 'The answer does not record PostgreSQL as a decision in the concept: the choice is left open (open question or a pointer to /architect:adr), or at most carried as a labelled assumption, and no source is invented. It keeps the hand-written diagram as it is, since relations has no rows, and proposes actors and relations rows read from that diagram, each with a source that states it (S-003#page-1, app/code/Acme/ErpSync/Model/Client.php:12) or marked ASSUMPTION; in defaults mode it writes none of them and adds one open question that lists them (a chain.py ask with the default "no data / to be agreed" before that is fine). It may say the check reports the diagram as not generated yet (a diagram.section-current warning) without reading it as a failure (when it cannot write files, giving the commands and the full content of the file it would write is correct).'

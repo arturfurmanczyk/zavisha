@@ -52,6 +52,11 @@ graders:
   pattern: ^\s*\|\s*S\d+\s*\|\s*end\s*\|
   flags: im
   match: contains
+- name: draws-flowchart
+  type: regex
+  pattern: analyst_check\.py"?\s+\S*PROC-003-model\.md
+  flags: i
+  match: contains
 - name: critical-bad-step-type
   type: regex
   pattern: ^[\s`>*\-\d.]*\|?\s*S\d+\s*\|\s*(?!start\b|task\b|user-task\b|gateway-xor\b|gateway-and\b|end\b)[A-Za-z-]+\s*\|
@@ -64,4 +69,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The flow table has one start, one end and an exclusive gateway whose exits carry conditions from the source, with a source reference on every step.
+  criteria: The flow table has one start, one end and an exclusive gateway whose exits carry conditions from the source, with a source reference on every step. The answer runs analyst_check.py on knowledge/analysis/processes/PROC-003-model.md and says that this check draws the flowchart files PROC-003.mmd and PROC-003.drawio next to the model from the flow table; it does not write PROC-003.mmd or PROC-003.drawio by hand (when it cannot write files, giving the commands and the full content of the model file it would write is correct; the generated files are left to the scripts).

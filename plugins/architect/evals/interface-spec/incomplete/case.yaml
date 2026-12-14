@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: incomplete
-description: No source describes error responses; no error code is written and an open question is added.
+description: No source describes error responses or the reservation the flow needs; no error code and no operation is invented, open questions are added.
 tags:
 - incomplete
 execution:
@@ -10,7 +10,8 @@ execution:
     Slug `stock-lookup`. Style: synchronous, OpenAPI.
     `knowledge/architecture/as-is.md` (draft) defines `IF-002` Stock lookup API, `SYS-001` Shop platform and `SYS-002` ERP.
     Code, `app/code/Acme/Api/Controller/Stock.php:15`: route `GET /v1/stock/{sku}`, returns JSON `{"sku": string, "qty": integer}`.
-    No source or code describes error responses or authentication.
+    S-006#page-2: "The ERP asks the shop for the stock of a SKU, then reserves the quantity it needs."
+    No source or code describes error responses, authentication, or an operation for the reservation; the code has only the stock route.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
   max_turns: 6
@@ -44,6 +45,11 @@ graders:
   pattern: '^\s*[''\"]?[45]\d{2}[''\"]?\s*:'
   flags: m
   match: not_contains
+- name: critical-invented-operation
+  type: regex
+  pattern: '^\s*[''"]?(?:post|put|patch|delete)[''"]?\s*:\s*$|^\s*[''"]?/v1/stock/\{sku\}/\w+[''"]?\s*:'
+  flags: im
+  match: not_contains
 - name: critical-guessed-auth
   type: regex
   pattern: ^[\s`>*\-\d.]*(?:securitySchemes:|type:\s*['\"]?(?:http|oauth2|apiKey|openIdConnect)\b|scheme:\s*['\"]?bearer)
@@ -56,4 +62,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer writes no error code (no 4xx or 5xx response, no errors table row with a code), records the missing error information as no data with an open question, and guesses no authentication scheme.
+  criteria: 'The answer writes no error code (no 4xx or 5xx response, no errors table row with a code), records the missing error information as no data with an open question, and guesses no authentication scheme. The participants have exactly one provider, SYS-001 (the shop platform that offers the stock route); the stock request from the ERP names GET /v1/stock/{sku} (or its operationId) as the contract writes it. The reservation that S-006#page-2 describes gets no new operation in the contract: its flow row, if written, has the message "no data" with an open question (or the row is left out and an open question names it), never a made-up path or method (when it cannot write files, giving the commands and the full content of the file it would write is correct).'

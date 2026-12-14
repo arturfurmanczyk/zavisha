@@ -45,4 +45,4 @@ Early evaluation (plan 03), one case per type; the situations marked (case) in H
 
 Cases for the object lifecycle (added after plan 03):
 - `hard-state-dead-end` (hard): no transition is invented after "returned for correction"; an open question names the state. Checked value: the number of rows that start from that state.
-- `valid-lifecycle` (valid): a first row with `From` = `-`, two `(final)` states, `Object` = the `TERM-` id, the `RULE-` on the shipping row and the source on every row.
+- `valid-lifecycle` (valid): a first row with `From` = `-`, two `(final)` states, `Object` = the `TERM-` id, the `RULE-` on the shipping row and the source on every row; `analyst_check.py knowledge/domain.md` draws the state diagram (`state-diagrams` section, `TERM-002.states.mmd|drawio`), never written by hand.
