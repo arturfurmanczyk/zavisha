@@ -603,7 +603,7 @@ def test_view_edge_rows_skip_tech_only_parallel_edge():
 from datetime import date as _date  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 
-from zavisha_core import diagram_import as di  # noqa: E402
+from zavisha_core import diagram_apply as di  # noqa: E402  (the writer: apply_difference and what it calls)
 from zavisha_core.diagram_import import (EDITS_FILE, Difference, apply_difference, reopen_note,  # noqa: E402
                                          write_tables)
 from zavisha_core.diagram_model import parse_diagram  # noqa: E402
@@ -749,7 +749,10 @@ def test_apply_writes_rows_and_register(tmp_path):
     edits = (root / EDITS_FILE).read_bytes().decode("utf-8")
     assert edits == EDITS_FRONT.format(date="2026-12-11", review="2027-06-09") + EDITS_HEAD + (
         '| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | add node archiwum "Archiwum" (store) | user |\n'
-        "| EDIT-002 | 2026-12-11 | diagrams/pipeline.tech.drawio | add edge KB->archiwum | user |\n")
+        "| EDIT-002 | 2026-12-11 | diagrams/pipeline.tech.drawio | add edge KB->archiwum | user |\n"
+        f"| EDIT-003 | 2026-12-11 | diagrams/pipeline.tech.drawio | {diff.changes[0].detail} | user |\n"
+        f"| EDIT-004 | 2026-12-11 | diagrams/pipeline.tech.drawio | {diff.changes[2].detail} | user |\n")
+    assert diff.changes[0].detail.startswith("rename node CONV") and diff.changes[2].detail.startswith("remove edge")
     assert "diagrams/edits.md" in (root / "knowledge" / "index.md").read_text(encoding="utf-8")
     d = _tables(path)
     assert {n.id: n for n in d.nodes}["CONV"].source == "INT-001"  # the Source of a renamed row stays
@@ -810,7 +813,26 @@ def test_apply_skips_ambiguous(tmp_path):
     results = _apply(root, path, Difference("tech", "names", (amb, rename), False))
     assert results[0].message == "1 change(s) applied; 1 not applied"
     assert {n.id: n.name for n in _tables(path).nodes}["CONV"] == "Tekst"
-    assert not (root / EDITS_FILE).exists()  # no new element, no register entry
+    rows = (root / EDITS_FILE).read_text(encoding="utf-8").splitlines()  # a rename is recorded, the ambiguous not
+    assert rows[-1] == ('| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | rename node CONV: '
+                        '"Konwersja do tekstu" \u2192 "Tekst" | user |')
+    assert rows[-2].startswith("|----")
+    assert _tables(path).nodes[[n.id for n in _tables(path).nodes].index("CONV")].source == conv.source
+
+
+def test_apply_records_removals_only(tmp_path):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.delete("KB->ANS")
+    diff = diff_view(d, "tech", f.read())
+    assert [(c.action, c.element) for c in diff.changes] == [("remove", "edge")]
+    assert _apply(root, path, diff)[0].message == "1 change(s) applied"
+    edits = (root / EDITS_FILE).read_bytes().decode("utf-8")
+    assert edits == EDITS_FRONT.format(date="2026-12-11", review="2027-06-09") + EDITS_HEAD + (
+        f"| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | {diff.changes[0].detail} | user |\n")
+    assert "diagrams/edits.md" in (root / "knowledge" / "index.md").read_text(encoding="utf-8")
+    assert "EDIT-" not in path.read_text(encoding="utf-8")  # no table row cites a removal
 
 
 def test_by_defaults_to_role(tmp_path):
@@ -856,7 +878,9 @@ def test_relabel_reconnect_and_group_changes_edit_only_their_cells(tmp_path):
             .replace("| RISK | QUAR | ryzykowne |", "| RISK | ANS | ryzykowne |")
             .replace("| G1 | Brama | group |", "| G1 | Bramka | group |"))
     assert path.read_bytes().decode("utf-8") == want
-    assert not (root / EDITS_FILE).exists()
+    rows = (root / EDITS_FILE).read_text(encoding="utf-8").splitlines()[-3:]  # every applied change is recorded
+    assert [r.split(" | ")[0] for r in rows] == ["| EDIT-001", "| EDIT-002", "| EDIT-003"]
+    assert "EDIT-" not in path.read_text(encoding="utf-8")  # changed rows keep their Source
 
 
 def test_business_view_remove_keeps_tech_rows(tmp_path):
@@ -1313,7 +1337,7 @@ PINNED = {
         'add node gateway "Gateway" (process, kind guessed) in payments',
         'add node vault "Vault" (store) in payments',
         'add edge app->gateway "pay \xb7 card data (personal)"',
-        'ambiguous edge "User" -> "zone": an end is not a node that stays; nothing applied',
+        'ambiguous edge "User" -> "Zone": an end is not a node that stays; nothing applied',
     ],
     'emptied_labels': [
         '0 change(s) (matched by ids); 2 not applied',
@@ -1448,3 +1472,176 @@ def test_apply_refuses_group_changes_for_a_type_without_groups(tmp_path):
     assert [r.status for r in results] == [CheckStatus.FAILED]
     assert "groups are not part of a state-machine diagram" in results[0].message
     assert path.read_bytes() == before
+
+
+# --- release 1.9.2: backlog fixes and missing tests -------------------------------------------------------
+
+def _state_with_box(tmp_path, label="Fulfilment"):
+    """The state-machine fixture drawn in the tech view, with a hand-drawn dashed box around `paid` and `shipped`."""
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_model import parse_diagram
+    root, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    f = _File(d, "tech")
+    boxes = [f.box("paid"), f.box("shipped")]
+    x0, y0 = min(b[0] for b in boxes) - 20, min(b[1] for b in boxes) - 20
+    x1, y1 = max(b[0] + b[2] for b in boxes) + 20, max(b[1] + b[3] for b in boxes) + 20
+    f.vertex("box", label, "rounded=0;dashed=1;fillColor=none;", (x0, y0, x1 - x0, y1 - y0))
+    return root, path, d, f
+
+
+def test_edge_to_a_dropped_group_is_not_applied(tmp_path):
+    """A box in a type without groups is left out; an edge drawn to the box itself ends at no state, so it is one
+    `not applied` line that names the box by its label, and nothing else changes."""
+    _, _, d, f = _state_with_box(tmp_path)
+    f.edge("hand-edge", "n-placed", "box", "fulfil")
+    diff = diff_view(d, "tech", f.read())
+    assert describe(diff) == ["0 change(s) (matched by ids); 2 not applied",
+                              _dropped("state-machine", "Fulfilment"),
+                              'ambiguous edge "Placed" -> "Fulfilment": an end is not a node that stays; '
+                              "nothing applied"]
+    assert all(c.row is None for c in diff.changes)
+
+
+def test_same_named_dropped_groups_give_one_line(tmp_path):
+    from zavisha_core.diagram_import import read_state_mermaid
+    from zavisha_core.diagram_mermaid import to_state_mermaid
+    from zavisha_core.diagram_model import parse_diagram
+    from test_diagram_state import _artifact
+    _, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    mmd = to_state_mermaid(d, "tech").replace(
+        '  state "Paid" as paid\n',
+        '  state "Phase" as one {\n    state "Paid" as paid\n  }\n'
+        '  state "Phase" as two {\n    state "Refunded" as refunded\n  }\n')
+    lines = describe(diff_view(d, "tech", read_state_mermaid(mmd)))
+    assert lines.count(_dropped("state-machine", "Phase")) == 1
+    assert lines[0] == "1 change(s) (matched by ids); 1 not applied"
+
+
+def test_mermaid_lone_semicolon_is_an_empty_statement():
+    got = read_mermaid("flowchart LR;\n  a --> b;\n  ;\n  b --> c\n")
+    assert [(e.src, e.dst) for e in got.edges] == [("a", "b"), ("b", "c")]
+
+
+def test_tables_from_view_reslugs_ids_the_type_does_not_accept():
+    """Promoting a flowchart sketch into a type whose ids take no hyphen: a hyphenated Mermaid id is slugged from the
+    label with `_`; an id that fits is kept."""
+    from zavisha_core.diagram_import import tables_from_view
+    v = read_mermaid('flowchart LR\n  order-placed["Order placed"] --> paid["Paid"]\n')
+    nodes, edges, _ = tables_from_view(v, "state-machine", "SKETCH:s.md")
+    assert [n.id for n in nodes] == ["order_placed", "paid"]
+    assert [(e.src, e.dst) for e in edges] == [("order_placed", "paid")]
+    nodes, _, _ = tables_from_view(v, "data-flow", "SKETCH:s.md")
+    assert [n.id for n in nodes] == ["order-placed", "paid"]
+
+
+def test_describe_is_stable_for_group_changes():
+    """Pins for the group step of `diff_view` that the stage 2 pins leave out: rename and move of one group in one
+    edit, and two groups of the same name matched by names."""
+    d = shop()
+    text = to_mermaid(d, "tech")
+    moved = text.replace('    subgraph core["Core"]\n      app["Shop app"]\n      t["Tech job"]\n    end\n  end\n',
+                         '  end\n  subgraph core["Core services"]\n    app["Shop app"]\n    t["Tech job"]\n  end\n')
+    assert moved != text
+    assert describe(diff_view(d, "tech", read_mermaid(moved))) == [
+        "2 change(s) (matched by ids)",
+        'rename group core: "Core" \u2192 "Core services"',
+        "move group core: zone \u2192 (no parent)",
+    ]
+    same = _d([_n("a", name="A", group="one"), _n("b", name="B", group="two")], [_e("a", "b")],
+              [_g("one", name="Same"), _g("two", name="Same")])
+    hand = read_mermaid('flowchart LR\n  subgraph x ["Same"]\n    a["A"]\n  end\n'
+                        '  subgraph y ["Same"]\n    b["B"]\n  end\n  a --> b\n')
+    assert describe(diff_view(same, "tech", hand)) == [
+        "0 change(s) (matched by names); 1 not applied",
+        'ambiguous group "Same": 2 in the tables, 2 in the file; not matched, nothing applied',
+    ]
+
+
+# --- release 1.9.3: backlog after stage 3 -----------------------------------------------------------------
+
+def test_mermaid_composite_state_is_a_group_not_a_state():
+    from zavisha_core.diagram_import import read_state_mermaid
+    text = ('stateDiagram-v2\n  placed --> billing\n  state "Paying" as billing {\n    state "Paid" as paid\n  }\n'
+            '  billing --> shipped : ship\n')
+    got = read_state_mermaid(text)
+    assert [n.zid for n in got.nodes] == ["placed", "paid", "shipped"]
+    assert [(g.zid, g.label) for g in got.groups] == [("billing", "Paying")]
+    assert [(e.src, e.dst) for e in got.edges] == [("placed", "billing"), ("billing", "shipped")]
+
+
+def test_mermaid_transition_to_a_composite_state_is_not_applied(tmp_path):
+    """The same rule as for a box in a `.drawio` file: the composite is left out as a group, its members are kept,
+    and a transition to it ends at no state, so it is one `not applied` line that names the group."""
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import read_state_mermaid
+    from zavisha_core.diagram_mermaid import to_state_mermaid
+    from zavisha_core.diagram_model import parse_diagram
+    _, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    mmd = to_state_mermaid(d, "tech").replace(
+        '  state "Paid" as paid\n', '  state "Paying" as billing {\n    state "Paid" as paid\n  }\n')
+    mmd += "  placed --> billing : pay\n"
+    diff = diff_view(d, "tech", read_state_mermaid(mmd))
+    assert describe(diff) == ["0 change(s) (matched by ids); 2 not applied",
+                              _dropped("state-machine", "Paying"),
+                              'ambiguous edge "Placed" -> "Paying": an end is not a node that stays; '
+                              "nothing applied"]
+
+
+# Ids that mermaid 12.4 cannot parse (checked with `mmdc`; the writers' output for these ids renders there).
+_FLOW_IDS = ["end-user", "graph-db", "class-room", "a--b", "order-line", "x-end", "end", "end_", "style-x_y"]
+_SEQUENCE_IDS = ["end-user", "api-xml", "loop-back", "a--b", "pay-", "order-line", "alt", "alt_", "title-x"]
+
+
+def test_hyphen_escape_round_trip():
+    from zavisha_core.diagram_mermaid import hyphen_mid, plain_hyphen_id
+    for item_id in ("end-user", "a--b", "pay-", "style-x_y", "a_h-b"):
+        assert plain_hyphen_id(hyphen_mid(item_id)) == item_id
+    assert hyphen_mid("end-user") == "_end_huser"
+    assert plain_hyphen_id("order-line") is None and plain_hyphen_id("_a_b") is None
+
+
+def test_flowchart_ids_mermaid_cannot_parse_round_trip():
+    from zavisha_core.diagram_mermaid import to_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Group, Node
+    nodes = [Node(i, "process", f"N {k}", "zone-a" if k == 1 else "", "all", "ASSUMPTION", k + 1)
+             for k, i in enumerate(_FLOW_IDS)]
+    edges = [Edge(a, b, "", "", "", "all", "ASSUMPTION", 20 + k)
+             for k, (a, b) in enumerate(zip(_FLOW_IDS, _FLOW_IDS[1:]))]
+    d = Diagram("data-flow", nodes, edges, [Group("zone-a", "Zone", "group", "", "", 0)], None)
+    text = to_mermaid(d, "tech")
+    for unsafe in ("end-user", "graph-db", "class-room", "a--b"):
+        assert f" {unsafe}" not in text and f"{unsafe} " not in text
+    assert "order-line" in text and "x-end" in text  # ids Mermaid reads as they are stay as they are
+    got = read_mermaid(text)
+    assert [n.zid for n in sorted(got.nodes, key=lambda n: _FLOW_IDS.index(n.zid))] == _FLOW_IDS
+    assert [(e.src, e.dst) for e in got.edges] == [(e.src, e.dst) for e in edges]
+
+
+def test_sequence_ids_mermaid_cannot_parse_round_trip():
+    from zavisha_core.diagram_mermaid import to_sequence_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Node
+    from zavisha_core.diagram_read_mermaid import read_sequence_reference
+    nodes = [Node(i, "system", f"S {k}", "", "all", "ASSUMPTION", k + 1) for k, i in enumerate(_SEQUENCE_IDS)]
+    edges = [Edge(a, b, f"m{k}", "", "", "all", "ASSUMPTION", 20 + k)
+             for k, (a, b) in enumerate(zip(_SEQUENCE_IDS, _SEQUENCE_IDS[1:]))]
+    text = to_sequence_mermaid(Diagram("sequence", nodes, edges, [], None), "tech")
+    assert "participant order-line as" in text and "api-xml" not in text
+    got = read_sequence_reference(text)
+    assert [n.zid for n in got.nodes] == _SEQUENCE_IDS
+    assert [(e.src, e.dst) for e in got.edges] == [(e.src, e.dst) for e in edges]
+
+
+def test_class_diagram_keyword_id_round_trip():
+    from zavisha_core.diagram_import import read_class_mermaid
+    from zavisha_core.diagram_mermaid import to_class_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Node
+    d = Diagram("domain-model", [Node("classDiagram", "concept", "Diagram", "", "all", "ASSUMPTION", 1),
+                                 Node("order", "concept", "Order", "", "all", "ASSUMPTION", 2)],
+                [Edge("order", "classDiagram", "has", "", "", "all", "ASSUMPTION", 3)], [], None)
+    text = to_class_mermaid(d, "tech")
+    assert "class classDiagram_[" in text
+    got = read_class_mermaid(text)
+    assert [n.zid for n in got.nodes] == ["classDiagram", "order"]

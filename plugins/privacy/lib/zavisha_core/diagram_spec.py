@@ -17,17 +17,22 @@ from typing import Protocol
 from .analysis_spec import REVIEW_DAYS, _add_to_index, _read, _result, _set_meta, _write
 from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
+from .diagram_apply import EDITS_FILE
 from .diagram_checks import validate_diagram
+from .diagram_diff import drop_groups
 from .diagram_drawio import to_drawio
-from .diagram_import import (EDITS_FILE, ImportedView, drop_groups, imported_digest, read_drawio, read_mermaid,
-                             read_sequence_reference, same_content, tables_from_view, write_tables)
+from .diagram_import_record import imported_digest
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
-from .diagram_types import SCHEMAS
-from .knowledge_checks import is_placeholder, table_rows
+from .diagram_read_drawio import read_drawio
+from .diagram_read_mermaid import read_mermaid, read_sequence_reference
+from .diagram_rows import tables_from_view
+from .diagram_table_write import write_tables
+from .diagram_types import SCHEMAS, schema_for
+from .diagram_view import ImportedView, same_content
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
-from .states import question_texts
+from .states import glossary_ids, question_texts
 
 SKETCH_AUDIENCES = ("business", "tech")
 VIEWS = (("business", "Business view"), ("tech", "Technical view"))
@@ -43,7 +48,7 @@ REBUILT_KEPT_NOTHING = ("render rebuilds these files from the tables; nothing ch
 
 
 def _rebuilt(diagram_type: str) -> str:
-    return REBUILT_KEPT_NOTHING if SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges else REBUILT
+    return REBUILT_KEPT_NOTHING if schema_for(diagram_type).ordered_edges else REBUILT
 
 
 _SECTION_RE = re.compile(r"(<!--\s*section:\s*diagram\s*-->)(.*?)(?=<!--\s*section:|\Z)", re.DOTALL)
@@ -343,13 +348,13 @@ def _rendered_block(text: str, title: str) -> str | None:
 def _reference_reader(diagram_type: str):
     """Reader of a view's last render (`.mmd`): the type's own Mermaid reader, the sequence writer's reference reader
     for a type without one, the flowchart reader for an unknown type."""
-    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+    s = schema_for(diagram_type)
     return s.read_mermaid or (read_sequence_reference if s.ordered_edges else read_mermaid)
 
 
 def _not_importable(diagram_type: str) -> str | None:
     """What to do with hand edits of a type that cannot be imported (sequence); None for the other types."""
-    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+    s = schema_for(diagram_type)
     if s.importable:
         return None
     return f"import of {diagram_type} diagrams comes in a later stage: change the {s.edge_table} table"
@@ -364,7 +369,7 @@ def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str], diagr
     The `.mmd` references are read with the type's reader; for `sequence` the messages are compared in order."""
     files = _files(path)
     reader = _reference_reader(diagram_type)
-    ordered = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges
+    ordered = schema_for(diagram_type).ordered_edges
     refused = []
     for audience, title in VIEWS:
         target = files[f"{audience}.drawio"]
@@ -457,7 +462,7 @@ def _rendered(art: Artifact) -> list[CheckResult]:
                                   "the diagram is invalid; the generated files were not compared", path)]
     diagram_type = str(art.meta.get("diagram_type") or "")
     fix = f"run diagram.py render {path.name} ({_rebuilt(diagram_type)})"
-    ordered = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges
+    ordered = schema_for(diagram_type).ordered_edges
     stale, edited = [], []
     for p, content in files.items():
         existing = _read_lf(p)
@@ -544,7 +549,7 @@ def _source_rules(art: Artifact, root: Path) -> list[CheckResult]:
 def _diagram_sections(art: Artifact) -> list[str]:
     """Sections a diagram must have: its type's node and edge tables (`nodes`/`edges` for an unknown type), the
     `diagram` and `open-questions` sections."""
-    s = SCHEMAS.get(str(art.meta.get("diagram_type") or ""), SCHEMAS["data-flow"])
+    s = schema_for(str(art.meta.get("diagram_type") or ""))
     return [s.node_table, s.edge_table, *DIAGRAM_SECTIONS[2:]]
 
 
@@ -554,12 +559,7 @@ _TERM_ID = re.compile(r"^TERM-\d+$")
 def glossary_terms(root: Path) -> set[str]:
     """`TERM-` ids of the glossary in `knowledge/domain.md` (template `Example:` rows left out); empty without the
     file."""
-    domain = Path(root) / "knowledge" / "domain.md"
-    if not domain.is_file():
-        return set()
-    ids = {re.sub(r"[*`]", "", r.cells[0]).strip() for r in table_rows(domain, "glossary")
-           if r.cells and not is_placeholder(r)}
-    return {i for i in ids if _TERM_ID.match(i)}
+    return {i for i in glossary_ids(Path(root) / "knowledge" / "domain.md") if _TERM_ID.match(i)}
 
 
 def _glossary_term(art: Artifact, root: Path) -> list[CheckResult]:

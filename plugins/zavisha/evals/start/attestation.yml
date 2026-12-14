@@ -1,6 +1,6 @@
 skill: start
 plugin: zavisha
-version: 1.7.1
+version: 1.9.4
 skill_sha256: 7ab87c3c91fc73142ef6ab920de46e659f4e42b6e376789533432e0137142eb8
 report:
   series: v171-start
@@ -10,4 +10,4 @@ pass_with: 0.9444444444444444
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-14T06:25:15+00:00'
+decided_at: '2026-12-14T17:32:31+00:00'

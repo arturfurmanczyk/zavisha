@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .analysis_spec import _result
 from .diagram_model import AUDIENCES, DIAGRAM_TYPES, GROUP_KINDS, INITIAL, PERSONAL_VALUES, Diagram
-from .diagram_types import SCHEMAS, multiplicity_sides
+from .diagram_types import SCHEMAS, multiplicity_sides, schema_for
 from .results import CheckResult, CheckStatus
 from .states import names_state
 
@@ -41,7 +41,7 @@ def validate_diagram(d: Diagram, open_questions: list[str] = ()) -> list[CheckRe
     def fail(cid: str, msg: str, line: int, status: CheckStatus = CheckStatus.FAILED) -> None:
         bad[cid].append(_result(cid, status, msg, at(line)))
 
-    s = SCHEMAS.get(d.type, SCHEMAS["data-flow"])
+    s = schema_for(d.type)
     if not d.nodes:
         bad["diagram.empty"].append(_result("diagram.empty", CheckStatus.FAILED, f"diagram has no {s.node_table}",
                                             d.path))

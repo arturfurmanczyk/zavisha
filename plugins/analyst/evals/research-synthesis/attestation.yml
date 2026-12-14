@@ -1,6 +1,6 @@
 skill: research-synthesis
 plugin: analyst
-version: 1.7.0
+version: 1.9.4
 skill_sha256: 4c9763804a51f7ba337bb5d8badd16b9f82d3d5dafe9dab0b7743a94f74199f1
 report:
   series: v170-stale
@@ -10,4 +10,4 @@ pass_with: 0.9333333333333333
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-13T15:56:48+00:00'
+decided_at: '2026-12-14T17:32:24+00:00'

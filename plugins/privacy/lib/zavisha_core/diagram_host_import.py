@@ -33,9 +33,13 @@ from .analysis_spec import _result
 from .approval import bump_minor
 from .artifact import Artifact, parse_artifact
 from .diagram_host import SINGLE_VIEW, HostDiagram, _cell, _plain, _views, adapter_for, importable
-from .diagram_import import (HOST_MARKER, Change, Difference, ImportedView, _decode, _is_placeholder, _locate,
-                             drawio_marker, _rebuild, _reopen, _row_text, edits_register, initial_as_edges,
-                             next_edit, read_drawio, read_mermaid, view_edge_rows, write_with_register)
+from .diagram_apply import _decode, _reopen, edits_register, next_edit, write_with_register
+from .diagram_diff import Change, Difference
+from .diagram_read_drawio import drawio_marker, read_drawio
+from .diagram_read_mermaid import read_mermaid
+from .diagram_rows import initial_as_edges, view_edge_rows
+from .diagram_table_write import _is_placeholder, _locate, _rebuild, _row_text
+from .diagram_view import HOST_MARKER, ImportedView
 from .diagram_model import INITIAL, Edge, Node
 from .diagram_types import SCHEMAS
 from .knowledge_checks import _split_row, table_rows
@@ -437,8 +441,9 @@ def describe_host(diff: Difference, edits: list[HostEdit], host: str) -> list[st
 def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, source_file: str, by: str,
                           today: date, templates_dir: Path | None = None) -> list[CheckResult]:
     """Write the changes of `diff` that the host holds (`plan_host_difference`) into the host file `host`: cells in
-    place, new rows appended with `Source: EDIT-NNN` and an entry each in `knowledge/diagrams/edits.md` (a new
-    register from `templates_dir`'s `edits.md`). One SKIPPED result per change listed and not written (the caller then
+    place, new rows appended with `Source: EDIT-NNN`; every written change gets an entry in
+    `knowledge/diagrams/edits.md` (a new register from `templates_dir`'s `edits.md`), the new rows first, as
+    `apply_difference` records them; cells edited in place keep their Source. One SKIPPED result per change listed and not written (the caller then
     does not record the import, so render keeps protecting the file), then the
     summary (PASSED, or FAILED with nothing written). An approved host becomes a draft with its version raised.
     Refused for export-only diagrams (`refusal`)."""
@@ -461,15 +466,17 @@ def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, so
     if not written:
         return listed + [_result(CHECK, CheckStatus.PASSED, f"0 change(s) written{_held(len(listed), source_file)}", host)]
     adds = [e for e in written if e.rows]
+    recorded = adds + [e for e in written if not e.rows]  # new rows first, as `apply_difference` numbers them
     try:
         text = _decode(host)
-        register = edits_register(root, templates_dir, today) if adds else None
+        register = edits_register(root, templates_dir, today)
     except (OSError, UnicodeDecodeError) as exc:
         return fail(f"cannot read: {exc}")
-    if adds and register is None:
+    if register is None:
         return fail("template edits.md not found")
-    start = next_edit(register[0]) if register else 1
-    sources = {id(e): f"EDIT-{start + i:03d}" for i, e in enumerate(adds)}
+    start = next_edit(register[0])
+    numbers = {id(e): f"EDIT-{start + i:03d}" for i, e in enumerate(recorded)}
+    sources = {id(e): numbers[id(e)] for e in adds}
     try:
         new_text = _write_edits(text, written, sources)
     except ValueError as exc:
@@ -483,8 +490,8 @@ def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, so
         if edited == new_text:
             return fail("the host is approved and its status could not be set to draft")
         new_text = edited
-    error = write_with_register(root, host, new_text, register, [(sources[id(e)], e.entry) for e in adds],
-                                source_file, by, today)
+    error = write_with_register(root, host, new_text, register,
+                                [(numbers[id(e)], e.entry or e.detail) for e in recorded], source_file, by, today)
     if error:
         return fail(f"cannot write: {error}")
     message = f"{len(written)} change(s) written into {host.name}" + (

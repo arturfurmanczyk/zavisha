@@ -747,3 +747,45 @@ def test_import_mmd_uses_type_reader(tmp_path, capsys):
     assert cli.main(["import", str(mmd), "--apply", "--root", str(root)]) == 0
     assert "| paid | shipped | handed to carrier |" in path.read_text(encoding="utf-8")
     assert cli.main(["render", str(path), "--root", str(root)]) == 0
+
+
+# --- domain-model from a `.mmd` through the CLI (release 1.9.2) --------------------------------------------
+
+def test_import_domain_model_mmd(tmp_path, capsys):
+    """diff and import --apply of a hand-edited class diagram: the `.mmd` reader is chosen from the diagram's type."""
+    from test_diagram_domain import _artifact as domain_artifact
+    cli = _cli()
+    root, path = domain_artifact(tmp_path)
+    (root / "knowledge" / "index.md").write_text(_project(tmp_path / "x").joinpath("knowledge", "index.md")
+                                                 .read_text(encoding="utf-8"), encoding="utf-8")
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    mmd = path.parent / "shop.tech.mmd"
+    mmd.write_text(mmd.read_text(encoding="utf-8")
+                   + '  class invoice["Invoice"]\n  order "1" --> "0..*" invoice : owns\n', encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["diff", str(mmd), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert 'add node invoice "Invoice" (concept)' in out and 'add edge order->invoice "owns (1 : 0..*)"' in out
+    assert cli.main(["import", str(mmd), "--apply", "--root", str(root)]) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "| invoice |  | Invoice | tech | EDIT-001 |" in text
+    assert "| order | invoice | owns | 1 : 0..* | tech | EDIT-002 |" in text
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert 'order "1" --> "0..*" invoice : owns' in mmd.read_text(encoding="utf-8")
+
+
+def test_diff_names_pages_not_read_and_render_keeps_them(tmp_path, capsys):
+    cli = _cli()
+    root, path = _rendered(cli, tmp_path)
+    drawio = path.parent / f"{path.stem}.business.drawio"
+    page = ('<diagram id="notes" name="Notes"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+            '</root></mxGraphModel></diagram>')
+    text = drawio.read_text(encoding="utf-8")
+    drawio.write_text(text.replace("</mxfile>", page + "</mxfile>"), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["diff", str(drawio), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "layout only: no change to the tables" in out
+    assert 'page "Notes" not read (only the diagram\'s page is; render keeps it unchanged)' in out
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert 'name="Notes"' in drawio.read_text(encoding="utf-8")

@@ -25,6 +25,7 @@ from zavisha_core.results import CheckStatus
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "plugins" / "diagram" / "scripts" / "diagram.py"
 TODAY = date(2026, 12, 14)
+TEMPLATES = REPO / "plugins" / "diagram" / "templates" / "diagram"
 
 
 @pytest.fixture(autouse=True)
@@ -384,6 +385,25 @@ def test_page_marker_alone_names_the_host(tmp_path, capsys):
     assert code == 0 and "layout only" in out and "marker missing" not in out
 
 
+def test_page_marker_stays_on_the_diagram_page_when_render_keeps_a_page_before_it(tmp_path):
+    """render keeps the user's other pages in their places (release 1.9.4); the page marker goes on the diagram's own
+    page, never on a kept page in front of it, so a file whose `<mxfile>` lost its marker is still found."""
+    path = _domain(tmp_path)
+    drawio = tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.drawio"
+    notes = ('<diagram name="Notes"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root>'
+             '</mxGraphModel></diagram>')
+    text = drawio.read_text(encoding="utf-8")
+    first = text.index("<diagram ")
+    drawio.write_text(text[:first] + notes + text[first:], encoding="utf-8", newline="\n")
+    assert not td._failed(dh.render_host(path, tmp_path))
+    text = drawio.read_text(encoding="utf-8")
+    assert '<diagram name="Notes">' in text  # kept, in front, and not marked
+    assert text.index('<diagram name="Notes">') < text.index('<diagram id="zavisha-host:')
+    _strip_mxfile_marker(drawio)
+    assert dhi.file_marker(drawio, tmp_path) == (path, "states-TERM-001")
+    assert [r.status for r in dh.section_current(parse_artifact(path), tmp_path)] == [CheckStatus.PASSED]
+
+
 def test_missing_marker_outside_host_locations_is_standalone(tmp_path, capsys):
     _domain(tmp_path)
     model = tmp_path / "knowledge" / "domain-diagrams" / "domain-model.mmd"
@@ -517,9 +537,25 @@ def test_apply_host_difference_in_core(tmp_path):
     hd = next(h for h in dh.adapter_for(art).diagrams(art, tmp_path) if h.key == "concept")
     diff = diff_view(hd.diagram, "business", dhi.read_host_view(mmd.read_text(encoding="utf-8"), ".mmd",
                                                                 hd.diagram.type))
-    results = dhi.apply_host_difference(path, "concept", tmp_path, diff, "x.mmd", "user", TODAY)
+    results = dhi.apply_host_difference(path, "concept", tmp_path, diff, "x.mmd", "user", TODAY, TEMPLATES)
     assert results[-1].status is CheckStatus.PASSED, results
     assert "| Order store |" in _row(path, "CNT-002 |")
+    edits = (tmp_path / "knowledge" / "diagrams" / "edits.md").read_text(encoding="utf-8")
+    assert re.search(r"\| EDIT-001 \| 2026-12-14 \| x\.mmd \| .*Order store.* \| user \|", edits)  # a rename is recorded
+
+
+def test_apply_host_difference_without_a_register_or_template_writes_nothing(tmp_path):
+    path = _concept(tmp_path)
+    mmd = path.parent / "shop.business.mmd"
+    _edit(mmd, 'CNT-002[("Orders DB")]', 'CNT-002[("Order store")]')
+    before = path.read_bytes()
+    art = parse_artifact(path)
+    hd = next(h for h in dh.adapter_for(art).diagrams(art, tmp_path) if h.key == "concept")
+    diff = diff_view(hd.diagram, "business", dhi.read_host_view(mmd.read_text(encoding="utf-8"), ".mmd",
+                                                                hd.diagram.type))
+    results = dhi.apply_host_difference(path, "concept", tmp_path, diff, "x.mmd", "user", TODAY)
+    assert results[-1].status is CheckStatus.FAILED and "edits.md" in results[-1].message
+    assert path.read_bytes() == before
 
 
 def test_relabel_integration_writes_its_data_flow_row(tmp_path, capsys):

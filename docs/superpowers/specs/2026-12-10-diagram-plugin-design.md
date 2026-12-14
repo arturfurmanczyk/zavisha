@@ -302,18 +302,89 @@ Each step can ship as its own release.
 Found while building and reviewing stage 2 (release 1.6.0/1.6.1, `diagram` 0.2.1) and left for later on purpose.
 None of these blocks the current skills.
 
-- Colours and fills set by hand in draw.io are lost on the next `render`: only positions, sizes and waypoints
-  are kept (Ruling 1). A fill now counts as layout, so `check` and `diff` do not report it.
+- ~~Colours and fills set by hand in draw.io are lost on the next `render`: only positions, sizes and waypoints
+  are kept (Ruling 1).~~ Done in 1.9.4 (`diagram` 0.3.4), see "Decided in 1.9.4" below.
 - A changed shape (for example a process redrawn as a cylinder) is treated as layout, so the node's kind in the
-  table is not updated; the user changes the kind in the table instead.
+  table is not updated; the user changes the kind in the table instead. Still open: the fix (a `change kind` line in
+  `diff`, applied after the click) changes the `/diagram:import` skill text, so it waits for the next paid
+  evaluation series of that skill (owner, 2026-12-14).
 - Reading a large `.drawio` is slow: about 4 s for 3000 dashed boxes, because group detection compares every
   pair of boxes.
 - ~~`diagram_import.diff_view` is about 250 lines mixing groups, nodes, held rows and edges; split it into
   smaller steps before stage 3 touches it.~~ Done in stage 3 (release 1.9.0).
-- Smaller gaps from the reviews: a `.drawio` with several pages is read from the first page only; an edit of
-  only the data part of a business edge label is read as a label change; ids with `--` or a trailing `-` do not
-  survive Mermaid (writer side); removals and renames are not recorded in `edits.md` (only new elements are).
+- Smaller gaps from the reviews: ~~a `.drawio` with several pages is read from the first page only~~ (done in
+  1.9.4); an edit of only the data part of a business edge label is read as a label change; ~~ids with `--` or a
+  trailing `-` do not survive Mermaid (writer side)~~ (done in 1.9.3); ~~removals and renames are not recorded in
+  `edits.md` (only new elements are)~~ (done in 1.9.4).
 - Still open from stage 1: the role colours of the owner's example (see the 1.4.0 "Known gaps").
+
+Decided in 1.9.4 (owner, 2026-12-14, variant B: code only, no skill text, no evaluation series):
+
+- **Colours live in the `.drawio` file, not in the tables.** Like positions (Ruling 1), `render` keeps the colour
+  keys of every element of the existing file (`fillColor`, `strokeColor`, `fontColor`, `gradientColor`,
+  `gradientDirection`, the opacities, `labelBackgroundColor`, `labelBorderColor`, `swimlaneFillColor`) and lays them
+  over the style the writer gives the element's kind. The tables decide what an element is, the file decides its
+  colour. A value the writer itself puts on that kind of element (the grey `#f5f5f5` of `external`, `none` of a
+  group) is not a hand colour, so a colour of an old kind is never carried to a new one; an element removed from
+  the tables loses its colour. Colours stay layout: `diff`, `check` and `diagram.rendered` ignore them, and the
+  business and technical files keep their own, as they do positions. The `.mmd` files are always rebuilt (no
+  colours kept). Rejected: a `Style` column in the tables (a schema change for every type and the `draw` text) and
+  a separate layout file (new machinery, while positions are already taken from the file itself).
+- **One page is the diagram.** In a `.drawio` with several pages the diagram is the first page whose cells carry a
+  `zavisha_id`, else the first page; `diff` names every other page (`page "X" not read (only the diagram's page is;
+  render keeps it unchanged)`, not counted as `not applied`) and `render` writes them back unchanged in their
+  places. Rejected: one page per diagram (a page without ids has no table to go to) and merging pages (guessing).
+- **Every applied import change is in `edits.md`.** New elements get their `EDIT-NNN` first (numbers as before,
+  the new rows cite them), then renames, moves, removals, relabels and reconnects, whose table rows keep their
+  Source as the spec says.
+
+### Backlog after stage 3
+
+Found while building and reviewing stage 3 (release 1.9.0/1.9.1, `diagram` 0.3.1). Release 1.9.2 (`diagram`
+0.3.2) took the items that could be fixed in code alone, without changing any skill text; the rest stays here.
+
+Done in 1.9.2:
+
+- ~~`diagram_import.py` is about 1800 lines and the fallback to the `data-flow` schema is written 13 times.~~ Split
+  into `diagram_view`, `diagram_read_drawio`, `diagram_read_mermaid`, `diagram_rows`, `diagram_diff`,
+  `diagram_table_write`, `diagram_apply` and `diagram_import_record`; `diagram_import` only gathers the public
+  names. One `diagram_types.schema_for` replaces the fallbacks; the Mermaid readers share their header, view and
+  edge-key code. Output for every existing type is unchanged byte for byte.
+- ~~`_DiffState.gpairs` is unused.~~ Removed.
+- ~~A line with only `;` in a flowchart `.mmd` stops the reader with an internal error.~~ It is an empty statement.
+- ~~Groups of the same name in a type without groups give one `not applied` line each.~~ One line per name.
+- ~~An edge drawn to a box that a type without groups leaves out is reported with the box's cell id.~~ With its
+  label.
+- ~~`_shape` works out the kind-to-shape map again for every node.~~ Once per type.
+- ~~Missing tests:~~ an edge to a dropped group; the CLI with a `domain-model` `.mmd`; the group step of
+  `diff_view` (rename and move in one edit, two groups of the same name); `promote` re-slugging a Mermaid id the
+  target type does not accept; the `TypeSchema` wrappers that load the readers.
+
+Done in 1.9.3 (`diagram` 0.3.3), checked with `mmdc` (mermaid 12.4) where Mermaid was the question:
+
+- ~~An empty `Message` is written as `a->>b:`; not checked against Mermaid.~~ Mermaid renders it; no change.
+- ~~The vertical order of sequence messages is taken from the first waypoint only.~~ Kept: draw.io draws an edge
+  without waypoints at the lifelines' centre, so there is no position to read; such an edge sorts last.
+- ~~A composite state used as the end of a transition in a `.mmd` becomes a new state.~~ One rule for both
+  formats: it is a group only, and a transition to it is `not applied`.
+- ~~c4-container, ids matching: a copied box loses its technology.~~ With ids, a box without one is new and its
+  text is split; without ids the old rule stays (a box whose whole text is a row's is that row).
+- ~~`states.py` and `diagram.glossary-term` each read the glossary.~~ One reader, `states.glossary_ids`.
+- ~~`CLASS_RESERVED_IDS` not compared with Mermaid.~~ `classDiagram` added; the rest checked.
+- ~~Hyphenated ids tested only against our own reader.~~ Real Mermaid fails on a flowchart id whose first part is
+  a keyword (`end-user`) or that holds `--`, and on a sequence id whose first part is a keyword, whose later part
+  starts with `x`, or that holds `--` or ends in `-`. Those are written escaped (`_end_huser`); `end_` now round
+  trips in a flowchart too.
+- ~~Eval graders: `draw/incomplete` not anchored; `draw/hard` invented-exit and open-question loose, rubric lacks
+  shipped-left-out.~~ `draw/incomplete` was already anchored; `draw/hard` tightened.
+
+Still open:
+
+- The column order of `c4-container` is not stated in the `draw` skill. Any change to `SKILL.md` needs a paid
+  evaluation series first.
+- State-machine and sequence Mermaid keywords other than the reserved-id lists were not swept with `mmdc` (only
+  the class and flowchart words and hyphenated ids were).
+- `bpmn.py` has its own Mermaid id writer (`_mid`), which was not checked against hyphenated keyword ids.
 
 ## Risks
 
