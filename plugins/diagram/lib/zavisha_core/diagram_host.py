@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Protocol
@@ -38,7 +37,8 @@ from .chain import _atomic_write
 from .config import ConfigError, load_config
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
-from .diagram_import import HOST_MARKER, imported_digest, initial_as_edges, read_drawio, same_content
+from .diagram_import import (HOST_MARKER, PAGE_MARKER, drawio_marker, imported_digest, initial_as_edges, read_drawio,
+                             same_content)
 from .diagram_mermaid import to_mermaid
 from .diagram_model import INITIAL, Diagram, Edge, Group, Node
 from .diagram_pictures import find_renderer, sections_mode
@@ -154,7 +154,10 @@ def _marker(art: Artifact, root: Path, key: str) -> str:
 
 
 def _mark_drawio(text: str, marker: str) -> str:
-    return text.replace("<mxfile>", f"<mxfile {HOST_MARKER}={quoteattr(marker)}>", 1)
+    """The marker on `<mxfile>` and, as the page `id` (which draw.io keeps when it rebuilds `<mxfile>`), on the first
+    `<diagram>` page."""
+    text = text.replace("<mxfile>", f"<mxfile {HOST_MARKER}={quoteattr(marker)}>", 1)
+    return text.replace("<diagram name=", f"<diagram id={quoteattr(PAGE_MARKER + marker)} name=", 1)
 
 
 def importable(adapter: HostAdapter | None, hd: HostDiagram) -> bool:
@@ -477,15 +480,14 @@ def checked_and_drawn(art: Artifact, root: Path,
 
 def _drawio_current(path: Path, expected: str, ordered: bool = False) -> bool:
     """Same content as `expected` (positions are free; with `ordered`, a sequence diagram's, the message order is
-    content) and the same host marker."""
+    content) and the same host marker (on `<mxfile>` or on the page)."""
     existing = _read_lf(path)
     if existing is None:
         return False
     try:
         if not same_content(read_drawio(existing), read_drawio(expected), ordered):
             return False
-        want = ET.fromstring(expected).get(HOST_MARKER)
-        return ET.fromstring(existing).get(HOST_MARKER) == want
+        return drawio_marker(existing) == drawio_marker(expected)
     except Exception:  # noqa: BLE001 - a hand-edited file may break the reader in any way: it is stale
         return False
 

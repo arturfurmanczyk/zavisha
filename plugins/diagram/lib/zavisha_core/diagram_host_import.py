@@ -20,7 +20,6 @@ import comes later) and the interface `sequence`. Standard library only.
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -28,13 +27,13 @@ from pathlib import Path
 from .analysis_spec import _result
 from .approval import bump_minor
 from .artifact import Artifact, parse_artifact
-from .diagram_host import SINGLE_VIEW, HostDiagram, _cell, _plain, adapter_for, importable
+from .diagram_host import SINGLE_VIEW, HostDiagram, _cell, _plain, _views, adapter_for, importable
 from .diagram_import import (HOST_MARKER, Change, Difference, ImportedView, _decode, _is_placeholder, _locate,
-                             _no_doctype, _rebuild, _reopen, _row_text, edits_register, initial_as_edges,
+                             drawio_marker, _rebuild, _reopen, _row_text, edits_register, initial_as_edges,
                              next_edit, read_drawio, read_mermaid, view_edge_rows, write_with_register)
 from .diagram_model import INITIAL, Edge, Node
 from .diagram_types import SCHEMAS
-from .knowledge_checks import table_rows
+from .knowledge_checks import _split_row, table_rows
 from .results import CheckResult, CheckStatus
 from .states import _FINAL_RE as _FINAL
 
@@ -76,9 +75,9 @@ class HostEdit:
     entry: str = ""
 
 
-def host_of(file: Path, root: Path) -> tuple[Path, str] | None:
-    """(host file, diagram key) named by the marker of a generated `.mmd`/`.drawio`; None when it has none (a
-    standalone file, or one whose marker was lost) or cannot be read. A relative marker path is from `root`."""
+def file_marker(file: Path, root: Path) -> tuple[Path, str] | None:
+    """(host file, diagram key) named by the marker of a generated `.mmd` (first line) or `.drawio` (`<mxfile>` or
+    page, `drawio_marker`); None when it has none, cannot be read, or names a path outside `root`."""
     file = Path(file)
     try:
         text = file.read_bytes().decode("utf-8-sig")
@@ -89,16 +88,55 @@ def host_of(file: Path, root: Path) -> tuple[Path, str] | None:
         m = _MMD_MARKER.match(text.replace("\r\n", "\n").split("\n", 1)[0])
         value = m.group(1) if m else None
     elif file.suffix.lower() == ".drawio":
-        try:
-            _no_doctype(text)
-            value = ET.fromstring(text).get(HOST_MARKER)
-        except (ValueError, ET.ParseError):
-            return None
+        value = drawio_marker(text)
     if not value or "#" not in value:
         return None
     rel, _, key = value.rpartition("#")
-    host = Path(rel)
-    return (host if host.is_absolute() else Path(root) / host), key
+    host = Path(root) / rel
+    try:
+        host.resolve().relative_to(Path(root).resolve())
+    except (ValueError, OSError):
+        return None  # a marker never leads out of the project
+    return host, key
+
+
+_PROC_FILE = re.compile(r"^(PROC-\d+)\.(?:mmd|drawio)$")
+_VIEW_FILE = re.compile(r"^(.+)\.(?:business|tech)\.(?:mmd|drawio)$")
+_DOMAIN_FILE = re.compile(r"^(?:TERM-\d+\.states|domain-model)\.(?:mmd|drawio)$")
+
+
+def located_host(file: Path, root: Path) -> tuple[Path, str] | None:
+    """(host file, diagram key) of a generated file found by its place and name alone (its marker lost, as when
+    draw.io rebuilds `<mxfile>` on save): `PROC-NNN.*` -> the sibling `PROC-NNN-model.md`; `<base>.business|tech.*`
+    -> the sibling `<base>.md` (as-is, a concept, an interface spec; never a standalone `artifact: diagram`);
+    `knowledge/domain-diagrams/TERM-NNN.states.*` and `domain-model.*` -> `knowledge/domain.md`. Accepted only when
+    the host's adapter writes exactly this file (one of its diagrams' base, view and extension); else None."""
+    file = Path(file)
+    name = file.name
+    if m := _PROC_FILE.match(name):
+        candidate = file.parent / f"{m.group(1)}-model.md"
+    elif m := _VIEW_FILE.match(name):
+        candidate = file.parent / f"{m.group(1)}.md"
+    elif _DOMAIN_FILE.match(name) and file.parent.name == "domain-diagrams":
+        candidate = file.parent.parent / "domain.md"
+    else:
+        return None
+    art = parse_artifact(candidate) if candidate.is_file() else None
+    adapter = adapter_for(art) if isinstance(art, Artifact) else None
+    if adapter is None or art.meta.get("artifact") == "diagram":
+        return None
+    want = file.resolve()
+    for hd in adapter.diagrams(art, root):
+        for _, suffix in _views(hd):
+            if hd.files_base.with_name(f"{hd.files_base.name}{suffix}{file.suffix.lower()}").resolve() == want:
+                return candidate, hd.key
+    return None
+
+
+def host_of(file: Path, root: Path) -> tuple[Path, str] | None:
+    """(host file, diagram key) of a file the check script drew: by its marker (`file_marker`), else by its place
+    and name (`located_host`); None for a standalone file."""
+    return file_marker(file, root) or located_host(file, root)
 
 
 def refusal(key: str) -> str | None:
@@ -159,7 +197,8 @@ class _Plan:
     new_nodes: dict[str, Node]  # nodes the file adds (a new state of a new transition)
     edge_rows: dict[str, Edge]  # view edge key -> its edge (with its host line)
     edge_refs: dict[int, object]  # host line of an edge -> its RowRef
-    next_if: list[int]  # the next IF- number (as-is), counted on as new integrations take one
+    next_ids: dict[str, int] = field(default_factory=dict)  # id prefix -> the next free number (`_next_id`)
+    new_ids: dict[str, tuple[str, str]] = field(default_factory=dict)  # new box's diagram id -> (section, host id)
 
     def name(self, nid: str) -> str:
         n = self.nodes.get(nid) or self.new_nodes.get(nid)
@@ -171,7 +210,7 @@ def plan_host_difference(art: Artifact, hd: HostDiagram, diff: Difference, root:
     p = _Plan(art, hd, Path(root), {n.id: n for n in hd.diagram.nodes},
               {c.key: c.row for c in diff.changes if c.action == "add" and c.element == "node"},
               view_edge_rows(hd.diagram, diff.audience),
-              {ref.line: ref for k, ref in hd.refs.items() if k.startswith("edge:")}, [])
+              {ref.line: ref for k, ref in hd.refs.items() if k.startswith("edge:")})
     ends = {e for c in diff.changes if c.action == "add" and c.element == "edge" for e in (c.row.src, c.row.dst)}
     out: list[HostEdit] = []
     for c in diff.changes:
@@ -184,8 +223,7 @@ def plan_host_difference(art: Artifact, hd: HostDiagram, diff: Difference, root:
         elif c.action == "add" and c.element == "node" and hd.diagram.type == "state-machine" and c.key in ends:
             continue  # a new state comes with its new transition row
         elif c.action == "add":
-            out.append(_listed(f'{c.detail}: the host has no row for a new {c.element}; add it to its table and run '
-                               "the check"))
+            out.append(_new_box(p, c))
         else:
             out.append(_listed(f"{c.detail}: not written; change the host table by hand"))
     return out
@@ -281,6 +319,9 @@ def _edge(p: _Plan, c: Change) -> list[HostEdit]:
 
 
 def _host_id(p: _Plan, nid: str, sections: tuple[str, ...]) -> str | None:
+    if nid in p.new_ids:  # a box this import adds a row for
+        section, hid = p.new_ids[nid]
+        return hid if section in sections else None
     ref = p.hd.refs.get(nid)
     return ref.row_id if ref is not None and ref.section in sections else None
 
@@ -317,7 +358,7 @@ def _new_edge(p: _Plan, c: Change) -> HostEdit:
     a, b = (_host_id(p, n, ("systems", "data-stores")) for n in (e.src, e.dst))
     if not (a and b):
         return _listed(f"{c.detail}: an end is not a system or data store row; not written: add the row first")
-    iid = _next_integration(p)
+    iid = _next_id(p, "IF")
     rows = [("integrations", {"ID": iid, "Integration": e.label, "From": a, "To": b})]
     if e.data or e.personal:
         rows.append(("data-flows", {"Integration": iid, "Data": e.data, "Personal": e.personal}))
@@ -326,20 +367,54 @@ def _new_edge(p: _Plan, c: Change) -> HostEdit:
     return HostEdit(detail, True, rows=rows, entry=detail)
 
 
-def _next_integration(p: _Plan) -> str:
-    """A new `IF-NNN`: one past the highest of `knowledge/` (and of the ones this plan gave out)."""
-    if not p.next_if:
+def _next_id(p: _Plan, prefix: str) -> str:
+    """A new `<prefix>-NNN`: one past the highest of `knowledge/` and the host (and of the ones this plan gave out)."""
+    if prefix not in p.next_ids:
         top = 0
         knowledge = p.root / "knowledge"
         for md in [*(knowledge.rglob("*.md") if knowledge.is_dir() else []), p.art.path]:
             try:
-                top = max([top, *(int(n) for n in re.findall(r"\bIF-(\d+)\b", md.read_text(encoding="utf-8")))])
+                found = re.findall(rf"\b{prefix}-(\d+)\b", md.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError):
                 continue
-        p.next_if.append(top + 1)
-    number = p.next_if[0]
-    p.next_if[0] += 1
-    return f"IF-{number:03d}"
+            top = max([top, *(int(n) for n in found)])
+        p.next_ids[prefix] = top + 1
+    number = p.next_ids[prefix]
+    p.next_ids[prefix] += 1
+    return f"{prefix}-{number:03d}"
+
+
+def _new_box(p: _Plan, c: Change) -> HostEdit:
+    """A new box (or as-is boundary) as a new row of the host table for its kind: the next free id, the name from the
+    box, the other cells `TBD`. A box whose fact lives outside the host (an as-is system, a glossary concept) or that
+    the host has no table for is listed."""
+    row, dtype = c.row, p.hd.diagram.type
+    name = row.name if row is not None else ""
+    section = values = None
+    if dtype == "c4-container" and isinstance(row, Node) and row.kind in ("person", "external"):
+        hid = _next_id(p, "ACT")
+        section, values = "actors", {"Id": hid, "Kind": row.kind, "Name": name}
+    elif dtype == "c4-container" and isinstance(row, Node):
+        hid = _next_id(p, "CNT")
+        tech = row.tech or ("database" if row.kind == "database" else "TBD")
+        section, values = "containers", {"ID": hid, "Container": name, "Technology": tech, "Responsibility": "TBD",
+                                         "System": "TBD"}
+    elif dtype == "data-flow" and isinstance(row, Node) and row.kind == "store":
+        hid = _next_id(p, "SRC")
+        section, values = "data-stores", {"ID": hid, "Store": name, "Holds": "TBD", "Owner": "TBD"}
+    elif dtype == "data-flow" and c.element == "group":
+        hid = _next_id(p, "BND")
+        section, values = "boundaries", {"Id": hid, "Name": name, "Members": "TBD"}
+    elif dtype == "data-flow":
+        return _listed(f"{c.detail}: a system is defined in knowledge/architecture.md; not written: add it with "
+                       f"{ARCHITECTURE_SKILL}")
+    elif dtype == "domain-model":
+        return _listed(f"{c.detail}: a concept is a glossary term; not written: add it with {GLOSSARY_SKILL}")
+    else:
+        return _listed(f"{c.detail}: the host has no table for a new {c.element} of this kind; not written")
+    p.new_ids[c.key] = (section, hid)
+    detail = f'add {_THINGS.get(section, section)} {hid} "{name}" ({section} row; other cells TBD)'
+    return HostEdit(detail, True, rows=[(section, values)], entry=detail)
 
 
 def describe_host(diff: Difference, edits: list[HostEdit], host: str) -> list[str]:
@@ -358,7 +433,8 @@ def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, so
                           today: date, templates_dir: Path | None = None) -> list[CheckResult]:
     """Write the changes of `diff` that the host holds (`plan_host_difference`) into the host file `host`: cells in
     place, new rows appended with `Source: EDIT-NNN` and an entry each in `knowledge/diagrams/edits.md` (a new
-    register from `templates_dir`'s `edits.md`). One SKIPPED result per change listed and not written, then the
+    register from `templates_dir`'s `edits.md`). One SKIPPED result per change listed and not written (the caller then
+    does not record the import, so render keeps protecting the file), then the
     summary (PASSED, or FAILED with nothing written). An approved host becomes a draft with its version raised.
     Refused for export-only diagrams (`refusal`)."""
     host, root = Path(host), Path(root)
@@ -378,8 +454,7 @@ def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, so
     listed = [_result(CHECK, CheckStatus.SKIPPED, f"not written: {e.detail}", host) for e in edits if not e.written]
     written = [e for e in edits if e.written]
     if not written:
-        return listed + [_result(CHECK, CheckStatus.PASSED, f"0 change(s) written; {len(listed)} listed and not "
-                                 "written", host)]
+        return listed + [_result(CHECK, CheckStatus.PASSED, f"0 change(s) written{_held(len(listed))}", host)]
     adds = [e for e in written if e.rows]
     try:
         text = _decode(host)
@@ -408,9 +483,23 @@ def apply_host_difference(host: Path, key: str, root: Path, diff: Difference, so
     if error:
         return fail(f"cannot write: {error}")
     message = f"{len(written)} change(s) written into {host.name}" + (
-        f"; {len(listed)} listed and not written" if listed else "") + (
+        _held(len(listed)) if listed else "") + (
         f"; new draft version {reopened}" if reopened else "")
     return listed + [_result(CHECK, CheckStatus.PASSED, message, host)]
+
+
+def _template_row(line: str) -> bool:
+    """A template row of a host table: first cell `<...>` or `XXX-NNN`, or (as `knowledge_checks.is_placeholder`) a
+    cell after the id starting with `Example:`. A real row that mentions "Example:" elsewhere is not one."""
+    cells = [_plain(c) for c in _split_row(line.rstrip("\r\n"))]
+    return bool(cells) and (_is_placeholder(line) or bool(re.fullmatch(r"[A-Z]+-NNN", cells[0]))
+                            or any(c.startswith("Example:") for c in cells[1:3]))
+
+
+def _held(listed: int) -> str:
+    """The end of the summary when changes were listed: the file stays protected until the tables show them."""
+    return (f"; {listed} listed change(s) not written: make them in the tables (render then accepts the file) or "
+            "delete the .drawio to discard them") if listed else ""
 
 
 def _write_edits(text: str, edits: list[HostEdit], sources: dict[int, str]) -> str:
@@ -442,6 +531,5 @@ def _write_edits(text: str, edits: list[HostEdit], sources: dict[int, str]) -> s
             if missing:
                 raise ValueError(f"the {section} table has no {', '.join(missing)} column")
             appended.setdefault(section, []).append(_row_text(header, {**values, "Source": sources[id(e)]}))
-    dropped = {i for s in appended for i in tables[s].body if _is_placeholder(lines[i])
-               or re.search(r"\b[A-Z]+-NNN\b|Example:", lines[i])}
+    dropped = {i for s in appended for i in tables[s].body if _template_row(lines[i])}
     return _rebuild(lines, tables, dropped, updates, header_of, appended)

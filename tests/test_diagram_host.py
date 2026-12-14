@@ -146,7 +146,8 @@ def test_section_current_needs_the_marker(tmp_path):
     path = _model(tmp_path)
     dh.render_host(path, tmp_path)
     _, drawio = _files(path)
-    drawio.write_text(drawio.read_text(encoding="utf-8").replace(' zavisha-host="', ' other="'),
+    text = drawio.read_text(encoding="utf-8").replace(' zavisha-host="', ' other="')
+    drawio.write_text(text.replace('<diagram id="zavisha-host:', '<diagram id="other:'),  # both carriers gone
                       encoding="utf-8", newline="\n")
     [stale] = _section_current(path, tmp_path)
     assert stale.status is CheckStatus.FAILED and "PROC-001.drawio" in stale.message

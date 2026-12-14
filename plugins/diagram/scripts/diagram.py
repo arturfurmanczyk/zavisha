@@ -39,8 +39,8 @@ from zavisha_core.diagram_pictures import PICTURES_VALUES, SECTIONS_VALUES, find
 from zavisha_core.diagram_import import (  # noqa: E402
     apply_difference, describe, diff_view, read_drawio, read_mermaid, record_import, reopen_note)
 from zavisha_core.diagram_host_import import (  # noqa: E402
-    apply_host_difference, describe_host, host_audience, host_diagram, host_of, plan_host_difference, read_host_view,
-    refusal)
+    apply_host_difference, describe_host, file_marker, host_audience, host_diagram, host_of, plan_host_difference,
+    read_host_view, refusal)
 from zavisha_core.diagram_model import DIAGRAM_TYPES, parse_diagram  # noqa: E402
 from zavisha_core.diagram_types import SCHEMAS  # noqa: E402
 from zavisha_core.diagram_spec import (  # noqa: E402
@@ -132,8 +132,10 @@ def _import_host(args, root: Path, apply: bool, file: Path, text: str, host: Pat
                                 f"the file changed since diff ({args.expect} expected, {count} now); "
                                 "run diff again", str(host))]
         source, _ = _source(file, root)
-        return _record(apply_host_difference(host, key, root, diff, source, args.by, date.today(), TEMPLATES),
-                       root, file)
+        results = apply_host_difference(host, key, root, diff, source, args.by, date.today(), TEMPLATES)
+        if any(r.status is CheckStatus.SKIPPED for r in results):
+            return results  # changes left out: not recorded, so render keeps the file until the tables show them
+        return _record(results, root, file)
     for line in describe_host(diff, edits, host.name):
         print(line)
     note = reopen_note(art.meta, host.name) if any(e.written for e in edits) else None
@@ -161,6 +163,8 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
             text = file.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
         except (OSError, UnicodeDecodeError) as exc:
             return [CheckResult(check, CheckStatus.FAILED, f"cannot read {file.name}: {exc}", str(file))]
+        if file_marker(file, root) is None:
+            print("marker missing; host found by its location")
         return _import_host(args, root, apply, file, text, *marker)
     note = "" if args.into else NO_MARKER
     named = _VIEW_FILE.match(file.name)

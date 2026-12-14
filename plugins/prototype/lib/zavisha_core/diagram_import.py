@@ -382,6 +382,26 @@ _MERMAID_DIRS = ("LR", "RL", "TB", "TD", "BT")
 HOST_MARKER = "zavisha-host"  # names the host file of a file the check script drew (see `diagram_host`)
 
 
+PAGE_MARKER = f"{HOST_MARKER}:"  # the same marker as the `id` of the `<diagram>` page (draw.io keeps page ids)
+
+
+def drawio_marker(text: str) -> str | None:
+    """The host marker (`<path>#<key>`) of a `.drawio`: the `zavisha-host` attribute of `<mxfile>`, else the `id` of
+    a `<diagram>` page starting with `zavisha-host:` (draw.io may rebuild `<mxfile>` on save); None when it has
+    neither or is not XML. A DOCTYPE is refused (None)."""
+    try:
+        _no_doctype(text)
+        mxfile = ET.fromstring(text)
+    except (ValueError, ET.ParseError):
+        return None
+    if mxfile.get(HOST_MARKER):
+        return mxfile.get(HOST_MARKER)
+    for page in mxfile.iter("diagram"):
+        if (page.get("id") or "").startswith(PAGE_MARKER):
+            return page.get("id")[len(PAGE_MARKER):]
+    return None
+
+
 def _generated_note(line: str) -> bool:
     """A line a writer put at the top of a generated Mermaid file: the note of `diagram.py`, or the host marker of a
     file the check script drew from a host (its ids are the writer's too)."""

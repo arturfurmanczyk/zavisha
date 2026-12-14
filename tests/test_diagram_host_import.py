@@ -229,16 +229,82 @@ def test_new_integration_gets_an_id_and_its_data_flow(tmp_path, capsys):
                                                                                 "EDIT-001"]
 
 
-def test_change_the_host_has_no_table_for_is_listed(tmp_path, capsys):
+def test_removed_relation_is_listed_and_not_written(tmp_path, capsys):
     path = _concept(tmp_path)
     mmd = path.parent / "shop.business.mmd"
     _edit(mmd, '  CNT-001 -->|"Writes orders"| CNT-002\n', "")  # a removed relation
-    _edit(mmd, '  ACT-002[["Payment provider"]]\n', '  ACT-002[["Payment provider"]]\n  NEW["Cache"]\n')
     before = path.read_bytes()
     code, out = _run(tmp_path, capsys, "diff", str(mmd))
     assert "0 change(s) to write" in out and "not written" in out
     code, out = _run(tmp_path, capsys, "import", str(mmd), "--apply", "--expect", "0")
     assert code == 0 and path.read_bytes() == before
+    assert "make them in the tables" in out
+
+
+def test_new_container_and_actor_become_rows(tmp_path, capsys):
+    path = _concept(tmp_path)
+    mmd = path.parent / "shop.business.mmd"
+    _edit(mmd, '  ACT-002[["Payment provider"]]\n', '  ACT-002[["Payment provider"]]\n  cache["Cache"]\n'
+          '  ops(["Operator"])\n  ops -->|"Watches"| cache\n')
+    code, out = _run(tmp_path, capsys, "import", str(mmd), "--apply", "--expect", "3")
+    assert code == 0, out
+    assert [c.strip() for c in _row(path, "| Cache |").split("|")[1:-1]] == ["CNT-003", "Cache", "TBD", "TBD", "TBD",
+                                                                            "EDIT-001"]
+    assert [c.strip() for c in _row(path, "| Operator |").split("|")[1:-1]] == ["ACT-003", "person", "Operator",
+                                                                               "EDIT-002"]
+    assert [c.strip() for c in _row(path, "| Watches |").split("|")[1:-1]][:3] == ["ACT-003", "CNT-003", "Watches"]
+    assert not td._failed(dh.render_host(path, tmp_path))
+
+
+def test_new_data_store_becomes_a_row_and_a_new_system_is_listed(tmp_path, capsys):
+    path = _asis(tmp_path)
+    mmd = path.parent / "as-is.tech.mmd"
+    _edit(mmd, '  SRC-001[("Orders DB")]\n', '  SRC-001[("Orders DB")]\n  logs[("Log store")]\n  crm["CRM"]\n')
+    code, out = _run(tmp_path, capsys, "import", str(mmd), "--apply")
+    assert code == 0, out
+    assert [c.strip() for c in _row(path, "| Log store |").split("|")[1:-1]] == ["SRC-002", "Log store", "TBD", "TBD",
+                                                                                "EDIT-001"]
+    assert "CRM" not in path.read_text(encoding="utf-8") and "/architect:as-is-architecture" in out
+
+
+def test_listed_changes_keep_the_drawio_protected(tmp_path, capsys):
+    path = _concept(tmp_path)
+    drawio = path.parent / "shop.tech.drawio"
+    text = drawio.read_text(encoding="utf-8")
+    edge = re.search(r'\n\s*<object id="e-\d+" label="Writes orders[^"]*"[^>]*>.*?</object>', text, re.DOTALL)
+    drawio.write_text(text.replace(edge.group(0), ""), encoding="utf-8")  # a relation removed in draw.io
+    code, out = _run(tmp_path, capsys, "import", str(drawio), "--apply")
+    assert code == 0 and "not written" in out
+    assert not (tmp_path / ".zavisha" / "diagrams-imported.json").exists()  # not recorded
+    edited = drawio.read_bytes()
+    results = dh.render_host(path, tmp_path)
+    assert [r.check_id for r in results if r.check_id == "diagram.render-unimported"] and drawio.read_bytes() == edited
+    # the table made to match: render accepts the file
+    path.write_text("\n".join(line for line in path.read_text(encoding="utf-8").split("\n")
+                              if "| Writes orders |" not in line), encoding="utf-8", newline="\n")
+    results = dh.render_host(path, tmp_path)
+    assert not [r for r in results if r.check_id == "diagram.render-unimported"], results
+
+
+def test_template_rows_dropped_but_real_rows_mentioning_example_kept(tmp_path, capsys):
+    rows = ["| TERM-003 | places | TERM-001 | 1 : 0..* | SRC-001 |",
+            "| TERM-001 | is an Example: of | TERM-002 | | SRC-001 |"]
+    path = _domain(tmp_path, relations=rows)
+    text = path.read_text(encoding="utf-8")
+    marker = "<!-- section: relations -->"
+    head, rest = text.split(marker, 1)
+    table_end = rest.index("| TERM-001 | is an Example: of")
+    path.write_text(head + marker + rest[:table_end] + "| TERM-001 | Example: replaces | TERM-001 | | ASSUMPTION |\n"
+                    + rest[table_end:], encoding="utf-8", newline="\n")
+    assert not td._failed(dh.render_host(path, tmp_path))
+    model = tmp_path / "knowledge" / "domain-diagrams" / "domain-model.mmd"
+    _edit(model, "  TERM_003 --> TERM_001 : places\n",
+          "  TERM_003 --> TERM_001 : places\n  TERM_002 --> TERM_003 : bills\n")
+    code, out = _run(tmp_path, capsys, "import", str(model), "--apply")
+    assert code == 0, out
+    text = path.read_text(encoding="utf-8")
+    assert "Example: replaces" not in text and "| TERM-001 | is an Example: of | TERM-002 |" in text
+    assert "| TERM-002 | bills | TERM-003 |" in text
 
 
 def test_expect_mismatch_writes_nothing(tmp_path, capsys):
@@ -287,22 +353,60 @@ def test_generated_texts_of_host_files(tmp_path):
 
 # --- no marker ---------------------------------------------------------------------------------------
 
-def test_missing_marker_is_standalone(tmp_path, capsys):
+def _strip_mxfile_marker(drawio: Path) -> None:
+    drawio.write_text(re.sub(r' zavisha-host="[^"]*"', "", drawio.read_text(encoding="utf-8"), count=1),
+                      encoding="utf-8")
+
+
+def test_lost_mxfile_marker_host_found_by_location(tmp_path, capsys):
     path = _asis(tmp_path)
     drawio = path.parent / "as-is.business.drawio"
+    _strip_mxfile_marker(drawio)
     text = drawio.read_text(encoding="utf-8")
-    drawio.write_text(re.sub(r' zavisha-host="[^"]*"', "", text).replace('label="Payments gateway"',
-                                                                         'label="Card gateway"'), encoding="utf-8")
-    assert dhi.host_of(drawio, tmp_path) is None
-    before = path.read_bytes()
+    drawio.write_text(re.sub(r'<diagram id="[^"]*"', "<diagram", text).replace('label="Payments gateway"',
+                                                                               'label="Card gateway"'),
+                      encoding="utf-8")
+    assert dhi.file_marker(drawio, tmp_path) is None
+    assert dhi.host_of(drawio, tmp_path) == (path, "as-is")
     code, out = _run(tmp_path, capsys, "import", str(drawio), "--apply")
-    assert code != 0 and path.read_bytes() == before
-    assert "zavisha-host" in out and "standalone" in out
-    _domain(tmp_path / "d")
-    model = tmp_path / "d" / "knowledge" / "domain-diagrams" / "domain-model.mmd"
-    model.write_text(model.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
-    code, out = _run(tmp_path / "d", capsys, "diff", str(model))
+    assert code == 0, out
+    assert "marker missing; host found by its location" in out
+    assert "| Card gateway |" in _row(path, "| SYS-002 |")
+
+
+def test_page_marker_alone_names_the_host(tmp_path, capsys):
+    path = _domain(tmp_path)
+    drawio = tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.drawio"
+    _strip_mxfile_marker(drawio)
+    assert dhi.file_marker(drawio, tmp_path) == (path, "states-TERM-001")
+    assert [r.status for r in dh.section_current(parse_artifact(path), tmp_path)] == [CheckStatus.PASSED]
+    code, out = _run(tmp_path, capsys, "diff", str(drawio))
+    assert code == 0 and "layout only" in out and "marker missing" not in out
+
+
+def test_missing_marker_outside_host_locations_is_standalone(tmp_path, capsys):
+    _domain(tmp_path)
+    model = tmp_path / "knowledge" / "domain-diagrams" / "domain-model.mmd"
+    elsewhere = tmp_path / "knowledge" / "pictures" / "model.mmd"
+    elsewhere.parent.mkdir(parents=True)
+    elsewhere.write_text(model.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
+    assert dhi.host_of(elsewhere, tmp_path) is None
+    code, out = _run(tmp_path, capsys, "diff", str(elsewhere))
     assert code == 2 and "zavisha-host" in out and "standalone" in out
+    # a standalone diagram's own view files are never taken for a host
+    standalone = tmp_path / "knowledge" / "diagrams" / "flow.md"
+    standalone.parent.mkdir(parents=True)
+    standalone.write_text("---\nartifact: diagram\ndiagram_type: data-flow\n---\n", encoding="utf-8")
+    view = standalone.parent / "flow.business.mmd"
+    view.write_text("flowchart LR\n  a --> b\n", encoding="utf-8")
+    assert dhi.host_of(view, tmp_path) is None
+
+
+def test_marker_outside_the_project_is_ignored(tmp_path):
+    f = tmp_path / "p" / "x.mmd"
+    f.parent.mkdir(parents=True)
+    f.write_text("%% zavisha-host: ../outside.md#concept\nflowchart LR\n", encoding="utf-8")
+    assert dhi.host_of(f, tmp_path / "p") is None
 
 
 # --- ids that are not the host's (Review Focus 3) and the implicit initial -----------------------------
@@ -345,6 +449,16 @@ def test_edge_from_the_initial_dot_maps_back_to_a_dash_row(tmp_path, capsys):
     text = path.read_text(encoding="utf-8")
     assert "| - | the customer orders | placed | TERM-001 |" in text
     assert re.search(r"\| - \| a courier pickup \| in transit \| TERM-001 \| +\| EDIT-001 \|", text)
+
+
+def test_new_edge_from_the_drawio_dot_is_a_dash_row(tmp_path, capsys):
+    path = _domain(tmp_path)
+    drawio = tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.drawio"
+    _edit(drawio, "      </root>", '        <mxCell id="new-1" value="a reorder" edge="1" parent="1" '
+          'source="n-initial" target="n-paid"><mxGeometry relative="1" as="geometry" /></mxCell>\n      </root>')
+    code, out = _run(tmp_path, capsys, "import", str(drawio), "--apply", "--expect", "1")
+    assert code == 0, out
+    assert re.search(r"\| - \| a reorder \| paid \| TERM-001 \| +\| EDIT-001 \|", path.read_text(encoding="utf-8"))
 
 
 def test_initial_forms_read_alike():
