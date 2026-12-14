@@ -332,7 +332,10 @@ def test_state_self_loop_is_no_way_out():
     assert _statuses(res) == [CheckStatus.FAILED] and "final state 'c'" in res[0].message
 
 
-@pytest.mark.parametrize("sid", ["state", "state_", "note_", "end_", "end"])
+@pytest.mark.parametrize("sid", ["state", "state_", "note_", "end_", "end",
+                                 # words mmdc (mermaid 12.4.1) refuses as a state id, added in 1.9.5
+                                 "accDescr", "accTitle", "click", "default", "default_", "href", "scale",
+                                 "stateDiagram", "statediagram_", "SCALE"])
 def test_state_reserved_ids_round_trip(sid):
     """A reserved word, and such a word that already ends in `_`, reads back unchanged from an unedited `.mmd`."""
     d = Diagram("state-machine", [_state("a", "initial"), _state(sid, "state"), _state("z", "final")],
@@ -419,3 +422,15 @@ def test_state_render_passes_with_open_question(tmp_path):
         results, files, _ = expected_output(path, {"diagram_type": "state-machine"}, closed)
         assert _statuses([r for r in results if r.check_id == "diagram.state-exit"]) == [CheckStatus.FAILED]
         assert files == {}
+
+
+@pytest.mark.parametrize("word", ["accDescr", "accTitle", "click", "default", "href", "scale", "stateDiagram"])
+def test_state_ids_mermaid_refuses_are_written_with_an_underscore(word):
+    """Checked with mmdc (mermaid 12.4.1): each word fails as a bare state id and passes with the `_`."""
+    from zavisha_core.diagram_mermaid import state_mid
+    assert state_mid(word) == word + "_" and state_mid(word + "_") == word + "__"
+    assert state_mid(word + "1") == word + "1" and state_mid("x" + word) == "x" + word
+    d = Diagram("state-machine", [_state("a", "initial"), _state(word, "state"), _state("z", "final")],
+                [_go("a", word), _go(word, "z")], [], P)
+    text = to_state_mermaid(d, "tech")
+    assert f'as {word}_\n' in text and f"  {word} " not in text

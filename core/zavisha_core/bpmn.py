@@ -16,6 +16,7 @@ from pathlib import Path
 from .analysis_spec import _result
 from .artifact import Artifact, parse_artifact
 from .chain import _atomic_write
+from .diagram_mermaid import any_mid
 from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 
@@ -285,11 +286,6 @@ def to_bpmn_xml(process_id: str, name: str, steps: list[Step], lane_names: dict[
 
 # --- Mermaid -----------------------------------------------------------------------------------------
 
-def _mid(step_id: str) -> str:
-    out = re.sub(r"\W", "_", step_id)
-    return out + "_" if out.lower() == "end" else out
-
-
 def _label(text: str) -> str:
     return text.replace('"', "#quot;").replace("\n", " ")
 
@@ -298,7 +294,7 @@ def to_mermaid(steps: list[Step]) -> str:
     """`flowchart LR`: start/end as circles, gateways as diamonds, tasks as rectangles."""
     lines = ["flowchart LR"]
     for s in steps:
-        label, node = _label(s.name or s.id), _mid(s.id)
+        label, node = _label(s.name or s.id), any_mid(s.id)
         if s.type in ("start", "end"):
             lines.append(f'  {node}(("{label}"))')
         elif s.type.startswith("gateway"):
@@ -310,7 +306,7 @@ def to_mermaid(steps: list[Step]) -> str:
         for target, cond in s.next:
             if target in ids:
                 arrow = f'-->|"{_label(cond)}"|' if cond else "-->"
-                lines.append(f"  {_mid(s.id)} {arrow} {_mid(target)}")
+                lines.append(f"  {any_mid(s.id)} {arrow} {any_mid(target)}")
     return "\n".join(lines) + "\n"
 
 

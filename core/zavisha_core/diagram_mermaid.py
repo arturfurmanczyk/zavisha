@@ -79,6 +79,20 @@ def _mid(item_id: str) -> str:
     return item_id + "_" if item_id.rstrip("_").lower() in RESERVED_IDS else item_id
 
 
+_PLAIN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+
+
+def any_mid(item_id: str) -> str:
+    """Flowchart id of any text (a process step id is free text): an id of letters, digits, `_` and `-` is written
+    as `_mid` writes it; any other is escaped like a hyphenated id (`_` doubled, `-` as `_h`) with every other
+    character as `_u<hex>_`, so two different ids never get the same Mermaid id."""
+    if _PLAIN_ID.fullmatch(item_id):
+        return _mid(item_id)
+    body = "".join(ch if ch.isascii() and ch.isalnum() else "__" if ch == "_" else "_h" if ch == "-"
+                   else f"_u{ord(ch):x}_" for ch in item_id)
+    return "_" + body
+
+
 # Mermaid brackets per shape hint (the hints of `TypeSchema.shape_kinds`); any other kind is `["…"]`.
 _BRACKETS = {"round": ("([", "])"), "cylinder": ("[(", ")]"), "external": ("[[", "]]")}
 
@@ -179,8 +193,11 @@ def flow_to_mermaid(d: Diagram, audience: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-# Words of a state diagram that cannot be a state id; the writer adds `_` (the reader takes it off again).
-STATE_RESERVED_IDS = frozenset(("state", "note", "direction", "class", "classdef", "style", "end", "as"))
+# Words of a state diagram that cannot be a state id; the writer adds `_` (the reader takes it off again). Swept with
+# mmdc (mermaid 12.4.1) over every word of the state diagram's lexer: these fail as an id (`direction`, `end` and `as`
+# do not, and are kept so older files read the same); a word with anything added (`state1`, `xstate`) does not fail.
+STATE_RESERVED_IDS = frozenset(("state", "note", "direction", "class", "classdef", "style", "end", "as",
+                                "accdescr", "acctitle", "click", "default", "href", "scale", "statediagram"))
 
 
 def state_mid(item_id: str) -> str:
@@ -238,11 +255,14 @@ def to_class_mermaid(d: Diagram, audience: str) -> str:
 
 
 # Words of a sequence diagram that cannot be a participant id; the writer adds `_` (as for class ids, also to such a
-# word that already ends in `_`, so exactly one `_` can be taken off again).
+# word that already ends in `_`, so exactly one `_` can be taken off again). Swept with mmdc (mermaid 12.4.1) over
+# every word of the sequence diagram's lexer: these fail as an id, except `as`, `left`, `right`, `of`, `link`,
+# `links`, `properties` and `details`, kept so older files read the same.
 SEQUENCE_RESERVED_IDS = frozenset(("participant", "actor", "as", "end", "loop", "alt", "else", "opt", "par", "and",
                                    "rect", "critical", "option", "break", "note", "over", "left", "right", "of",
                                    "activate", "deactivate", "autonumber", "box", "create", "destroy", "title",
-                                   "link", "links", "properties", "details"))
+                                   "link", "links", "properties", "details", "accdescr", "acctitle", "off", "par_over",
+                                   "sequencediagram"))
 
 
 def sequence_mid(item_id: str) -> str:
