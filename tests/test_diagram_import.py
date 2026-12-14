@@ -1533,3 +1533,91 @@ def test_describe_is_stable_for_group_changes():
         "0 change(s) (matched by names); 1 not applied",
         'ambiguous group "Same": 2 in the tables, 2 in the file; not matched, nothing applied',
     ]
+
+
+# --- release 1.9.3: backlog after stage 3 -----------------------------------------------------------------
+
+def test_mermaid_composite_state_is_a_group_not_a_state():
+    from zavisha_core.diagram_import import read_state_mermaid
+    text = ('stateDiagram-v2\n  placed --> billing\n  state "Paying" as billing {\n    state "Paid" as paid\n  }\n'
+            '  billing --> shipped : ship\n')
+    got = read_state_mermaid(text)
+    assert [n.zid for n in got.nodes] == ["placed", "paid", "shipped"]
+    assert [(g.zid, g.label) for g in got.groups] == [("billing", "Paying")]
+    assert [(e.src, e.dst) for e in got.edges] == [("placed", "billing"), ("billing", "shipped")]
+
+
+def test_mermaid_transition_to_a_composite_state_is_not_applied(tmp_path):
+    """The same rule as for a box in a `.drawio` file: the composite is left out as a group, its members are kept,
+    and a transition to it ends at no state, so it is one `not applied` line that names the group."""
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import read_state_mermaid
+    from zavisha_core.diagram_mermaid import to_state_mermaid
+    from zavisha_core.diagram_model import parse_diagram
+    _, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    mmd = to_state_mermaid(d, "tech").replace(
+        '  state "Paid" as paid\n', '  state "Paying" as billing {\n    state "Paid" as paid\n  }\n')
+    mmd += "  placed --> billing : pay\n"
+    diff = diff_view(d, "tech", read_state_mermaid(mmd))
+    assert describe(diff) == ["0 change(s) (matched by ids); 2 not applied",
+                              _dropped("state-machine", "Paying"),
+                              'ambiguous edge "Placed" -> "Paying": an end is not a node that stays; '
+                              "nothing applied"]
+
+
+# Ids that mermaid 12.4 cannot parse (checked with `mmdc`; the writers' output for these ids renders there).
+_FLOW_IDS = ["end-user", "graph-db", "class-room", "a--b", "order-line", "x-end", "end", "end_", "style-x_y"]
+_SEQUENCE_IDS = ["end-user", "api-xml", "loop-back", "a--b", "pay-", "order-line", "alt", "alt_", "title-x"]
+
+
+def test_hyphen_escape_round_trip():
+    from zavisha_core.diagram_mermaid import hyphen_mid, plain_hyphen_id
+    for item_id in ("end-user", "a--b", "pay-", "style-x_y", "a_h-b"):
+        assert plain_hyphen_id(hyphen_mid(item_id)) == item_id
+    assert hyphen_mid("end-user") == "_end_huser"
+    assert plain_hyphen_id("order-line") is None and plain_hyphen_id("_a_b") is None
+
+
+def test_flowchart_ids_mermaid_cannot_parse_round_trip():
+    from zavisha_core.diagram_mermaid import to_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Group, Node
+    nodes = [Node(i, "process", f"N {k}", "zone-a" if k == 1 else "", "all", "ASSUMPTION", k + 1)
+             for k, i in enumerate(_FLOW_IDS)]
+    edges = [Edge(a, b, "", "", "", "all", "ASSUMPTION", 20 + k)
+             for k, (a, b) in enumerate(zip(_FLOW_IDS, _FLOW_IDS[1:]))]
+    d = Diagram("data-flow", nodes, edges, [Group("zone-a", "Zone", "group", "", "", 0)], None)
+    text = to_mermaid(d, "tech")
+    for unsafe in ("end-user", "graph-db", "class-room", "a--b"):
+        assert f" {unsafe}" not in text and f"{unsafe} " not in text
+    assert "order-line" in text and "x-end" in text  # ids Mermaid reads as they are stay as they are
+    got = read_mermaid(text)
+    assert [n.zid for n in sorted(got.nodes, key=lambda n: _FLOW_IDS.index(n.zid))] == _FLOW_IDS
+    assert [(e.src, e.dst) for e in got.edges] == [(e.src, e.dst) for e in edges]
+
+
+def test_sequence_ids_mermaid_cannot_parse_round_trip():
+    from zavisha_core.diagram_mermaid import to_sequence_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Node
+    from zavisha_core.diagram_read_mermaid import read_sequence_reference
+    nodes = [Node(i, "system", f"S {k}", "", "all", "ASSUMPTION", k + 1) for k, i in enumerate(_SEQUENCE_IDS)]
+    edges = [Edge(a, b, f"m{k}", "", "", "all", "ASSUMPTION", 20 + k)
+             for k, (a, b) in enumerate(zip(_SEQUENCE_IDS, _SEQUENCE_IDS[1:]))]
+    text = to_sequence_mermaid(Diagram("sequence", nodes, edges, [], None), "tech")
+    assert "participant order-line as" in text and "api-xml" not in text
+    got = read_sequence_reference(text)
+    assert [n.zid for n in got.nodes] == _SEQUENCE_IDS
+    assert [(e.src, e.dst) for e in got.edges] == [(e.src, e.dst) for e in edges]
+
+
+def test_class_diagram_keyword_id_round_trip():
+    from zavisha_core.diagram_import import read_class_mermaid
+    from zavisha_core.diagram_mermaid import to_class_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Node
+    d = Diagram("domain-model", [Node("classDiagram", "concept", "Diagram", "", "all", "ASSUMPTION", 1),
+                                 Node("order", "concept", "Order", "", "all", "ASSUMPTION", 2)],
+                [Edge("order", "classDiagram", "has", "", "", "all", "ASSUMPTION", 3)], [], None)
+    text = to_class_mermaid(d, "tech")
+    assert "class classDiagram_[" in text
+    got = read_class_mermaid(text)
+    assert [n.zid for n in got.nodes] == ["classDiagram", "order"]

@@ -39,9 +39,44 @@ def _text(text: str) -> str:
     return out.replace("<", "#lt;").replace(">", "#gt;").replace("\r", "").replace("\n", " ")
 
 
+# A hyphenated id that Mermaid (checked with mermaid 12.4) cannot parse is written in an escaped form: `_`, then the
+# id with `_` doubled and each `-` as `_h` (`end-user` -> `_end_huser`). A table id starts with a letter, so the
+# leading `_` cannot be an id of its own, and the readers take the escape off again (`plain_hyphen_id`).
+# Flowchart: an id whose first part is one of these words, or that holds `--`.
+FLOW_HYPHEN_WORDS = frozenset(("end", "style", "class", "classdef", "subgraph", "graph", "flowchart", "linkstyle",
+                               "interpolate"))
+
+
+def hyphen_mid(item_id: str) -> str:
+    """The escaped Mermaid form of a hyphenated id (see above)."""
+    return "_" + item_id.replace("_", "__").replace("-", "_h")
+
+
+def plain_hyphen_id(mid: str) -> str | None:
+    """The table id of an escaped Mermaid id (`_end_huser` -> `end-user`); None when `mid` is not one."""
+    if not mid.startswith("_"):
+        return None
+    out, i, body = [], 0, mid[1:]
+    while i < len(body):
+        pair = body[i:i + 2]
+        if pair in ("__", "_h"):
+            out.append("_" if pair == "__" else "-")
+            i += 2
+        elif body[i] == "_":
+            return None
+        else:
+            out.append(body[i])
+            i += 1
+    return "".join(out)
+
+
 def _mid(item_id: str) -> str:
-    """Mermaid id of a node or group: a reserved flowchart word gets a `_` suffix (used for every id emitted)."""
-    return item_id + "_" if item_id.lower() in RESERVED_IDS else item_id
+    """Mermaid id of a node or group: a reserved flowchart word gets a `_` suffix, and so does such a word that
+    already ends in `_` (`end_` -> `end__`), so the reader can always take exactly one `_` off again; a hyphenated
+    id Mermaid cannot parse is escaped (used for every id emitted)."""
+    if "-" in item_id and (item_id.split("-")[0].lower() in FLOW_HYPHEN_WORDS or "--" in item_id):
+        return hyphen_mid(item_id)
+    return item_id + "_" if item_id.rstrip("_").lower() in RESERVED_IDS else item_id
 
 
 # Mermaid brackets per shape hint (the hints of `TypeSchema.shape_kinds`); any other kind is `["…"]`.
@@ -168,9 +203,10 @@ def to_state_mermaid(d: Diagram, audience: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-# Words of a class diagram that cannot be a class id; the writer adds `_` (the reader takes it off again).
-CLASS_RESERVED_IDS = frozenset(("class", "namespace", "note", "direction", "style", "classdef", "cssclass",
-                                "callback", "link", "click", "end"))
+# Words of a class diagram that cannot be a class id; the writer adds `_` (the reader takes it off again). Checked
+# with mermaid 12.4: these fail as an id, and `direction`, `accTitle`, `accDescr`, `annotation` and `end` do not.
+CLASS_RESERVED_IDS = frozenset(("class", "classdiagram", "namespace", "note", "direction", "style", "classdef",
+                                "cssclass", "callback", "link", "click", "end"))
 
 
 def class_mid(item_id: str) -> str:
@@ -210,7 +246,14 @@ SEQUENCE_RESERVED_IDS = frozenset(("participant", "actor", "as", "end", "loop", 
 
 
 def sequence_mid(item_id: str) -> str:
-    """Mermaid id of a participant: a reserved sequence diagram word gets a `_` suffix."""
+    """Mermaid id of a participant: a reserved sequence diagram word gets a `_` suffix. A hyphenated id is escaped
+    (`hyphen_mid`) when Mermaid would read part of it as a keyword or an arrow: its first part is a reserved word,
+    a later part starts with `x` (`-x` is an arrow), or it holds `--` or ends in `-`."""
+    if "-" in item_id:
+        first, *rest = item_id.split("-")
+        if first.lower() in SEQUENCE_RESERVED_IDS or any(part[:1] in ("x", "X", "") for part in rest):
+            return hyphen_mid(item_id)
+        return item_id
     return item_id + "_" if item_id.rstrip("_").lower() in SEQUENCE_RESERVED_IDS else item_id
 
 

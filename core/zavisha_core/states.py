@@ -38,6 +38,14 @@ def _plain(text: str) -> str:
     return re.sub(r"[*`]", "", text).strip()
 
 
+def glossary_ids(domain: Path) -> set[str]:
+    """First-column ids of the glossary table of `domain` (markup taken off, template `Example:` rows left out);
+    empty without the file. The one reader of the glossary for `domain.state-term` and `diagram.glossary-term`."""
+    if not Path(domain).is_file():
+        return set()
+    return {_plain(r.cells[0]) for r in table_rows(domain, "glossary") if r.cells and not is_placeholder(r)}
+
+
 def _state(text: str) -> str:
     return " ".join(_FINAL_RE.sub("", _plain(text)).split()).lower()
 
@@ -74,7 +82,7 @@ def check_states(domain: Path) -> list[CheckResult]:
     if not rows:
         return [_r(i, CheckStatus.SKIPPED, "domain.md describes no object lifecycle (section states)", domain)
                 for i in CHECK_IDS]
-    terms = {_plain(r.cells[0]) for r in table_rows(domain, "glossary") if not is_placeholder(r)}
+    terms = glossary_ids(domain)
     questions = question_texts(domain)
 
     def loc(row) -> str:

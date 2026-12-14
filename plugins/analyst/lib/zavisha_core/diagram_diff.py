@@ -456,9 +456,10 @@ def _split_node_labels(v: Diagram, audience: str,
     """The view with each box's text cut down to its name, and the other fields the text held (c4: `Name
     [Technology]` in the tech view), by file node key; unchanged for a type without `parse_node_label`.
 
-    A box whose whole text is what the writer gives a table row (the row it is matched to by id, else any row of
-    the view) is that row unchanged: its label becomes the row's name and nothing is split, so a name that itself
-    ends in `[...]` reads back as written."""
+    A box whose whole text is what the writer gives a table row is that row unchanged: its label becomes the row's
+    name and nothing is split, so a name that itself ends in `[...]` reads back as written. With ids that row is
+    the one of the box's id, and a box without one is new, so its text is split (a copy of `Shop app [Python]`
+    keeps its technology); without ids it is any row of the view."""
     parse = schema_for(v.type).parse_node_label
     if parse is None:
         return imported, {}
@@ -472,8 +473,8 @@ def _split_node_labels(v: Diagram, audience: str,
     fields: dict[str, dict[str, str]] = {}
     for n in imported.nodes:
         whole = _clean(_BREAKS.sub(" ", n.label))
-        if imported.has_ids and n.zid in by_id:
-            same = by_id[n.zid][1] if by_id[n.zid][0] == whole else None
+        if imported.has_ids:
+            same = by_id[n.zid][1] if n.zid in by_id and by_id[n.zid][0] == whole else None
         else:
             same = written.get(whole)
         if same is not None:
