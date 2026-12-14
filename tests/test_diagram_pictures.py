@@ -279,3 +279,36 @@ def test_cli_render_uses_config_pictures(tmp_path, monkeypatch):
     _config(tmp_path, "diagrams:\n  pictures: off\n")
     cli.main(["render", "x.md", "--root", str(tmp_path)])
     assert seen == [None, "off"]
+
+
+# --- the diagrams.sections key ----------------------------------------------------------------------
+
+def test_set_sections_keeps_other_lines(tmp_path):
+    text = "# settings\nlanguage: en   # content\ndiagrams:\n  # how pictures are made\n  pictures: auto\nvtr: true\n"
+    path = _config(tmp_path, text)
+    results = dp.set_sections(tmp_path, "required")
+    assert [r.status for r in results] == [CheckStatus.PASSED], results
+    assert "diagrams.sections is required" in results[0].message
+    assert path.read_text(encoding="utf-8") == text.replace("  pictures: auto\n", "  pictures: auto\n  sections: required\n")
+    assert dp.set_sections(tmp_path, "off")[0].status is CheckStatus.PASSED  # replaced in place, quoted
+    assert path.read_text(encoding="utf-8").count('  sections: "off"\n') == 1
+    assert load_config(tmp_path).diagram_sections == "off"
+    assert load_config(tmp_path).diagram_pictures == "auto"
+    # no diagrams block yet: appended; bad value and missing config are refused
+    other = _config(tmp_path / "b", "language: en\n")
+    assert dp.set_sections(tmp_path / "b", "suggested")[0].status is CheckStatus.PASSED
+    assert other.read_text(encoding="utf-8") == "language: en\ndiagrams:\n  sections: suggested\n"
+    assert dp.set_sections(tmp_path / "b", "always")[0].status is CheckStatus.FAILED
+    assert dp.set_sections(tmp_path / "none", "off")[0].status is CheckStatus.FAILED
+    assert dp.SECTIONS_VALUES == ("required", "suggested", "off")
+
+
+def test_cli_setup_sections(tmp_path, capsys):
+    cli = _cli()
+    _config(tmp_path, "language: en\n")
+    assert cli.main(["setup", "--sections", "required", "--root", str(tmp_path)]) == 0
+    assert yaml.safe_load((tmp_path / ".zavisha" / "config.yml").read_text(encoding="utf-8")) == {
+        "language": "en", "diagrams": {"sections": "required"}}
+    assert cli.main(["setup", "--pictures", "off", "--sections", "off", "--root", str(tmp_path)]) == 0
+    assert load_config(tmp_path).diagram_pictures == "off" and load_config(tmp_path).diagram_sections == "off"
+    capsys.readouterr()

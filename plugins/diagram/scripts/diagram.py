@@ -5,7 +5,7 @@
 """Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH [--force] | check PATH
                                       | diff FILE | import FILE --apply [--by ROLE] [--expect N]
                                       | promote SKETCH --type T --slug S
-                                      | renderers | setup --pictures auto|off} [--root PATH]
+                                      | renderers | setup [--pictures auto|off] [--sections required|suggested|off]} [--root PATH]
 
 new and sketch create knowledge/diagrams/... from a template and list it in knowledge/index.md (never overwrite).
 render writes the Mermaid and draw.io files next to the artifact, then PNG and SVG pictures through draw.io Desktop
@@ -14,7 +14,7 @@ artifact and its generated files. diff prints what an edited .drawio or .mmd cha
 nothing; import --apply writes those changes into the tables (a new draft; run render next; --expect N refuses
 when the file no longer gives the N changes diff showed); promote turns a
 sketch into a diagram. The target is `<stem>.md` for `<stem>.business|tech.drawio|mmd`, else give --into and --view. renderers lists the picture renderers found on this computer (read-only);
-setup writes only diagrams.pictures into .zavisha/config.yml. Nothing is installed.
+setup writes only diagrams.pictures and diagrams.sections into .zavisha/config.yml. Nothing is installed.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Nothing leaves the computer.
 Exit codes: 0 all passed, 1 a check failed, 2 unverified or error.
 """
@@ -33,7 +33,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 
 from zavisha_core.artifact import Artifact, parse_artifact  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
-from zavisha_core.diagram_pictures import PICTURES_VALUES, find_renderer, renderer_report, set_pictures  # noqa: E402
+from zavisha_core.diagram_pictures import PICTURES_VALUES, SECTIONS_VALUES, find_renderer, renderer_report, set_pictures, set_sections  # noqa: E402
 from zavisha_core.diagram_import import (  # noqa: E402
     apply_difference, describe, diff_view, read_drawio, read_mermaid, record_import, reopen_note)
 from zavisha_core.diagram_model import DIAGRAM_TYPES, parse_diagram  # noqa: E402
@@ -214,8 +214,9 @@ def main(argv: list[str] | None = None) -> int:
     promote.add_argument("--type", required=True, choices=list(DIAGRAM_TYPES))
     promote.add_argument("--slug", required=True)
     sub.add_parser("renderers", help="list the picture renderers found on this computer")
-    setup = sub.add_parser("setup", help="write diagrams.pictures into .zavisha/config.yml")
-    setup.add_argument("--pictures", required=True, choices=list(PICTURES_VALUES))
+    setup = sub.add_parser("setup", help="write diagrams.pictures and/or diagrams.sections into .zavisha/config.yml")
+    setup.add_argument("--pictures", choices=list(PICTURES_VALUES))
+    setup.add_argument("--sections", choices=list(SECTIONS_VALUES))
     for p in sub.choices.values():  # also accept --root after the subcommand
         p.add_argument("--root", dest="sub_root", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -242,7 +243,13 @@ def main(argv: list[str] | None = None) -> int:
             pictures, results = _pictures_setting(root)
             results = results + renderer_report(pictures)
         elif args.command == "setup":
-            results = set_pictures(root, args.pictures)
+            if args.pictures is None and args.sections is None:
+                parser.error("setup needs --pictures and/or --sections")
+            results = []
+            if args.pictures is not None:
+                results += set_pictures(root, args.pictures)
+            if args.sections is not None and not any(r.status is CheckStatus.FAILED for r in results):
+                results += set_sections(root, args.sections)
         else:
             results = _check(Path(args.path), root)
     except OSError as exc:

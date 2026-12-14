@@ -384,6 +384,23 @@ def check_diagram_pictures(ctx: _Context) -> list[CheckResult]:
     return [pictures_check(pictures, find_renderer(pictures, which=ctx.which), check_id)]
 
 
+def check_diagram_sections(ctx: _Context) -> list[CheckResult]:
+    """Diagram sections of host artifacts: the value of diagrams.sections (only with the diagram plugin installed)."""
+    check_id = "doctor.diagram.sections"
+    if ctx.cfg is None:
+        return [_r(check_id, CheckStatus.SKIPPED, "configuration is invalid; diagrams.sections is unknown")]
+    listing = ctx.plugins()
+    if isinstance(listing, CheckResult) or not plugin_installed(listing, DIAGRAM_PLUGIN):
+        why = listing.message if isinstance(listing, CheckResult) else "the diagram plugin is not installed"
+        return [_r(check_id, CheckStatus.SKIPPED, f"{why}; diagram sections are optional")]
+    value = ctx.cfg.diagram_sections
+    if value == "off":
+        return [_r(check_id, CheckStatus.SKIPPED, "diagrams.sections is off; host artifacts get no diagram sections")]
+    if value is None:
+        return [_r(check_id, CheckStatus.PASSED, "diagrams.sections is not set (behaves as suggested)")]
+    return [_r(check_id, CheckStatus.PASSED, f"diagrams.sections is {value}")]
+
+
 def check_code_review(ctx: _Context) -> list[CheckResult]:
     found = ctx.cc_review()
     if isinstance(found, str):
@@ -489,6 +506,7 @@ CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.privacy.full", check_privacy_full),
     ("doctor.media.whisper", check_whisper),
     ("doctor.diagram.pictures", check_diagram_pictures),
+    ("doctor.diagram.sections", check_diagram_sections),
     ("doctor.code-review", check_code_review),
     ("doctor.drift", check_drift),
     ("doctor.publish.config", check_publish_config),
