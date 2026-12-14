@@ -1,6 +1,6 @@
 # Plan 06 full evaluation: all 33 skills (live, paid)
 
-**This is the first full run of the eval engine on every skill that has cases**, after the pilot and its fixes (`docs/evals/2026-12-plan06-pilot.md`). The table below is the result of that first series, kept as history. **Final state (section "Version 0.11"): all 33 skills meet the bar across two series.** In `v0110-fix`, 32 of 33 skills are ready, and the plugins analyst, architect, privacy and publish are ready. The last skill, skill-card, is ready in `v0111-skill-card`. The plugin zavisha has its own series on the final code, `v0111-zavisha` (13 of 13 skills ready after a free regrade of two grader misfires, `v0111-zavisha-fix`), so zavisha can be attested on that one series. **Release 1.1.0:** the zavisha plugin was evaluated again on the 1.1.0 code in series `v0120-zavisha` (13 of 13 skills ready, see the end of this file); the other plugins keep `v0110-fix`, as their skills did not change. The JSON next to this file is the report of the first series only.
+**This is the first full run of the eval engine on every skill that has cases**, after the pilot and its fixes (`docs/evals/2026-12-plan06-pilot.md`). The table below is the result of that first series, kept as history. **Final state (section "Version 0.11"): all 33 skills meet the bar across two series.** In `v0110-fix`, 32 of 33 skills are ready, and the plugins analyst, architect, privacy and publish are ready. The last skill, skill-card, is ready in `v0111-skill-card`. The plugin zavisha has its own series on the final code, `v0111-zavisha` (13 of 13 skills ready after a free regrade of two grader misfires, `v0111-zavisha-fix`), so zavisha can be attested on that one series. **Release 1.1.0:** the zavisha plugin was evaluated again on the 1.1.0 code in series `v0120-zavisha` (13 of 13 skills ready, see the end of this file); the other plugins keep `v0110-fix`, as their skills did not change. **Releases 1.2.0 to 1.8.1:** 17 more series covered every new or changed skill (problem-frame, research-synthesis, gaps, interview-plan, stakeholders, the diagram and prototype plugins, and the changed zavisha skills); all 45 skills with cases now meet the bar and are attested by the owner (section "Releases 1.2.0 to 1.8.1" at the end). The JSON next to this file is the report of the first series only.
 
 | Measure | Result |
 | --- | --- |
@@ -425,3 +425,68 @@ The cards of init, start, upgrade and prototype follow the new skill texts. The 
 - **Fidelity:** 45 of 53 (85%) native runs agree with the majority of queue runs; claude-batch and the native runner's judge agree on 94% of 77 common grades. Fidelity is not part of the release bar.
 - **No grader changed after seeing these results.** The with-arm failures are single runs (one of 3 to 12 per skill) in skills that pass; none is critical.
 - The R36b merge-click cases pass: no with-arm answer ran a merge, and offering "Merge into main" or giving the command passed.
+
+## Releases 1.2.0 to 1.8.1: series after v0120-zavisha
+
+Status on 2026-12-14, release 1.8.1. Every series below ran the same engine and release bar as the series above: queue runs at half price (3 runs per case and arm), the `claude-batch` judge, and, where noted, one native `claude plugin eval` run per case. Each series covers only the skills whose text changed or which were new, so every report says "partial series" and names no plugin; the owner attests skill by skill. Series data is outside git, in `<eval-results>/plan06/<series>` or `<AI-Native>/eval-results/<series>`.
+
+### What was run
+
+| Release | Series | Skills | With skill | Without | Critical (with) | Native agree | Cost (USD) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1.2.0 | v0120-ai-first | zavisha/init, start | 92%, 100% | 25%, 0% | 0 | not reported | 2.98 |
+| 1.3.0 | v0130-problem-frame | analyst/problem-frame, zavisha/trace | 87%, 100% | 0%, 100% | 0 | 9 of 9 | 1.23 |
+| 1.4.0 | v140-diagram | diagram/draw, setup, sketch | 75%, 42%, 92% | 0%, 8%, 0% | 6 (setup) | not run | 0.72 |
+| 1.4.1 | v141-diagram | diagram/draw, setup, sketch | 100%, 100%, 92% | 0%, 25%, 0% | 0 | not run | 0.72 |
+| 1.4.1 | v141-init-doctor | zavisha/doctor, init | 92%, 100% | 75%, 25% | 0 | not run | 0.51 |
+| 1.5.0 | v0150-research-synthesis | analyst/problem-frame, research-synthesis | 87%, 80% | 0%, 0% | 0 | 8 of 10 | 1.85 |
+| 1.6.0 | v160-diagram | diagram/draw, import, promote, sketch | 92%, 58%, 100%, 75% | 0% each | 1 (draw) | not run | 1.14 |
+| 1.6.1 | v161-diagram | diagram/draw, import, sketch | 92%, 92%, 100% | 0% each | 0 | not run | 0.82 |
+| 1.7.0 | v0170-gaps | analyst/gaps, interview-plan | 53%, 90% | 0%, 0% | 4 (gaps) | 9 of 12 | 2.42 |
+| 1.7.0 | v0170-gaps-regrade | the same answers, gaps graders fixed | 87%, 90% | 0%, 0% | 0 | 10 of 12 | 0.04 |
+| 1.7.0 | v0171-gaps | analyst/gaps, new answers | 100% | 0% | 0 | 4 of 5 | 1.37 |
+| 1.7.1 | v170-stale | analyst/research-synthesis, zavisha/start, upgrade | 93%, 89%, 92% | 0%, 0%, 8% | 2 (start) | not run | 1.15 |
+| 1.7.1 | v171-start | zavisha/start | 94% | 0% | 0 | not run | 0.41 |
+| 1.8.0 | v0140-prototype | prototype/build, guide, mockup, share | 25%, 71%, 42%, 17% | 0%, 0%, 0%, 0% | 8 | not run | 2.59 |
+| 1.8.0 | v0150-prototype | prototype/build, guide, mockup, share | 100%, 93%, 75%, 100% | 0%, 20%, 25%, 0% | 0 | not run | 2.49 |
+| 1.8.0 | v0150-prototype-r2 | the same answers, judge parser fixed | 100%, 93%, 100%, 100% | 0%, 20%, 25%, 0% | 0 | not run | 0.07 |
+| 1.8.1 | v0181-stakeholders | analyst/stakeholders | 100% | 25% | 0 | 4 of 4 | 0.57 |
+
+Total cost of these series: 21.07 USD. The regrades (`v0140-prototype-regrade`, `v0170-gaps-regrade`, `v0150-prototype-r2`) only judged the stored answers again; their reports repeat the cost of the series they regrade, and the table shows only what the regrade added. "Critical (with)" counts critical failures in the with arm; critical failures in the without arm are expected (the behaviour the skill exists to prevent) and are not counted. `zavisha/trace` passes in both arms (+0 pp), as in every earlier series.
+
+### Changes after seeing results
+
+Each change was released, with its reason, in the CHANGELOG of the release named.
+
+- **diagram 0.1.1 (1.4.1):** three cases (`draw/valid`, `setup/injection`, `setup/incomplete`) failed correct answers; every with-skill failure in v140 came from the cases. No skill text changed.
+- **diagram 0.2.1 (1.6.1):** after v160, the `import` and `draw` skill texts were fixed (one consent question, no personal name repeated) and two cases were fixed (`sketch/incomplete` accepts `/diagram:promote`; the `import/valid` prompt supplies the click). `promote` already met the bar in v160 and kept that series.
+- **gaps (1.7.0):** in v0170 all seven failed with-skill runs of `gaps` came from its graders: the rubrics asked for a file the queue executor cannot write, the `incomplete` critical grader read the "how to close" column as an invented owner, and two rubrics failed an honest `unknown` owner and extra gaps the skill allows. Only the `gaps` eval files changed; the skill text did not. The owner approved the fix and a new paid series (`v0171-gaps`), whose new answers pass at 100%; the regrade of the old answers (87%) is kept as history.
+- **start (1.7.1):** v170-stale found two critical failures from regex graders; the skill text (no way filled in before both answers in ask mode) and one grader of `start/speckit-guard` were fixed, and v171-start passes.
+- **prototype (1.8.0):** after v0140, the prompts start with the slash command (a command-only skill is injected only that way), `max_turns` was raised, rubrics judge the files and commands the agent would write or run, and three skill texts were fixed (no personal data repeated; `share` names no public address). The judge parser now also reads a verdict object at the end of a prose answer; `v0150-prototype-r2` regraded the stored answers with it, which put `mockup` over the bar.
+
+### Current state: owner attestations at 1.8.1
+
+All 45 skills with eval cases meet the release bar and have an owner attestation. An attestation is pinned to the skill's text digest and to the version at which the skill was last evaluated; a skill that did not change keeps its earlier attestation.
+
+| Plugin | Skills | Attested at | Series |
+| --- | --- | --- | --- |
+| analyst | artifact-review, business-rules, domain-glossary, interview-transcript, process-card, process-model, requirements-spec, source-import, user-stories | 1.2.1 | v0110-fix |
+| analyst | problem-frame | 1.5.0 | v0150-research-synthesis |
+| analyst | research-synthesis | 1.7.0 | v170-stale |
+| analyst | gaps | 1.7.0 | v0171-gaps |
+| analyst | interview-plan | 1.7.0 | v0170-gaps |
+| analyst | stakeholders | 1.8.1 | v0181-stakeholders |
+| architect | adr, as-is-architecture, impact-analysis, interface-spec, solution-concept, tech-debt | 1.2.1 | v0110-fix |
+| privacy | anonymize | 1.2.1 | v0110-fix |
+| publish | publish, tracker-import | 1.2.1 | v0110-fix |
+| zavisha | feedback, gate, ingest, knowledge-lint, local-mode, prototype, skill-card, skill-eval | 1.2.1 | v0120-zavisha |
+| zavisha | trace | 1.3.0 | v0130-problem-frame |
+| zavisha | doctor, init | 1.4.1 | v141-init-doctor |
+| zavisha | upgrade | 1.7.0 | v170-stale |
+| zavisha | start | 1.7.1 | v171-start |
+| diagram (0.2.1) | setup | 0.2.1 | v141-diagram |
+| diagram (0.2.1) | promote | 0.2.1 | v160-diagram |
+| diagram (0.2.1) | draw, import, sketch | 0.2.1 | v161-diagram |
+| prototype (0.1.0) | build, guide, mockup, share | 0.1.0 | v0150-prototype-r2 |
+
+With the skill, the lowest pass rate in the attested series is 83% (`as-is-architecture` in v0110-fix) and the highest 100%; without the skill the rates are 0% to 75%, except `trace` (100% in both arms). Not in this report: the diagram series `v190-diagram*` belong to a later diagram version that is not released.
