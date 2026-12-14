@@ -2,6 +2,25 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.9.2]
+
+The `diagram` plugin moves to 0.3.2: the import code is split into smaller modules with no change in output, and small import faults from the stage 3 backlog are fixed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.2 and `prototype` to 0.1.3 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
+
+### Changed
+
+- `core/zavisha_core/diagram_import.py` (about 1800 lines) is split by responsibility into `diagram_view` (what an imported file shows and label cleaning), `diagram_read_drawio`, `diagram_read_mermaid`, `diagram_rows` (ids, kinds and edge labels between views and table rows), `diagram_diff` (`diff_view`, `describe`), `diagram_table_write`, `diagram_apply` and `diagram_import_record`. `diagram_import` only gathers their public names, so the CLI and other callers are unchanged. The fallback to the `data-flow` schema, written out in 13 places, is one `diagram_types.schema_for`; the Mermaid readers share their header, view and edge-key code; the unused `_DiffState.gpairs` is gone. Every call the diagram tests make returns byte for byte what it returned before the split.
+- The Mermaid writer works out the kind-to-shape map once per diagram type instead of once per node.
+- New tests: an edge to a group a type without groups leaves out; `diff` and `import --apply` of a `domain-model` `.mmd` through the CLI; the group step of `diff_view` (rename and move in one edit, two groups of the same name); `promote` re-slugging a Mermaid id the target type does not accept; the facade of the import modules, `schema_for` and the `TypeSchema` wrappers that load the readers.
+
+### Fixed
+
+- `/diagram:import` of a flowchart `.mmd`: a line with only `;` (an empty statement) stopped the reader with an internal error; it is skipped.
+- `/diagram:import` for `state-machine` and `domain-model`: groups of the same name drawn in a type without groups give one `not applied` line instead of one per group, and an edge drawn to such a group is reported with the group's label instead of its draw.io cell id (also for an edge to a group in the flow types).
+
+### Documentation
+
+- `docs/development.md` (Diagrams) lists the import modules; the stage 1-2 design has a "Backlog after stage 3" with what 1.9.2 closed and what stays open (among others the empty sequence message `a->>b:`, which needs a check against real Mermaid first, and the order of sequence messages taken from the first waypoint only).
+
 ## [1.9.1]
 
 The `diagram` plugin moves to 0.3.1 with two fixes in the shared core; the zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.1 and `prototype` to 0.1.2 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the owner attested the five `diagram` skills at 0.3.1 on the same series as 0.3.0.

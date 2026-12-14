@@ -747,3 +747,28 @@ def test_import_mmd_uses_type_reader(tmp_path, capsys):
     assert cli.main(["import", str(mmd), "--apply", "--root", str(root)]) == 0
     assert "| paid | shipped | handed to carrier |" in path.read_text(encoding="utf-8")
     assert cli.main(["render", str(path), "--root", str(root)]) == 0
+
+
+# --- domain-model from a `.mmd` through the CLI (release 1.9.2) --------------------------------------------
+
+def test_import_domain_model_mmd(tmp_path, capsys):
+    """diff and import --apply of a hand-edited class diagram: the `.mmd` reader is chosen from the diagram's type."""
+    from test_diagram_domain import _artifact as domain_artifact
+    cli = _cli()
+    root, path = domain_artifact(tmp_path)
+    (root / "knowledge" / "index.md").write_text(_project(tmp_path / "x").joinpath("knowledge", "index.md")
+                                                 .read_text(encoding="utf-8"), encoding="utf-8")
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    mmd = path.parent / "shop.tech.mmd"
+    mmd.write_text(mmd.read_text(encoding="utf-8")
+                   + '  class invoice["Invoice"]\n  order "1" --> "0..*" invoice : owns\n', encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["diff", str(mmd), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert 'add node invoice "Invoice" (concept)' in out and 'add edge order->invoice "owns (1 : 0..*)"' in out
+    assert cli.main(["import", str(mmd), "--apply", "--root", str(root)]) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "| invoice |  | Invoice | tech | EDIT-001 |" in text
+    assert "| order | invoice | owns | 1 : 0..* | tech | EDIT-002 |" in text
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert 'order "1" --> "0..*" invoice : owns' in mmd.read_text(encoding="utf-8")

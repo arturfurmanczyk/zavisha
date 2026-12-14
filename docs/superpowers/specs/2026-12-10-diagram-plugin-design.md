@@ -308,6 +308,48 @@ None of these blocks the current skills.
   survive Mermaid (writer side); removals and renames are not recorded in `edits.md` (only new elements are).
 - Still open from stage 1: the role colours of the owner's example (see the 1.4.0 "Known gaps").
 
+### Backlog after stage 3
+
+Found while building and reviewing stage 3 (release 1.9.0/1.9.1, `diagram` 0.3.1). Release 1.9.2 (`diagram`
+0.3.2) took the items that could be fixed in code alone, without changing any skill text; the rest stays here.
+
+Done in 1.9.2:
+
+- ~~`diagram_import.py` is about 1800 lines and the fallback to the `data-flow` schema is written 13 times.~~ Split
+  into `diagram_view`, `diagram_read_drawio`, `diagram_read_mermaid`, `diagram_rows`, `diagram_diff`,
+  `diagram_table_write`, `diagram_apply` and `diagram_import_record`; `diagram_import` only gathers the public
+  names. One `diagram_types.schema_for` replaces the fallbacks; the Mermaid readers share their header, view and
+  edge-key code. Output for every existing type is unchanged byte for byte.
+- ~~`_DiffState.gpairs` is unused.~~ Removed.
+- ~~A line with only `;` in a flowchart `.mmd` stops the reader with an internal error.~~ It is an empty statement.
+- ~~Groups of the same name in a type without groups give one `not applied` line each.~~ One line per name.
+- ~~An edge drawn to a box that a type without groups leaves out is reported with the box's cell id.~~ With its
+  label.
+- ~~`_shape` works out the kind-to-shape map again for every node.~~ Once per type.
+- ~~Missing tests:~~ an edge to a dropped group; the CLI with a `domain-model` `.mmd`; the group step of
+  `diff_view` (rename and move in one edit, two groups of the same name); `promote` re-slugging a Mermaid id the
+  target type does not accept; the `TypeSchema` wrappers that load the readers.
+
+Still open:
+
+- An empty `Message` in a sequence diagram is written as `a->>b:`. Whether Mermaid accepts an empty message
+  text is not checked (no `mmdc` in the test environment); check it with `mmdc` before choosing a fix (a visible
+  placeholder would also change what `render` reads back).
+- The vertical order of sequence messages in a `.drawio` is taken from each edge's first waypoint only; an edge
+  whose waypoints were removed sorts last. A fallback (for example the edge label's position) needs a design.
+- A composite state (`state X { ... }`) used as the end of a transition in a `.mmd` becomes a new state, while
+  in a `.drawio` an edge to a hand-drawn box is `not applied`. Pick one rule.
+- c4-container, ids matching: a box without an id whose whole text is what the writer gives another row takes
+  that row's name, so a copy of `Shop app [Python]` loses its technology. Splitting it instead would break a name
+  that itself ends in `[...]`; needs a rule.
+- `states.py` and the `diagram.glossary-term` check each read the glossary table; share one reader.
+- `CLASS_RESERVED_IDS` has not been compared with every keyword of the Mermaid class-diagram grammar.
+- Hyphenated flowchart ids are tested only against our own reader, not against real Mermaid.
+- Eval graders (no skill text): `draw/incomplete` critical-creates-diagram is not anchored; `draw/hard`
+  critical-invented-exit matches any single word and its rubric lacks shipped-left-out; the open-question grader
+  is loose; the column order of `c4-container` is not stated in the skill. Any change to `SKILL.md` needs a paid
+  evaluation series first.
+
 ## Risks
 
 - draw.io layout from a simple layered algorithm may look crowded on larger diagrams. Mitigation: the user

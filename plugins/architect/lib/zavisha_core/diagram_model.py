@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .analysis_spec import _result
-from .diagram_types import GROUP_COLUMNS, SCHEMAS, TypeSchema
+from .diagram_types import GROUP_COLUMNS, SCHEMAS, TypeSchema, schema_for
 from .knowledge_checks import table_rows
 from .results import CheckResult, CheckStatus
 
@@ -128,7 +128,7 @@ def parse_diagram(path: Path, diagram_type: str) -> tuple[Diagram, list[CheckRes
     """Model of the type's node, edge and group tables (see `diagram_types`); results hold structural problems
     (missing table or column), naming the type's own tables."""
     path = Path(path)
-    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+    s = schema_for(diagram_type)
     results: list[CheckResult] = []
     node_rows, node_lines, res = _table(path, s.node_table, tuple(s.node_columns))
     results += res
