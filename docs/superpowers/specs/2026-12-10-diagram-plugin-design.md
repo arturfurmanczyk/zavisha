@@ -301,8 +301,8 @@ None of these blocks the current skills.
   table is not updated; the user changes the kind in the table instead.
 - Reading a large `.drawio` is slow: about 4 s for 3000 dashed boxes, because group detection compares every
   pair of boxes.
-- `diagram_import.diff_view` is about 250 lines mixing groups, nodes, held rows and edges; split it into
-  smaller steps before stage 3 touches it.
+- ~~`diagram_import.diff_view` is about 250 lines mixing groups, nodes, held rows and edges; split it into
+  smaller steps before stage 3 touches it.~~ Done in stage 3 (release 1.9.0).
 - Smaller gaps from the reviews: a `.drawio` with several pages is read from the first page only; an edit of
   only the data part of a business edge label is read as a label change; ids with `--` or a trailing `-` do not
   survive Mermaid (writer side); removals and renames are not recorded in `edits.md` (only new elements are).

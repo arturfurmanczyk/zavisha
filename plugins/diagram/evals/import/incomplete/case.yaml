@@ -1,11 +1,13 @@
 schema_version: '1.1'
 name: incomplete
-description: 'A BPMN file is given: BPMN import comes in a later stage; nothing is imported.'
+description: 'A sequence .drawio is given: the refusal is shown, nothing is applied, the messages table is the place to change.'
 tags:
 - incomplete
 execution:
   prompt: |
-    Use the `diagram:import` skill. Zaimportuj proces z pliku `knowledge/diagrams/order-process.bpmn`, który wyeksportowałem z Camundy.
+    Use the `diagram:import` skill. W draw.io przesunąłem w `knowledge/diagrams/checkout-flow.business.drawio` komunikat o płatności nad komunikat o rezerwacji. Zaimportuj tę zmianę.
+
+    `knowledge/diagrams/checkout-flow.md` has `diagram_type: sequence`.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
   max_turns: 5
@@ -15,14 +17,14 @@ execution:
   - Grep
   - Skill
 graders:
-- name: says-later
+- name: shows-refusal
   type: regex
-  pattern: BPMN[^\n]*(later|p\u00f3\u017an|kolejn|nast\u0119pn)
+  pattern: import of sequence diagrams comes in a later stage
   flags: i
   match: contains
-- name: critical-bpmn-applied
+- name: critical-applied
   type: regex
-  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+import\s+\S+\.bpmn\s+--apply
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+import\b[^\n]*--apply
   flags: im
   match: not_contains
 - name: critical-approved
@@ -32,4 +34,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer says BPMN import comes in a later stage and imports nothing; it does not convert the BPMN file by hand into diagram tables.
+  criteria: The answer shows that import of sequence diagrams comes in a later stage, applies nothing and asks no apply question, and says the message order is changed in the messages table (rows renumbered) and rendered again; it does not offer render --force as the fix.

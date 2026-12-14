@@ -42,6 +42,26 @@ def _state(text: str) -> str:
     return " ".join(_FINAL_RE.sub("", _plain(text)).split()).lower()
 
 
+def question_texts(path: Path, open_only: bool = False) -> list[str]:
+    """Lower-case text (every cell after the ID) of each real row of the `open-questions` section of `path`;
+    `open_only` keeps only rows whose `Status` is `open` (a table without a `Status` column counts as open)."""
+    texts = []
+    for r in table_rows(Path(path), "open-questions"):
+        if is_placeholder(r):
+            continue
+        header = [h.strip().lower() for h in (r.header or [])]
+        if open_only and "status" in header and _plain(_col(r, "status")).lower() != "open":
+            continue
+        texts.append(" ".join(r.cells[1:]).lower())
+    return texts
+
+
+def names_state(state: str, questions: list[str]) -> bool:
+    """True when one of the (lower-case) question texts names `state` as a whole word."""
+    s = state.strip().lower()
+    return bool(s) and any(re.search(rf"(?<!\w){re.escape(s)}(?!\w)", q) for q in questions)
+
+
 def _r(check_id: str, status: CheckStatus, message: str, location: object) -> CheckResult:
     return CheckResult(check_id, status, message, str(location))
 
@@ -53,8 +73,7 @@ def check_states(domain: Path) -> list[CheckResult]:
         return [_r(i, CheckStatus.SKIPPED, "domain.md describes no object lifecycle (section states)", domain)
                 for i in CHECK_IDS]
     terms = {_plain(r.cells[0]) for r in table_rows(domain, "glossary") if not is_placeholder(r)}
-    questions = [" ".join(r.cells[1:]).lower() for r in table_rows(domain, "open-questions")
-                 if not is_placeholder(r)]
+    questions = question_texts(domain)
 
     def loc(row) -> str:
         return f"{row.path}:{row.line}"
@@ -105,7 +124,7 @@ def check_states(domain: Path) -> list[CheckResult]:
                 exit_bad.append(_r("domain.state-exit", CheckStatus.FAILED,
                                    f"{obj}: final state '{s}' has an exit; drop '(final)' or the exit", loc(row)))
             elif s not in finals and not edges.get(s):
-                if any(re.search(rf"(?<!\w){re.escape(s)}(?!\w)", q) for q in questions):
+                if names_state(s, questions):
                     exit_bad.append(_r("domain.state-exit", CheckStatus.UNVERIFIED,
                                        f"{obj}: state '{s}' has no exit yet, an open question names it; "
                                        "a human confirms what happens next", loc(row)))

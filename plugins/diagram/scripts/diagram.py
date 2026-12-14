@@ -37,6 +37,7 @@ from zavisha_core.diagram_pictures import PICTURES_VALUES, find_renderer, render
 from zavisha_core.diagram_import import (  # noqa: E402
     apply_difference, describe, diff_view, read_drawio, read_mermaid, record_import, reopen_note)
 from zavisha_core.diagram_model import DIAGRAM_TYPES, parse_diagram  # noqa: E402
+from zavisha_core.diagram_types import SCHEMAS  # noqa: E402
 from zavisha_core.diagram_spec import (  # noqa: E402
     SKETCH_AUDIENCES, check_diagram_artifact, create_diagram, create_sketch, promote_sketch, render,
     replace_sketch_block)
@@ -123,15 +124,23 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
     if kind != "diagram":
         return [CheckResult("diagram.file", CheckStatus.ERROR,
                             f"artifact '{kind}' is not a diagram or a diagram-sketch", str(target))]
+    diagram_type = str(art.meta.get("diagram_type") or "")
+    s = SCHEMAS.get(diagram_type)
+    if s is not None and not s.importable:
+        return [CheckResult(check, CheckStatus.FAILED,
+                            f"import of {diagram_type} diagrams comes in a later stage; change the {s.edge_table} "
+                            "table and render", str(target))]
     view = args.view or (named["view"] if named else None)
     if view is None:
         return [CheckResult("diagram.import", CheckStatus.ERROR,
                             "--into needs --view business|tech", str(file))]
+    # the reader is the target's type's, never guessed from the file (an unknown type: the flowchart reader)
+    read_mmd = (s.read_mermaid if s is not None else None) or read_mermaid
     try:
-        imported = read_drawio(text) if ext == ".drawio" else read_mermaid(text)
+        imported = read_drawio(text) if ext == ".drawio" else read_mmd(text)
     except Exception as exc:  # noqa: BLE001 - any failure of a hand-edited file is "unreadable", never a traceback
         return [CheckResult(check, CheckStatus.FAILED, f"cannot read {file.name}: {exc}", str(file))]
-    d, problems = parse_diagram(target, str(art.meta.get("diagram_type") or ""))
+    d, problems = parse_diagram(target, diagram_type)
     broken = [r for r in problems if r.status is CheckStatus.FAILED]
     if broken:
         return broken

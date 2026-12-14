@@ -66,3 +66,79 @@ def test_missing_section_is_failed(tmp_path):
     failed = [r for r in results if r.status is CheckStatus.FAILED]
     assert len(failed) == 1 and failed[0].check_id == "diagram.table"
     assert "nodes" in failed[0].message
+
+
+STATES = """<!-- section: states -->
+| Id | Kind | Name | Audience | Source |
+|---|---|---|---|---|
+| New | initial | New order |  | ASSUMPTION |
+| Paid | final | Paid | tech | ASSUMPTION |
+"""
+TRANSITIONS = """<!-- section: transitions -->
+| From | To | Event | Guard | Audience | Source |
+|---|---|---|---|---|---|
+| New | Paid | pay | amount > 0 |  | ASSUMPTION |
+"""
+CONCEPTS = """<!-- section: concepts -->
+| Id | Term | Name | Audience | Source |
+|---|---|---|---|---|
+| Order | TERM-001 | Order |  | ASSUMPTION |
+"""
+RELATIONS = """<!-- section: relations -->
+| From | To | Verb | Multiplicity | Audience | Source |
+|---|---|---|---|---|---|
+| Order | Order | follows | 1 : 0..* |  | ASSUMPTION |
+"""
+PARTICIPANTS = """<!-- section: participants -->
+| Id | Kind | Name | Audience | Source |
+|---|---|---|---|---|
+| clerk | actor | Clerk |  | ASSUMPTION |
+| shop | system | Shop |  | ASSUMPTION |
+"""
+MESSAGES = """<!-- section: messages -->
+| # | From | To | Message | Data | Audience | Source |
+|---|---|---|---|---|---|---|
+| 1 | clerk | shop | place order | order form |  | ASSUMPTION |
+"""
+
+
+def test_parse_through_schema(tmp_path):
+    d, results = parse_diagram(write(tmp_path, STATES, TRANSITIONS), "state-machine")
+    assert results == []
+    assert d.nodes[0] == Node("New", "initial", "New order", "", "all", "ASSUMPTION", d.nodes[0].line)
+    assert d.nodes[1].audience == "tech" and d.nodes[1].kind == "final"
+    assert (d.edges[0].label, d.edges[0].data, d.edges[0].personal) == ("pay", "amount > 0", "")
+    assert d.groups == []
+    d, results = parse_diagram(write(tmp_path, CONCEPTS, RELATIONS), "domain-model")
+    assert results == []
+    assert (d.nodes[0].kind, d.nodes[0].term, d.nodes[0].name) == ("concept", "TERM-001", "Order")
+    assert (d.edges[0].label, d.edges[0].data) == ("follows", "1 : 0..*")
+    d, results = parse_diagram(write(tmp_path, PARTICIPANTS, MESSAGES), "sequence")
+    assert results == []
+    assert [n.kind for n in d.nodes] == ["actor", "system"]
+    assert (d.edges[0].order, d.edges[0].label, d.edges[0].data) == ("1", "place order", "order form")
+
+
+def test_parse_c4_technology(tmp_path):
+    nodes = NODES.replace("| Group |", "| Group | Technology |").replace("|---|---|---|---|---|---|",
+                                                                         "|---|---|---|---|---|---|---|")
+    nodes = nodes.replace("| A1 | actor | **Customer** | G1 |", "| A1 | person | **Customer** | G1 |  |")
+    nodes = nodes.replace("| P1 | process | `Place order` | G1 |", "| P1 | container | `Place order` | G1 | Java |")
+    nodes = nodes.replace("| D1 | store | Orders DB |  |", "| D1 | database | Orders DB |  | Postgres |")
+    edges = EDGES.replace("| Personal |", "| Personal | Technology |").replace(
+        "|---|---|---|---|---|---|---|", "|---|---|---|---|---|---|---|---|")
+    edges = edges.replace("| personal |", "| personal | HTTPS |").replace("| none |", "| none | JDBC |")
+    d, results = parse_diagram(write(tmp_path, nodes, edges, GROUPS), "c4-container")
+    assert results == []
+    assert [(n.kind, n.tech) for n in d.nodes] == [("person", ""), ("container", "Java"), ("database", "Postgres")]
+    assert [e.tech for e in d.edges] == ["HTTPS", "JDBC"] and len(d.groups) == 1
+
+
+def test_missing_type_table_named(tmp_path):
+    _, results = parse_diagram(write(tmp_path, STATES), "state-machine")
+    failed = [r for r in results if r.status is CheckStatus.FAILED]
+    assert len(failed) == 1 and failed[0].check_id == "diagram.table"
+    assert failed[0].message == "section 'transitions' has no table rows"
+    _, results = parse_diagram(write(tmp_path, CONCEPTS, RELATIONS.replace(" Verb |", " Label |")), "domain-model")
+    assert [r.message for r in results if r.status is CheckStatus.FAILED] == [
+        "table in 'relations' lacks column(s): Verb"]

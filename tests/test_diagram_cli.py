@@ -622,3 +622,128 @@ def test_unreadable_import_record_is_started_again_with_a_note(tmp_path, capsys)
     out = capsys.readouterr().out
     assert "| diagram.import | unverified | the import record was unreadable and was started again" in out
     assert list(json.loads(record.read_text(encoding="utf-8"))) == ["knowledge/diagrams/of.business.drawio"]
+
+
+# --- stage 3: the six types through the CLI --------------------------------------------------------
+
+_ROWS = {  # one valid row set per type: placeholder line pattern -> rows
+    "data-flow": None,  # `_fill`
+    "context": [
+        (r"(?m)^\| <id> \| system .*$",
+         "| user | person | Customer |  |  | ASSUMPTION |\n| app | system | Shop app |  |  | ASSUMPTION |"),
+        (r"(?m)^\| <from> .*$", "| user | app | orders | order | none |  | ASSUMPTION |"),
+        (r"(?m)^\| <id> \| <name> \| boundary .*\n", "")],
+    "c4-container": [
+        (r"(?m)^\| <id> \| container .*$",
+         "| user | person | Customer |  |  |  | ASSUMPTION |\n| app | container | Shop app |  | Python |  | ASSUMPTION |"),
+        (r"(?m)^\| <from> .*$", "| user | app | orders | order | none | HTTPS |  | ASSUMPTION |"),
+        (r"(?m)^\| <id> \| <name> \| boundary .*\n", "")],
+    "state-machine": [
+        (r"(?m)^\| <id> \| initial .*$", "| placed | initial | Placed |  | ASSUMPTION |"),
+        (r"(?m)^\| <id> \| state .*$", "| paid | state | Paid |  | ASSUMPTION |"),
+        (r"(?m)^\| <id> \| final .*$", "| shipped | final | Shipped |  | ASSUMPTION |"),
+        (r"(?m)^\| <from> .*$", "| placed | paid | payment received |  |  | ASSUMPTION |\n"
+                                "| paid | shipped | dispatched |  |  | ASSUMPTION |")],
+    "domain-model": [
+        (r"(?m)^\| <id> \| <TERM-NNN> .*\n\| <id> \| <TERM-NNN> .*$",
+         "| order | TERM-001 | Order |  | ASSUMPTION |\n| line | TERM-002 | Order line |  | ASSUMPTION |"),
+        (r"(?m)^\| <from> .*$", "| order | line | contains | 1 : 1..* |  | ASSUMPTION |")],
+    "sequence": [
+        (r"(?m)^\| <id> \| actor .*$", "| customer | actor | Customer |  | ASSUMPTION |"),
+        (r"(?m)^\| <id> \| system .*$", "| shop | system | Shop |  | ASSUMPTION |"),
+        (r"(?m)^\| <n> .*$", "| 1 | customer | shop | place order | order |  | ASSUMPTION |")],
+}
+
+_GLOSSARY = """---
+layer: domain
+version: "0.1"
+date: 2026-12-01
+owner: Analyst
+review_by: 2027-06-01
+status: draft
+ai_generated: true
+sources: []
+---
+
+# Domain
+
+<!-- section: glossary -->
+## Glossary
+
+| ID | Term | Definition | Source |
+|----|------|------------|--------|
+| TERM-001 | Order | A customer's request to buy. | ASSUMPTION |
+| TERM-002 | Order line | One product in an order. | ASSUMPTION |
+"""
+
+
+def _fill_type(path, diagram_type):
+    if _ROWS[diagram_type] is None:
+        return _fill(path)
+    text = path.read_text(encoding="utf-8")
+    for pattern, rows in _ROWS[diagram_type]:
+        text, n = re.subn(pattern, rows, text)
+        assert n == 1, (diagram_type, pattern)
+    path.write_bytes(text.encode("utf-8"))
+
+
+@pytest.mark.parametrize("diagram_type", list(_ROWS))
+def test_new_accepts_all_types(tmp_path, capsys, diagram_type):
+    cli = _cli()
+    root = _project(tmp_path)
+    (root / "knowledge" / "domain.md").write_text(_GLOSSARY, encoding="utf-8")
+    assert cli.main(["new", "--type", diagram_type, "--slug", "x", "--root", str(root)]) == 0
+    path = root / "knowledge" / "diagrams" / "x.md"
+    template = (REPO / "plugins" / "diagram" / "templates" / "diagram" / f"{diagram_type}.md").read_text(
+        encoding="utf-8")
+    assert path.read_text(encoding="utf-8").split("\n# ", 1)[1] == template.split("\n# ", 1)[1]
+    _fill_type(path, diagram_type)
+    capsys.readouterr()
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0, capsys.readouterr().out
+    assert (path.parent / "x.tech.mmd").is_file() and (path.parent / "x.business.drawio").is_file()
+
+
+def _rendered_type(cli, tmp_path, diagram_type):
+    root = _project(tmp_path)
+    (root / "knowledge" / "domain.md").write_text(_GLOSSARY, encoding="utf-8")
+    cli.main(["new", "--type", diagram_type, "--slug", "x", "--root", str(root)])
+    path = root / "knowledge" / "diagrams" / "x.md"
+    _fill_type(path, diagram_type)
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    return root, path
+
+
+SEQUENCE_REFUSAL = "import of sequence diagrams comes in a later stage; change the messages table and render"
+
+
+@pytest.mark.parametrize("ext", [".drawio", ".mmd"])
+def test_import_refuses_sequence(tmp_path, capsys, ext):
+    cli = _cli()
+    root, path = _rendered_type(cli, tmp_path, "sequence")
+    file = path.parent / f"x.tech{ext}"
+    file.write_text(file.read_text(encoding="utf-8").replace("place order", "order goods"), encoding="utf-8")
+    before = _snapshot(root)
+    capsys.readouterr()
+    assert cli.main(["diff", str(file), "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "diagram.diff" in out and SEQUENCE_REFUSAL in out
+    assert cli.main(["import", str(file), "--apply", "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "diagram.import" in out and SEQUENCE_REFUSAL in out
+    assert _snapshot(root) == before
+
+
+def test_import_mmd_uses_type_reader(tmp_path, capsys):
+    cli = _cli()
+    root, path = _rendered_type(cli, tmp_path, "state-machine")
+    mmd = path.parent / "x.tech.mmd"
+    text = mmd.read_text(encoding="utf-8")
+    assert "stateDiagram-v2" in text
+    mmd.write_text(text.replace("dispatched", "handed to carrier"), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["diff", str(mmd), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert 'relabel edge paid->shipped: "dispatched" \u2192 "handed to carrier"' in out
+    assert cli.main(["import", str(mmd), "--apply", "--root", str(root)]) == 0
+    assert "| paid | shipped | handed to carrier |" in path.read_text(encoding="utf-8")
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0

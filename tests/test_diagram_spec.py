@@ -89,7 +89,7 @@ def test_create_refuses_overwrite_and_missing_index(tmp_path):
     _, results = create_diagram(root, "data-flow", "x", TEMPLATES, TODAY)
     assert _status(results, "diagram.create") == [CheckStatus.FAILED]
     assert path.read_text(encoding="utf-8") == "mine"
-    _, results = create_diagram(root, "sequence", "y", TEMPLATES, TODAY)
+    _, results = create_diagram(root, "flowchart", "y", TEMPLATES, TODAY)  # not a diagram type
     assert _status(results, "diagram.create") == [CheckStatus.FAILED]
     _, results = create_sketch(root, "z", "everyone", TEMPLATES, TODAY)
     assert _status(results, "diagram.create") == [CheckStatus.FAILED]
@@ -577,3 +577,56 @@ def test_unreadable_sketch_block_message_says_how_to_fix_it(tmp_path):
     root, path = _sketch(tmp_path, mermaid="flowchart LR\n  A -->\n")
     r = [x for x in check_diagram_artifact(parse_artifact(path), root) if x.check_id == "diagram.sketch-block"][0]
     assert "fix it in the ```mermaid block" in r.message and "flowchart nodes, edges and subgraphs only" in r.message
+
+
+# --- stage 3: promote to the new types ---------------------------------------------------------------
+
+PROMOTE_FLOW = ('flowchart LR\n  placed-order["Order placed"]\n  subgraph done ["Done"]\n    paid-order["Order paid"]\n'
+                '    shipped-order["Order shipped"]\n  end\n  placed-order -->|payment received| paid-order\n'
+                '  paid-order -->|dispatched| shipped-order\n')
+
+
+def _promoted(tmp_path, diagram_type):
+    root, sketch = _sketch(tmp_path, PROMOTE_FLOW)
+    results = promote_sketch(root, sketch, diagram_type, "Order", TEMPLATES, TODAY)
+    (promoted,) = [r for r in results if r.check_id == "diagram.promote"]
+    target = root / "knowledge" / "diagrams" / "order.md"
+    return root, promoted, target
+
+
+def test_promote_to_new_types(tmp_path):
+    src = "SKETCH:knowledge/diagrams/sketches/idea.md"
+    root, res, target = _promoted(tmp_path / "s", "state-machine")
+    assert res.status is CheckStatus.PASSED and res.message.endswith("; 1 group(s) left out"), res.message
+    d, problems = parse_diagram(target, "state-machine")
+    assert problems == []
+    assert [(n.id, n.kind, n.name) for n in d.nodes] == [
+        ("order_placed", "initial", "Order placed"), ("order_paid", "state", "Order paid"),
+        ("order_shipped", "state", "Order shipped")]
+    assert [(e.src, e.dst, e.label) for e in d.edges] == [("order_placed", "order_paid", "payment received"),
+                                                          ("order_paid", "order_shipped", "dispatched")]
+    assert d.groups == []
+    assert all(r.source == src for r in (*d.nodes, *d.edges))
+
+    root, res, target = _promoted(tmp_path / "d", "domain-model")
+    assert res.status is CheckStatus.PASSED and res.message.endswith("; 1 group(s) left out"), res.message
+    d, problems = parse_diagram(target, "domain-model")
+    assert problems == []
+    assert {(n.id, n.kind, n.term) for n in d.nodes} == {
+        ("order_placed", "concept", ""), ("order_paid", "concept", ""), ("order_shipped", "concept", "")}
+    assert [e.label for e in d.edges] == ["payment received", "dispatched"]
+    assert "| order_placed |  | Order placed |" in target.read_text(encoding="utf-8")
+
+    root, res, target = _promoted(tmp_path / "c", "c4-container")
+    assert res.status is CheckStatus.PASSED and "left out" not in res.message, res.message
+    d, problems = parse_diagram(target, "c4-container")
+    assert problems == []
+    assert {n.kind for n in d.nodes} == {"container"}
+    assert [(g.id, g.name) for g in d.groups] == [("done", "Done")]
+    assert {n.id: n.group for n in d.nodes} == {"placed-order": "", "paid-order": "done", "shipped-order": "done"}
+
+    root, sketch = _sketch(tmp_path / "q", PROMOTE_FLOW)
+    before = sorted(p.name for p in (root / "knowledge").rglob("*"))
+    results = promote_sketch(root, sketch, "sequence", "Order", TEMPLATES, TODAY)
+    assert _status(results, "diagram.promote") == [CheckStatus.FAILED]
+    assert sorted(p.name for p in (root / "knowledge").rglob("*")) == before

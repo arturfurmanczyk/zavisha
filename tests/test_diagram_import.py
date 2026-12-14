@@ -1226,3 +1226,225 @@ def test_label_empty_after_cleaning_keeps_the_old_name():  # R24.5
     assert [(c.action, c.element) for c in diff.changes] == [("ambiguous", "node")] * 3
     assert all(c.detail.endswith("label is empty after removing comment markers; not applied") for c in diff.changes)
     assert all(c.row is None for c in diff.changes)
+
+
+# --- diff_view split: describe output pinned (Task 1 of stage 3) ---------------------------------------
+
+
+def _pin_scenarios():
+    """name -> describe(diff_view(...)) for the stage 2 situations the four diff steps handle."""
+    out = {}
+    d = shop()
+    f = _File(d, "tech")
+    f.label("app", "Web app")
+    f.move_to_centre_of("db", "core")
+    f.vertex("hand1", "Web shop", "rounded=0;fillColor=#f5f5f5;", (2000, 2000, 120, 60))
+    f.delete("app->db")
+    out["rename_move_add_remove"] = describe(diff_view(d, "tech", f.read()))
+    f = _File(d, "tech")
+    f.label("user->app", "orders \u00b7 order data (personal)")
+    f.target("app->db", "n-user")
+    out["relabel_reconnect"] = describe(diff_view(d, "tech", f.read()))
+    f = _File(d, "business")
+    f.label("app", "Web app")
+    f.vertex("hand1", "Web shop", "fillColor=#f5f5f5;", (2000, 2000, 120, 60))
+    f.edge("hand2", "hand1", "n-app", "browse")
+    f.delete("db")
+    out["business_keeps_tech_rows"] = describe(diff_view(d, "business", f.read()))
+    f = _File(d, "tech")
+    f.vertex("pay", "Payments", "container=1;", (3000, 0, 400, 300))
+    f.vertex("gw", "Gateway", "rounded=0;", (3050, 50, 100, 40))
+    f.vertex("vault", "Vault", "shape=cylinder3;", (3050, 150, 100, 40))
+    f.edge("pe", "n-app", "gw", "pay \u00b7 card data (personal)")
+    f.edge("x1", "n-user", "g-zone", "into")
+    out["new_group_with_members"] = describe(diff_view(d, "tech", f.read()))
+    f = _File(d, "tech")
+    f.label("user", "<!---->")
+    f.vertex("hand1", "&lt;!--", "rounded=1;", (3000, 3000, 120, 60))
+    out["emptied_labels"] = describe(diff_view(d, "tech", f.read()))
+    dn = _d([_n("user", "actor", name="User"), _n("app", name="Same"), _n("db", "store", name="Same"),
+             _n("old", name="Old")],
+            [_e("user", "app", "go"), _e("app", "db"), _e("user", "old", "x")])
+    hand = read_mermaid('flowchart LR\n  x(["User"]) --> y["Same"]\n  z["Same"]\n  x -->|"new"| w["New one"]\n')
+    out["names_ambiguous"] = describe(diff_view(dn, "tech", hand))
+    d1 = _d([_n("a", name="A", group="g"), _n("b", name="B"), _n("t", name="T", audience="tech")],
+            [_e("a", "b"), _e("t", "a", audience="tech")], [_g("g", name="G")])
+    f = _File(d1, "business")
+    for zid in ("a->b", "a", "g"):
+        f.delete(zid)
+    out["held_group_by_node"] = describe(diff_view(d1, "business", f.read()))
+    d2 = _d([_n("x", name="Same", group="inner"), _n("y", name="Same"), _n("z", name="Z", group="outer")],
+            [_e("x", "y"), _e("z", "y")], [_g("outer", name="Outer"), _g("inner", parent="outer", name="Inner")])
+    out["held_groups_up_the_chain"] = describe(diff_view(d2, "tech", read_mermaid('flowchart LR\n  p["Same"] --> q["Same"]\n')))
+    dp = _parallel()
+    text = to_mermaid(dp, "tech")
+    first = next(ln for ln in text.splitlines() if "first" in ln)
+    out["mermaid_parallel_removed"] = describe(diff_view(dp, "tech", read_mermaid(text.replace(first + "\n", ""))))
+    out["mermaid_parallel_relabel"] = describe(diff_view(dp, "tech", read_mermaid(text.replace('|"second"|', '|"later"|'))))
+    out["mermaid_new_edge"] = describe(diff_view(
+        d, "tech", read_mermaid(to_mermaid(d, "tech").replace('app["Shop app"]', 'app["Web app"]') + '  db -->|"report"| user\n')))
+    return out
+
+
+PINNED = {
+    'rename_move_add_remove': [
+        '4 change(s) (matched by ids)',
+        'rename node app: "Shop app" \u2192 "Web app"',
+        'move node db: zone \u2192 core',
+        'add node web-shop "Web shop" (external)',
+        'remove edge app->db',
+    ],
+    'relabel_reconnect': [
+        '2 change(s) (matched by ids)',
+        'relabel edge user->app: "send \xb7 text (none)" \u2192 "orders \xb7 order data (personal)"',
+        'reconnect edge app->db \u2192 app->user',
+    ],
+    'business_keeps_tech_rows': [
+        '4 change(s) (matched by ids); 1 not applied',
+        'rename node app: "Shop app" \u2192 "Web app"',
+        'not removed: node db still has edges of the tech view; edit the tech view',
+        'add node web-shop "Web shop" (external)',
+        'remove edge app->db',
+        'add edge web-shop->app "browse"',
+    ],
+    'new_group_with_members': [
+        '4 change(s) (matched by ids); 1 not applied',
+        'add group payments "Payments" (group)',
+        'add node gateway "Gateway" (process, kind guessed) in payments',
+        'add node vault "Vault" (store) in payments',
+        'add edge app->gateway "pay \xb7 card data (personal)"',
+        'ambiguous edge "User" -> "zone": an end is not a node that stays; nothing applied',
+    ],
+    'emptied_labels': [
+        '0 change(s) (matched by ids); 2 not applied',
+        'rename node user: label is empty after removing comment markers; not applied',
+        'new node cell:hand1: label is empty after removing comment markers; not applied',
+    ],
+    'names_ambiguous': [
+        '4 change(s) (matched by names); 1 not applied',
+        'remove node old',
+        'add node new-one "New one" (process, kind guessed)',
+        'ambiguous node "Same": 2 in the tables, 2 in the file; not matched, nothing applied',
+        'remove edge user->old',
+        'add edge user->new-one "new"',
+    ],
+    'held_group_by_node': [
+        '1 change(s) (matched by ids); 2 not applied',
+        'not removed: group g still holds node a, which is kept',
+        'not removed: node a still has edges of the tech view; edit the tech view',
+        'remove edge a->b',
+    ],
+    'held_groups_up_the_chain': [
+        '0 change(s) (matched by names); 4 not applied',
+        'not removed: group outer still holds node z, which is kept',
+        'not removed: group inner still holds node x, which is kept',
+        'not removed: node z still has edge z->y, which is kept',
+        'ambiguous node "Same": 2 in the tables, 2 in the file; not matched, nothing applied',
+    ],
+    'mermaid_parallel_removed': [
+        '1 change(s) (matched by ids)',
+        'remove edge a->b',
+    ],
+    'mermaid_parallel_relabel': [
+        '1 change(s) (matched by ids)',
+        'relabel edge a->b#2: "second" \u2192 "later"',
+    ],
+    'mermaid_new_edge': [
+        '2 change(s) (matched by ids)',
+        'rename node app: "Shop app" \u2192 "Web app"',
+        'add edge db->user "report"',
+    ],
+}
+
+
+def test_describe_is_stable_for_fixtures():
+    got = _pin_scenarios()
+    assert got.keys() == PINNED.keys()
+    for name, lines in got.items():
+        assert lines == PINNED[name], name
+
+
+# --- stage 3: groups in a type without groups ------------------------------------------------------
+
+def _dropped(dtype, label):
+    return (f"group {label}: groups are not part of a {dtype} diagram; its members are kept, "
+            "the group is not applied")
+
+
+def test_groups_dropped_for_types_without_groups(tmp_path):
+    from datetime import date
+    from pathlib import Path
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import apply_difference
+    from zavisha_core.diagram_model import parse_diagram
+    from zavisha_core.results import CheckStatus
+    root, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    f = _File(d, "tech")
+    boxes = [f.box("paid"), f.box("shipped")]
+    x0 = min(b[0] for b in boxes) - 20
+    y0 = min(b[1] for b in boxes) - 20
+    x1 = max(b[0] + b[2] for b in boxes) + 20
+    y1 = max(b[1] + b[3] for b in boxes) + 20
+    f.vertex("box", "Fulfilment", "rounded=0;dashed=1;fillColor=none;", (x0, y0, x1 - x0, y1 - y0))
+    imported = f.read()
+    assert [g.label for g in imported.groups] == ["Fulfilment"]  # the reader still sees the box
+    diff = diff_view(d, "tech", imported)
+    assert [(c.action, c.element, c.row) for c in diff.changes] == [("ambiguous", "group", None)]
+    assert diff.changes[0].detail == _dropped("state-machine", "Fulfilment")
+    assert diff.layout_only is False
+    assert describe(diff) == ["0 change(s) (matched by ids); 1 not applied", _dropped("state-machine", "Fulfilment")]
+    before = path.read_bytes()
+    templates = Path(__file__).resolve().parents[1] / "plugins" / "diagram" / "templates" / "diagram"
+    results = apply_difference(path, root, diff, "diagrams/order.tech.drawio", "user", date(2026, 12, 13), templates)
+    assert [(r.status, r.message) for r in results] == [(CheckStatus.PASSED, "0 change(s) applied; 1 not applied")]
+    assert path.read_bytes() == before
+    assert not (root / "knowledge" / "diagrams" / "edits.md").exists()
+
+
+def test_groups_dropped_keep_other_changes_and_members(tmp_path):
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import read_state_mermaid
+    from zavisha_core.diagram_mermaid import to_state_mermaid
+    from zavisha_core.diagram_model import parse_diagram
+    _, path = _artifact(tmp_path)
+    d, _ = parse_diagram(path, "state-machine")
+    mmd = to_state_mermaid(d, "tech").replace(
+        '  state "Paid" as paid\n',
+        '  state "Paying" as billing {\n    state "Paid" as paid\n    state "Refunded" as refunded\n  }\n')
+    diff = diff_view(d, "tech", read_state_mermaid(mmd))
+    assert describe(diff) == ["1 change(s) (matched by ids); 1 not applied",
+                              _dropped("state-machine", "Paying"),
+                              'add node refunded "Refunded" (state, kind guessed)']
+    assert [c.row.group for c in diff.changes if c.row is not None] == [""]
+
+
+def test_groups_dropped_for_domain_model_namespace(tmp_path):
+    from zavisha_core.diagram_import import read_class_mermaid
+    from zavisha_core.diagram_model import Diagram, Edge, Node
+    d = Diagram("domain-model", [Node("order", "concept", "Order", "", "all", "ASSUMPTION", 1),
+                                 Node("line", "concept", "Order line", "", "all", "ASSUMPTION", 2)],
+                [Edge("order", "line", "contains", "", "", "all", "ASSUMPTION", 3)], [], None)
+    text = ('classDiagram\n  namespace Sales {\n    class order["Order"]\n    namespace Inner {\n'
+            '      class line["Order line"]\n    }\n  }\n  order --> line : contains\n')
+    diff = diff_view(d, "tech", read_class_mermaid(text))
+    assert describe(diff) == ["0 change(s) (matched by names); 2 not applied",
+                              _dropped("domain-model", "Sales"), _dropped("domain-model", "Inner")]
+
+
+def test_apply_refuses_group_changes_for_a_type_without_groups(tmp_path):
+    from datetime import date
+    from pathlib import Path
+    from test_diagram_state import _artifact
+    from zavisha_core.diagram_import import Change, Difference, apply_difference
+    from zavisha_core.diagram_model import Group
+    from zavisha_core.results import CheckStatus
+    root, path = _artifact(tmp_path)
+    before = path.read_bytes()
+    templates = Path(__file__).resolve().parents[1] / "plugins" / "diagram" / "templates" / "diagram"
+    add = Change("add", "group", "zone", 'add group zone "Zone" (group)', Group("zone", "Zone", "group", "", "", 0))
+    results = apply_difference(path, root, Difference("tech", "ids", (add,), False), "x.drawio", "user",
+                               date(2026, 12, 13), templates)
+    assert [r.status for r in results] == [CheckStatus.FAILED]
+    assert "groups are not part of a state-machine diagram" in results[0].message
+    assert path.read_bytes() == before

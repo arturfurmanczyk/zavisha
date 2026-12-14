@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Protocol
@@ -18,12 +19,15 @@ from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
-from .diagram_import import (EDITS_FILE, ImportedView, imported_digest, read_drawio, read_mermaid, same_content,
-                             tables_from_view, write_tables)
+from .diagram_import import (EDITS_FILE, ImportedView, drop_groups, imported_digest, read_drawio, read_mermaid,
+                             read_sequence_reference, same_content, tables_from_view, write_tables)
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
+from .diagram_types import SCHEMAS
+from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
+from .states import question_texts
 
 SKETCH_AUDIENCES = ("business", "tech")
 VIEWS = (("business", "Business view"), ("tech", "Technical view"))
@@ -34,6 +38,13 @@ MERMAID_CLI = "mmdc"  # renderer name of mermaid-cli; any other renderer takes t
 PICTURE_TIMEOUT = "diagram.picture.timeout"  # check id of an export that timed out: `render` stops exporting
 REBUILT = ("render rebuilds these files from the tables; positions moved in draw.io are kept, "
            "other hand changes come back through /diagram:import")
+REBUILT_KEPT_NOTHING = ("render rebuilds these files from the tables; nothing changed in draw.io is kept, "
+                        "change the tables instead")  # sequence: no hand layout, no import
+
+
+def _rebuilt(diagram_type: str) -> str:
+    return REBUILT_KEPT_NOTHING if SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges else REBUILT
+
 
 _SECTION_RE = re.compile(r"(<!--\s*section:\s*diagram\s*-->)(.*?)(?=<!--\s*section:|\Z)", re.DOTALL)
 _MERMAID_RE = re.compile(r"```mermaid[ \t]*\n(.*?)```", re.DOTALL)
@@ -112,6 +123,10 @@ def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templ
     sketch = Path(sketch)
     if diagram_type not in DIAGRAM_TYPES:
         return _refused(f"unknown diagram type '{diagram_type}'; known: {', '.join(DIAGRAM_TYPES)}")
+    if not SCHEMAS[diagram_type].importable:
+        return _refused(f"a sketch cannot be promoted to {diagram_type}: a flowchart sketch has no message order; "
+                        f"create the diagram and fill its {SCHEMAS[diagram_type].node_table} and "
+                        f"{SCHEMAS[diagram_type].edge_table} tables")
     name = slugify(slug or "")
     if not name:
         return _refused("a diagram needs a name (slug)")
@@ -132,21 +147,28 @@ def promote_sketch(root: Path, sketch: Path, diagram_type: str, slug: str, templ
         return _refused(f"the sketch {rel} has no Mermaid flowchart to promote", sketch)
     source = f"SKETCH:{rel}"
     try:
-        nodes, edges, groups = tables_from_view(read_mermaid(block), diagram_type, source)
+        sketched, left_out = drop_groups(diagram_type, read_mermaid(block))
+        nodes, edges, groups = tables_from_view(sketched, diagram_type, source)
+        if nodes and "initial" in SCHEMAS[diagram_type].kinds:  # state-machine: the first node starts the lifecycle
+            nodes = [replace(n, kind="initial" if i == 0 else SCHEMAS[diagram_type].default_kind)
+                     for i, n in enumerate(nodes)]
         if not nodes:
             return _refused(f"the sketch {rel} has no nodes to promote", sketch)
         template = Path(templates_dir) / f"{diagram_type}.md"
         if template.is_file():  # dry run: the template must have the tables before anything is created
-            write_tables(_read(template), nodes, edges, groups)
+            write_tables(_read(template), nodes, edges, groups, diagram_type=diagram_type)
     except ValueError as exc:
         return _refused(f"the sketch {rel} cannot be promoted: {exc}", sketch)
     path, results = create_diagram(root, diagram_type, name, templates_dir, now, {"inputs": f"[{rel}]"})
     if results[0].status is not CheckStatus.PASSED:
         return [_result("diagram.promote", CheckStatus.FAILED, results[0].message, path)]
-    _write(path, write_tables(_read(path), nodes, edges, groups))
+    _write(path, write_tables(_read(path), nodes, edges, groups, diagram_type=diagram_type))
+    counted = f"{len(nodes)} node(s), {len(edges)} edge(s)" + (
+        f", {len(groups)} group(s)" if SCHEMAS[diagram_type].group_table else "")
     return [_result("diagram.promote", CheckStatus.PASSED,
-                    f"promoted {rel} into knowledge/diagrams/{name}.md: {len(nodes)} node(s), {len(edges)} edge(s), "
-                    f"{len(groups)} group(s), all sourced {source}; replace the sources before approval", path),
+                    f"promoted {rel} into knowledge/diagrams/{name}.md: {counted}, all sourced {source}; "
+                    "replace the sources before approval" + (f"; {len(left_out)} group(s) left out" if left_out else ""),
+                    path),
             *results]
 
 
@@ -189,10 +211,10 @@ def _files(path: Path) -> dict[str, Path]:
     return {f"{v}.{ext}": path.parent / f"{path.stem}.{v}.{ext}" for v, _ in VIEWS for ext in ("mmd", "drawio")}
 
 
-def _section_body(path: Path, mermaid: dict[str, str]) -> str:
+def _section_body(path: Path, mermaid: dict[str, str], rebuilt: str = REBUILT) -> str:
     names = ", ".join(f"`{p.name}`" for p in _files(path).values())
     parts = [f"\n## Diagram\n\nGenerated from the tables by `diagram.py render` ({names}); do not edit by hand: "
-             f"{REBUILT}.\n"]
+             f"{rebuilt}.\n"]
     for audience, title in VIEWS:
         parts.append(f"\n### {title}\n\n```mermaid\n{mermaid[audience]}```\n")
     return "".join(parts) + "\n"
@@ -209,7 +231,9 @@ def expected_output(path: Path, meta: dict, text: str,
         return [_result("diagram.type", CheckStatus.FAILED,
                         f"diagram_type '{diagram_type}' not in {', '.join(DIAGRAM_TYPES)}", path)], {}, None
     d, results = parse_diagram(path, diagram_type)
-    results += validate_diagram(d)
+    # a state-machine dead end named in an open question of this file is a warning (owner decision, 2026-12-13)
+    questions = question_texts(path, open_only=True) if diagram_type == "state-machine" else []
+    results += validate_diagram(d, questions)
     if not _SECTION_RE.search(text):
         results.append(_result("diagram.section", CheckStatus.FAILED, "section 'diagram' is missing", path))
     if any(r.status is CheckStatus.FAILED for r in results):
@@ -221,7 +245,7 @@ def expected_output(path: Path, meta: dict, text: str,
         out[files[f"{audience}.mmd"]] = mermaid[audience]
         target = files[f"{audience}.drawio"]
         out[target] = to_drawio(d, audience, _read_view(target) if keep_layout else None)
-    block = _section_body(path, mermaid)
+    block = _section_body(path, mermaid, _rebuilt(diagram_type))
     return results, out, _SECTION_RE.sub(lambda m: m.group(1) + block, text, count=1)
 
 
@@ -316,13 +340,31 @@ def _rendered_block(text: str, title: str) -> str | None:
     return found.group(1) if found else None
 
 
-def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str]) -> list[str]:
+def _reference_reader(diagram_type: str):
+    """Reader of a view's last render (`.mmd`): the type's own Mermaid reader, the sequence writer's reference reader
+    for a type without one, the flowchart reader for an unknown type."""
+    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+    return s.read_mermaid or (read_sequence_reference if s.ordered_edges else read_mermaid)
+
+
+def _not_importable(diagram_type: str) -> str | None:
+    """What to do with hand edits of a type that cannot be imported (sequence); None for the other types."""
+    s = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"])
+    if s.importable:
+        return None
+    return f"import of {diagram_type} diagrams comes in a later stage: change the {s.edge_table} table"
+
+
+def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str], diagram_type: str = "") -> list[str]:
     """Views whose existing `.drawio` holds edits that were never imported. A file whose bytes match the digest
     `import --apply` recorded for it was applied and is accepted. Otherwise its content must match one reference:
     the last render of the view (its `.mmd` file, and the view's block in the generated `diagram` section, which
     stays the last render when the `.mmd` itself was edited and imported) or the plain view of the current tables.
-    A reference that is missing or unreadable is skipped; an absent or unreadable `.drawio` has nothing to protect."""
+    A reference that is missing or unreadable is skipped; an absent or unreadable `.drawio` has nothing to protect.
+    The `.mmd` references are read with the type's reader; for `sequence` the messages are compared in order."""
     files = _files(path)
+    reader = _reference_reader(diagram_type)
+    ordered = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges
     refused = []
     for audience, title in VIEWS:
         target = files[f"{audience}.drawio"]
@@ -341,12 +383,12 @@ def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str]) -> li
             if mmd is None:
                 continue
             try:
-                references.append(read_mermaid(mmd))
+                references.append(reader(mmd))
             except Exception:  # noqa: BLE001 - an unreadable reference is skipped
                 pass
         if target in plain:
             references.append(read_drawio(plain[target]))
-        if references and not any(same_content(existing, ref) for ref in references):
+        if references and not any(same_content(existing, ref, ordered) for ref in references):
             refused.append(audience)
     return refused
 
@@ -372,13 +414,16 @@ def render(path: Path, root: Path, renderer: PictureExporter | None, force: bool
     if new_text is None:
         return results
     names = _files(path)
+    diagram_type = str(art.meta.get("diagram_type") or "")
     refused = [] if force else _unimported(path, Path(root), text,
-                                           expected_output(path, art.meta, text, keep_layout=False)[1])
+                                           expected_output(path, art.meta, text, keep_layout=False)[1], diagram_type)
     if refused:  # all or nothing: no view, no section, no picture
+        later = _not_importable(diagram_type)
+        fix = (f"{later} or render with --force to discard them" if later else
+               "bring them back with /diagram:import (or render with --force to discard them)")
         return results + [_result("diagram.render-unimported", CheckStatus.FAILED,
-                                  f"{names[f'{a}.drawio'].name} has edits that are not in the tables yet; bring them "
-                                  "back with /diagram:import (or render with --force to discard them); nothing written",
-                                  names[f"{a}.drawio"]) for a in refused]
+                                  f"{names[f'{a}.drawio'].name} has edits that are not in the tables yet; {fix}; "
+                                  "nothing written", names[f"{a}.drawio"]) for a in refused]
     for target, content in files.items():
         _atomic_write(target, content)
     if new_text != text:
@@ -410,7 +455,9 @@ def _rendered(art: Artifact) -> list[CheckResult]:
     if new_text is None:
         return results + [_result("diagram.rendered", CheckStatus.SKIPPED,
                                   "the diagram is invalid; the generated files were not compared", path)]
-    fix = f"run diagram.py render {path.name} ({REBUILT})"
+    diagram_type = str(art.meta.get("diagram_type") or "")
+    fix = f"run diagram.py render {path.name} ({_rebuilt(diagram_type)})"
+    ordered = SCHEMAS.get(diagram_type, SCHEMAS["data-flow"]).ordered_edges
     stale, edited = [], []
     for p, content in files.items():
         existing = _read_lf(p)
@@ -421,12 +468,16 @@ def _rendered(art: Artifact) -> list[CheckResult]:
         view_now = _read_view(p) if existing is not None else None
         if view_now is None:
             stale.append(p.name)
-        elif not same_content(view_now, read_drawio(content)):
+        elif not same_content(view_now, read_drawio(content), ordered):
             edited.append(p.name)
     if new_text != text:
         stale.append("the diagram section")
     messages = []
-    if edited:
+    later = _not_importable(diagram_type)
+    if edited and later:
+        messages.append(f"{', '.join(edited)} differ(s) from the tables; {later} and render; render refuses until "
+                        "then (render --force discards the hand changes)")
+    elif edited:
         messages.append(f"{', '.join(edited)} differ(s) from the tables; bring hand changes back with "
                         "/diagram:import; render refuses until they are imported (render --force discards them)")
     if stale:
@@ -490,6 +541,50 @@ def _source_rules(art: Artifact, root: Path) -> list[CheckResult]:
     return out
 
 
+def _diagram_sections(art: Artifact) -> list[str]:
+    """Sections a diagram must have: its type's node and edge tables (`nodes`/`edges` for an unknown type), the
+    `diagram` and `open-questions` sections."""
+    s = SCHEMAS.get(str(art.meta.get("diagram_type") or ""), SCHEMAS["data-flow"])
+    return [s.node_table, s.edge_table, *DIAGRAM_SECTIONS[2:]]
+
+
+_TERM_ID = re.compile(r"^TERM-\d+$")
+
+
+def glossary_terms(root: Path) -> set[str]:
+    """`TERM-` ids of the glossary in `knowledge/domain.md` (template `Example:` rows left out); empty without the
+    file."""
+    domain = Path(root) / "knowledge" / "domain.md"
+    if not domain.is_file():
+        return set()
+    ids = {re.sub(r"[*`]", "", r.cells[0]).strip() for r in table_rows(domain, "glossary")
+           if r.cells and not is_placeholder(r)}
+    return {i for i in ids if _TERM_ID.match(i)}
+
+
+def _glossary_term(art: Artifact, root: Path) -> list[CheckResult]:
+    """`diagram.glossary-term` (warning) for a domain model: every concept's Term is a `TERM-` id of the glossary.
+    A project without `knowledge/domain.md` gets the warning for every concept (concepts come from the glossary);
+    the message then says the file was not found, not that the Term is wrong."""
+    d, _ = parse_diagram(art.path, "domain-model")
+    terms = glossary_terms(root)
+    found = (Path(root) / "knowledge" / "domain.md").is_file()
+    out = []
+    for n in d.nodes:
+        where = f"{d.path}:{n.line}"
+        if not n.term:
+            msg = f"concept '{n.id}' has no Term; give it the TERM- id of its glossary entry in knowledge/domain.md"
+        elif not found:
+            msg = (f"concept '{n.id}': Term '{n.term}' cannot be checked; knowledge/domain.md was not found under the "
+                   "project root")
+        elif n.term not in terms:
+            msg = f"concept '{n.id}': Term '{n.term}' is not a TERM- id of the glossary in knowledge/domain.md"
+        else:
+            continue
+        out.append(_result("diagram.glossary-term", CheckStatus.UNVERIFIED, msg, where))
+    return out or [_result("diagram.glossary-term", CheckStatus.PASSED, "every concept is a glossary term", art.path)]
+
+
 def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
     """B1 checks of one diagram or sketch."""
     kind = art.meta.get("artifact")
@@ -506,5 +601,8 @@ def check_diagram_artifact(art: Artifact, root: Path) -> list[CheckResult]:
                                    art.path))
         return results
     if kind == "diagram":
-        return required_sections(art, list(DIAGRAM_SECTIONS)) + _rendered(art) + _source_rules(art, root)
+        results = required_sections(art, _diagram_sections(art)) + _rendered(art) + _source_rules(art, root)
+        if art.meta.get("diagram_type") == "domain-model":
+            results += _glossary_term(art, root)
+        return results
     return []

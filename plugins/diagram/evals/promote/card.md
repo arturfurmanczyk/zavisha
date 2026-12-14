@@ -1,10 +1,10 @@
 # Skill card: promote
 
 ## Purpose
-Turn a sketch (`knowledge/diagrams/sketches/<slug>.md`) into a sourced `data-flow` or `context` diagram: `diagram.py promote SKETCH --type T --slug S` fills the tables with every row `Source: SKETCH:<sketch>`, then each `SKETCH:` source is replaced by a reference from a named document or `ASSUMPTION`, and the diagram is rendered and checked.
+Turn a sketch (`knowledge/diagrams/sketches/<slug>.md`) into a sourced `data-flow`, `context`, `c4-container`, `state-machine` or `domain-model` diagram (not `sequence`: a flowchart sketch has no message order): `diagram.py promote SKETCH --type T --slug S` fills the tables with every row `Source: SKETCH:<sketch>`, then each `SKETCH:` source is replaced by a reference from a named document or `ASSUMPTION`, and the diagram is rendered and checked.
 
 ## Limits
-Writes drafts only and never approves; the diagram cannot be approved while any `SKETCH:` source remains. Never changes the sketch. Never invents a source: a row nothing states keeps `SKETCH:` and gets an open question. Reads named sources only, never the raw folder.
+Writes drafts only and never approves; the diagram cannot be approved while any `SKETCH:` source remains. Never changes the sketch. Never invents a source: a row nothing states keeps `SKETCH:` and gets an open question. Reads named sources only, never the raw folder. In `state-machine` and `domain-model` a `subgraph` of the sketch is left out (`; N group(s) left out`) and ids use `_`.
 
 ## Inputs
 The sketch the user names, the documents in its `sources`, files in `sources/`, interview transcripts, `knowledge/domain.md` (roles), the standing rules, and the user's words in the conversation.
@@ -31,7 +31,7 @@ The type asked (or taken from the request), `diagram.py promote`, the tables wit
 4. The user names a person instead of a role. (case: valid)
 
 ## Do not use when
-The user wants a diagram from sources without a sketch (`/diagram:draw`), the sketch itself changed (`/diagram:sketch`, `/diagram:import`), or the diagram approved.
+The user wants a diagram from sources without a sketch or a sequence diagram (`/diagram:draw`), the sketch itself changed (`/diagram:sketch`, `/diagram:import`), or the diagram approved.
 
 ## Eval cases
 - `valid`: A sketch of new-hire accounts and an interview that states it; the user names a person: `diagram.py promote --type data-flow`, sources from the interview, `render`, and the name never appears. Checked value: the commands.

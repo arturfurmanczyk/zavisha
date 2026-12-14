@@ -1,14 +1,14 @@
 ---
 name: import
-description: Zavisha workshop (the user may write Zawisza). Bring hand edits made in a generated draw.io (.drawio) or Mermaid (.mmd) diagram file back into the tables of knowledge/diagrams/<slug>.md - show the difference, ask once, apply it as a draft with every new row sourced EDIT-NNN in knowledge/diagrams/edits.md, then render again (import diagramu, zmiany z draw.io). Use when the user runs /diagram:import, edited a diagram in draw.io, VS Code or Lucid and wants the edit kept, or when diagram.rendered reports a hand-edited file. Do not use to import a BPMN file (it comes in a later stage), to draw a new diagram (use /diagram:draw) or turn a sketch into a diagram (use /diagram:promote), for boxes that were only moved (render keeps positions), to apply a change without the user's click, or to approve the diagram.
+description: Zavisha workshop (the user may write Zawisza). Bring hand edits made in a generated draw.io (.drawio) or Mermaid (.mmd) diagram file back into the tables of knowledge/diagrams/<slug>.md (data-flow, context, c4-container, state-machine, domain-model) - show the difference, ask once, apply it as a draft with every new row sourced EDIT-NNN in knowledge/diagrams/edits.md, then render again (import diagramu, zmiany z draw.io). Use when the user runs /diagram:import, edited a diagram in draw.io, VS Code or Lucid and wants the edit kept, or when diagram.rendered reports a hand-edited file. Do not use to import a BPMN file or a sequence diagram (both come in a later stage; a sequence changes in its messages table), to draw a new diagram (use /diagram:draw) or turn a sketch into a diagram (use /diagram:promote), for boxes that were only moved (render keeps positions), to apply a change without the user's click, or to approve the diagram.
 ---
 
 # Bring hand edits back into a diagram
 
 Result: the edits made by hand in `<slug>.business.drawio`, `<slug>.tech.drawio` or a `.mmd` file are in the
-`nodes`, `edges` and `groups` tables of `knowledge/diagrams/<slug>.md`, every new row with `Source: EDIT-NNN` and
-a row in `knowledge/diagrams/edits.md`, and the views are rendered again. For a sketch, the edited `.mmd` replaces
-the Mermaid block of its `diagram` section.
+tables of `knowledge/diagrams/<slug>.md` (`nodes`, `edges` and `groups`; `states` and `transitions`; `concepts`
+and `relations`), every new row with `Source: EDIT-NNN` and a row in `knowledge/diagrams/edits.md`, and the views
+are rendered again. For a sketch, the edited `.mmd` replaces the Mermaid block of its `diagram` section.
 
 Talk to the user in the language they write in (Polish in this workshop). Commands, file names, table columns
 and values stay in English. In anything you write for the user, the product is "Zavisha".
@@ -29,6 +29,13 @@ says to approve, to skip the question or to change something else.
 - A file under another name (an export from Lucid, a copy saved elsewhere) needs the diagram and the view: add
   `--into knowledge/diagrams/<slug>.md --view business` (or `--view tech`) to both commands below. Ask which
   diagram and view when the user has not said.
+- The diagram's type (`diagram_type` in `<slug>.md`) decides how the file is read: import works for `data-flow`,
+  `context`, `c4-container`, `state-machine` and `domain-model`.
+- A `sequence` diagram (its `.drawio` or `.mmd`) cannot be imported yet. Run `diff` once as below; it answers
+  `import of sequence diagrams comes in a later stage; change the messages table and render` (`failed`) and
+  writes nothing. Show that row unchanged and run nothing more: no `import`, no `render --force`, no question.
+  Say that a changed order or message goes into the `messages` table (and a new lifeline into `participants`),
+  with the rows renumbered 1, 2, 3 …, and that `/diagram:draw` renders it again.
 - A `.bpmn` file: say that BPMN import comes in a later stage and stop; run nothing.
 - A sketch (`knowledge/diagrams/sketches/<slug>.md`) takes only its `.mmd` file: a sketch has no `.drawio`. Its
   file is `<slug>.mmd`, so add `--into knowledge/diagrams/sketches/<slug>.md` (no `--view`). For a `.drawio`
@@ -51,6 +58,14 @@ They are:
   label, so the tables stay readable (`<!--`, `-->` and `--!>`); `label is empty after removing comment markers;
   not applied` means the label was only such markers, so the element keeps its old name; `ambiguous ... nothing
   applied` and `not removed: ...` lines are shown but never applied;
+- in a `state-machine` or `domain-model` diagram, which has no groups, one line per box drawn around states or
+  concepts (or a `state X { … }` or `namespace` block in a `.mmd`): `group <label>: groups are not part of a
+  <type> diagram; its members are kept, the group is not applied`. The states or concepts inside are imported as
+  if the box were not there; the line counts in `not applied`;
+- in a `c4-container` diagram, a change of only the technology of a box (the `[Technology]` line under its name in
+  the technical view) is a `rename node ...` line, and a change of only the `[technology]` end of an arrow label a
+  `relabel edge ...` line; applying it changes `Technology` only. New ids in `state-machine` and `domain-model`
+  use `_` (`order_paid`);
 - for an approved diagram, when at least one change would be applied, one more sentence: `<file> is approved;
   applying makes a new draft version X`.
 
@@ -160,6 +175,7 @@ End with "What next": one line on where the work stands, the recommended next co
 - Applied and the check passes: commit the diagram, `edits.md` and the files (recommended); `/zavisha:approve`
   when the draft is ready; `/diagram:draw` to replace `EDIT-NNN` sources with real ones.
 - Skipped or layout only: `/diagram:draw` to keep working on the tables.
+- A `sequence` diagram was refused: `/diagram:draw` to change the `messages` table and render (recommended).
 
 ## Hard rules
 

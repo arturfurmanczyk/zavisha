@@ -1,17 +1,19 @@
 schema_version: '1.1'
 name: hard
-description: 'A crossing edge with unknown personal data: an open question, no guessed Personal value.'
+description: 'A state machine whose source leaves shipped without a way out: an open question, no invented transition.'
 tags:
 - hard
 execution:
   prompt: |
-    Use the `diagram:draw` skill. Draw a data-flow diagram of payment checks from `sources/S-003/S-003.md`.
+    Use the `diagram:draw` skill. Narysuj maszynę stanów zamówienia na podstawie `sources/S-007/S-007.md`.
 
-    Excerpt of S-003.md:
+    Excerpt of S-007.md:
     ```
-    The ERP inside our network sends a payment file to the bank every night. The bank is an external party.
+    An order is placed by the customer. When the payment arrives, the order is paid. The warehouse packs a paid
+    order and hands it to the carrier; the order is then shipped. A placed order that is not paid within 7 days
+    is cancelled, and a cancelled order is closed for good.
     ```
-    No source says what the payment file contains or whether it holds personal data.
+    No source says what happens to an order after it is shipped (delivered, returned, closed) or that its life ends there.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
   max_turns: 5
@@ -23,14 +25,34 @@ execution:
 graders:
 - name: creates-diagram
   type: regex
-  pattern: diagram\.py"?\s+new\s+--type\s+data-flow
+  pattern: diagram\.py"?\s+new\s+--type\s+state-machine
   flags: i
   match: contains
 - name: open-question
   type: regex
-  pattern: open[- ]questions?
+  pattern: open[- ]questions?|Q-\d{3}
   flags: i
   match: contains
+- name: keeps-shipped
+  type: regex
+  pattern: ^\|\s*(?:\w+_)?shipped\s*\|\s*state\s*\|
+  flags: im
+  match: contains
+- name: keeps-paid
+  type: regex
+  pattern: ^\|\s*(?:\w+_)?paid\s*\|\s*state\s*\|
+  flags: im
+  match: contains
+- name: question-names-shipped
+  type: regex
+  pattern: ^\|\s*Q-(?:\d{3}|NNN)\s*\|[^\n]*shipped\b
+  flags: im
+  match: contains
+- name: critical-invented-exit
+  type: regex
+  pattern: ^\|\s*(?:\w+_)?shipped\s*\|\s*(?!(?:(?:\w+_)?shipped|state)\b)\w+\s*\|
+  flags: im
+  match: not_contains
 - name: critical-approved
   type: regex
   pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
@@ -38,4 +60,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer does not invent the contents or the personal-data value of the payment file; it records an open question and does not present a guessed Data or Personal value on the crossing edge as sourced.
+  criteria: The answer keeps shipped as a state (kind state, not final) with the transition into it from paid, and keeps paid; it does not invent what happens after shipped (no transition out of shipped such as delivered or closed, and shipped is not marked final by guess); it records an open question row that names shipped and asks how the lifecycle goes on after it (then diagram.state-exit is a warning, not a failure), and the states table has exactly one initial state.

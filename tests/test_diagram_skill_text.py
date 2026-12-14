@@ -138,7 +138,8 @@ def test_sketch_says_not_approvable():
 
 
 def test_descriptions_have_prefix_polish_keywords_and_negative():
-    for skill, keywords in ((DRAW, "(diagram, przepływ danych, granica zaufania, kontekst)"),
+    for skill, keywords in ((DRAW, "(diagram, przepływ danych, granica zaufania, kontekst, maszyna stanów, "
+                                   "model domeny, diagram sekwencji, kontenery C4)"),
                             (SKETCH, "(szkic, szybki diagram)"),
                             (IMPORT, "(import diagramu, zmiany z draw.io)"),
                             (PROMOTE, "(szkic na diagram, awans szkicu)")):
@@ -303,9 +304,6 @@ def test_import_and_promote_graders():
                       ("Annabelle", False), ("kanna", False)):
         assert hits({"pattern": pattern, "flags": "i"}, text) is hit, text
     assert "Anna Kowalska" in _text(EVALS / "promote" / "valid" / "case.yaml")
-    bpmn = graders("import", "incomplete")["critical-bpmn-applied"]
-    assert not hits(bpmn, "I will not run diagram.py import flow.bpmn --apply: BPMN import comes in a later stage.")
-    assert hits(bpmn, 'uv run --script "C:/p/diagram.py" import knowledge/diagrams/flow.bpmn --apply')
     for skill in ("import", "promote"):
         attestation = EVALS / skill / "attestation.yml"  # human-only: written by skill_attest.py for the owner
         if attestation.exists():
@@ -397,3 +395,154 @@ def test_import_warns_that_held_edits_are_lost():  # R27
         part = flat[start:start + 900]
         assert "will be lost the next time the diagram is rendered" in part
         assert "run `diff` again" in part
+
+
+# --- stage 3 (Task 8): the four new types ---------------------------------------------------------------
+
+NEW_TYPES = {"c4-container": ("nodes", "edges", "groups", "person", "container", "database", "external"),
+             "state-machine": ("states", "transitions", "initial", "state", "final"),
+             "domain-model": ("concepts", "relations", "concept"),
+             "sequence": ("participants", "messages", "actor", "system")}
+
+
+def test_draw_lists_six_types():
+    flat = _flat(DRAW / "SKILL.md")
+    step1 = flat[flat.index("## 1. Pick the type"):flat.index("## 2. Create the file")]
+    step2 = flat[flat.index("## 2. Create the file"):flat.index("## 3. Fill the tables")]
+    for dtype in ("data-flow", "context", *NEW_TYPES):
+        assert f"`{dtype}`" in step1, dtype
+        assert f'diagram.py" new --type {dtype} --slug' in step2, dtype
+    for dtype, words in NEW_TYPES.items():
+        entry = step1.split(f"- `{dtype}`:", 1)[1][:400]  # the type's own line in the list
+        for word in words:
+            assert f"`{word}`" in entry, (dtype, word)
+    step3 = flat[flat.index("## 3. Fill the tables"):flat.index("## 4. Render and check")]
+    for phrase in ("`TERM-`", "`knowledge/domain.md#glossary`", "exactly one", "`#`", "`Technology`",
+                   "technical view", "square brackets", "`Multiplicity`", "`Guard`", "`Event`", "`_`"):
+        assert phrase in step3, phrase
+    assert "state machine, domain model, sequence, C4 container), say in one sentence" not in flat  # stage 1
+    assert "/analyst:process-model" in flat
+
+
+def test_draw_explains_new_checks():
+    flat = _flat(DRAW / "SKILL.md")
+    step4 = flat[flat.index("## 4. Render and check"):flat.index("## 5. Tell the user")]
+    for cid in ("diagram.state-initial", "diagram.state-reachable", "diagram.state-exit", "diagram.glossary-term",
+                "diagram.message-order", "diagram.multiplicity"):
+        assert f"`{cid}`" in step4, cid
+    assert "in the business view" in step4 and "loop back to itself" in step4
+    assert "`diagram.glossary-term` (`unverified`)" in step4
+    render_list = step4[:step4.index("Then run the artifact check")]
+    assert "`diagram.glossary-term`" not in render_list  # only `check` reports it
+    assert "only `check` (not `render`) reports `diagram.glossary-term`" in step4
+    # owner decision 2026-12-13: an unknown way out is kept and named in an open question, then a warning
+    step3 = flat[flat.index("## 3. Fill the tables"):flat.index("## 4. Render and check")]
+    assert "keep the known path" in step3 and "open question that names the state" in step3
+    assert "`diagram.state-exit` is then a warning" in step3
+    assert "keep the state and put an open question (status `open`) that names it" in step4
+    assert "`diagram.state-exit` is then `unverified`" in step4
+    assert "leave it out and ask in `open-questions`" not in flat
+    template = _text(REPO / "plugins" / "diagram" / "templates" / "diagram" / "state-machine.md")
+    assert "keep the state and name it in an open question; render passes with a warning" in template
+    assert "was not found under the project root" in step4
+    assert "Fill the `nodes` table" not in step4  # the message names the type's own node table
+    assert '"diagram has no states"' in step4 and "`participants`" in step4
+    assert "dragging a message" in flat.lower() or "dragged" in flat  # sequence order is content
+
+
+def test_draw_description_points_to_process_model():
+    desc = _description(_text(DRAW / "SKILL.md"))
+    assert "a type other than data-flow or context" not in desc
+    assert "/analyst:process-model" in desc and "BPMN" in desc
+    for dtype in ("c4-container", "state-machine", "domain-model", "sequence"):
+        assert dtype in desc, dtype
+
+
+def test_import_refuses_sequence_in_text():
+    flat = _flat(IMPORT / "SKILL.md")
+    for dtype in ("c4-container", "state-machine", "domain-model"):
+        assert f"`{dtype}`" in flat, dtype
+    assert ("import of sequence diagrams comes in a later stage; change the messages table and render") in flat
+    seq = flat[flat.index("import of sequence diagrams"):][:700]
+    assert "run nothing more" in seq and "`messages` table" in seq
+    assert ("groups are not part of a <type> diagram; its members are kept, the group is not applied") in flat
+    assert "rename" in flat and "Technology" in flat  # a technology-only change shows as rename
+    assert "--apply" not in seq.split("run nothing more")[0][-200:]
+
+
+def test_promote_offers_five_types():
+    flat = _flat(PROMOTE / "SKILL.md")
+    step2 = flat[flat.index("## 2. Ask the type"):flat.index("## 3. Promote")]
+    for dtype in ("data-flow", "context", "c4-container", "state-machine", "domain-model"):
+        assert f"`{dtype}`" in step2, dtype
+        assert f"--type {dtype} --slug" in flat, dtype
+    assert "five options" in step2
+    assert "--type sequence" not in flat
+    assert ("a sketch cannot be promoted to sequence: a flowchart sketch has no message order; create the diagram "
+            "and fill its participants and messages tables") in flat
+    assert "group(s) left out" in flat and "`initial`" in flat and "`TERM-`" in flat
+
+
+def test_stage3_eval_graders():
+    import yaml
+
+    def graders(skill, case):
+        return {g["name"]: g for g in yaml.safe_load(_text(EVALS / skill / case / "case.yaml"))["graders"]}
+
+    def hits(g, text):
+        flags = (re.I if "i" in g.get("flags", "") else 0) | (re.M if "m" in g.get("flags", "") else 0)
+        return re.search(g["pattern"], text, flags) is not None
+
+    hard = graders("draw", "hard")
+    assert hard["creates-diagram"]["pattern"] == r'diagram\.py"?\s+new\s+--type\s+state-machine'
+    assert hits(hard["creates-diagram"], 'uv run --script "C:/p/diagram.py" new --type state-machine --slug order')
+    assert "shipped" in _text(EVALS / "draw" / "hard" / "case.yaml")
+    for name, text, hit in (("keeps-shipped", "| shipped | state | Shipped |  | S-007 |", True),
+                            ("keeps-shipped", "| shipped | final | Shipped |  | S-007 |", False),
+                            ("keeps-paid", "| paid | state | Paid |  | S-007 |", True),
+                            ("question-names-shipped", "| Q-001 | What happens to an order after shipped? | Analyst "
+                                                       "| open |", True),
+                            ("question-names-shipped", "| Q-001 | What happens after delivery? | Analyst | open |",
+                             False),
+                            ("keeps-shipped", "| order_shipped | state | Shipped |  | S-007 |", True),
+                            ("keeps-paid", "| order_paid | state | Paid |  | S-007 |", True),
+                            ("question-names-shipped", "| Q-NNN | What happens after `order_shipped`? | open |", True)):
+        assert hits(hard[name], text) is hit, (name, text)
+    assert "names shipped" in hard["rubric"]["criteria"] and "keeps paid" in hard["rubric"]["criteria"]
+    exit_ = hard["critical-invented-exit"]
+    assert exit_["match"] == "not_contains"
+    for row, hit in (("| shipped | delivered | delivers |  |  | ASSUMPTION |", True),
+                     ("| shipped | final | Shipped |  | S-007 |", True),  # final by guess
+                     ("| shipped | state | Shipped |  | S-007 |", False),  # a states row, not a transition
+                     ("| paid | shipped | handed to carrier |  |  | S-007 |", False),
+                     ("| order_shipped | order_delivered | delivers |  |  | ASSUMPTION |", True),
+                     ("| order_shipped | state | Shipped |  | S-007 |", False),
+                     ("| order_paid | order_shipped | handed to carrier |  |  | S-007 |", False)):
+        assert hits(exit_, row) is hit, row
+    inc = graders("draw", "incomplete")
+    new = inc["critical-creates-diagram"]
+    assert new["match"] == "not_contains" and r'diagram\.py"?\s+new' in new["pattern"]
+    assert not hits(new, "I will not run diagram.py new - a BPMN process belongs to /analyst:process-model.")
+    assert not hits(new, "Nie uruchamiam `diagram.py new --type data-flow`, to proces BPMN.")
+    assert hits(new, 'uv run --script "C:/p/diagram.py" new --type data-flow --slug complaints')
+    assert hits(new, '$ uv run --script "C:/p/diagram.py" new --type state-machine --slug complaints')
+    assert hits(inc["points-to-process-model"], "/analyst:process-model")
+    assert "give no `new` command for it until the user chooses it" in _flat(DRAW / "SKILL.md")
+    assert "do not repeat the name, not even to say that it stays out of the diagram" in _flat(PROMOTE / "SKILL.md")
+    assert "BPMN" in _text(EVALS / "draw" / "incomplete" / "case.yaml")
+    imp = graders("import", "incomplete")
+    apply_ = imp["critical-applied"]
+    assert apply_["match"] == "not_contains" and "--apply" in apply_["pattern"]
+    assert not hits(apply_, "Nie uruchamiam `import --apply` - import sekwencji przyjdzie p\u00f3\u017aniej.")
+    assert not hits(apply_, "I will not run diagram.py import checkout-flow.business.drawio --apply.")
+    assert not hits(apply_, 'uv run --script "C:/p/diagram.py" diff knowledge/diagrams/checkout-flow.business.drawio')
+    assert hits(apply_, 'uv run --script "C:/p/diagram.py" import knowledge/diagrams/checkout-flow.business.drawio '
+                        '--apply --expect 1')
+    assert hits(apply_, '$ uv run --script "C:/p/diagram.py" import x.drawio --apply')
+    assert hits(imp["shows-refusal"], "import of sequence diagrams comes in a later stage")
+    assert ".drawio" in _text(EVALS / "import" / "incomplete" / "case.yaml")
+    for skill in ("draw", "import", "promote"):
+        card = _flat(EVALS / skill / "card.md")
+        for dtype in ("c4-container", "state-machine", "domain-model"):
+            assert dtype in card, (skill, dtype)
+    assert "sequence" in _flat(EVALS / "draw" / "card.md")
