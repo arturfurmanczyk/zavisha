@@ -231,10 +231,12 @@ def test_arch_diagram_accepts_generated_section(tmp_path):
     # the tables change and the check has not run again: the generated section is stale
     text = path.read_text(encoding="utf-8").replace("| Web shop |", "| Storefront |")
     path.write_text(text, encoding="utf-8", newline="\n")
+    # under `suggested` (no config) diagram.section-current carries the warning alone (final review, Minor 1)
+    assert [r.status for r in _arch_diagram(path, tmp_path)] == [CheckStatus.PASSED]
+    assert _current(path, tmp_path)[0].status is CheckStatus.UNVERIFIED
+    _config(tmp_path, "required")  # a warning: diagram.section-current is the one that fails it
     [stale] = _arch_diagram(path, tmp_path)
     assert stale.status is CheckStatus.UNVERIFIED and "run the check" in stale.message
-    _config(tmp_path, "required")  # a warning still: diagram.section-current is the one that fails it
-    assert [r.status for r in _arch_diagram(path, tmp_path)] == [CheckStatus.UNVERIFIED]
     assert _current(path, tmp_path)[0].status is CheckStatus.FAILED
     dh.render_host(path, tmp_path)
     assert [r.status for r in _arch_diagram(path, tmp_path)] == [CheckStatus.PASSED]
@@ -261,6 +263,8 @@ def test_new_concept_with_containers_and_no_relations_warns(tmp_path):
     assert dh.NO_DATA in _section(path.read_text(encoding="utf-8"), "diagram")
     [warning] = _arch_diagram(path, tmp_path)
     assert warning.status is CheckStatus.UNVERIFIED and "not drawn yet" in warning.message
+    _config(tmp_path, "off")  # nothing diagram-related is reported
+    assert [r.status for r in _arch_diagram(path, tmp_path)] == [CheckStatus.PASSED]
 
 
 def test_hand_written_section_with_relations_waits_for_the_render(tmp_path):
@@ -291,6 +295,10 @@ def test_not_drawn_section_is_a_warning(tmp_path):
     results = dh.render_host(path, tmp_path)  # suggested: the model finding is a warning, the diagram not drawn
     assert not _failed(results) and "diagram.kind" in {r.check_id for r in results}
     assert dh.NOT_DRAWN in _section(path.read_text(encoding="utf-8"), "diagram")
+    # suggested: diagram.section-current carries the warning alone (final review, Minor 1)
+    assert [r.status for r in _arch_diagram(path, tmp_path)] == [CheckStatus.PASSED]
+    assert [r.status for r in _current(path, tmp_path)] == [CheckStatus.UNVERIFIED]
+    _config(tmp_path, "required")
     [warning] = _arch_diagram(path, tmp_path)
     assert warning.status is CheckStatus.UNVERIFIED and "not drawn" in warning.message
 

@@ -330,6 +330,24 @@ def test_proc_refused(tmp_path, capsys):
         assert model.read_bytes() == before
 
 
+def test_proc_drawio_without_marker_refused_by_location(tmp_path, capsys):
+    """A `PROC-NNN.drawio` whose every marker is lost (draw.io rebuilt it) is still found by its place and name
+    next to `PROC-NNN-model.md`, and still refused: the flow table is its source."""
+    model = tp._model(tmp_path)
+    assert not td._failed(dh.render_host(model, tmp_path))
+    _, drawio = tp._files(model)
+    text = re.sub(r' zavisha-host="[^"]*"', "", drawio.read_text(encoding="utf-8"))  # the <mxfile> marker
+    drawio.write_text(re.sub(r'<diagram id="zavisha-host:[^"]*"', '<diagram id="page-1"', text),  # the page one
+                      encoding="utf-8")
+    assert "zavisha-host" not in drawio.read_text(encoding="utf-8")
+    assert dhi.file_marker(drawio, tmp_path) is None
+    assert dhi.host_of(drawio, tmp_path) == (model, "process")
+    before = model.read_bytes()
+    code, out = _run(tmp_path, capsys, "import", str(drawio), "--apply")
+    assert code == 1 and "flow table" in out, out
+    assert model.read_bytes() == before
+
+
 def test_interface_sequence_refused(tmp_path, capsys):
     f = tmp_path / "knowledge" / "architecture" / "interfaces" / "pay.business.mmd"
     f.parent.mkdir(parents=True)
@@ -596,3 +614,32 @@ def test_listed_changes_name_the_imported_file(tmp_path, capsys):
     drawio.write_text(text.replace(edge.group(0), ""), encoding="utf-8")
     code, out = _run(tmp_path, capsys, "import", str(drawio), "--apply")
     assert code == 0 and "delete shop.tech.drawio" in out, out
+
+
+def test_new_relation_source_is_a_warning_and_redraws(tmp_path, capsys, monkeypatch):
+    """Final review I1. A new concept relation written by an import carries `Source: EDIT-NNN`: `arch.source` is a
+    warning (replace it with a source before approval), never FAILED, so `architect_check.py` still redraws."""
+    monkeypatch.setattr(dh, "_renderer", lambda root: None)
+    path = _concept(tmp_path)
+    for folder in ("shop", "db"):
+        (tmp_path / "src" / folder).mkdir(parents=True, exist_ok=True)
+    spec = importlib.util.spec_from_file_location("architect_check_i1",
+                                                  REPO / "plugins" / "architect" / "scripts" / "architect_check.py")
+    architect = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(architect)
+    assert not [r for r in architect.run(tmp_path, [path]) if r.status is CheckStatus.FAILED]
+    mmd = path.parent / "shop.business.mmd"
+    _edit(mmd, '  CNT-001 -->|"Takes payment"| ACT-002\n',
+          '  CNT-001 -->|"Takes payment"| ACT-002\n  ACT-002 -->|"Confirms payment"| CNT-001\n')
+    code, out = _run(tmp_path, capsys, "import", str(mmd), "--apply", "--by", "architect")
+    assert code == 0, out
+    assert "EDIT-001" in _row(path, "Confirms payment")
+    results = architect.run(tmp_path, [path])
+    assert not [r for r in results if r.status is CheckStatus.FAILED], [r for r in results
+                                                                       if r.status is CheckStatus.FAILED]
+    source = [r for r in results if r.check_id == "arch.source"]
+    assert [r.status for r in source] == [CheckStatus.UNVERIFIED]
+    assert "EDIT-001" in source[0].message and "ASSUMPTION" in source[0].message
+    current = [r for r in results if r.check_id == dh.SECTION_CHECK]
+    assert [r.status for r in current] == [CheckStatus.PASSED], current
+    assert "Confirms payment" in (path.parent / "shop.tech.mmd").read_text(encoding="utf-8")

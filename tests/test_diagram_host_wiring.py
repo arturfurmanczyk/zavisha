@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import test_diagram_host_concept as tc
 from zavisha_core import bpmn
 from zavisha_core import diagram_host as dh
 from zavisha_core.analysis_spec import create_artifact
@@ -123,12 +124,13 @@ def _ids(results: list[CheckResult], check_id: str) -> list[CheckResult]:
 
 # --- an old project -----------------------------------------------------------------------------------
 
-def old_project(root: Path) -> dict[str, Path]:
+def old_project(root: Path, approved: tuple[str, ...] = ()) -> dict[str, Path]:
     """A project as it stood before the diagram default sections: the gate fixture (knowledge templates and the
     OpenSpec project), no `diagrams` key, and host files in their old shape: `domain.md` without `relations` and the
     generated diagram sections, an as-is without `data-flows`/`boundaries`/`diagram`, a solution concept with a
     hand-written diagram, an interface spec without `participants`/`flow`/`diagram`, a process model whose Source
-    column is empty (with its BPMN, as `process_model.py` wrote it). Committed to git."""
+    column is empty (with its BPMN, as `process_model.py` wrote it). The files named in `approved` (keys of the
+    returned dict) are approved by Ann. Committed to git."""
     shutil.copytree(KNOWLEDGE, root / "knowledge")
     shutil.copytree(OPENSPEC, root / "openspec")
     _config(root)
@@ -146,11 +148,15 @@ def old_project(root: Path) -> dict[str, Path]:
                                   HAND_WRITTEN))
     interface, _ = create_arch_artifact(root, "interface-spec", ARCHITECTURE, TODAY, slug="payments")
     _edit(interface, lambda t: _drop(t, "participants", "flow", "diagram"))
+    files = {"domain": domain, "proc": proc, "asis": asis, "concept": concept, "interface": interface}
+    for name in approved:
+        _edit(files[name], lambda t: t.replace("status: draft", "status: approved\nverified_by: Ann", 1)
+              .replace("owner: TBD", "owner: Ann", 1).replace("sources: []", 'sources: ["interview"]', 1))
     _fresh(root)
     _git(root, "init", "-b", "main")
     _git(root, "add", "-A")
     _git(root, "commit", "-m", "old project")
-    return {"domain": domain, "proc": proc, "asis": asis, "concept": concept, "interface": interface}
+    return files
 
 
 def _open(results: list[CheckResult]) -> set[tuple[str, str, str]]:
@@ -191,6 +197,76 @@ def test_old_project_passes_gates(tmp_path):
     assert "<!-- section: state-diagrams -->" in files["domain"].read_text(encoding="utf-8")
     assert files["concept"].read_text(encoding="utf-8").count(HAND_WRITTEN) == 1  # kept byte for byte
     assert _open(run_b1(root, None, None, today=TODAY)) == {(SECTION, warn, "shop.md")}
+
+
+def test_old_project_approved_hosts_not_redrawn(tmp_path):
+    """Final review C1. An approved host is never rewritten: not the file, not its generated files. The check
+    scripts report `diagram.render` as a warning instead, `diagram.section-current` keeps its usual warning, and
+    B1 still passes `b1.version-bump` (an approved version changed without a new version)."""
+    root = tmp_path / "p"
+    approved = ("domain", "asis", "interface")
+    files = old_project(root, approved)
+    before = {name: files[name].read_bytes() for name in approved}
+    listed = set(root.rglob("*"))
+    warn = "unverified"
+    assert not _bad(run_b1(root, None, None, today=TODAY))
+    analyst, architect = _cli("analyst"), _cli("architect")
+    domain = analyst.run(root, [files["domain"]])
+    assert not _bad(domain)
+    assert _open(domain) == {("diagram.render", warn, "domain.md"), (SECTION, warn, "domain.md")}
+    assert "is approved: make a new draft version" in _ids(domain, "diagram.render")[0].message
+    found = _open(architect.run(root))
+    assert {("diagram.render", warn, "as-is.md"), ("diagram.render", warn, "payments.md"),
+            (SECTION, warn, "as-is.md"), (SECTION, warn, "payments.md")} <= found
+    assert not {f for f in found if f[0] == "diagram.render" and f[2] not in ("as-is.md", "payments.md")}
+    for name in approved:
+        assert files[name].read_bytes() == before[name], name
+    new = {p for p in set(root.rglob("*")) - listed if p.is_file()}
+    assert not [p for p in new if p.name.startswith(("domain", "as-is", "payments"))], new
+    assert not (root / "knowledge" / "domain-diagrams").exists()
+    after = run_b1(root, None, None, today=TODAY)
+    assert not _bad(after), _bad(after)
+    bumps = {Path(r.location).name: r for r in _ids(after, "b1.version-bump")}
+    for name in ("domain.md", "as-is.md", "payments.md"):
+        assert bumps[name].status is CheckStatus.PASSED and "approved 0.1 unchanged" in bumps[name].message, name
+
+
+def test_approved_host_under_off_reports_nothing(tmp_path):
+    """Under `diagrams.sections: off` an approved host gives no drawing result at all."""
+    root = tmp_path / "p"
+    files = old_project(root, ("domain",))
+    _config(root, "off")
+    before = files["domain"].read_bytes()
+    assert dh.render_host(files["domain"], root) == []
+    assert files["domain"].read_bytes() == before
+
+
+@pytest.mark.parametrize("stale", ["tables changed", "not drawn"])
+def test_stale_generated_concept_section_keeps_the_gate_passed(tmp_path, stale):
+    """Final review, Minor 1. Under `suggested` a stale or not-drawn generated concept section is reported by the
+    advisory `diagram.section-current` alone: `arch.diagram` adds no warning, so the gate state is `passed`."""
+    root = tmp_path / "p"
+    files = old_project(root)
+    files["concept"].unlink()  # the concept of test_diagram_host_concept, drawn from its tables
+    concept = tc._concept(root)
+    for folder in ("shop", "db"):
+        (root / "src" / folder).mkdir(parents=True, exist_ok=True)
+    assert not _bad(dh.render_host(concept, root))
+    _edit(concept, lambda t: t.replace("owner: TBD", "owner: Ann", 1).replace("sources: []", 'sources: ["interview"]', 1)
+          .replace("review_by: 2026-07-01", "review_by: 2099-01-01"))
+    if stale == "tables changed":  # the tables change and the check script has not drawn them again
+        _edit(concept, lambda t: t.replace("| Web shop |", "| Storefront |", 1))
+    else:  # the body the check script writes when the tables do not make a valid diagram
+        body = dh._section_body("diagram", [], [])[:-1] + f"\n{dh.NOT_DRAWN}\n\n"
+        _edit(concept, lambda t: _set(t, "diagram", body))
+    assert dh.generated_current(dh.parse_artifact(concept), root, "diagram") is False
+    os.utime(concept, (time.time() - 3600, time.time() - 3600))
+    gate = run_gate(root, concept, "short")
+    assert not _bad(gate), _bad(gate)
+    assert [r.status for r in _ids(gate, SECTION)] == [CheckStatus.UNVERIFIED]
+    assert [r.status for r in _ids(gate, "arch.diagram")] == [CheckStatus.PASSED]
+    rel = concept.resolve().relative_to(root.resolve()).as_posix()
+    assert _gate_state(root, rel, False, concept.read_bytes())[0] == "passed"
 
 
 def test_old_project_hosts_approve_after_gate(tmp_path):

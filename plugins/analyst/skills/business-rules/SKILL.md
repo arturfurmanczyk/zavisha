@@ -106,7 +106,8 @@ name, into the generated `state-diagrams` section, and the files `knowledge/doma
 `/diagram:import` (a renamed state is renamed in every row of that object). `diagram.section-current` says the
 section or the files differ from the table: run the check again. It is a warning when `diagrams.sections`
 is `suggested` (the default, also when the key is missing) and does not block approval; under `required` it fails;
-under `off` nothing is drawn or reported. An object with no transitions yet is not drawn (`No data yet.`).
+under `off` nothing is drawn or reported. An object with no transitions yet is simply not drawn; the section
+says `No data yet.` only when no object has transitions.
 `diagram.render-unimported` says a `.drawio` holds hand edits that are not in the table yet and nothing was
 drawn: offer `/diagram:import` for that file; never delete it yourself.
 

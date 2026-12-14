@@ -27,6 +27,8 @@ The changed skills await a paid evaluation series and the owner's attestations; 
 
 - The six host skills, `/diagram:setup`, `/diagram:import` and `/zavisha:doctor` describe the diagram sections; the host templates have the new tables and sections. An old project (no `diagrams.sections`, host files without the new sections) passes every gate it passed before; the new findings are warnings.
 - `arch.diagram` accepts the generated diagram section of a solution concept (two blocks) and keeps its old rule only for a hand-written section.
+- An approved host file is never redrawn: when its section or generated files would change, the check script writes nothing and reports `diagram.render` as a warning (make a new draft version to redraw it), so an approved old `domain.md`, as-is or interface spec keeps passing B1's `b1.version-bump`.
+- `arch.source` accepts `Source: EDIT-NNN` (a row a diagram import wrote into an as-is or a solution concept) as a warning instead of a failure: the check script still redraws the diagram, and the warning holds back approval until the source is replaced.
 - The diagram import modules of release 1.9.2 gain the host pieces: `drawio_marker` and the page marker in `diagram_read_drawio`, the host marker in `diagram_view`, `initial_as_edges` in `diagram_rows`, and the `edits.md` register helpers in `diagram_apply`, shared by `apply_difference` and the host import (`diagram_host_import.py`).
 - Eval cases for the changed skills (a host with data that must be drawn, one that must not pass silently); in `business-rules/hard-state-dead-end` the grader of a delete command is no longer critical (a line offering the user an optional discard command matched it), and the rubric judges a deletion.
 

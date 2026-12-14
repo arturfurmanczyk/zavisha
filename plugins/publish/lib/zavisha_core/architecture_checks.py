@@ -33,6 +33,7 @@ SECRET_VALUE_RE = re.compile(r"""(?i)(api[_-]?key|secret|password|token)["']?\s*
 _VARIABLE_REF_RE = re.compile(r"\$\{[^}]+\}|\$[A-Z_][A-Z0-9_]*|<[^<>]*>|\{\{[^}]*\}\}")
 HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 _SOURCE_ID_RE = re.compile(r"\b(?:S|INT|ADR)-\d+\b")
+_EDIT_ID_RE = re.compile(r"\bEDIT-\d+\b")  # a row written by a diagram import (`diagram/edits.md`)
 _ASSUMPTION_RE = re.compile(r"\bASSUMPTION\b")
 _ASSUMPTION_ID_RE = re.compile(r"\bA-\d+\b")
 _FILE_REF_RE = re.compile(r'^(?P<path>[^<>|*?"]*?[./\\][^<>|*?"]*?):(?P<start>\d+)(?:-(?P<end>\d+))?$')
@@ -167,10 +168,20 @@ def _valid_source(text: str) -> bool:
 
 
 def _sources(rows: list, path: Path) -> list[CheckResult]:
+    """`arch.source`: every row names a source. A row a diagram import wrote (`EDIT-NNN`) is a warning
+    (UNVERIFIED), not FAILED: the check scripts keep drawing, and the warning holds back approval until the
+    source is replaced."""
     bad = []
     for row in rows:
         cell = _source_cell(row)
-        if cell is not None and not _valid_source(cell[1]):
+        if cell is None or _valid_source(cell[1]):
+            continue
+        edit = _EDIT_ID_RE.search(cell[1])
+        if edit and not _ASSUMPTION_RE.search(cell[1]):
+            bad.append(_r("arch.source", CheckStatus.UNVERIFIED,
+                          f"row from a diagram edit {edit.group(0)}; replace with a source (S-NNN, INT-NNN, "
+                          "ADR-NNN) or ASSUMPTION with A-NNN", _loc(row)))
+        else:
             bad.append(_r("arch.source", CheckStatus.FAILED,
                           f"{cell[0]} '{cell[1]}' is not S-NNN, INT-NNN, ADR-NNN, a code reference "
                           "or ASSUMPTION with A-NNN", _loc(row)))
@@ -204,21 +215,27 @@ def _ref_defined(art: Artifact, atype, root: Path) -> list[CheckResult]:
 
 def _solution_concept(art: Artifact, root: Path, rows: list) -> list[CheckResult]:
     """`arch.diagram`. A section generated from the tables (`diagram_host.is_generated`) passes when it is current
-    and draws the containers; a warning when it is stale (`diagram.section-current` fails it under `required`), not
-    drawn, or when containers are listed with no relations (nothing drawn yet). A hand-written section on a concept
-    with relations is a warning (the check script replaces it, unless `diagrams.sections: off`); otherwise it keeps
-    the old rule: exactly one Mermaid block, every container in it. Under `off` a generated section passes with no
-    warning (nothing diagram-related is reported)."""
+    and draws the containers; a warning when containers are listed with no relations (nothing drawn yet). A stale
+    or not-drawn generated section is a warning only under `required` (`diagram.section-current` fails it there);
+    under `suggested` it passes, the advisory `diagram.section-current` warning carries it alone, so approval is
+    not held back. A hand-written section on a concept with relations is a warning (the check script replaces it,
+    unless `diagrams.sections: off`); otherwise it keeps the old rule: exactly one Mermaid block, every container in
+    it. Under `off` a generated section passes with no warning (nothing diagram-related is reported)."""
     containers = [r for r in rows if r.section == "containers" and re.fullmatch(r"CNT-\d+", r.cells[0].strip())]
     relations = [r for r in rows if r.section == "relations"]
     current = generated_current(art, root, "diagram")
     if current is not None:
+        mode = sections_mode(root)
+        if mode == "off":  # nothing diagram-related is reported
+            return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables",
+                       art.path)]
+        if mode != "required" and (not current or NOT_DRAWN in art.sections.get("diagram", "")):
+            # stale or not drawn: the advisory diagram.section-current carries the warning alone
+            return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables; "
+                       "diagram.section-current says whether it is current", art.path)]
         if not current:
             return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the generated diagram section differs from the "
                        "tables; run the check script to draw it again", art.path)]
-        if sections_mode(root) == "off":  # nothing diagram-related is reported
-            return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables",
-                       art.path)]
         if NOT_DRAWN in art.sections.get("diagram", ""):
             return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the diagram is not drawn: the tables do not make a "
                        "valid diagram yet; see the diagram check results", art.path)]

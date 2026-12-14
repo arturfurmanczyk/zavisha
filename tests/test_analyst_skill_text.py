@@ -430,6 +430,9 @@ def test_domain_glossary_asks_before_writing_an_inferred_relation():
 def test_business_rules_draws_one_state_diagram_per_object():
     flat = _flat("business-rules")
     assert "one state diagram per `Object`" in flat
+    # final review, Minor 6: an object without rows is absent; `No data yet.` only when no object has transitions
+    assert "An object with no transitions yet is simply not drawn" in flat
+    assert "says `No data yet.` only when no object has transitions" in flat
 
 
 @pytest.mark.parametrize("name", sorted(ANALYST_HOSTS))

@@ -146,9 +146,11 @@ frames) and writes the generated `diagram` section and the files `as-is.business
 `as-is.tech.mmd|drawio` next to the file (plus PNG and SVG pictures when `diagrams.pictures` is on). An integration
 whose `From` or `To` is not a `SYS-` or `SRC-` id (for example "no data") is not drawn. With no integrations yet
 the section says `No data yet.` Never edit the diagram by hand: change the tables and run the check again, or edit
-the `.drawio` in draw.io and bring the edit back with `/diagram:import` (a new arrow becomes a new `IF-` row with its
-`data-flows` row and `Source: EDIT-NNN`; a `see SYS-NNN` system is renamed in `knowledge/architecture.md`, not
-here). Read its rows this way:
+the `.drawio` in draw.io and bring the edit back with `/diagram:import` (a new arrow becomes a new `IF-` row with
+`Source: EDIT-NNN`, plus a `data-flows` row only when the arrow carries data or a personal value; a `see SYS-NNN`
+system is renamed in `knowledge/architecture.md`, not here). A row with `Source: EDIT-NNN` passes with a warning
+(`arch.source`, `unverified`) until its source is replaced with `S-NNN`, `INT-NNN`, `ADR-NNN` or `ASSUMPTION`: the
+diagram is still drawn, but the warning holds back approval. Read its rows this way:
 
 - `diagram.section-current`: the section or the files differ from the tables; run the check again. A warning when
   `diagrams.sections` is `suggested` (the default, also when the key is missing) that does not block approval; under

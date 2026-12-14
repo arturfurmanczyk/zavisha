@@ -404,7 +404,9 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     `suggested` it is reported as a warning (UNVERIFIED), so an old host that passed its gates still does. The
     adapter's own checks stay FAILED. Pictures are exported only for generated files that changed or whose
     pictures are missing. Nothing is written either when an importable `.drawio` holds edits never imported
-    (`diagram.render-unimported`, FAILED under `required`, a warning under `suggested`)."""
+    (`diagram.render-unimported`, FAILED under `required`, a warning under `suggested`), nor for an approved host
+    (`status: approved`) whose file or generated files would change: `diagram.render` is a warning (UNVERIFIED) and
+    the redraw waits for a new draft version, so B1's `b1.version-bump` keeps passing."""
     path, root = Path(path), Path(root)
     mode = sections_mode(root)
     if mode == "off":
@@ -429,6 +431,10 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
                                   "yet; bring them back with /diagram:import (or delete the file to discard them); "
                                   "nothing written", p) for p in refused]
     changed = [p for p, content in files.items() if _read_lf(p) != content]
+    rewrites = bool(changed) or new_text != path.read_bytes().decode("utf-8")
+    if rewrites and art.meta.get("status") == "approved":  # an approved file changes only in a new draft version
+        return results + [_result("diagram.render", CheckStatus.UNVERIFIED, f"{path.name} is approved: make a new "
+                                  "draft version to redraw its diagram; nothing written", path)]
     for target in changed:
         target.parent.mkdir(parents=True, exist_ok=True)
         _atomic_write(target, files[target])

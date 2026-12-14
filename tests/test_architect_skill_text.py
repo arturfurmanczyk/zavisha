@@ -265,6 +265,19 @@ def test_solution_concept_variant_a_keeps_a_hand_written_diagram_until_confirmed
     assert "Never write a Mermaid block in the `diagram` section yourself" in flat
 
 
+@pytest.mark.parametrize("name", ["as-is-architecture", "solution-concept"])
+def test_imported_edit_row_passes_with_a_warning(name):  # final review I1
+    flat = _flat(name)
+    assert "A row with `Source: EDIT-NNN` passes with a warning (`arch.source`, `unverified`)" in flat
+    assert "until its source is replaced" in flat and "the diagram is still drawn" in flat
+
+
+def test_as_is_new_arrow_gets_a_data_flow_only_with_data():  # final review, Minor 7
+    flat = _flat("as-is-architecture")
+    assert "plus a `data-flows` row only when the arrow carries data or a personal value" in flat
+    assert "with its `data-flows` row and" not in flat
+
+
 def test_as_is_boundary_crossing_needs_a_data_flow():
     flat = _flat("as-is-architecture")
     assert "`diagram.boundary-crossing`" in flat

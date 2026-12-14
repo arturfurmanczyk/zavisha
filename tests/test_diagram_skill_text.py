@@ -581,6 +581,10 @@ def test_import_writes_back_into_host_tables():
     assert "its plugin must be installed" in flat
     zero = flat[flat.index("`0 change(s) to write`"):][:600]
     assert ".mmd" in zero and "lost" in zero
+    # final review, Minor 5 and I1: every written change is in edits.md; an EDIT row passes arch.source with a warning
+    assert "Every written change (a rename, a label edit, a new row) gets its own `EDIT-NNN` entry" in flat
+    assert "a cell changed in place keeps the Source it had" in flat
+    assert "passes such a row with a warning (`arch.source`, `unverified`) until its source is replaced" in flat
 
 
 def test_parent_design_points_default_sections_to_stage_4():

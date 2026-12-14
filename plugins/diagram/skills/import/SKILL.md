@@ -133,7 +133,9 @@ Every new row has `Source: EDIT-NNN`, and `knowledge/diagrams/edits.md` lists it
 By`). An edit is a hand change, not evidence. When the user names the document or interview that states the new
 box or arrow, read it and, if it says so, replace `EDIT-NNN` in that row with the reference (`S-002#page-4`,
 `INT-001@00:12:40`) with the Edit tool; `ASSUMPTION` when the user states the fact in the conversation.
-Otherwise the row stays `EDIT-NNN`. Never invent a reference, never delete a row of `edits.md`, and never write
+Otherwise the row stays `EDIT-NNN`. In an as-is or a solution concept, `architect_check.py` passes such a row
+with a warning (`arch.source`, `unverified`) until its source is replaced: the diagram is still drawn, and the
+warning holds back approval. Never invent a reference, never delete a row of `edits.md`, and never write
 a personal name into a table or a label: an imported label with a person's name becomes the role.
 
 ## 6. Render and check
@@ -205,6 +207,10 @@ then one line per change, `write: ...` or `not written: ...`. Where each change 
   `Source: EDIT-NNN`; a box whose fact lives outside the host (a new system, a new glossary term) is listed.
 - A removed or reconnected arrow, a box moved into another group and any other group change are listed, never
   written: import deletes nothing from a host table.
+
+Every written change (a rename, a label edit, a new row) gets its own `EDIT-NNN` entry in
+`knowledge/diagrams/edits.md`. Only a new row carries that `EDIT-NNN` as its `Source`; a cell changed in place keeps
+the Source it had.
 
 When nothing is to be written (`0 change(s) to write`), ask nothing and stop: a listed edit in a `.drawio` is not
 lost, the check keeps that file (`diagram.render-unimported`) until the tables show the change or the user deletes

@@ -111,7 +111,9 @@ the actors and the relations as a C4 container diagram and writes the generated 
 `<slug>.business.mmd|drawio` and `<slug>.tech.mmd|drawio` (plus PNG and SVG pictures when `diagrams.pictures` is
 on). Never edit the diagram by hand: change the tables and run the check again, or edit the `.drawio` in draw.io and
 bring the edit back with `/diagram:import` (a renamed container or actor is renamed in its row; a new arrow becomes a
-new `relations` row with `Source: EDIT-NNN`). Read its rows this way:
+new `relations` row with `Source: EDIT-NNN`). A row with `Source: EDIT-NNN` passes with a warning (`arch.source`,
+`unverified`) until its source is replaced with `S-NNN`, `INT-NNN`, `ADR-NNN` or `ASSUMPTION`: the diagram is still
+drawn, but the warning holds back approval. Read its rows this way:
 
 - `diagram.section-current`: the section or the files differ from the tables, or a hand-written diagram is kept
   (see above); run the check again. A warning when `diagrams.sections` is `suggested` (the default, also when the key
