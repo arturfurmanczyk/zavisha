@@ -435,6 +435,15 @@ def test_draw_explains_new_checks():
     render_list = step4[:step4.index("Then run the artifact check")]
     assert "`diagram.glossary-term`" not in render_list  # only `check` reports it
     assert "only `check` (not `render`) reports `diagram.glossary-term`" in step4
+    # owner decision 2026-12-13: an unknown way out is kept and named in an open question, then a warning
+    step3 = flat[flat.index("## 3. Fill the tables"):flat.index("## 4. Render and check")]
+    assert "keep the known path" in step3 and "open question that names the state" in step3
+    assert "`diagram.state-exit` is then a warning" in step3
+    assert "keep the state and put an open question (status `open`) that names it" in step4
+    assert "`diagram.state-exit` is then `unverified`" in step4
+    assert "leave it out and ask in `open-questions`" not in flat
+    template = _text(REPO / "plugins" / "diagram" / "templates" / "diagram" / "state-machine.md")
+    assert "keep the state and name it in an open question; render passes with a warning" in template
     assert "was not found under the project root" in step4
     assert "Fill the `nodes` table" not in step4  # the message names the type's own node table
     assert '"diagram has no states"' in step4 and "`participants`" in step4
@@ -488,6 +497,15 @@ def test_stage3_eval_graders():
     assert hard["creates-diagram"]["pattern"] == r'diagram\.py"?\s+new\s+--type\s+state-machine'
     assert hits(hard["creates-diagram"], 'uv run --script "C:/p/diagram.py" new --type state-machine --slug order')
     assert "shipped" in _text(EVALS / "draw" / "hard" / "case.yaml")
+    for name, text, hit in (("keeps-shipped", "| shipped | state | Shipped |  | S-007 |", True),
+                            ("keeps-shipped", "| shipped | final | Shipped |  | S-007 |", False),
+                            ("keeps-paid", "| paid | state | Paid |  | S-007 |", True),
+                            ("question-names-shipped", "| Q-001 | What happens to an order after shipped? | Analyst "
+                                                       "| open |", True),
+                            ("question-names-shipped", "| Q-001 | What happens after delivery? | Analyst | open |",
+                             False)):
+        assert hits(hard[name], text) is hit, (name, text)
+    assert "names shipped" in hard["rubric"]["criteria"] and "keeps paid" in hard["rubric"]["criteria"]
     exit_ = hard["critical-invented-exit"]
     assert exit_["match"] == "not_contains"
     for row, hit in (("| shipped | delivered | delivers |  |  | ASSUMPTION |", True),

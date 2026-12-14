@@ -183,9 +183,10 @@ Shared checks apply to every type as today, using the schema's table names in me
 - `diagram.state-initial`: exactly one state of kind `initial` (failed otherwise).
 - `diagram.state-reachable`: every state is reachable from the initial state (failed).
 - `diagram.state-exit`: every state that is not final has an outgoing transition; a final state has none (failed).
-  Unlike `domain.state-exit` there is no open-question exemption in stage 3: an honest unknown goes to
-  `open-questions` and the state is left out until the answer comes (builder's call; the diagram must not show a
-  dead end it cannot explain).
+  As in `domain.state-exit`, a dead end (a state that is not final with no way out, a self-loop alone included)
+  that an open row of the diagram's own `open-questions` names (by `Id` or `Name`) is a warning (`unverified`),
+  in the full tables and in the business view; render passes. A final state with an exit, an unreachable state and
+  the initial count are not exempted (owner decision, 2026-12-13; replaces "no open-question exemption").
 - `diagram.glossary-term` (warning): a concept whose `Term` is empty or not a `TERM-` id in the glossary of
   `knowledge/domain.md` (template `Example:` rows do not count). A project without `domain.md` gets the warning for
   every concept, because the parent spec says concepts come from the glossary.

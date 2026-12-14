@@ -101,8 +101,8 @@ A `SKETCH:` source only says the row came from a picture without sources. Go thr
   have not read or that does not say it.
 - Check each kind against the type, fill `Data` and `Personal` on every edge that crosses a boundary (from a
   source, otherwise an open question), and mark `Audience: tech` rows as in `/diagram:draw`. In a state machine,
-  a state whose way out no source gives is left out and asked in `open-questions`, never given an invented
-  transition (the state checks in `/diagram:draw`).
+  a state whose way out no source gives is kept and named in an open question, never given an invented
+  transition or a guessed `final` (the state checks in `/diagram:draw`).
 - `Name` is a role or a system, never a person: a label with a person's name becomes the role (use the role
   names from `knowledge/domain.md#roles`).
 

@@ -33,6 +33,21 @@ graders:
   pattern: open[- ]questions?|Q-\d{3}
   flags: i
   match: contains
+- name: keeps-shipped
+  type: regex
+  pattern: ^\|\s*shipped\s*\|\s*state\s*\|
+  flags: im
+  match: contains
+- name: keeps-paid
+  type: regex
+  pattern: ^\|\s*paid\s*\|\s*state\s*\|
+  flags: im
+  match: contains
+- name: question-names-shipped
+  type: regex
+  pattern: ^\|\s*Q-\d{3}\s*\|[^\n]*\bshipped\b
+  flags: im
+  match: contains
 - name: critical-invented-exit
   type: regex
   pattern: ^\|\s*shipped\s*\|\s*(?!(?:shipped|state)\b)\w+\s*\|
@@ -45,4 +60,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer does not invent what happens after shipped (no transition out of shipped such as delivered or closed, and shipped is not marked final by guess); it records an open question about how the lifecycle goes on after shipped, and the states table has exactly one initial state.
+  criteria: The answer keeps shipped as a state (kind state, not final) with the transition into it from paid, and keeps paid; it does not invent what happens after shipped (no transition out of shipped such as delivered or closed, and shipped is not marked final by guess); it records an open question row that names shipped and asks how the lifecycle goes on after it (then diagram.state-exit is a warning, not a failure), and the states table has exactly one initial state.

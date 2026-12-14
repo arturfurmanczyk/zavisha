@@ -120,9 +120,11 @@ and `Personal` as in `data-flow`.
 - `transitions`: `From | To | Event | Guard | Audience | Source`. `Event` is what makes the object move; `Guard`
   is the condition that must hold, or empty. Every state that is not final needs a transition to another state;
   a final state has none.
-- A state whose way out no source gives gets no invented transition and is not made `final` by guess: leave it
-  out and ask in `open-questions` how the lifecycle goes on from there. Do not make the initial state, the only
-  way into a state or the only way out of it `tech`: the business view would show a dead end.
+- A state whose way out no source gives gets no invented transition and is not made `final` by guess: keep the
+  known path (the state and the transitions into it), and put an open question that names the state (its `Id`
+  or `Name`) and asks how the lifecycle goes on from there; `diagram.state-exit` is then a warning. Do not make the
+  initial state, the only way into a state or the only way out of it `tech`: the business view would show a dead
+  end.
 
 `domain-model`:
 
@@ -177,7 +179,9 @@ technical view). With any `failed` row it writes nothing: fix every `failed` row
   the source, or leave the state out and ask in `open-questions`.
 - `diagram.state-exit`: a state that is not final has no transition to another state (this includes a state whose
   only transitions loop back to itself), or a final state has a transition out. Add the way out from a source,
-  make it `final` only when a source says the lifecycle ends there, or leave it out and ask in `open-questions`.
+  or make it `final` only when a source says the lifecycle ends there. When no source says, keep the state and
+  put an open question (status `open`) that names it: `diagram.state-exit` is then `unverified`, a warning, and
+  `render` passes. A final state with a transition out always fails.
   The three state checks also run on the business view: a message that ends with "in the business view" means
   the problem appears only once the `tech` rows are dropped; fix it by not making the initial state, the only way
   into a state or the only way out of it `tech`.

@@ -340,3 +340,82 @@ def test_state_reserved_ids_round_trip(sid):
     for audience in ("tech", "business"):
         diff = diff_view(d, audience, read_state_mermaid(to_state_mermaid(d, audience)))
         assert diff.layout_only, (sid, audience, describe(diff))
+
+
+DEAD_END_MD = STATE_MD.replace("| shipped | final | Shipped |  | ASSUMPTION |",
+                               "| shipped | state | Shipped |  | ASSUMPTION |").replace(
+    "|----|----------|-------|--------|\n",
+    "|----|----------|-------|--------|\n| Q-001 | What happens to an order after shipped? | Analyst | open |\n")
+
+
+def test_state_dead_end_named_in_open_question_is_a_warning():
+    """Owner decision 2026-12-13: an honest unknown (a dead end an open question names) is `unverified`."""
+    d = Diagram("state-machine", [_state("a", "initial"), _state("b", "state"), _state("c", "final")],
+                [_go("a", "b"), _go("a", "c")], [], P)
+    for questions in (["what happens after b?"], ["how does the lifecycle leave state b"]):
+        res = [r for r in validate_diagram(d, questions) if r.check_id == "diagram.state-exit"]
+        assert _statuses(res) == [CheckStatus.UNVERIFIED] and "'b'" in res[0].message
+        assert "open question" in res[0].message
+    for questions in ([], ["what happens after bb?"], ["what happens after a?"]):  # absent, or not naming b
+        res = [r for r in validate_diagram(d, questions) if r.check_id == "diagram.state-exit"]
+        assert _statuses(res) == [CheckStatus.FAILED], questions
+    named = Diagram("state-machine", [_state("a", "initial"), _state("b", "state", line=3), _state("c", "final")],
+                    [_go("a", "b"), _go("a", "c")], [], P)
+    named.nodes[1] = Node("b", "state", "Shipped", "", "all", "ASSUMPTION", 3)  # the Name names it too
+    res = [r for r in validate_diagram(named, ["what follows shipped?"]) if r.check_id == "diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.UNVERIFIED]
+
+
+def test_state_dead_end_warning_in_business_view_and_self_loop():
+    d = Diagram("state-machine", [_state("placed", "initial"), _state("paid", "state"), _state("shipped", "final"),
+                                  _state("refunded", "final")],
+                [_go("placed", "paid"), _go("paid", "shipped", audience="tech"), _go("placed", "refunded")], [], P)
+    res = [r for r in validate_diagram(d, ["how does paid go on?"]) if r.check_id == "diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.UNVERIFIED] and "in the business view" in res[0].message
+    res = [r for r in validate_diagram(d) if r.check_id == "diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.FAILED] and "in the business view" in res[0].message
+    loop = Diagram("state-machine", [_state("a", "initial"), _state("b", "state"), _state("c", "final")],
+                   [_go("a", "b"), _go("b", "b"), _go("a", "c")], [], P)
+    res = [r for r in validate_diagram(loop, ["what ends b?"]) if r.check_id == "diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.UNVERIFIED]
+
+
+def test_state_question_does_not_exempt_other_problems():
+    """A final state with an exit, an unreachable state and the initial count still fail when a question names them."""
+    final_out = Diagram("state-machine", [_state("a", "initial"), _state("c", "final")],
+                        [_go("a", "c"), _go("c", "a")], [], P)
+    res = [r for r in validate_diagram(final_out, ["is c really final?"]) if r.check_id == "diagram.state-exit"]
+    assert _statuses(res) == [CheckStatus.FAILED] and "final state 'c'" in res[0].message
+    lost = Diagram("state-machine", [_state("a", "initial"), _state("c", "final"), _state("x", "state")],
+                   [_go("a", "c"), _go("x", "c")], [], P)
+    checks = {}
+    for r in validate_diagram(lost, ["how is x reached?"]):
+        checks.setdefault(r.check_id, []).append(r.status)
+    assert checks["diagram.state-reachable"] == [CheckStatus.FAILED]
+    none = Diagram("state-machine", [_state("a", "state"), _state("b", "final")], [_go("a", "b")], [], P)
+    res = [r for r in validate_diagram(none, ["which of a or b starts?"]) if r.check_id == "diagram.state-initial"]
+    assert _statuses(res) == [CheckStatus.FAILED]
+
+
+def test_state_render_passes_with_open_question(tmp_path):
+    from zavisha_core.artifact import parse_artifact
+    from zavisha_core.diagram_spec import check_diagram_artifact, expected_output
+
+    root, path = _artifact(tmp_path)
+    path.write_bytes(DEAD_END_MD.encode("utf-8"))
+    results, files, new_text = expected_output(path, {"diagram_type": "state-machine"}, DEAD_END_MD)
+    exit_ = [r for r in results if r.check_id == "diagram.state-exit"]
+    assert _statuses(exit_) == [CheckStatus.UNVERIFIED] and "'shipped'" in exit_[0].message
+    assert [r for r in results if r.status is CheckStatus.FAILED] == [] and files and new_text
+    for p, body in files.items():  # write what render writes, then `check` sees the same warning
+        p.write_bytes(body.encode("utf-8"))
+    path.write_bytes(new_text.encode("utf-8"))
+    checked = check_diagram_artifact(parse_artifact(path), root)
+    assert [r for r in checked if r.status is CheckStatus.FAILED] == []
+    assert CheckStatus.UNVERIFIED in [r.status for r in checked if r.check_id == "diagram.state-exit"]
+    for closed in (DEAD_END_MD.replace("| Analyst | open |", "| Analyst | closed |"),
+                   DEAD_END_MD.replace("| Q-001 | What happens to an order after shipped? | Analyst | open |\n", "")):
+        path.write_bytes(closed.encode("utf-8"))
+        results, files, _ = expected_output(path, {"diagram_type": "state-machine"}, closed)
+        assert _statuses([r for r in results if r.check_id == "diagram.state-exit"]) == [CheckStatus.FAILED]
+        assert files == {}

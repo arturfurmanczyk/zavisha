@@ -19,7 +19,7 @@ Status: draft. Agents write drafts only; a human approves. Mark anything unverif
 <!-- section: states -->
 ## States
 
-One row per state of the object. Id: unique, starts with a letter (letters, digits and `_` only, no `-`). Kind: initial (the one state the lifecycle starts in; exactly one), state, or final (a state the lifecycle ends in). Name: what the box shows. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. A state whose way out the sources do not give goes to Open questions, not into the table. Name roles and systems, never people. Replace the sample rows.
+One row per state of the object. Id: unique, starts with a letter (letters, digits and `_` only, no `-`). Kind: initial (the one state the lifecycle starts in; exactly one), state, or final (a state the lifecycle ends in). Name: what the box shows. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. A state whose way out the sources do not give: keep the state and name it in an open question; render passes with a warning. Name roles and systems, never people. Replace the sample rows.
 
 | Id | Kind | Name | Audience | Source |
 |----|------|------|----------|--------|

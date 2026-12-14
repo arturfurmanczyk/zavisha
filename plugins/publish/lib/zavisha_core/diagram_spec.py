@@ -27,6 +27,7 @@ from .diagram_types import SCHEMAS
 from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
+from .states import question_texts
 
 SKETCH_AUDIENCES = ("business", "tech")
 VIEWS = (("business", "Business view"), ("tech", "Technical view"))
@@ -230,7 +231,9 @@ def expected_output(path: Path, meta: dict, text: str,
         return [_result("diagram.type", CheckStatus.FAILED,
                         f"diagram_type '{diagram_type}' not in {', '.join(DIAGRAM_TYPES)}", path)], {}, None
     d, results = parse_diagram(path, diagram_type)
-    results += validate_diagram(d)
+    # a state-machine dead end named in an open question of this file is a warning (owner decision, 2026-12-13)
+    questions = question_texts(path, open_only=True) if diagram_type == "state-machine" else []
+    results += validate_diagram(d, questions)
     if not _SECTION_RE.search(text):
         results.append(_result("diagram.section", CheckStatus.FAILED, "section 'diagram' is missing", path))
     if any(r.status is CheckStatus.FAILED for r in results):
