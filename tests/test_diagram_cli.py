@@ -772,3 +772,20 @@ def test_import_domain_model_mmd(tmp_path, capsys):
     assert "| order | invoice | owns | 1 : 0..* | tech | EDIT-002 |" in text
     assert cli.main(["render", str(path), "--root", str(root)]) == 0
     assert 'order "1" --> "0..*" invoice : owns' in mmd.read_text(encoding="utf-8")
+
+
+def test_diff_names_pages_not_read_and_render_keeps_them(tmp_path, capsys):
+    cli = _cli()
+    root, path = _rendered(cli, tmp_path)
+    drawio = path.parent / f"{path.stem}.business.drawio"
+    page = ('<diagram id="notes" name="Notes"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+            '</root></mxGraphModel></diagram>')
+    text = drawio.read_text(encoding="utf-8")
+    drawio.write_text(text.replace("</mxfile>", page + "</mxfile>"), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["diff", str(drawio), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "layout only: no change to the tables" in out
+    assert 'page "Notes" not read (only the diagram\'s page is; render keeps it unchanged)' in out
+    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert 'name="Notes"' in drawio.read_text(encoding="utf-8")

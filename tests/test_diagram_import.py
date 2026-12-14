@@ -749,7 +749,10 @@ def test_apply_writes_rows_and_register(tmp_path):
     edits = (root / EDITS_FILE).read_bytes().decode("utf-8")
     assert edits == EDITS_FRONT.format(date="2026-12-11", review="2027-06-09") + EDITS_HEAD + (
         '| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | add node archiwum "Archiwum" (store) | user |\n'
-        "| EDIT-002 | 2026-12-11 | diagrams/pipeline.tech.drawio | add edge KB->archiwum | user |\n")
+        "| EDIT-002 | 2026-12-11 | diagrams/pipeline.tech.drawio | add edge KB->archiwum | user |\n"
+        f"| EDIT-003 | 2026-12-11 | diagrams/pipeline.tech.drawio | {diff.changes[0].detail} | user |\n"
+        f"| EDIT-004 | 2026-12-11 | diagrams/pipeline.tech.drawio | {diff.changes[2].detail} | user |\n")
+    assert diff.changes[0].detail.startswith("rename node CONV") and diff.changes[2].detail.startswith("remove edge")
     assert "diagrams/edits.md" in (root / "knowledge" / "index.md").read_text(encoding="utf-8")
     d = _tables(path)
     assert {n.id: n for n in d.nodes}["CONV"].source == "INT-001"  # the Source of a renamed row stays
@@ -810,7 +813,26 @@ def test_apply_skips_ambiguous(tmp_path):
     results = _apply(root, path, Difference("tech", "names", (amb, rename), False))
     assert results[0].message == "1 change(s) applied; 1 not applied"
     assert {n.id: n.name for n in _tables(path).nodes}["CONV"] == "Tekst"
-    assert not (root / EDITS_FILE).exists()  # no new element, no register entry
+    rows = (root / EDITS_FILE).read_text(encoding="utf-8").splitlines()  # a rename is recorded, the ambiguous not
+    assert rows[-1] == ('| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | rename node CONV: '
+                        '"Konwersja do tekstu" \u2192 "Tekst" | user |')
+    assert rows[-2].startswith("|----")
+    assert _tables(path).nodes[[n.id for n in _tables(path).nodes].index("CONV")].source == conv.source
+
+
+def test_apply_records_removals_only(tmp_path):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.delete("KB->ANS")
+    diff = diff_view(d, "tech", f.read())
+    assert [(c.action, c.element) for c in diff.changes] == [("remove", "edge")]
+    assert _apply(root, path, diff)[0].message == "1 change(s) applied"
+    edits = (root / EDITS_FILE).read_bytes().decode("utf-8")
+    assert edits == EDITS_FRONT.format(date="2026-12-11", review="2027-06-09") + EDITS_HEAD + (
+        f"| EDIT-001 | 2026-12-11 | diagrams/pipeline.tech.drawio | {diff.changes[0].detail} | user |\n")
+    assert "diagrams/edits.md" in (root / "knowledge" / "index.md").read_text(encoding="utf-8")
+    assert "EDIT-" not in path.read_text(encoding="utf-8")  # no table row cites a removal
 
 
 def test_by_defaults_to_role(tmp_path):
@@ -856,7 +878,9 @@ def test_relabel_reconnect_and_group_changes_edit_only_their_cells(tmp_path):
             .replace("| RISK | QUAR | ryzykowne |", "| RISK | ANS | ryzykowne |")
             .replace("| G1 | Brama | group |", "| G1 | Bramka | group |"))
     assert path.read_bytes().decode("utf-8") == want
-    assert not (root / EDITS_FILE).exists()
+    rows = (root / EDITS_FILE).read_text(encoding="utf-8").splitlines()[-3:]  # every applied change is recorded
+    assert [r.split(" | ")[0] for r in rows] == ["| EDIT-001", "| EDIT-002", "| EDIT-003"]
+    assert "EDIT-" not in path.read_text(encoding="utf-8")  # changed rows keep their Source
 
 
 def test_business_view_remove_keeps_tech_rows(tmp_path):

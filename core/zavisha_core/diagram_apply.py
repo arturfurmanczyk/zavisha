@@ -1,6 +1,6 @@
 """Applying a difference: `apply_difference` is the only writer of `/diagram:import`. It edits the table rows a
-difference is about, keeps the `knowledge/diagrams/edits.md` register for new rows, and turns an approved artifact
-back into a draft with its version raised."""
+difference is about, keeps the `knowledge/diagrams/edits.md` register of every applied change, and turns an approved
+artifact back into a draft with its version raised."""
 from __future__ import annotations
 
 import re
@@ -51,8 +51,10 @@ def _decode(path: Path) -> str:
 
 def apply_difference(path: Path, root: Path, diff: Difference, source_file: str, by: str, today: date,
                      templates_dir: Path) -> list[CheckResult]:
-    """Write `diff` into the tables of the diagram artifact `path` (see `_edit_tables`); every `add` row gets
-    `Source: EDIT-NNN` and a row in `knowledge/diagrams/edits.md` (created from the template, listed in the index).
+    """Write `diff` into the tables of the diagram artifact `path` (see `_edit_tables`); every applied change gets a
+    row `EDIT-NNN` in `knowledge/diagrams/edits.md` (created from the template, listed in the index): the `add` rows
+    first, whose new table rows get `Source: EDIT-NNN`, then the others (rename, move, remove, ...), whose table rows
+    keep their Source.
     `ambiguous` changes are skipped. An approved artifact becomes a draft with its version raised. `edits.md` is
     written first and the artifact last; when a write fails, the files already written are put back."""
     path, root = Path(path), Path(root)
@@ -94,11 +96,12 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
 
     edits_path = root / EDITS_FILE
     adds = [c for c in applied if c.action == "add"]
+    recorded = adds + [c for c in applied if c.action != "add"]  # adds keep the numbers they had before
     old_edits: str | None = None
     base = ""
     try:
         text = _decode(path)
-        if adds:
+        if recorded:
             if edits_path.is_file():
                 base = old_edits = _decode(edits_path)
             elif (Path(templates_dir) / "edits.md").is_file():
@@ -109,7 +112,8 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
     except (OSError, UnicodeDecodeError) as exc:
         return fail(f"cannot read: {exc}")
     start = max((int(n) for n in _EDIT_ID.findall(base)), default=0)
-    sources = {id(c): f"EDIT-{start + i:03d}" for i, c in enumerate(adds, 1)}
+    numbers = {id(c): f"EDIT-{start + i:03d}" for i, c in enumerate(recorded, 1)}
+    sources = {id(c): numbers[id(c)] for c in adds}
     try:
         new_text = _edit_tables(text, d, diff.audience, applied, sources)
     except _NotApplied as exc:
@@ -126,11 +130,11 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
 
     written: list[tuple[Path, str | None]] = []  # files written so far and what they held before
     try:
-        if adds:
+        if recorded:
             nl = "\r\n" if "\r\n" in base else "\n"
             register = base if not base or base.endswith(("\n", "\r")) else base + nl
-            register += "".join(f"| {sources[id(c)]} | {today.isoformat()} | {_cell(source_file)} | "
-                                f"{_cell(c.detail)} | {_cell(by)} |{nl}" for c in adds)
+            register += "".join(f"| {numbers[id(c)]} | {today.isoformat()} | {_cell(source_file)} | "
+                                f"{_cell(c.detail)} | {_cell(by)} |{nl}" for c in recorded)
             edits_path.parent.mkdir(parents=True, exist_ok=True)
             written.append((edits_path, old_edits))
             _atomic_write(edits_path, register)

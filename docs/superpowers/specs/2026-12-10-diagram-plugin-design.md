@@ -295,18 +295,41 @@ Each step can ship as its own release.
 Found while building and reviewing stage 2 (release 1.6.0/1.6.1, `diagram` 0.2.1) and left for later on purpose.
 None of these blocks the current skills.
 
-- Colours and fills set by hand in draw.io are lost on the next `render`: only positions, sizes and waypoints
-  are kept (Ruling 1). A fill now counts as layout, so `check` and `diff` do not report it.
+- ~~Colours and fills set by hand in draw.io are lost on the next `render`: only positions, sizes and waypoints
+  are kept (Ruling 1).~~ Done in 1.9.4 (`diagram` 0.3.4), see "Decided in 1.9.4" below.
 - A changed shape (for example a process redrawn as a cylinder) is treated as layout, so the node's kind in the
-  table is not updated; the user changes the kind in the table instead.
+  table is not updated; the user changes the kind in the table instead. Still open: the fix (a `change kind` line in
+  `diff`, applied after the click) changes the `/diagram:import` skill text, so it waits for the next paid
+  evaluation series of that skill (owner, 2026-12-14).
 - Reading a large `.drawio` is slow: about 4 s for 3000 dashed boxes, because group detection compares every
   pair of boxes.
 - ~~`diagram_import.diff_view` is about 250 lines mixing groups, nodes, held rows and edges; split it into
   smaller steps before stage 3 touches it.~~ Done in stage 3 (release 1.9.0).
-- Smaller gaps from the reviews: a `.drawio` with several pages is read from the first page only; an edit of
-  only the data part of a business edge label is read as a label change; ids with `--` or a trailing `-` do not
-  survive Mermaid (writer side); removals and renames are not recorded in `edits.md` (only new elements are).
+- Smaller gaps from the reviews: ~~a `.drawio` with several pages is read from the first page only~~ (done in
+  1.9.4); an edit of only the data part of a business edge label is read as a label change; ~~ids with `--` or a
+  trailing `-` do not survive Mermaid (writer side)~~ (done in 1.9.3); ~~removals and renames are not recorded in
+  `edits.md` (only new elements are)~~ (done in 1.9.4).
 - Still open from stage 1: the role colours of the owner's example (see the 1.4.0 "Known gaps").
+
+Decided in 1.9.4 (owner, 2026-12-14, variant B: code only, no skill text, no evaluation series):
+
+- **Colours live in the `.drawio` file, not in the tables.** Like positions (Ruling 1), `render` keeps the colour
+  keys of every element of the existing file (`fillColor`, `strokeColor`, `fontColor`, `gradientColor`,
+  `gradientDirection`, the opacities, `labelBackgroundColor`, `labelBorderColor`, `swimlaneFillColor`) and lays them
+  over the style the writer gives the element's kind. The tables decide what an element is, the file decides its
+  colour. A value the writer itself puts on that kind of element (the grey `#f5f5f5` of `external`, `none` of a
+  group) is not a hand colour, so a colour of an old kind is never carried to a new one; an element removed from
+  the tables loses its colour. Colours stay layout: `diff`, `check` and `diagram.rendered` ignore them, and the
+  business and technical files keep their own, as they do positions. The `.mmd` files are always rebuilt (no
+  colours kept). Rejected: a `Style` column in the tables (a schema change for every type and the `draw` text) and
+  a separate layout file (new machinery, while positions are already taken from the file itself).
+- **One page is the diagram.** In a `.drawio` with several pages the diagram is the first page whose cells carry a
+  `zavisha_id`, else the first page; `diff` names every other page (`page "X" not read (only the diagram's page is;
+  render keeps it unchanged)`, not counted as `not applied`) and `render` writes them back unchanged in their
+  places. Rejected: one page per diagram (a page without ids has no table to go to) and merging pages (guessing).
+- **Every applied import change is in `edits.md`.** New elements get their `EDIT-NNN` first (numbers as before,
+  the new rows cite them), then renames, moves, removals, relabels and reconnects, whose table rows keep their
+  Source as the spec says.
 
 ### Backlog after stage 3
 

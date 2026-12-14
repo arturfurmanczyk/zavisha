@@ -78,7 +78,10 @@ def _inflate(packed: str) -> str:
         raise ValueError("not a draw.io file (the compressed diagram cannot be read)") from exc
 
 
-def _model(text: str) -> tuple[ET.Element, str]:
+def _model(text: str) -> tuple[ET.Element, str, tuple[str, ...], tuple[tuple[int, str], ...]]:
+    """-> (model, format, names of the other pages, the other pages as (place, XML text)). The diagram's page is the
+    first page whose cells carry a `zavisha_id`; with none, the first page. A page that cannot be read counts as one
+    without ids (it is still kept); when the first page is the one read, its error is raised."""
     _no_doctype(text)
     try:
         top = ET.fromstring(text)
@@ -86,9 +89,34 @@ def _model(text: str) -> tuple[ET.Element, str]:
         raise ValueError(f"not a draw.io file (not valid XML: {exc})") from exc
     if top.tag != "mxfile":
         raise ValueError("not a draw.io file (no mxfile element)")
-    diagram = top.find("diagram")
-    if diagram is None:
+    pages = top.findall("diagram")
+    if not pages:
         raise ValueError("not a draw.io file (no diagram in it)")
+    chosen: tuple[int, ET.Element, str] | None = None
+    if len(pages) > 1:
+        for i, page in enumerate(pages):
+            try:
+                model, fmt = _page_model(page)
+            except ValueError:
+                continue
+            if any(el.get("zavisha_id") for el in model.iter()):
+                chosen = (i, model, fmt)
+                break
+    if chosen is None:
+        chosen = (0, *_page_model(pages[0]))
+    at, model, fmt = chosen
+    names, kept = [], []
+    for i, page in enumerate(pages):
+        if i == at:
+            continue
+        names.append(page.get("name") or f"page {i + 1}")
+        page.tail = None
+        kept.append((i, ET.tostring(page, encoding="unicode")))
+    return model, fmt, tuple(names), tuple(kept)
+
+
+def _page_model(diagram: ET.Element) -> tuple[ET.Element, str]:
+    """The `mxGraphModel` of one `<diagram>` page (plain or compressed) and its format."""
     model = diagram.find("mxGraphModel")
     if model is not None:
         return model, "drawio"
@@ -155,9 +183,20 @@ def _kind_hint(style: dict[str, str]) -> str:
     return "rect"
 
 
+COLOUR_KEYS = ("fillColor", "strokeColor", "fontColor", "gradientColor", "gradientDirection", "opacity", "fillOpacity",
+               "strokeOpacity", "textOpacity", "labelBackgroundColor", "labelBorderColor", "swimlaneFillColor")
+
+
+def colours_of(style: dict[str, str]) -> tuple[tuple[str, str], ...]:
+    """The colour keys of a parsed style, sorted by key: what `render` keeps of a hand-coloured element."""
+    return tuple(sorted((k, style[k]) for k in COLOUR_KEYS if k in style))
+
+
 def read_drawio(text: str) -> ImportedView:
-    """Read an mxfile (plain or compressed) into a view; ValueError with a plain message when it is not one."""
-    model, fmt = _model(text)
+    """Read an mxfile (plain or compressed) into a view; ValueError with a plain message when it is not one.
+    In a file with several pages only the diagram's page is read (see `_model`); the others are named in
+    `other_pages` and carried in `kept_pages`."""
+    model, fmt, other_pages, kept_pages = _model(text)
     cells = _cells(model)
     has_ids = any(c.zid for c in cells if c.vertex or c.edge)
     seen: set[tuple[bool, str]] = set()
@@ -242,10 +281,11 @@ def read_drawio(text: str) -> ImportedView:
         label = _plain(c.label, c.html)
         if c.id in group_ids:
             item: ImportedNode | ImportedGroup = ImportedGroup(c.zid, label, c.style.get("dashed") == "1",
-                                                               enclosing(c), absolute[c.id], c.id)
+                                                               enclosing(c), absolute[c.id], c.id, colours_of(c.style))
             view.groups.append(item)
         else:
-            item = ImportedNode(c.zid, label, _kind_hint(c.style), enclosing(c), absolute[c.id], c.id)
+            item = ImportedNode(c.zid, label, _kind_hint(c.style), enclosing(c), absolute[c.id], c.id,
+                                colours_of(c.style))
             view.nodes.append(item)
     for c in cells:
         if not c.edge:
@@ -259,7 +299,8 @@ def read_drawio(text: str) -> ImportedView:
             continue
         ox, oy = origin(c.parent)
         view.edges.append(ImportedEdge(c.zid, src, dst, _plain(c.label, c.html),
-                                       tuple((x + ox, y + oy) for x, y in c.points)))
+                                       tuple((x + ox, y + oy) for x, y in c.points), colours_of(c.style)))
     view.has_ids = has_ids
+    view.other_pages, view.kept_pages = other_pages, kept_pages
     return view
 

@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 _Box = tuple[float, float, float, float]  # x, y, width, height
+Colours = tuple[tuple[str, str], ...]  # (style key, value), sorted by key
 
 @dataclass(frozen=True)
 class ImportedNode:
@@ -20,6 +21,7 @@ class ImportedNode:
     group: str | None  # key of the enclosing group
     box: _Box | None  # absolute
     cell: str = field(default="", compare=False)  # draw.io cell id (names the element when it has no `zid`)
+    colours: Colours = field(default=(), compare=False)  # colour keys of its draw.io style (layout, never content)
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class ImportedGroup:
     parent: str | None  # key of the enclosing group
     box: _Box | None  # absolute
     cell: str = field(default="", compare=False)
+    colours: Colours = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ class ImportedEdge:
     dst: str
     label: str
     points: tuple[tuple[float, float], ...]  # explicit waypoints, absolute
+    colours: Colours = field(default=(), compare=False)
 
 
 def key(item: ImportedNode | ImportedGroup) -> str:
@@ -53,6 +57,10 @@ class ImportedView:
     edges: list[ImportedEdge] = field(default_factory=list)
     has_ids: bool = False
     source_format: str = "drawio"
+    # a draw.io file with several pages: the names of the pages not read, and every page not read as
+    # (its place among the file's pages, its `<diagram>` element as XML text), so `render` writes them back
+    other_pages: tuple[str, ...] = ()
+    kept_pages: tuple[tuple[int, str], ...] = ()
 
 
 

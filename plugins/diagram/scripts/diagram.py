@@ -176,6 +176,8 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
         return results
     for line in describe(diff):
         print(line)
+    for name in imported.other_pages:  # a .drawio with several pages: only the diagram's page is read
+        print(f'page "{name}" not read (only the diagram\'s page is; render keeps it unchanged)')
     note = reopen_note(art.meta, target.name) if applicable else None
     if note:
         print(note)

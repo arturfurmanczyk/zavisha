@@ -10,7 +10,7 @@ from test_diagram_spec import FakeRenderer
 from zavisha_core.artifact import parse_artifact
 from zavisha_core.diagram_checks import validate_diagram
 from zavisha_core.diagram_drawio import to_drawio, to_sequence_drawio
-from zavisha_core.diagram_import import read_drawio, same_content
+from zavisha_core.diagram_import import read_drawio, read_sequence_reference, same_content
 from zavisha_core.diagram_mermaid import to_mermaid, to_sequence_mermaid
 from zavisha_core.diagram_model import Diagram, Edge, Node, parse_diagram
 from zavisha_core.diagram_spec import check_diagram_artifact, create_diagram, create_sketch, promote_sketch, render
@@ -366,7 +366,6 @@ def test_promote_to_sequence_refused(tmp_path):
 @pytest.mark.parametrize("audience", ["business", "tech"])
 def test_reference_reader_matches_drawio(audience):
     """The last `.mmd` read back equals the `.drawio` of the same render (escapes, reserved ids, repeats, hyphens)."""
-    from zavisha_core.diagram_import import read_sequence_reference
     nodes = [Node("a", "actor", 'Buyer; "EU" #1', "", "all", "S", 1), Node("end", "system", "Shop", "", "all", "S", 2),
              Node("shop-db", "system", "DB", "", "tech", "S", 3)]
     edges = [Edge("a", "end", "buy; now", "a|b", "", "all", "S", 4, order="1"),
@@ -382,8 +381,19 @@ def test_reference_reader_matches_drawio(audience):
 
 
 def test_reference_reader_refuses_other_text():
-    from zavisha_core.diagram_import import read_sequence_reference
     with pytest.raises(ValueError):
         read_sequence_reference("flowchart LR\n  a --> b\n")
     with pytest.raises(ValueError):
         read_sequence_reference("sequenceDiagram\n  loop every day\n")
+
+
+def test_sequence_empty_message_round_trips_as_empty():
+    """An empty Message is written as `a->>b:` (Mermaid 11.17.2 and 12.4 accept and draw it; only `a->>b` without the
+    colon is refused) and read back as an empty message, with or without a trailing space."""
+    nodes = [Node("a", "actor", "A", "", "all", "S", 1), Node("b", "system", "B", "", "all", "S", 2)]
+    edges = [Edge("a", "b", "", "", "", "all", "S", 3, order="1")]
+    text = to_mermaid(Diagram("sequence", nodes, edges, [], Path("d.md")), "tech")
+    assert text.splitlines()[-1] == "  a->>b:"
+    for variant in (text, text.replace("a->>b:", "a->>b: ")):
+        view = read_sequence_reference(variant)
+        assert [(e.src, e.dst, e.label) for e in view.edges] == [("a", "b", "")]
