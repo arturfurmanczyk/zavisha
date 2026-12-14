@@ -1,13 +1,13 @@
 skill: stakeholders
 plugin: analyst
-version: 1.2.1
-skill_sha256: 448fd70b452d68b96a2c9475fec818ecd1767bf2b175a1ba910922070c720d0b
+version: 1.8.1
+skill_sha256: 4819a5b81ed9565c104f58a216dcc11b795046eb8aff84f434b02712b1d0a8e3
 report:
-  series: v0110-fix
-  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
-  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
+  series: v0181-stakeholders
+  sha256: 069010b076c511236b3492d71df71d1fe9bcdd17e3ed46f9b54b25cfdc391e1a
+  git_commit: 8d0cf3fb027b2998eb59638f7f4dd961d4ecafe1
 pass_with: 1.0
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-10T07:17:00+00:00'
+decided_at: '2026-12-14T08:27:54+00:00'

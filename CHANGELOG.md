@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.8.1]
+
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.8.1; `diagram` (0.2.1) and `prototype` (0.1.0) are unchanged. Only the `stakeholders` skill text changed; it was evaluated again (series v0181-stakeholders: 100% with the skill, 25% without, no critical failure) and the owner attested it at 1.8.1. The owner also attested `/zavisha:start` at 1.7.1 on the series v171-start (94% with the skill, 0% without), which the 1.7.1 fix had left waiting.
+
+### Changed
+
+- `/analyst:stakeholders`: "What next" recommends `/analyst:gaps` after the register is written (the gap list says who in the register can close each gap and proposes the next sessions); `/analyst:interview-plan` stays an alternative when the next conversation is already known.
+
 ## [1.8.0]
 
 New plugin `prototype` 0.1.0 (phase 1). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.8.0 and only follow the version: no skill text of theirs changed (their vendored `lib/zavisha_core` gains `prototype.py` and the judge-parser fix below). The `diagram` plugin stays at 0.2.1: its vendored core was synced, but its skills do not change and its owner attestations are pinned to 0.2.1. The four new skills were evaluated (series v0150-prototype): `build` 100%, `guide` 93%, `mockup` 100%, `share` 100% with the skill (0–25% without), no critical failure with the skill; the owner attested all four at 0.1.0.
