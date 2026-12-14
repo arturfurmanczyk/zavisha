@@ -217,6 +217,12 @@ attestations at release, as in earlier releases.
 - Several first transitions of one object are drawn from one initial point, each with its event; no state is
   added. One object's broken table does not stop the other diagrams of `domain.md`.
 - Data stores and the flows into them appear in both views of the as-is diagram.
+- An approved host is never redrawn: when its diagram would change, nothing is written and `diagram.render` warns
+  that a new draft version is needed (`diagram.section-current` keeps reporting the stale section).
+- A row whose `Source` is `EDIT-NNN` passes `arch.source` with a warning, so the diagram is still drawn; the warning
+  holds approval until the source is replaced with a real one or `ASSUMPTION`.
+- Under `suggested`, a stale generated concept diagram is reported only by `diagram.section-current`, not by
+  `arch.diagram`.
 
 ## Left to the builder
 
