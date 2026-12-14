@@ -1,0 +1,383 @@
+"""Diagrams drawn from a host artifact's own tables (process model, domain, architecture hosts).
+
+A host adapter maps the host's tables onto the shared `Diagram` model (`diagram_model`) and keeps, for every node
+and edge, a `RowRef` to the host row it came from, so findings and a later import point at that row. The diagram
+never holds a fact of its own: no copied `nodes`/`edges` tables. `render_host` writes the generated files with the
+existing Mermaid and draw.io writers, the host's generated section and the pictures; `section_current` only
+compares (it writes nothing). Both honour `diagrams.sections` (`diagram_pictures.sections_mode`).
+
+Every generated file names its host: the first line of a `.mmd` is `%% zavisha-host: <path from root>#<key>`, the
+`<mxfile>` of a `.drawio` carries the attribute `zavisha-host="<path from root>#<key>"`.
+
+A later host type adds an adapter class and one `register` call. An adapter may also define
+`checks(art, root) -> list[CheckResult]`: the host's own structural checks, run before the model checks; any FAILED
+result among them writes nothing. Standard library only; output is deterministic (LF, UTF-8, fixed order).
+"""
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+from xml.sax.saxutils import quoteattr
+
+from . import bpmn
+from .analysis_spec import _result
+from .artifact import Artifact, parse_artifact
+from .chain import _atomic_write
+from .config import ConfigError, load_config
+from .diagram_checks import validate_diagram
+from .diagram_drawio import to_drawio
+from .diagram_import import read_drawio, same_content
+from .diagram_mermaid import to_mermaid
+from .diagram_model import Diagram, Edge, Group, Node
+from .diagram_pictures import find_renderer, sections_mode
+from .diagram_spec import _NO_RENDERER, MERMAID_CLI, VIEWS, PictureExporter, _pictures, _read_lf, _read_view
+from .diagram_types import SCHEMAS, TypeSchema
+from .knowledge_checks import is_placeholder, table_rows
+from .results import CheckResult, CheckStatus
+from .states import question_texts
+
+HOST_MARKER = "zavisha-host"
+SECTION_CHECK = "diagram.section-current"
+NO_DATA = "No data yet."
+SINGLE_VIEW = "business"  # the view written when a host has no audience split
+
+
+@dataclass(frozen=True)
+class RowRef:
+    """The host row a node or edge came from."""
+    section: str
+    row_id: str
+    line: int
+
+
+@dataclass
+class HostDiagram:
+    """One diagram of a host. `refs` keys: a node id, or `edge:<src>-><dst>#<n>` (n counts repeats from 1).
+    `files_base`: the generated files are `<base>.mmd|drawio`, or `<base>.business|tech.mmd|drawio` with
+    `split_audience`. `section`: the host section its Mermaid goes into ("" = none, files only); `heading`: its
+    sub-heading there ("" = none). A diagram with no nodes has no data yet: no files, the line `No data yet.`"""
+    key: str
+    diagram: Diagram
+    refs: dict[str, RowRef]
+    files_base: Path
+    split_audience: bool
+    section: str
+    heading: str
+
+
+class HostAdapter(Protocol):
+    host_type: str
+
+    def diagrams(self, art: Artifact, root: Path) -> list[HostDiagram]: ...
+
+
+_ADAPTERS: dict[str, HostAdapter] = {}
+
+
+def register(adapter: HostAdapter) -> None:
+    """Make `adapter` the one for its `host_type` (a later call for the same type replaces it)."""
+    _ADAPTERS[adapter.host_type] = adapter
+
+
+def host_type(art: Artifact) -> str:
+    """The artifact's `artifact` type; `domain` for `knowledge/domain.md`, which has none."""
+    kind = str(art.meta.get("artifact") or "")
+    if not kind and art.path.name == "domain.md" and art.path.parent.name == "knowledge":
+        return "domain"
+    return kind
+
+
+def adapter_for(art: Artifact) -> HostAdapter | None:
+    return _ADAPTERS.get(host_type(art))
+
+
+# --- helpers for adapters ----------------------------------------------------------------------------
+
+def diagram_id(raw: str, schema: TypeSchema, taken: set[str]) -> str:
+    """A valid id of the diagram type for the host row id `raw`, unique in `taken` (which it joins): `raw` itself
+    when it fits the type's grammar, else other characters become the type's separator and a leading non-letter
+    gets an `n` prefix; a clash gets `<sep>2`, `<sep>3` ..."""
+    sep = schema.slug_sep
+    base = raw if schema.id_pattern.match(raw) else re.sub(r"[^A-Za-z0-9_-]" if sep == "-" else r"\W", sep, raw)
+    if sep == "_":
+        base = base.replace("-", "_")
+    if not re.match(r"[A-Za-z]", base):
+        base = "n" + base
+    out, n = base, 1
+    while out in taken:
+        n += 1
+        out = f"{base}{sep}{n}"
+    taken.add(out)
+    return out
+
+
+def edge_ref_key(src: str, dst: str, seen: dict[str, int]) -> str:
+    """`edge:<src>-><dst>#<n>` of the next edge between the two nodes (`seen` counts them)."""
+    base = f"{src}->{dst}"
+    seen[base] = seen.get(base, 0) + 1
+    return f"edge:{base}#{seen[base]}"
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[*`]", "", text).strip()
+
+
+# --- what render_host writes -------------------------------------------------------------------------
+
+def _views(hd: HostDiagram) -> list[tuple[str, str]]:
+    """(audience, file suffix) of each view written."""
+    return [(a, f".{a}") for a, _ in VIEWS] if hd.split_audience else [(SINGLE_VIEW, "")]
+
+
+def _marker(art: Artifact, root: Path, key: str) -> str:
+    try:
+        rel = art.path.resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        rel = art.path.as_posix()
+    return f"{rel}#{key}"
+
+
+def _mark_drawio(text: str, marker: str) -> str:
+    return text.replace("<mxfile>", f"<mxfile {HOST_MARKER}={quoteattr(marker)}>", 1)
+
+
+def _section_re(section: str) -> re.Pattern:
+    return re.compile(rf"(<!--\s*section:\s*{re.escape(section)}\s*-->)(.*?)(?=<!--\s*section:|\Z)", re.DOTALL)
+
+
+def _section_body(section: str, parts: list[tuple[HostDiagram, dict[str, str]]], names: list[str]) -> str:
+    title = section.replace("-", " ").capitalize()
+    files = f" ({', '.join(f'`{n}`' for n in names)})" if names else ""
+    out = [f"\n## {title}\n\nGenerated from the tables by the check script{files}; do not edit by hand: change the "
+           "tables and run the check again.\n"]
+    for hd, mermaid in parts:
+        level = "###"
+        if hd.heading:
+            out.append(f"\n### {hd.heading}\n")
+            level = "####"
+        if not hd.diagram.nodes:
+            out.append(f"\n{NO_DATA}\n")
+        elif hd.split_audience:
+            out += [f"\n{level} {title_}\n\n```mermaid\n{mermaid[a]}```\n" for a, title_ in VIEWS]
+        else:
+            out.append(f"\n```mermaid\n{mermaid[SINGLE_VIEW]}```\n")
+    return "".join(out) + "\n"
+
+
+def expected_host_output(art: Artifact, root: Path,
+                         keep_layout: bool = True) -> tuple[list[CheckResult], dict[Path, str], str | None]:
+    """Results of the host's own checks and the model checks of each diagram, and what `render_host` would write:
+    the generated files and the host text with its generated sections. With any FAILED result, no files and None.
+    A host that is not one (no adapter) gives no results, no files and its text unchanged. `keep_layout` False gives
+    the `.drawio` files in the plain layout (what the tables say, ignoring the existing files)."""
+    root = Path(root)
+    text = art.path.read_bytes().decode("utf-8")
+    adapter = adapter_for(art)
+    if adapter is None:
+        return [], {}, text
+    checks = getattr(adapter, "checks", None)
+    results: list[CheckResult] = list(checks(art, root)) if checks else []
+    if any(r.status is CheckStatus.FAILED for r in results):
+        return results, {}, None
+    diagrams = adapter.diagrams(art, root)
+    for hd in diagrams:
+        if hd.diagram.nodes:
+            questions = question_texts(art.path, open_only=True) if hd.diagram.type == "state-machine" else []
+            results += validate_diagram(hd.diagram, questions)
+    if any(r.status is CheckStatus.FAILED for r in results):
+        return results, {}, None
+    files: dict[Path, str] = {}
+    by_section: dict[str, list[tuple[HostDiagram, dict[str, str]]]] = {}
+    names: dict[str, list[str]] = {}
+    for hd in diagrams:
+        marker = _marker(art, root, hd.key)
+        mermaid: dict[str, str] = {}
+        if hd.diagram.nodes:
+            for audience, suffix in _views(hd):
+                mermaid[audience] = to_mermaid(hd.diagram, audience)
+                mmd = hd.files_base.with_name(f"{hd.files_base.name}{suffix}.mmd")
+                drawio = hd.files_base.with_name(f"{hd.files_base.name}{suffix}.drawio")
+                files[mmd] = f"%% {HOST_MARKER}: {marker}\n{mermaid[audience]}"
+                keep = _read_view(drawio) if keep_layout else None
+                files[drawio] = _mark_drawio(to_drawio(hd.diagram, audience, keep), marker)
+                names.setdefault(hd.section, []).extend((mmd.name, drawio.name))
+        if hd.section:
+            by_section.setdefault(hd.section, []).append((hd, mermaid))
+    for section, parts in by_section.items():
+        body = _section_body(section, parts, names.get(section, []))
+        pattern = _section_re(section)
+        if pattern.search(text):
+            text = pattern.sub(lambda m: m.group(1) + body, text, count=1)
+        else:  # a host file from before the section existed: the section is added at the end
+            text = text + ("" if text.endswith("\n") else "\n") + f"\n<!-- section: {section} -->{body}"
+    return results, files, text
+
+
+def _renderer(root: Path) -> PictureExporter | None:
+    """The picture renderer of this project (`diagrams.pictures`); an unreadable config behaves as no key."""
+    try:
+        pictures = load_config(Path(root)).diagram_pictures
+    except ConfigError:
+        pictures = None
+    return find_renderer(pictures)
+
+
+def render_host(path: Path, root: Path) -> list[CheckResult]:
+    """Write the generated files, the generated sections and the pictures of a host file. Nothing at all (no result
+    either) under `diagrams.sections: off` or for a file that is not a host; nothing written with a FAILED result.
+    Pictures are exported only for generated files that changed or whose pictures are missing."""
+    path, root = Path(path), Path(root)
+    if sections_mode(root) == "off":
+        return []
+    art = parse_artifact(path) if path.is_file() else None
+    if not isinstance(art, Artifact) or adapter_for(art) is None:
+        return []
+    results, files, new_text = expected_host_output(art, root)
+    if new_text is None:
+        return results
+    changed = [p for p, content in files.items() if _read_lf(p) != content]
+    for target in changed:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write(target, files[target])
+    if new_text != path.read_bytes().decode("utf-8"):
+        _atomic_write(path, new_text)
+    if not files:
+        return results + [_result("diagram.render", CheckStatus.PASSED, "no data yet; no diagram drawn", path)]
+    results.append(_result("diagram.render", CheckStatus.PASSED,
+                           f"wrote {', '.join(p.name for p in changed)}" if changed
+                           else f"{', '.join(p.name for p in files)} already match the tables", path))
+    renderer = _renderer(root)
+    if renderer is None:
+        results.append(_result("diagram.picture", CheckStatus.SKIPPED, _NO_RENDERER, path))
+        return results
+    ext = ".mmd" if renderer.name == MERMAID_CLI else ".drawio"
+    jobs = [(src, src.with_suffix(f".{pic}")) for src in files if src.suffix == ext for pic in ("png", "svg")]
+    jobs = [(src, out) for src, out in jobs if src in changed or not out.is_file()]
+    if jobs:
+        results.append(_pictures(renderer, jobs))
+    return results
+
+
+# --- the check ---------------------------------------------------------------------------------------
+
+def _drawio_current(path: Path, expected: str) -> bool:
+    """Same content as `expected` (positions are free) and the same host marker."""
+    existing = _read_lf(path)
+    if existing is None:
+        return False
+    try:
+        if not same_content(read_drawio(existing), read_drawio(expected)):
+            return False
+        want = ET.fromstring(expected).get(HOST_MARKER)
+        return ET.fromstring(existing).get(HOST_MARKER) == want
+    except Exception:  # noqa: BLE001 - a hand-edited file may break the reader in any way: it is stale
+        return False
+
+
+def section_current(art: Artifact, root: Path) -> list[CheckResult]:
+    """`diagram.section-current`: the generated files and sections of a host match its tables. FAILED under
+    `diagrams.sections: required`, a warning (UNVERIFIED) under `suggested`, nothing under `off` or for a file that
+    is not a host. Writes nothing."""
+    root = Path(root)
+    mode = sections_mode(root)
+    if mode == "off" or adapter_for(art) is None:
+        return []
+    bad = CheckStatus.FAILED if mode == "required" else CheckStatus.UNVERIFIED
+    results, files, new_text = expected_host_output(art, root, keep_layout=False)
+    if new_text is None:
+        first = next(r for r in results if r.status is CheckStatus.FAILED)
+        return [_result(SECTION_CHECK, bad, f"the tables do not make a valid diagram yet ({first.check_id}: "
+                                            f"{first.message}); fix them and run the check again", art.path)]
+    stale = []
+    for p, content in files.items():
+        if p.suffix == ".drawio":
+            if not _drawio_current(p, content):
+                stale.append(p.name)
+        elif _read_lf(p) != content:
+            stale.append(p.name)
+    text = art.path.read_bytes().decode("utf-8")
+    for section in dict.fromkeys(hd.section for hd in adapter_for(art).diagrams(art, root) if hd.section):
+        found = _section_re(section).search(text)
+        expected = _section_re(section).search(new_text)
+        if found is None:
+            stale.append(f"the {section} section (missing)")
+        elif expected is None or found.group(2) != expected.group(2):
+            stale.append(f"the {section} section")
+    if stale:
+        return [_result(SECTION_CHECK, bad, f"{', '.join(stale)} differ(s) from the tables; run the check script "
+                                            "to draw the diagram again", art.path)]
+    if not files:
+        return [_result(SECTION_CHECK, CheckStatus.PASSED, "no data yet for a diagram", art.path)]
+    return [_result(SECTION_CHECK, CheckStatus.PASSED, "the generated diagram matches the tables", art.path)]
+
+
+# --- process-model -----------------------------------------------------------------------------------
+
+_PROCESS_KINDS = {"start": "actor", "end": "actor", "task": "process", "user-task": "process",
+                  "gateway-xor": "external", "gateway-and": "external"}  # data-flow kinds: round, box, framed box
+
+
+class ProcessAdapter:
+    """`PROC-NNN-model.md`: the flow table as a left-to-right flowchart (`data-flow` model): steps are nodes (start
+    and end round, tasks boxes, gateways framed boxes), lanes are groups, gateway conditions edge labels. Writes
+    `PROC-NNN.mmd` and `PROC-NNN.drawio` only; the BPMN and the Mermaid `diagram` section stay with `bpmn.render`."""
+    host_type = "process-model"
+
+    @staticmethod
+    def _rows(path: Path) -> tuple[list[bpmn.Step], dict[int, str]]:
+        """Real steps (the template's sample row, `<name>`, and `Example:` rows left out) and Source per line."""
+        steps, _ = bpmn.parse_flow(path)
+        rows = {r.line: r for r in table_rows(path, "flow")}
+        sample = {line for line, r in rows.items() if is_placeholder(r)
+                  or any(_plain(c).startswith("<") for c in r.cells[1:4])}
+        sources = {line: _plain(bpmn._col(r, "source")) for line, r in rows.items()}
+        return [s for s in steps if s.line not in sample], sources
+
+    def checks(self, art: Artifact, root: Path) -> list[CheckResult]:
+        """The flow's own failures (as `bpmn.render` sees them); none while the flow has no steps yet."""
+        steps, _ = self._rows(art.path)
+        if not steps:
+            return []
+        if bpmn.process_id(art.path, art.meta) is None:
+            return [_result("bpmn.file", CheckStatus.FAILED, "no PROC-NNN id in frontmatter `id` or file name",
+                            art.path)]
+        all_steps, results = bpmn.parse_flow(art.path)
+        results += bpmn.validate_flow(all_steps)
+        return [r for r in results if r.status is CheckStatus.FAILED]
+
+    def diagrams(self, art: Artifact, root: Path) -> list[HostDiagram]:
+        path = art.path
+        pid = bpmn.process_id(path, art.meta)
+        if pid is None:
+            return []
+        steps, sources = self._rows(path)
+        schema = SCHEMAS["data-flow"]
+        taken: set[str] = set()
+        ids = {s.id: diagram_id(s.id, schema, taken) for s in steps}
+        lanes = list(dict.fromkeys(s.lane for s in steps))
+        lane_ids = {lane: diagram_id(f"lane-{lane}", schema, taken) for lane in lanes}
+        names = bpmn.lane_names(root)
+        refs: dict[str, RowRef] = {}
+        nodes = []
+        for s in steps:
+            nodes.append(Node(ids[s.id], _PROCESS_KINDS.get(s.type, "process"), s.name or s.id, lane_ids[s.lane],
+                              "all", sources.get(s.line, ""), s.line))
+            refs[ids[s.id]] = RowRef("flow", s.id, s.line)
+        edges = []
+        seen: dict[str, int] = {}
+        for s in steps:
+            for target, cond in s.next:
+                if target not in ids:
+                    continue  # an unknown step: bpmn.next-exists fails first
+                edges.append(Edge(ids[s.id], ids[target], cond or "", "", "", "all", sources.get(s.line, ""), s.line))
+                refs[edge_ref_key(ids[s.id], ids[target], seen)] = RowRef("flow", s.id, s.line)
+        groups = [Group(lane_ids[lane], names.get(lane, lane), "group", "", lane,
+                        next(s.line for s in steps if s.lane == lane)) for lane in lanes]
+        d = Diagram("data-flow", nodes, edges, groups, path)
+        return [HostDiagram("process", d, refs, path.parent / pid, False, "", "")]
+
+
+register(ProcessAdapter())
