@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import html
+import math
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -14,6 +15,49 @@ import zlib
 from dataclasses import dataclass
 
 from .diagram_view import ImportedEdge, ImportedGroup, ImportedNode, ImportedView, _Box
+
+
+class _Grid:
+    """Items in the squares of an even grid over the page, so a look-up by position sees only the items near it
+    instead of every item (a file with thousands of dashed boxes would otherwise compare every box with every other).
+    It only narrows the candidates: the caller still tests each one, so the answer is the same as a full scan."""
+    _MAX_SQUARES = 4096  # an item (or a query) over more squares than this is kept aside (or scans everything)
+
+    def __init__(self, size: float) -> None:
+        self.size = size if math.isfinite(size) and size > 0 else 100.0
+        self.squares: dict[tuple[int, int], list[str]] = {}
+        self.aside: list[str] = []  # always among the candidates
+        self.every: list[str] = []
+
+    def _span(self, box: _Box) -> tuple[range, range] | None:
+        x, y, w, h = box
+        try:
+            xs = sorted((math.floor(x / self.size), math.floor((x + w) / self.size)))
+            ys = sorted((math.floor(y / self.size), math.floor((y + h) / self.size)))
+        except (OverflowError, ValueError):  # inf or nan
+            return None
+        if (xs[1] - xs[0] + 1) * (ys[1] - ys[0] + 1) > self._MAX_SQUARES:
+            return None
+        return range(xs[0], xs[1] + 1), range(ys[0], ys[1] + 1)
+
+    def add(self, key: str, box: _Box) -> None:
+        """File `key` under every square `box` touches (a point is a box of no size)."""
+        self.every.append(key)
+        span = self._span(box)
+        if span is None:
+            self.aside.append(key)
+            return
+        for i in span[0]:
+            for j in span[1]:
+                self.squares.setdefault((i, j), []).append(key)
+
+    def near(self, box: _Box) -> list[str]:
+        """Keys that may touch `box`: those filed under the squares it touches, and those kept aside."""
+        span = self._span(box)
+        if span is None:
+            return self.every
+        found = [k for i in span[0] for j in span[1] for k in self.squares.get((i, j), ())]
+        return found + self.aside if self.aside else found
 
 @dataclass
 class _Cell:
@@ -245,6 +289,13 @@ def read_drawio(text: str) -> ImportedView:
     def inside(box: _Box, point: tuple[float, float]) -> bool:
         return box[0] <= point[0] <= box[0] + box[2] and box[1] <= point[1] <= box[1] + box[3]
 
+    sides = sorted(max(b[2], b[3]) for b in absolute.values() if b is not None and max(b[2], b[3]) > 0)
+    square = sides[len(sides) // 2] if sides else 100.0  # median box side: a box touches only a few squares
+    centres = {cid: centre(b) for cid, b in absolute.items() if b is not None}
+    centre_grid = _Grid(square)
+    for cid, point in centres.items():
+        centre_grid.add(cid, (point[0], point[1], 0.0, 0.0))
+
     def is_group(c: _Cell) -> bool:
         if c.style.get("container") == "1" or "swimlane" in c.style:
             return True
@@ -253,11 +304,14 @@ def read_drawio(text: str) -> ImportedView:
         box = absolute[c.id]
         if box is None or c.style.get("dashed") != "1" or c.style.get("fillColor") != "none":
             return False
-        return any(o.id != c.id and absolute[o.id] is not None and inside(box, centre(absolute[o.id]))  # type: ignore[arg-type]
-                   for o in vertices)
+        return any(oid != c.id and inside(box, centres[oid]) for oid in centre_grid.near(box))
 
     group_ids = {c.id for c in vertices if is_group(c)}
     keys = {c.id: (c.zid or f"cell:{c.id}") for c in vertices}
+    group_grid = _Grid(square)
+    for gid in group_ids:
+        if absolute[gid] is not None:
+            group_grid.add(gid, absolute[gid])  # type: ignore[arg-type]
 
     def enclosing(c: _Cell) -> str | None:
         """Key of the group a vertex sits in: its parent cell when that is a group, else the smallest box around it."""
@@ -268,7 +322,7 @@ def read_drawio(text: str) -> ImportedView:
             return None
         mid, own_area = centre(box), box[2] * box[3]
         best: tuple[float, str] | None = None
-        for gid in sorted(group_ids):  # sorted, and ties go to the smaller area, then the smaller id
+        for gid in group_grid.near((mid[0], mid[1], 0.0, 0.0)):  # ties go to the smaller area, then the smaller id
             gbox = absolute[gid]
             if gid == c.id or gbox is None or (c.id in group_ids and gbox[2] * gbox[3] <= own_area):
                 continue
