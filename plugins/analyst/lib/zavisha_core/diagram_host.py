@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 from xml.sax.saxutils import quoteattr
@@ -99,9 +99,9 @@ def adapter_for(art: Artifact) -> HostAdapter | None:
 def diagram_id(raw: str, schema: TypeSchema, taken: set[str]) -> str:
     """A valid id of the diagram type for the host row id `raw`, unique in `taken` (which it joins): `raw` itself
     when it fits the type's grammar, else other characters become the type's separator and a leading non-letter
-    gets an `n` prefix; a clash gets `<sep>2`, `<sep>3` ..."""
+    gets an `n` prefix (ASCII only: `Księgowość` -> `Ksi_gowo__`); a clash gets `<sep>2`, `<sep>3` ..."""
     sep = schema.slug_sep
-    base = raw if schema.id_pattern.match(raw) else re.sub(r"[^A-Za-z0-9_-]" if sep == "-" else r"\W", sep, raw)
+    base = raw if schema.id_pattern.match(raw) else re.sub(r"[^A-Za-z0-9_-]" if sep == "-" else r"[^A-Za-z0-9_]", sep, raw)
     if sep == "_":
         base = base.replace("-", "_")
     if not re.match(r"[A-Za-z]", base):
@@ -173,22 +173,30 @@ def expected_host_output(art: Artifact, root: Path,
     the generated files and the host text with its generated sections. With any FAILED result, no files and None.
     A host that is not one (no adapter) gives no results, no files and its text unchanged. `keep_layout` False gives
     the `.drawio` files in the plain layout (what the tables say, ignoring the existing files)."""
+    host, model, files, text = _expected(art, root, keep_layout)
+    return host + model, files, text
+
+
+def _expected(art: Artifact, root: Path, keep_layout: bool
+              ) -> tuple[list[CheckResult], list[CheckResult], dict[Path, str], str | None]:
+    """`expected_host_output` with the adapter's own results and the model check results apart."""
     root = Path(root)
     text = art.path.read_bytes().decode("utf-8")
     adapter = adapter_for(art)
     if adapter is None:
-        return [], {}, text
+        return [], [], {}, text
     checks = getattr(adapter, "checks", None)
-    results: list[CheckResult] = list(checks(art, root)) if checks else []
-    if any(r.status is CheckStatus.FAILED for r in results):
-        return results, {}, None
+    host: list[CheckResult] = list(checks(art, root)) if checks else []
+    if any(r.status is CheckStatus.FAILED for r in host):
+        return host, [], {}, None
     diagrams = adapter.diagrams(art, root)
+    model: list[CheckResult] = []
     for hd in diagrams:
         if hd.diagram.nodes:
             questions = question_texts(art.path, open_only=True) if hd.diagram.type == "state-machine" else []
-            results += validate_diagram(hd.diagram, questions)
-    if any(r.status is CheckStatus.FAILED for r in results):
-        return results, {}, None
+            model += validate_diagram(hd.diagram, questions)
+    if any(r.status is CheckStatus.FAILED for r in model):
+        return host, model, {}, None
     files: dict[Path, str] = {}
     by_section: dict[str, list[tuple[HostDiagram, dict[str, str]]]] = {}
     names: dict[str, list[str]] = {}
@@ -213,7 +221,7 @@ def expected_host_output(art: Artifact, root: Path,
             text = pattern.sub(lambda m: m.group(1) + body, text, count=1)
         else:  # a host file from before the section existed: the section is added at the end
             text = text + ("" if text.endswith("\n") else "\n") + f"\n<!-- section: {section} -->{body}"
-    return results, files, text
+    return host, model, files, text
 
 
 def _renderer(root: Path) -> PictureExporter | None:
@@ -227,15 +235,22 @@ def _renderer(root: Path) -> PictureExporter | None:
 
 def render_host(path: Path, root: Path) -> list[CheckResult]:
     """Write the generated files, the generated sections and the pictures of a host file. Nothing at all (no result
-    either) under `diagrams.sections: off` or for a file that is not a host; nothing written with a FAILED result.
-    Pictures are exported only for generated files that changed or whose pictures are missing."""
+    either) under `diagrams.sections: off` or for a file that is not a host; nothing written when a check fails.
+    A failed model check (`validate_diagram`, new with this stage) is FAILED only under `required`; under
+    `suggested` it is reported as a warning (UNVERIFIED), so an old host that passed its gates still does. The
+    adapter's own checks stay FAILED. Pictures are exported only for generated files that changed or whose
+    pictures are missing."""
     path, root = Path(path), Path(root)
-    if sections_mode(root) == "off":
+    mode = sections_mode(root)
+    if mode == "off":
         return []
     art = parse_artifact(path) if path.is_file() else None
     if not isinstance(art, Artifact) or adapter_for(art) is None:
         return []
-    results, files, new_text = expected_host_output(art, root)
+    host, model, files, new_text = _expected(art, root, True)
+    if mode != "required":
+        model = [replace(r, status=CheckStatus.UNVERIFIED) if r.status is CheckStatus.FAILED else r for r in model]
+    results = host + model
     if new_text is None:
         return results
     changed = [p for p, content in files.items() if _read_lf(p) != content]

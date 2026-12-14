@@ -233,3 +233,48 @@ def test_register_replaces_by_host_type():
 def _stub(kind: str):
     from zavisha_core.artifact import Artifact
     return Artifact(Path("x.md"), {"artifact": kind}, "", {})
+
+
+def test_empty_source_is_a_warning_unless_required(tmp_path):
+    rows = [*XOR[:1], "| S2 | task | Review | Support | S3 |  |", *XOR[2:]]  # a flow row without Source
+    path = _model(tmp_path, rows)
+    results = dh.render_host(path, tmp_path)  # no config: suggested
+    assert not _failed(results), results
+    assert any(r.check_id == "diagram.source" and r.status is CheckStatus.UNVERIFIED for r in results)
+    assert not any(p.exists() for p in _files(path))  # still nothing written
+    _config(tmp_path, "required")
+    results = dh.render_host(path, tmp_path)
+    assert {r.check_id for r in _failed(results)} == {"diagram.source"}  # the step and its edge
+    assert not any(p.exists() for p in _files(path))
+
+
+def test_bpmn_failures_stay_failed_under_suggested(tmp_path):
+    rows = list(XOR)
+    rows[2] = "| S3 | gateway-xor | Approved? | ROLE-001 | S4 (approved) | ASSUMPTION |"
+    assert [r.check_id for r in _failed(dh.render_host(_model(tmp_path, rows), tmp_path))] == ["bpmn.gateway-out"]
+
+
+def test_diagram_id_is_ascii():
+    from zavisha_core.diagram_types import SCHEMAS
+    for name in ("state-machine", "data-flow"):
+        s = SCHEMAS[name]
+        out = dh.diagram_id("Księgowość w toku", s, set())
+        assert s.id_pattern.match(out) and out.isascii(), out
+
+
+def test_polish_step_and_lane_render(tmp_path):
+    rows = ["| Przyjęcie | start | Przyjęcie wniosku | Księgowość | S2 | ASSUMPTION |",
+            "| S2 | task | Sprawdzenie | Księgowość | S3 | ASSUMPTION |",
+            "| S3 | gateway-xor | Zgoda? | Dział obsługi | S4 (tak), Przyjęcie (ponownie) | ASSUMPTION |",
+            "| S4 | end | Koniec | Dział obsługi |  | ASSUMPTION |"]
+    path = _model(tmp_path, rows)
+    art = parse_artifact(path)
+    [hd] = dh.adapter_for(art).diagrams(art, tmp_path)
+    start = next(n for n in hd.diagram.nodes if n.name == "Przyjęcie wniosku")
+    assert start.id.isascii() and hd.refs[start.id] == dh.RowRef("flow", "Przyjęcie", start.line)
+    assert all(g.id.isascii() for g in hd.diagram.groups)
+    assert sorted(g.name for g in hd.diagram.groups) == ["Dział obsługi", "Księgowość"]
+    assert not _failed(dh.render_host(path, tmp_path))
+    mmd, drawio = _files(path)
+    assert '"Księgowość"' in mmd.read_text(encoding="utf-8")
+    assert {g.label for g in read_drawio(drawio.read_text(encoding="utf-8")).groups} == {"Dział obsługi", "Księgowość"}
