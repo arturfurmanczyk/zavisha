@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.9.0]
 
-The `diagram` plugin moves to 0.3.0 and draws four more diagram types (stage 3). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.0 and only follow the version; the `prototype` plugin moves to 0.1.1 because its vendored `lib/zavisha_core` was synced with the shared core and nothing else of it changed. The `draw`, `import` and `promote` skills of `diagram` changed, so they need a new eval series (paid; the amount is for the owner to approve) and new owner attestations; none has been run yet, and the owner attestations of those three skills stay pinned to 0.2.1 until then.
+The `diagram` plugin moves to 0.3.0 and draws four more diagram types (stage 3). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.0 and only follow the version; the `prototype` plugin moves to 0.1.1 because its vendored `lib/zavisha_core` was synced with the shared core and nothing else of it changed. The `draw`, `import` and `promote` skills of `diagram` changed and were evaluated again (series v190-diagram for `import`, v190-diagram-r3 for `draw` and `promote`: 100%, 100% and 92% with the skill, 0% without, no critical failure with the skill); the owner attested all five `diagram` skills at 0.3.0 (`setup` and `sketch`, unchanged, on their earlier series).
 ### Added
 
 - Four diagram types in `/diagram:draw`, each with its own tables, both audiences (business and technical), `.mmd` and `.drawio` files and pictures as before:

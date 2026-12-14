@@ -1,13 +1,13 @@
 skill: promote
 plugin: diagram
-version: 0.2.1
-skill_sha256: 06204fe0590dbc7a96622ecb709240ee899b9674fcec25b3f5d8d156817a07d6
+version: 0.3.0
+skill_sha256: f7a7be4a43c1064d84c67dab4f5d2e99ee257e83231f13dd329433f9c0ca6fee
 report:
-  series: v160-diagram
-  sha256: 2b4a6070af74a4c4dd404538c6e6eaa21cd57fa60a78b64c49c14d268c139ccc
-  git_commit: 2ad1d64bed8cba1b8ca621614c82763048a92c54
-pass_with: 1.0
+  series: v190-diagram-r3
+  sha256: b1bc8a78235d2ef22a679b64fe903d63062278fbce702514a9767f5b6b471778
+  git_commit: 898bb2c5fffdc13da0941168798cc8af4cfb27a5
+pass_with: 0.9166666666666666
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-12T08:37:15+00:00'
+decided_at: '2026-12-14T10:46:47+00:00'
