@@ -114,7 +114,7 @@ def test_asis_nodes_and_edges(tmp_path):
     assert [(n.id, n.kind, n.name, n.audience) for n in d.nodes] == [
         ("SYS-001", "process", "Storefront", "all"),
         ("SYS-002", "process", "Payments gateway", "all"),
-        ("SRC-001", "store", "Orders DB", "tech"),
+        ("SRC-001", "store", "Orders DB", "all"),
     ]
     assert [(e.src, e.dst, e.label, e.data, e.personal) for e in d.edges] == [
         ("SYS-001", "SYS-002", "Card payment", "card token", "pseudonymised"),
@@ -212,17 +212,49 @@ def test_member_of_two_boundaries_fails(tmp_path):
 
 
 def test_business_view_hides_tech(tmp_path):
-    path = _asis(tmp_path, boundaries=BOUNDARIES)
+    """Every row is in both views (no Audience column); the business view keeps Data only where an edge crosses a
+    boundary and never shows Personal."""
+    integrations = INTEGRATIONS + ["| IF-002 | Order history | SYS-002 | SRC-001 | SQL | src/db/ |"]
+    flows = FLOWS + ["| IF-002 | customer addresses | personal | src/db/ |"]
+    boundaries = ["| BND-001 | Our data centre | SYS-001, SRC-001 | S-001 |"]
+    path = _asis(tmp_path, integrations=integrations, flows=flows, boundaries=boundaries,
+                 stores=["| SRC-001 | Orders DB | Orders | TBD | src/db/ |"])
+    systems_inside = ["| SYS-003 | Mailer | Sends mail | TBD | S-001 |"]
     assert not _failed(dh.render_host(path, tmp_path))
     out = tmp_path / "knowledge" / "architecture"
     business = (out / "as-is.business.mmd").read_text(encoding="utf-8")
     tech = (out / "as-is.tech.mmd").read_text(encoding="utf-8")
-    assert "Orders DB" not in business and "Orders DB" in tech  # stores are technical
-    assert "pseudonymised" not in business and "pseudonymised" in tech
-    assert "Card payment: card token" in business  # the data crossing the boundary is shown to the business
-    assert "Storefront" in business and "Our data centre" in business
+    # the store, its boundary and the crossing edge into it, with its data in plain words
+    assert "Orders DB" in business and "Our data centre" in business
+    assert "Order history: customer addresses" in business and "Card payment: card token" in business
+    assert "personal" not in business and "pseudonymised" not in business  # Personal is technical detail
+    assert "Order history · customer addresses (personal)" in tech
+    # an edge inside one boundary keeps only its name in the business view
+    path = _asis(tmp_path, systems=SYSTEMS + systems_inside, boundaries=[
+        "| BND-001 | Our data centre | SYS-001, SYS-003, SRC-001 | S-001 |"],
+        integrations=INTEGRATIONS + ["| IF-003 | Order mail | SYS-001 | SYS-003 | SMTP | src/mail.py:1 |"],
+        flows=FLOWS + ["| IF-003 | order summary | personal | src/mail.py:2 |"])
+    assert not _failed(dh.render_host(path, tmp_path))
+    business = (out / "as-is.business.mmd").read_text(encoding="utf-8")
+    tech = (out / "as-is.tech.mmd").read_text(encoding="utf-8")
+    assert "Order mail" in business and "order summary" not in business
+    assert "Order mail · order summary (personal)" in tech
     section = _section(path.read_text(encoding="utf-8"), "diagram")
     assert section.count("```mermaid") == 2 and "### Business" in section
+
+
+def test_integration_with_a_list_endpoint_is_noted(tmp_path):
+    """A From/To that is not one SYS-/SRC- id is not drawn, so no boundary check sees it: a note says so; `no data`
+    is skipped on purpose and gets none."""
+    integrations = INTEGRATIONS + ["| IF-002 | Fan-out | SYS-001 | SYS-002, SYS-003 | AMQP | src/bus.py:1 |",
+                                   "| IF-003 | Tax export | SYS-001 | no data (Q-001) | SFTP | src/tax.py:3 |"]
+    path = _asis(tmp_path, integrations=integrations)
+    results = dh.render_host(path, tmp_path)
+    assert not _failed(results), results
+    notes = [r for r in results if r.check_id == "diagram.integration-endpoints"]
+    assert [r.status for r in notes] == [CheckStatus.UNVERIFIED]
+    assert "IF-002 not drawn: From/To is not a single SYS- or SRC- id" in notes[0].message
+    assert notes[0].location.endswith(f":{_line(path, 'IF-002')}")
 
 
 def test_files_named_as_is(tmp_path):

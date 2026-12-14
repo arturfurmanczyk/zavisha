@@ -556,6 +556,7 @@ register(DomainAdapter())
 _SYS_ID = re.compile(r"\bSYS-\d+\b")
 _ENDPOINT = re.compile(r"^(?:SYS|SRC)-\d+$")
 _MEMBER = re.compile(r"\b[A-Z]+-\d+\b")
+_NO_DATA_END = re.compile(r"^no data\b", re.I)  # an unknown counterpart, recorded as an open question
 
 
 def _id_rows(path: Path, section: str, pattern: str) -> list:
@@ -569,9 +570,10 @@ class AsIsAdapter:
     """`knowledge/architecture/as-is.md`: one `data-flow` diagram (key `as-is`, section `diagram`, files
     `as-is.business|tech.mmd|drawio` beside the host). Systems (`systems` rows, `process`; a `see SYS-NNN` row takes
     its name from `knowledge/architecture.md`, else its own `System` cell) and data stores (`data-stores` rows,
-    `store`, technical view only) are nodes; `integrations` rows whose `From` and `To` are `SYS-`/`SRC-` ids are
-    edges labelled with the integration's name, with Data and Personal from the `data-flows` row of the same
-    `IF-NNN`; `boundaries` rows are `boundary` groups holding their `Members`.
+    `store`) are nodes; `integrations` rows whose `From` and `To` are `SYS-`/`SRC-` ids are edges labelled with the
+    integration's name, with Data and Personal from the `data-flows` row of the same `IF-NNN`; `boundaries` rows
+    are `boundary` groups holding their `Members`. The tables have no Audience column: every row is in both views
+    (the business view keeps Data only on an edge that crosses a boundary).
     A store is linked to a system only by a host fact: an integration naming its `SRC-` id, or else its `Owner` when
     that is a `SYS-` id (an edge owner -> store carrying `Holds`). Nothing else is drawn."""
     host_type = "as-is-architecture"
@@ -588,7 +590,8 @@ class AsIsAdapter:
     def checks(self, art: Artifact, root: Path) -> list[CheckResult]:
         """`diagram.data-flow`: each data-flows row cites an integration of this file, at most one row per
         integration. `diagram.boundary-member`: each member is a system or data store of this file, in one boundary
-        only. Nothing while the tables have no such rows."""
+        only. Nothing while the tables have no such rows. `diagram.integration-endpoints` (a note): an integration whose
+        From or To is neither one SYS-/SRC- id nor `no data` is not drawn."""
         path = art.path
         systems, stores, integrations, flows, boundaries = self._tables(path)
         out: list[CheckResult] = []
@@ -626,6 +629,11 @@ class AsIsAdapter:
                         owner[member] = bid
             out += bad or [_result("diagram.boundary-member", CheckStatus.PASSED,
                                    "every boundary member is a system or data store of this file", path)]
+        for r in integrations:  # not drawn, so no boundary check sees it: say so (`no data` is skipped on purpose)
+            if any(not (_ENDPOINT.match(e) or _NO_DATA_END.match(e)) for e in (_cell(r, "from"), _cell(r, "to"))):
+                out.append(_result("diagram.integration-endpoints", CheckStatus.UNVERIFIED,
+                                   f"{_plain(r.cells[0])} not drawn: From/To is not a single SYS- or SRC- id",
+                                   f"{path}:{r.line}"))
         return out
 
     @staticmethod
@@ -670,7 +678,7 @@ class AsIsAdapter:
             if src in ids:
                 continue
             ids[src] = diagram_id(src, schema, taken)
-            nodes.append(Node(ids[src], "store", _cell(r, "store") or src, group_of.get(src, ""), "tech",
+            nodes.append(Node(ids[src], "store", _cell(r, "store") or src, group_of.get(src, ""), "all",
                               _cell(r, "source"), r.line))
             refs[ids[src]] = RowRef("data-stores", src, r.line)
         flow_of = {}
@@ -682,7 +690,7 @@ class AsIsAdapter:
         for r in integrations:
             src, dst = _cell(r, "from"), _cell(r, "to")
             if not (_ENDPOINT.match(src) and _ENDPOINT.match(dst)):
-                continue  # `no data` or another unknown counterpart: nothing to draw it to
+                continue  # `no data` or another counterpart that is not one id: not drawn (`checks` notes it)
             iid = _plain(r.cells[0])
             flow = flow_of.get(iid)
             data, personal = (_cell(flow, "data"), _cell(flow, "personal")) if flow is not None else ("", "")

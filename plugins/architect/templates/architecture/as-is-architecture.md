@@ -48,10 +48,10 @@ Inventory of code modules. Secret files are listed as excluded, without content.
 <!-- section: data-stores -->
 ## Data stores
 
-In the diagram (technical view only) a store is linked to a system only by a fact of this file: an integration
-whose `From` or `To` is its `SRC-` id, or else its `Owner` when that is a `SYS-` id (an arrow from the owner to
-the store, carrying `Holds`). Keep a store in its owner's boundary; a store reached across a boundary is an
-integration with a data-flows row.
+In the diagram a store is linked to a system only by a fact of this file: an integration whose `From` or `To` is
+its `SRC-` id, or else its `Owner` when that is a `SYS-` id (an arrow from the owner to the store, carrying
+`Holds`). Keep a store in its owner's boundary; a store reached across a boundary is an integration with a
+data-flows row.
 
 | ID | Store | Holds | Owner | Source |
 |----|-------|-------|-------|--------|
