@@ -135,3 +135,18 @@ def test_lint_runs_new_checks(tmp_path):
     assert ids["knowledge.exclusion-source"] is CheckStatus.FAILED
     assert ids["domain.state-exit"] is CheckStatus.FAILED
     assert Path(k / "domain.md").is_file()
+
+
+def test_question_texts_read_only_the_question_column(tmp_path):
+    """Owner and Status cells are no question text: `TBD` and `open` must not name a state."""
+    from zavisha_core.states import question_texts
+    path = _domain(tmp_path, GOOD, ["What is the fee?"])
+    assert question_texts(path) == ["what is the fee?"]
+
+
+@pytest.mark.parametrize("state", ["open", "tbd"])
+def test_dead_end_named_like_owner_or_status_still_fails(tmp_path, state):
+    rows = GOOD + [f"| submitted | the clerk parks it | {state} | TERM-001 | | S-001#page-4 |"]
+    found = [r for r in check_states(_domain(tmp_path, rows, ["What is the fee?"]))
+             if r.check_id == "domain.state-exit"]
+    assert [r.status for r in found] == [CheckStatus.FAILED] and state in found[0].message.lower()

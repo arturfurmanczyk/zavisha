@@ -33,7 +33,7 @@ from .diagram_mermaid import (CLASS_RESERVED_IDS, NOTE, RESERVED_IDS, SEQUENCE_R
                               _edge_label, node_lines, view)
 from .diagram_model import DIAGRAM_TYPES, PERSONAL_VALUES, Diagram, Edge, Group, Node, parse_diagram
 from .diagram_model import _plain as _plain_cell
-from .diagram_types import SCHEMAS, TypeSchema
+from .diagram_types import SCHEMAS, TypeSchema, multiplicity_sides
 from .knowledge_checks import _SEPARATOR_CELL_RE, _body_start, _split_row
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
@@ -1289,6 +1289,9 @@ def _diff_edges(st: _DiffState) -> None:
         elif _clean(f.label) != _norm(old_text):
             crossing = boundary_path(v, group_of.get(e.src, "")) != boundary_path(v, group_of.get(e.dst, ""))
             parsed = _parse_label(st.d.type, _clean(f.label), audience, crossing, e)
+            if _one_sided(st.d.type, parsed):
+                st.edge_changes.append(Change("ambiguous", "edge", k, f"relabel edge {k}: {ONE_SIDED}", None))
+                continue
             parts = {k2: val for k2, val in parsed.items() if val is not None and val != getattr(e, k2)}
         relabelled = bool(parts)
         moved = (src, dst) != (e.src, e.dst)
@@ -1314,6 +1317,10 @@ def _diff_edges(st: _DiffState) -> None:
             continue
         crossing = boundary_path(after, group_after.get(src, "")) != boundary_path(after, group_after.get(dst, ""))
         parsed = _parse_label(st.d.type, text, audience, crossing, _NO_EDGE)
+        if _one_sided(st.d.type, parsed):
+            st.edge_late.append(Change("ambiguous", "edge", f"{src}->{dst}",
+                                       f"new edge {src}->{dst}: {ONE_SIDED}", None))
+            continue
         row = replace(Edge(src, dst, "", "", "", st.new_audience, "", 0),
                       **{k2: val or "" for k2, val in parsed.items()})
         st.edge_adds.append(Change("add", "edge", f"{src}->{dst}", f"add edge {src}->{dst}"
@@ -1321,6 +1328,20 @@ def _diff_edges(st: _DiffState) -> None:
 
 
 _NO_EDGE = Edge("", "", "", "", "", "", "", 0)  # the "old" edge of a new one: every column empty
+
+
+ONE_SIDED = ("the multiplicity in the label misses a side; write both sides, e.g. '(1 : 0..*)', or leave the "
+             "brackets out; nothing applied")
+
+
+def _one_sided(diagram_type: str, parsed: dict[str, str | None]) -> bool:
+    """True when a domain-model label brings a multiplicity without a value on each side of `:` (`(1 : )`): taken
+    in, it would stop `render` at `diagram.multiplicity`, so the edit is refused instead."""
+    data = parsed.get("data")
+    if diagram_type != "domain-model" or not data:
+        return False
+    sides = multiplicity_sides(data)
+    return not (sides and all(sides))
 
 
 def _parse_label(diagram_type: str, text: str, audience: str, crossing: bool, old: Edge) -> dict[str, str | None]:
