@@ -69,6 +69,8 @@ sections:
   modules: Moduły
   integrations: Integracje
   data-stores: Magazyny danych
+  data-flows: Przepływy danych
+  boundaries: Granice
   register: Rejestr
 terms:
   assumption: ZAŁOŻENIE

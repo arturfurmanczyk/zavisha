@@ -28,6 +28,17 @@ ARCH_ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
                  ("register", "open-questions"), None),
 )}
 
+# Sections a type's template carries but older files of the type may lack: not required (an old file keeps passing),
+# yet their tables are read by the checks like the required ones. The as-is diagram sections arrived with the
+# diagram default sections.
+OPTIONAL_SECTIONS: dict[str, tuple[str, ...]] = {"as-is-architecture": ("data-flows", "boundaries", "diagram")}
+
+
+def checked_sections(atype: ArtifactType) -> tuple[str, ...]:
+    """The type's required sections, then its optional ones."""
+    return atype.sections + OPTIONAL_SECTIONS.get(atype.name, ())
+
+
 SLUG_REQUIRED = ("solution-concept", "adr", "interface-spec", "impact-analysis")
 _EXAMPLE_ADR_ROW = re.compile(r"(?m)^\| ADR-001 \| Example:.*\n")
 

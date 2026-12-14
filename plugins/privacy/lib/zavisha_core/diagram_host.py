@@ -549,3 +549,156 @@ class DomainAdapter:
 
 
 register(DomainAdapter())
+
+
+# --- as-is-architecture (knowledge/architecture/as-is.md) --------------------------------------------
+
+_SYS_ID = re.compile(r"\bSYS-\d+\b")
+_ENDPOINT = re.compile(r"^(?:SYS|SRC)-\d+$")
+_MEMBER = re.compile(r"\b[A-Z]+-\d+\b")
+
+
+def _id_rows(path: Path, section: str, pattern: str) -> list:
+    """Rows of `section` whose first cell is an id of `pattern`; template rows (`XXX-NNN`, `<...>`, `Example:`) are
+    not."""
+    return [r for r in table_rows(path, section)
+            if r.cells and re.fullmatch(pattern, _plain(r.cells[0])) and not is_placeholder(r)]
+
+
+class AsIsAdapter:
+    """`knowledge/architecture/as-is.md`: one `data-flow` diagram (key `as-is`, section `diagram`, files
+    `as-is.business|tech.mmd|drawio` beside the host). Systems (`systems` rows, `process`; a `see SYS-NNN` row takes
+    its name from `knowledge/architecture.md`, else its own `System` cell) and data stores (`data-stores` rows,
+    `store`, technical view only) are nodes; `integrations` rows whose `From` and `To` are `SYS-`/`SRC-` ids are
+    edges labelled with the integration's name, with Data and Personal from the `data-flows` row of the same
+    `IF-NNN`; `boundaries` rows are `boundary` groups holding their `Members`.
+    A store is linked to a system only by a host fact: an integration naming its `SRC-` id, or else its `Owner` when
+    that is a `SYS-` id (an edge owner -> store carrying `Holds`). Nothing else is drawn."""
+    host_type = "as-is-architecture"
+
+    @staticmethod
+    def _tables(path: Path) -> tuple[list, list, list, list, list]:
+        """(systems, data-stores, integrations, data-flows, boundaries): rows with a real id, template rows left out."""
+        systems = [r for r in table_rows(path, "systems") if r.cells and _SYS_ID.search(_plain(r.cells[0]))
+                   and not is_placeholder(r) and not _plain(r.cells[0]).startswith("<")]
+        return (systems, _id_rows(path, "data-stores", r"SRC-\d+"), _id_rows(path, "integrations", r"IF-\d+"),
+                [r for r in _real_rows(path, "data-flows") if not re.fullmatch(r"[A-Z]+-NNN", _plain(r.cells[0]))],
+                _id_rows(path, "boundaries", r"BND-\d+"))
+
+    def checks(self, art: Artifact, root: Path) -> list[CheckResult]:
+        """`diagram.data-flow`: each data-flows row cites an integration of this file, at most one row per
+        integration. `diagram.boundary-member`: each member is a system or data store of this file, in one boundary
+        only. Nothing while the tables have no such rows."""
+        path = art.path
+        systems, stores, integrations, flows, boundaries = self._tables(path)
+        out: list[CheckResult] = []
+        if flows:
+            known = {_plain(r.cells[0]) for r in integrations}
+            bad, seen = [], set()
+            for r in flows:
+                ref = _plain(r.cells[0])
+                if ref not in known:
+                    bad.append(_result("diagram.data-flow", CheckStatus.FAILED, f"data flow '{ref}' is not an "
+                                       "integration of this file; cite an IF- id of the integrations table",
+                                       f"{path}:{r.line}"))
+                elif ref in seen:
+                    bad.append(_result("diagram.data-flow", CheckStatus.FAILED, f"a second data-flows row for "
+                                       f"{ref}; keep one row per integration", f"{path}:{r.line}"))
+                seen.add(ref)
+            out += bad or [_result("diagram.data-flow", CheckStatus.PASSED,
+                                   "every data flow cites one integration of this file", path)]
+        if boundaries:
+            nodes = {_SYS_ID.search(_plain(r.cells[0])).group(0) for r in systems} | {_plain(r.cells[0])
+                                                                                     for r in stores}
+            bad, owner = [], {}
+            for r in boundaries:
+                bid = _plain(r.cells[0])
+                for member in _MEMBER.findall(_cell(r, "members")):
+                    if member not in nodes:
+                        bad.append(_result("diagram.boundary-member", CheckStatus.FAILED,
+                                           f"boundary {bid}: member '{member}' is not a system or data store of "
+                                           "this file", f"{path}:{r.line}"))
+                    elif member in owner and owner[member] != bid:
+                        bad.append(_result("diagram.boundary-member", CheckStatus.FAILED,
+                                           f"{member} is in boundaries {owner[member]} and {bid}; keep it in one",
+                                           f"{path}:{r.line}"))
+                    else:
+                        owner[member] = bid
+            out += bad or [_result("diagram.boundary-member", CheckStatus.PASSED,
+                                   "every boundary member is a system or data store of this file", path)]
+        return out
+
+    @staticmethod
+    def _architecture_names(root: Path) -> dict[str, str]:
+        """SYS- id -> System name of the real rows of `knowledge/architecture.md`'s `systems` table."""
+        target = Path(root) / "knowledge" / "architecture.md"
+        if not target.is_file():
+            return {}
+        return {_plain(r.cells[0]): _cell(r, "system") for r in _real_rows(target, "systems")}
+
+    def diagrams(self, art: Artifact, root: Path) -> list[HostDiagram]:
+        path = art.path
+        systems, stores, integrations, flows, boundaries = self._tables(path)
+        schema = SCHEMAS["data-flow"]
+        taken: set[str] = set()
+        ids: dict[str, str] = {}  # host id -> diagram id
+        refs: dict[str, RowRef] = {}
+        group_of: dict[str, str] = {}  # host id -> boundary diagram id
+        groups = []
+        for r in boundaries:
+            bid = _plain(r.cells[0])
+            gid = diagram_id(bid, schema, taken)
+            groups.append(Group(gid, _cell(r, "name") or bid, "boundary", "", _cell(r, "source"), r.line))
+            refs[gid] = RowRef("boundaries", bid, r.line)
+            for member in _MEMBER.findall(_cell(r, "members")):
+                group_of.setdefault(member, gid)
+        names = self._architecture_names(root)
+        nodes = []
+        for r in systems:
+            first = _plain(r.cells[0])
+            sid = _SYS_ID.search(first).group(0)
+            if sid in ids:
+                continue
+            own = "" if _cell(r, "system").startswith("<") else _cell(r, "system")
+            defined_elsewhere = first != sid  # a `see SYS-NNN` row
+            name = (names.get(sid, "") if defined_elsewhere else "") or own or sid
+            ids[sid] = diagram_id(sid, schema, taken)
+            nodes.append(Node(ids[sid], "process", name, group_of.get(sid, ""), "all", _cell(r, "source"), r.line))
+            refs[ids[sid]] = RowRef("systems", sid, r.line)
+        for r in stores:
+            src = _plain(r.cells[0])
+            if src in ids:
+                continue
+            ids[src] = diagram_id(src, schema, taken)
+            nodes.append(Node(ids[src], "store", _cell(r, "store") or src, group_of.get(src, ""), "tech",
+                              _cell(r, "source"), r.line))
+            refs[ids[src]] = RowRef("data-stores", src, r.line)
+        flow_of = {}
+        for r in flows:
+            flow_of.setdefault(_plain(r.cells[0]), r)
+        edges = []
+        seen: dict[str, int] = {}
+        linked: set[str] = set()  # host ids an integration names
+        for r in integrations:
+            src, dst = _cell(r, "from"), _cell(r, "to")
+            if not (_ENDPOINT.match(src) and _ENDPOINT.match(dst)):
+                continue  # `no data` or another unknown counterpart: nothing to draw it to
+            iid = _plain(r.cells[0])
+            flow = flow_of.get(iid)
+            data, personal = (_cell(flow, "data"), _cell(flow, "personal")) if flow is not None else ("", "")
+            a, b = ids.get(src, src), ids.get(dst, dst)  # a system the file lacks keeps its raw id: no such node
+            edges.append(Edge(a, b, _cell(r, "integration"), data, personal, "all", _cell(r, "source"), r.line))
+            refs[edge_ref_key(a, b, seen)] = RowRef("integrations", iid, r.line)
+            linked |= {src, dst}
+        for r in stores:
+            src, owner = _plain(r.cells[0]), _cell(r, "owner")
+            if not re.fullmatch(r"SYS-\d+", owner) or src in linked:
+                continue
+            a, b = ids.get(owner, owner), ids[src]
+            edges.append(Edge(a, b, "", _cell(r, "holds"), "", "all", _cell(r, "source"), r.line))
+            refs[edge_ref_key(a, b, seen)] = RowRef("data-stores", src, r.line)
+        d = Diagram("data-flow", nodes, edges, groups, path)
+        return [HostDiagram("as-is", d, refs, path.parent / path.stem, True, "diagram", "")]
+
+
+register(AsIsAdapter())

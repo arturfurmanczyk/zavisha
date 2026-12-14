@@ -14,7 +14,7 @@ from typing import Callable
 import yaml
 
 from .analysis_checks import _cell, _loc, _plain, _r, _terms, _verdict
-from .architecture_spec import architecture_type
+from .architecture_spec import architecture_type, checked_sections
 from .artifact import Artifact, required_sections
 from .knowledge_checks import collect_ids, file_defined_ids, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
@@ -50,9 +50,10 @@ def _unfilled(cell: str) -> bool:
 
 
 def _rows(art: Artifact, atype) -> list:
-    """Table rows of every section of the type, `Example:` and unfilled `<...>` template rows left out."""
+    """Table rows of every section of the type (its optional ones too), `Example:` and unfilled `<...>` template rows
+    left out."""
     rows = []
-    for section in atype.sections:
+    for section in checked_sections(atype):
         for row in table_rows(art.path, section):
             if is_placeholder(row) or any(_unfilled(c) for c in row.cells[:2]):
                 continue
@@ -175,9 +176,9 @@ def _sources(rows: list, path: Path) -> list[CheckResult]:
 
 
 def _own_text(art: Artifact, atype) -> str:
-    """Section text without fenced code and without placeholder rows."""
+    """Section text (optional sections too) without fenced code and without placeholder rows."""
     kept = []
-    for section in atype.sections:
+    for section in checked_sections(atype):
         in_fence = False
         for line in art.sections.get(section, "").splitlines():
             if line.lstrip().startswith("```"):
