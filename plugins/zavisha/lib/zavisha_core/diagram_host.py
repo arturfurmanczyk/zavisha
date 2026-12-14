@@ -23,7 +23,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 from xml.sax.saxutils import quoteattr
 
 from . import bpmn
@@ -338,6 +338,34 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     if jobs:
         results.append(_pictures(renderer, jobs))
     return results
+
+
+def located_in(result: CheckResult, path: Path) -> bool:
+    """`result` points at `path` (its location is the file, or `<file>:<line>`)."""
+    if not result.location:
+        return False
+    return Path(re.sub(r"(:\d+)+$", "", result.location)).resolve() == Path(path).resolve()
+
+
+def checked_and_drawn(art: Artifact, root: Path,
+                      check: Callable[[Artifact], list[CheckResult]]) -> list[CheckResult]:
+    """A check script's results for one file: `check(art)`, its own checks without `diagram.section-current`. For a
+    host file, when none of them FAILED, `render_host` draws it; when that rewrote the file, `check` runs again on
+    the new text, so the results describe the file as the script leaves it. Then the drawing results not already
+    among them (the process adapter's own checks repeat the `bpmn.*` failures of the type checks) and
+    `diagram.section-current`, once."""
+    own = check(art)
+    if adapter_for(art) is None:
+        return own
+    drawn: list[CheckResult] = []
+    if not any(r.status is CheckStatus.FAILED for r in own):
+        before = art.path.read_bytes()
+        drawn = render_host(art.path, root)
+        if art.path.read_bytes() != before:
+            parsed = parse_artifact(art.path)
+            if isinstance(parsed, Artifact):
+                art, own = parsed, check(parsed)
+    return own + [r for r in drawn if r not in own] + section_current(art, root)
 
 
 # --- the check ---------------------------------------------------------------------------------------

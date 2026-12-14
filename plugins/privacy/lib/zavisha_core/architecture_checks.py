@@ -16,7 +16,7 @@ import yaml
 from .analysis_checks import _cell, _loc, _plain, _r, _terms, _verdict
 from .architecture_spec import architecture_type, checked_sections
 from .artifact import Artifact, required_sections
-from .diagram_host import NOT_DRAWN, generated_current
+from .diagram_host import NOT_DRAWN, generated_current, section_current
 from .diagram_pictures import sections_mode
 from .knowledge_checks import collect_ids, file_defined_ids, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
@@ -207,7 +207,8 @@ def _solution_concept(art: Artifact, root: Path, rows: list) -> list[CheckResult
     and draws the containers; a warning when it is stale (`diagram.section-current` fails it under `required`), not
     drawn, or when containers are listed with no relations (nothing drawn yet). A hand-written section on a concept
     with relations is a warning (the check script replaces it, unless `diagrams.sections: off`); otherwise it keeps
-    the old rule: exactly one Mermaid block, every container in it."""
+    the old rule: exactly one Mermaid block, every container in it. Under `off` a generated section passes with no
+    warning (nothing diagram-related is reported)."""
     containers = [r for r in rows if r.section == "containers" and re.fullmatch(r"CNT-\d+", r.cells[0].strip())]
     relations = [r for r in rows if r.section == "relations"]
     current = generated_current(art, root, "diagram")
@@ -215,6 +216,9 @@ def _solution_concept(art: Artifact, root: Path, rows: list) -> list[CheckResult
         if not current:
             return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the generated diagram section differs from the "
                        "tables; run the check script to draw it again", art.path)]
+        if sections_mode(root) == "off":  # nothing diagram-related is reported
+            return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables",
+                       art.path)]
         if NOT_DRAWN in art.sections.get("diagram", ""):
             return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the diagram is not drawn: the tables do not make a "
                        "valid diagram yet; see the diagram check results", art.path)]
@@ -329,8 +333,10 @@ _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, list], list[CheckResult]]] = {
 }
 
 
-def check_arch_artifact(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
-    """All architect checks of one parsed artifact. Unknown types yield no results."""
+def check_arch_artifact(art: Artifact, root: Path, lang: str, diagram_section: bool = True) -> list[CheckResult]:
+    """All architect checks of one parsed artifact. Unknown types yield no results. A host of a generated diagram
+    also gets `diagram.section-current` (read-only, so B1 sees it); `diagram_section` False leaves it out for the
+    check script, which reports it after drawing (`diagram_host.checked_and_drawn`)."""
     atype = architecture_type(art)
     if atype is None:
         return []
@@ -344,4 +350,5 @@ def check_arch_artifact(art: Artifact, root: Path, lang: str) -> list[CheckResul
     extra = _TYPE_CHECKS.get(atype.name)
     if extra:
         results += extra(art, root, rows)
-    return results + _terms([(r, c) for r in rows for c in r.cells], lang, art.path)
+    results += _terms([(r, c) for r in rows for c in r.cells], lang, art.path)
+    return results + (section_current(art, root) if diagram_section else [])

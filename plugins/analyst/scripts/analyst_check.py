@@ -8,6 +8,9 @@ Runs the deterministic analysis checks (sections, inputs, quotes against sources
 artifact type) without the zavisha plugin. Without PATHS it checks every artifact under knowledge/analysis/.
 A named knowledge layer file (knowledge/product.md, domain.md or architecture.md, which has no `artifact:`
 field) runs the knowledge-base lint (`lint_knowledge`) instead, once per invocation.
+A diagram host (a process model, and `knowledge/domain.md` when named) is drawn after its own checks pass: the generated files and
+its generated section (`diagram_host.render_host`), unless `diagrams.sections` is `off`;
+`diagram.section-current` follows.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 all passed, 1 a check failed, 2 unverified or error.
 """
@@ -27,6 +30,7 @@ from zavisha_core.analysis_spec import artifact_type  # noqa: E402
 from zavisha_core.artifact import parse_artifact  # noqa: E402
 from zavisha_core.knowledge_checks import LAYER_FILES, lint_knowledge  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
+from zavisha_core.diagram_host import checked_and_drawn, host_type, located_in  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 
@@ -45,7 +49,8 @@ def run(root: Path, paths: list[Path] | None = None) -> list[CheckResult]:
         paths = sorted(base.rglob("*.md")) if base.is_dir() else []
     lang = _language(root)
     results: list[CheckResult] = []
-    linted = False
+    lint: list[CheckResult] | None = None
+    layers: set[Path] = set()  # layer files named so far: each is linted and drawn once
     for path in paths:
         path = Path(path)
         if not path.is_file():
@@ -56,9 +61,15 @@ def run(root: Path, paths: list[Path] | None = None) -> list[CheckResult]:
                 and path.resolve().parent == (root / "knowledge").resolve()
                 and not isinstance(art, CheckResult) and artifact_type(art) is None
                 and not art.meta.get("artifact")):
-            if not linted:
-                results += lint_knowledge(root, date.today())
-                linted = True
+            if path.resolve() in layers:
+                continue
+            layers.add(path.resolve())
+            if lint is None:
+                lint = lint_knowledge(root, date.today())
+                results += lint
+            if host_type(art) == "domain":  # domain.md hosts the domain diagrams: drawn after its own lint passes
+                own = [r for r in lint if located_in(r, path)]
+                results += [r for r in checked_and_drawn(art, root, lambda a: own) if r not in own]
         elif isinstance(art, CheckResult):
             results.append(art)
         elif artifact_type(art) is None:
@@ -66,7 +77,7 @@ def run(root: Path, paths: list[Path] | None = None) -> list[CheckResult]:
                 results.append(CheckResult("analysis.type", CheckStatus.ERROR,
                                            "not an analysis artifact (no known `artifact:` field)", str(path)))
         else:
-            results += check_artifact(art, root, lang)
+            results += checked_and_drawn(art, root, lambda a: check_artifact(a, root, lang, diagram_section=False))
     return results
 
 

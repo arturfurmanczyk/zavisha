@@ -31,6 +31,7 @@ from typing import Callable, Iterable
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, parse_text, required_sections, validate_metadata
 from .config import ConfigError, WorkshopConfig, load_config
+from .diagram_host import host_type, section_current
 from .judge import (Finding, Judge, UnavailableJudge, findings_to_results, get_judge, unavailable_reason,
                     write_gate_report)
 from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, lint_knowledge, table_rows
@@ -548,7 +549,9 @@ def _artifact_checks(ctx: _Baseline, path: Path, layer: bool, lenient: bool,
 
 
 def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
-    """Analysis or architect checks for a knowledge file whose `artifact` field names such a type; no results otherwise."""
+    """Analysis or architect checks for a knowledge file whose `artifact` field names such a type (with
+    `diagram.section-current` of a diagram host); `diagram.section-current` alone for `knowledge/domain.md`, a layer
+    file that hosts the domain diagrams; no results otherwise. Never draws."""
     from .analysis_checks import check_artifact  # imported late: analysis_checks uses this module's term helper
     from .architecture_checks import check_arch_artifact  # same reason
     from .architecture_spec import architecture_type
@@ -562,6 +565,8 @@ def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
         return check_artifact(art, root, lang)
     if architecture_type(art) is not None:
         return check_arch_artifact(art, root, lang)
+    if host_type(art) == "domain":
+        return section_current(art, root)
     return []
 
 
