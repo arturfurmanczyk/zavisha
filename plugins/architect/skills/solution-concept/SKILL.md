@@ -80,8 +80,8 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
   section holds a hand-written Mermaid block (`C4Context`, `C4Container` or a `flowchart`). While the `relations`
   table has no rows, that section is kept as it is and the check reports that the diagram is not generated yet
   (`diagram.section-current`, a warning, also under `required`). When you work on such a concept, propose
-  `relations` and `actors` rows read from the old diagram, each with a real source (a document, code, or the source
-  of the container rows it joins) or `ASSUMPTION`. Ask once through `chain.py ask`, listing the proposed rows in the
+  `relations` and `actors` rows read from the old diagram, each with a source that states the relation (a
+  document or code), otherwise `ASSUMPTION`. Ask once through `chain.py ask`, listing the proposed rows in the
   question, with the default "no data / to be agreed", and write them only after the user confirms them
   (`--origin user`; an `ASSUMPTION` row then cites that `A-NNN`). When the answer is the default (always in
   `defaults` mode), or when `ask` is refused, write none: the hand-written diagram stays and an open question lists

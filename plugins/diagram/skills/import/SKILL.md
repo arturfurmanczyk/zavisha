@@ -208,17 +208,18 @@ then one line per change, `write: ...` or `not written: ...`. Where each change 
 
 When nothing is to be written (`0 change(s) to write`), ask nothing and stop: a listed edit in a `.drawio` is not
 lost, the check keeps that file (`diagram.render-unimported`) until the tables show the change or the user deletes
-the file. Otherwise ask once as in step 3, with N the number of `write:` lines. When there are `not written:` lines,
+the file; a listed edit in a `.mmd` is lost at the next check, which draws the file again without it. Otherwise ask once as in step 3, with N the number of `write:` lines. When there are `not written:` lines,
 say before asking that while any change is listed the import is not recorded: the check keeps refusing to overwrite
 that `.drawio` (`diagram.render-unimported`) until the tables show those changes or the user deletes it, and a
 `.mmd` is drawn again without them at the next check. After the click run `import ... --apply --expect N` as in step 4; its answer
 has one `not written:` row per listed change and the summary `N change(s) written into <host>`. Sources of the new
 rows follow step 5.
 
-Then the host's own check script draws the diagram again, not `diagram.py`: `analyst_check.py` of the analyst plugin
-for `knowledge/domain.md`, `architect_check.py` of the architect plugin for the as-is and a concept, run on the host
-file with that plugin's resolved path. When that path is not known, offer the
-host skill in "What next" (for example `/analyst:domain-glossary` or `/architect:solution-concept`).
+`diagram.py` does not redraw a host: the host skill does, when it runs its check. Recommend it in "What next":
+`knowledge/domain-diagrams/TERM-NNN.states.*` → `/analyst:business-rules`, `domain-model.*` →
+`/analyst:domain-glossary`, `as-is.*` → `/architect:as-is-architecture`, a concept's files →
+`/architect:solution-concept`. When that skill is not available, say that its plugin must be installed, and that
+until then `diagram.section-current` reports the diagram as stale.
 
 ## Next steps
 
@@ -228,9 +229,9 @@ End with "What next": one line on where the work stands, the recommended next co
   when the draft is ready; `/diagram:draw` to replace `EDIT-NNN` sources with real ones.
 - Skipped or layout only: `/diagram:draw` to keep working on the tables.
 - A `sequence` diagram was refused: `/diagram:draw` to change the `messages` table and render (recommended).
-- A host file was imported: the host skill to draw it again and keep working on its tables
-  (`/analyst:domain-glossary`, `/analyst:business-rules`, `/architect:as-is-architecture` or
-  `/architect:solution-concept`, recommended); refused `PROC-NNN` or interface files: `/analyst:process-model` or
+- A host file was imported: the host skill of that file to draw it again (recommended; `/analyst:business-rules`
+  for a state diagram, `/analyst:domain-glossary` for the domain model, `/architect:as-is-architecture` or
+  `/architect:solution-concept`); refused `PROC-NNN` or interface files: `/analyst:process-model` or
   `/architect:interface-spec`.
 
 ## Hard rules

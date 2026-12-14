@@ -415,6 +415,7 @@ def test_process_model_flowchart_is_export_only():
     flat = _flat("process-model")
     assert "`/diagram:import` refuses them" in flat
     assert "`diagram.source`" in flat
+    assert "under `required` it fails and nothing is drawn" in flat
 
 
 def test_domain_glossary_asks_before_writing_an_inferred_relation():
@@ -423,6 +424,7 @@ def test_domain_glossary_asks_before_writing_an_inferred_relation():
     assert "propose" in flat and "inferred" in flat
     assert "An inferred relation is written only after the user confirms it" in flat
     assert "`ASSUMPTION` plus the `A-NNN`" in flat
+    assert "`diagram.glossary-term`" in flat
 
 
 def test_business_rules_draws_one_state_diagram_per_object():

@@ -139,7 +139,8 @@ them; change the flow table and run the check again. Read its rows this way:
   `diagrams.sections` is `suggested` (the default, also when the key is missing) and does not block approval; under
   `required` it fails. Under `off` nothing is drawn or reported.
 - `diagram.source`: a flow row with an empty `Source` (a model written before sources were required). The step is
-  still drawn, with one warning per row; write the source, or `ASSUMPTION` plus an `A-NNN`.
+  still drawn under `suggested`, with one warning per row; under `required` it fails and nothing is drawn. Write
+  the source, or `ASSUMPTION` plus an `A-NNN`.
 
 After writing the `domain.md` row, also check:
 

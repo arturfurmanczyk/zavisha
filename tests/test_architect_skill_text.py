@@ -260,6 +260,8 @@ def test_solution_concept_variant_a_keeps_a_hand_written_diagram_until_confirmed
     assert "hand-written" in flat and "kept as it is" in flat
     assert "propose `relations` and `actors` rows read from the old diagram" in flat
     assert "only after the user confirms" in flat
+    assert "a source that states the relation (a document or code), otherwise `ASSUMPTION`" in flat
+    assert "source of the container rows" not in flat
     assert "Never write a Mermaid block in the `diagram` section yourself" in flat
 
 
@@ -267,6 +269,8 @@ def test_as_is_boundary_crossing_needs_a_data_flow():
     flat = _flat("as-is-architecture")
     assert "`diagram.boundary-crossing`" in flat
     assert "`Integration | Data | Personal | Source`" in flat and "`Id | Name | Members | Source`" in flat
+    for check in ("`diagram.integration-endpoints`", "`diagram.data-flow`", "`diagram.boundary-member`"):
+        assert check in flat, check
 
 
 @pytest.mark.parametrize("name", sorted(ARCH_HOSTS))

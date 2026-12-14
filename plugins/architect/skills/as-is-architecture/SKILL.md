@@ -155,6 +155,12 @@ here). Read its rows this way:
   `required` it fails; under `off` nothing is drawn or reported.
 - `diagram.boundary-crossing`: an integration crosses a boundary without a `data-flows` row; add it from the code or
   a source, or "no data" plus an open question.
+- `diagram.integration-endpoints` (a warning): an integration whose `From` or `To` is not a single `SYS-` or `SRC-`
+  id is not drawn.
+- `diagram.data-flow` (failed): a `data-flows` row cites an id that is not an integration of this file, or a second
+  row for one integration.
+- `diagram.boundary-member` (failed): a boundary member that is not a system or data store of this file, or a member
+  in two boundaries.
 - `diagram.render-unimported`: a `.drawio` holds hand edits that are not in the tables yet; nothing was drawn. Offer
   `/diagram:import` for that file; never delete it yourself.
 

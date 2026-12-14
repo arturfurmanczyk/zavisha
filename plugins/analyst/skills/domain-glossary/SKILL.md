@@ -101,6 +101,7 @@ in the glossary). Read its rows this way:
   `diagrams.sections` is `suggested` (the default, also when the key is missing) that does not block approval; under
   `required` it fails; under `off` nothing is drawn or reported.
 - `diagram.edge-endpoints`: a relation names a `TERM-` that is not in the glossary. Add the term or fix the id.
+- `diagram.glossary-term` (a warning): a term a relation names has a glossary row without a `TERM-NNN` id.
 - `diagram.render-unimported`: a `.drawio` holds hand edits that are not in the tables yet; nothing was drawn.
   Offer `/diagram:import` for that file; never delete it yourself.
 

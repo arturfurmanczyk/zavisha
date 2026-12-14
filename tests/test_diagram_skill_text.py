@@ -73,6 +73,7 @@ def test_doctor_skill_lists_pictures_row():
     text = " ".join(_text(ZAVISHA / "doctor" / "SKILL.md").split())
     assert "`doctor.diagram.pictures` (only with the `diagram` plugin installed, otherwise skipped; " \
            "the fix is `/diagram:setup`)" in text
+    assert "`doctor.diagram.sections` (the value of `diagrams.sections`; never failed" in text
 
 
 # --- Task 8: draw and sketch ---------------------------------------------------------------------------
@@ -572,7 +573,14 @@ def test_import_writes_back_into_host_tables():
     assert "`PROC-NNN.mmd`" in flat and "refused" in flat
     assert "next free id" in flat and "`TBD`" in flat
     assert "listed, never written" in flat and "not recorded" in flat
-    assert "analyst_check.py" in flat and "architect_check.py" in flat
+    assert "resolved path" not in flat  # never a script of another plugin
+    assert "`diagram.py` does not redraw a host" in flat
+    for skill in ("/analyst:business-rules", "/analyst:domain-glossary", "/architect:as-is-architecture",
+                  "/architect:solution-concept"):
+        assert skill in flat, skill
+    assert "its plugin must be installed" in flat
+    zero = flat[flat.index("`0 change(s) to write`"):][:600]
+    assert ".mmd" in zero and "lost" in zero
 
 
 def test_parent_design_points_default_sections_to_stage_4():
