@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.9.1]
 
-The `diagram` plugin moves to 0.3.1 with two fixes in the shared core; the zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.1 and `prototype` to 0.1.2 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the five `diagram` skills await the owner's attestation at 0.3.1 on the same series as 0.3.0.
+The `diagram` plugin moves to 0.3.1 with two fixes in the shared core; the zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.1 and `prototype` to 0.1.2 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the owner attested the five `diagram` skills at 0.3.1 on the same series as 0.3.0.
 
 ### Fixed
 
