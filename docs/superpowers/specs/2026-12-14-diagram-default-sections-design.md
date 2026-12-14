@@ -1,6 +1,6 @@
 # Diagram plugin, stage 4: default diagram sections in the host skills
 
-Status: draft for the owner's review, 2026-12-14 (after the builder check). Extends `2026-12-10-diagram-plugin-design.md` ("Default
+Status: approved by the owner, 2026-12-14. Extends `2026-12-10-diagram-plugin-design.md` ("Default
 sections" and "Suggested order of work", item 4). Where this document is more specific, it wins.
 
 ## Intent
