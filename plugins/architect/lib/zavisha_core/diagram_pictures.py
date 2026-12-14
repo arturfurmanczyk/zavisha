@@ -57,8 +57,10 @@ class Renderer:
         return [str(self.exe), "--export", "--format", fmt, "--output", str(out), str(src)]
 
     def export(self, src: Path, out: Path) -> CheckResult:
-        """Write one picture; passed only when the renderer exits 0 and `out` exists and is not empty."""
-        src, out = Path(src), Path(out)
+        """Write one picture; passed only when the renderer exits 0 and `out` exists and is not empty. The paths are
+        made absolute first: the renderer runs in the file's folder, so a path relative to the project root (as host
+        rendering passes it) would not be found from there."""
+        src, out = Path(src).resolve(), Path(out).resolve()
         cid, label = "diagram.picture.export", LABELS.get(self.name, self.name)
         try:
             out.unlink(missing_ok=True)  # a stale picture from an earlier run must not count as success
