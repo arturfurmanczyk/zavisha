@@ -250,7 +250,49 @@ def test_generated_section_without_relations_says_no_data(tmp_path):
     section = _section(path.read_text(encoding="utf-8"), "diagram")
     assert dh.NO_DATA in section and "```mermaid" not in section
     assert [r.status for r in _current(path, tmp_path)] == [CheckStatus.PASSED]
-    assert [r.status for r in _arch_diagram(path, tmp_path)] == [CheckStatus.PASSED]
+    [warning] = _arch_diagram(path, tmp_path)  # containers with nothing drawn: no longer silent
+    assert warning.status is CheckStatus.UNVERIFIED and "no relations" in warning.message
+
+
+def test_new_concept_with_containers_and_no_relations_warns(tmp_path):
+    """The template's generated section with real containers and no relations: arch.diagram says nothing is drawn."""
+    path = _concept(tmp_path, actors=None, relations=None)
+    assert not _failed(dh.render_host(path, tmp_path))
+    assert dh.NO_DATA in _section(path.read_text(encoding="utf-8"), "diagram")
+    [warning] = _arch_diagram(path, tmp_path)
+    assert warning.status is CheckStatus.UNVERIFIED and "not drawn yet" in warning.message
+
+
+def test_hand_written_section_with_relations_waits_for_the_render(tmp_path):
+    """Relations are there but the check has not drawn them yet: the old one-block rule would fail the hand-written
+    block (CNT-003 is missing from it); arch.diagram warns instead, so the render that replaces it is not blocked."""
+    containers = CONTAINERS + ["| CNT-003 | Mailer | Python | Sends mail | SYS-001 | S-001 |"]
+    path = _concept(tmp_path, containers=containers, diagram=HAND_WRITTEN)
+    [warning] = _arch_diagram(path, tmp_path)
+    assert warning.status is CheckStatus.UNVERIFIED and "will be generated" in warning.message
+    _config(tmp_path, "off")  # nothing will be rendered: the old rule applies
+    assert [r.status for r in _arch_diagram(path, tmp_path)] == [CheckStatus.FAILED]
+
+
+def test_pasted_block_of_another_file_is_hand_written(tmp_path):
+    """A block copied from another generated file carries that file's marker: still a hand-written section."""
+    body = ("\n## Diagram\n\n```mermaid\n%% zavisha-host: knowledge/architecture/concepts/other.md#concept\n"
+            "flowchart LR\n  CNT-001[Web shop] --> CNT-002[(Orders DB)]\n```\n\n")
+    path = _concept(tmp_path, actors=None, relations=None, diagram=body)
+    before = path.read_bytes()
+    assert not _failed(dh.render_host(path, tmp_path))
+    assert path.read_bytes() == before
+    assert "not generated yet" in _current(path, tmp_path)[0].message
+
+
+def test_not_drawn_section_is_a_warning(tmp_path):
+    relations = ["| CNT-001 | CNT-002 | Writes orders | order rows | secret | JDBC | src/db/ |"]  # bad Personal
+    path = _concept(tmp_path, relations=relations)
+    results = dh.render_host(path, tmp_path)  # suggested: the model finding is a warning, the diagram not drawn
+    assert not _failed(results) and "diagram.kind" in {r.check_id for r in results}
+    assert dh.NOT_DRAWN in _section(path.read_text(encoding="utf-8"), "diagram")
+    [warning] = _arch_diagram(path, tmp_path)
+    assert warning.status is CheckStatus.UNVERIFIED and "not drawn" in warning.message
 
 
 def test_template_is_current_as_shipped(tmp_path):

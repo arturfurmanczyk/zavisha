@@ -48,7 +48,7 @@ SECTION_CHECK = "diagram.section-current"
 NO_DATA = "No data yet."
 NOT_DRAWN = "Not drawn: the tables do not make a valid diagram yet; see the check results."
 GENERATED = "Generated from the tables by the check script"  # the first words of every generated section
-_BLOCK_MARKER = re.compile(rf"```mermaid[ \t]*\r?\n%% {HOST_MARKER}: ")
+_BLOCK_MARKER = re.compile(rf"```mermaid[ \t]*\r?\n%% {HOST_MARKER}: (\S+)")
 SINGLE_VIEW = "business"  # the view written when a host has no audience split
 
 
@@ -250,10 +250,18 @@ def _kept(art: Artifact, root: Path) -> str | None:
     return hook(art, root) if hook else None
 
 
-def is_generated(body: str) -> bool:
-    """A section body written by the check script: a Mermaid block starting with the host marker, or the generated
-    wording (a section with no data yet has no block)."""
-    return bool(_BLOCK_MARKER.search(body)) or GENERATED in body
+def is_generated(art: Artifact, root: Path, section: str, body: str) -> bool:
+    """A body of the host's `section` written by the check script: a Mermaid block starting with the marker of this
+    host file and one of its diagrams in `section`, or (a section without a block) exactly the generated
+    `No data yet.` or `NOT_DRAWN` body. A block pasted from another file (its marker names that file) is not."""
+    adapter = adapter_for(art)
+    if adapter is None:
+        return False
+    markers = {_marker(art, root, hd.key) for hd in adapter.diagrams(art, root) if hd.section == section}
+    if any(m.group(1) in markers for m in _BLOCK_MARKER.finditer(body)):
+        return True
+    head = _section_body(section, [], [])[:-1]  # the heading and the generated sentence
+    return body.replace("\r\n", "\n") in {f"{head}\n{NO_DATA}\n\n", f"{head}\n{NOT_DRAWN}\n\n"}
 
 
 def generated_current(art: Artifact, root: Path, section: str) -> bool | None:
@@ -264,7 +272,7 @@ def generated_current(art: Artifact, root: Path, section: str) -> bool | None:
     if adapter_for(art) is None or _kept(art, root):
         return None
     found = _section_re(section).search(art.path.read_bytes().decode("utf-8"))
-    if found is None or not is_generated(found.group(2)):
+    if found is None or not is_generated(art, root, section, found.group(2)):
         return None
     if sections_mode(root) == "off":
         return True
@@ -820,7 +828,7 @@ class ConceptAdapter:
         if self._tables(art.path)[2]:
             return None
         found = _section_re("diagram").search(art.path.read_bytes().decode("utf-8"))
-        if found is None or is_generated(found.group(2)):
+        if found is None or is_generated(art, root, "diagram", found.group(2)):
             return None
         return KEPT_CONCEPT
 

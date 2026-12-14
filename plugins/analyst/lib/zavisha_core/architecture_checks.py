@@ -16,7 +16,8 @@ import yaml
 from .analysis_checks import _cell, _loc, _plain, _r, _terms, _verdict
 from .architecture_spec import architecture_type, checked_sections
 from .artifact import Artifact, required_sections
-from .diagram_host import generated_current
+from .diagram_host import NOT_DRAWN, generated_current
+from .diagram_pictures import sections_mode
 from .knowledge_checks import collect_ids, file_defined_ids, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .tech_profiles import is_secret_path
@@ -202,20 +203,32 @@ def _ref_defined(art: Artifact, atype, root: Path) -> list[CheckResult]:
 # --- per type ----------------------------------------------------------------------------------------
 
 def _solution_concept(art: Artifact, root: Path, rows: list) -> list[CheckResult]:
-    """`arch.diagram`. A section generated from the tables (`diagram_host.is_generated`) passes when it is current,
-    else a warning (`diagram.section-current` fails it under `required`). A hand-written one: exactly one Mermaid
-    block, every container in it."""
+    """`arch.diagram`. A section generated from the tables (`diagram_host.is_generated`) passes when it is current
+    and draws the containers; a warning when it is stale (`diagram.section-current` fails it under `required`), not
+    drawn, or when containers are listed with no relations (nothing drawn yet). A hand-written section on a concept
+    with relations is a warning (the check script replaces it, unless `diagrams.sections: off`); otherwise it keeps
+    the old rule: exactly one Mermaid block, every container in it."""
+    containers = [r for r in rows if r.section == "containers" and re.fullmatch(r"CNT-\d+", r.cells[0].strip())]
+    relations = [r for r in rows if r.section == "relations"]
     current = generated_current(art, root, "diagram")
     if current is not None:
-        if current:
-            return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables", art.path)]
-        return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the generated diagram section differs from the tables; "
-                   "run the check script to draw it again", art.path)]
+        if not current:
+            return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the generated diagram section differs from the "
+                       "tables; run the check script to draw it again", art.path)]
+        if NOT_DRAWN in art.sections.get("diagram", ""):
+            return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the diagram is not drawn: the tables do not make a "
+                       "valid diagram yet; see the diagram check results", art.path)]
+        if containers and not relations:
+            return [_r("arch.diagram", CheckStatus.UNVERIFIED, "containers are listed but there are no relations: "
+                       "the diagram is not drawn yet; add relations rows", art.path)]
+        return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables", art.path)]
+    if relations and sections_mode(root) != "off":
+        return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the hand-written diagram section will be generated from "
+                   "the relations; run the check script", art.path)]
     blocks = _MERMAID_RE.findall(art.sections.get("diagram", ""))
     if len(blocks) != 1:
         return [_r("arch.diagram", CheckStatus.FAILED,
                    f"the diagram section needs exactly one mermaid block, found {len(blocks)}", art.path)]
-    containers = [r for r in rows if r.section == "containers" and re.fullmatch(r"CNT-\d+", r.cells[0].strip())]
     missing = [_r("arch.diagram", CheckStatus.FAILED, f"container {r.cells[0].strip()} is not in the diagram", _loc(r))
                for r in containers if not re.search(rf"\b{re.escape(r.cells[0].strip())}\b", blocks[0])]
     return _verdict("arch.diagram", missing, "every container appears in the diagram", art.path)
