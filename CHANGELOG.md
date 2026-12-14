@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.8.1]
 
-The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.8.1; `diagram` (0.2.1) and `prototype` (0.1.0) are unchanged. Only the `stakeholders` skill text changed; it awaits a new evaluation series and the owner's attestation.
+The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.8.1; `diagram` (0.2.1) and `prototype` (0.1.0) are unchanged. Only the `stakeholders` skill text changed; it was evaluated again (series v0181-stakeholders: 100% with the skill, 25% without, no critical failure) and the owner attested it at 1.8.1. The owner also attested `/zavisha:start` at 1.7.1 on the series v171-start (94% with the skill, 0% without), which the 1.7.1 fix had left waiting.
 
 ### Changed
 
