@@ -2,6 +2,27 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.9.3]
+
+The `diagram` plugin moves to 0.3.3 with the code items of the "Backlog after stage 3": Mermaid ids that real Mermaid cannot parse, a composite state as the end of a transition, a copied c4 box, one reader of the glossary and stricter graders of one `draw` eval case. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.3 and `prototype` to 0.1.4 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
+
+### Fixed
+
+- Mermaid files of `data-flow`, `context` and `c4-container` (flowchart) and of `sequence`: a hyphenated id that Mermaid cannot parse is written in an escaped form, `_` and the id with `_` doubled and each `-` as `_h` (`end-user` becomes `_end_huser`), and the readers take the escape off again. In a flowchart that is an id whose first part is a Mermaid word (`end-user`, `graph-db`, `class-room`, also `style`, `classDef`, `subgraph`, `flowchart`, `linkStyle`, `interpolate`) or that holds `--`; in a sequence diagram an id whose first part is a reserved word, a later part starts with `x` (`api-xml`: `-x` is an arrow) or that holds `--` or ends in `-`. Before, such a diagram did not render in Mermaid. Other ids are written as before. Checked with `mmdc` (mermaid 12.4).
+- Flowchart ids: an id such as `end_` (a reserved word that already ends in `_`) is written `end__` and read back as `end_`; before, it came back as `end`.
+- Class diagrams: `classDiagram` as a class id is written `classDiagram_` (it does not parse in Mermaid); the other reserved words were checked with `mmdc`.
+- `/diagram:import` of a state-machine `.mmd`: a composite state (`state X { ... }`) is only a group, which the type leaves out with its members kept; a transition to or from it is one `not applied` line that names the group, as for an edge to a hand-drawn box in a `.drawio`. Before, the `.mmd` reader also made it a new state.
+- `/diagram:import` of a `c4-container` file matched by ids: a box without an id is new, so `Shop app [Python]` copied from another box keeps its technology; before, it took the other row's name and lost the technology.
+
+### Changed
+
+- `states.glossary_ids` is the one reader of the glossary table for `domain.state-term` and `diagram.glossary-term`.
+- Eval case `diagram/draw/hard`: the `open-question` grader needs a `Q-` row instead of the words "open question"; `critical-invented-exit` also catches a multi-word target after `shipped` and does not match the `| shipped | state |` row; the rubric fails an answer that leaves `shipped` out. Graders are not part of the skill digest, so the attestations stay valid.
+
+### Documentation
+
+- The stage 1-2 design's "Backlog after stage 3" lists what 1.9.3 closed (the empty sequence message `a->>b:` renders in Mermaid as it is; the order of sequence messages stays with the first waypoint, since an edge without waypoints has no position in draw.io) and what stays open.
+
 ## [1.9.2]
 
 The `diagram` plugin moves to 0.3.2: the import code is split into smaller modules with no change in output, and small import faults from the stage 3 backlog are fixed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.2 and `prototype` to 0.1.3 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
