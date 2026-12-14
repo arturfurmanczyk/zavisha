@@ -37,7 +37,7 @@ from .diagram_spec import _NO_RENDERER, MERMAID_CLI, VIEWS, PictureExporter, _pi
 from .diagram_types import SCHEMAS, TypeSchema
 from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
-from .states import question_texts
+from .states import _FINAL_RE as _FINAL, _START, question_texts
 
 HOST_MARKER = "zavisha-host"
 SECTION_CHECK = "diagram.section-current"
@@ -57,8 +57,9 @@ class RowRef:
 class HostDiagram:
     """One diagram of a host. `refs` keys: a node id, or `edge:<src>-><dst>#<n>` (n counts repeats from 1).
     `files_base`: the generated files are `<base>.mmd|drawio`, or `<base>.business|tech.mmd|drawio` with
-    `split_audience`. `section`: the host section its Mermaid goes into ("" = none, files only); `heading`: its
-    sub-heading there ("" = none). A diagram with no nodes has no data yet: no files, the line `No data yet.`"""
+    `split_audience`. `section`: the host section its Mermaid goes into ("" = none, files only); several diagrams
+    may share one section, each block in list order under its own `heading` ("" = none). A diagram with no nodes
+    has no data yet: no files, the line `No data yet.`"""
     key: str
     diagram: Diagram
     refs: dict[str, RowRef]
@@ -192,7 +193,7 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
     diagrams = adapter.diagrams(art, root)
     model: list[CheckResult] = []
     for hd in diagrams:
-        if hd.diagram.nodes:
+        if hd.diagram.nodes or hd.diagram.edges:  # edges alone (every endpoint unknown) are data that fails
             questions = question_texts(art.path, open_only=True) if hd.diagram.type == "state-machine" else []
             model += validate_diagram(hd.diagram, questions)
     if any(r.status is CheckStatus.FAILED for r in model):
@@ -214,13 +215,16 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
                 names.setdefault(hd.section, []).extend((mmd.name, drawio.name))
         if hd.section:
             by_section.setdefault(hd.section, []).append((hd, mermaid))
+    nl = "\r\n" if "\r\n" in text else "\n"  # the host file keeps its own line endings
     for section, parts in by_section.items():
-        body = _section_body(section, parts, names.get(section, []))
+        body = _section_body(section, parts, names.get(section, [])).replace("\n", nl)
         pattern = _section_re(section)
         if pattern.search(text):
             text = pattern.sub(lambda m: m.group(1) + body, text, count=1)
-        else:  # a host file from before the section existed: the section is added at the end
-            text = text + ("" if text.endswith("\n") else "\n") + f"\n<!-- section: {section} -->{body}"
+        else:  # a host file from before the section existed: the section is added at the end, after a blank
+            # line (a body ends in one already, so a second appended section adds none: the next run is the same)
+            text += "".join(nl for end in (nl, nl + nl) if not text.endswith(end))
+            text += f"<!-- section: {section} -->{body}"
     return host, model, files, text
 
 
@@ -396,3 +400,143 @@ class ProcessAdapter:
 
 
 register(ProcessAdapter())
+
+
+# --- domain (knowledge/domain.md) --------------------------------------------------------------------
+
+_TERM_ID = re.compile(r"^TERM-\d+$")
+
+
+def _cell(row, column: str, keep_stars: bool = False) -> str:
+    """A cell of `row` by header name (case-insensitive), emphasis taken out ("" when the column is missing). With
+    `keep_stars` only backticks go (a multiplicity `0..*` keeps its star)."""
+    header = [_plain(h).lower() for h in (row.header or [])]
+    i = header.index(column) if column in header else -1
+    text = row.cells[i] if 0 <= i < len(row.cells) else ""
+    return re.sub(r"`", "", text).strip() if keep_stars else _plain(text)
+
+
+def _real_rows(path: Path, section: str) -> list:
+    """Data rows of a section: the template's `Example:` rows and `<...>` placeholders left out."""
+    return [r for r in table_rows(path, section)
+            if r.cells and not is_placeholder(r) and not _plain(r.cells[0]).startswith("<")]
+
+
+class DomainAdapter:
+    """`knowledge/domain.md`. One `state-machine` per `Object` of the `states` table (key `states-TERM-NNN`, a
+    block headed by the term's name in `state-diagrams`): the `To` of a `From` `-` row is the initial state, a `To`
+    with `(final)` a final state, `Event` the transition's event and `Rule` its guard. One `domain-model` (key
+    `domain-model`, the block of `domain-model-diagram`) from the `relations` table: its concepts are only the
+    glossary terms a relation names; a relation to a term the glossary lacks has no node to end at
+    (`diagram.edge-endpoints`). States and concepts get valid diagram ids; `refs` lead back to the row (a state:
+    `states` and its name as first written; a concept: its `glossary` row). Files in `knowledge/domain-diagrams/`,
+    no audience split. An `Object` that is not a TERM- id is not drawn (`domain.state-term` fails it)."""
+    host_type = "domain"
+
+    @staticmethod
+    def _glossary(path: Path) -> dict[str, tuple[str, str, int]]:
+        """Glossary id -> (Term, Source, line) of the real rows."""
+        return {_plain(r.cells[0]): (_cell(r, "term"), _cell(r, "source"), r.line)
+                for r in _real_rows(path, "glossary")}
+
+    def checks(self, art: Artifact, root: Path) -> list[CheckResult]:
+        """`diagram.glossary-term` (warning) of the domain model: a concept's glossary id is a TERM- id."""
+        named = {_cell(r, c) for r in _real_rows(art.path, "relations") for c in ("from", "to")}
+        glossary = self._glossary(art.path)
+        concepts = [t for t in glossary if t in named]
+        if not concepts:
+            return []
+        out = [_result("diagram.glossary-term", CheckStatus.UNVERIFIED,
+                       f"concept '{t}' is a glossary row but not a TERM- id; give it a TERM-NNN id",
+                       f"{art.path}:{glossary[t][2]}") for t in concepts if not _TERM_ID.match(t)]
+        return out or [_result("diagram.glossary-term", CheckStatus.PASSED, "every concept is a glossary term",
+                               art.path)]
+
+    def diagrams(self, art: Artifact, root: Path) -> list[HostDiagram]:
+        path = art.path
+        out_dir = path.parent / "domain-diagrams"
+        glossary = self._glossary(path)
+        return [*self._state_machines(path, glossary, out_dir), self._domain_model(path, glossary, out_dir)]
+
+    @staticmethod
+    def _state_machines(path: Path, glossary: dict[str, tuple[str, str, int]], out_dir: Path) -> list[HostDiagram]:
+        by_object: dict[str, list] = {}
+        for row in _real_rows(path, "states"):
+            by_object.setdefault(_cell(row, "object"), []).append(row)
+        schema = SCHEMAS["state-machine"]
+        out = []
+        for obj, rows in by_object.items():
+            if not _TERM_ID.match(obj):
+                continue
+            taken: set[str] = set()
+            states: dict[str, Node] = {}  # state key (lower case, single spaces) -> node
+            refs: dict[str, RowRef] = {}
+            initial: set[str] = set()
+            final: set[str] = set()
+            pairs = []
+            for row in rows:
+                ends = []
+                for column in ("from", "to"):
+                    raw = _cell(row, column)
+                    name = " ".join(_FINAL.sub("", raw).split())
+                    if raw in _START or not name:
+                        ends.append(None)
+                        continue
+                    key = name.lower()
+                    if column == "to" and _FINAL.search(raw):
+                        final.add(key)
+                    if key not in states:
+                        nid = diagram_id(name, schema, taken)
+                        states[key] = Node(nid, "state", name, "", "all", _cell(row, "source"), row.line)
+                        refs[nid] = RowRef("states", name, row.line)
+                    ends.append(key)
+                src, dst = ends
+                if src is None and dst is not None:
+                    initial.add(dst)
+                elif src is not None and dst is not None:
+                    pairs.append((src, dst, row))
+            nodes = [replace(n, kind="initial" if key in initial else "final" if key in final else "state")
+                     for key, n in states.items()]
+            edges = []
+            seen: dict[str, int] = {}
+            for src, dst, row in pairs:
+                a, b = states[src].id, states[dst].id
+                edges.append(Edge(a, b, _cell(row, "event"), _cell(row, "rule"), "", "all", _cell(row, "source"),
+                                  row.line))
+                refs[edge_ref_key(a, b, seen)] = RowRef("states", f"{states[src].name} -> {states[dst].name}",
+                                                        row.line)
+            heading = glossary.get(obj, ("", "", 0))[0] or obj
+            out.append(HostDiagram(f"states-{obj}", Diagram("state-machine", nodes, edges, [], path), refs,
+                                   out_dir / f"{obj}.states", False, "state-diagrams", heading))
+        if not out:  # no lifecycle yet: the section says so
+            out.append(HostDiagram("states", Diagram("state-machine", [], [], [], path), {}, out_dir / "states",
+                                   False, "state-diagrams", ""))
+        return out
+
+    @staticmethod
+    def _domain_model(path: Path, glossary: dict[str, tuple[str, str, int]], out_dir: Path) -> HostDiagram:
+        relations = _real_rows(path, "relations")
+        schema = SCHEMAS["domain-model"]
+        taken: set[str] = set()
+        ids: dict[str, str] = {}
+        nodes = []
+        refs: dict[str, RowRef] = {}
+        for term in (t for r in relations for t in (_cell(r, "from"), _cell(r, "to"))):
+            if term in glossary and term not in ids:  # in the order the relations name them
+                name, source, line = glossary[term]
+                ids[term] = diagram_id(term, schema, taken)
+                nodes.append(Node(ids[term], "concept", name or term, "", "all", source, line, term=term))
+                refs[ids[term]] = RowRef("glossary", term, line)
+        edges = []
+        seen: dict[str, int] = {}
+        for r in relations:
+            src, dst = _cell(r, "from"), _cell(r, "to")
+            a, b = ids.get(src, src), ids.get(dst, dst)  # a term the glossary lacks keeps its raw id: no such node
+            edges.append(Edge(a, b, _cell(r, "verb"), _cell(r, "multiplicity", keep_stars=True), "", "all",
+                              _cell(r, "source"), r.line))
+            refs[edge_ref_key(a, b, seen)] = RowRef("relations", f"{src} -> {dst}", r.line)
+        return HostDiagram("domain-model", Diagram("domain-model", nodes, edges, [], path), refs,
+                           out_dir / "domain-model", False, "domain-model-diagram", "")
+
+
+register(DomainAdapter())

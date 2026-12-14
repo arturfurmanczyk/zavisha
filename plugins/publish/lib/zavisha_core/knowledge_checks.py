@@ -3,7 +3,8 @@
 Definitions: an ID in the first column of a table row. Every other occurrence of an ID
 (prose, other columns, files under specs/ and openspec/) is a reference. Fenced code blocks
 and frontmatter are ignored. Markdown emphasis, code ticks and link syntax around a
-first-cell ID are stripped before matching.
+first-cell ID are stripped before matching. The `relations` table of `domain.md` starts with
+`From` (a TERM- id defined in the glossary): its first column is a reference, not a definition.
 """
 from __future__ import annotations
 
@@ -128,7 +129,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                 texts = cells
             elif (definitions and cells and ID_RE.fullmatch(_plain(cells[0]))
                   and not (section == "sources" and path.parent.name == "research")
-                  and not (section == "closed" and path.parent.name == "gaps")):
+                  and not (section == "closed" and path.parent.name == "gaps")
+                  and not (section == "relations" and path.name == "domain.md")):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             elif include_all and cells:

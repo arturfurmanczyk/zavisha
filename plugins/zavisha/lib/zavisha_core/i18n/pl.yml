@@ -16,6 +16,9 @@ sections:
   decisions: Decyzje
   goals: Cele
   states: Stany
+  relations: Relacje
+  state-diagrams: Diagramy stanów
+  domain-model-diagram: Diagram modelu dziedziny
   participants: Uczestnicy
   questions: Pytania
   logistics: Logistyka

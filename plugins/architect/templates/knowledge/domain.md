@@ -22,6 +22,24 @@ One row per term. Use the ID in specs instead of redefining the word.
 |----|------|------------|--------|
 | TERM-001 | Example: order | A confirmed purchase by one customer | ASSUMPTION |
 
+<!-- section: relations -->
+## Relations
+
+How glossary terms relate, one row per relation. `From` and `To` are TERM- ids of the glossary; Multiplicity is
+`<from> : <to>` (for example `1 : 0..*`) or empty. A relation inferred from the definitions, not stated by a
+source, is ASSUMPTION. The domain model diagram draws only the terms named here.
+
+| From | Verb | To | Multiplicity | Source |
+|------|------|----|--------------|--------|
+| TERM-001 | Example: replaces | TERM-001 | 0..1 : 0..1 | ASSUMPTION |
+
+<!-- section: domain-model-diagram -->
+## Domain model diagram
+
+Generated from the tables by the check script; do not edit by hand: change the tables and run the check again.
+
+No data yet.
+
 <!-- section: business-rules -->
 ## Business rules
 
@@ -50,6 +68,13 @@ open question that names it.
 | From | Event | To | Object | Rule | Source |
 |------|-------|----|--------|------|--------|
 | - | Example: the customer places the order | placed | TERM-001 | | ASSUMPTION |
+
+<!-- section: state-diagrams -->
+## State diagrams
+
+Generated from the tables by the check script; do not edit by hand: change the tables and run the check again.
+
+No data yet.
 
 <!-- section: roles -->
 ## Roles
