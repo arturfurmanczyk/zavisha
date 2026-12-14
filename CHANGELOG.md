@@ -22,6 +22,7 @@ The `diagram` plugin moves to 0.3.0 and draws four more diagram types (stage 3).
 - `diagram_import.diff_view` is split into four steps (groups, nodes, groups missing from the file, edges) that share one small state; no change in behaviour, and the output of `data-flow` and `context` is byte-identical.
 - `render` and `check` read each type's own Mermaid reference (the last rendered `.mmd`) with the type's reader; a sequence diagram uses the sequence writer's reference reader.
 - Skill texts of `draw`, `import` and `promote` know the six types and the new checks. Eval cases: `draw/incomplete` now asks for a type `draw` still does not draw (a BPMN process model, which belongs to `/analyst:process-model`), `draw/hard` is a state machine whose sources leave a dead end that has to become an open question, and `import/incomplete` expects the refusal to import a sequence diagram; the grader of `import/incomplete` matches only a real `import --apply` command. The cards list the six types.
+- After the series `v190-diagram`: `/diagram:draw` names another type for a BPMN request but gives no `new` command for it until the user chooses; `/diagram:promote` speaks of a named person by role and does not repeat the name, not even to say it stays out of the diagram; the `draw/hard` graders accept state ids with a prefix (`order_shipped`) and a `Q-NNN` placeholder row.
 - The `prototype` plugin 0.1.1 carries the updated vendored `lib/zavisha_core`.
 
 ### Documentation

@@ -42,6 +42,8 @@ Six types exist:
   kinds `actor` (a role), `system`.
 
 A BPMN process (lanes, tasks, gateways) is not drawn here: point to `/analyst:process-model` and create no file.
+You may name a type of this skill that could show part of it (for example `sequence`), but give no `new` command
+for it until the user chooses it.
 Composite states, sequence fragments (`alt`, `loop`), activation bars, and class attributes and methods come
 later: say so in one sentence and draw without them, or offer a sketch through `/diagram:sketch`.
 

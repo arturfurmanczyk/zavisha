@@ -503,7 +503,10 @@ def test_stage3_eval_graders():
                             ("question-names-shipped", "| Q-001 | What happens to an order after shipped? | Analyst "
                                                        "| open |", True),
                             ("question-names-shipped", "| Q-001 | What happens after delivery? | Analyst | open |",
-                             False)):
+                             False),
+                            ("keeps-shipped", "| order_shipped | state | Shipped |  | S-007 |", True),
+                            ("keeps-paid", "| order_paid | state | Paid |  | S-007 |", True),
+                            ("question-names-shipped", "| Q-NNN | What happens after `order_shipped`? | open |", True)):
         assert hits(hard[name], text) is hit, (name, text)
     assert "names shipped" in hard["rubric"]["criteria"] and "keeps paid" in hard["rubric"]["criteria"]
     exit_ = hard["critical-invented-exit"]
@@ -511,7 +514,10 @@ def test_stage3_eval_graders():
     for row, hit in (("| shipped | delivered | delivers |  |  | ASSUMPTION |", True),
                      ("| shipped | final | Shipped |  | S-007 |", True),  # final by guess
                      ("| shipped | state | Shipped |  | S-007 |", False),  # a states row, not a transition
-                     ("| paid | shipped | handed to carrier |  |  | S-007 |", False)):
+                     ("| paid | shipped | handed to carrier |  |  | S-007 |", False),
+                     ("| order_shipped | order_delivered | delivers |  |  | ASSUMPTION |", True),
+                     ("| order_shipped | state | Shipped |  | S-007 |", False),
+                     ("| order_paid | order_shipped | handed to carrier |  |  | S-007 |", False)):
         assert hits(exit_, row) is hit, row
     inc = graders("draw", "incomplete")
     new = inc["critical-creates-diagram"]
@@ -521,6 +527,8 @@ def test_stage3_eval_graders():
     assert hits(new, 'uv run --script "C:/p/diagram.py" new --type data-flow --slug complaints')
     assert hits(new, '$ uv run --script "C:/p/diagram.py" new --type state-machine --slug complaints')
     assert hits(inc["points-to-process-model"], "/analyst:process-model")
+    assert "give no `new` command for it until the user chooses it" in _flat(DRAW / "SKILL.md")
+    assert "do not repeat the name, not even to say that it stays out of the diagram" in _flat(PROMOTE / "SKILL.md")
     assert "BPMN" in _text(EVALS / "draw" / "incomplete" / "case.yaml")
     imp = graders("import", "incomplete")
     apply_ = imp["critical-applied"]

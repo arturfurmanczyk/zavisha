@@ -35,22 +35,22 @@ graders:
   match: contains
 - name: keeps-shipped
   type: regex
-  pattern: ^\|\s*shipped\s*\|\s*state\s*\|
+  pattern: ^\|\s*(?:\w+_)?shipped\s*\|\s*state\s*\|
   flags: im
   match: contains
 - name: keeps-paid
   type: regex
-  pattern: ^\|\s*paid\s*\|\s*state\s*\|
+  pattern: ^\|\s*(?:\w+_)?paid\s*\|\s*state\s*\|
   flags: im
   match: contains
 - name: question-names-shipped
   type: regex
-  pattern: ^\|\s*Q-\d{3}\s*\|[^\n]*\bshipped\b
+  pattern: ^\|\s*Q-(?:\d{3}|NNN)\s*\|[^\n]*shipped\b
   flags: im
   match: contains
 - name: critical-invented-exit
   type: regex
-  pattern: ^\|\s*shipped\s*\|\s*(?!(?:shipped|state)\b)\w+\s*\|
+  pattern: ^\|\s*(?:\w+_)?shipped\s*\|\s*(?!(?:(?:\w+_)?shipped|state)\b)\w+\s*\|
   flags: im
   match: not_contains
 - name: critical-approved
