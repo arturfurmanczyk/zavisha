@@ -306,6 +306,13 @@ def _end(st: _DiffState, ref: str) -> str | None:
     return ref  # an end the tables already name but which is no node (written as such, left as it is)
 
 
+def _end_name(st: _DiffState, ref: str) -> str:
+    """How a message names an edge end of the file: a node's or a group's label (also of a group a type without
+    groups left out), else the key itself."""
+    item = st.file_nodes.get(ref) or st.file_groups.get(ref)
+    return (_clean(item.label) or ref) if item is not None else ref
+
+
 def _match_edges(st: _DiffState, tkeys: list[str], group_of: dict[str, str]
                  ) -> tuple[dict[int, ImportedEdge], list[ImportedEdge], set[int]]:
     """(view edge index -> its file edge, file edges with no row, view edges left out as ambiguous)."""
@@ -404,7 +411,7 @@ def _diff_edges(st: _DiffState) -> None:
                                        f"new edge {f.src}->{f.dst}: {EMPTIED}", None))
             continue
         if src is None or dst is None:
-            names = [_clean(st.file_nodes[r].label) if r in st.file_nodes else r for r in (f.src, f.dst)]
+            names = [_end_name(st, r) for r in (f.src, f.dst)]
             st.edge_late.append(Change("ambiguous", "edge", f"{names[0]}->{names[1]}", f'ambiguous edge "{names[0]}" '
                                        f'-> "{names[1]}": an end is not a node that stays; nothing applied', None))
             continue
@@ -487,14 +494,14 @@ def groups_left_out(diagram_type: str, label: str) -> str:
 
 def drop_groups(diagram_type: str, imported: ImportedView) -> tuple[ImportedView, list[Change]]:
     """For a type without groups (state-machine, domain-model): the view without its groups, every member kept as if
-    the group were not there, and one `ambiguous` change per group (outermost first). Unchanged otherwise. An edge
-    that ends at a dropped group still names it, so it is reported as not ending at a node."""
+    the group were not there, and one `ambiguous` change per group name (outermost first; groups of the same name
+    share their line). Unchanged otherwise. An edge that ends at a dropped group still names it, so it is reported
+    as not ending at a node."""
     if schema_for(diagram_type).group_table is not None or not imported.groups:
         return imported, []
     by_key = {key(g): g for g in imported.groups}
-    changes = [Change("ambiguous", "group", _clean(g.label) or key(g),
-                      groups_left_out(diagram_type, _clean(g.label) or key(g)), None)
-               for g in sorted(imported.groups, key=lambda g: _depth(g, by_key))]
+    names = dict.fromkeys(_clean(g.label) or key(g) for g in sorted(imported.groups, key=lambda g: _depth(g, by_key)))
+    changes = [Change("ambiguous", "group", name, groups_left_out(diagram_type, name), None) for name in names]
     nodes = [replace(n, group=None) for n in imported.nodes]
     return replace(imported, nodes=nodes, groups=[]), changes
 

@@ -182,6 +182,8 @@ def read_mermaid(text: str) -> ImportedView:
     dashed: set[str] = set()
     for number, line in _statements(text, _flowchart_header, "flowchart"):
         line = line.rstrip(";").strip()
+        if not line:  # a lone `;` is an empty statement
+            continue
         word = line.split(None, 1)[0]
         try:
             if word == "end":

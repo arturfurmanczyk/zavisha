@@ -1,6 +1,7 @@
 """Audience views and Mermaid output for the diagram table model (see `diagram_model`). Output is deterministic."""
 from __future__ import annotations
 
+import functools
 import re
 
 from .diagram_checks import boundary_path
@@ -53,8 +54,14 @@ def node_lines(d: Diagram, node: Node, audience: str) -> list[str]:
     return s.node_lines(node, audience) if s.node_lines else [node.name or node.id]
 
 
+@functools.cache
+def _hint_of_kind(diagram_type: str) -> dict[str, str]:
+    """kind -> shape hint of a type (its `shape_kinds` turned round), worked out once per type."""
+    return {kind: h for h, kind in schema_for(diagram_type).shape_kinds.items()}
+
+
 def _shape(d: Diagram, node: Node, audience: str) -> str:
-    hint = {kind: h for h, kind in schema_for(d.type).shape_kinds.items()}.get(node.kind)
+    hint = _hint_of_kind(d.type).get(node.kind)
     opening, closing = _BRACKETS.get(hint or "", ("[", "]"))
     text = "<br/>".join(_text(line) for line in node_lines(d, node, audience))
     return f'{_mid(node.id)}{opening}"{text}"{closing}'
