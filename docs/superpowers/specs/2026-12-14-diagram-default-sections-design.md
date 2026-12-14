@@ -201,6 +201,23 @@ attestations at release, as in earlier releases.
 - `prototype` gets a patch bump (vendored core changes).
 - `Rule` in `domain.md#states` holds a `RULE-NNN`.
 
+## Calls made during the build
+
+- The host of a generated `.drawio` is read from a marker on the `<mxfile>` root, then from a marker on the
+  `<diagram>` page (draw.io Desktop may drop the first on save), then from the file's place and name, confirmed
+  through the host's adapter.
+- Import writes a new box as a new host row (next free id, other cells `TBD`, `Source: EDIT-NNN`) when the host
+  has a table for its kind; a box whose fact lives outside the host (a `SYS-` system, a glossary term) is listed.
+- Removed or reconnected edges, moved boxes and group changes are listed, never written (no silent deletion).
+  While any change is listed and not written, the import is not recorded, so render keeps refusing to overwrite
+  the file until the table matches it or the user deletes the `.drawio`.
+- `diagram.section-current` as a warning does not take the verdict from the approval gate (`approval`); as a
+  failure under `required` it does.
+- An old process model with empty `Source` cells is still drawn under `suggested`, with a warning per flow row.
+- Several first transitions of one object are drawn from one initial point, each with its event; no state is
+  added. One object's broken table does not stop the other diagrams of `domain.md`.
+- Data stores and the flows into them appear in both views of the as-is diagram.
+
 ## Left to the builder
 
 - The flowchart layout of `PROC-NNN.drawio` and how gateways look.
