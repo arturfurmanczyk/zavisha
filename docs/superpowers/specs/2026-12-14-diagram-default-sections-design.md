@@ -166,7 +166,8 @@ section says "no data yet" and the check passes.
 and `.mmd`, naming the host file and diagram). It shows the difference as today and, after consent, writes each
 accepted change into the host row the fact lives in, through the adapter: a renamed container changes the
 `containers` row; a new relation becomes a new `relations` row with `Source: EDIT-NNN` and an `edits.md` entry,
-as for standalone diagrams. A change the host cannot hold (a new node kind the host has no table for) is
+as for standalone diagrams. A change the host cannot hold (a new node kind the host has no table for, or a
+box redrawn in a shape that names another kind: `change kind`, since the host's kind lives in its own table) is
 listed and left out.
 
 Renames (builder's call, from the anti-goal against silent changes):
@@ -211,6 +212,14 @@ attestations at release, as in earlier releases.
 - Removed or reconnected edges, moved boxes and group changes are listed, never written (no silent deletion).
   While any change is listed and not written, the import is not recorded, so render keeps refusing to overwrite
   the file until the table matches it or the user deletes the `.drawio`.
+- A kind change (a box redrawn in a shape that names another kind, 1.10.0's shape-as-kind) is listed and not
+  written, as a removal is: the kind lives in the host's own table (Kind, Technology, the flow's step type).
+  The check compares shapes too, so such an edit makes the file stale, also in the export-only `PROC-NNN.drawio`.
+- An approved host is never written: no host text, no generated files and no missing pictures until a new draft
+  version.
+- While a concept keeps a hand-written `diagram` section, the files the check once generated for it are removed,
+  each view only when its `.mmd` and `.drawio` still carry the host marker and read as the same diagram; a view
+  holding edits is kept and named in a warning.
 - `diagram.section-current` as a warning does not take the verdict from the approval gate (`approval`); as a
   failure under `required` it does.
 - An old process model with empty `Source` cells is still drawn under `suggested`, with a warning per flow row.

@@ -24,6 +24,7 @@ import secrets
 import shutil
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Protocol
 
@@ -33,7 +34,8 @@ from ..spec_engine import run_bounded
 from .batch_exec import (USAGE_FIELDS, BatchClient, _open_round, _read_round, _round_paths, _submit_round,
                          _wait_ended, _write_round)
 from .graders import scored_graders
-from .suite import SuiteCase, _atomic_write, load_records, series_both_arms
+from .suite import (SuiteCase, _atomic_write, answer_sha, legacy_current, load_records, record_written_at,
+                    series_both_arms)
 
 JUDGE_ROUNDS_DIR = "judge_rounds"
 JUDGE_MAX_TOKENS = 2000
@@ -54,6 +56,7 @@ class JudgeItem:
     id: str  # "<run custom_id>__<grader name>"
     criteria: str
     answer: str
+    written_at: float | None = None  # when the run's record was last written (None: not known)
 
 
 @dataclass
@@ -195,11 +198,25 @@ def _sum_usage(total: dict[str, int], add: dict[str, int]) -> dict[str, int]:
 
 def _reusable(stored: dict | None, item: JudgeItem) -> bool:
     """A stored vote counts for `item` unless it was asked under other criteria (a round from before the
-    criteria digest was recorded has none and still counts)."""
+    criteria digest was recorded has none and still counts) or about another answer: the round records the
+    answer's digest; a round from before that counts unless the item's record was written after it was submitted
+    (the answer was replaced, as when a native case is run again)."""
     if stored is None:
         return False
     sha = stored.get("criteria_sha")
-    return sha is None or sha == criteria_sha(item.criteria)
+    if sha is not None and sha != criteria_sha(item.criteria):
+        return False
+    answer = stored.get("answer_sha")
+    if answer is not None:
+        return answer == answer_sha(item.answer)
+    return legacy_current(stored.get("submitted_ts"), item.written_at)
+
+
+def _timestamp(iso: object) -> float | None:
+    try:
+        return datetime.fromisoformat(str(iso)).timestamp()
+    except ValueError:
+        return None
 
 
 class ClaudeBatchJudge:
@@ -261,7 +278,10 @@ class ClaudeBatchJudge:
             data = _read_round(path)
             if data.get("applied") is True and data.get("model") == self.model:
                 shas = data.get("criteria_sha") or {}
-                results.update({cid: {**r, "criteria_sha": shas.get(cid)}
+                answers = data.get("answer_sha") or {}
+                submitted = _timestamp(data.get("submitted_at"))
+                results.update({cid: {**r, "criteria_sha": shas.get(cid), "answer_sha": answers.get(cid),
+                                      "submitted_ts": submitted}
                                 for cid, r in (data.get("results") or {}).items()})
                 failed.update(data.get("failed") or {})
         return results, failed
@@ -282,6 +302,7 @@ class ClaudeBatchJudge:
             path, data = _submit_round(self.rounds_dir, self.client, requests, {
                 "judge": self.name, "model": self.model, "votes": {cid: item.id for item, cid in todo},
                 "criteria_sha": {cid: criteria_sha(item.criteria) for item, cid in todo},
+                "answer_sha": {cid: answer_sha(item.answer) for item, cid in todo},
                 # prompt lengths price this round while it is open (budget.spent, C2)
                 "prompt_chars": [len(r["params"]["messages"][0]["content"]) for r in requests]})
             self._apply(path, data)
@@ -384,12 +405,16 @@ def _collect(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sam
         sc = cases.get(f"{k.plugin}/{k.skill}/{k.case}")
         if rec.status != "done" or sc is None:
             continue
-        done = _read_grade(_grade_path(series_dir, judge_name, k.custom_id)).get("verdicts") or {}
+        grade_path = _grade_path(series_dir, judge_name, k.custom_id)
+        done = _read_grade(grade_path).get("verdicts") or {}
+        written_at = record_written_at(series_dir, k.custom_id)
+        given_at = grade_path.stat().st_mtime if done else None
         for g in scored_graders(sc.case.graders, k.arm, both_arms=both_arms):
             name = str(g.get("name"))
-            if g.get("type") != "llm" or verdict_current(done.get(name), str(g.get("criteria") or "")):
+            if g.get("type") != "llm" or verdict_current(done.get(name), str(g.get("criteria") or ""),
+                                                          rec.last_message, written_at, given_at):
                 continue
-            item = JudgeItem(f"{k.custom_id}__{name}", str(g.get("criteria") or ""), rec.last_message)
+            item = JudgeItem(f"{k.custom_id}__{name}", str(g.get("criteria") or ""), rec.last_message, written_at)
             items.append(item)
             owner[item.id] = (k.custom_id, k.id, name)
     items.sort(key=lambda i: i.id)
@@ -398,12 +423,22 @@ def _collect(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sam
     return items, {i.id: owner[i.id] for i in items}
 
 
-def verdict_current(stored: dict | None, criteria: str) -> bool:
-    """A stored pass/fail verdict that still applies: given under these criteria (or before digests existed)."""
+def verdict_current(stored: dict | None, criteria: str, answer: str | None = None,
+                    written_at: float | None = None, given_at: float | None = None) -> bool:
+    """A stored pass/fail verdict that still applies: given under these criteria (or before digests existed) and
+    on this `answer` (its `answer_sha`; a verdict from before answer digests counts unless the run's record was
+    written after the grade file, `given_at`)."""
     if not isinstance(stored, dict) or stored.get("verdict") not in VERDICTS:
         return False
     sha = stored.get("criteria_sha")
-    return sha is None or sha == criteria_sha(criteria)
+    if sha is not None and sha != criteria_sha(criteria):
+        return False
+    if answer is None:
+        return True
+    stored_answer = stored.get("answer_sha")
+    if stored_answer is not None:
+        return stored_answer == answer_sha(answer)
+    return legacy_current(given_at, written_at)
 
 
 def collect_items(series_dir: Path, judge_name: str, cases: dict[str, SuiteCase], sample: int | None = None,
@@ -432,19 +467,20 @@ def grade_series(series_dir: Path, judge: EvalJudge, sample: int | None = None, 
         verdicts, paused, message = exc.partial, True, str(exc)
     by_run: dict[str, list[tuple[str, str, JudgeVerdict, str]]] = {}
     item_crit = {i.id: criteria_sha(i.criteria) for i in items}
+    item_answer = {i.id: answer_sha(i.answer) for i in items}
     for item_id, verdict in verdicts.items():
         if item_id in owner:
             cid, run_id, name = owner[item_id]
-            by_run.setdefault(cid, []).append((run_id, name, verdict, item_crit[item_id]))
+            by_run.setdefault(cid, []).append((run_id, name, verdict, item_crit[item_id], item_answer[item_id]))
     for cid, entries in by_run.items():
         path = _grade_path(series_dir, judge.name, cid)
         data = _read_grade(path) or {"run": entries[0][0], "judge": judge.name, "verdicts": {}, "usage": {}}
         model = getattr(judge, "model", None)
         if model:
             data["model"] = model
-        for _, name, v, sha in entries:
+        for _, name, v, sha, answer in entries:
             data["verdicts"][name] = {"verdict": v.verdict, "votes": list(v.votes), "reason": v.reason,
-                                      "criteria_sha": sha}
+                                      "criteria_sha": sha, "answer_sha": answer}
             _sum_usage(data.setdefault("usage", {}), v.usage)
         _atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     graded = sum(1 for i in verdicts if i in owner)

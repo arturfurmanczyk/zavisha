@@ -94,6 +94,27 @@ def save_record(series_dir: Path, rec: RunRecord) -> Path:
     return path
 
 
+def answer_sha(text: str) -> str:
+    """Short digest of a run's answer (its last message): a stored vote, verdict or grade counts only for the
+    answer it was given on, so a run whose answer was replaced (a native case run again) is graded again."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def record_written_at(series_dir: Path, custom_id: str) -> float | None:
+    """When the run's record was last written (file time), None when there is none. For grades kept from before
+    answer digests existed: such a grade counts only when it is not older than the record."""
+    try:
+        return (Path(series_dir) / "runs" / f"{custom_id}.json").stat().st_mtime
+    except OSError:
+        return None
+
+
+def legacy_current(given_at: float | None, written_at: float | None) -> bool:
+    """A grade without an answer digest still counts unless its run's record was written after it (one second of
+    slack for times kept to the second)."""
+    return given_at is None or written_at is None or given_at + 1 > written_at
+
+
 def load_records(series_dir: Path) -> dict[str, RunRecord]:
     records: dict[str, RunRecord] = {}
     for path in sorted((Path(series_dir) / "runs").glob("*.json")):

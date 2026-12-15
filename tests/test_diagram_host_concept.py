@@ -378,3 +378,53 @@ def test_relations_cite_ids_and_actors_define_them(tmp_path):
                      "| CNT-001 | CNT-002 |\n", encoding="utf-8")
     bad = _failed(check_unique_ids(kdir))
     assert [re.search(r"(ACT|CNT)-\d+", r.message).group(0) for r in bad] == ["ACT-001"]
+
+
+def _generated_files(root: Path) -> list[str]:
+    folder = root / "knowledge" / "architecture" / "concepts"
+    return sorted(p.name for p in folder.iterdir() if p.name.startswith("shop.") and p.name != "shop.md")
+
+
+def test_switch_back_to_hand_written_removes_the_old_generated_files(tmp_path):
+    """A concept drawn from its relations, then the relations taken out and the section written by hand again: the
+    generated files (and their pictures) the check wrote for it are removed, as nothing draws them any more."""
+    path = _concept(tmp_path)
+    assert not _failed(dh.render_host(path, tmp_path))
+    folder = path.parent
+    for name in ("shop.business.png", "shop.tech.svg"):
+        (folder / name).write_bytes(b"picture")
+    assert len(_generated_files(tmp_path)) == 6
+    path = _concept(tmp_path, actors=None, relations=None, diagram=HAND_WRITTEN)
+    before = path.read_bytes()
+    results = dh.render_host(path, tmp_path)
+    assert not _failed(results), results
+    assert path.read_bytes() == before  # the hand-written section is kept
+    assert _generated_files(tmp_path) == []
+    removed = [r for r in results if r.check_id == "diagram.render" and r.status is CheckStatus.PASSED]
+    assert len(removed) == 1 and "removed" in removed[0].message and "shop.tech.drawio" in removed[0].message
+    assert "not generated yet" in _current(path, tmp_path)[0].message
+
+
+def test_switch_back_keeps_an_edited_drawio(tmp_path):
+    """A generated `.drawio` that holds edits (it no longer reads as its `.mmd`) is not removed: the user is told
+    to delete it once the edits are not needed. Its pair of the other view goes."""
+    path = _concept(tmp_path)
+    assert not _failed(dh.render_host(path, tmp_path))
+    drawio = path.parent / "shop.tech.drawio"
+    drawio.write_text(drawio.read_text(encoding="utf-8").replace("Web shop", "Online shop"), encoding="utf-8",
+                      newline="\n")
+    path = _concept(tmp_path, actors=None, relations=None, diagram=HAND_WRITTEN)
+    results = dh.render_host(path, tmp_path)
+    assert _generated_files(tmp_path) == ["shop.tech.drawio", "shop.tech.mmd"]
+    [kept] = [r for r in results if r.check_id == "diagram.render" and r.status is CheckStatus.UNVERIFIED]
+    assert "shop.tech.drawio" in kept.message and "delete" in kept.message
+
+
+def test_switch_back_on_an_approved_concept_removes_nothing(tmp_path):
+    path = _concept(tmp_path)
+    assert not _failed(dh.render_host(path, tmp_path))
+    path = _concept(tmp_path, actors=None, relations=None, diagram=HAND_WRITTEN)
+    path.write_text(path.read_text(encoding="utf-8").replace("status: draft", "status: approved", 1),
+                    encoding="utf-8", newline="\n")
+    dh.render_host(path, tmp_path)
+    assert len(_generated_files(tmp_path)) == 4

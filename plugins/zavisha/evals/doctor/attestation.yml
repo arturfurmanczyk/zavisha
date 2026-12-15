@@ -1,6 +1,6 @@
 skill: doctor
 plugin: zavisha
-version: 1.11.0
+version: 1.13.0
 skill_sha256: 33806a8ecbe77bb62566ed062106e988a463e2a9d99c9a18fe092c94e43977dd
 report:
   series: v1100-diagram-sections
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.6666666666666666
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T09:25:40+00:00'
+decided_at: '2026-12-15T18:48:52+00:00'

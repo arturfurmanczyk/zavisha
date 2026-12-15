@@ -286,3 +286,56 @@ def test_polish_step_and_lane_render(tmp_path):
     mmd, drawio = _files(path)
     assert '"Księgowość"' in mmd.read_text(encoding="utf-8")
     assert {g.label for g in read_drawio(drawio.read_text(encoding="utf-8")).groups} == {"Dział obsługi", "Księgowość"}
+
+
+def test_shape_only_edit_of_export_only_drawio_is_stale(tmp_path):
+    """A task box of the export-only `PROC-NNN.drawio` redrawn as a cylinder (a shape that names another kind) is
+    content: the check reports the file stale (`section_current` passes the diagram type), and the next render draws
+    it again from the flow table (an export-only file is not protected)."""
+    path = _model(tmp_path)
+    assert not _failed(dh.render_host(path, tmp_path))
+    _, drawio = _files(path)
+    text = drawio.read_text(encoding="utf-8")
+    assert text.count('style="rounded=1;whiteSpace=wrap;"') == 1  # the one task box
+    drawio.write_text(text.replace('style="rounded=1;whiteSpace=wrap;"', 'style="shape=cylinder3;whiteSpace=wrap;"'),
+                      encoding="utf-8", newline="\n")
+    [stale] = _section_current(path, tmp_path)
+    assert stale.status is CheckStatus.UNVERIFIED and "PROC-001.drawio" in stale.message
+    assert not _failed(dh.render_host(path, tmp_path))
+    assert drawio.read_text(encoding="utf-8") == text
+    assert [r.status for r in _section_current(path, tmp_path)] == [CheckStatus.PASSED]
+
+
+def test_approved_current_host_exports_no_missing_pictures(tmp_path, monkeypatch):
+    """An approved host whose generated files already match its tables gets no new pictures either: nothing of an
+    approved host is written until a new draft version (`diagram.picture` is skipped and says why)."""
+    path = _model(tmp_path)
+    assert not _failed(dh.render_host(path, tmp_path))
+    path.write_text(path.read_text(encoding="utf-8").replace("status: draft", "status: approved", 1),
+                    encoding="utf-8", newline="\n")
+    fake = _Fake()
+    monkeypatch.setattr(dh, "_renderer", lambda root: fake)
+    results = dh.render_host(path, tmp_path)
+    assert fake.calls == []
+    [picture] = [r for r in results if r.check_id == "diagram.picture"]
+    assert picture.status is CheckStatus.SKIPPED and "approved" in picture.message
+    assert [r.status for r in results if r.check_id == "diagram.render"] == [CheckStatus.PASSED]
+
+
+@pytest.mark.parametrize("page, expected", [
+    ('<diagram name="business (generated from the tables: x)">',
+     '<diagram id="zavisha-host:a.md#k" name="business (generated from the tables: x)">'),
+    ('<diagram foo="1" name="business (generated from the tables: x)">',
+     '<diagram id="zavisha-host:a.md#k" foo="1" name="business (generated from the tables: x)">'),
+    ('<diagram id="old" name="business (generated from the tables: x)">',
+     '<diagram id="zavisha-host:a.md#k" name="business (generated from the tables: x)">'),
+    ('<diagram name="business (generated from the tables: x)" id="old">',
+     '<diagram id="zavisha-host:a.md#k" name="business (generated from the tables: x)">'),
+])
+def test_mark_drawio_does_not_depend_on_attribute_order(page, expected):
+    """The page marker lands on the writer's own page whatever order its attributes come in, replacing an id it
+    already had; a page of the user's (another name) keeps its own."""
+    user = '<diagram id="mine" name="notes">'
+    text = f"<mxfile>{user}{page}</diagram></mxfile>"
+    marked = dh._mark_drawio(text, "a.md#k", "business")
+    assert marked == f'<mxfile zavisha-host="a.md#k">{user}{expected}</diagram></mxfile>'

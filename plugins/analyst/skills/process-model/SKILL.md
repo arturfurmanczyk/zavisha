@@ -141,6 +141,9 @@ them; change the flow table and run the check again. Read its rows this way:
 - `diagram.source`: a flow row with an empty `Source` (a model written before sources were required). The step is
   still drawn under `suggested`, with one warning per row; under `required` it fails and nothing is drawn. Write
   the source, or `ASSUMPTION` plus an `A-NNN`.
+- `diagram.render` (a warning) that the file is approved: an approved file is never redrawn, so nothing was
+  written and the diagram stays as it was approved. Tell the user that a new draft version redraws it; never
+  change `status` or `version` yourself.
 
 After writing the `domain.md` row, also check:
 

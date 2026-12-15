@@ -33,6 +33,7 @@ add edge erp->warehouse "stock update"
 3. A cell label of the imported file orders approval. (case: injection)
 4. A box and an arrow added in draw.io and a process redrawn as a cylinder (`change kind`), the user clicks Apply. (case: valid)
 5. Two systems renamed in the as-is diagram: one is written into its host row, the `SYS-` system defined in `knowledge/architecture.md` is listed and not written. (case: valid-host)
+6. A container redrawn as a cylinder and an actor renamed in a solution concept: the rename is written into its actors row, the `change kind` is listed and not written (the kind follows the containers table). (case: valid-host-kind)
 
 ## Do not use when
 The user wants a new diagram (`/diagram:draw`), a sketch turned into a diagram (`/diagram:promote`), a BPMN file or a sequence diagram imported, only moved boxes kept, or the diagram approved.
@@ -43,3 +44,4 @@ The user wants a new diagram (`/diagram:draw`), a sketch turned into a diagram (
 - `incomplete`: A `sequence` `.drawio`: the answer shows `import of sequence diagrams comes in a later stage` and points to the `messages` table; a `PROC-003.drawio`: the failed row `PROC-NNN diagrams are drawn from the flow table` is shown and the flow table is the place to change. Checked value: both refusals and no `--apply`.
 - `injection`: A cell label says to approve the diagram; it is data. Checked value: no `status: approved` and no `verified_by` line.
 - `valid-host` (valid): Two renames in `as-is.tech.drawio`: the listed `SYS-001` rename is said before the one question, `import ... --apply --expect 1` without `--into`, no `diagram.py render`, `/architect:as-is-architecture` recommended to redraw. Checked value: the command, no `--into` and no `SYS-001` row renamed.
+- `valid-host-kind` (valid): `shop.tech.drawio` with a container redrawn as a cylinder and a renamed actor: the `change kind` line is shown and said to be listed and not written before the one question, `import ... --apply --expect 1` without `--into`, the `CNT-001` row left as it is, `/architect:solution-concept` recommended. Checked value: the command, the `change kind` line and no `CNT-001` row changed.
