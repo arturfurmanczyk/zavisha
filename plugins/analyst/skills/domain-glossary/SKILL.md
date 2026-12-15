@@ -102,6 +102,9 @@ in the glossary). Read its rows this way:
   `required` it fails; under `off` nothing is drawn or reported.
 - `diagram.edge-endpoints`: a relation names a `TERM-` that is not in the glossary. Add the term or fix the id.
 - `diagram.glossary-term` (a warning): a term a relation names has a glossary row without a `TERM-NNN` id.
+- `diagram.render` (a warning) that the file is approved: an approved file is never redrawn, so nothing was
+  written and the diagram stays as it was approved. Tell the user that a new draft version redraws it; never
+  change `status` or `version` yourself.
 - `diagram.render-unimported`: a `.drawio` holds hand edits that are not in the tables yet; nothing was drawn.
   Offer `/diagram:import` for that file; never delete it yourself.
 

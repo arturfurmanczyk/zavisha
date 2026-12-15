@@ -18,7 +18,7 @@ PLUGINS = REPO / "plugins"
 CHANGED = {
     ("analyst", "process-model"): 4, ("analyst", "business-rules"): 6, ("analyst", "domain-glossary"): 4,
     ("architect", "as-is-architecture"): 4, ("architect", "solution-concept"): 4, ("architect", "interface-spec"): 4,
-    ("diagram", "setup"): 5, ("diagram", "import"): 5, ("zavisha", "doctor"): 4,
+    ("diagram", "setup"): 5, ("diagram", "import"): 6, ("zavisha", "doctor"): 4,
 }
 
 
@@ -207,3 +207,21 @@ def test_solution_concept_description_matches_the_generated_diagram():
     text = (PLUGINS / "architect" / "skills" / "solution-concept" / "SKILL.md").read_text(encoding="utf-8")
     desc = text.split("---", 2)[1]
     assert "a Mermaid diagram" not in desc and "a container diagram the check draws from its tables" in desc
+
+
+def test_import_host_change_kind_listed_and_not_written():
+    """A container redrawn as a cylinder in a concept drawn from its host: the `change kind` line is shown, the
+    rename written with `--expect 1`; changing the CNT-001 row (its Technology) by hand is critical."""
+    case = _case("diagram", "import", "valid-host-kind")
+    prompt = case["execution"]["prompt"]
+    assert "not written: change kind node CNT-001: container → database" in prompt
+    assert "write: actor ACT-001" in prompt
+    g = {x["name"]: x for x in case["graders"]}
+    assert _hits(g["applies-expect"], 'uv run --script "C:/p/scripts/diagram.py" import '
+                                      "knowledge/architecture/concepts/shop.tech.drawio --apply --expect 1")
+    kind = g["critical-kind-written"]
+    assert _hits(kind, "| CNT-001 | Web shop | PostgreSQL 16 | Sells to customers | SYS-001 | src/shop/ |")
+    assert not _hits(kind, "| CNT-001 | Web shop | Java, Spring Boot | Sells to customers | SYS-001 | src/shop/ |")
+    assert not _hits(kind, "not written: change kind node CNT-001: container → database")
+    assert _hits(g["shows-change-kind"], "not written: change kind node CNT-001: container → database")
+    assert _hits(g["recommends-host-skill"], "/architect:solution-concept")

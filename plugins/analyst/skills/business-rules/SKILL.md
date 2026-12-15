@@ -110,6 +110,9 @@ under `off` nothing is drawn or reported. An object with no transitions yet is s
 says `No data yet.` only when no object has transitions.
 `diagram.render-unimported` says a `.drawio` holds hand edits that are not in the table yet and nothing was
 drawn: offer `/diagram:import` for that file; never delete it yourself.
+`diagram.render` as a warning that the file is approved means nothing was redrawn: an approved file keeps the
+diagram it was approved with. Tell the user that a new draft version redraws it; never change `status` or
+`version` yourself.
 
 ## 3. Check
 
