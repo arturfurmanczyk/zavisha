@@ -1,3 +1,4 @@
+import re
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
@@ -197,3 +198,26 @@ def test_no_data_lane_is_accepted(tmp_path):
     assert not _failed(_check(path, tmp_path / "render"))
     root = ET.fromstring((path.parent / "PROC-001.bpmn").read_bytes())
     assert "no data" in {lane.get("name") for lane in root.iter("{%s}lane" % NS["b"])}
+
+
+def _step(sid, type_="task", nxt=()):
+    return bpmn.Step(sid, type_, sid, "ROLE-001", [(t, None) for t in nxt], 1)
+
+
+def test_mermaid_step_ids_use_the_shared_flowchart_ids():
+    """Hyphenated and keyword ids are written by `diagram_mermaid` (checked with mmdc), not by an own `re.sub`."""
+    from zavisha_core.diagram_mermaid import any_mid
+    steps = [_step("start", "start", ["end-user"]), _step("end-user", nxt=["class"]), _step("class", nxt=["a--b"]),
+             _step("a--b", nxt=["end"]), _step("end", "end")]
+    text = bpmn.to_mermaid(steps)
+    assert '_end_huser["end-user"]' in text and 'class_["class"]' in text and '_a_h_hb["a--b"]' in text
+    assert 'end_(("end"))' in text and "_a_h_hb --> end_" in text
+    assert any_mid("S-1") == "S-1" and any_mid("style") == "style_" and any_mid("end_") == "end__"
+
+
+def test_mermaid_step_ids_never_collide():
+    from zavisha_core.diagram_mermaid import any_mid
+    ids = ["a-b", "a_b", "a.b", "a b", "a_hb", "_a_hb", "end", "end_", "end__", "krok-ś", "krok-s", "a/b", "a_u2f_b"]
+    mids = [any_mid(i) for i in ids]
+    assert len(set(mids)) == len(ids)
+    assert all(re.fullmatch(r"[A-Za-z0-9_-]+", m) for m in mids)

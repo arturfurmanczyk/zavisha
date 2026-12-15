@@ -250,10 +250,20 @@ STAGE1 = ["11e19123c058210ba890f4b78c4db790383865211c8aff4625e74240e46925a4",
           "bdd43f09cf78c64f7a9ae303a24bb89b73c8dd93e4a7d97c1f8ff3216c130347"]
 
 
+def _before_roles(xml: str) -> str:
+    """The file as 1.9.4 wrote it: without the recorded kinds and the role colours of 1.9.5 (external grey kept,
+    a group without fill)."""
+    xml = re.sub(r' zavisha_kind="[^"]*"', "", xml)
+    xml = xml.replace("fillColor=#f5f5f5;strokeColor=#666666;", "fillColor=#f5f5f5;")
+    xml = xml.replace("fillColor=#fff2cc;strokeColor=#d6b656;", "fillColor=none;")
+    return xml.replace("fillColor=#dae8fc;strokeColor=#6c8ebf;", "").replace("fillColor=#d5e8d4;strokeColor=#82b366;", "")
+
+
 def test_keep_none_is_unchanged():
-    got = [hashlib.sha256(to_drawio(dia, a, None).encode()).hexdigest() for dia, a in fixtures()]
+    """Layout and everything else as in stage 1; only the role colours and the recorded kinds of 1.9.5 are new."""
+    got = [hashlib.sha256(_before_roles(to_drawio(dia, a, None)).encode()).hexdigest() for dia, a in fixtures()]
     assert got == STAGE1
-    assert [hashlib.sha256(to_drawio(dia, a).encode()).hexdigest() for dia, a in fixtures()] == STAGE1
+    assert [hashlib.sha256(_before_roles(to_drawio(dia, a)).encode()).hexdigest() for dia, a in fixtures()] == STAGE1
 
 
 def test_keep_own_output_gives_same_bytes():
