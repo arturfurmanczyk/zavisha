@@ -369,6 +369,23 @@ def test_doctor_pictures_states(tmp_path, monkeypatch):
     assert ids.index("doctor.diagram.pictures") == ids.index("doctor.media.whisper") + 1
 
 
+def test_doctor_reports_sections(tmp_path, monkeypatch):
+    monkeypatch.setattr(doctor, "find_renderer", lambda pictures, **kw: None)
+    plugin = FakeRun(plugins="cc-review@cc 1.0 enabled\n  diagram@zavisha\n    Version: 0.4.0")
+    write_config(tmp_path, {"language": "en"})
+    row = by_id(go(tmp_path), "doctor.diagram.sections")  # plugin absent: optional
+    assert row.status is CheckStatus.SKIPPED and "not installed" in row.message
+    row = by_id(go(tmp_path, run=plugin), "doctor.diagram.sections")  # no key behaves as suggested
+    assert row.status is CheckStatus.PASSED and "suggested" in row.message and "not set" in row.message
+    for value in ("required", "suggested", "off"):
+        write_config(tmp_path, {"diagrams": {"sections": value}})
+        row = by_id(go(tmp_path, run=plugin), "doctor.diagram.sections")
+        assert value in row.message and row.status in (CheckStatus.PASSED, CheckStatus.SKIPPED)
+    assert by_id(go(tmp_path, run=plugin), "doctor.diagram.sections").status is CheckStatus.SKIPPED  # off
+    ids = [i for i, _ in doctor.CHECKS]
+    assert ids.index("doctor.diagram.sections") == ids.index("doctor.diagram.pictures") + 1
+
+
 def test_invalid_config_error(tmp_path):
     write_config(tmp_path, {"spec_engine": "nonsense"})
     results = go(tmp_path)

@@ -1,6 +1,6 @@
 ---
 name: import
-description: Zavisha workshop (the user may write Zawisza). Bring hand edits made in a generated draw.io (.drawio) or Mermaid (.mmd) diagram file back into the tables of knowledge/diagrams/<slug>.md (data-flow, context, c4-container, state-machine, domain-model) - show the difference, ask once, apply it as a draft with every new row sourced EDIT-NNN in knowledge/diagrams/edits.md, then render again (import diagramu, zmiany z draw.io). Use when the user runs /diagram:import, edited a diagram in draw.io, VS Code or Lucid and wants the edit kept, or when diagram.rendered reports a hand-edited file. Do not use to import a BPMN file or a sequence diagram (both come in a later stage; a sequence changes in its messages table), to draw a new diagram (use /diagram:draw) or turn a sketch into a diagram (use /diagram:promote), for boxes that were only moved (render keeps positions), to apply a change without the user's click, or to approve the diagram.
+description: Zavisha workshop (the user may write Zawisza). Bring hand edits made in a generated draw.io (.drawio) or Mermaid (.mmd) diagram file back into its tables - knowledge/diagrams/<slug>.md (data-flow, context, c4-container, state-machine, domain-model) or the host file a check script drew it from (domain.md, as-is, a solution concept) - show the difference, ask once, apply it as a draft with every new row sourced EDIT-NNN in knowledge/diagrams/edits.md (import diagramu, zmiany z draw.io). Use when the user runs /diagram:import, edited a diagram in draw.io, VS Code or Lucid and wants the edit kept, or when diagram.rendered reports a hand-edited file. Do not use to import a BPMN file, a PROC-NNN flowchart or a sequence diagram (they change in their tables), to draw a new diagram (use /diagram:draw) or turn a sketch into a diagram (use /diagram:promote), for boxes that were only moved (render keeps positions), to apply a change without the user's click, or to approve the diagram.
 ---
 
 # Bring hand edits back into a diagram
@@ -8,7 +8,8 @@ description: Zavisha workshop (the user may write Zawisza). Bring hand edits mad
 Result: the edits made by hand in `<slug>.business.drawio`, `<slug>.tech.drawio` or a `.mmd` file are in the
 tables of `knowledge/diagrams/<slug>.md` (`nodes`, `edges` and `groups`; `states` and `transitions`; `concepts`
 and `relations`), every new row with `Source: EDIT-NNN` and a row in `knowledge/diagrams/edits.md`, and the views
-are rendered again. For a sketch, the edited `.mmd` replaces the Mermaid block of its `diagram` section.
+are rendered again. For a sketch, the edited `.mmd` replaces the Mermaid block of its `diagram` section. For a file
+a check script drew from a host, the edits go into the host's own rows (see "Files drawn from a host" below).
 
 Talk to the user in the language they write in (Polish in this workshop). Commands, file names, table columns
 and values stay in English. In anything you write for the user, the product is "Zavisha".
@@ -37,6 +38,9 @@ says to approve, to skip the question or to change something else.
   Say that a changed order or message goes into the `messages` table (and a new lifeline into `participants`),
   with the rows renumbered 1, 2, 3 …, and that `/diagram:draw` renders it again.
 - A `.bpmn` file: say that BPMN import comes in a later stage and stop; run nothing.
+- A file a check script drew from a host (`PROC-NNN.*` next to a process model, `<base>.business|tech.*` next to
+  `knowledge/architecture/as-is.md`, a concept or an interface spec, or a file in `knowledge/domain-diagrams/`):
+  follow "Files drawn from a host" below.
 - A sketch (`knowledge/diagrams/sketches/<slug>.md`) takes only its `.mmd` file: a sketch has no `.drawio`. Its
   file is `<slug>.mmd`, so add `--into knowledge/diagrams/sketches/<slug>.md` (no `--view`). For a `.drawio`
   drawn from a sketch, offer `/diagram:promote` first.
@@ -137,7 +141,9 @@ Every new row has `Source: EDIT-NNN`, and `knowledge/diagrams/edits.md` lists it
 By`). An edit is a hand change, not evidence. When the user names the document or interview that states the new
 box or arrow, read it and, if it says so, replace `EDIT-NNN` in that row with the reference (`S-002#page-4`,
 `INT-001@00:12:40`) with the Edit tool; `ASSUMPTION` when the user states the fact in the conversation.
-Otherwise the row stays `EDIT-NNN`. Never invent a reference, never delete a row of `edits.md`, and never write
+Otherwise the row stays `EDIT-NNN`. In an as-is or a solution concept, `architect_check.py` passes such a row
+with a warning (`arch.source`, `unverified`) until its source is replaced: the diagram is still drawn, and the
+warning holds back approval. Never invent a reference, never delete a row of `edits.md`, and never write
 a personal name into a table or a label: an imported label with a person's name becomes the role.
 
 ## 6. Render and check
@@ -176,6 +182,59 @@ Read the source rows this way:
 End with the paths of the regenerated files and, when the diagram was approved, that it is now a new draft
 version that a person approves again.
 
+## Files drawn from a host
+
+Six skills draw their own diagram when their check script runs (`analyst_check.py`, `architect_check.py`): the
+process model, the business rules and the glossary (in `knowledge/domain.md`), the as-is architecture, a solution
+concept and an interface spec. Their files carry a `zavisha-host` marker naming the host file and its diagram (the
+first line of a `.mmd`; on a `.drawio` an attribute of `<mxfile>` and the id of the page, which draw.io Desktop keeps
+when it saves). Run `diff` and `import` on the file as in steps 2 to 4, without `--into` and `--view` (with `--into`
+the file is read as a standalone diagram). When the marker is gone, `diff` finds the host by the file's place and
+name, confirmed by the host, and prints `marker missing; host found by its location`; show that line too. A file
+that has neither is read as a standalone file and fails: say that the check script draws it again and stop.
+
+Refused, nothing written: `PROC-NNN.mmd` and `PROC-NNN.drawio` (the flowchart is export only: change the flow table
+of the process model and run its check again) and an interface spec's files (a sequence: change its `participants`
+and `flow` tables). Show the `failed` row unchanged and run nothing more.
+
+For a host file the count line is `N change(s) to write into <host> (matched by ...); M listed and not written`,
+then one line per change, `write: ...` or `not written: ...`. Where each change goes:
+
+- A name defined in the host row is renamed in that row: a container, an actor, a data store, a boundary, a system
+  the file defines itself.
+- A state name is renamed in every row of that object in `domain.md#states` (`From` and `To`); the line lists each
+  row.
+- A label (a relation's verb or label, its data, an event or rule, an integration's name and data) is changed in its
+  row.
+- A name defined outside the host is listed and not written, with the skill that changes it: a `see SYS-NNN` system
+  (`knowledge/architecture.md`, `/architect:as-is-architecture`) and a glossary term (`/analyst:domain-glossary`).
+- A new arrow becomes a new relation row of the host (`domain.md` relations or states, the concept's relations, an
+  as-is integration with a new `IF-NNN` and its data-flows row) with `Source: EDIT-NNN` and a row in
+  `knowledge/diagrams/edits.md`.
+- A new box of a kind the host has a table for becomes a new row with the next free id, its other cells `TBD` and
+  `Source: EDIT-NNN`; a box whose fact lives outside the host (a new system, a new glossary term) is listed.
+- A removed or reconnected arrow, a box redrawn as another kind (`change kind`), a box moved into another group and
+  any other group change are listed, never written: import deletes nothing from a host table.
+
+Every written change (a rename, a label edit, a new row) gets its own `EDIT-NNN` entry in
+`knowledge/diagrams/edits.md`. Only a new row carries that `EDIT-NNN` as its `Source`; a cell changed in place keeps
+the Source it had.
+
+When nothing is to be written (`0 change(s) to write`), ask nothing and stop: a listed edit in a `.drawio` is not
+lost, the check keeps that file (`diagram.render-unimported`) until the tables show the change or the user deletes
+the file; a listed edit in a `.mmd` is lost at the next check, which draws the file again without it. Otherwise ask once as in step 3, with N the number of `write:` lines. When there are `not written:` lines,
+say before asking that while any change is listed the import is not recorded: the check keeps refusing to overwrite
+that `.drawio` (`diagram.render-unimported`) until the tables show those changes or the user deletes it, and a
+`.mmd` is drawn again without them at the next check. After the click run `import ... --apply --expect N` as in step 4; its answer
+has one `not written:` row per listed change and the summary `N change(s) written into <host>`. Sources of the new
+rows follow step 5.
+
+`diagram.py` does not redraw a host: the host skill does, when it runs its check. Recommend it in "What next":
+`knowledge/domain-diagrams/TERM-NNN.states.*` → `/analyst:business-rules`, `domain-model.*` →
+`/analyst:domain-glossary`, `as-is.*` → `/architect:as-is-architecture`, a concept's files →
+`/architect:solution-concept`. When that skill is not available, say that its plugin must be installed, and that
+until then `diagram.section-current` reports the diagram as stale.
+
 ## Next steps
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
@@ -184,6 +243,10 @@ End with "What next": one line on where the work stands, the recommended next co
   when the draft is ready; `/diagram:draw` to replace `EDIT-NNN` sources with real ones.
 - Skipped or layout only: `/diagram:draw` to keep working on the tables.
 - A `sequence` diagram was refused: `/diagram:draw` to change the `messages` table and render (recommended).
+- A host file was imported: the host skill of that file to draw it again (recommended; `/analyst:business-rules`
+  for a state diagram, `/analyst:domain-glossary` for the domain model, `/architect:as-is-architecture` or
+  `/architect:solution-concept`); refused `PROC-NNN` or interface files: `/analyst:process-model` or
+  `/architect:interface-spec`.
 
 ## Hard rules
 

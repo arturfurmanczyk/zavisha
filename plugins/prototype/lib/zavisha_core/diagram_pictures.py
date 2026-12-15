@@ -18,12 +18,13 @@ from typing import Callable, Literal, Mapping
 import yaml
 
 from .chain import _atomic_write
-from .config import ConfigError, normalize_config, validate_config
+from .config import ConfigError, load_config, normalize_config, validate_config
 from .diagram_spec import PICTURE_TIMEOUT
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 
 PICTURES_VALUES = ("auto", "off")
+SECTIONS_VALUES = ("required", "suggested", "off")
 EXPORT_TIMEOUT_S = 60
 SETUP_HINT = "run /diagram:setup"
 DRAWIO_CANDIDATES: tuple[str, ...] = (
@@ -37,7 +38,6 @@ LABELS = {"drawio": "draw.io Desktop", "mmdc": "mermaid-cli"}
 
 _VAR_RE = re.compile(r"%([A-Za-z_][A-Za-z0-9_]*)%")
 _DIAGRAMS_RE = re.compile(r"^diagrams[ \t]*:(.*)$")
-_PICTURES_RE = re.compile(r"^([ \t]+)pictures[ \t]*:")
 
 
 def _r(check_id: str, status: CheckStatus, message: str, location: Path | str | None = None) -> CheckResult:
@@ -57,8 +57,10 @@ class Renderer:
         return [str(self.exe), "--export", "--format", fmt, "--output", str(out), str(src)]
 
     def export(self, src: Path, out: Path) -> CheckResult:
-        """Write one picture; passed only when the renderer exits 0 and `out` exists and is not empty."""
-        src, out = Path(src), Path(out)
+        """Write one picture; passed only when the renderer exits 0 and `out` exists and is not empty. The paths are
+        made absolute first: the renderer runs in the file's folder, so a path relative to the project root (as host
+        rendering passes it) would not be found from there."""
+        src, out = Path(src).resolve(), Path(out).resolve()
         cid, label = "diagram.picture.export", LABELS.get(self.name, self.name)
         try:
             out.unlink(missing_ok=True)  # a stale picture from an earlier run must not count as success
@@ -161,11 +163,12 @@ def renderer_report(pictures: str | None, which: Callable = shutil.which, exists
 
 # --- the config key ---------------------------------------------------------------------------------
 
-def _edit(raw: str, value: str, has_key: bool) -> str | None:
-    """`raw` with only the diagrams.pictures line set; None when the diagrams block cannot be edited safely
+def _edit(raw: str, key: str, value: str, has_key: bool) -> str | None:
+    """`raw` with only the diagrams.<key> line set; None when the diagrams block cannot be edited safely
     (flow style, more than one, or a `diagrams` key the parser sees but the line match does not, e.g. quoted)."""
     nl = "\r\n" if "\r\n" in raw else "\n"
-    line = f'pictures: "{value}"' if value == "off" else f"pictures: {value}"  # a bare off reads as false
+    line = f'{key}: "{value}"' if value == "off" else f"{key}: {value}"  # a bare off reads as false
+    key_re = re.compile(rf"^([ \t]+){key}[ \t]*:")
     lines = raw.splitlines(keepends=True)
     starts = [i for i, ln in enumerate(lines) if _DIAGRAMS_RE.match(ln.rstrip("\r\n"))]
     if not starts and has_key:
@@ -185,7 +188,7 @@ def _edit(raw: str, value: str, has_key: bool) -> str | None:
     while end > start + 1 and not lines[end - 1].strip():
         end -= 1
     for i in range(start + 1, end):
-        m = _PICTURES_RE.match(lines[i])
+        m = key_re.match(lines[i])
         if m:
             ending = lines[i][len(lines[i].rstrip("\r\n")):] or nl
             lines[i] = f"{m.group(1)}{line}{ending}"
@@ -198,16 +201,16 @@ def _edit(raw: str, value: str, has_key: bool) -> str | None:
     return "".join(lines)
 
 
-def set_pictures(root: Path, value: str) -> list[CheckResult]:
-    """Write only `diagrams.pictures` into `.zavisha/config.yml`; every other byte stays as it is.
+def _set_key(root: Path, key: str, values: tuple[str, ...], value: str) -> list[CheckResult]:
+    """Write only `diagrams.<key>` into `.zavisha/config.yml`; every other byte stays as it is.
 
     Refuses (nothing written) a bad value, a missing config, a `diagrams` block it cannot edit safely and a
     result that does not pass the config schema.
     """
     cid = "diagram.setup"
     path = Path(root) / ".zavisha" / "config.yml"
-    if value not in PICTURES_VALUES:
-        return [_r(cid, CheckStatus.FAILED, f"diagrams.pictures must be auto or off, not '{value}'")]
+    if value not in values:
+        return [_r(cid, CheckStatus.FAILED, f"diagrams.{key} must be {' or '.join(values)}, not '{value}'")]
     if not path.is_file():
         return [_r(cid, CheckStatus.FAILED, "no .zavisha/config.yml; run /zavisha:init first", path)]
     try:
@@ -221,7 +224,7 @@ def set_pictures(root: Path, value: str) -> list[CheckResult]:
     except yaml.YAMLError as exc:
         return [_r(cid, CheckStatus.FAILED, f"config is not valid YAML, nothing written: {exc}", path)]
     before = before if isinstance(before, dict) else {}
-    text = _edit(raw, value, "diagrams" in before)
+    text = _edit(raw, key, value, "diagrams" in before)
     if text is None:
         return [_r(cid, CheckStatus.FAILED, "the 'diagrams' block cannot be edited safely (flow style, quoted key "
                    "or more than one); nothing written", path)]
@@ -231,14 +234,32 @@ def set_pictures(root: Path, value: str) -> list[CheckResult]:
         return [_r(cid, CheckStatus.FAILED, f"the edit would break the YAML, nothing written: {exc}", path)]
     expected = normalize_config(copy.deepcopy(before))
     block = expected.get("diagrams")
-    expected["diagrams"] = {**(block if isinstance(block, dict) else {}), "pictures": value}
+    expected["diagrams"] = {**(block if isinstance(block, dict) else {}), key: value}
     got = normalize_config(after) if isinstance(after, dict) else after
     if got != expected:
-        return [_r(cid, CheckStatus.FAILED, "the edit would change more than diagrams.pictures; nothing written",
+        return [_r(cid, CheckStatus.FAILED, f"the edit would change more than diagrams.{key}; nothing written",
                    path)]
     try:
         validate_config(got)
     except ConfigError as exc:
         return [_r(cid, CheckStatus.FAILED, f"{exc}; nothing written", path)]
     _atomic_write(path, bom + text)
-    return [_r(cid, CheckStatus.PASSED, f"diagrams.pictures is {value}", path)]
+    return [_r(cid, CheckStatus.PASSED, f"diagrams.{key} is {value}", path)]
+
+
+def set_pictures(root: Path, value: str) -> list[CheckResult]:
+    """Write only `diagrams.pictures` into `.zavisha/config.yml` (see `_set_key` for what is refused)."""
+    return _set_key(root, "pictures", PICTURES_VALUES, value)
+
+
+def set_sections(root: Path, value: str) -> list[CheckResult]:
+    """Write only `diagrams.sections` into `.zavisha/config.yml` (see `_set_key` for what is refused)."""
+    return _set_key(root, "sections", SECTIONS_VALUES, value)
+
+
+def sections_mode(root: Path) -> str:
+    """`required`, `suggested` or `off`; `suggested` for no config, no key or an invalid config."""
+    try:
+        return load_config(Path(root)).diagram_sections or "suggested"
+    except ConfigError:
+        return "suggested"

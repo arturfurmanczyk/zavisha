@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass
 
-from .diagram_view import ImportedEdge, ImportedGroup, ImportedNode, ImportedView, _Box
+from .diagram_view import _BREAKS, HOST_MARKER, ImportedEdge, ImportedGroup, ImportedNode, ImportedView, _Box
 
 
 class _Grid:
@@ -76,7 +76,6 @@ class _Cell:
     drawn_as: str = ""  # `zavisha_kind`: the kind the writer drew the cell as
 
 
-_BREAKS = re.compile(r"<\s*/?\s*(?:br|div|p)\b[^>]*>", re.I)
 _TAGS = re.compile(r"<[^>]*>")
 
 
@@ -103,6 +102,26 @@ def _no_doctype(text: str) -> None:
     """Entities are declared in a DOCTYPE; draw.io never writes one, so it is refused before parsing."""
     if _DOCTYPE.search(text):
         raise ValueError("a draw.io file never has a DOCTYPE")
+
+
+PAGE_MARKER = f"{HOST_MARKER}:"  # the same marker as the `id` of the `<diagram>` page (draw.io keeps page ids)
+
+
+def drawio_marker(text: str) -> str | None:
+    """The host marker (`<path>#<key>`) of a `.drawio`: the `zavisha-host` attribute of `<mxfile>`, else the `id` of
+    a `<diagram>` page starting with `zavisha-host:` (draw.io may rebuild `<mxfile>` on save); None when it has
+    neither or is not XML. A DOCTYPE is refused (None)."""
+    try:
+        _no_doctype(text)
+        mxfile = ET.fromstring(text)
+    except (ValueError, ET.ParseError):
+        return None
+    if mxfile.get(HOST_MARKER):
+        return mxfile.get(HOST_MARKER)
+    for page in mxfile.iter("diagram"):
+        if (page.get("id") or "").startswith(PAGE_MARKER):
+            return page.get("id")[len(PAGE_MARKER):]
+    return None
 
 
 def _inflate(packed: str) -> str:
@@ -216,6 +235,8 @@ def _cells(model: ET.Element) -> list[_Cell]:
 
 
 def _kind_hint(style: dict[str, str]) -> str:
+    if "ellipse" in style and style.get("fillColor", "").lower() == "#000000":
+        return "dot"  # the implicit initial of a state machine (`diagram_drawio._DOT_STYLE`)
     if style.get("arcSize") == "50":
         return "round"
     if style.get("shape") == "cylinder3":

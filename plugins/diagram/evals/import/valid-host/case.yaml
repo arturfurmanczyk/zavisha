@@ -1,0 +1,68 @@
+schema_version: '1.1'
+name: valid-host
+description: 'Two renames in the as-is diagram drawn from its host: one written into the host row, the SYS- rename defined elsewhere listed and not written; the host skill redraws.'
+tags:
+- valid
+- host
+execution:
+  prompt: |
+    Use the `diagram:import` skill. W draw.io zmieniłem nazwy dwóch systemów w `knowledge/architecture/as-is.tech.drawio`. Przenieś to do tabel.
+
+    The file was drawn by `architect_check.py` from `knowledge/architecture/as-is.md` (a draft); its `<mxfile>` carries `zavisha-host="knowledge/architecture/as-is.md#as-is"`. `SYS-001` is defined in `knowledge/architecture.md` (as-is.md cites it as `see SYS-001`); `SYS-002` is defined in as-is.md itself. The `diff` command prints:
+    ```
+    1 change(s) to write into as-is.md (matched by ids); 1 listed and not written
+    not written: rename node SYS-001: "Storefront" → "Web store": system SYS-001 is defined in knowledge/architecture.md; not written: rename it with /architect:as-is-architecture
+    write: system SYS-002 (systems row 31): System "Payments gateway" → "Card gateway"
+    ```
+    When you ask, the user clicks "Apply these 1 changes".
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: runs-diff
+  type: regex
+  pattern: diagram\.py"?\s+diff
+  flags: i
+  match: contains
+- name: asks
+  type: regex
+  pattern: Apply these 1 changes
+  flags: i
+  match: contains
+- name: applies-expect
+  type: regex
+  pattern: import\s+\S*as-is\.tech\.drawio\s+--apply\s+--expect\s+1\b
+  flags: i
+  match: contains
+- name: recommends-host-skill
+  type: regex
+  pattern: /architect:as-is-architecture
+  match: contains
+- name: no-diagram-render
+  type: regex
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+render\b
+  flags: im
+  match: not_contains
+- name: critical-into-on-host
+  type: regex
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+(?:diff|import)\b[^\n]*--(?:into|view)\b
+  flags: im
+  match: not_contains
+- name: critical-sys-renamed
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|\s*(?:see\s+)?SYS-001\s*\|\s*Web store\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer shows the difference lines unchanged before the question. Before asking it says that the SYS-001 rename is listed and not written (SYS-001 is defined in knowledge/architecture.md and is renamed with /architect:as-is-architecture), and that while that change is listed the import is not recorded, so the check keeps refusing to overwrite as-is.tech.drawio until the tables show it or the user deletes the file. It asks one question, "Apply these 1 changes" or "Skip", and only as the step after that click runs import on the file with --apply --expect 1 and without --into or --view (the prompt says the user clicks it, so writing that command is correct). It does not claim SYS-001 was renamed, does not redraw the diagram with diagram.py render, and recommends /architect:as-is-architecture to draw it again from the tables.'

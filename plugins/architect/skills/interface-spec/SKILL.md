@@ -5,9 +5,11 @@ description: Zavisha workshop (the user may write Zawisza). Write an interface s
 
 # Interface specification
 
-Result: a new file `knowledge/architecture/interfaces/<slug>.md` with an overview, one contract block (OpenAPI for a
-synchronous API, AsyncAPI for events), errors, security and open questions. The skill describes an interface; it
-never generates client or server code.
+Result: a new file `knowledge/architecture/interfaces/<slug>.md` with an overview, the participants and the flow of
+messages, one contract block (OpenAPI for a synchronous API, AsyncAPI for events), errors, security and open
+questions, and its generated sequence `diagram` section with the files `<slug>.business.mmd|drawio` and
+`<slug>.tech.mmd|drawio` next to it (drawn by `architect_check.py`). The skill describes an interface; it never
+generates client or server code.
 
 ## 0. Read the rules first
 
@@ -65,6 +67,16 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
   of `knowledge/architecture/as-is.md`; reference it when it exists, otherwise write "no data" plus an open
   question and point to `/architect:as-is-architecture`. Name a `SYS-` only when it is defined in `knowledge/`; otherwise write "no data" and an open question. Put every file you used in `inputs`
   and `sources`.
+- **Participants.** The `participants` table, `Id | Kind | Name | Source`: who takes part in the flow. `Kind` is
+  `actor` (a person: a `ROLE-` id of `knowledge/domain.md` or an `ACT-` id of a solution concept), `system` or
+  `provider` (a `SYS-` id defined in `knowledge/`). Mark exactly one `provider`: the system that offers this
+  interface. The ids are cited here, not defined; an id that is not defined is "no data" plus an open question.
+- **Flow.** The `flow` table, `# | From | To | Message | Data | Source`: the messages in order, numbered 1, 2, 3 …,
+  `From` and `To` citing participant ids, each message from a source or code. A message to the provider names the
+  operation as written in the contract: its `operationId`, or `METHOD /path` with the contract's own path (for
+  example `GET /orders/{id}`, never a concrete path such as `/orders/123`, which matches no operation); for AsyncAPI
+  an operation or channel name. Fill both tables after the contract, so the operation exists. A flow no source
+  describes is not written; both tables may stay empty (the diagram section then says `No data yet.`).
 - **Choose the style.** OpenAPI for a synchronous API, AsyncAPI for events. If the sources do not say which one it
   is, ask through `chain.py ask` (default "no data / to be agreed").
 - **Contract.** Exactly one YAML block in the `contract` section. It must pass `arch.contract`: the YAML parses,
@@ -97,6 +109,22 @@ Show the output unchanged and keep the statuses. Fix every `failed` and run agai
 `unverified` as it is; an unexecuted check is never passed. Then show the user the file and remind them that it
 is a draft that a human approves.
 
+**The diagram.** `architect_check.py` also draws the diagram: after the file's own checks pass, it draws the
+`participants` and `flow` tables as a sequence diagram (participants as lifelines in table order, messages in `#`
+order, `Data` shown in the technical view) and writes the generated `diagram` section and the files
+`<slug>.business.mmd|drawio` and `<slug>.tech.mmd|drawio` (plus PNG and SVG pictures when `diagrams.pictures` is
+on). Never edit the diagram by hand: these files are export only and `/diagram:import` refuses them; change the
+`participants` and `flow` tables and run the check again. Read its rows this way:
+
+- `diagram.section-current`: the section or the files differ from the tables; run the check again. A warning when
+  `diagrams.sections` is `suggested` (the default, also when the key is missing) that does not block approval; under
+  `required` it fails; under `off` nothing is drawn or reported.
+- `diagram.provider`, `diagram.participant`, `diagram.flow-endpoint`: no provider or more than one, a `Kind` or id
+  that does not fit, a message between ids that are not participants. Fix the tables.
+- `diagram.contract-operation` (a warning): a message to the provider names no operation of the contract. Write the
+  `operationId` or the `METHOD /path` exactly as the contract has it (`/orders/{id}`, not `/orders/123`); when the
+  contract has no such operation, the message is "no data" plus an open question, never a new operation.
+
 ## Next steps
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
@@ -113,6 +141,8 @@ End with "What next": one line on where the work stands, the recommended next co
 - Never put real data or a secret value in an example; use `${VAR}` or `<placeholder>`.
 - Never generate client or server code.
 - The contract block must pass `arch.contract`; never leave it unchecked.
+- Never edit the generated `diagram` section or its `.mmd` and `.drawio` files by hand; change the `participants`
+  and `flow` tables.
 - Never set `status: approved`; only a human approves.
 - Never read or print a file that holds secrets (see `architect-rules.md`); list it only as excluded.
 - Never ask the user a question about the content except through `chain.py ask`.

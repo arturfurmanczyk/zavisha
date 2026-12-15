@@ -21,6 +21,10 @@ from .results import CheckResult, CheckStatus
 DIAGRAM_TYPES: dict[str, frozenset[str]] = {name: s.kinds for name, s in SCHEMAS.items()}
 PERSONAL_VALUES = ("personal", "pseudonymised", "none")
 AUDIENCES = ("all", "tech")
+# The `src` of a state-machine edge that leaves the implicit initial pseudo-state (Mermaid `[*]`, a dot in draw.io):
+# no node stands for it. A host lifecycle uses it for each first transition, so its event and guard are drawn and
+# several first transitions keep one initial; a standalone diagram marks its initial state by kind instead.
+INITIAL = "[*]"
 GROUP_KINDS = ("boundary", "group")
 
 

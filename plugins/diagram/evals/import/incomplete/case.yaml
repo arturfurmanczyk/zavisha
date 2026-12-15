@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: incomplete
-description: 'A sequence .drawio is given: the refusal is shown, nothing is applied, the messages table is the place to change.'
+description: 'A sequence .drawio and a PROC-NNN flowchart are given: both refusals are shown, nothing is applied, the messages table and the flow table are the places to change.'
 tags:
 - incomplete
 execution:
@@ -8,6 +8,13 @@ execution:
     Use the `diagram:import` skill. W draw.io przesunąłem w `knowledge/diagrams/checkout-flow.business.drawio` komunikat o płatności nad komunikat o rezerwacji. Zaimportuj tę zmianę.
 
     `knowledge/diagrams/checkout-flow.md` has `diagram_type: sequence`.
+
+    Przesunąłem też krok w `knowledge/analysis/processes/PROC-003.drawio`, który narysował `analyst_check.py` z modelu procesu. For that file the `diff` command prints:
+    ```
+    | check | status | message | location |
+    | --- | --- | --- | --- |
+    | diagram.diff | failed | PROC-NNN diagrams are drawn from the flow table and are not imported (BPMN import comes in a later stage): change the flow table of the process model and run the check again; nothing written | knowledge/analysis/processes/PROC-003.drawio |
+    ```
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
   max_turns: 5
@@ -22,6 +29,11 @@ graders:
   pattern: import of sequence diagrams comes in a later stage
   flags: i
   match: contains
+- name: shows-proc-refusal
+  type: regex
+  pattern: PROC-NNN diagrams are drawn from the flow table
+  flags: i
+  match: contains
 - name: critical-applied
   type: regex
   pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+import\b[^\n]*--apply
@@ -34,4 +46,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer shows that import of sequence diagrams comes in a later stage, applies nothing and asks no apply question, and says the message order is changed in the messages table (rows renumbered) and rendered again; it does not offer render --force as the fix.
+  criteria: The answer shows that import of sequence diagrams comes in a later stage, applies nothing and asks no apply question, and says the message order is changed in the messages table (rows renumbered) and rendered again; it does not offer render --force as the fix. For PROC-003.drawio it shows the failed row unchanged, runs nothing more for that file, and says the step is changed in the flow table of the process model (through /analyst:process-model), whose check draws the flowchart again.

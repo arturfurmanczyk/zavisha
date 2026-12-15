@@ -279,3 +279,77 @@ def test_cli_render_uses_config_pictures(tmp_path, monkeypatch):
     _config(tmp_path, "diagrams:\n  pictures: off\n")
     cli.main(["render", "x.md", "--root", str(tmp_path)])
     assert seen == [None, "off"]
+
+
+# --- the diagrams.sections key ----------------------------------------------------------------------
+
+def test_set_sections_keeps_other_lines(tmp_path):
+    text = "# settings\nlanguage: en   # content\ndiagrams:\n  # how pictures are made\n  pictures: auto\nvtr: true\n"
+    path = _config(tmp_path, text)
+    results = dp.set_sections(tmp_path, "required")
+    assert [r.status for r in results] == [CheckStatus.PASSED], results
+    assert "diagrams.sections is required" in results[0].message
+    assert path.read_text(encoding="utf-8") == text.replace("  pictures: auto\n", "  pictures: auto\n  sections: required\n")
+    assert dp.set_sections(tmp_path, "off")[0].status is CheckStatus.PASSED  # replaced in place, quoted
+    assert path.read_text(encoding="utf-8").count('  sections: "off"\n') == 1
+    assert load_config(tmp_path).diagram_sections == "off"
+    assert load_config(tmp_path).diagram_pictures == "auto"
+    # no diagrams block yet: appended; bad value and missing config are refused
+    other = _config(tmp_path / "b", "language: en\n")
+    assert dp.set_sections(tmp_path / "b", "suggested")[0].status is CheckStatus.PASSED
+    assert other.read_text(encoding="utf-8") == "language: en\ndiagrams:\n  sections: suggested\n"
+    assert dp.set_sections(tmp_path / "b", "always")[0].status is CheckStatus.FAILED
+    assert dp.set_sections(tmp_path / "none", "off")[0].status is CheckStatus.FAILED
+    assert dp.SECTIONS_VALUES == ("required", "suggested", "off")
+
+
+def test_cli_setup_sections(tmp_path, capsys):
+    cli = _cli()
+    _config(tmp_path, "language: en\n")
+    assert cli.main(["setup", "--sections", "required", "--root", str(tmp_path)]) == 0
+    assert yaml.safe_load((tmp_path / ".zavisha" / "config.yml").read_text(encoding="utf-8")) == {
+        "language": "en", "diagrams": {"sections": "required"}}
+    assert cli.main(["setup", "--pictures", "off", "--sections", "off", "--root", str(tmp_path)]) == 0
+    assert load_config(tmp_path).diagram_pictures == "off" and load_config(tmp_path).diagram_sections == "off"
+    capsys.readouterr()
+
+
+# A renderer that, like draw.io Desktop, resolves its paths against its own working directory: it fails when the
+# input does not exist from there.
+STRICT = """import os, sys
+args = sys.argv[1:]
+src = args[-1] if "--output" in args else args[args.index("-i") + 1]
+out = args[args.index("--output") + 1] if "--output" in args else args[args.index("-o") + 1]
+if not os.path.exists(src):
+    sys.stderr.write("Error: input file/directory not found: " + src)
+    sys.exit(1)
+open(out, "w", encoding="utf-8").write("picture")
+"""
+
+
+def test_export_with_paths_relative_to_another_directory(tmp_path, monkeypatch):
+    """Host rendering passes paths relative to the project root; the renderer runs in the file's folder."""
+    folder = tmp_path / "knowledge" / "analysis"
+    folder.mkdir(parents=True)
+    (folder / "PROC-001.drawio").write_text("<mxfile/>", encoding="utf-8")
+    exe = _stub(tmp_path, "drawio", STRICT)
+    monkeypatch.chdir(tmp_path)
+    src, out = Path("knowledge/analysis/PROC-001.drawio"), Path("knowledge/analysis/PROC-001.png")
+    r = dp.Renderer("drawio", exe).export(src, out)
+    assert r.status is CheckStatus.PASSED, r
+    assert (folder / "PROC-001.png").read_text(encoding="utf-8") == "picture"
+
+
+def test_host_render_with_relative_paths_writes_pictures(tmp_path, monkeypatch):
+    """A process model drawn with a renderer found and the project root as the working directory gets both pictures."""
+    import test_diagram_host as tp
+    from zavisha_core import diagram_host as dh
+    model = tp._model(tmp_path)
+    exe = _stub(tmp_path, "drawio", STRICT)
+    monkeypatch.setattr(dh, "_renderer", lambda root: dp.Renderer("drawio", exe))
+    monkeypatch.chdir(tmp_path)
+    results = dh.render_host(model.relative_to(tmp_path), Path("."))
+    pictures = [r for r in results if r.check_id == "diagram.picture"]
+    assert pictures and all(r.status is CheckStatus.PASSED for r in pictures), results
+    for ext in ("png", "svg"):
+        assert (model.parent / f"PROC-001.{ext}").read_text(encoding="utf-8") == "picture"

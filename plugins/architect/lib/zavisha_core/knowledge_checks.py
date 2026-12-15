@@ -3,7 +3,8 @@
 Definitions: an ID in the first column of a table row. Every other occurrence of an ID
 (prose, other columns, files under specs/ and openspec/) is a reference. Fenced code blocks
 and frontmatter are ignored. Markdown emphasis, code ticks and link syntax around a
-first-cell ID are stripped before matching.
+first-cell ID are stripped before matching. A few tables start with an ID defined elsewhere
+(`REFERENCE_TABLES`): their first column is a reference, not a definition.
 """
 from __future__ import annotations
 
@@ -20,12 +21,19 @@ from .templates_spec import TEMPLATE_SECTIONS
 from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
-               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES")
+               "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
+               "BND", "ACT")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
 REFERENCE_DIRS = ("specs", "openspec")
 LAYER_FILES = ("product", "domain", "architecture")
+# (`<folder>/<file name>`, section) of tables whose first column cites an ID defined elsewhere (`<folder>/*`: every
+# file of the folder): domain `relations` starts with `From` (a glossary TERM-), `data-flows` with `Integration` (an
+# IF- of the `integrations` table), a solution concept's `relations` with `From` (a CNT- or ACT- of the concept), an
+# interface spec's `participants` with `Id` (a SYS- of the architecture, a ROLE- of the domain or an ACT- of a concept).
+REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architecture/as-is.md", "data-flows"),
+                              ("concepts/*", "relations"), ("interfaces/*", "participants")})
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -128,7 +136,9 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                 texts = cells
             elif (definitions and cells and ID_RE.fullmatch(_plain(cells[0]))
                   and not (section == "sources" and path.parent.name == "research")
-                  and not (section == "closed" and path.parent.name == "gaps")):
+                  and not (section == "closed" and path.parent.name == "gaps")
+                  and not {(f"{path.parent.name}/{path.name}", section),
+                           (f"{path.parent.name}/*", section)} & REFERENCE_TABLES):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             elif include_all and cells:

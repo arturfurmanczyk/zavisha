@@ -49,6 +49,64 @@ def _decode(path: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
 
+def edits_register(root: Path, templates_dir: Path | None, today: date) -> tuple[str, str | None] | None:
+    """(text to add entries to, what `knowledge/diagrams/edits.md` holds now or None when it is new) of the one
+    register of diagram edits (standalone and host imports alike); a new one is made from `templates_dir`'s
+    `edits.md`. None when there is no register and no template. Raises OSError / UnicodeDecodeError."""
+    edits_path = Path(root) / EDITS_FILE
+    if edits_path.is_file():
+        text = _decode(edits_path)
+        return text, text
+    if templates_dir is not None and (Path(templates_dir) / "edits.md").is_file():
+        return _set_meta(_decode(Path(templates_dir) / "edits.md"), {
+            "date": today.isoformat(), "review_by": (today + timedelta(days=REVIEW_DAYS)).isoformat()}), None
+    return None
+
+
+def next_edit(register: str) -> int:
+    """The number of the next `EDIT-NNN` of a register text."""
+    return max((int(n) for n in _EDIT_ID.findall(register)), default=0) + 1
+
+
+def write_with_register(root: Path, path: Path, new_text: str, register: tuple[str, str | None] | None,
+                        entries: list[tuple[str, str]], source_file: str, by: str, today: date) -> str | None:
+    """Write the register with one row per (EDIT id, change) of `entries` (and list it in `knowledge/index.md`),
+    then `new_text` into `path`; with no entries only `path`. When a write fails, the files already written are put
+    back and the error is returned (None on success)."""
+    written: list[tuple[Path, str | None]] = []  # files written so far and what they held before
+    root = Path(root)
+    try:
+        if entries and register is not None:
+            base, old_edits = register
+            nl = "\r\n" if "\r\n" in base else "\n"
+            text = base if not base or base.endswith(("\n", "\r")) else base + nl
+            text += "".join(f"| {edit} | {today.isoformat()} | {_cell(source_file)} | {_cell(detail)} | "
+                            f"{_cell(by)} |{nl}" for edit, detail in entries)
+            edits_path = root / EDITS_FILE
+            edits_path.parent.mkdir(parents=True, exist_ok=True)
+            written.append((edits_path, old_edits))
+            _atomic_write(edits_path, text)
+            index = root / "knowledge" / "index.md"
+            if index.is_file():
+                listed = _decode(index)
+                if not re.search(rf"(?<![\w./\-]){re.escape(_EDITS_REL)}(?![\w.\-])", listed):
+                    sep = "" if not listed or listed.endswith("\n") else "\n"
+                    written.append((index, listed))
+                    _atomic_write(index, listed + sep + f"| {_EDITS_REL} | domain | diagram edits register | TBD |\n")
+        _atomic_write(path, new_text)
+    except (OSError, UnicodeDecodeError) as exc:
+        for target, before in reversed(written):
+            try:
+                if before is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    target.write_bytes(before.encode("utf-8"))
+            except OSError:
+                pass
+        return str(exc)
+    return None
+
+
 def apply_difference(path: Path, root: Path, diff: Difference, source_file: str, by: str, today: date,
                      templates_dir: Path) -> list[CheckResult]:
     """Write `diff` into the tables of the diagram artifact `path` (see `_edit_tables`); every applied change gets a
@@ -94,25 +152,17 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
     if broken:
         return [*broken, *fail("the tables cannot be read: " + "; ".join(r.message for r in broken))]
 
-    edits_path = root / EDITS_FILE
     adds = [c for c in applied if c.action == "add"]
     recorded = adds + [c for c in applied if c.action != "add"]  # adds keep the numbers they had before
-    old_edits: str | None = None
-    base = ""
     try:
         text = _decode(path)
-        if recorded:
-            if edits_path.is_file():
-                base = old_edits = _decode(edits_path)
-            elif (Path(templates_dir) / "edits.md").is_file():
-                base = _set_meta(_decode(Path(templates_dir) / "edits.md"), {
-                    "date": today.isoformat(), "review_by": (today + timedelta(days=REVIEW_DAYS)).isoformat()})
-            else:
-                return fail("template edits.md not found")
+        register = edits_register(root, templates_dir, today) if recorded else None
     except (OSError, UnicodeDecodeError) as exc:
         return fail(f"cannot read: {exc}")
-    start = max((int(n) for n in _EDIT_ID.findall(base)), default=0)
-    numbers = {id(c): f"EDIT-{start + i:03d}" for i, c in enumerate(recorded, 1)}
+    if recorded and register is None:
+        return fail("template edits.md not found")
+    start = next_edit(register[0]) if register else 1
+    numbers = {id(c): f"EDIT-{start + i:03d}" for i, c in enumerate(recorded)}
     sources = {id(c): numbers[id(c)] for c in adds}
     try:
         new_text = _edit_tables(text, d, diff.audience, applied, sources)
@@ -128,34 +178,10 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
             return fail("the artifact is approved and its status could not be set to draft")
         new_text = edited
 
-    written: list[tuple[Path, str | None]] = []  # files written so far and what they held before
-    try:
-        if recorded:
-            nl = "\r\n" if "\r\n" in base else "\n"
-            register = base if not base or base.endswith(("\n", "\r")) else base + nl
-            register += "".join(f"| {numbers[id(c)]} | {today.isoformat()} | {_cell(source_file)} | "
-                                f"{_cell(c.detail)} | {_cell(by)} |{nl}" for c in recorded)
-            edits_path.parent.mkdir(parents=True, exist_ok=True)
-            written.append((edits_path, old_edits))
-            _atomic_write(edits_path, register)
-            index = root / "knowledge" / "index.md"
-            if index.is_file():
-                listed = _decode(index)
-                if not re.search(rf"(?<![\w./\-]){re.escape(_EDITS_REL)}(?![\w.\-])", listed):
-                    sep = "" if not listed or listed.endswith("\n") else "\n"
-                    written.append((index, listed))
-                    _atomic_write(index, listed + sep + f"| {_EDITS_REL} | domain | diagram edits register | TBD |\n")
-        _atomic_write(path, new_text)
-    except (OSError, UnicodeDecodeError) as exc:
-        for target, before in reversed(written):
-            try:
-                if before is None:
-                    target.unlink(missing_ok=True)
-                else:
-                    target.write_bytes(before.encode("utf-8"))
-            except OSError:
-                pass
-        return fail(f"cannot write: {exc}")
+    error = write_with_register(root, path, new_text, register,
+                                [(numbers[id(c)], c.detail) for c in recorded], source_file, by, today)
+    if error:
+        return fail(f"cannot write: {error}")
     message = f"{len(applied)} change(s) applied" + (f"; {held} not applied" if held else "")
     if reopened:
         message += f"; new draft version {reopened}"

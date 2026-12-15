@@ -46,6 +46,7 @@ class WorkshopConfig:
     whisper_model: str = "small"
     media_device: str = "auto"
     diagram_pictures: str | None = None  # None: no key, behaves as auto
+    diagram_sections: str | None = None  # None: no key, behaves as suggested
 
 
 def _dotted(path) -> str:
@@ -76,7 +77,7 @@ def validate_config(data: object) -> None:
 
 def normalize_config(data: dict) -> dict:
     """Read a bare YAML 1.1 `off` (loaded as false) as the string "off" where the schema expects it; in place."""
-    for key, sub in (("privacy", "level"), ("diagrams", "pictures")):
+    for key, sub in (("privacy", "level"), ("diagrams", "pictures"), ("diagrams", "sections")):
         block = data.get(key)
         if isinstance(block, dict) and block.get(sub) is False:
             block[sub] = "off"
@@ -151,4 +152,5 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         whisper_model=media.get("whisper_model", d.whisper_model),
         media_device=media.get("device", d.media_device),
         diagram_pictures=diagrams.get("pictures", d.diagram_pictures),
+        diagram_sections=diagrams.get("sections", d.diagram_sections),
     )

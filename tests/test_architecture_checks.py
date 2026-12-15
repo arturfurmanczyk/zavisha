@@ -159,8 +159,9 @@ def _concept(tmp_path, diagram_body, blocks=1):
     path = _make(tmp_path, "solution-concept")
     _sub(path, r"^\| CNT-NNN .*$", "| CNT-001 | web | php | serves | SYS-001 | ASSUMPTION A-001 |\n"
                                     "| CNT-002 | db | mysql | stores | SYS-001 | ASSUMPTION A-001 |")
-    block = f"```mermaid\n{diagram_body}\n```"
-    _sub(path, r"```mermaid\n.*?```", "\n\n".join([block] * blocks), flags=re.S)
+    block = f"```mermaid\n{diagram_body}\n```"  # a hand-written section (the template's is generated)
+    _sub(path, r"<!-- section: diagram -->.*?(?=<!-- section:)",
+         "<!-- section: diagram -->\n## Diagram\n\n" + "\n\n".join([block] * blocks) + "\n\n", flags=re.S)
     _defs(tmp_path, "| SYS-001 | shop |")
     return path
 

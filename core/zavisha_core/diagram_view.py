@@ -11,13 +11,15 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 _Box = tuple[float, float, float, float]  # x, y, width, height
+HOST_MARKER = "zavisha-host"  # names the host file of a file the check script drew (see `diagram_host`)
+_BREAKS = re.compile(r"<\s*/?\s*(?:br|div|p)\b[^>]*>", re.I)  # an HTML line break of a label (`<br>`, `<div>`)
 Colours = tuple[tuple[str, str], ...]  # (style key, value), sorted by key
 
 @dataclass(frozen=True)
 class ImportedNode:
     zid: str | None
     label: str
-    kind_hint: str  # round | cylinder | external | thick | double | rect
+    kind_hint: str  # round | cylinder | external | thick | double | dot | rect
     group: str | None  # key of the enclosing group
     box: _Box | None  # absolute
     cell: str = field(default="", compare=False)  # draw.io cell id (names the element when it has no `zid`)
@@ -82,11 +84,14 @@ def same_content(a: ImportedView, b: ImportedView, ordered: bool = False, diagra
     """Do two views show the same thing? Node keys, labels and groups; group keys, labels and parents; edge keys,
     ends and labels. Positions, sizes, waypoints, shapes, fills, dashes and draw.io cell ids are layout, as in
     `diff_view`, and are ignored; labels are compared as import would write them (spaces normalised, comment
-    markers removed). With `ordered` (sequence diagrams) the edges are also compared in their vertical order
-    (`edges_in_order`): a message dragged above another is content, a message nudged within its place is not.
-    With `diagram_type`, a draw.io box redrawn in a shape that names another kind than the one it was drawn as is
-    content too (`diagram_read_drawio.shape_kind`, as in `diff_view`); a box without `zavisha_kind` is not compared
-    so."""
+    markers removed, a `<br/>` a space). With `ordered` (sequence diagrams) the edges are also compared in their
+    vertical order (`edges_in_order`): a message dragged above another is content, a message nudged within its place
+    is not. With `diagram_type`, a draw.io box redrawn in a shape that names another kind than the one it was drawn
+    as is content too (`diagram_read_drawio.shape_kind`, as in `diff_view`); a box without `zavisha_kind` is not
+    compared so."""
+    def text(label: str) -> str:  # a Mermaid `<br/>` and a draw.io line break are the same break
+        return _clean(_BREAKS.sub(" ", label))
+
     def kind_of(n: ImportedNode) -> str:
         if not diagram_type or not n.drawn_as:
             return ""
@@ -94,9 +99,9 @@ def same_content(a: ImportedView, b: ImportedView, ordered: bool = False, diagra
         return shape_kind(diagram_type, n.shape, n.drawn_as) or ""
 
     def content(v: ImportedView) -> tuple[list, list, list]:
-        edges = [(e.zid or "", e.src, e.dst, _clean(e.label)) for e in (edges_in_order(v) if ordered else v.edges)]
-        return (sorted((key(n), _clean(n.label), n.group or "", kind_of(n)) for n in v.nodes),
-                sorted((key(g), _clean(g.label), g.parent or "") for g in v.groups),
+        edges = [(e.zid or "", e.src, e.dst, text(e.label)) for e in (edges_in_order(v) if ordered else v.edges)]
+        return (sorted((key(n), text(n.label), n.group or "", kind_of(n)) for n in v.nodes),
+                sorted((key(g), text(g.label), g.parent or "") for g in v.groups),
                 edges if ordered else sorted(edges))
     return content(a) == content(b)
 

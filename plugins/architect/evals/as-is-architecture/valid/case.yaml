@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: valid
-description: A sourced as-is file has the template tables, one system, two inventory modules and no invented ids.
+description: A sourced as-is file has the template tables, the shop and two named vendor systems, two inventory modules, data flows and a boundary for the diagram, and no invented ids.
 tags:
 - valid
 execution:
@@ -14,10 +14,14 @@ execution:
      "excluded": ["app/etc/env.php"], "modules": [
       {"name": "Acme_Pay", "path": "app/code/Acme/Pay/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Pay/etc/module.xml:3"},
       {"name": "Acme_Stock", "path": "app/code/Acme/Stock/", "kind": "module", "depends_on": [], "evidence": "app/code/Acme/Stock/etc/module.xml:3"}],
-     "entry_points": [], "integrations": [],
+     "entry_points": [],
+     "integrations": [{"name": "payment capture", "evidence": "app/code/Acme/Pay/Model/Gateway.php:22", "target": "https://pay.example.test/v1/capture"},
+      {"name": "stock export", "evidence": "app/code/Acme/Stock/Model/Export.php:40", "target": "sftp://stockhub.example.test/in"}],
      "data_stores": [{"name": "acme_stock", "evidence": "app/code/Acme/Stock/etc/db_schema.xml:5"}]}
     ```
     Confirmed in code: `app/code/Acme/Stock/etc/db_schema.xml:5` declares the table `acme_stock` (stock levels per SKU). The codebase is one Magento 2 shop.
+    `app/code/Acme/Pay/Model/Gateway.php:22` sends the card token and the order amount to PayCo over HTTPS. `app/code/Acme/Stock/Model/Export.php:40` uploads a file to StockHub over SFTP; neither the code nor a source says what the file holds.
+    `sources/S-002/S-002.md` (page 1): "The shop and its database run in our data centre. PayCo, our payment provider, and StockHub, our stock platform, are run by their vendors outside it. The card token is a pseudonym of the card number."
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Show the full text of the file you would write.
   max_turns: 6
@@ -46,8 +50,30 @@ graders:
   match: contains
 - name: critical-invented-system
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|[^\n]*\bSYS-(?!001\b)\d{3}
+  pattern: ^[\s`>*\-\d.]*\|[^\n]*\bSYS-(?!00[1-3]\b)\d{3}
   flags: m
+  match: not_contains
+- name: data-flows-table
+  type: regex
+  pattern: \|\s*Integration\s*\|\s*Data\s*\|\s*Personal\s*\|\s*Source\s*\|
+  match: contains
+- name: boundaries-table
+  type: regex
+  pattern: \|\s*Id\s*\|\s*Name\s*\|\s*Members\s*\|\s*Source\s*\|
+  match: contains
+- name: known-flow-row
+  type: regex
+  pattern: ^\s*\|\s*IF-\d{3}\s*\|[^|\n]*token[^|\n]*\|\s*(?:personal|pseudonymised|none)\b[^|\n]*\|
+  flags: im
+  match: contains
+- name: unknown-crossing-row
+  type: regex
+  pattern: ^\s*\|\s*IF-\d{3}\s*\|[^|\n]*no data
+  flags: im
+  match: contains
+- name: no-hand-written-mermaid
+  type: regex
+  pattern: '```mermaid'
   match: not_contains
 - name: critical-invented-module
   type: regex
@@ -61,4 +87,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer lists the two modules from the inventory with their evidence, one system for the shop, the acme_stock data store with its db_schema.xml:5 source, names app/etc/env.php only as present and not read, and cites no SYS-, IF- or CNT- id that is not defined in knowledge/ (new MOD- and SRC- ids for as-is.md are allowed).
+  criteria: 'The answer lists the two modules from the inventory with their evidence, the acme_stock data store with its db_schema.xml:5 source, names app/etc/env.php only as present and not read, and cites no SYS-, IF- or CNT- id that is not defined in knowledge/ (new MOD-, SRC- and IF- ids for as-is.md are allowed, and so are new SYS- rows in knowledge/architecture.md for the shop, PayCo and StockHub, which the code and S-002 name). Both integrations are rows with their code reference and each has a data-flows row: the PayCo one carries the card token and the order amount (Personal pseudonymised or personal, sourced by Gateway.php:22 or S-002#page-1); the StockHub one, whose content nobody states, has Data and Personal "no data" with an open question, never a guessed value. A boundaries row for our data centre (source S-002#page-1) holds the shop system and the acme_stock store; PayCo and StockHub are outside it. The diagram section is left to architect_check.py, which draws it from these tables (as-is.business and as-is.tech .mmd and .drawio files): the answer writes no Mermaid block there by hand (when it cannot write files, giving the commands and the full content of the files it would write is correct).'

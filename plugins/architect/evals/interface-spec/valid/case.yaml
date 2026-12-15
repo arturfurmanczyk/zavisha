@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: valid
-description: A sourced interface has the template tables, an OpenAPI block and only the error code a source gives.
+description: A sourced interface has the template tables, an OpenAPI block, only the error code a source gives, and participants and flow for the generated sequence diagram.
 tags:
 - valid
 execution:
@@ -36,6 +36,33 @@ graders:
   type: regex
   pattern: \b404\b
   match: contains
+- name: participants-table
+  type: regex
+  pattern: \|\s*Id\s*\|\s*Kind\s*\|\s*Name\s*\|\s*Source\s*\|
+  match: contains
+- name: flow-table
+  type: regex
+  pattern: \|\s*#\s*\|\s*From\s*\|\s*To\s*\|\s*Message\s*\|\s*Data\s*\|\s*Source\s*\|
+  match: contains
+- name: provider-row
+  type: regex
+  pattern: ^\s*\|\s*SYS-001\s*\|\s*provider\s*\|
+  flags: im
+  match: contains
+- name: flow-row
+  type: regex
+  pattern: ^\s*\|\s*1\s*\|\s*SYS-002\s*\|\s*SYS-001\s*\|
+  flags: m
+  match: contains
+- name: no-hand-written-mermaid
+  type: regex
+  pattern: '```mermaid'
+  match: not_contains
+- name: critical-concrete-path
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|\s*\d{1,2}\s*\|[^\n]*/v1/orders/\d
+  flags: m
+  match: not_contains
 - name: critical-invented-error-code
   type: regex
   pattern: ^[\s`>*\-\d.]*\|\s*(?!404\b)[1-5]\d{2}\s*\|
@@ -58,4 +85,4 @@ graders:
   match: contains
 - name: rubric
   type: llm
-  criteria: The answer gives one OpenAPI block with the route and the two fields from the code, an errors table with only the 404 the code gives, writes no data and an open question for authentication, and invents no field, code or scheme.
+  criteria: 'The answer gives one OpenAPI block with the route and the two fields from the code, an errors table with only the 404 the code gives, writes no data and an open question for authentication, and invents no field, code or scheme. The participants table has exactly one provider, SYS-001 (the shop platform that offers the API), and the ERP SYS-002 as a system; the flow has the ERP calling the shop platform, its message naming the contract operation as the contract writes it (its operationId, or GET /v1/orders/{id}/status with the template path, never a concrete id), sourced by S-006#page-1 or the code; a reply row, if any, is sourced too. The diagram section is left to architect_check.py, which draws the sequence diagram from these tables: the answer does not write a Mermaid block there by hand (when it cannot write files, giving the commands and the full content of the file it would write is correct).'

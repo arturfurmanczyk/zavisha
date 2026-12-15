@@ -5,16 +5,18 @@
 """Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH [--force] | check PATH
                                       | diff FILE | import FILE --apply [--by ROLE] [--expect N]
                                       | promote SKETCH --type T --slug S
-                                      | renderers | setup --pictures auto|off} [--root PATH]
+                                      | renderers | setup [--pictures auto|off] [--sections required|suggested|off]} [--root PATH]
 
 new and sketch create knowledge/diagrams/... from a template and list it in knowledge/index.md (never overwrite).
 render writes the Mermaid and draw.io files next to the artifact, then PNG and SVG pictures through draw.io Desktop
 (or mermaid-cli) as `diagrams.pictures` in .zavisha/config.yml allows (missing key: auto); check verifies the
 artifact and its generated files. diff prints what an edited .drawio or .mmd changed against the tables and writes
 nothing; import --apply writes those changes into the tables (a new draft; run render next; --expect N refuses
-when the file no longer gives the N changes diff showed); promote turns a
+when the file no longer gives the N changes diff showed). A file the check script drew from a host (its
+zavisha-host marker names the host) is compared with the host's tables and imported into the host rows; PROC-NNN and
+sequence files are refused. promote turns a
 sketch into a diagram. The target is `<stem>.md` for `<stem>.business|tech.drawio|mmd`, else give --into and --view. renderers lists the picture renderers found on this computer (read-only);
-setup writes only diagrams.pictures into .zavisha/config.yml. Nothing is installed.
+setup writes only diagrams.pictures and diagrams.sections into .zavisha/config.yml. Nothing is installed.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Nothing leaves the computer.
 Exit codes: 0 all passed, 1 a check failed, 2 unverified or error.
 """
@@ -33,9 +35,12 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 
 from zavisha_core.artifact import Artifact, parse_artifact  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
-from zavisha_core.diagram_pictures import PICTURES_VALUES, find_renderer, renderer_report, set_pictures  # noqa: E402
+from zavisha_core.diagram_pictures import PICTURES_VALUES, SECTIONS_VALUES, find_renderer, renderer_report, set_pictures, set_sections  # noqa: E402
 from zavisha_core.diagram_import import (  # noqa: E402
     apply_difference, describe, diff_view, read_drawio, read_mermaid, record_import, reopen_note)
+from zavisha_core.diagram_host_import import (  # noqa: E402
+    apply_host_difference, describe_host, file_marker, host_audience, host_diagram, host_of, plan_host_difference,
+    read_host_view, refusal)
 from zavisha_core.diagram_model import DIAGRAM_TYPES, parse_diagram  # noqa: E402
 from zavisha_core.diagram_types import SCHEMAS  # noqa: E402
 from zavisha_core.diagram_spec import (  # noqa: E402
@@ -76,8 +81,72 @@ def _abs(path: str, root: Path) -> Path:
     return p if p.is_absolute() or p.exists() else root / p
 
 
+# appended to the errors of a file without the zavisha-host marker that is no standalone diagram file either
+NO_MARKER = ("; it has no zavisha-host marker, so it is read as a standalone diagram file (one the check script drew "
+             "from a host lost its marker: run the check script again and redo the edits)")
+
+
+def _source(file: Path, root: Path) -> tuple[str, bool]:
+    """(the file as edits.md records it, outside the project?): never a local absolute path."""
+    try:
+        return file.resolve().relative_to(root.resolve()).as_posix(), False
+    except ValueError:
+        return file.name, True
+
+
+def _record(results: list[CheckResult], root: Path, file: Path) -> list[CheckResult]:
+    """Record what was applied, so render accepts this file (held changes included: the skill warns that render
+    drops them, so a re-import never churns the ids of boxes already applied)."""
+    if results and results[-1].status is CheckStatus.PASSED:
+        try:
+            note = record_import(root, file)
+            if note is not None:
+                results.append(note)
+        except OSError as exc:
+            results.append(CheckResult("diagram.import", CheckStatus.UNVERIFIED,
+                                       f"applied, but could not record the import ({exc}); render may ask "
+                                       "to import this file again", str(file)))
+    return results
+
+
+def _import_host(args, root: Path, apply: bool, file: Path, text: str, host: Path, key: str) -> list[CheckResult]:
+    """`diff` / `import --apply` of a file the check script drew from `host` (its marker names the diagram `key`)."""
+    check = "diagram.import" if apply else "diagram.diff"
+    refused = refusal(key)
+    if refused:
+        return [CheckResult(check, CheckStatus.FAILED, f"{refused}; nothing written", str(file))]
+    found = host_diagram(host, key, root)
+    if isinstance(found, CheckResult):
+        return [found]
+    art, hd = found
+    try:
+        imported = read_host_view(text, file.suffix, hd.diagram.type)
+    except Exception as exc:  # noqa: BLE001 - any failure of a hand-edited file is "unreadable", never a traceback
+        return [CheckResult(check, CheckStatus.FAILED, f"cannot read {file.name}: {exc}", str(file))]
+    diff = diff_view(hd.diagram, args.view or host_audience(file, hd), imported)
+    edits = plan_host_difference(art, hd, diff, root)
+    if apply:
+        count = sum(1 for e in edits if e.written)
+        if args.expect is not None and args.expect != count:
+            return [CheckResult("diagram.import", CheckStatus.FAILED,
+                                f"the file changed since diff ({args.expect} expected, {count} now); "
+                                "run diff again", str(host))]
+        source, _ = _source(file, root)
+        results = apply_host_difference(host, key, root, diff, source, args.by, date.today(), TEMPLATES)
+        if any(r.status is CheckStatus.SKIPPED for r in results):
+            return results  # changes left out: not recorded, so render keeps the file until the tables show them
+        return _record(results, root, file)
+    for line in describe_host(diff, edits, host.name):
+        print(line)
+    note = reopen_note(art.meta, host.name) if any(e.written for e in edits) else None
+    if note:
+        print(note)
+    return [CheckResult("diagram.diff", CheckStatus.PASSED, "difference shown; nothing written", str(host))]
+
+
 def _import(args, root: Path, apply: bool) -> list[CheckResult]:
-    """`diff` (apply False) and `import --apply`: compare an edited .drawio/.mmd with the tables."""
+    """`diff` (apply False) and `import --apply`: compare an edited .drawio/.mmd with the tables (a file whose
+    zavisha-host marker names a host: with the host's tables)."""
     check = "diagram.import" if apply else "diagram.diff"
     file = _abs(args.file, root)
     ext = file.suffix.lower()
@@ -88,6 +157,16 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
                             f"cannot import '{file.name}': only .drawio and .mmd files", str(file))]
     if not file.is_file():
         return [CheckResult("diagram.file", CheckStatus.ERROR, "file not found", str(file))]
+    marker = None if args.into else host_of(file, root)
+    if marker is not None:
+        try:
+            text = file.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+        except (OSError, UnicodeDecodeError) as exc:
+            return [CheckResult(check, CheckStatus.FAILED, f"cannot read {file.name}: {exc}", str(file))]
+        if file_marker(file, root) is None:
+            print("marker missing; host found by its location")
+        return _import_host(args, root, apply, file, text, *marker)
+    note = "" if args.into else NO_MARKER
     named = _VIEW_FILE.match(file.name)
     if args.into:
         target = _abs(args.into, root)
@@ -96,10 +175,10 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
     else:
         return [CheckResult("diagram.import", CheckStatus.ERROR,
                             f"cannot tell which diagram '{file.name}' belongs to; name it <stem>.business|tech.{ext[1:]} "
-                            "or pass --into <diagram.md> --view business|tech", str(file))]
+                            f"or pass --into <diagram.md> --view business|tech{note}", str(file))]
     art = parse_artifact(target) if target.is_file() else None
     if art is None:
-        return [CheckResult("diagram.file", CheckStatus.ERROR, "target diagram not found", str(target))]
+        return [CheckResult("diagram.file", CheckStatus.ERROR, f"target diagram not found{note}", str(target))]
     if not isinstance(art, Artifact):
         return [art]
     kind = art.meta.get("artifact")
@@ -123,7 +202,7 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
         return replace_sketch_block(target, text)
     if kind != "diagram":
         return [CheckResult("diagram.file", CheckStatus.ERROR,
-                            f"artifact '{kind}' is not a diagram or a diagram-sketch", str(target))]
+                            f"artifact '{kind}' is not a diagram or a diagram-sketch{note}", str(target))]
     diagram_type = str(art.meta.get("diagram_type") or "")
     s = SCHEMAS.get(diagram_type)
     if s is not None and not s.importable:
@@ -151,23 +230,8 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
             return [CheckResult("diagram.import", CheckStatus.FAILED,
                                 f"the file changed since diff ({args.expect} expected, {applicable} now); "
                                 "run diff again", str(target))]
-        outside = False
-        try:
-            source = file.resolve().relative_to(root.resolve()).as_posix()
-        except ValueError:
-            source, outside = file.name, True  # never record a local absolute path
-        results = apply_difference(target, root, diff, source, args.by, date.today(), TEMPLATES)
-        # record what was applied, so render accepts this file (held changes included: the skill warns that
-        # render drops them, so a re-import never churns the ids of boxes already applied)
-        if results and results[-1].status is CheckStatus.PASSED:
-            try:
-                note = record_import(root, file)
-                if note is not None:
-                    results.append(note)
-            except OSError as exc:
-                results.append(CheckResult("diagram.import", CheckStatus.UNVERIFIED,
-                                           f"applied, but could not record the import ({exc}); render may ask "
-                                           "to import this file again", str(file)))
+        source, outside = _source(file, root)
+        results = _record(apply_difference(target, root, diff, source, args.by, date.today(), TEMPLATES), root, file)
         if outside and results and results[-1].status is CheckStatus.PASSED and "applied" in results[-1].message \
                 and "layout only" not in results[-1].message:
             last = results[-1]
@@ -216,8 +280,9 @@ def main(argv: list[str] | None = None) -> int:
     promote.add_argument("--type", required=True, choices=list(DIAGRAM_TYPES))
     promote.add_argument("--slug", required=True)
     sub.add_parser("renderers", help="list the picture renderers found on this computer")
-    setup = sub.add_parser("setup", help="write diagrams.pictures into .zavisha/config.yml")
-    setup.add_argument("--pictures", required=True, choices=list(PICTURES_VALUES))
+    setup = sub.add_parser("setup", help="write diagrams.pictures and/or diagrams.sections into .zavisha/config.yml")
+    setup.add_argument("--pictures", choices=list(PICTURES_VALUES))
+    setup.add_argument("--sections", choices=list(SECTIONS_VALUES))
     for p in sub.choices.values():  # also accept --root after the subcommand
         p.add_argument("--root", dest="sub_root", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -244,7 +309,13 @@ def main(argv: list[str] | None = None) -> int:
             pictures, results = _pictures_setting(root)
             results = results + renderer_report(pictures)
         elif args.command == "setup":
-            results = set_pictures(root, args.pictures)
+            if args.pictures is None and args.sections is None:
+                parser.error("setup needs --pictures and/or --sections")
+            results = []
+            if args.pictures is not None:
+                results += set_pictures(root, args.pictures)
+            if args.sections is not None and not any(r.status is CheckStatus.FAILED for r in results):
+                results += set_sections(root, args.sections)
         else:
             results = _check(Path(args.path), root)
     except OSError as exc:

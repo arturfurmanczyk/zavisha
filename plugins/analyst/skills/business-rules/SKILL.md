@@ -6,7 +6,9 @@ description: Zavisha workshop (the user may write Zawisza). Add business rules t
 # Extract business rules
 
 Result: new `RULE-` rows in the `business-rules` section of `knowledge/domain.md`, each a testable sentence
-with a source, and `DISC-` rows for rules that contradict each other.
+with a source, and `DISC-` rows for rules that contradict each other. When lifecycle rows were written: the generated
+`state-diagrams` section of `knowledge/domain.md` and its files
+`knowledge/domain-diagrams/TERM-NNN.states.mmd|drawio`, drawn by `analyst_check.py`.
 
 ## 0. Read the rules first
 
@@ -94,6 +96,20 @@ When the sources describe the statuses of a key object (an application, an order
   answers, and as `failed` without the question (`domain.state-exit`). It also checks that every state can be
   reached from the first one (`domain.state-reachable`), that the object is a glossary term
   (`domain.state-term`) and that every transition has a source (`domain.state-source`).
+
+**State diagrams.** `analyst_check.py` also draws the diagram: after the lint of `knowledge/domain.md` passes, it
+draws one state diagram per `Object` from the `states` table (no new table): `-` is the start, `(final)` an end
+state, `Event` labels the arrow and `Rule` is its guard. It writes one Mermaid block per object, headed by the term's
+name, into the generated `state-diagrams` section, and the files `knowledge/domain-diagrams/TERM-NNN.states.mmd` and
+`.drawio` (plus PNG and SVG pictures when `diagrams.pictures` is on). Never edit the diagram by hand: change the
+`states` rows and run the check again, or edit the `.drawio` in draw.io and bring the edit back with
+`/diagram:import` (a renamed state is renamed in every row of that object). `diagram.section-current` says the
+section or the files differ from the table: run the check again. It is a warning when `diagrams.sections`
+is `suggested` (the default, also when the key is missing) and does not block approval; under `required` it fails;
+under `off` nothing is drawn or reported. An object with no transitions yet is simply not drawn; the section
+says `No data yet.` only when no object has transitions.
+`diagram.render-unimported` says a `.drawio` holds hand edits that are not in the table yet and nothing was
+drawn: offer `/diagram:import` for that file; never delete it yourself.
 
 ## 3. Check
 

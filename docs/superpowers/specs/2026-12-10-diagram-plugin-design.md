@@ -182,15 +182,22 @@ personal names (the standing rule; sketches from a conversation are the easiest 
 
 ### Default sections
 
-These skills get a `diagram` section in their template and fill it through `diagram.py render`:
+Built in stage 4; the design that was built is
+[`2026-12-14-diagram-default-sections-design.md`](2026-12-14-diagram-default-sections-design.md), which wins where
+it differs from this section (the host's own check script draws the section, not `diagram.py render`; the
+`state-machine` is drawn per object; `solution-concept` draws a `c4-container` diagram from new `actors` and
+`relations` tables). The table as built:
 
 | Skill | Diagram |
 |---|---|
-| `analyst:process-model` | `process` (already), plus the new export files |
-| `analyst:domain-glossary` | `domain-model` |
-| `analyst:business-rules` | `state-machine` of the main object, when the rules describe statuses |
-| `architect:interface-spec` | `sequence` |
-| `architect:as-is-architecture`, `architect:solution-concept` | `data-flow` with trust boundaries; `solution-concept` keeps its C4 diagram, now generated from its container table |
+| `analyst:process-model` | `process` (BPMN, already), plus the export files `PROC-NNN.mmd` and `PROC-NNN.drawio` |
+| `analyst:domain-glossary` | `domain-model` from a new `relations` table in `domain.md` |
+| `analyst:business-rules` | `state-machine`, one per object of `domain.md#states` |
+| `architect:interface-spec` | `sequence` from new `participants` and `flow` tables |
+| `architect:as-is-architecture` | `data-flow` with trust boundaries, from new `data-flows` and `boundaries` tables |
+| `architect:solution-concept` | `c4-container` from its containers and new `actors` and `relations` tables |
+
+The original proposal, kept for the record:
 
 Where the model of a default section comes from (builder's call proposed: one place for each fact, no
 copies that can drift):
@@ -284,7 +291,8 @@ in `plugins/diagram/evals/<skill>/` like the other skills.
    `diagrams.pictures`, `/diagram:setup` and its place in `init`, `upgrade` and `doctor`.
 2. Import and difference (`.drawio`, `.mmd`), `edits.md`, `/diagram:import`, `/diagram:promote`.
 3. `state-machine`, `domain-model`, `sequence`, `c4-container`.
-4. Default sections in the five skills, `diagrams.sections` config (asked in `/diagram:setup`).
+4. ~~Default sections in the five skills, `diagrams.sections` config (asked in `/diagram:setup`).~~ Done in
+   stage 4 (release 1.11.0, `diagram` 0.5.0) for six skills; see "Default sections" above.
 5. `.bpmn` import (Camunda Modeler or bpmn.io edits back into the flow table). Last, because it needs a
    BPMN parser and round-trip tests; until then `/diagram:import` refuses `.bpmn` and says it comes later.
 

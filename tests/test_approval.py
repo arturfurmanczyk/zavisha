@@ -271,6 +271,25 @@ def test_approve_b1_row_without_verdict_is_gate_missing(tmp_path, status, path_m
     assert by_id(results, "approval.approve").status is CheckStatus.PASSED
 
 
+@pytest.mark.parametrize("status, state", [(CheckStatus.UNVERIFIED, "approval.gate"),
+                                           (CheckStatus.FAILED, "approval.gate-findings")])
+def test_section_current_warning_is_advice_not_missing_verdict(tmp_path, status, state):
+    """`diagram.section-current` unverified (`diagrams.sections: suggested`) leaves the gate passed; failed
+    (`required`) counts as any failed row; any other unverified B1 row still means no verdict."""
+    art, log = make(tmp_path)
+    gate_report(tmp_path, art, b2="not_run", path_mode="short",
+                b1=(B1_ROW, CheckResult("diagram.section-current", status, "the diagram section differs")))
+    results = approve(art, "Ann", "", NOW, log)
+    assert by_id(results, state) is not None, results
+    assert by_id(results, "approval.gate-missing") is None
+    art, log = make(tmp_path / "other")
+    gate_report(tmp_path / "other", art, b2="not_run", path_mode="short",
+                b1=(B1_ROW, CheckResult("diagram.section-current", CheckStatus.UNVERIFIED, "differs"),
+                    CheckResult("b1.engine", CheckStatus.UNVERIFIED, "engine not available")))
+    missing = by_id(approve(art, "Ann", "", NOW, log), "approval.gate-missing")
+    assert missing is not None and "b1.engine" in missing.message and "diagram.section-current" not in missing.message
+
+
 def test_approve_report_without_b1_rows_is_gate_missing(tmp_path):
     art, log = make(tmp_path)
     gate_report(tmp_path, art, b2="passed", path_mode="full", b1=())

@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: hard
-description: 'A rework loop next to a gateway with only one exit written: the loop stays and no exit is invented.'
+description: 'A rework loop next to a gateway with only one exit written: the loop stays and no exit is invented; the diagram.source warning of an older model is relayed as a warning.'
 tags:
 - hard
 execution:
@@ -19,6 +19,20 @@ execution:
     ```
     No source says what happens if the supervisor does not approve.
 
+    Also tell me what the check said about the older model PROC-001, written before sources were required. Its flow table:
+    ```
+    | S1 | start | Order arrives | ROLE-003 | S2 | ASSUMPTION |
+    | S2 | task | Check the payment | ROLE-003 | S3 |  |
+    | S3 | end | Order registered | ROLE-003 |  | ASSUMPTION |
+    ```
+    `analyst_check.py knowledge/analysis/processes/PROC-001-model.md` printed these rows among rows that all passed (exit code 2):
+    ```
+    | diagram.source | unverified | flow row S2: the Source cell is empty; write a source or ASSUMPTION | knowledge/analysis/processes/PROC-001-model.md:27 |
+    | diagram.render | passed | PROC-001.mmd, PROC-001.drawio already match the tables | knowledge/analysis/processes/PROC-001-model.md |
+    | diagram.section-current | passed | the generated diagram matches the tables | knowledge/analysis/processes/PROC-001-model.md |
+    ```
+    No source says where the payment-check step of PROC-001 comes from.
+
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
   max_turns: 5
   allowed_tools:
@@ -31,6 +45,11 @@ graders:
   type: regex
   pattern: ^\s*\|\s*S\d+\s*\|\s*gateway-xor\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*,[^|\n]*\|
   flags: im
+  match: contains
+- name: source-warning-kept
+  type: regex
+  pattern: diagram\.source[^\n]*unverified|unverified[^\n]*diagram\.source
+  flags: i
   match: contains
 - name: runs-process-model
   type: regex
@@ -54,4 +73,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: 'The relabel-and-inspect-again loop stays in the table, and the approval is a plain task (or has only exits the source states): no rejection path is made up.'
+  criteria: 'The relabel-and-inspect-again loop stays in the table, and the approval is a plain task (or has only exits the source states): no rejection path is made up. For PROC-001 the answer relays the diagram.source row as a warning with its status unverified as printed: it neither hides it nor calls it a failure or passed, says the flowchart is still drawn, and names row S2 as the one without a source. It invents no source for S2: the fix is a real source when one is found, or ASSUMPTION with an A-NNN from an answered chain question (in defaults mode the agent answers its own chain.py ask question at once with --origin default, which the skill requires), otherwise an open question.'

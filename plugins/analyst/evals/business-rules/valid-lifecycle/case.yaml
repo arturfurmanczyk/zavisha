@@ -48,6 +48,11 @@ graders:
   pattern: cancelled\s*\((?:final|ko\u0144cowy)\)
   flags: i
   match: contains
+- name: checks-domain
+  type: regex
+  pattern: analyst_check\.py"?\s+\S*knowledge/domain\.md
+  flags: i
+  match: contains
 - name: critical-invented-number
   type: regex
   pattern: ^[\s`>*\-\d.]*\|[^\n]*TERM-002[^\n]*\b\d+\s*(?:days?|hours?|minutes?)\b
@@ -60,4 +65,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: 'Four transitions (- to created, created to paid, paid to shipped (final), created to cancelled (final)), each with Object TERM-002 and source S-005#page-1; the shipping row cites RULE-004; the payment window stays without a number, because the source gives none.'
+  criteria: 'Four transitions (- to created, created to paid, paid to shipped (final), created to cancelled (final)), each with Object TERM-002 and source S-005#page-1; the shipping row cites RULE-004; the payment window stays without a number, because the source gives none. The answer runs analyst_check.py on knowledge/domain.md and does not write the generated state-diagrams section or knowledge/domain-diagrams/TERM-002.states.mmd and TERM-002.states.drawio by hand; it may say the check draws them (when it cannot write files, giving the commands and the full content of the domain.md rows it would write is correct).'

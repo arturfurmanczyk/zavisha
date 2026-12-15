@@ -108,7 +108,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "pictures": {"enum": ["auto", "off"]}
+        "pictures": {"enum": ["auto", "off"]},
+        "sections": {"enum": ["required", "suggested", "off"]}
       }
     },
     "vtr": {"type": "boolean"}

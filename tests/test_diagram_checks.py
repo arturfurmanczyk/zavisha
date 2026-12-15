@@ -95,3 +95,33 @@ def test_boundary_path_outermost_first():
     assert boundary_path(d, "G1") == ("B1", "B2")
     assert boundary_path(d, "") == ()
     assert boundary_path(d, "missing") == ()
+
+
+def _sm(nodes, edges):
+    return diagram(nodes, edges, type="state-machine")
+
+
+def _t(src, dst, event="go"):
+    return Edge(src, dst, event, "", "", "all", "ASSUMPTION", 2)
+
+
+def test_implicit_initial_counts_as_one_initial():
+    """Transitions from INITIAL (a host lifecycle's `-` rows) are one initial source, however many there are."""
+    from zavisha_core.diagram_model import INITIAL
+    states = [n("a", "state"), n("b", "state"), n("c", "final")]
+    d = _sm(states, [_t(INITIAL, "a"), _t(INITIAL, "b"), _t("a", "c"), _t("b", "c")])
+    res = {r.check_id: r.status for r in validate_diagram(d)}
+    assert res["diagram.state-initial"] is CheckStatus.PASSED
+    assert res["diagram.state-reachable"] is CheckStatus.PASSED
+    assert res["diagram.edge-endpoints"] is CheckStatus.PASSED  # `[*]` is no node and needs none
+    # the implicit initial and a state of kind initial: two initials
+    mixed = _sm([n("s", "initial"), *states], [_t(INITIAL, "a"), _t("s", "b"), _t("a", "c"), _t("b", "c")])
+    assert statuses(mixed, "diagram.state-initial") == [CheckStatus.FAILED]
+    # outside a state machine `[*]` is an unknown endpoint as before
+    flow = diagram([n("a")], [e(INITIAL, "a")])
+    assert CheckStatus.FAILED in statuses(flow, "diagram.edge-endpoints")
+
+
+def test_standalone_initial_rule_unchanged():
+    two = _sm([n("a", "initial"), n("b", "initial"), n("c", "final")], [_t("a", "c"), _t("b", "c")])
+    assert statuses(two, "diagram.state-initial") == [CheckStatus.FAILED]

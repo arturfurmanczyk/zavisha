@@ -14,6 +14,7 @@ from typing import Callable
 from . import bpmn
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, required_sections
+from .diagram_host import section_current
 from .gates import _language, _terms_in
 from .gaps import (GapRow, default_assumptions, gap_passes, one_source_themes, open_questions, pass_closed,
                    pass_gaps, pass_sessions, user_assumptions)
@@ -1308,8 +1309,10 @@ _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
 }
 
 
-def check_artifact(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
-    """All analysis checks of one parsed artifact. Unknown types yield no results."""
+def check_artifact(art: Artifact, root: Path, lang: str, diagram_section: bool = True) -> list[CheckResult]:
+    """All analysis checks of one parsed artifact. Unknown types yield no results. A host of a generated diagram
+    also gets `diagram.section-current` (read-only, so B1 sees it); `diagram_section` False leaves it out for the
+    check script, which reports it after drawing (`diagram_host.checked_and_drawn`)."""
     atype = artifact_type(art)
     if atype is None:
         return []
@@ -1318,4 +1321,7 @@ def check_artifact(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     results += check_quotes(art.path, root)
     results += check_inputs(art, root)
     extra = _TYPE_CHECKS.get(atype.name)
-    return results + (extra(art, root, lang) if extra else [])
+    results += extra(art, root, lang) if extra else []
+    if diagram_section:
+        results += section_current(art, root)
+    return results

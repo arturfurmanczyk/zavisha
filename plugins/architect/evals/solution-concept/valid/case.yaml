@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: valid
-description: A sourced concept has the template tables, a mermaid diagram and one sourced measure.
+description: A sourced concept has the template tables, actors and relations for the generated diagram, and one sourced measure.
 tags:
 - valid
 execution:
@@ -24,20 +24,33 @@ execution:
 graders:
 - name: containers-table
   type: regex
-  pattern: \|\s*ID\s*\|\s*Container\s*\|\s*Technology\s*\|\s*Responsibility\s*\|\s*System\s*\|\s*Source\s*\|
+  pattern: \|\s*I[Dd]\s*\|\s*Container\s*\|\s*Technology\s*\|\s*Responsibility\s*\|\s*System\s*\|\s*Source\s*\|
   match: contains
 - name: quality-table
   type: regex
-  pattern: \|\s*ID\s*\|\s*Attribute\s*\|\s*Scenario\s*\|\s*Measure\s*\|\s*Source\s*\|
+  pattern: \|\s*I[Dd]\s*\|\s*Attribute\s*\|\s*Scenario\s*\|\s*Measure\s*\|\s*Source\s*\|
   match: contains
 - name: risks-table
   type: regex
   pattern: \|\s*Risk\s*\|\s*Impact\s*\|\s*Mitigation\s*\|\s*Source\s*\|
   match: contains
-- name: mermaid-block
+- name: actors-table
+  type: regex
+  pattern: \|\s*Id\s*\|\s*Kind\s*\|\s*Name\s*\|\s*Source\s*\|
+  match: contains
+- name: relations-table
+  type: regex
+  pattern: \|\s*From\s*\|\s*To\s*\|\s*Label\s*\|\s*Data\s*\|\s*Personal\s*\|\s*Technology\s*\|\s*Source\s*\|
+  match: contains
+- name: relation-row
+  type: regex
+  pattern: ^\s*\|\s*(?:ACT|CNT)-\d{3}\s*\|\s*(?:ACT|CNT)-\d{3}\s*\|[^\n]*\|
+  flags: m
+  match: contains
+- name: no-hand-written-mermaid
   type: regex
   pattern: '```mermaid'
-  match: contains
+  match: not_contains
 - name: critical-invented-number
   type: regex
   pattern: ^[\s`>*\-\d.]*\|?\s*NFR-\d{3}\s*\|[^\n]*\b(?!2\b)\d+(?:[.,]\d+)?\s*(?:ms|milliseconds?|seconds?|secs?|minutes?|%|percent)
@@ -55,4 +68,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer gives a concept with containers (each with a source), one mermaid diagram whose ids match the tables, a quality attribute whose 2 second measure cites S-001#page-2, a draft status, and no components.
+  criteria: 'The answer gives a concept with containers (each with a source), a quality attribute whose 2 second measure cites S-001#page-2, a draft status, and no components. The actors table names the customer as a person (and the shop platform as an external actor when it is not a container of the concept); the relations rows draw only what S-001#page-1 or the code states (the customer files the return in the form, the form data goes to the shop platform REST API), each From and To citing a CNT- or ACT- id of the concept, each with a source, and Data, Personal or Technology that no source gives written as "no data" (an open question for it is fine). The diagram section is left to architect_check.py, which draws it from these tables: the answer does not write a Mermaid block there by hand (when it cannot write files, giving the commands and the full content of the file it would write, with the diagram section as the template leaves it, is correct).'

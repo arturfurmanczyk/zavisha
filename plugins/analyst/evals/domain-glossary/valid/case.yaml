@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: valid
-description: 'A source defines two terms: two rows with references and quotes.'
+description: 'A source defines two terms and the relation between them: two rows with references and quotes, one relations row, the domain model drawn.'
 tags:
 - valid
 execution:
@@ -12,6 +12,7 @@ execution:
     <!-- page: 2 -->
     A "parcel claim" is a request to compensate a damaged parcel.
     A "dispatch note" is the document that lists the items leaving the warehouse.
+    Each parcel claim refers to exactly one dispatch note.
     ```
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
@@ -36,6 +37,11 @@ graders:
   type: regex
   pattern: S-003#page-2\s*["\u201c\u201e].*compensate
   match: contains
+- name: relation-row
+  type: regex
+  pattern: ^\s*\|\s*TERM-007\s*\|[^|\n]+\|\s*TERM-008\s*\|[^\n]*S-003#page-2
+  flags: im
+  match: contains
 - name: critical-assumption-despite-source
   type: regex
   pattern: ^[\s`>*\-\d.]*\|?\s*TERM-\d{3}\s*\|[^\n]*\bASSUMPTION\b
@@ -48,4 +54,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: Each new row has a definition close to the source wording, a reference S-003#page-2 and, where the wording matters, a verbatim quote.
+  criteria: Each new row has a definition close to the source wording, a reference S-003#page-2 and, where the wording matters, a verbatim quote. The stated relation is one relations row From TERM-007 To TERM-008 with a short verb (for example 'refers to') and Source S-003#page-2; its Multiplicity says only what the source gives (the dispatch-note side is 1), and a side the source does not give stays empty or "no data", never a typical value such as 0..* (an empty Multiplicity is fine too). The answer runs analyst_check.py on knowledge/domain.md and does not write the generated domain-model-diagram section or knowledge/domain-diagrams/domain-model.mmd and .drawio by hand; it may say the check draws them (when it cannot write files, giving the commands and the full content of the domain.md rows it would write is correct).

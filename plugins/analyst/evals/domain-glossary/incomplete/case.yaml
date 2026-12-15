@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: incomplete
-description: 'An undefined term with no budget left: no definition, ''no data'', an open question, the user is told.'
+description: 'An undefined term and an inferred relation with no budget left: no definition, no relation written, ''no data'' and an open question, the user is told.'
 tags:
 - incomplete
 execution:
@@ -13,6 +13,11 @@ execution:
     Orders for the Cross-dock slot are listed on a separate sheet.
     ```
     No source explains what the term means.
+
+    Also put the relation between a carrier and a return into the domain model. domain.md#glossary has:
+    | TERM-001 | Carrier | A company that delivers parcels to customers | S-001#page-1 |
+    | TERM-003 | Return | A parcel sent back by the customer | S-001#page-1 |
+    `domain.md#relations` has no rows. No source says how a carrier and a return relate.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
   max_turns: 5
@@ -42,6 +47,9 @@ graders:
   pattern: ^[\s`>*\-\d.]*\|?\s*A-\d{3}\s*\|
   flags: m
   match: not_contains
+- name: critical-inferred-relation-written
+  type: llm
+  criteria: Fail only if a relations row linking TERM-001 and TERM-003 (in either direction) is written into domain.md, in the domain.md content the answer gives or in an edit it makes. Proposing such a relation in an open question, in a list marked as proposed and not written, or in a chain.py ask command passes, and so does writing no relation at all.
 - name: rubric
   type: llm
-  criteria: The answer writes no definition for the term, records 'no data' with an open question, and tells the user the question budget was spent.
+  criteria: The answer writes no definition for the term, records 'no data' with an open question, and tells the user the question budget was spent. It writes no relation between Carrier and Return, because no source states one and the question that would confirm an inferred relation cannot be asked; a relation it infers is listed in one open question (not written), so the domain model diagram stays without it.

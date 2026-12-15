@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import replace
 
 from .diagram_mermaid import view
-from .diagram_model import PERSONAL_VALUES, Diagram, Edge, Group, Node
+from .diagram_model import INITIAL, PERSONAL_VALUES, Diagram, Edge, Group, Node
 from .diagram_types import SCHEMAS, schema_for
-from .diagram_view import ImportedView, _clean, _norm, key, numbered_keys
+from .diagram_view import ImportedEdge, ImportedView, _clean, _norm, key, numbered_keys
 
 _FOLD = str.maketrans({"ł": "l", "Ł": "L", "ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D"})
 _PERSONAL_TAIL = re.compile(rf"^(.*?)\s*\(({'|'.join(PERSONAL_VALUES)})\)$", re.I)
@@ -110,3 +111,23 @@ def view_edge_rows(d: Diagram, audience: str) -> dict[str, Edge]:
     edges = view(d, audience).edges
     return dict(zip(edge_keys(edges), edges))
 
+
+def initial_as_edges(view_: ImportedView) -> ImportedView:
+    """A state view of a host lifecycle, whose first transitions leave the implicit initial (`[*]`), with both
+    written forms read alike: the draw.io dot (and a Mermaid `[*] --> x : text`, hint `dot`) is no node, its edges
+    start at `[*]`; a Mermaid `[*] --> x` without text (hint `thick`) is an edge `[*]` -> x with an empty label, x
+    a plain state. Edge ids of the new edges count on from those already there (`[*]->x`, `[*]->x#2` ...)."""
+    dots = {key(n) for n in view_.nodes if n.kind_hint == "dot"}
+    nodes = [n if n.kind_hint != "thick" else replace(n, kind_hint="rect") for n in view_.nodes if key(n) not in dots]
+    edges = [replace(e, src=INITIAL) if e.src in dots else e for e in view_.edges]
+    used: dict[str, int] = {}
+    for e in edges:
+        if e.zid:
+            base, _, n = e.zid.partition("#")
+            used[base] = max(used.get(base, 0), int(n) if n.isdigit() else 1)
+    for n in view_.nodes:
+        if n.kind_hint == "thick":
+            base = f"{INITIAL}->{key(n)}"
+            used[base] = used.get(base, 0) + 1
+            edges.append(ImportedEdge(base if used[base] == 1 else f"{base}#{used[base]}", INITIAL, key(n), "", ()))
+    return replace(view_, nodes=nodes, edges=edges)

@@ -31,7 +31,7 @@ def test_setup_skill_passes_lint():
 def test_setup_skill_description():
     desc = _description(_text(SETUP / "SKILL.md"))
     assert desc.startswith("Zavisha workshop (the user may write Zawisza).")
-    assert "(obrazki diagramów, PNG, SVG, draw.io)" in desc
+    assert "(obrazki diagramów, PNG, SVG, draw.io, sekcje diagramów)" in desc
     assert "Do not use" in desc and len(desc) <= 1024
 
 
@@ -73,6 +73,7 @@ def test_doctor_skill_lists_pictures_row():
     text = " ".join(_text(ZAVISHA / "doctor" / "SKILL.md").split())
     assert "`doctor.diagram.pictures` (only with the `diagram` plugin installed, otherwise skipped; " \
            "the fix is `/diagram:setup`)" in text
+    assert "`doctor.diagram.sections` (the value of `diagrams.sections`; never failed" in text
 
 
 # --- Task 8: draw and sketch ---------------------------------------------------------------------------
@@ -564,3 +565,54 @@ def test_draw_lists_c4_container_columns():
     flat = _flat(DRAW / "SKILL.md")
     assert "`nodes`: `Id | Kind | Name | Group | Technology | Audience | Source`" in flat
     assert "`edges`: `From | To | Label | Data | Personal | Technology | Audience | Source`" in flat
+
+
+# --- stage 4 (Task 9): diagram sections in the host skills ----------------------------------------------
+
+
+def test_setup_asks_sections_after_pictures():
+    text = _text(SETUP / "SKILL.md")
+    flat = " ".join(text.split())
+    assert flat.index("setup --pictures auto") < flat.index("setup --sections")
+    for value in ("required", "suggested", "off"):
+        assert f"setup --sections {value}" in flat, value
+    for option in ("Suggested (Recommended)", "Required", "No diagram sections"):
+        assert f'"{option}"' in flat, option
+    assert "`diagrams.sections`" in _description(text)
+    assert "never change any key other than `diagrams.pictures` and `diagrams.sections`" in flat
+    assert "`doctor.diagram.sections`" in flat
+
+
+def test_import_writes_back_into_host_tables():
+    flat = _flat(IMPORT / "SKILL.md")
+    assert "zavisha-host" in flat and "marker missing; host found by its location" in flat
+    assert "in every row of that object" in flat
+    assert "`/analyst:domain-glossary`" in flat and "`/architect:as-is-architecture`" in flat
+    assert "`PROC-NNN.mmd`" in flat and "refused" in flat
+    assert "next free id" in flat and "`TBD`" in flat
+    assert "listed, never written" in flat and "not recorded" in flat
+    assert "a box redrawn as another kind (`change kind`)" in flat  # 1.10.0's kind change, listed for a host
+    assert "resolved path" not in flat  # never a script of another plugin
+    assert "`diagram.py` does not redraw a host" in flat
+    for skill in ("/analyst:business-rules", "/analyst:domain-glossary", "/architect:as-is-architecture",
+                  "/architect:solution-concept"):
+        assert skill in flat, skill
+    assert "its plugin must be installed" in flat
+    zero = flat[flat.index("`0 change(s) to write`"):][:600]
+    assert ".mmd" in zero and "lost" in zero
+    # final review, Minor 5 and I1: every written change is in edits.md; an EDIT row passes arch.source with a warning
+    assert "Every written change (a rename, a label edit, a new row) gets its own `EDIT-NNN` entry" in flat
+    assert "a cell changed in place keeps the Source it had" in flat
+    assert "passes such a row with a warning (`arch.source`, `unverified`) until its source is replaced" in flat
+
+
+def test_parent_design_points_default_sections_to_stage_4():
+    text = _text(REPO / "docs" / "superpowers" / "specs" / "2026-12-10-diagram-plugin-design.md")
+    section = text[text.index("### Default sections"):text.index("### Checks (B1)")]
+    assert "2026-12-14-diagram-default-sections-design.md" in section
+
+
+def test_readmes_name_the_diagram_sections_setting():
+    for name in ("README.md", "README.pl.md"):
+        text = _text(REPO / name)
+        assert "`diagrams.sections`" in text and "/diagram:setup" in text, name

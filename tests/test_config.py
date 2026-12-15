@@ -219,3 +219,27 @@ def test_config_schema_accepts_diagrams_pictures(tmp_path):
         (tmp_path / ".zavisha" / "config.yml").write_text(bad, encoding="utf-8")
         with pytest.raises(ConfigError, match=key):
             load_config(tmp_path)
+
+
+def test_sections_default_is_suggested(tmp_path):
+    from zavisha_core.diagram_pictures import sections_mode
+    assert load_config(tmp_path).diagram_sections is None  # no file: no key
+    assert sections_mode(tmp_path) == "suggested"
+    write(tmp_path, "diagrams:\n  pictures: auto\n")
+    assert load_config(tmp_path).diagram_sections is None
+    assert sections_mode(tmp_path) == "suggested"
+    for text, want in (("diagrams:\n  sections: required\n", "required"),
+                       ("diagrams:\n  sections: suggested\n", "suggested"),
+                       ('diagrams:\n  sections: "off"\n', "off"),
+                       ("diagrams:\n  sections: off\n", "off")):  # bare off is YAML false
+        (tmp_path / ".zavisha" / "config.yml").write_text(text, encoding="utf-8")
+        assert load_config(tmp_path).diagram_sections == want
+        assert sections_mode(tmp_path) == want
+
+
+def test_sections_invalid_value_is_config_error(tmp_path):
+    from zavisha_core.diagram_pictures import sections_mode
+    write(tmp_path, "diagrams: {sections: always}\n")
+    with pytest.raises(ConfigError, match=r"diagrams\.sections"):
+        load_config(tmp_path)
+    assert sections_mode(tmp_path) == "suggested"  # an invalid config never turns sections off or on

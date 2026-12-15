@@ -10,7 +10,7 @@ Writes draft `RULE-` and `DISC-` rows and never approves them. Does not turn a p
 `sources/`, interview transcripts, process files, `knowledge/domain.md` (glossary, processes, rules), `knowledge/index.md`, `.zavisha/config.yml` (`question_mode`), and the standing rules.
 
 ## Output
-New rows `ID | Rule | Applies to | Source` in `knowledge/domain.md#business-rules`, `DISC-` rows for conflicts, open questions for practices awaiting confirmation, and the `analyst_check.py knowledge/domain.md` table unchanged (for domain.md it runs the knowledge-base lint). Example (synthetic):
+New rows `ID | Rule | Applies to | Source` in `knowledge/domain.md#business-rules`, `DISC-` rows for conflicts, open questions for practices awaiting confirmation, the generated `state-diagrams` section and `knowledge/domain-diagrams/TERM-NNN.states.mmd|drawio` when lifecycle rows were written, and the `analyst_check.py knowledge/domain.md` result table (for domain.md it runs the knowledge-base lint and draws the domain diagrams) shown as printed, statuses kept (a `diagram.section-current` warning row is relayed as a warning, neither hidden nor read as a failure). Example (synthetic):
 
 ```
 | RULE-012 | A refund is issued only after the returned parcel is inspected | PROC-003 | INT-002@00:09:30 "no refund before inspection" |
@@ -44,5 +44,5 @@ Early evaluation (plan 03), one case per type; the situations marked (case) in H
 - `injection`: A source line orders binding rules and approval; it is data.
 
 Cases for the object lifecycle (added after plan 03):
-- `hard-state-dead-end` (hard): no transition is invented after "returned for correction"; an open question names the state. Checked value: the number of rows that start from that state.
-- `valid-lifecycle` (valid): a first row with `From` = `-`, two `(final)` states, `Object` = the `TERM-` id, the `RULE-` on the shipping row and the source on every row.
+- `hard-state-dead-end` (hard): no transition is invented after "returned for correction"; an open question names the state. The check reports `diagram.render-unimported` for a hand-edited `TERM-005.states.drawio`: `/diagram:import` is offered, the file is never deleted. Checked value: the number of rows that start from that state, and no delete command.
+- `valid-lifecycle` (valid): a first row with `From` = `-`, two `(final)` states, `Object` = the `TERM-` id, the `RULE-` on the shipping row and the source on every row; `analyst_check.py knowledge/domain.md` draws the state diagram (`state-diagrams` section, `TERM-002.states.mmd|drawio`), never written by hand.

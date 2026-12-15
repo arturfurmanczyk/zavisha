@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from typing import NamedTuple
 
 from .diagram_mermaid import _edge_label, node_lines, view
-from .diagram_model import Diagram, Group, Node
+from .diagram_model import INITIAL, Diagram, Group, Node
 from .diagram_read_drawio import _style, read_drawio
 from .diagram_types import GROUP_ROLES, drawio_role, schema_for
 from .diagram_view import Colours, ImportedView, same_content
@@ -21,6 +21,9 @@ _Box = tuple[float, float, float, float]  # x, y, width, height (int unless kept
 
 # Node styles per kind come from the type's schema (`TypeSchema.drawio_styles`); a kind it does not list gets this.
 _DEFAULT_NODE_STYLE = "rounded=1;whiteSpace=wrap;"
+# the implicit initial pseudo-state of a state machine (`INITIAL`): a filled dot, no label, read back as hint `dot`
+_DOT_STYLE = "ellipse;aspect=fixed;fillColor=#000000;strokeColor=#000000;"
+DOT = 24
 _GROUP_STYLE = "rounded=1;whiteSpace=wrap;fillColor=none;verticalAlign=top;align=left;spacingLeft=8;"
 _BOUNDARY_STYLE = "rounded=1;dashed=1;whiteSpace=wrap;fillColor=none;verticalAlign=top;align=left;spacingLeft=8;"
 # group kind -> style: a trust boundary is a dashed frame without fill, a group has the role colour of a gate
@@ -357,8 +360,13 @@ def _plan(d: Diagram, audience: str, keep: ImportedView | None = None, place: st
     With `keep` (the existing file, read back), the hand layout in it is kept (see `_keep_layout`) and nothing is
     shifted, so rendering again never moves what was kept."""
     v = view(d, audience)
+    if any(e.src == INITIAL for e in v.edges):  # the dot of the implicit initial, laid out as the first node
+        v = Diagram(v.type, [Node(INITIAL, "initial", "", "", "all", "", 0), *v.nodes], v.edges, v.groups, v.path)
     par = _parents(v)
     node_boxes, group_boxes = _layout(v, par)
+    if INITIAL in node_boxes:
+        x, y, w, h = node_boxes[INITIAL]
+        node_boxes[INITIAL] = (x + (w - DOT) // 2, y + (h - DOT) // 2, DOT, DOT)
     kept = _keep_layout(v, par, node_boxes, group_boxes, keep, place, drop) if keep is not None else None
     kept_ids: set[str] = set()
     kept_points: dict[str, list[_Point]] = {}
@@ -543,6 +551,11 @@ def to_sequence_drawio(d: Diagram, audience: str, keep: ImportedView | None = No
     return _text_of(mxfile)
 
 
+def _node_cell(node_id: str) -> str:
+    """draw.io cell id of a node (`n-initial` for the implicit initial dot)."""
+    return "n-initial" if node_id == INITIAL else f"n-{node_id}"
+
+
 def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: dict[str, _Box],
            edges: list[EdgeGeometry], kept: _Kept = _Kept({}, ())) -> str:
     par = _parents(v)
@@ -557,21 +570,24 @@ def _write(audience: str, v: Diagram, node_boxes: dict[str, _Box], group_boxes: 
               group_boxes[g.id])
     styles = schema_for(v.type).drawio_styles
     for n in v.nodes:
+        if n.id == INITIAL:
+            _cell(root, _node_cell(n.id), "", INITIAL, "", _DOT_STYLE, node_boxes[n.id])
+            continue
         style = styles.get(n.kind, _DEFAULT_NODE_STYLE)
         lines = node_lines(v, n, audience)
         if len(lines) > 1:  # a second line (c4 technology): an HTML label with <br>
             label, style = "<br>".join(html.escape(line, quote=False) for line in lines), style + "html=1;"
         else:
             label = lines[0]
-        _cell(root, f"n-{n.id}", label, n.id, n.kind, _paint(style, paint.get(f"n:{n.id}", ())), node_boxes[n.id])
+        _cell(root, _node_cell(n.id), label, n.id, n.kind, _paint(style, paint.get(f"n:{n.id}", ())), node_boxes[n.id])
 
     for i, g in enumerate(edges, 1):
         obj = ET.SubElement(root, "object", {"id": f"e-{i}", "label": g.label, "zavisha_id": g.zid})
         attrs = {"style": _paint(_EDGE_STYLE, paint.get(f"e:{g.zid}", ())), "edge": "1", "parent": "1"}
         if g.src in node_boxes:
-            attrs["source"] = f"n-{g.src}"
+            attrs["source"] = _node_cell(g.src)
         if g.dst in node_boxes:
-            attrs["target"] = f"n-{g.dst}"
+            attrs["target"] = _node_cell(g.dst)
         cell = ET.SubElement(obj, "mxCell", attrs)
         geometry = ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"})
         if g.waypoints:
