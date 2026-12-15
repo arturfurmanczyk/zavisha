@@ -73,6 +73,43 @@ sections:
   boundaries: Granice
   actors: Aktorzy
   register: Rejestr
+  nodes: Węzły
+  edges: Krawędzie
+  groups: Grupy
+  concepts: Pojęcia
+  messages: Komunikaty
+  transitions: Przejścia
+titles:
+  Assumptions: Założenia
+  Gaps: Luki
+  Interview plan: Plan wywiadu
+  Interview transcript: Transkrypcja wywiadu
+  Problem frame: Rama problemu
+  Process card: Karta procesu
+  Process model: Model procesu
+  Requirements specification: Specyfikacja wymagań
+  Research synthesis: Synteza badań
+  Stakeholders: Interesariusze
+  User stories: Historyjki użytkownika
+  Domain knowledge: Wiedza dziedzinowa
+  Knowledge index: Indeks wiedzy
+  Knowledge log: Dziennik wiedzy
+  Product knowledge: Wiedza produktowa
+  Architecture knowledge: Wiedza architektoniczna
+  Architecture decision record: Rekord decyzji architektonicznej
+  As-is architecture: Architektura obecna
+  Impact analysis: Analiza wpływu
+  Interface specification: Specyfikacja interfejsu
+  Solution concept: Koncepcja rozwiązania
+  Technical debt register: Rejestr długu technicznego
+  Container diagram: Diagram kontenerów
+  Context diagram: Diagram kontekstu
+  Data-flow diagram: Diagram przepływu danych
+  Domain model: Model dziedziny
+  Diagram edits: Rejestr edycji diagramów
+  Sequence: Diagram sekwencji
+  Diagram sketch: Szkic diagramu
+  State machine: Maszyna stanów
 terms:
   assumption: ZAŁOŻENIE
   open_question: OTWARTE PYTANIE
@@ -101,3 +138,13 @@ terms:
   publish.category: Kategoria
   publish.measure: Miara
   publish.applies_to: Dotyczy
+  diagram.generated_host: "Wygenerowano z tabel przez skrypt kontroli{files}; nie edytuj ręcznie: zmień tabele i uruchom kontrolę ponownie."
+  diagram.generated_render: "Wygenerowano z tabel przez `diagram.py render` ({files}); nie edytuj ręcznie: {rebuilt}."
+  diagram.render_placeholder: "Wygenerowano z tabel przez `diagram.py render`; nie edytuj ręcznie."
+  diagram.rebuilt: "render odtwarza te pliki z tabel; pozycje przesunięte w draw.io zostają, inne ręczne zmiany wracają przez /diagram:import"
+  diagram.rebuilt_kept_nothing: "render odtwarza te pliki z tabel; zmiany zrobione w draw.io nie zostają, zmieniaj tabele"
+  diagram.no_data: Brak danych.
+  diagram.not_rendered: _Jeszcze nie wyrenderowano._
+  diagram.not_drawn: "Nie narysowano: tabele nie tworzą jeszcze poprawnego diagramu; zobacz wyniki kontroli."
+  diagram.view.business: Widok biznesowy
+  diagram.view.tech: Widok techniczny

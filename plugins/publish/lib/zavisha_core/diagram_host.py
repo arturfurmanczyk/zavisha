@@ -36,7 +36,7 @@ from . import bpmn, diagram_drawio, diagram_mermaid
 from .analysis_spec import _result
 from .artifact import Artifact, parse_artifact
 from .chain import _atomic_write
-from .config import ConfigError, load_config
+from .config import ConfigError, load_config, project_language
 from .diagram_checks import validate_diagram
 from .diagram_drawio import to_drawio
 from .diagram_import import (HOST_MARKER, PAGE_MARKER, drawio_marker, imported_digest, initial_as_edges, read_drawio,
@@ -46,14 +46,17 @@ from .diagram_model import INITIAL, Diagram, Edge, Group, Node
 from .diagram_pictures import find_renderer, sections_mode
 from .diagram_spec import _NO_RENDERER, MERMAID_CLI, VIEWS, PictureExporter, _pictures, _read_lf, _read_view
 from .diagram_types import SCHEMAS, TypeSchema
+from .i18n import EN_TERMS, section_title
+from .i18n import text as i18n_text
 from .knowledge_checks import is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .states import _FINAL_RE as _FINAL, _START, question_texts
 
 SECTION_CHECK = "diagram.section-current"
-NO_DATA = "No data yet."
-NOT_DRAWN = "Not drawn: the tables do not make a valid diagram yet; see the check results."
-GENERATED = "Generated from the tables by the check script"  # the first words of every generated section
+# the English texts of a generated section (`_section_body` writes them in the project's content language)
+NO_DATA = EN_TERMS["diagram.no_data"]
+NOT_DRAWN = EN_TERMS["diagram.not_drawn"]
+GENERATED = "Generated from the tables by the check script"  # the first words of every English generated section
 _BLOCK_MARKER = re.compile(rf"```mermaid[ \t]*\r?\n%% {HOST_MARKER}: (\S+)")
 SINGLE_VIEW = "business"  # the view written when a host has no audience split
 
@@ -198,22 +201,24 @@ def _section_re(section: str) -> re.Pattern:
     return re.compile(rf"(<!--\s*section:\s*{re.escape(section)}\s*-->)(.*?)(?=<!--\s*section:|\Z)", re.DOTALL)
 
 
-def _section_body(section: str, parts: list[tuple[HostDiagram, dict[str, str]]], names: list[str]) -> str:
-    title = section.replace("-", " ").capitalize()
+def _section_body(section: str, parts: list[tuple[HostDiagram, dict[str, str]]], names: list[str],
+                  lang: str = "en") -> str:
+    """A generated section in the content language `lang` (English for a language without a dictionary)."""
+    title = section_title(section, lang, section.replace("-", " ").capitalize())
     files = f" ({', '.join(f'`{n}`' for n in names)})" if names else ""
-    out = [f"\n## {title}\n\n{GENERATED}{files}; do not edit by hand: change the tables and run the check "
-           "again.\n"]
+    out = [f"\n## {title}\n\n{i18n_text('diagram.generated_host', lang).format(files=files)}\n"]
     for hd, mermaid in parts:
         level = "###"
         if hd.heading:
             out.append(f"\n### {hd.heading}\n")
             level = "####"
         if not hd.diagram.nodes and not hd.diagram.edges:
-            out.append(f"\n{NO_DATA}\n")
+            out.append(f"\n{i18n_text('diagram.no_data', lang)}\n")
         elif not mermaid:  # its model checks failed
-            out.append(f"\n{NOT_DRAWN}\n")
+            out.append(f"\n{i18n_text('diagram.not_drawn', lang)}\n")
         elif hd.split_audience:
-            out += [f"\n{level} {title_}\n\n```mermaid\n{mermaid[a]}```\n" for a, title_ in VIEWS]
+            out += [f"\n{level} {i18n_text(f'diagram.view.{a}', lang)}\n\n```mermaid\n{mermaid[a]}```\n"
+                    for a, _ in VIEWS]
         else:
             out.append(f"\n```mermaid\n{mermaid[SINGLE_VIEW]}```\n")
     return "".join(out) + "\n"
@@ -231,10 +236,12 @@ def expected_host_output(art: Artifact, root: Path,
     return host + model, files, text
 
 
-def _expected(art: Artifact, root: Path, keep_layout: bool
+def _expected(art: Artifact, root: Path, keep_layout: bool, lang: str | None = None
               ) -> tuple[list[CheckResult], list[CheckResult], dict[Path, str], str | None]:
-    """`expected_host_output` with the adapter's own results and the model check results apart."""
+    """`expected_host_output` with the adapter's own results and the model check results apart; the generated
+    sections in `lang` (default: the project's content language)."""
     root = Path(root)
+    lang = lang or project_language(root)
     text = art.path.read_bytes().decode("utf-8")
     adapter = adapter_for(art)
     if adapter is None:
@@ -281,7 +288,7 @@ def _expected(art: Artifact, root: Path, keep_layout: bool
             by_section.setdefault(hd.section, []).append((hd, mermaid))
     nl = "\r\n" if "\r\n" in text else "\n"  # the host file keeps its own line endings
     for section, parts in by_section.items():
-        body = _section_body(section, parts, names.get(section, [])).replace("\n", nl)
+        body = _section_body(section, parts, names.get(section, []), lang).replace("\n", nl)
         pattern = _section_re(section)
         if pattern.search(text):
             text = pattern.sub(lambda m: m.group(1) + body, text, count=1)
@@ -308,8 +315,29 @@ def is_generated(art: Artifact, root: Path, section: str, body: str) -> bool:
     markers = {_marker(art, root, hd.key) for hd in adapter.diagrams(art, root) if hd.section == section}
     if any(m.group(1) in markers for m in _BLOCK_MARKER.finditer(body)):
         return True
-    head = _section_body(section, [], [])[:-1]  # the heading and the generated sentence
-    return body.replace("\r\n", "\n") in {f"{head}\n{NO_DATA}\n\n", f"{head}\n{NOT_DRAWN}\n\n"}
+    body = body.replace("\r\n", "\n")
+    for lang in _section_languages(root):  # a section written in English by an older version is still generated
+        head = _section_body(section, [], [], lang)[:-1]  # the heading and the generated sentence
+        if body in {f"{head}\n{i18n_text(key, lang)}\n\n" for key in ("diagram.no_data", "diagram.not_drawn")}:
+            return True
+    return False
+
+
+def _section_languages(root: Path) -> list[str]:
+    """The languages a generated section of this project may be in: its content language first, then English
+    (what versions before the translated sections wrote)."""
+    return list(dict.fromkeys((project_language(root), "en")))
+
+
+def _same_section(found: str, section: str, art: Artifact, root: Path, expected_text: str | None) -> bool:
+    """The host's `section` body `found` is what the check script writes now: in the project's language, or in English
+    as an older version wrote it (an approved host keeps its old section until a new draft)."""
+    for lang in _section_languages(root):
+        text = expected_text if lang == _section_languages(root)[0] else _expected(art, root, False, lang)[3]
+        expected = _section_re(section).search(text) if text is not None else None
+        if expected is not None and found == expected.group(2):
+            return True
+    return False
 
 
 def generated_current(art: Artifact, root: Path, section: str) -> bool | None:
@@ -325,8 +353,7 @@ def generated_current(art: Artifact, root: Path, section: str) -> bool | None:
     if sections_mode(root) == "off":
         return True
     _, _, _, new_text = _expected(art, root, False)
-    expected = _section_re(section).search(new_text) if new_text is not None else None
-    return expected is not None and found.group(2) == expected.group(2)
+    return _same_section(found.group(2), section, art, root, new_text)
 
 
 def _renderer(root: Path) -> PictureExporter | None:
@@ -537,10 +564,9 @@ def section_current(art: Artifact, root: Path) -> list[CheckResult]:
     text = art.path.read_bytes().decode("utf-8")
     for section in dict.fromkeys(hd.section for hd in diagrams if hd.section):
         found = _section_re(section).search(text)
-        expected = _section_re(section).search(new_text)
         if found is None:
             stale.append(f"the {section} section (missing)")
-        elif expected is None or found.group(2) != expected.group(2):
+        elif not _same_section(found.group(2), section, art, root, new_text):
             stale.append(f"the {section} section")
     if stale:
         return [_result(SECTION_CHECK, bad, f"{', '.join(stale)} differ(s) from the tables; run the check script "

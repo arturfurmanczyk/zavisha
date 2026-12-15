@@ -26,6 +26,12 @@ _spec.loader.exec_module(sync_core)
 TEMPLATES_DIR = REPO / "plugins" / "zavisha" / "templates" / "knowledge"
 ANALYSIS_TEMPLATES_DIR = REPO / "plugins" / "analyst" / "templates" / "analysis"
 ARCHITECTURE_TEMPLATES_DIR = REPO / "plugins" / "architect" / "templates" / "architecture"
+# every template folder a script writes project files from: their headings and titles need a translation
+I18N_TEMPLATE_DIRS = [TEMPLATES_DIR, ANALYSIS_TEMPLATES_DIR, ARCHITECTURE_TEMPLATES_DIR,
+                      REPO / "plugins" / "analyst" / "templates" / "knowledge",
+                      REPO / "plugins" / "architect" / "templates" / "knowledge",
+                      REPO / "plugins" / "architect" / "templates" / "analysis",
+                      REPO / "plugins" / "diagram" / "templates" / "diagram"]
 
 
 def run_pytest() -> list[CheckResult]:
@@ -68,7 +74,7 @@ def collect(with_pytest: bool = True) -> list[CheckResult]:
     if with_pytest:
         results += run_pytest()
     results += sync_core.check(REPO)
-    results += lint_i18n([TEMPLATES_DIR, ANALYSIS_TEMPLATES_DIR, ARCHITECTURE_TEMPLATES_DIR], DEFAULT_I18N_DIR)
+    results += lint_i18n(I18N_TEMPLATE_DIRS, DEFAULT_I18N_DIR)
     commands = repo_commands(REPO / "plugins")
     for sd in skill_dirs():
         results += lint_skill(sd)
