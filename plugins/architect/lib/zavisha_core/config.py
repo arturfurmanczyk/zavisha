@@ -100,6 +100,20 @@ def language_support(lang: str, i18n_dir: Path = DEFAULT_I18N_DIR) -> str:
     return "full" if lang == "en" or (Path(i18n_dir) / f"{lang}.yml").is_file() else "basic"
 
 
+def project_language(path: Path) -> str:
+    """The content language (`language`) of the project holding `path` (a project root, or a file or folder in it):
+    the nearest `.zavisha/config.yml` at or above it. "en" when there is none or it cannot be read, so a file
+    write never fails on the config."""
+    path = Path(path).resolve()
+    for folder in (path, *path.parents):
+        if (folder / ".zavisha" / "config.yml").is_file():
+            try:
+                return load_config(folder).language
+            except (ConfigError, OSError, UnicodeDecodeError):
+                return "en"
+    return "en"
+
+
 def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> WorkshopConfig:
     path = Path(project_root) / ".zavisha" / "config.yml"
     if not path.is_file():

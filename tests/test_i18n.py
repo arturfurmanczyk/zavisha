@@ -10,6 +10,12 @@ REPO = Path(__file__).resolve().parents[1]
 TEMPLATES = REPO / "plugins" / "zavisha" / "templates" / "knowledge"
 ANALYSIS_TEMPLATES = REPO / "plugins" / "analyst" / "templates" / "analysis"
 ARCHITECTURE_TEMPLATES = REPO / "plugins" / "architect" / "templates" / "architecture"
+# every template folder a script writes project files from (scripts/check_all.py lints the same list)
+ALL_TEMPLATES = [TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES,
+                 REPO / "plugins" / "analyst" / "templates" / "knowledge",
+                 REPO / "plugins" / "architect" / "templates" / "knowledge",
+                 REPO / "plugins" / "architect" / "templates" / "analysis",
+                 REPO / "plugins" / "diagram" / "templates" / "diagram"]
 
 
 def make_dirs(tmp_path, pl_text="sections: {}\nterms: {}\n", template_extra=""):
@@ -66,7 +72,7 @@ def test_term_missing_raises(tmp_path):
 
 
 def test_lint_i18n_passes_on_repo():
-    results = lint_i18n([TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES], DEFAULT_I18N_DIR)
+    results = lint_i18n(ALL_TEMPLATES, DEFAULT_I18N_DIR)
     assert results
     assert all(r.status == CheckStatus.PASSED for r in results), [
         r for r in results if r.status != CheckStatus.PASSED
@@ -100,7 +106,7 @@ def test_lint_i18n_detects_stale_keys(tmp_path):
 
 
 def test_lint_i18n_covers_analysis_templates():
-    results = lint_i18n([TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES], DEFAULT_I18N_DIR)
+    results = lint_i18n(ALL_TEMPLATES, DEFAULT_I18N_DIR)
     assert all(r.status == CheckStatus.PASSED for r in results), [
         r for r in results if r.status != CheckStatus.PASSED]
     ids = {r.check_id for r in results}
@@ -110,7 +116,7 @@ def test_lint_i18n_covers_analysis_templates():
 
 
 def test_lint_i18n_covers_architecture_templates():
-    dirs = [TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES]
+    dirs = ALL_TEMPLATES
     results = lint_i18n(dirs, DEFAULT_I18N_DIR)
     assert all(r.status == CheckStatus.PASSED for r in results), [
         r for r in results if r.status != CheckStatus.PASSED]

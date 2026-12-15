@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.12.0]
+
+Headings in the content language. In a project with `language: pl`, the files Zavisha's scripts write had English titles and headings (`# Domain knowledge`, `## Glossary`) and English generated diagram sections (`## State diagrams`, `Generated from the tables…`, `No data yet.`, `### Business view`), although `pl` is a fully supported language. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.12.0, `diagram` to 0.6.0 (its templates and its generated `diagram` section change) and `prototype` to 0.1.9 because its vendored `lib/zavisha_core` was synced. No skill text changed, so no evaluation series was run.
+
+### Changed
+
+- Files created from templates by `/zavisha:init` (`init_apply.py`), `analysis_new.py`, `architecture_new.py`, `diagram.py new` and `sketch`, and the `knowledge/diagrams/edits.md` register take the content language: the `# ` title, every `## ` heading under a `<!-- section: id -->` marker and the placeholders of generated sections (`No data yet.`, `_Not rendered yet._`, the generated sentence). Ids, column names, frontmatter, section markers, `Kind` and other values, and the explanatory sentences under the headings stay in English. English and a language with basic support (no dictionary) get the templates unchanged.
+- Generated diagram sections (the host sections of stage 4 and the `diagram` section of `diagram.py render`) are written in the content language: the section heading from `pl.yml`, the generated sentence, `Brak danych.`, the not-drawn text and the view titles `Widok biznesowy` / `Widok techniczny`.
+- An existing project keeps passing: a generated section written in English by an earlier version still counts as generated and current (`diagram.section-current`, `diagram.rendered`, `arch.diagram`), and `render` still finds its English view blocks when it guards hand edits; the next render writes the section in the project's language (an approved host keeps its section until a new draft, as before).
+- `pl.yml` gains a `titles` table (template titles), the sections `nodes`, `edges`, `groups`, `concepts`, `messages`, `transitions` and the `diagram.*` texts; the i18n lint (`scripts/check_all.py`) now covers every template folder a script writes from, including the titles.
+
+Not in this release: the explanatory sentences of the templates, the change record (`change.md`, `dod.md`, `dor.md`, whose headings skill texts cite), the knowledge log columns and the page names inside `.drawio` files stay in English.
+
 ## [1.11.0]
 
 Stage 4 of the `diagram` plugin design: six skills draw their own diagram from the tables they fill, whenever their check script runs, with no extra step and without the `diagram` plugin. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.11.0, `diagram` to 0.5.0 (its `setup` and `import` change) and `prototype` to 0.1.8 because its vendored `lib/zavisha_core` was synced. It is built on 1.10.0 below. Design: `docs/superpowers/specs/2026-12-14-diagram-default-sections-design.md`.

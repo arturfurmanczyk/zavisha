@@ -17,6 +17,7 @@ from typing import Protocol
 from .analysis_spec import REVIEW_DAYS, _add_to_index, _read, _result, _set_meta, _write
 from .artifact import Artifact, parse_artifact, required_sections
 from .chain import _atomic_write
+from .config import project_language
 from .diagram_apply import EDITS_FILE
 from .diagram_checks import validate_diagram
 from .diagram_diff import drop_groups
@@ -30,6 +31,8 @@ from .diagram_rows import tables_from_view
 from .diagram_table_write import write_tables
 from .diagram_types import SCHEMAS, schema_for
 from .diagram_view import ImportedView, same_content
+from .i18n import localize_template, section_title
+from .i18n import text as i18n_text
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
 from .states import glossary_ids, question_texts
@@ -78,7 +81,7 @@ def _create(root: Path, rel: str, template: Path, now: date, extra: dict[str, st
                               f"{rel} already exists; refusing to overwrite", path)]
     if not template.is_file():
         return path, [_result("diagram.create", CheckStatus.FAILED, f"template {template.name} not found", template)]
-    text = _set_meta(_read(template), {
+    text = _set_meta(localize_template(_read(template), project_language(root)), {
         "date": now.isoformat(), "review_by": (now + timedelta(days=REVIEW_DAYS)).isoformat(),
         "status": "draft", "ai_generated": "true", "owner": "TBD", "inputs": "[]", **extra,
     })
@@ -216,17 +219,31 @@ def _files(path: Path) -> dict[str, Path]:
     return {f"{v}.{ext}": path.parent / f"{path.stem}.{v}.{ext}" for v, _ in VIEWS for ext in ("mmd", "drawio")}
 
 
-def _section_body(path: Path, mermaid: dict[str, str], rebuilt: str = REBUILT) -> str:
+def _section_body(path: Path, mermaid: dict[str, str], diagram_type: str = "", lang: str = "en") -> str:
+    """The generated `diagram` section in the content language `lang` (English without a dictionary)."""
     names = ", ".join(f"`{p.name}`" for p in _files(path).values())
-    parts = [f"\n## Diagram\n\nGenerated from the tables by `diagram.py render` ({names}); do not edit by hand: "
-             f"{rebuilt}.\n"]
-    for audience, title in VIEWS:
-        parts.append(f"\n### {title}\n\n```mermaid\n{mermaid[audience]}```\n")
+    rebuilt = i18n_text("diagram.rebuilt_kept_nothing" if diagram_type and schema_for(diagram_type).ordered_edges
+                        else "diagram.rebuilt", lang)
+    title = section_title("diagram", lang, "Diagram")
+    parts = [f"\n## {title}\n\n{i18n_text('diagram.generated_render', lang).format(files=names, rebuilt=rebuilt)}\n"]
+    for audience, _ in VIEWS:
+        parts.append(f"\n### {view_title(audience, lang)}\n\n```mermaid\n{mermaid[audience]}```\n")
     return "".join(parts) + "\n"
 
 
-def expected_output(path: Path, meta: dict, text: str,
-                    keep_layout: bool = True) -> tuple[list[CheckResult], dict[Path, str], str | None]:
+def _languages(path: Path) -> list[str]:
+    """The languages a generated `diagram` section of this file may be in: the project's content language first, then
+    English (what versions before the translated sections wrote)."""
+    return list(dict.fromkeys((project_language(path), "en")))
+
+
+def view_title(audience: str, lang: str) -> str:
+    """The heading of one view's block in the generated `diagram` section."""
+    return i18n_text(f"diagram.view.{audience}", lang)
+
+
+def expected_output(path: Path, meta: dict, text: str, keep_layout: bool = True,
+                    lang: str | None = None) -> tuple[list[CheckResult], dict[Path, str], str | None]:
     """Results of parsing and validating a diagram, and what `render` would write: the four text files and the
     markdown text with the new `diagram` section. With any FAILED result, no files and no text. `keep_layout`
     False gives the `.drawio` files in the plain layout (what the tables say, ignoring the existing files)."""
@@ -250,7 +267,7 @@ def expected_output(path: Path, meta: dict, text: str,
         out[files[f"{audience}.mmd"]] = mermaid[audience]
         target = files[f"{audience}.drawio"]
         out[target] = to_drawio(d, audience, _read_view(target) if keep_layout else None)
-    block = _section_body(path, mermaid, _rebuilt(diagram_type))
+    block = _section_body(path, mermaid, diagram_type, lang or project_language(path))
     return results, out, _SECTION_RE.sub(lambda m: m.group(1) + block, text, count=1)
 
 
@@ -371,7 +388,7 @@ def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str], diagr
     reader = _reference_reader(diagram_type)
     ordered = schema_for(diagram_type).ordered_edges
     refused = []
-    for audience, title in VIEWS:
+    for audience, _ in VIEWS:
         target = files[f"{audience}.drawio"]
         existing = _read_view(target)
         if existing is None:
@@ -384,7 +401,8 @@ def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str], diagr
             except OSError:
                 pass
         references = []
-        for mmd in (_read_lf(files[f"{audience}.mmd"]), _rendered_block(text, title)):
+        for mmd in (_read_lf(files[f"{audience}.mmd"]), *(_rendered_block(text, view_title(audience, lang))
+                                                            for lang in _languages(path))):
             if mmd is None:
                 continue
             try:
@@ -475,7 +493,8 @@ def _rendered(art: Artifact) -> list[CheckResult]:
             stale.append(p.name)
         elif not same_content(view_now, read_drawio(content), ordered, diagram_type):
             edited.append(p.name)
-    if new_text != text:
+    if new_text != text and all(expected_output(path, art.meta, text, False, lang)[2] != text
+                                for lang in _languages(path)[1:]):
         stale.append("the diagram section")
     messages = []
     later = _not_importable(diagram_type)

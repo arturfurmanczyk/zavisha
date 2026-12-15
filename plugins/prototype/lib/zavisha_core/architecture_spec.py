@@ -7,6 +7,8 @@ from pathlib import Path
 
 from .analysis_spec import REVIEW_DAYS, ArtifactType, _read, _set_meta, _write, next_id
 from .artifact import Artifact
+from .config import project_language
+from .i18n import localize_template
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
 
@@ -60,7 +62,7 @@ def _ensure_knowledge_file(root: Path, name: str, template_dir: Path, now: date)
     source = template_dir / name
     if not source.is_file():
         return [_result("architecture.knowledge", CheckStatus.FAILED, f"template {name} not found", source)]
-    text = _set_meta(_read(source), {"date": now.isoformat(),
+    text = _set_meta(localize_template(_read(source), project_language(root)), {"date": now.isoformat(),
                                      "review_by": (now + timedelta(days=REVIEW_DAYS)).isoformat()})
     if name == "architecture.md":
         text = _EXAMPLE_ADR_ROW.sub("", text, count=1)  # the new ADR takes ADR-001, no duplicate example row
@@ -134,7 +136,7 @@ def create_arch_artifact(root: Path, type_name: str, templates_dir: Path, now: d
     if any(r.status is CheckStatus.FAILED for r in results):
         return path, results
 
-    text = _set_meta(_read(template), {
+    text = _set_meta(localize_template(_read(template), project_language(root)), {
         "date": now.isoformat(), "review_by": (now + timedelta(days=REVIEW_DAYS)).isoformat(),
         "status": "draft", "ai_generated": "true", "owner": "TBD", "inputs": "[]",
     })

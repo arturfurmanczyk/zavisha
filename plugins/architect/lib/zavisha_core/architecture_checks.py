@@ -16,8 +16,10 @@ import yaml
 from .analysis_checks import _cell, _loc, _plain, _r, _terms, _verdict
 from .architecture_spec import architecture_type, checked_sections
 from .artifact import Artifact, required_sections
-from .diagram_host import NOT_DRAWN, generated_current, section_current
+from .diagram_host import generated_current, section_current
 from .diagram_pictures import sections_mode
+from .i18n import languages
+from .i18n import text as i18n_text
 from .knowledge_checks import collect_ids, file_defined_ids, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 from .tech_profiles import is_secret_path
@@ -43,6 +45,14 @@ _MERMAID_RE = re.compile(r"```mermaid[ \t]*\n(.*?)```", re.DOTALL)
 _ASYNC_RE = re.compile(r"^[23]\.\d+(?:\.\d+)?$")
 _OPENAPI_RE = re.compile(r"^3\.[01](?:\.\d+)?$")
 _PLACEHOLDER_CELL_RE = re.compile(r"^<[^<>]*>$")
+
+
+# the not-drawn text of a generated diagram section in every language Zavisha writes it in
+NOT_DRAWN_TEXTS = frozenset(i18n_text("diagram.not_drawn", lang) for lang in languages())
+
+
+def _not_drawn(body: str) -> bool:
+    return any(t in body for t in NOT_DRAWN_TEXTS)
 
 
 def _unfilled(cell: str) -> bool:
@@ -229,14 +239,14 @@ def _solution_concept(art: Artifact, root: Path, rows: list) -> list[CheckResult
         if mode == "off":  # nothing diagram-related is reported
             return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables",
                        art.path)]
-        if mode != "required" and (not current or NOT_DRAWN in art.sections.get("diagram", "")):
+        if mode != "required" and (not current or _not_drawn(art.sections.get("diagram", ""))):
             # stale or not drawn: the advisory diagram.section-current carries the warning alone
             return [_r("arch.diagram", CheckStatus.PASSED, "the diagram section is generated from the tables; "
                        "diagram.section-current says whether it is current", art.path)]
         if not current:
             return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the generated diagram section differs from the "
                        "tables; run the check script to draw it again", art.path)]
-        if NOT_DRAWN in art.sections.get("diagram", ""):
+        if _not_drawn(art.sections.get("diagram", "")):
             return [_r("arch.diagram", CheckStatus.UNVERIFIED, "the diagram is not drawn: the tables do not make a "
                        "valid diagram yet; see the diagram check results", art.path)]
         if containers and not relations:
