@@ -58,6 +58,13 @@ They are:
   label, so the tables stay readable (`<!--`, `-->` and `--!>`); `label is empty after removing comment markers;
   not applied` means the label was only such markers, so the element keeps its old name; `ambiguous ... nothing
   applied` and `not removed: ...` lines are shown but never applied;
+- in a `.drawio`, `change kind node X: process → store` when a box was redrawn in a shape that names another kind
+  of the type: round (`actor`, `person`), cylinder (`store`, `database`), thick border (`initial`), double border
+  (`final`) or a plain rectangle (the type's default kind: `process`, `system`, `container`, `state`). Applying it
+  changes `Kind` in that row and is recorded in `knowledge/diagrams/edits.md` like any other change. A colour alone
+  never changes the kind of an existing box (colours stay in the `.drawio` file), and another shape (an ellipse, a
+  hexagon) names no kind. A kind the shape cannot show (`external`, a `domain-model` concept) is changed in the
+  table;
 - in a `state-machine` or `domain-model` diagram, which has no groups, one line per box drawn around states or
   concepts (or a `state X { … }` or `namespace` block in a `.mmd`): `group <label>: groups are not part of a
   <type> diagram; its members are kept, the group is not applied`. The states or concepts inside are imported as
@@ -69,7 +76,8 @@ They are:
 - for an approved diagram, when at least one change would be applied, one more sentence: `<file> is approved;
   applying makes a new draft version X`.
 
-`layout only: no change to the tables` means only positions, sizes, shapes, colours or waypoints changed. Say that
+`layout only: no change to the tables` means only positions, sizes, colours, waypoints or a shape that names no
+other kind changed. Say that
 `render` keeps moved positions, so there is nothing to import; ask nothing and stop. For a sketch, `diff`
 prints that the Mermaid block would be replaced: that is one change.
 

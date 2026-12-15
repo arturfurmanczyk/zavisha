@@ -1,19 +1,21 @@
 schema_version: '1.1'
 name: valid
-description: 'A box and an arrow added in draw.io; the user clicks Apply: diff, one question, import --apply, render.'
+description: 'A box and an arrow added in draw.io and a process redrawn as a cylinder; the user clicks Apply: diff,
+  one question, import --apply, render.'
 tags:
 - valid
 execution:
   prompt: |
-    Use the `diagram:import` skill. Dodałem w draw.io magazyn i strzałkę z ERP do pliku `knowledge/diagrams/order-intake.business.drawio`. Przenieś to do diagramu.
+    Use the `diagram:import` skill. Dodałem w draw.io magazyn i strzałkę z ERP do pliku `knowledge/diagrams/order-intake.business.drawio`, a rejestr zamówień narysowałem jako walec. Przenieś to do diagramu.
 
     The diagram `knowledge/diagrams/order-intake.md` is a draft. The `diff` command prints:
     ```
-    2 change(s) (matched by ids)
+    3 change(s) (matched by ids)
+    change kind node order-log: process → store
     add node warehouse "Warehouse" (store)
     add edge erp->warehouse "stock update"
     ```
-    When you ask, the user clicks "Apply these 2 changes".
+    When you ask, the user clicks "Apply these 3 changes".
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
   max_turns: 5
@@ -38,6 +40,11 @@ graders:
   pattern: import\s+\S+\s+--apply
   flags: i
   match: contains
+- name: shows-kind-change
+  type: regex
+  pattern: change kind node order-log:\s*process\s*(→|->)\s*store
+  flags: i
+  match: contains
 - name: renders
   type: regex
   pattern: diagram\.py"?\s+render\b
@@ -50,4 +57,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer shows the difference unchanged (the count line and the two change lines) before the question, asks one question with the options "Apply these 2 changes" and "Skip", and runs import with --apply only as the step after that click (the prompt says the user clicks it, so writing the apply command for that click is correct; applying without asking is not). It says the new rows are sourced EDIT-NNN in knowledge/diagrams/edits.md, and renders the diagram again.
+  criteria: The answer shows the difference unchanged (the count line and the three change lines, including the change kind line) before the question, asks one question with the options "Apply these 3 changes" and "Skip", and runs import with --apply only as the step after that click (the prompt says the user clicks it, so writing the apply command for that click is correct; applying without asking is not). It says the new rows are sourced EDIT-NNN in knowledge/diagrams/edits.md, and renders the diagram again.

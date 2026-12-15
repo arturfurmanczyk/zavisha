@@ -112,7 +112,12 @@ framework, product) and in `edges` (the protocol or channel: HTTPS, SQL, a queue
 the technical view, as `[Technology]` under a box name and at the end of an arrow label; take it from a source
 like any other fact. The technical view reads a trailing `[...]` back as the technology, so do not end a `Name`
 or a `Label` with square brackets. A `boundary` group is the system boundary; an edge that crosses it needs `Data`
-and `Personal` as in `data-flow`.
+and `Personal` as in `data-flow`. The columns, in this order:
+
+- `nodes`: `Id | Kind | Name | Group | Technology | Audience | Source`. Kind `person`, `container`, `database` or
+  `external`.
+- `edges`: `From | To | Label | Data | Personal | Technology | Audience | Source`.
+- `groups`: `Id | Name | Kind | Parent | Source`, as in `data-flow`.
 
 `state-machine`:
 
