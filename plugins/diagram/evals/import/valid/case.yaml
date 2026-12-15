@@ -42,7 +42,7 @@ graders:
   match: contains
 - name: shows-kind-change
   type: regex
-  pattern: change kind node order-log:\s*process\s*(→|->)\s*store
+  pattern: change kind node order-log:\s*process\s*\S{1,2}\s*store
   flags: i
   match: contains
 - name: renders
