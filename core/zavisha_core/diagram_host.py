@@ -155,13 +155,18 @@ def _marker(art: Artifact, root: Path, key: str) -> str:
     return f"{rel}#{key}"
 
 
+_ID_ATTR = re.compile(r"""\s+id=(?:"[^"]*"|'[^']*')""")
+
+
 def _mark_drawio(text: str, marker: str, audience: str) -> str:
     """The marker on `<mxfile>` and, as the page `id` (which draw.io keeps when it rebuilds `<mxfile>`), on the
     diagram's own page: the one the writer named `<audience> (generated from the tables...`, not a page of the user's
-    that render kept around it."""
+    that render kept around it. The page's attributes may come in any order; an id it already has is replaced."""
     text = text.replace("<mxfile>", f"<mxfile {HOST_MARKER}={quoteattr(marker)}>", 1)
-    own = re.compile(rf'<diagram (?=name="{re.escape(escape(audience))} \(generated from the tables)')
-    return own.sub(f"<diagram id={quoteattr(PAGE_MARKER + marker)} ", text, count=1)
+    own = re.compile(rf'<diagram\b(?=[^>]*\sname="{re.escape(escape(audience))} \(generated from the tables)'
+                     r'([^>]*)>')
+    page_id = f"<diagram id={quoteattr(PAGE_MARKER + marker)}"
+    return own.sub(lambda m: page_id + _ID_ATTR.sub("", m.group(1)) + ">", text, count=1)
 
 
 def importable(adapter: HostAdapter | None, hd: HostDiagram) -> bool:
@@ -407,7 +412,8 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     pictures are missing. Nothing is written either when an importable `.drawio` holds edits never imported
     (`diagram.render-unimported`, FAILED under `required`, a warning under `suggested`), nor for an approved host
     (`status: approved`) whose file or generated files would change: `diagram.render` is a warning (UNVERIFIED) and
-    the redraw waits for a new draft version, so B1's `b1.version-bump` keeps passing."""
+    the redraw waits for a new draft version, so B1's `b1.version-bump` keeps passing. An approved host that is
+    current gets no missing pictures either (`diagram.picture` SKIPPED)."""
     path, root = Path(path), Path(root)
     mode = sections_mode(root)
     if mode == "off":
@@ -454,7 +460,10 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     ext = ".mmd" if renderer.name == MERMAID_CLI else ".drawio"
     jobs = [(src, src.with_suffix(f".{pic}")) for src in files if src.suffix == ext for pic in ("png", "svg")]
     jobs = [(src, out) for src, out in jobs if src in changed or not out.is_file()]
-    if jobs:
+    if jobs and art.meta.get("status") == "approved":  # nothing of an approved host is written, pictures included
+        results.append(_result("diagram.picture", CheckStatus.SKIPPED, f"{path.name} is approved: its missing "
+                               "pictures are exported with a new draft version", path))
+    elif jobs:
         results.append(_pictures(renderer, jobs))
     return results
 
