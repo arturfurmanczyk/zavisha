@@ -55,6 +55,17 @@ EN_TERMS: dict[str, str] = {
     "diagram.not_drawn": "Not drawn: the tables do not make a valid diagram yet; see the check results.",
     "diagram.view.business": "Business view",
     "diagram.view.tech": "Technical view",
+    # the visible name of a generated draw.io page: `<audience> <note>` in English, `<view title> <note>` otherwise
+    "diagram.page.business": "business",
+    "diagram.page.tech": "tech",
+    "diagram.page.render": ("(generated from the tables: positions you move are kept; bring other edits back with "
+                            "/diagram:import)"),
+    "diagram.page.sequence": ("(generated from the tables: change the participants and messages tables and render "
+                              "again; colours are kept, other hand edits are not)"),
+    "diagram.page.export": ("(generated from the tables: positions you move are kept; change the tables for anything "
+                            "else)"),
+    "diagram.page.host_sequence": ("(generated from the tables: change the participants and flow tables and run the "
+                                   "check again; colours are kept, other hand edits are not)"),
 }
 
 # template lines replaced whole by `localize_template` (the placeholders of generated sections)
@@ -62,6 +73,8 @@ _TEMPLATE_LINES = ("diagram.no_data", "diagram.not_rendered", "diagram.render_pl
 
 _HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 _TITLE_RE = re.compile(r"^#\s+(.+?)\s*$")
+_LIST_RE = re.compile(r"^(\s*(?:[-*]|\d+\.)\s+(?:\[[ xX]\]\s+)?)(\S.*)$")  # a list marker, then the item text
+_NOT_PROSE = ("#", "|", "<!--", "```")
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 
 
@@ -140,8 +153,10 @@ def term(term_id: str, lang: str, i18n_dir: Path) -> str:
 def localize_template(text: str, lang: str, i18n_dir: Path | None = None) -> str:
     """A template's text in the content language `lang`: the `# ` title (from the dictionary's `titles`), every `## `
     heading right after a `<!-- section: id -->` marker (from `sections`) and the placeholder lines of generated
-    sections (from `terms`). Everything else stays: frontmatter, ids, column names, prose, other headings. English and
-    a language without a dictionary give the text unchanged; a title or section the dictionary lacks stays English."""
+    sections (from `terms`) and every hint paragraph (from `paragraphs`, keyed by the English paragraph, see
+    `template_paragraphs`). Everything else stays: frontmatter, ids, column names, tables, fenced blocks, comments,
+    other headings. English and a language without a dictionary give the text unchanged; a title, section or
+    paragraph the dictionary lacks stays English."""
     from .paths import DEFAULT_I18N_DIR
     i18n_dir = Path(i18n_dir or DEFAULT_I18N_DIR)
     if _english(lang, i18n_dir):
@@ -176,7 +191,7 @@ def localize_template(text: str, lang: str, i18n_dir: Path | None = None) -> str
         if _TITLE_RE.match(content):
             title_done = True
         section = None
-    return head + "".join(lines)
+    return head + "".join(_localize_paragraphs(lines, _table(data, "paragraphs")))
 
 
 def text(term_id: str, lang: str, i18n_dir: Path | None = None) -> str:
@@ -205,9 +220,62 @@ def languages(i18n_dir: Path | None = None) -> list[str]:
     return ["en", *sorted(p.stem for p in Path(i18n_dir or DEFAULT_I18N_DIR).glob("*.yml"))]
 
 
+def _paragraph_spans(lines: list[str]) -> list[tuple[int, int, str, str]]:
+    """(first line, last line + 1, list marker or "", English text) of every hint paragraph: consecutive prose lines
+    (not a heading, table row, HTML comment or fenced block), joined by single spaces; a list item starts a new
+    paragraph and its marker is kept apart. `lines` are without their line endings."""
+    spans: list[tuple[int, int, str, str]] = []
+    fenced = False
+    current: list | None = None
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            fenced = not fenced
+        prose = bool(stripped) and not fenced and not stripped.startswith(_NOT_PROSE)
+        item = _LIST_RE.match(line) if prose else None
+        if not prose or item or current is None:
+            if current is not None:
+                spans.append((current[0], i, current[1], " ".join(current[2])))
+                current = None
+            if prose:
+                current = [i, item.group(1) if item else "", [item.group(2).strip() if item else stripped]]
+            continue
+        current[2].append(stripped)
+    if current is not None:
+        spans.append((current[0], len(lines), current[1], " ".join(current[2])))
+    return spans
+
+
+def template_paragraphs(text: str) -> list[str]:
+    """The English hint paragraphs of a template (frontmatter left out), in order: what `paragraphs` translates."""
+    front = _FRONTMATTER_RE.match(text)
+    body = text[front.end():] if front else text
+    return [span[3] for span in _paragraph_spans(body.splitlines())]
+
+
+def _term_lines() -> set[str]:
+    """Template lines that are terms (placeholders of generated sections), never paragraphs to translate."""
+    return {EN_TERMS[k] for k in _TEMPLATE_LINES} | {EN_TERMS["diagram.generated_host"].format(files="")}
+
+
+def _localize_paragraphs(lines: list[str], paragraphs: dict) -> list[str]:
+    """`lines` (with their endings) with every hint paragraph the dictionary has replaced by its translation, kept on
+    one line with the paragraph's list marker and the line ending of its last line."""
+    bare = [line.rstrip("\r\n") for line in lines]
+    for start, end, marker, english in reversed(_paragraph_spans(bare)):
+        if english in paragraphs:
+            ending = lines[end - 1][len(bare[end - 1]):]
+            lines[start:end] = [f"{marker}{paragraphs[english]}{ending}"]
+    return lines
+
+
 def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[CheckResult]:
     section_ids = list(_template_headings(templates_dir))
     title_texts = _template_titles(templates_dir)
+    dirs = [Path(templates_dir)] if isinstance(templates_dir, (str, Path)) else [Path(d) for d in templates_dir]
+    paragraph_texts = list(dict.fromkeys(
+        p for d in dirs for path in sorted(d.glob("*.md"))
+        for p in template_paragraphs(path.read_text(encoding="utf-8")) if p not in _term_lines()))
     results: list[CheckResult] = []
 
     def add(check_id: str, ok: bool, ok_msg: str, fail_msg: str, loc: str) -> None:
@@ -229,6 +297,15 @@ def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[Chec
             if title not in title_texts:
                 add(f"i18n.{lang}.title.{title}.stale", False, "", f"stale title key '{title}': no template uses it",
                     loc)
+        paragraphs = _table(data, "paragraphs")
+        missing = [p for p in paragraph_texts if p not in paragraphs]
+        for p in missing:
+            add(f"i18n.{lang}.paragraph", False, "", f"missing '{lang}' translation for paragraph: {p}", loc)
+        if not missing:
+            add(f"i18n.{lang}.paragraph", True, f"{len(paragraph_texts)} paragraphs translated", "", loc)
+        for p in paragraphs:
+            if p not in paragraph_texts:
+                add(f"i18n.{lang}.paragraph.stale", False, "", f"stale paragraph key: no template has it: {p}", loc)
         for tid in EN_TERMS:
             add(f"i18n.{lang}.term.{tid}", tid in terms, f"term '{tid}' translated",
                 f"missing '{lang}' translation for term '{tid}'", loc)

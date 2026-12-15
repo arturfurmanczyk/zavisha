@@ -6,6 +6,7 @@
   uv run --script change.py new "<title>" --way team|explore|full [--root PATH]
   uv run --script change.py log <change_dir> --stage S --task=T --model=M --result=R [--root PATH]
   uv run --script change.py model --stage S [--mechanical] [--final] [--failed-rounds N] [--root PATH]
+  uv run --script change.py phase-files <change_dir> [--root PATH]   (dor.md and dod.md in the content language)
   uv run --script change.py engine-check [--root PATH]   (exit 1 on a spec engine conflict; the specify stage must not start)
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
@@ -23,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core.changes import WAYS, log_progress, model_for, new_change  # noqa: E402
+from zavisha_core.changes import WAYS, log_progress, model_for, new_change, write_phase_files  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.doctor import engine_conflict  # noqa: E402
 
@@ -50,8 +51,10 @@ def main(argv: list[str] | None = None) -> int:
     model.add_argument("--final", action="store_true", help="final review of the whole change")
     model.add_argument("--failed-rounds", type=int, default=0,
                        help="failed fix rounds so far; 2 or more escalates one tier (round 3 is the last)")
+    phase = sub.add_parser("phase-files", help="write dor.md and dod.md into a change directory")
+    phase.add_argument("change_dir")
     check = sub.add_parser("engine-check", help="exit 1 when the spec engine directories conflict")
-    for p in (new, log, model, check):
+    for p in (new, log, model, phase, check):
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -60,6 +63,9 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(f"{new_change(_root(args), args.title, args.way, datetime.now())}\n")
         elif args.cmd == "log":
             log_progress(_root(args) / args.change_dir, args.stage, args.task, args.model, args.result, datetime.now())
+        elif args.cmd == "phase-files":
+            written = write_phase_files(_root(args) / args.change_dir)
+            sys.stdout.write("".join(f"wrote {p.name}\n" for p in written) or "dor.md and dod.md already exist\n")
         elif args.cmd == "engine-check":
             message = engine_conflict(_root(args), load_config(_root(args)))
             if message:

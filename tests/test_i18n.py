@@ -15,7 +15,8 @@ ALL_TEMPLATES = [TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES,
                  REPO / "plugins" / "analyst" / "templates" / "knowledge",
                  REPO / "plugins" / "architect" / "templates" / "knowledge",
                  REPO / "plugins" / "architect" / "templates" / "analysis",
-                 REPO / "plugins" / "diagram" / "templates" / "diagram"]
+                 REPO / "plugins" / "diagram" / "templates" / "diagram",
+                 REPO / "plugins" / "zavisha" / "templates" / "change"]
 
 
 def make_dirs(tmp_path, pl_text="sections: {}\nterms: {}\n", template_extra=""):

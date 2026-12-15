@@ -6,7 +6,8 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .config import WorkshopConfig
+from .config import WorkshopConfig, project_language
+from .i18n import localize_template
 from .profiles import escalate
 from .spec_engine import slugify
 
@@ -43,6 +44,28 @@ def _template_path() -> Path:
     raise FileNotFoundError("change.md template not found")
 
 
+PHASE_FILES = ("dor.md", "dod.md")  # Definition of Ready / Done of a phased change (AI-First, AI-Assist)
+
+
+def write_phase_files(change_dir: Path, template_dir: Path | None = None) -> list[Path]:
+    """Write `dor.md` and `dod.md` into a change directory, in the project's content language. A file already there
+    is kept (never overwritten). Returns the files written. Raises ValueError for a directory without change.md."""
+    change_dir = Path(change_dir)
+    if not (change_dir / "change.md").is_file():
+        raise ValueError(f"'{change_dir}' is not a change directory (no change.md)")
+    template_dir = Path(template_dir) if template_dir else _template_path().parent
+    lang = project_language(change_dir)
+    written = []
+    for name in PHASE_FILES:
+        target = change_dir / name
+        if target.exists():
+            continue
+        text = localize_template((template_dir / name).read_text(encoding="utf-8"), lang)
+        target.write_text(text, encoding="utf-8", newline="\n")
+        written.append(target)
+    return written
+
+
 def _render(template: str, values: dict[str, str], way: str) -> str:
     text = _WAY_BLOCK.sub(lambda m: m.group(2) if m.group(1) == way else "", template)
     return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
@@ -73,6 +96,7 @@ def new_change(root: Path, title: str, way: str, now: datetime, template: Path |
         },
         way,
     )
+    text = localize_template(text, project_language(root))
     directory.mkdir(parents=True)
     (directory / "change.md").write_text(text, encoding="utf-8", newline="\n")
     (directory / "progress.md").write_text("", encoding="utf-8", newline="\n")

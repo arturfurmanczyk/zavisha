@@ -36,7 +36,7 @@ The two questions:
   never with `team`, `explore` or `full` filled in, not even as an example.
 - `question_mode: defaults` (AI-Native, AI-First): state the answers you assume, choosing the more careful
   answer wherever you are unsure, ask the user to correct them, and mark each assumed answer as an
-  `ASSUMPTION` in `change.md` ("Way and why").
+  `ASSUMPTION` in the `way-and-why` section of `change.md`.
 
 Way precedence (first match wins):
 
@@ -48,7 +48,9 @@ Way precedence (first match wins):
 
 When unsure about an answer, choose the more careful way (unsure about "proven" means not proven; unsure
 about "significant consequences" means significant). Record the answers and reasoning in the change
-record's "Way and why" section.
+record's `way-and-why` section. The change record finds its sections by their `<!-- section: id -->` markers;
+the headings are in the project's content language (`language` in `.zavisha/config.yml`), for example
+"Way and why" in English and "Sposób pracy i uzasadnienie" in Polish.
 
 ## 2. Create the change record
 
@@ -195,8 +197,9 @@ Branch on the `subagents:` value read at the start:
 
 Then branch on the `phased:` value (`true` for AI-First and AI-Assist):
 
-- `true` - work in phases that equal the stages. Copy `${CLAUDE_PLUGIN_ROOT}/templates/change/dor.md` and
-  `dod.md` into the change directory: check Definition of Ready before each stage and Definition of Done
+- `true` - work in phases that equal the stages. Write the checklists into the change directory, in the content
+  language: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" phase-files <change_dir>` (it writes
+  `dor.md` and `dod.md` and never overwrites them). Check Definition of Ready before each stage and Definition of Done
   after it, and mark each item with its evidence. Do not start a stage whose Ready items are open. Three
   human gates map to the stages: the initiation gate after explore, the scope gate after specify, the
   architecture gate after plan (when the way has no explore stage, the initiation gate comes before its
@@ -208,8 +211,9 @@ Then branch on the `phased:` value (`true` for AI-First and AI-Assist):
 ## 7. Change of way mid-flight
 
 If significant consequences appear while working (a contract, a regulation, security, money or an
-irreversible step), stop, tell the user and switch to `full`: add the note to "Way changes" in
-`change.md` (date, what was found), set `way: full`, add the impact analysis and ADR sections, and run
+irreversible step), stop, tell the user and switch to `full`: add the note to the `way-changes` section of
+`change.md` (date, what was found), set `way: full`, add the `impact-analysis` and `adr` sections (each with
+its `<!-- section: id -->` marker and a heading in the content language), and run
 the remaining stages on the full path. The human decides. Log it with `change.py log` using the current
 stage (for example `--task="way change: team to full"`).
 
