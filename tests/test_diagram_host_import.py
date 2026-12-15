@@ -643,3 +643,21 @@ def test_new_relation_source_is_a_warning_and_redraws(tmp_path, capsys, monkeypa
     current = [r for r in results if r.check_id == dh.SECTION_CHECK]
     assert [r.status for r in current] == [CheckStatus.PASSED], current
     assert "Confirms payment" in (path.parent / "shop.tech.mmd").read_text(encoding="utf-8")
+
+
+def test_shape_redrawn_as_another_kind_keeps_the_drawio_protected(tmp_path, capsys):
+    """1.10.0's shape-as-kind in a host file: a container redrawn as a cylinder is a `change kind` line, listed and
+    not written (the host's Kind lives in its own table); render refuses to overwrite the file and the check reports
+    it stale, as for a standalone diagram."""
+    path = _concept(tmp_path)
+    drawio = path.parent / "shop.tech.drawio"
+    _edit(drawio, '<mxCell style="rounded=1;whiteSpace=wrap;html=1;"',
+          '<mxCell style="shape=cylinder3;whiteSpace=wrap;html=1;"')
+    code, out = _run(tmp_path, capsys, "import", str(drawio), "--apply")
+    assert code == 0 and "change kind node CNT-001: container → database" in out and "not written" in out
+    assert not (tmp_path / ".zavisha" / "diagrams-imported.json").exists()
+    edited = drawio.read_bytes()
+    results = dh.render_host(path, tmp_path)
+    assert [r for r in results if r.check_id == "diagram.render-unimported"] and drawio.read_bytes() == edited
+    [stale] = [r for r in dh.section_current(parse_artifact(path), tmp_path)]
+    assert stale.status is CheckStatus.UNVERIFIED and "shop.tech.drawio" in stale.message

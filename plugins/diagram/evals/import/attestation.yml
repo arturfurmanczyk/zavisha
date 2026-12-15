@@ -1,13 +1,13 @@
 skill: import
 plugin: diagram
 version: 0.4.0
-skill_sha256: ac9689a10231625954fc5d04371dee203384144829359f149d9561f2fd881205
+skill_sha256: ea801b2e056328b995c71772c335040c7bd72506178c7c976bdec35a6a1f4042
 report:
-  series: v1100-diagram-sections
-  sha256: fcd4a3d1dd76ee9db773b0decfabda536e08e20fd7a798d8551dbbdc1e069084
-  git_commit: 408b1df26554efe98111916cc3fb1bcb5bbe946b
-pass_with: 0.9333333333333333
+  series: v1100-diagram
+  sha256: ad25910ea469ac9c2cdba3c7540003b659d774938bacf3a0adecc0efa6d2a105
+  git_commit: bc476e207a4860b60467760aee447c406c7a0871
+pass_with: 1.0
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T08:27:33+00:00'
+decided_at: '2026-12-15T07:30:04+00:00'

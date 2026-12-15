@@ -73,4 +73,4 @@ def test_frontmatter_ends_only_on_a_dash_line(tmp_path):
 
 def test_marketplace_lists_prototype():
     entries = {p["name"]: p for p in json.loads(MARKETPLACE.read_text(encoding="utf-8"))["plugins"]}
-    assert entries["prototype"]["version"] == "0.1.6"
+    assert entries["prototype"]["version"] == "0.1.7"

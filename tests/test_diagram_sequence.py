@@ -397,3 +397,21 @@ def test_sequence_empty_message_round_trips_as_empty():
     for variant in (text, text.replace("a->>b:", "a->>b: ")):
         view = read_sequence_reference(variant)
         assert [(e.src, e.dst, e.label) for e in view.edges] == [("a", "b", "")]
+
+
+@pytest.mark.parametrize("word", ["accDescr", "accTitle", "off", "par_over", "sequenceDiagram"])
+def test_sequence_ids_mermaid_refuses_are_written_with_an_underscore_and_read_back(word):
+    """Checked with mmdc (mermaid 12.4.1): each word fails as a bare participant id and passes with the `_`; the
+    reference reader takes the `_` off again, also from a word that already ended in `_`."""
+    from zavisha_core.diagram_mermaid import sequence_mid
+    assert sequence_mid(word) == word + "_" and sequence_mid(word + "1") == word + "1"
+    for pid in (word, word + "_"):
+        nodes = [Node("a", "actor", "A", "", "all", "S", 1), Node(pid, "system", "B", "", "all", "S", 2)]
+        edges = [Edge("a", pid, "go", "", "", "all", "S", 3, order="1")]
+        d = Diagram("sequence", nodes, edges, [], Path("d.md"))
+        text = to_sequence_mermaid(d, "tech")
+        assert f"participant {pid}_ as B" in text
+        view = read_sequence_reference(text)
+        assert [n.zid for n in view.nodes] == ["a", pid] and [(e.src, e.dst) for e in view.edges] == [("a", pid)]
+    if "_" not in word:  # a hyphenated id whose first part is the word is escaped
+        assert sequence_mid(f"{word}-db").startswith("_")

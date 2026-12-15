@@ -21,7 +21,7 @@ _ELEMENTS = ("node", "edge", "group")
 # Model fields a change may rewrite (written to the columns the type maps them to); every other cell of an existing
 # row keeps its original text.
 # `tech` is written only for a type that maps it to a column (c4-container's Technology).
-_EDITED = {"node": ("name", "group", "tech"), "group": ("name", "parent", "kind"),
+_EDITED = {"node": ("name", "group", "tech", "kind"), "group": ("name", "parent", "kind"),
            "edge": ("src", "dst", "label", "data", "personal", "tech")}
 
 

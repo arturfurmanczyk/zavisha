@@ -390,7 +390,8 @@ def _unimported(art: Artifact, root: Path, files: dict[Path, str]) -> list[Path]
                         references.append(same_form(reader(text)))
                 except Exception:  # noqa: BLE001 - an unreadable reference is skipped
                     pass
-            if references and not any(same_content(same_form(existing), ref) for ref in references):
+            if references and not any(same_content(same_form(existing), ref, diagram_type=hd.diagram.type)
+                                      for ref in references):
                 refused.append(drawio)
     return refused
 
@@ -488,14 +489,15 @@ def checked_and_drawn(art: Artifact, root: Path,
 
 # --- the check ---------------------------------------------------------------------------------------
 
-def _drawio_current(path: Path, expected: str, ordered: bool = False) -> bool:
+def _drawio_current(path: Path, expected: str, ordered: bool = False, diagram_type: str = "") -> bool:
     """Same content as `expected` (positions are free; with `ordered`, a sequence diagram's, the message order is
-    content) and the same host marker (on `<mxfile>` or on the page)."""
+    content; with `diagram_type`, a box redrawn in a shape that names another kind is content) and the same host
+    marker (on `<mxfile>` or on the page)."""
     existing = _read_lf(path)
     if existing is None:
         return False
     try:
-        if not same_content(read_drawio(existing), read_drawio(expected), ordered):
+        if not same_content(read_drawio(existing), read_drawio(expected), ordered, diagram_type):
             return False
         return drawio_marker(existing) == drawio_marker(expected)
     except Exception:  # noqa: BLE001 - a hand-edited file may break the reader in any way: it is stale
@@ -523,11 +525,12 @@ def section_current(art: Artifact, root: Path) -> list[CheckResult]:
         return [_result(SECTION_CHECK, CheckStatus.UNVERIFIED, kept, art.path)]
     stale = []
     diagrams = adapter_for(art).diagrams(art, root)
-    ordered = {hd.files_base.with_name(f"{hd.files_base.name}{suffix}.drawio") for hd in diagrams
-               if SCHEMAS[hd.diagram.type].ordered_edges for _, suffix in _views(hd)}
+    types = {hd.files_base.with_name(f"{hd.files_base.name}{suffix}.drawio"): hd.diagram.type for hd in diagrams
+             for _, suffix in _views(hd)}
     for p, content in files.items():
         if p.suffix == ".drawio":
-            if not _drawio_current(p, content, p in ordered):
+            dtype = types.get(p, "")
+            if not _drawio_current(p, content, bool(dtype) and SCHEMAS[dtype].ordered_edges, dtype):
                 stale.append(p.name)
         elif _read_lf(p) != content:
             stale.append(p.name)

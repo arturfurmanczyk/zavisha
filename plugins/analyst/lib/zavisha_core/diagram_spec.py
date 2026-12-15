@@ -393,7 +393,7 @@ def _unimported(path: Path, root: Path, text: str, plain: dict[Path, str], diagr
                 pass
         if target in plain:
             references.append(read_drawio(plain[target]))
-        if references and not any(same_content(existing, ref, ordered) for ref in references):
+        if references and not any(same_content(existing, ref, ordered, diagram_type) for ref in references):
             refused.append(audience)
     return refused
 
@@ -473,7 +473,7 @@ def _rendered(art: Artifact) -> list[CheckResult]:
         view_now = _read_view(p) if existing is not None else None
         if view_now is None:
             stale.append(p.name)
-        elif not same_content(view_now, read_drawio(content), ordered):
+        elif not same_content(view_now, read_drawio(content), ordered, diagram_type):
             edited.append(p.name)
     if new_text != text:
         stale.append("the diagram section")

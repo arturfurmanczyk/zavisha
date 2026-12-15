@@ -94,10 +94,10 @@ def test_colours_are_not_content():
 
 def test_removed_element_loses_its_colour():
     model = sample()
-    edited = recolour(to_drawio(model, "tech"), {"t": {"fillColor": "#dae8fc"}})
+    edited = recolour(to_drawio(model, "tech"), {"t": {"fillColor": "#e1d5e7"}})
     smaller = d([x for x in model.nodes if x.id != "t"], [x for x in model.edges if x.src != "t"], model.groups)
     out = to_drawio(smaller, "tech", read_drawio(edited))
-    assert "#dae8fc" not in out
+    assert "#e1d5e7" not in out
 
 
 def seq():

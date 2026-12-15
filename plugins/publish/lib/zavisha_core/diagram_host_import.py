@@ -16,8 +16,9 @@ host diagram's model); `plan_host_difference` says, change by change, where the 
   register of diagram edits, `knowledge/diagrams/edits.md`;
 - a new box of a kind the host has a table for is a new row (the next free id, its other cells `TBD`,
   `Source: EDIT-NNN`); a box whose fact lives outside the host (a `SYS-` system, a glossary term) is listed;
-- any other change (a removed or reconnected edge, a moved box, a group change) has no host row to go to: listed,
-  never written. While any change is listed, the import is not recorded, so render keeps protecting the file.
+- any other change (a removed or reconnected edge, a moved box, a box redrawn as another kind, a group change) has
+  no host row to go to: listed, never written. While any change is listed, the import is not recorded, so render
+  keeps protecting the file.
 
 Files of a host whose diagrams are export only are refused (`refusal`): `PROC-NNN.*` (the flow table; `.bpmn`
 import comes later) and the interface `sequence`. Standard library only.

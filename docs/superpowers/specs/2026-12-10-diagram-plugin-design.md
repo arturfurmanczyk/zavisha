@@ -305,19 +305,20 @@ None of these blocks the current skills.
 
 - ~~Colours and fills set by hand in draw.io are lost on the next `render`: only positions, sizes and waypoints
   are kept (Ruling 1).~~ Done in 1.9.4 (`diagram` 0.3.4), see "Decided in 1.9.4" below.
-- A changed shape (for example a process redrawn as a cylinder) is treated as layout, so the node's kind in the
-  table is not updated; the user changes the kind in the table instead. Still open: the fix (a `change kind` line in
-  `diff`, applied after the click) changes the `/diagram:import` skill text, so it waits for the next paid
-  evaluation series of that skill (owner, 2026-12-14).
-- Reading a large `.drawio` is slow: about 4 s for 3000 dashed boxes, because group detection compares every
-  pair of boxes.
+- ~~A changed shape (for example a process redrawn as a cylinder) is treated as layout, so the node's kind in the
+  table is not updated; the user changes the kind in the table instead.~~ Done in 1.10.0 (`diagram` 0.4.0), see
+  "Decided in 1.10.0" below.
+- ~~Reading a large `.drawio` is slow: about 4 s for 3000 dashed boxes, because group detection compares every
+  pair of boxes.~~ Done in 1.9.5 (`diagram` 0.3.5): a grid over the page hands out only nearby boxes (about 0.1 s),
+  the same answer as a full comparison.
 - ~~`diagram_import.diff_view` is about 250 lines mixing groups, nodes, held rows and edges; split it into
   smaller steps before stage 3 touches it.~~ Done in stage 3 (release 1.9.0).
 - Smaller gaps from the reviews: ~~a `.drawio` with several pages is read from the first page only~~ (done in
   1.9.4); an edit of only the data part of a business edge label is read as a label change; ~~ids with `--` or a
   trailing `-` do not survive Mermaid (writer side)~~ (done in 1.9.3); ~~removals and renames are not recorded in
   `edits.md` (only new elements are)~~ (done in 1.9.4).
-- Still open from stage 1: the role colours of the owner's example (see the 1.4.0 "Known gaps").
+- ~~Still open from stage 1: the role colours of the owner's example (see the 1.4.0 "Known gaps").~~ Done in 1.9.5,
+  see "Decided in 1.9.5" below.
 
 Decided in 1.9.4 (owner, 2026-12-14, variant B: code only, no skill text, no evaluation series):
 
@@ -338,6 +339,38 @@ Decided in 1.9.4 (owner, 2026-12-14, variant B: code only, no skill text, no eva
 - **Every applied import change is in `edits.md`.** New elements get their `EDIT-NNN` first (numbers as before,
   the new rows cite them), then renames, moves, removals, relabels and reconnects, whose table rows keep their
   Source as the spec says.
+
+Decided in 1.9.5 (owner, 2026-12-14, from a sample shown before the code; code only, no skill text):
+
+- **Role colours.** Gate `#fff2cc`/`#d6b656`, human decision `#dae8fc`/`#6c8ebf`, external `#f5f5f5`/`#666666`,
+  result `#d5e8d4`/`#82b366` (draw.io's own fill and stroke pairs). There is no "gate" kind in the tables: the gate of
+  the owner's example was a group box, so a group of kind `group` is a gate (a `boundary` stays a dashed frame
+  without fill), and so is a process gateway. Human decision is `actor` and `person` and a process user task;
+  result is a `final` state and a process end event. The same colours in draw.io styles and Mermaid `classDef` /
+  `style` lines; Mermaid sequence diagrams have no classes.
+- **A hand colour still wins.** Each draw.io box records the kind it was drawn as (`zavisha_kind`), so the writer's
+  colours are those of that kind only: a role colour is not carried to a new kind, and a hand colour equal to another
+  kind's role colour is kept. Rejected: counting every role colour as the writer's (a box painted from draw.io's
+  palette would lose its colour on the next `render`).
+
+Decided in 1.10.0 (owner, 2026-12-15, variant A of the backlog session; skill text changed, paid evaluation series
+of `import` and `draw`):
+
+- **A shape that names a kind is a kind change.** In a `.drawio`, a box redrawn as a round box, a cylinder, with a
+  thick or double border, or as a plain rectangle gets `change kind node X: process → store` in `diff` when that
+  shape names another kind of the type (`shape_kinds`; a plain rectangle is the type's default kind). It is applied
+  after the click like any other change, edits `Kind` and is recorded in `edits.md`. The shape is read without its
+  colour, so a colour alone never changes the kind of an existing box (colours stay in the `.drawio`, 1.9.4); an
+  `external` box is drawn as a rectangle and is told from the default kind by its colour only, so it is never made
+  `external` by a shape. Two marks at once or another draw.io shape (an ellipse) name no kind and stay layout.
+- **Compared with the kind the box was drawn as.** The shape is compared with the one the writer drew for the
+  box's `zavisha_kind`, so a file not rendered again after a kind was changed in the table takes nothing back; a box
+  without the attribute (a file written before 1.9.5) is compared with the table. `diagram.rendered` reports such a
+  shape and `render` refuses to overwrite it until it is imported.
+- **Out of scope:** `.mmd` files (a Mermaid bracket shape is not clear: `((…))` is read as a rectangle), groups
+  (`boundary` and `group` differ by their dash), `domain-model` (one kind) and `sequence` (render only). Rejected:
+  taking the kind from a colour (a hand colour would change what an element is).
+- **The `c4-container` columns** are listed in the `draw` skill in the template's order.
 
 ### Backlog after stage 3
 
@@ -381,11 +414,17 @@ Done in 1.9.3 (`diagram` 0.3.3), checked with `mmdc` (mermaid 12.4) where Mermai
 
 Still open:
 
-- The column order of `c4-container` is not stated in the `draw` skill. Any change to `SKILL.md` needs a paid
-  evaluation series first.
-- State-machine and sequence Mermaid keywords other than the reserved-id lists were not swept with `mmdc` (only
-  the class and flowchart words and hyphenated ids were).
-- `bpmn.py` has its own Mermaid id writer (`_mid`), which was not checked against hyphenated keyword ids.
+- ~~The column order of `c4-container` is not stated in the `draw` skill.~~ Done in 1.10.0 (`diagram` 0.4.0): the
+  `draw` skill lists the three tables' columns in the template's order.
+
+Done in 1.9.5 (`diagram` 0.3.5), checked with `mmdc` (mermaid 12.4.1):
+
+- ~~State-machine and sequence Mermaid keywords other than the reserved-id lists were not swept with `mmdc`.~~
+  Every word of the two lexers was tried as an id: `accDescr`, `accTitle`, `click`, `default`, `href`, `scale` and
+  `stateDiagram` fail as a state id, `accDescr`, `accTitle`, `off`, `par_over` and `sequenceDiagram` as a participant
+  id; they get the reserved-id `_`. Words that pass but were listed before stay listed, so older files read the same.
+- ~~`bpmn.py` has its own Mermaid id writer (`_mid`), which was not checked against hyphenated keyword ids.~~ It uses
+  `diagram_mermaid.any_mid`: the flowchart writer's ids, and any other character escaped so step ids never meet.
 
 ## Risks
 

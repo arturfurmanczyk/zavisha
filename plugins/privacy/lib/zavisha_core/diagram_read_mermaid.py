@@ -292,6 +292,8 @@ def read_state_mermaid(text: str) -> ImportedView:
         return sid
 
     for number, line in _statements(text, lambda line: line in ("stateDiagram", "stateDiagram-v2"), "stateDiagram"):
+        if line.split(None, 1)[0] in ("classDef", "class", "style"):  # colours (a state of such an id is escaped)
+            continue
         if line == "}":
             if not stack:
                 raise ValueError(f"line {number}: '}}' without a 'state ... {{' block")
