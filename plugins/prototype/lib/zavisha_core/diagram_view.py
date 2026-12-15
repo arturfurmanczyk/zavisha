@@ -23,6 +23,9 @@ class ImportedNode:
     cell: str = field(default="", compare=False)  # draw.io cell id (names the element when it has no `zid`)
     colours: Colours = field(default=(), compare=False)  # colour keys of its draw.io style (layout, never content)
     drawn_as: str = field(default="", compare=False)  # the kind the writer drew it as (`zavisha_kind`); "" = unknown
+    # its draw.io shape without the colour (`diagram_read_drawio.shape_of`): round | cylinder | thick | double | rect,
+    # "" when unclear or not read from draw.io
+    shape: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -75,15 +78,24 @@ def edges_in_order(v: ImportedView) -> list[ImportedEdge]:
     return [e for _, e in sorted(enumerate(v.edges), key=y)]
 
 
-def same_content(a: ImportedView, b: ImportedView, ordered: bool = False) -> bool:
+def same_content(a: ImportedView, b: ImportedView, ordered: bool = False, diagram_type: str = "") -> bool:
     """Do two views show the same thing? Node keys, labels and groups; group keys, labels and parents; edge keys,
     ends and labels. Positions, sizes, waypoints, shapes, fills, dashes and draw.io cell ids are layout, as in
     `diff_view`, and are ignored; labels are compared as import would write them (spaces normalised, comment
     markers removed). With `ordered` (sequence diagrams) the edges are also compared in their vertical order
-    (`edges_in_order`): a message dragged above another is content, a message nudged within its place is not."""
+    (`edges_in_order`): a message dragged above another is content, a message nudged within its place is not.
+    With `diagram_type`, a draw.io box redrawn in a shape that names another kind than the one it was drawn as is
+    content too (`diagram_read_drawio.shape_kind`, as in `diff_view`); a box without `zavisha_kind` is not compared
+    so."""
+    def kind_of(n: ImportedNode) -> str:
+        if not diagram_type or not n.drawn_as:
+            return ""
+        from .diagram_read_drawio import shape_kind
+        return shape_kind(diagram_type, n.shape, n.drawn_as) or ""
+
     def content(v: ImportedView) -> tuple[list, list, list]:
         edges = [(e.zid or "", e.src, e.dst, _clean(e.label)) for e in (edges_in_order(v) if ordered else v.edges)]
-        return (sorted((key(n), _clean(n.label), n.group or "") for n in v.nodes),
+        return (sorted((key(n), _clean(n.label), n.group or "", kind_of(n)) for n in v.nodes),
                 sorted((key(g), _clean(g.label), g.parent or "") for g in v.groups),
                 edges if ordered else sorted(edges))
     return content(a) == content(b)

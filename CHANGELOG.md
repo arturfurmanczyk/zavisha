@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.10.0]
+
+The `diagram` plugin moves to 0.4.0 with the two backlog items that change skill text: a shape redrawn in draw.io is imported as a change of the box's kind (`/diagram:import`), and `/diagram:draw` lists the `c4-container` columns. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.10.0 and `prototype` to 0.1.7 because their vendored `lib/zavisha_core` was synced. The changed `import` and `draw` skills need a new evaluation series and the owner's attestation; the other skills can carry their attestations to the new versions on their existing series.
+
+### Added
+
+- `diagram.py diff` (and `/diagram:import`) reads a box of a `.drawio` redrawn in a shape that names another kind of the diagram's type as `change kind node X: process → store`: round (`actor`, `person`), cylinder (`store`, `database`), thick border (`initial`), double border (`final`) or a plain rectangle (the type's default kind). It counts in "Apply these N changes", is applied after the click (the `Kind` cell of that row; a rename or move of the same box goes into the same row) and is recorded in `knowledge/diagrams/edits.md`. The shape is compared with the one the box was drawn as (`zavisha_kind`), so a file not rendered again after a kind change in the table takes nothing back; a box of a file written before 1.9.5 is compared with the table. Not for `.mmd` files, groups, `domain-model` or `sequence`.
+
+### Changed
+
+- A colour alone never changes the kind of an existing box, and a shape that names no kind (an ellipse, two marks at once) stays layout. `layout only` no longer covers a shape that names another kind: `diagram.rendered` reports such a `.drawio` and `render` refuses to overwrite it (`diagram.render-unimported`) until it is imported, or with `--force`.
+- `/diagram:import` describes the `change kind` line, and "shapes" leaves its list of layout-only edits. `/diagram:draw` lists the `c4-container` columns in their order (`nodes`: `Id | Kind | Name | Group | Technology | Audience | Source`; `edges`: `From | To | Label | Data | Personal | Technology | Audience | Source`; `groups` as in `data-flow`).
+- The `import` eval case `valid` shows a `change kind` line among three changes and checks that it is shown unchanged.
+
+### Documentation
+
+- The design's backlogs after stage 2 and stage 3 mark both items done, with the decisions of 1.10.0; `docs/development.md` describes the shape as kind.
+
 ## [1.9.5]
 
 The `diagram` plugin moves to 0.3.5 with the remaining code items of the two backlogs of its design: the role colours of the owner's example (open since 1.4.0), faster reading of a large `.drawio`, the state-machine and sequence Mermaid words swept with `mmdc`, and `bpmn.py`'s own Mermaid id writer. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.9.5 and `prototype` to 0.1.6 because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.

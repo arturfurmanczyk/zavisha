@@ -360,7 +360,7 @@ def test_import_passes_the_count_it_showed():  # final review M6, M5, I2, I3
     assert re.search(r'diagram\.py" import \S+ --apply --expect N', flat)
     assert "the file changed since diff" in flat
     assert "comment markers removed" in flat
-    assert "shapes" in flat and "colours" in flat  # both are layout only
+    assert "a shape that names no other kind" in flat and "colours" in flat  # both are layout only (1.10.0)
     assert "when at least one change would be applied" in flat
 
 
@@ -546,3 +546,21 @@ def test_stage3_eval_graders():
         for dtype in ("c4-container", "state-machine", "domain-model"):
             assert dtype in card, (skill, dtype)
     assert "sequence" in _flat(EVALS / "draw" / "card.md")
+
+
+# --- 1.10.0: change kind (import) and c4-container columns (draw) ------------------------------------------------
+
+
+def test_import_describes_change_kind():
+    flat = _flat(IMPORT / "SKILL.md")
+    assert "`change kind node X: process \u2192 store`" in flat
+    assert "colour alone never changes the kind" in flat
+    layout = flat[flat.index("`layout only: no change to the tables` means"):]
+    layout = layout[:layout.index(".")]
+    assert "shapes" not in layout and "colours" in layout
+
+
+def test_draw_lists_c4_container_columns():
+    flat = _flat(DRAW / "SKILL.md")
+    assert "`nodes`: `Id | Kind | Name | Group | Technology | Audience | Source`" in flat
+    assert "`edges`: `From | To | Label | Data | Personal | Technology | Audience | Source`" in flat
