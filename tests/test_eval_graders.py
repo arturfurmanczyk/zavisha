@@ -202,3 +202,40 @@ def test_changed_deterministic_graders_are_graded_again(tmp_path):
     sc3 = SuiteCase("p", "s", EvalCase("c", "valid", [], "q", sc2.case.graders + [{"name": "j", "type": "llm",
                                                                                   "criteria": "x"}]))
     assert grade_series_deterministic(tmp_path, {"p/s/c": sc3}) == 0
+
+
+def _det_file(tmp_path, n=1):
+    return tmp_path / "grades" / "deterministic" / (RunKey("p", "s", "c", "with", n).custom_id + ".json")
+
+
+@needs_node
+def test_replaced_answer_is_graded_again(tmp_path):
+    """A run whose answer was replaced (a native case run again) is graded again although the graders did not
+    change: the grade file records the digest of the answer it graded."""
+    sc = SuiteCase("p", "s", EvalCase("c", "valid", [], "q", [{"name": "r", "type": "regex", "pattern": "ok"}]))
+    save_record(tmp_path, rec(text="ok"))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 1
+    assert json.loads(_det_file(tmp_path).read_text(encoding="utf-8"))["answer_sha"]
+    save_record(tmp_path, rec(text="not good"))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 1
+    assert json.loads(_det_file(tmp_path).read_text(encoding="utf-8"))["results"][0]["status"] == "failed"
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 0
+
+
+@needs_node
+def test_legacy_grade_file_counts_unless_the_answer_is_newer(tmp_path):
+    """A grade file written before answer digests existed still counts (old series stay readable) unless its run
+    record was written after it (the answer was replaced since)."""
+    import os
+    sc = SuiteCase("p", "s", EvalCase("c", "valid", [], "q", [{"name": "r", "type": "regex", "pattern": "ok"}]))
+    record = save_record(tmp_path, rec(text="ok"))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 1
+    f = _det_file(tmp_path)
+    data = json.loads(f.read_text(encoding="utf-8"))
+    del data["answer_sha"]
+    f.write_text(json.dumps(data), encoding="utf-8")
+    os.utime(record, (1_000_000, 1_000_000))
+    os.utime(f, (2_000_000, 2_000_000))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 0
+    os.utime(record, (3_000_000, 3_000_000))
+    assert grade_series_deterministic(tmp_path, {"p/s/c": sc}) == 1

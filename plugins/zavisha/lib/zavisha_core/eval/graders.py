@@ -23,7 +23,8 @@ from typing import Literal
 
 from ..child_env import node_env
 from ..spec_engine import run_bounded
-from .suite import RunRecord, SuiteCase, _atomic_write, load_records, series_both_arms
+from .suite import (RunRecord, SuiteCase, _atomic_write, answer_sha, legacy_current, load_records,
+                    record_written_at, series_both_arms)
 
 run = run_bounded  # tests replace this hook
 
@@ -216,6 +217,22 @@ def _stored_digest(path: Path) -> str | None:
     return data.get("graders_digest") if isinstance(data, dict) else None
 
 
+def _det_current(series_dir: Path, rec: RunRecord, digest: str) -> bool:
+    """The run's deterministic grade file was made with these grader definitions and on this answer (its
+    `answer_sha`; a file from before answer digests counts unless the run's record was written after it)."""
+    path = series_dir / "grades" / "deterministic" / f"{rec.key.custom_id}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        given_at = path.stat().st_mtime
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict) or data.get("graders_digest") != digest:
+        return False
+    if data.get("answer_sha") is not None:
+        return data["answer_sha"] == answer_sha(rec.last_message)
+    return legacy_current(given_at, record_written_at(series_dir, rec.key.custom_id))
+
+
 def _runner_results(series_dir: Path, custom_id: str) -> dict[str, dict]:
     """grader name -> result row the native runner reported (grades/native/<custom_id>.json); {} when absent."""
     try:
@@ -247,7 +264,7 @@ def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
         if rec.status != "done" or sc is None or (native and not rec.last_message):
             continue
         digest = current_det_digest(sc, k.arm, both_arms)
-        if _stored_digest(series_dir / "grades" / "deterministic" / f"{k.custom_id}.json") == digest:
+        if _det_current(series_dir, rec, digest):
             continue
         pending.append((rec, _det_graders(sc, k.arm, both_arms), digest))
     regex_items: list[tuple[str, dict, object]] = []
@@ -282,6 +299,7 @@ def grade_series_deterministic(series_dir: Path, cases: dict[str, SuiteCase], *,
                 continue
             rows.append({**asdict(r), **({"indicator": True} if indicator else {})})
         path = series_dir / "grades" / "deterministic" / f"{rec.key.custom_id}.json"
-        _atomic_write(path, json.dumps({"run": rec.key.id, "graders_digest": digest, "results": rows},
+        _atomic_write(path, json.dumps({"run": rec.key.id, "graders_digest": digest,
+                                        "answer_sha": answer_sha(rec.last_message), "results": rows},
                                        ensure_ascii=False, indent=2) + "\n")
     return len(pending)
