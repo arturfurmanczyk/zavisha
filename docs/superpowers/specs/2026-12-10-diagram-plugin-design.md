@@ -297,10 +297,9 @@ None of these blocks the current skills.
 
 - ~~Colours and fills set by hand in draw.io are lost on the next `render`: only positions, sizes and waypoints
   are kept (Ruling 1).~~ Done in 1.9.4 (`diagram` 0.3.4), see "Decided in 1.9.4" below.
-- A changed shape (for example a process redrawn as a cylinder) is treated as layout, so the node's kind in the
-  table is not updated; the user changes the kind in the table instead. Still open: the fix (a `change kind` line in
-  `diff`, applied after the click) changes the `/diagram:import` skill text, so it waits for the next paid
-  evaluation series of that skill (owner, 2026-12-14).
+- ~~A changed shape (for example a process redrawn as a cylinder) is treated as layout, so the node's kind in the
+  table is not updated; the user changes the kind in the table instead.~~ Done in 1.10.0 (`diagram` 0.4.0), see
+  "Decided in 1.10.0" below.
 - ~~Reading a large `.drawio` is slow: about 4 s for 3000 dashed boxes, because group detection compares every
   pair of boxes.~~ Done in 1.9.5 (`diagram` 0.3.5): a grid over the page hands out only nearby boxes (about 0.1 s),
   the same answer as a full comparison.
@@ -346,6 +345,25 @@ Decided in 1.9.5 (owner, 2026-12-14, from a sample shown before the code; code o
   kind's role colour is kept. Rejected: counting every role colour as the writer's (a box painted from draw.io's
   palette would lose its colour on the next `render`).
 
+Decided in 1.10.0 (owner, 2026-12-15, variant A of the backlog session; skill text changed, paid evaluation series
+of `import` and `draw`):
+
+- **A shape that names a kind is a kind change.** In a `.drawio`, a box redrawn as a round box, a cylinder, with a
+  thick or double border, or as a plain rectangle gets `change kind node X: process → store` in `diff` when that
+  shape names another kind of the type (`shape_kinds`; a plain rectangle is the type's default kind). It is applied
+  after the click like any other change, edits `Kind` and is recorded in `edits.md`. The shape is read without its
+  colour, so a colour alone never changes the kind of an existing box (colours stay in the `.drawio`, 1.9.4); an
+  `external` box is drawn as a rectangle and is told from the default kind by its colour only, so it is never made
+  `external` by a shape. Two marks at once or another draw.io shape (an ellipse) name no kind and stay layout.
+- **Compared with the kind the box was drawn as.** The shape is compared with the one the writer drew for the
+  box's `zavisha_kind`, so a file not rendered again after a kind was changed in the table takes nothing back; a box
+  without the attribute (a file written before 1.9.5) is compared with the table. `diagram.rendered` reports such a
+  shape and `render` refuses to overwrite it until it is imported.
+- **Out of scope:** `.mmd` files (a Mermaid bracket shape is not clear: `((…))` is read as a rectangle), groups
+  (`boundary` and `group` differ by their dash), `domain-model` (one kind) and `sequence` (render only). Rejected:
+  taking the kind from a colour (a hand colour would change what an element is).
+- **The `c4-container` columns** are listed in the `draw` skill in the template's order.
+
 ### Backlog after stage 3
 
 Found while building and reviewing stage 3 (release 1.9.0/1.9.1, `diagram` 0.3.1). Release 1.9.2 (`diagram`
@@ -388,8 +406,8 @@ Done in 1.9.3 (`diagram` 0.3.3), checked with `mmdc` (mermaid 12.4) where Mermai
 
 Still open:
 
-- The column order of `c4-container` is not stated in the `draw` skill. Any change to `SKILL.md` needs a paid
-  evaluation series first.
+- ~~The column order of `c4-container` is not stated in the `draw` skill.~~ Done in 1.10.0 (`diagram` 0.4.0): the
+  `draw` skill lists the three tables' columns in the template's order.
 
 Done in 1.9.5 (`diagram` 0.3.5), checked with `mmdc` (mermaid 12.4.1):
 
