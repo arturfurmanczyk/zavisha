@@ -1,6 +1,6 @@
 skill: trace
 plugin: zavisha
-version: 1.10.0
+version: 1.11.0
 skill_sha256: 3ac0160c5ebfc200a06e5c85b590b3472fa43e99f64e3aee921be39d5d070bfe
 report:
   series: v0130-problem-frame
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 1.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T07:30:08+00:00'
+decided_at: '2026-12-15T09:25:42+00:00'

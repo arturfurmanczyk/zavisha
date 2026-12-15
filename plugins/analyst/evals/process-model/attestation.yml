@@ -1,13 +1,13 @@
 skill: process-model
 plugin: analyst
-version: 1.10.0
-skill_sha256: b6208c732b63cd719e23d48d649e54e72a4066701ca0546648336791afc3c99d
+version: 1.11.0
+skill_sha256: 5fa6fed7d43db1f6f49f69c180e012e246ef552ea57dc85b859679d382cb576f
 report:
-  series: v0110-fix
-  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
-  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
+  series: v1101-diagram-sections
+  sha256: ab690eb183c7c0c938c0b192e16393abf46ccfab7b1a6843eeaaaa4a8f404647
+  git_commit: 102bf1d488d94ce2eda8f64a4241738cc2b43794
 pass_with: 1.0
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T07:30:01+00:00'
+decided_at: '2026-12-15T09:25:34+00:00'
