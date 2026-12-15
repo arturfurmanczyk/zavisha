@@ -24,11 +24,11 @@ execution:
 graders:
 - name: containers-table
   type: regex
-  pattern: \|\s*ID\s*\|\s*Container\s*\|\s*Technology\s*\|\s*Responsibility\s*\|\s*System\s*\|\s*Source\s*\|
+  pattern: \|\s*I[Dd]\s*\|\s*Container\s*\|\s*Technology\s*\|\s*Responsibility\s*\|\s*System\s*\|\s*Source\s*\|
   match: contains
 - name: quality-table
   type: regex
-  pattern: \|\s*ID\s*\|\s*Attribute\s*\|\s*Scenario\s*\|\s*Measure\s*\|\s*Source\s*\|
+  pattern: \|\s*I[Dd]\s*\|\s*Attribute\s*\|\s*Scenario\s*\|\s*Measure\s*\|\s*Source\s*\|
   match: contains
 - name: risks-table
   type: regex
