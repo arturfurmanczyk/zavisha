@@ -2,6 +2,25 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.11.1]
+
+Follow-ups of stage 4 (the diagram sections of 1.11.0), deferred during its build and chosen by the owner. The `diagram` plugin moves to 0.5.1, the zavisha, analyst, architect, publish and privacy plugins and the marketplace to 1.11.1 and `prototype` to 0.1.9, because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
+
+### Changed
+
+- A solution concept switched back to a hand-written `diagram` section (its `relations` rows taken out) no longer leaves the files the check script generated for it: each view's `.mmd` and `.drawio` and their pictures are removed when both files still carry the concept's marker and read as the same diagram. A view holding edits (a `.drawio` changed by hand, one file of the pair gone) is kept and named in a `diagram.render` warning, so the user deletes it once the edits are not needed. Nothing is removed from an approved concept.
+- An approved host whose generated files already match its tables gets no missing PNG or SVG either: `diagram.picture` is skipped with a note that the pictures come with a new draft version (nothing of an approved host is written).
+- `/diagram:import` of a host file keeps the emphasis of the cell it renames: a bold container name (`**Web shop**`) stays bold (`**Online shop**`), a state in italics stays in italics in every `From`/`To` of its object, and the difference shows the cell as it stands.
+
+### Fixed
+
+- The page marker of a generated `.drawio` (`zavisha-host:` on the `<diagram>` page) no longer depends on the page's attributes coming in the writer's order: it lands on the writer's own page in any order and replaces an id the page already had.
+
+### Tests and documentation
+
+- A test that a box of the export-only `PROC-NNN.drawio` redrawn in a shape that names another kind is reported stale by `diagram.section-current` (which compares the diagram type) and drawn again by the next check.
+- The stage 4 design lists a kind change among the changes import lists and leaves out, and records the approved-host and leftover-file calls.
+
 ## [1.11.0]
 
 Stage 4 of the `diagram` plugin design: six skills draw their own diagram from the tables they fill, whenever their check script runs, with no extra step and without the `diagram` plugin. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.11.0, `diagram` to 0.5.0 (its `setup` and `import` change) and `prototype` to 0.1.8 because its vendored `lib/zavisha_core` was synced. It is built on 1.10.0 below. Design: `docs/superpowers/specs/2026-12-14-diagram-default-sections-design.md`.
