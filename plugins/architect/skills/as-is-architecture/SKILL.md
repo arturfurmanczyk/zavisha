@@ -163,6 +163,9 @@ diagram is still drawn, but the warning holds back approval. Read its rows this 
   row for one integration.
 - `diagram.boundary-member` (failed): a boundary member that is not a system or data store of this file, or a member
   in two boundaries.
+- `diagram.render` (a warning) that the file is approved: an approved file is never redrawn, so nothing was
+  written and the diagram stays as it was approved. Tell the user that a new draft version redraws it; never
+  change `status` or `version` yourself.
 - `diagram.render-unimported`: a `.drawio` holds hand edits that are not in the tables yet; nothing was drawn. Offer
   `/diagram:import` for that file; never delete it yourself.
 

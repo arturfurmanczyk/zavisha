@@ -18,8 +18,8 @@ A generated section holds the same Mermaid as the files, so each of its blocks s
 A later host type adds an adapter class and one `register` call. An adapter may also define
 `checks(art, root) -> list[CheckResult]`: the host's own structural checks, run before the model checks; any FAILED
 result among them writes nothing. And `kept_section(art, root) -> str | None`: a reason to leave the host's
-hand-written section as it is (nothing drawn, nothing written; `diagram.section-current` reports the reason as a
-warning under every mode but `off`). And `drawn_despite`: model check ids whose failures do not stop the drawing
+hand-written section as it is (nothing drawn, nothing written but the removal of files it once generated, see
+`render_host`; `diagram.section-current` reports the reason as a warning under every mode but `off`). And `drawn_despite`: model check ids whose failures do not stop the drawing
 (still reported; under `required` they stop it as any other), and `reword(found, hd)`: the model findings in the
 host's own words. Standard library only; output is deterministic (LF, UTF-8, fixed order).
 """
@@ -158,13 +158,18 @@ def _marker(art: Artifact, root: Path, key: str) -> str:
     return f"{rel}#{key}"
 
 
+_ID_ATTR = re.compile(r"""\s+id=(?:"[^"]*"|'[^']*')""")
+
+
 def _mark_drawio(text: str, marker: str, audience: str) -> str:
     """The marker on `<mxfile>` and, as the page `id` (which draw.io keeps when it rebuilds `<mxfile>`), on the
     diagram's own page: the one the writer named `<audience> (generated from the tables...`, not a page of the user's
-    that render kept around it."""
+    that render kept around it. The page's attributes may come in any order; an id it already has is replaced."""
     text = text.replace("<mxfile>", f"<mxfile {HOST_MARKER}={quoteattr(marker)}>", 1)
-    own = re.compile(rf'<diagram (?=name="{re.escape(escape(audience))} \(generated from the tables)')
-    return own.sub(f"<diagram id={quoteattr(PAGE_MARKER + marker)} ", text, count=1)
+    own = re.compile(rf'<diagram\b(?=[^>]*\sname="{re.escape(escape(audience))} \(generated from the tables)'
+                     r'([^>]*)>')
+    page_id = f"<diagram id={quoteattr(PAGE_MARKER + marker)}"
+    return own.sub(lambda m: page_id + _ID_ATTR.sub("", m.group(1)) + ">", text, count=1)
 
 
 def importable(adapter: HostAdapter | None, hd: HostDiagram) -> bool:
@@ -427,6 +432,46 @@ def _unimported(art: Artifact, root: Path, files: dict[Path, str]) -> list[Path]
     return refused
 
 
+def _remove_leftovers(art: Artifact, root: Path) -> list[CheckResult]:
+    """While the adapter keeps a hand-written section (`kept_section`), the files the check script once generated
+    for this host draw nothing any more: remove each view's `.mmd` and `.drawio` (and their pictures) when both
+    still carry this host's marker and read as the same diagram, so no edit is lost. A view whose files do not
+    (an edited `.drawio`, one file of the pair gone) is kept and named in a warning: the user deletes it."""
+    removed: list[str] = []
+    left: list[str] = []
+    for hd in adapter_for(art).diagrams(art, root):
+        marker = _marker(art, root, hd.key)
+        schema = SCHEMAS[hd.diagram.type]
+        for _, suffix in _views(hd):
+            mmd = hd.files_base.with_name(f"{hd.files_base.name}{suffix}.mmd")
+            drawio = mmd.with_suffix(".drawio")
+            text_mmd, text_drawio = _read_lf(mmd), _read_lf(drawio)
+            ours = [p for p, t in ((mmd, text_mmd), (drawio, text_drawio)) if t is not None and (
+                t.startswith(f"%% {HOST_MARKER}: {marker}\n") if p.suffix == ".mmd" else drawio_marker(t) == marker)]
+            if not ours:
+                continue
+            try:
+                same = len(ours) == 2 and schema.read_mermaid is not None and same_content(
+                    schema.read_mermaid(text_mmd), read_drawio(text_drawio), schema.ordered_edges, hd.diagram.type)
+            except Exception:  # noqa: BLE001 - a hand-edited file may break a reader: it is kept
+                same = False
+            if not same:
+                left += [p.name for p in ours]
+                continue
+            for p in (mmd, drawio, *(mmd.with_suffix(f".{pic}") for pic in ("png", "svg"))):
+                if p.is_file():
+                    p.unlink()
+                    removed.append(p.name)
+    out = []
+    if removed:
+        out.append(_result("diagram.render", CheckStatus.PASSED, f"removed {', '.join(removed)}: generated from "
+                           "tables that draw nothing now", art.path))
+    if left:
+        out.append(_result("diagram.render", CheckStatus.UNVERIFIED, f"{', '.join(left)} were generated from the "
+                           "tables but hold edits; delete them when they are no longer needed", art.path))
+    return out
+
+
 def render_host(path: Path, root: Path) -> list[CheckResult]:
     """Write the generated files, the generated sections and the pictures of a host file. Nothing at all (no result
     either) under `diagrams.sections: off` or for a file that is not a host; nothing written when one of the
@@ -438,7 +483,9 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     pictures are missing. Nothing is written either when an importable `.drawio` holds edits never imported
     (`diagram.render-unimported`, FAILED under `required`, a warning under `suggested`), nor for an approved host
     (`status: approved`) whose file or generated files would change: `diagram.render` is a warning (UNVERIFIED) and
-    the redraw waits for a new draft version, so B1's `b1.version-bump` keeps passing."""
+    the redraw waits for a new draft version, so B1's `b1.version-bump` keeps passing. An approved host that is
+    current gets no missing pictures either (`diagram.picture` SKIPPED). While the adapter keeps a hand-written
+    section, the files it once generated are removed unless they hold edits (`_remove_leftovers`)."""
     path, root = Path(path), Path(root)
     mode = sections_mode(root)
     if mode == "off":
@@ -455,7 +502,8 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
         return results
     kept = _kept(art, root)
     if kept:
-        return results + [_result("diagram.render", CheckStatus.SKIPPED, kept, path)]
+        results.append(_result("diagram.render", CheckStatus.SKIPPED, kept, path))
+        return results if art.meta.get("status") == "approved" else results + _remove_leftovers(art, root)
     refused = _unimported(art, root, files)
     if refused:  # all or nothing for the host, as `render` of a standalone diagram: no file, no section, no picture
         bad = CheckStatus.FAILED if mode == "required" else CheckStatus.UNVERIFIED
@@ -485,7 +533,10 @@ def render_host(path: Path, root: Path) -> list[CheckResult]:
     ext = ".mmd" if renderer.name == MERMAID_CLI else ".drawio"
     jobs = [(src, src.with_suffix(f".{pic}")) for src in files if src.suffix == ext for pic in ("png", "svg")]
     jobs = [(src, out) for src, out in jobs if src in changed or not out.is_file()]
-    if jobs:
+    if jobs and art.meta.get("status") == "approved":  # nothing of an approved host is written, pictures included
+        results.append(_result("diagram.picture", CheckStatus.SKIPPED, f"{path.name} is approved: its missing "
+                               "pictures are exported with a new draft version", path))
+    elif jobs:
         results.append(_pictures(renderer, jobs))
     return results
 

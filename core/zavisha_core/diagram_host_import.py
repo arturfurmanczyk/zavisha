@@ -67,6 +67,23 @@ _EDGE_COLUMNS = {
     ("data-flow", "data-stores"): {"data": "Holds"},
 }
 _FLOW_COLUMNS = {"data": "Data", "personal": "Personal"}  # as-is: an integration's data lives in data-flows
+_EMPHASIS = re.compile(r"(\*\*|__|\*|_|`)(?=\S)(.+?)(?<=\S)\1")
+
+
+def _raw(row, column: str) -> str:
+    """A cell of `row` by header name (case-insensitive) as written, emphasis kept ("" when the column is missing)."""
+    header = [_plain(h).lower() for h in (row.header or [])]
+    i = header.index(column) if column in header else -1
+    return row.cells[i].strip() if 0 <= i < len(row.cells) else ""
+
+
+def _emphasised(raw: str, value: str) -> str:
+    """`value` wrapped in the emphasis (`**`, `*`, `__`, `_` or a backtick) that wraps the whole of `raw`, so a
+    rename keeps a bold or italic cell bold or italic; `value` as it is otherwise."""
+    m = _EMPHASIS.fullmatch(raw.strip())
+    return f"{m.group(1)}{value}{m.group(1)}" if m else value
+
+
 _NAME_COLUMNS = {"systems": "System", "data-stores": "Store", "containers": "Container", "actors": "Name",
                  "boundaries": "Name"}
 _THINGS = {"states": "state", "glossary": "concept", "systems": "system", "data-stores": "data store",
@@ -264,12 +281,12 @@ def _rename(p: _Plan, c: Change) -> HostEdit:
         return _listed(f"{c.detail}: not written; change the {ref.section} table by hand")
     cells: dict[str, str] = {}
     if old is None or new_name != (old.name or old.id) or not isinstance(c.row, Node):
-        cells[column] = new_name
+        cells[column] = _emphasised(_raw(row, column.lower()), new_name)
     if isinstance(c.row, Node) and old is not None and c.row.tech != old.tech:
         if ref.section != "containers":
             return _listed(f"{c.detail}: a {thing} has no Technology column; not written")
-        cells["Technology"] = c.row.tech
-    changes = ", ".join(f'{col} "{_cell(row, col.lower())}" → "{val}"' for col, val in cells.items())
+        cells["Technology"] = _emphasised(_raw(row, "technology"), c.row.tech)
+    changes = ", ".join(f'{col} "{_raw(row, col.lower())}" → "{val}"' for col, val in cells.items())
     return HostEdit(f"{thing} {ref.row_id} ({ref.section} row {ref.line}): {changes}", True, {ref.line: cells})
 
 
@@ -283,11 +300,12 @@ def _rename_state(p: _Plan, c: Change, old: str, new: str) -> HostEdit:
         if _cell(row, "object") != obj:
             continue
         for column in ("From", "To"):
-            raw = _cell(row, column.lower())
-            if " ".join(_FINAL.sub("", raw).split()).lower() != want:
+            raw = _raw(row, column.lower())
+            if " ".join(_FINAL.sub("", _plain(raw)).split()).lower() != want:
                 continue
             mark = _FINAL.search(raw)
-            value = f"{new} {mark.group(0)}" if mark else new
+            value = _emphasised(_FINAL.sub("", raw).strip(), new)
+            value = f"{value} {mark.group(0).strip()}" if mark else value
             cells.setdefault(line, {})[column] = value
             lines.append(f'\n    states row {line}: {column} "{raw}" → "{value}"')
     if not cells:

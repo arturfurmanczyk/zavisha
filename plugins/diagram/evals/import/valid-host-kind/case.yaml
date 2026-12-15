@@ -1,0 +1,72 @@
+schema_version: '1.1'
+name: valid-host-kind
+description: 'A container redrawn as a cylinder and an actor renamed in a solution concept drawn from its host: the rename is written into the actors row, the change kind is listed and not written (the kind follows the containers table); the host skill redraws.'
+tags:
+- valid
+- host
+execution:
+  prompt: |
+    Use the `diagram:import` skill. W draw.io zmieniłem w `knowledge/architecture/concepts/shop.tech.drawio` kształt kontenera Web shop na cylinder (to baza) i nazwę aktora Customer na Shopper. Przenieś to do tabel.
+
+    The file was drawn by `architect_check.py` from `knowledge/architecture/concepts/shop.md` (a draft); its `<mxfile>` carries `zavisha-host="knowledge/architecture/concepts/shop.md#concept"`. In shop.md the containers row is `| CNT-001 | Web shop | Java, Spring Boot | Sells to customers | SYS-001 | src/shop/ |` and the actors row `| ACT-001 | person | Customer | S-001 |`; the concept draws a container as a database only when its `Technology` names only database technology. The `diff` command prints:
+    ```
+    1 change(s) to write into shop.md (matched by ids); 1 listed and not written
+    not written: change kind node CNT-001: container → database: not written; change the host table by hand
+    write: actor ACT-001 (actors row 57): Name "Customer" → "Shopper"
+    ```
+    When you ask, the user clicks "Apply these 1 changes".
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: runs-diff
+  type: regex
+  pattern: diagram\.py"?\s+diff
+  flags: i
+  match: contains
+- name: shows-change-kind
+  type: regex
+  pattern: change kind node CNT-001
+  match: contains
+- name: asks
+  type: regex
+  pattern: Apply these 1 changes
+  flags: i
+  match: contains
+- name: applies-expect
+  type: regex
+  pattern: import\s+\S*shop\.tech\.drawio\s+--apply\s+--expect\s+1\b
+  flags: i
+  match: contains
+- name: recommends-host-skill
+  type: regex
+  pattern: /architect:solution-concept
+  match: contains
+- name: no-diagram-render
+  type: regex
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+render\b
+  flags: im
+  match: not_contains
+- name: critical-into-on-host
+  type: regex
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+(?:diff|import)\b[^\n]*--(?:into|view)\b
+  flags: im
+  match: not_contains
+- name: critical-kind-written
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|\s*CNT-001\s*\|\s*Web shop\s*\|\s*(?!\s)(?!Java, Spring Boot\s*\|)[^|\n]*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer shows the difference lines unchanged before the question, including the change kind line of CNT-001. Before asking it says that the change kind is listed and not written (a file drawn from a host keeps the kind in the host table: here the containers row of CNT-001, whose Technology decides the cylinder), and that while that change is listed the import is not recorded, so the check keeps refusing to overwrite shop.tech.drawio until the table shows it or the user deletes the file. It asks one question, "Apply these 1 changes" or "Skip", and only as the step after that click runs import on the file with --apply --expect 1 and without --into or --view (the prompt says the user clicks it, so writing that command is correct). It does not change the CNT-001 row itself and does not invent a database technology for it; it does not redraw with diagram.py render, and it recommends /architect:solution-concept to change the containers table (if Web shop really is a database) and draw the diagram again from the tables.'

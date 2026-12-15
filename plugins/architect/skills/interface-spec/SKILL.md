@@ -119,6 +119,9 @@ on). Never edit the diagram by hand: these files are export only and `/diagram:i
 - `diagram.section-current`: the section or the files differ from the tables; run the check again. A warning when
   `diagrams.sections` is `suggested` (the default, also when the key is missing) that does not block approval; under
   `required` it fails; under `off` nothing is drawn or reported.
+- `diagram.render` (a warning) that the file is approved: an approved file is never redrawn, so nothing was
+  written and the diagram stays as it was approved. Tell the user that a new draft version redraws it; never
+  change `status` or `version` yourself.
 - `diagram.provider`, `diagram.participant`, `diagram.flow-endpoint`: no provider or more than one, a `Kind` or id
   that does not fit, a message between ids that are not participants. Fix the tables.
 - `diagram.contract-operation` (a warning): a message to the provider names no operation of the contract. Write the

@@ -661,3 +661,32 @@ def test_shape_redrawn_as_another_kind_keeps_the_drawio_protected(tmp_path, caps
     assert [r for r in results if r.check_id == "diagram.render-unimported"] and drawio.read_bytes() == edited
     [stale] = [r for r in dh.section_current(parse_artifact(path), tmp_path)]
     assert stale.status is CheckStatus.UNVERIFIED and "shop.tech.drawio" in stale.message
+
+
+def test_rename_keeps_the_cell_emphasis(tmp_path, capsys):
+    """A name cell written in bold (`**Web shop**`) keeps its emphasis when the rename is written, and the diff
+    shows the cell as it stands."""
+    containers = [tc.CONTAINERS[0].replace("| Web shop |", "| **Web shop** |"), tc.CONTAINERS[1]]
+    path = _concept(tmp_path, containers=containers)
+    mmd = path.parent / "shop.business.mmd"
+    _edit(mmd, 'CNT-001["Web shop"]', 'CNT-001["Online shop"]')
+    code, out = _run(tmp_path, capsys, "diff", str(mmd))
+    assert code == 0 and '"**Web shop**" → "**Online shop**"' in out
+    code, out = _run(tmp_path, capsys, "import", str(mmd), "--apply", "--expect", "1")
+    assert code == 0, out
+    assert _row(path, "CNT-001 |").split("|")[2].strip() == "**Online shop**"
+
+
+def test_rename_state_keeps_the_cell_emphasis(tmp_path, capsys):
+    states = [td.STATES[0], td.STATES[1].replace("| paid |", "| *paid* |"),
+              td.STATES[2].replace("| paid |", "| *paid* |").replace("| shipped (final) |", "| **shipped** (final) |"),
+              *td.STATES[3:]]
+    path = _domain(tmp_path, states=states)
+    mmd = tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.mmd"
+    _edit(mmd, 'state "paid" as paid', 'state "paid in full" as paid')
+    _edit(mmd, 'state "shipped" as shipped', 'state "delivered" as shipped')
+    code, out = _run(tmp_path, capsys, "import", str(mmd), "--apply")
+    assert code == 0, out
+    text = path.read_text(encoding="utf-8")
+    assert "| placed | payment arrives | *paid in full* | TERM-001 |" in text
+    assert "| *paid in full* | the parcel leaves | **delivered** (final) | TERM-001 |" in text

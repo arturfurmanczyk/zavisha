@@ -13,7 +13,7 @@ from zavisha_core.eval.cases import EvalCase
 from zavisha_core.eval.judges import (ClaudeBatchJudge, CodexJudge, JudgeItem, JudgePaused, OllamaJudge,
                                       _vote_id, collect_items, criteria_sha, grade_series, judge_prompt,
                                       parse_verdict)
-from zavisha_core.eval.suite import RunKey, RunRecord, SuiteCase, save_record
+from zavisha_core.eval.suite import RunKey, RunRecord, SuiteCase, answer_sha, save_record
 from zavisha_core.ollama import OllamaError
 
 
@@ -311,7 +311,7 @@ def test_grade_series_skips_already_graded_and_samples_deterministically(tmp_pat
     data = json.loads((tmp_path / "one" / "grades" / "fake" / f"{capped.custom_id}.json").read_text(encoding="utf-8"))
     assert data["run"] == capped.id
     assert data["verdicts"]["q"] == {"verdict": "pass", "votes": ["pass"], "reason": "ok",
-                                     "criteria_sha": criteria_sha("Lists the terms.")}
+                                     "criteria_sha": criteria_sha("Lists the terms."), "answer_sha": answer_sha("partial")}
     without = RunKey("demo", "skill", "c1", "without", 1)
     data = json.loads((tmp_path / "one" / "grades" / "fake" / f"{without.custom_id}.json").read_text(encoding="utf-8"))
     assert set(data["verdicts"]) == {"q"} and data["usage"]["output"] == 2
@@ -433,3 +433,62 @@ def test_parse_verdict_still_rejects_prose_without_a_valid_trailing_object():
                 'Reasoning.\n{"verdict": "pass", "reason": "x"',         # truncated
                 'Reasoning.\n["pass"]'):
         assert parse_verdict(bad)[0] == "error", bad
+
+
+def test_batch_votes_of_another_answer_are_not_reused(tmp_path):
+    """A vote counts only for the answer it judged: a run whose answer was replaced is asked again."""
+    ok = '{"verdict": "pass", "reason": "r"}'
+    client = FakeBatchClient({_vote_id("r1__q", v): [succeeded([{"type": "text", "text": ok}])] * 2 for v in (1, 2, 3)})
+    judge = ClaudeBatchJudge(client, votes=3, poll_s=0, sleep=lambda s: None)
+    judge.bind(tmp_path)
+    judge.grade([JudgeItem("r1__q", "crit", "old answer")])
+    assert judge.votes_to_send([JudgeItem("r1__q", "crit", "old answer")]) == []
+    new = JudgeItem("r1__q", "crit", "new answer")
+    assert len(judge.votes_to_send([new])) == 3
+    assert judge.grade([new])["r1__q"].verdict == "pass" and len(client.created) == 2
+
+
+def test_legacy_votes_count_unless_the_answer_was_written_after_the_round(tmp_path):
+    """A round from before answer digests existed: its votes still count (no new cost for an old series) unless
+    the item's answer was written after the round was submitted."""
+    from datetime import datetime
+    item = JudgeItem("r1__q", "crit", "answer")
+    ok = '{"verdict": "pass", "reason": "r"}'
+    client = FakeBatchClient({_vote_id("r1__q", v): [succeeded([{"type": "text", "text": ok}])] * 2 for v in (1, 2, 3)})
+    judge = ClaudeBatchJudge(client, votes=3, poll_s=0, sleep=lambda s: None)
+    judge.bind(tmp_path)
+    judge.grade([item])
+    path = tmp_path / "judge_rounds" / "1.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.pop("answer_sha")
+    path.write_text(json.dumps(data), encoding="utf-8")
+    submitted = datetime.fromisoformat(data["submitted_at"]).timestamp()
+    assert judge.votes_to_send([JudgeItem("r1__q", "crit", "other", written_at=submitted - 60)]) == []
+    assert judge.votes_to_send([JudgeItem("r1__q", "crit", "answer")]) == []
+    assert len(judge.votes_to_send([JudgeItem("r1__q", "crit", "other", written_at=submitted + 60)])) == 3
+
+
+def test_grade_series_judges_a_replaced_answer_again(tmp_path):
+    """A record saved again with another answer (a native case run again) loses its final verdicts: its llm
+    graders are judged again, the others are not."""
+    import os
+    cases = _series(tmp_path)
+    judge = RecordingJudge()
+    grade_series(tmp_path, judge, cases=cases)
+    assert grade_series(tmp_path, judge, cases=cases).graded == 0
+    key = RunKey("demo", "skill", "c1", "with", 1)
+    save_record(tmp_path, RunRecord(key, "batch", "m", "done", 1, "end_turn", "a new answer", [], [], {}, 0.0, None))
+    again = grade_series(tmp_path, judge, cases=cases)
+    assert again.graded == 1 and judge.seen[-1] == [f"{key.custom_id}__q"]
+    # a legacy grade file (no answer digest) is kept unless the record is newer than it
+    grade = tmp_path / "grades" / "fake" / f"{key.custom_id}.json"
+    data = json.loads(grade.read_text(encoding="utf-8"))
+    for v in data["verdicts"].values():
+        v.pop("answer_sha")
+    grade.write_text(json.dumps(data), encoding="utf-8")
+    record = tmp_path / "runs" / f"{key.custom_id}.json"
+    os.utime(record, (1_000_000, 1_000_000))
+    os.utime(grade, (2_000_000, 2_000_000))
+    assert grade_series(tmp_path, judge, cases=cases).graded == 0
+    os.utime(record, (3_000_000, 3_000_000))
+    assert grade_series(tmp_path, judge, cases=cases).graded == 1
