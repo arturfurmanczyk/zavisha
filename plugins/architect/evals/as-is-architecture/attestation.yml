@@ -1,13 +1,13 @@
 skill: as-is-architecture
 plugin: architect
-version: 1.11.0
-skill_sha256: 918c35ad6639452ed4896240aa870045fd196d7a552a70da55e52e5e915ba619
+version: 1.13.0
+skill_sha256: d0ce4993a25c151883439f03ab66c1d7b492d092bc1dafa68d4c772731441d33
 report:
-  series: v1100-diagram-sections
-  sha256: fcd4a3d1dd76ee9db773b0decfabda536e08e20fd7a798d8551dbbdc1e069084
-  git_commit: 408b1df26554efe98111916cc3fb1bcb5bbe946b
+  series: v1111-diagram-minors
+  sha256: 0a5a2bb389c2e5871f97c4dde77f27072e55b3b29396b815cfc7f8f848cbb7cf
+  git_commit: d5005552d3eac3bb77103e88dd04a4fe9ed5edef
 pass_with: 0.9166666666666666
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T09:25:36+00:00'
+decided_at: '2026-12-15T18:48:49+00:00'
