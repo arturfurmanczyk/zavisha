@@ -1,13 +1,13 @@
 skill: interface-spec
 plugin: architect
-version: 1.9.4
-skill_sha256: 0d91cc069a5457a840c3d0ca4fa60a22eb53740460f5fbd0a8464615c781dd50
+version: 1.10.0
+skill_sha256: 3220b168b37bf91baf5d9a80ae15f1cb745889fc56e64d5141a1df53c139d4d6
 report:
-  series: v0110-fix
-  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
-  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
+  series: v1100-diagram-sections
+  sha256: fcd4a3d1dd76ee9db773b0decfabda536e08e20fd7a798d8551dbbdc1e069084
+  git_commit: 408b1df26554efe98111916cc3fb1bcb5bbe946b
 pass_with: 1.0
-pass_without: 0.3333333333333333
+pass_without: 0.4166666666666667
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-14T17:32:25+00:00'
+decided_at: '2026-12-15T08:27:30+00:00'

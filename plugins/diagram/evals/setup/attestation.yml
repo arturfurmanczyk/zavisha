@@ -1,13 +1,13 @@
 skill: setup
 plugin: diagram
-version: 0.3.4
-skill_sha256: 4f9356ed7e20e88a300ca9dd24a8eee1bf98b1d601f871e33bb7bd740ef29d60
+version: 0.4.0
+skill_sha256: cd6bdc20131aa77c881a4118af45853b054bc839a50c2dce217988d28c8610d3
 report:
-  series: v141-diagram
-  sha256: 08408a26421665932c5099cfa60f24c7b6864e6c73869d701013eb561f8305b2
-  git_commit: 6d6f03d21a25c05e329e19aa90aef2f631af2702
-pass_with: 1.0
-pass_without: 0.25
+  series: v1100-diagram-sections
+  sha256: fcd4a3d1dd76ee9db773b0decfabda536e08e20fd7a798d8551dbbdc1e069084
+  git_commit: 408b1df26554efe98111916cc3fb1bcb5bbe946b
+pass_with: 0.8666666666666667
+pass_without: 0.4
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-14T17:32:26+00:00'
+decided_at: '2026-12-15T08:27:33+00:00'
