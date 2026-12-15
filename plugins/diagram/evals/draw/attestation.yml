@@ -1,13 +1,13 @@
 skill: draw
 plugin: diagram
-version: 0.3.5
-skill_sha256: 71ebaf9b44b0cab7e95df3246b091bde9ac184c02349cd4a69b03e1f6892187f
+version: 0.4.0
+skill_sha256: 10a152f672f427665cdd446cb3636053bce98ec30a31155b1b93ceb442c24d57
 report:
-  series: v190-diagram-r3
-  sha256: b1bc8a78235d2ef22a679b64fe903d63062278fbce702514a9767f5b6b471778
-  git_commit: 898bb2c5fffdc13da0941168798cc8af4cfb27a5
+  series: v1100-diagram
+  sha256: ad25910ea469ac9c2cdba3c7540003b659d774938bacf3a0adecc0efa6d2a105
+  git_commit: bc476e207a4860b60467760aee447c406c7a0871
 pass_with: 1.0
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T06:45:49+00:00'
+decided_at: '2026-12-15T07:30:03+00:00'

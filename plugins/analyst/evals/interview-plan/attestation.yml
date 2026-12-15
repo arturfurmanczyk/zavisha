@@ -1,6 +1,6 @@
 skill: interview-plan
 plugin: analyst
-version: 1.9.5
+version: 1.10.0
 skill_sha256: b4488aca9f8ff5d640d7acef56092670df3ac1b0920ead62bead5076b796ddd0
 report:
   series: v0170-gaps
@@ -10,4 +10,4 @@ pass_with: 0.9047619047619048
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T06:45:46+00:00'
+decided_at: '2026-12-15T07:30:00+00:00'
