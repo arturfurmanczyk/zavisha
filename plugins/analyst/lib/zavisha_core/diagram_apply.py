@@ -11,10 +11,12 @@ from .analysis_spec import REVIEW_DAYS, _result, _set_meta
 from .approval import bump_minor
 from .artifact import Artifact, parse_artifact
 from .chain import _atomic_write, _cell
+from .config import project_language
 from .diagram_diff import Difference
 from .diagram_model import DIAGRAM_TYPES, Node, parse_diagram
 from .diagram_table_write import _edit_tables, _ending, _NotApplied
 from .diagram_types import schema_for
+from .i18n import localize_template
 from .knowledge_checks import _body_start
 from .results import CheckResult, CheckStatus
 
@@ -58,7 +60,7 @@ def edits_register(root: Path, templates_dir: Path | None, today: date) -> tuple
         text = _decode(edits_path)
         return text, text
     if templates_dir is not None and (Path(templates_dir) / "edits.md").is_file():
-        return _set_meta(_decode(Path(templates_dir) / "edits.md"), {
+        return _set_meta(localize_template(_decode(Path(templates_dir) / "edits.md"), project_language(root)), {
             "date": today.isoformat(), "review_by": (today + timedelta(days=REVIEW_DAYS)).isoformat()}), None
     return None
 

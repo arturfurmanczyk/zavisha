@@ -13,6 +13,7 @@ from typing import Callable, Literal
 import yaml
 
 from .config import ConfigError, validate_config
+from .i18n import localize_template
 from .profiles import DEFAULT_TIERS
 from .results import CheckResult, CheckStatus
 
@@ -264,8 +265,9 @@ def plan_init(root: Path, config: dict, templates_dir: Path,
     md_block = _read(project / "claude-md-block.md")
     gi_block = _read(project / "gitignore-block.txt")
     changes = [_planned(root, ".zavisha/config.yml", lambda p: _new_or_skip(root, p, config_text))]
+    lang = str(config.get("language") or "en")
     for name in KNOWLEDGE_FILES:
-        text = _read(templates_dir / "knowledge" / f"{name}.md")
+        text = localize_template(_read(templates_dir / "knowledge" / f"{name}.md"), lang)
         changes.append(_planned(root, f"knowledge/{name}.md", lambda p, t=text: _new_or_skip(root, p, t)))
     changes.append(_planned(root, "CLAUDE.md", lambda p: _upsert_change(root, p, md_block, MD_BEGIN, MD_END)))
     changes.append(_planned(root, ".claude/settings.json", lambda p: _settings_change(root, p, team_plugins)))

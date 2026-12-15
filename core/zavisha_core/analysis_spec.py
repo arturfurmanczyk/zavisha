@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .artifact import Artifact
+from .config import project_language
+from .i18n import localize_template
 from .knowledge_checks import collect_ids, file_defined_ids
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
@@ -97,7 +99,7 @@ def _ensure_knowledge_file(root: Path, name: str, template_dir: Path, now: date)
     source = template_dir / name
     if not source.is_file():
         return [_result("analysis.knowledge", CheckStatus.FAILED, f"template {name} not found", source)]
-    text = _set_meta(_read(source), {"date": now.isoformat(),
+    text = _set_meta(localize_template(_read(source), project_language(root)), {"date": now.isoformat(),
                                      "review_by": (now + timedelta(days=REVIEW_DAYS)).isoformat()})
     _write(target, text)
     return [_result("analysis.knowledge", CheckStatus.PASSED, f"created knowledge/{name} from template", target)]
@@ -151,7 +153,7 @@ def create_artifact(root: Path, type_name: str, templates_dir: Path, now: date, 
     if not template.is_file():
         return path, [_result("analysis.create", CheckStatus.FAILED, f"template {template.name} not found", template)]
 
-    text = _set_meta(_read(template), {
+    text = _set_meta(localize_template(_read(template), project_language(root)), {
         "date": now.isoformat(), "review_by": (now + timedelta(days=REVIEW_DAYS)).isoformat(),
         "status": "draft", "ai_generated": "true", "owner": "TBD", "inputs": "[]",
         "chain_started": now.isoformat(),

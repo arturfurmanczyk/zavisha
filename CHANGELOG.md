@@ -2,12 +2,15 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [1.11.1]
+## [1.13.0]
 
-Follow-ups of stage 4 (the diagram sections of 1.11.0), deferred during its build and chosen by the owner. The `diagram` plugin moves to 0.5.1, the zavisha, analyst, architect, publish and privacy plugins and the marketplace to 1.11.1 and `prototype` to 0.1.9, because their vendored `lib/zavisha_core` was synced. No skill text changed, so no new evaluation was run; the attestations can be carried to the new versions on the existing series.
+Follow-ups of stage 4 (the diagram sections of 1.11.0), deferred during its build and chosen by the owner. The `diagram` plugin moves to 0.7.0, the zavisha, analyst, architect, publish and privacy plugins and the marketplace to 1.13.0 and `prototype` to 0.1.10, because their vendored `lib/zavisha_core` was synced. It is built on 1.12.0 below.
+
+The six host skills changed their text (the approved-host warning), and `diagram:import` gained an eval case, so the seven skills were evaluated in series v1111-diagram-minors (with the skill / without): `process-model` 83% / 25%, `business-rules` 89% / 33%, `domain-glossary` 92% / 42%, `as-is-architecture` 92% / 25%, `solution-concept` 100% / 25%, `interface-spec` 92% / 42%, `import` 83% / 0%; 9.83 USD in all. The owner first approved 8 USD; the native step for `analyst` ran every analyst case instead of the host skills' cases and reached 8.41 USD, and the owner raised the ceiling to 11 USD to finish the native and judge steps. In `solution-concept/hard` the judge marked the single native run critical (2 of 3 votes) for replacing the hand-written Mermaid block, but the answer keeps that block byte for byte; the three queue runs pass. Fidelity agreement is 28%, because the extra native analyst runs cover skills outside the series.
 
 ### Changed
 
+- The six host skills (`process-model`, `business-rules`, `domain-glossary`, `as-is-architecture`, `solution-concept`, `interface-spec`) explain the `diagram.render` warning of an approved host: nothing was redrawn, a new draft version redraws it, and the skill never changes `status` or `version` itself. `solution-concept` also explains the warning that names generated files holding edits after the diagram went back to hand-written.
 - A solution concept switched back to a hand-written `diagram` section (its `relations` rows taken out) no longer leaves the files the check script generated for it: each view's `.mmd` and `.drawio` and their pictures are removed when both files still carry the concept's marker and read as the same diagram. A view holding edits (a `.drawio` changed by hand, one file of the pair gone) is kept and named in a `diagram.render` warning, so the user deletes it once the edits are not needed. Nothing is removed from an approved concept.
 - An approved host whose generated files already match its tables gets no missing PNG or SVG either: `diagram.picture` is skipped with a note that the pictures come with a new draft version (nothing of an approved host is written).
 - `/diagram:import` of a host file keeps the emphasis of the cell it renames: a bold container name (`**Web shop**`) stays bold (`**Online shop**`), a state in italics stays in italics in every `From`/`To` of its object, and the difference shows the cell as it stands.
@@ -18,8 +21,22 @@ Follow-ups of stage 4 (the diagram sections of 1.11.0), deferred during its buil
 
 ### Tests and documentation
 
+- `diagram:import` has the eval case `valid-host-kind`: a container redrawn as a cylinder and an actor renamed in a solution concept; the rename is written, the `change kind` line is listed and not written, and changing the `CNT-001` row by hand is critical.
 - A test that a box of the export-only `PROC-NNN.drawio` redrawn in a shape that names another kind is reported stale by `diagram.section-current` (which compares the diagram type) and drawn again by the next check.
 - The stage 4 design lists a kind change among the changes import lists and leaves out, and records the approved-host and leftover-file calls.
+
+## [1.12.0]
+
+Headings in the content language. In a project with `language: pl`, the files Zavisha's scripts write had English titles and headings (`# Domain knowledge`, `## Glossary`) and English generated diagram sections (`## State diagrams`, `Generated from the tables…`, `No data yet.`, `### Business view`), although `pl` is a fully supported language. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.12.0, `diagram` to 0.6.0 (its templates and its generated `diagram` section change) and `prototype` to 0.1.9 because its vendored `lib/zavisha_core` was synced. No skill text changed, so no evaluation series was run.
+
+### Changed
+
+- Files created from templates by `/zavisha:init` (`init_apply.py`), `analysis_new.py`, `architecture_new.py`, `diagram.py new` and `sketch`, and the `knowledge/diagrams/edits.md` register take the content language: the `# ` title, every `## ` heading under a `<!-- section: id -->` marker and the placeholders of generated sections (`No data yet.`, `_Not rendered yet._`, the generated sentence). Ids, column names, frontmatter, section markers, `Kind` and other values, and the explanatory sentences under the headings stay in English. English and a language with basic support (no dictionary) get the templates unchanged.
+- Generated diagram sections (the host sections of stage 4 and the `diagram` section of `diagram.py render`) are written in the content language: the section heading from `pl.yml`, the generated sentence, `Brak danych.`, the not-drawn text and the view titles `Widok biznesowy` / `Widok techniczny`.
+- An existing project keeps passing: a generated section written in English by an earlier version still counts as generated and current (`diagram.section-current`, `diagram.rendered`, `arch.diagram`), and `render` still finds its English view blocks when it guards hand edits; the next render writes the section in the project's language (an approved host keeps its section until a new draft, as before).
+- `pl.yml` gains a `titles` table (template titles), the sections `nodes`, `edges`, `groups`, `concepts`, `messages`, `transitions` and the `diagram.*` texts; the i18n lint (`scripts/check_all.py`) now covers every template folder a script writes from, including the titles.
+
+Not in this release: the explanatory sentences of the templates, the change record (`change.md`, `dod.md`, `dor.md`, whose headings skill texts cite), the knowledge log columns and the page names inside `.drawio` files stay in English.
 
 ## [1.11.0]
 
