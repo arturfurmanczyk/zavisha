@@ -197,10 +197,11 @@ Branch on the `subagents:` value read at the start:
 
 Then branch on the `phased:` value (`true` for AI-First and AI-Assist):
 
-- `true` - work in phases that equal the stages. Write the checklists into the change directory, in the content
-  language: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" phase-files <change_dir>` (it writes
-  `dor.md` and `dod.md` and never overwrites them). Check Definition of Ready before each stage and Definition of Done
-  after it, and mark each item with its evidence. Do not start a stage whose Ready items are open. Three
+- `true` - work in phases that equal the stages. Check Definition of Ready before each stage and Definition of
+  Done after it: go through every item, mark it with its evidence and name the open ones. The checklists live
+  in the change directory as `dor.md` and `dod.md`; when they are missing, create them first in the content
+  language with `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" phase-files <change_dir>` (it never
+  overwrites them). Creating the files is not the check. Do not start a stage whose Ready items are open. Three
   human gates map to the stages: the initiation gate after explore, the scope gate after specify, the
   architecture gate after plan (when the way has no explore stage, the initiation gate comes before its
   first stage); stop at each and wait for the human's decision, even when the questions
