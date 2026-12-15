@@ -286,3 +286,21 @@ def test_polish_step_and_lane_render(tmp_path):
     mmd, drawio = _files(path)
     assert '"Księgowość"' in mmd.read_text(encoding="utf-8")
     assert {g.label for g in read_drawio(drawio.read_text(encoding="utf-8")).groups} == {"Dział obsługi", "Księgowość"}
+
+
+def test_shape_only_edit_of_export_only_drawio_is_stale(tmp_path):
+    """A task box of the export-only `PROC-NNN.drawio` redrawn as a cylinder (a shape that names another kind) is
+    content: the check reports the file stale (`section_current` passes the diagram type), and the next render draws
+    it again from the flow table (an export-only file is not protected)."""
+    path = _model(tmp_path)
+    assert not _failed(dh.render_host(path, tmp_path))
+    _, drawio = _files(path)
+    text = drawio.read_text(encoding="utf-8")
+    assert text.count('style="rounded=1;whiteSpace=wrap;"') == 1  # the one task box
+    drawio.write_text(text.replace('style="rounded=1;whiteSpace=wrap;"', 'style="shape=cylinder3;whiteSpace=wrap;"'),
+                      encoding="utf-8", newline="\n")
+    [stale] = _section_current(path, tmp_path)
+    assert stale.status is CheckStatus.UNVERIFIED and "PROC-001.drawio" in stale.message
+    assert not _failed(dh.render_host(path, tmp_path))
+    assert drawio.read_text(encoding="utf-8") == text
+    assert [r.status for r in _section_current(path, tmp_path)] == [CheckStatus.PASSED]
