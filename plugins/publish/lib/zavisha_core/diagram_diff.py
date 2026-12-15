@@ -1,8 +1,9 @@
 """The difference between an edited diagram file and the tables: `diff_view` compares an imported view with the
 `audience` view of the tables and lists the changes (pure; nothing is written); `describe` puts them in words.
 
-Matching is by `zavisha_id` when the file has any, else by unique labels. Positions, sizes, colours, waypoints and
-shapes are layout and never a change.
+Matching is by `zavisha_id` when the file has any, else by unique labels. Positions, sizes, colours and waypoints are
+layout and never a change; so is a shape, unless a box of a `.drawio` was redrawn in a shape that names another kind
+of the type (`diagram_read_drawio.shape_kind`): that is a `kind` change (`change kind node X: process → store`).
 """
 from __future__ import annotations
 
@@ -11,13 +12,13 @@ from dataclasses import dataclass, field, replace
 from .diagram_checks import boundary_path
 from .diagram_mermaid import _edge_label, node_lines, view
 from .diagram_model import Diagram, Edge, Group, Node
-from .diagram_read_drawio import _BREAKS
+from .diagram_read_drawio import _BREAKS, shape_kind
 from .diagram_rows import _slug, _unique, edge_keys, kind_for_shape
 from .diagram_types import DEFAULT_TYPE, multiplicity_sides, schema_for
 from .diagram_view import EMPTIED, ImportedEdge, ImportedGroup, ImportedNode, ImportedView, _clean, _emptied, \
     _marked, _norm, key
 
-ACTIONS = ("add", "remove", "rename", "move", "relabel", "reconnect", "ambiguous")
+ACTIONS = ("add", "remove", "rename", "move", "kind", "relabel", "reconnect", "ambiguous")
 
 
 @dataclass(frozen=True)
@@ -223,8 +224,13 @@ def _diff_nodes(st: _DiffState) -> None:
             name, extra = _norm(t.name or t.id), {}
         renamed = name != _norm(t.name or t.id) or bool(extra)
         moved = group is not None and group != old_group
+        # the shape is compared with the one the box was drawn with, so a file not rendered again after a kind was
+        # changed in the table never takes that change back; a box of an older file is compared with the table
+        drawn = f.drawn_as if f.drawn_as in schema_for(st.d.type).kinds else t.kind
+        shaped = shape_kind(st.d.type, f.shape, drawn)
+        kind = shaped if shaped and shaped != t.kind else t.kind
         row = replace(t, name=name if name != _norm(t.name or t.id) else t.name, group=group if moved else t.group,
-                      source="", **extra)
+                      kind=kind, source="", **extra)
         st.final_nodes[t.id] = row
         if renamed:
             old_text = " ".join(node_lines(v, t, st.audience))
@@ -234,6 +240,9 @@ def _diff_nodes(st: _DiffState) -> None:
         if moved:
             st.node_changes.append(Change("move", "node", t.id, f"move node {t.id}: {old_group or '(no group)'} "
                                           f"\u2192 {group or '(no group)'}", row))
+        if kind != t.kind:
+            st.node_changes.append(Change("kind", "node", t.id, f"change kind node {t.id}: {t.kind} \u2192 {kind}",
+                                          row))
     _new_nodes(st)
 
 
@@ -511,7 +520,8 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     """Changes that make the `audience` view of the tables show what `imported` shows (pure; nothing is written).
 
     Matching is by `zavisha_id` when the file has any, else by unique labels (Ruling 7). Only rows of the view are
-    compared (Ruling 3); positions, sizes, colours, waypoints and shapes of existing elements are layout."""
+    compared (Ruling 3); positions, sizes, colours, waypoints and shapes of existing elements are layout, except a
+    `.drawio` shape that names another kind (a `kind` change)."""
     v = view(d, audience)
     file_groups = {key(g): g for g in imported.groups}
     imported, dropped = drop_groups(d.type, imported)

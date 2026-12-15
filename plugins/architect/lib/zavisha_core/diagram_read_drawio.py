@@ -229,6 +229,47 @@ def _kind_hint(style: dict[str, str]) -> str:
     return "rect"
 
 
+_SHAPE_MARKS = (("arcSize", "50", "round"), ("shape", "cylinder3", "cylinder"), ("strokeWidth", "3", "thick"),
+                ("double", "1", "double"))
+_RECTANGLES = ("", "rect", "rectangle")
+
+
+def shape_of(style: str | dict[str, str]) -> str:
+    """The shape of a box that can name a kind, read without its colour: `round`, `cylinder`, `thick`, `double` or
+    `rect` (a plain or rounded rectangle); "" when it is unclear (two marks at once, or another draw.io shape such as
+    an ellipse), so that it names no kind."""
+    st = _style(style) if isinstance(style, str) else style
+    marks = [name for k, value, name in _SHAPE_MARKS if st.get(k) == value]
+    # a style name such as `ellipse;` (read as a key without a value), or a `shape=` other than a rectangle
+    other = any(v == "" and k not in COLOUR_KEYS for k, v in st.items()) \
+        or st.get("shape", "") not in (*_RECTANGLES, "cylinder3")
+    if other or len(marks) > 1:
+        return ""
+    return marks[0] if marks else "rect"
+
+
+def _drawn_shapes(diagram_type: str) -> dict[str, str]:
+    """kind -> the shape the writer draws it with (a kind without a style of its own: a rounded rectangle)."""
+    from .diagram_types import SCHEMAS
+    s = SCHEMAS[diagram_type]
+    return {kind: shape_of(s.drawio_styles.get(kind, "")) for kind in s.kinds}
+
+
+def shape_kind(diagram_type: str, shape: str, drawn_kind: str) -> str | None:
+    """The kind a box's shape names, when it was drawn as `drawn_kind` and its shape is now `shape`; None when the
+    shape is the one the writer drew for that kind, is unclear, or names no other kind of the type (a colour is never
+    a shape, so an `external` box is told by its rectangle). Types with one kind (`domain-model`) and the
+    render-only `sequence` never change a kind this way."""
+    from .diagram_types import SCHEMAS
+    s = SCHEMAS.get(diagram_type)
+    if s is None or not shape or s.fixed_kind or s.ordered_edges or drawn_kind not in s.kinds:
+        return None
+    if shape == _drawn_shapes(diagram_type)[drawn_kind]:
+        return None
+    kind = s.default_kind if shape == "rect" else s.shape_kinds.get(shape)
+    return kind if kind and kind != drawn_kind and kind in s.kinds else None
+
+
 COLOUR_KEYS = ("fillColor", "strokeColor", "fontColor", "gradientColor", "gradientDirection", "opacity", "fillOpacity",
                "strokeOpacity", "textOpacity", "labelBackgroundColor", "labelBorderColor", "swimlaneFillColor")
 
@@ -342,7 +383,7 @@ def read_drawio(text: str) -> ImportedView:
             view.groups.append(item)
         else:
             item = ImportedNode(c.zid, label, _kind_hint(c.style), enclosing(c), absolute[c.id], c.id,
-                                colours_of(c.style), c.drawn_as)
+                                colours_of(c.style), c.drawn_as, shape_of(c.style))
             view.nodes.append(item)
     for c in cells:
         if not c.edge:
