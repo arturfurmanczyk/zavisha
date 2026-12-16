@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 from datetime import date
@@ -287,6 +288,10 @@ def _change_record(root):
     record = new_change(root, "Due-soon reminder", "team", datetime(2026, 3, 1, 9, 0)) / "change.md"
     _edit(record, "owner: TBD", "owner: Ann")
     _edit(record, "sources: []", 'sources:\n  - "synthetic request"')
+    text = record.read_text(encoding="utf-8")
+    text = re.sub(r"^Problem: <[^\n]*>$", "Problem: reminders come too late (ASSUMPTION)", text, flags=re.M)
+    text = re.sub(r"^Goal: <[^\n]*>$", "Goal: fewer missed due dates (ASSUMPTION)", text, flags=re.M)
+    record.write_text(text, encoding="utf-8")
     return record
 
 
@@ -685,3 +690,74 @@ def test_b1_runs_diagram_checks(tmp_path):
     for targets in (None, [path]):
         results = run_b1(root, targets, None, today=TODAY)
         assert CheckStatus.FAILED in _status(results, "diagram.edge-endpoints"), targets
+
+
+# --- change.problem-goal -------------------------------------------------------------------------
+
+def _pg_record(tmp_path, way, lines):
+    from datetime import datetime
+
+    from zavisha_core.artifact import parse_artifact
+    from zavisha_core.changes import new_change
+    record = new_change(tmp_path, "Courier app", way, datetime(2026, 3, 1, 9, 0)) / "change.md"
+    text = record.read_text(encoding="utf-8")
+    if lines is None:
+        start = text.index("<!-- section: problem-and-goal -->")
+        text = text[:start] + text[text.index("<!-- section: way-and-why -->"):]
+    else:
+        for label, value in lines.items():
+            text = re.sub(rf"^{re.escape(label)} <[^\n]*>$", lambda _m: f"{label} {value}", text, flags=re.M)
+    record.write_text(text, encoding="utf-8")
+    return parse_artifact(record)
+
+
+def _pg(art):
+    from zavisha_core.changes import check_problem_goal
+    found = check_problem_goal(art)
+    assert [r.check_id for r in found] == ["change.problem-goal"], found
+    return found[0]
+
+
+def test_problem_goal_missing_section_skipped(tmp_path):
+    assert _pg(_pg_record(tmp_path, "team", None)).status is CheckStatus.SKIPPED
+
+
+def test_problem_goal_placeholder_failed(tmp_path):
+    assert _pg(_pg_record(tmp_path, "team", {})).status is CheckStatus.FAILED
+
+
+def test_problem_goal_team_assumption_passed(tmp_path):
+    art = _pg_record(tmp_path, "team", {"Problem:": "couriers report late (ASSUMPTION)",
+                                       "Goal:": "fewer calls (ASSUMPTION)"})
+    assert _pg(art).status is CheckStatus.PASSED
+
+
+def test_problem_goal_explore_without_ids_unverified(tmp_path):
+    lines = {"Problem:": "couriers report late (ASSUMPTION)", "Goal:": "fewer calls (ASSUMPTION)"}
+    assert _pg(_pg_record(tmp_path, "explore", lines)).status is CheckStatus.UNVERIFIED
+    lines["Stated solution:"] = "mobile app\n\nGo on without analysis: ROLE-001, 2026-12-16"
+    found = _pg(_pg_record(tmp_path / "b", "explore", lines))
+    assert found.status is CheckStatus.UNVERIFIED and "Go on without analysis" in found.message
+
+
+def test_problem_goal_full_with_goal_id_passed(tmp_path):
+    art = _pg_record(tmp_path, "full", {"Problem:": "PROB-003 couriers report late",
+                                       "Goal:": "GOAL-002 fewer calls about failed deliveries"})
+    assert _pg(art).status is CheckStatus.PASSED
+
+
+def test_problem_goal_reads_marked_labels(tmp_path):
+    art = _pg_record(tmp_path, "team", {})
+    body = art.path.read_text(encoding="utf-8")
+    body = re.sub(r"^Problem: <[^\n]*>$", "- **Problem:** late reports (ASSUMPTION)", body, flags=re.M)
+    body = re.sub(r"^Goal: <[^\n]*>$", "- **Goal:** fewer calls (ASSUMPTION)", body, flags=re.M)
+    art.path.write_text(body, encoding="utf-8")
+    from zavisha_core.artifact import parse_artifact
+    assert _pg(parse_artifact(art.path)).status is CheckStatus.PASSED
+
+
+def test_b1_reports_problem_goal_on_change_record(tmp_path):
+    root = _repo(tmp_path)
+    record = _change_record(root)
+    _edit(record, "Goal: fewer missed due dates (ASSUMPTION)", "Goal: <x>")
+    assert _status(run_b1(root, [record], None, today=TODAY), "change.problem-goal") == [CheckStatus.FAILED]

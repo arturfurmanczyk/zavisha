@@ -30,6 +30,7 @@ from typing import Callable, Iterable
 
 from .analysis_spec import artifact_type
 from .artifact import Artifact, parse_artifact, parse_text, required_sections, validate_metadata
+from .changes import check_problem_goal
 from .config import ConfigError, WorkshopConfig, load_config
 from .diagram_host import host_type, section_current
 from .judge import (Finding, Judge, UnavailableJudge, findings_to_results, get_judge, unavailable_reason,
@@ -574,7 +575,7 @@ def _record_checks(ctx: _Baseline, path: Path, lenient: bool) -> list[CheckResul
     """A change record (`.zavisha/changes/<dir>/change.md`): frontmatter fields and the version
     check only. It has no layer sections and no business rules to scan."""
     art = parse_artifact(path)
-    results = [] if isinstance(art, CheckResult) else validate_metadata(art)
+    results = [] if isinstance(art, CheckResult) else validate_metadata(art) + check_problem_goal(art)
     return results + [ctx.check(path, lenient=lenient)]
 
 
