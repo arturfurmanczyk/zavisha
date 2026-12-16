@@ -2,6 +2,21 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.16.0]
+
+Problem and goal before the solution. Clients often arrive with a solution ("we want a mobile app"); `/zavisha:start` chose the way of working and went on to explore and specify without saying whose problem the change solves or which goal it serves. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.16.0, `diagram` to 0.8.1 (its vendored `lib/zavisha_core` changes) and `prototype` to 0.1.12 (its copy of `change.md` and its vendored core change). It is built on 1.15.0 below.
+
+Evaluation: pending (series for `start` before release).
+
+### Changed
+
+- The change record (`change.md`) opens with a section `problem-and-goal` for every way, with the lines `Problem:` (whose pain, what it costs), `Goal:` (the change in the world and its measure) and `Stated solution:`, each citing a `PROB-`/`GOAL-` id, a source or `ASSUMPTION`. The heading and hint follow the content language; the line labels stay English. The prototype plugin's copy is identical.
+- `/zavisha:start` fills the section before any stage: it cites matching `PROB-`/`GOAL-` rows of `knowledge/`, otherwise asks at most three reversed questions (in `question_mode: defaults` it proposes the answers as `ASSUMPTION`), never writes a number the user or a source did not give, and never writes `PROB-`/`GOAL-` rows itself. For the `explore` and `full` ways it does not start the experiment's prototype or `specify` while the section cites no `PROB-`/`GOAL-` id: it offers `/analyst:problem-frame`, or records the user's decision as `Go on without analysis: <role>, <date>`.
+- New gate check `change.problem-goal` on change records: `skipped` for a record without the section (made before 1.16.0), `failed` while `Problem:` or `Goal:` is empty or a template placeholder, `unverified` for `explore`/`full` without a `PROB-`/`GOAL-` id (the message names a recorded decision to go on), `passed` otherwise.
+
+### Tests and documentation
+
+- New eval case `start/solution-first` and an updated skill card; tests for the section (English and Polish) and the check.
 ## [1.15.0]
 
 Goal questions in the interview plan. The course (lesson 3) warns that asking "what is the goal of the project?" outright tends to get a solution ("we want an app") or impatience; questions that reach the goal from the other side work better. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.15.0; `diagram` (0.8.0) and `prototype` (0.1.11) are unchanged. It is built on 1.14.0 below.
