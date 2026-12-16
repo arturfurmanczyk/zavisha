@@ -2,7 +2,7 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.14.0 (`diagram` 0.8.0: podpowiedzi szablonów, rekord zmiany i strony draw.io w języku treści)
+## Status: 1.15.0 (`interview-plan` zadaje pytania odwrócone o niepełny cel)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
