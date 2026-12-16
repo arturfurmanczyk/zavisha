@@ -61,6 +61,9 @@ Compare the artifact with the approved `knowledge/` and with the sources it cite
 - every requirement, criterion or claim against a source: does the source say it?
 - scope against `product.md#not-the-product`: a story or requirement about an excluded item is a
   `critical` finding that cites the `OUT-` id.
+- the first version against `product.md#first-version`: a `must` story or requirement about a capability
+  whose `Release` is `later` is a `major` finding that cites the `MVP-` id (not `critical`: a first-version
+  decision moves more often than an exclusion). A capability with no `MVP-` row is not a finding.
 
 ## 3. Write the findings
 

@@ -34,6 +34,7 @@ User stories, approved `knowledge/domain.md`, `knowledge/product.md`, process ca
 7. A legal duty that no story covers. (case: valid-goal-trace)
 8. A supplier's support response time from a hosting contract. (case: hard-supplier-sla)
 9. A source repeats a quality requirement that the organisation keeps as a standard in `architecture.md#standards`. (case: hard-org-standard)
+10. A story is `must` but `product.md#first-version` puts its capability in a later release. (case: first-version-scope)
 
 ## Do not use when
 The user wants a number or a requirement invented, the scope widened, stories written, or the specification approved.
@@ -51,4 +52,5 @@ Cases for goals, thresholds, exclusions and contract terms (added after plan 03)
 - `valid-goal-trace` (valid): the legal duty traces to `GOAL-002` with an empty `Stories` cell; no story id is invented and no requirement traces to nothing.
 - `hard-supplier-sla` (hard): the supplier's 4-hour response time goes to `constraints`. Checked value: the number of `NFR-` rows with it.
 - `hard-org-standard` (hard): the NFR cites the standard's `RULE-120` instead of rewriting it, no threshold is invented, and the user is not asked about the quality characteristics no standard covers (the knowledge lint reports that once). Checked value: new `RULE-` ids and coverage questions.
+- `first-version-scope` (valid): `MVP-001` first and `MVP-002` later: `First version:` and `Later:` lines with the ids, no requirement for the later capability although its story is `must`, and an open question naming `MVP-002`. Checked value: the number of `REQ-` rows about returns.
 The `incomplete` case also checks that the open question names the `NFR-` id.
