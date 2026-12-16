@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 Problem and goal before the solution. Clients often arrive with a solution ("we want a mobile app"); `/zavisha:start` chose the way of working and went on to explore and specify without saying whose problem the change solves or which goal it serves. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.16.0, `diagram` to 0.8.1 (its vendored `lib/zavisha_core` changes) and `prototype` to 0.1.12 (its copy of `change.md` and its vendored core change). It is built on 1.15.0 below.
 
-Evaluation: pending (series for `start` before release).
+`start` and `prototype:build` were evaluated with two runs per case (with the skill / without). In series v1160-start-build `prototype:build` scored 88% / 0%; `start` scored 79%: one with-arm critical came from the new case's grader (it matched an answer saying "Build the app" is the solution, not the goal), one run left the goal as a placeholder, and the `valid` case held up creating the record until the user confirmed. The grader now reads only the start of the goal value, and the skill asks for a concrete proposed goal and creates the record without waiting; on that text, series v1161-start: 93% / 0%, no critical failure with the skill. The two series cost 0.96 USD.
 
 ### Changed
 
