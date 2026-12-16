@@ -83,3 +83,13 @@ def test_lint_knowledge_runs_check(tmp_path):
     k = _product(tmp_path, GOOD)
     ids = [r.check_id for r in lint_knowledge(tmp_path, date(2026, 12, 16))]
     assert "knowledge.first-version-source" in ids
+
+
+def test_problem_template_placeholder_row_skipped(tmp_path):
+    k = _product(tmp_path, GOOD)
+    d = k / "analysis" / "problems"
+    d.mkdir(parents=True)
+    (d / "x.md").write_text("<!-- section: proposed-first-version -->\n## Proposed first version\n\n" + HEADER
+                            + "| MVP-NNN | <capability> | <first or later> | <ROLE-NNN> | <date> | <source> |\n",
+                            encoding="utf-8")
+    assert _statuses(k) == [CheckStatus.PASSED]

@@ -488,7 +488,8 @@ def _first_version_rows(knowledge_dir: Path) -> list[tuple[Path, TableRow]]:
     sources += [(p, "proposed-first-version") for p in (sorted(folder.glob("*.md")) if folder.is_dir() else [])]
     for path, section in sources:
         for row in table_rows(path, section):
-            if row.cells and re.match(r"MVP-", row.cells[0].strip()) and not is_placeholder(row):
+            rid = row.cells[0].strip() if row.cells else ""
+            if rid.startswith("MVP-") and rid != "MVP-NNN" and not is_placeholder(row):
                 found.append((path, row))
     return found
 
