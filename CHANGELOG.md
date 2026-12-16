@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 Goal questions in the interview plan. The course (lesson 3) warns that asking "what is the goal of the project?" outright tends to get a solution ("we want an app") or impatience; questions that reach the goal from the other side work better. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.15.0; `diagram` (0.8.0) and `prototype` (0.1.11) are unchanged. It is built on 1.14.0 below.
 
-Evaluation: pending (series to be run for `interview-plan` before release).
+`interview-plan` was evaluated in series v1150-interview-plan, two runs per case (with the skill / without): 94% / 0%, no critical failure with the skill. The judge criterion of the new case first failed one run that asked the user for the interview date through `chain.py`, which the skill allows; the criterion now says so and the saved answers were graded again. The remaining failure is one `valid-quality-questions` run with no question about the number of users or parcels. The series cost 0.54 USD.
 
 ### Changed
 
