@@ -1,13 +1,13 @@
 skill: interview-plan
 plugin: analyst
-version: 1.14.0
-skill_sha256: b4488aca9f8ff5d640d7acef56092670df3ac1b0920ead62bead5076b796ddd0
+version: 1.15.0
+skill_sha256: cbd26623609ede917970911e89337f9a925c89517d520fd7cb6d55c4bda70c62
 report:
-  series: v0170-gaps
-  sha256: 67122c269cba394b2151e628ebd41b0731fd0c65fa5f7b2442616fe1ec53374b
-  git_commit: b50917efa19cc106b222b169b48b1831a87c9bec
-pass_with: 0.9047619047619048
+  series: v1150-interview-plan
+  sha256: 06d1bdad250c53474e0d4471942f244c13f91bdb1e8fe272cb11b47d0eb00546
+  git_commit: 3a39f80561485789edf9db1c905d7d0abe413f2c
+pass_with: 0.9375
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T05:05:24+00:00'
+decided_at: '2026-12-16T09:19:00+00:00'
