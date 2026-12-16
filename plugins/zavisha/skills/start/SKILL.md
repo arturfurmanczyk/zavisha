@@ -78,6 +78,7 @@ Clients often arrive with a solution ("we want a mobile app"). Before any stage,
 
 - Look first in `knowledge/product.md#goals` and `knowledge/analysis/problems/`. When a `PROB-` or `GOAL-` row
   matches the change, cite its id on the line (`Goal: GOAL-002 fewer calls about failed deliveries`).
+  A template row whose text starts with `Example:` is not a goal or problem: never cite it.
 - Otherwise find out with at most three reversed questions, instead of "what is the goal?": "How will we know
   it succeeded?", "What happens if we do not do this?", "How else could the same result be reached?". Ask
   only the ones the request does not already answer. In `question_mode: ask` ask them and wait for the
