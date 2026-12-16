@@ -83,7 +83,10 @@ Clients often arrive with a solution ("we want a mobile app"). Before any stage,
   it succeeded?", "What happens if we do not do this?", "How else could the same result be reached?". Ask
   only the ones the request does not already answer. In `question_mode: ask` ask them and wait for the
   answers; in `question_mode: defaults` propose the answers yourself, mark each line `ASSUMPTION` and ask the
-  user to correct them.
+  user to correct them. A proposed `Goal:` is a concrete change in the world with what would measure it
+  ("fewer failed first delivery attempts, measured as a share of attempts"), not a placeholder such as
+  `<to be confirmed>`; leave out only the number. Filling this section never holds up creating the record:
+  create it with `change.py new` as in section 2, write the section into it, and ask for corrections after.
 - `Problem:` says whose pain it is and what it costs; `Goal:` says the change in the world and how it is
   measured, never the solution ("Goal: build the app" is the stated solution, not a goal). `Stated
   solution:` holds what the client asked for, or `none`. Write a number (a cost, a target, a date) only when
