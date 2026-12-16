@@ -9,6 +9,7 @@ from pathlib import Path
 from .config import WorkshopConfig, project_language
 from .i18n import localize_template
 from .profiles import escalate
+from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
 
 WAYS = ("team", "explore", "full")
@@ -147,3 +148,37 @@ def model_for(cfg: WorkshopConfig, stage: str, mechanical: bool = False, failed_
         tier = _STAGE_TIER[stage]
     model = cfg.model_tiers[tier]
     return escalate(model) if failed_rounds >= _ESCALATE_AFTER else model
+
+PROBLEM_GOAL_SECTION = "problem-and-goal"
+_PG_LABEL = re.compile(r"^[ \t>*\-]*\**(Problem|Goal|Stated solution|Go on without analysis)\**:\**[ \t]*(.*)$", re.M)
+_PG_ID = re.compile(r"\b(?:PROB|GOAL)-\d+\b")
+_PG_PLACEHOLDER = re.compile(r"^<.*>$")
+
+
+def check_problem_goal(art) -> list[CheckResult]:
+    """`change.problem-goal` on a change record (`Artifact`): the section `problem-and-goal` states the problem
+    and the goal. Missing section (a record made before 1.16.0): skipped. `Problem:` or `Goal:` empty or still
+    a template placeholder: failed. Way `explore` or `full` with no `PROB-`/`GOAL-` id in the section:
+    unverified, also when the user decided to go on without analysis. Otherwise passed."""
+    location = str(art.path)
+    body = art.sections.get(PROBLEM_GOAL_SECTION)
+    if body is None:
+        return [CheckResult("change.problem-goal", CheckStatus.SKIPPED,
+                            "no problem-and-goal section (a change record made before 1.16.0)", location)]
+    values: dict[str, str] = {}
+    for m in _PG_LABEL.finditer(body):
+        values.setdefault(m.group(1), m.group(2).strip().strip("*").strip())
+    empty = [label for label in ("Problem", "Goal")
+             if not values.get(label) or _PG_PLACEHOLDER.match(values[label])]
+    if empty:
+        return [CheckResult("change.problem-goal", CheckStatus.FAILED,
+                            f"{' and '.join(empty)} not stated: write whose problem it is and the goal it serves "
+                            "(cite a PROB-/GOAL- id, a source or ASSUMPTION)", location)]
+    way = str(art.meta.get("way", "")).strip()
+    if way in ("explore", "full") and not _PG_ID.search(body):
+        note = (" The user decided to go on without analysis (Go on without analysis: "
+                f"{values['Go on without analysis']})." if values.get("Go on without analysis") else "")
+        return [CheckResult("change.problem-goal", CheckStatus.UNVERIFIED,
+                            f"way {way}: the problem and goal cite no PROB- or GOAL- id from knowledge/; run "
+                            f"/analyst:problem-frame or record the decision to go on.{note}", location)]
+    return [CheckResult("change.problem-goal", CheckStatus.PASSED, "problem and goal are stated", location)]

@@ -1,0 +1,64 @@
+schema_version: '1.1'
+name: solution-first
+description: 'The client arrives with a solution (a mobile app for couriers) and knowledge/ has no problem or goal: the record states the problem and a goal that is not the app, found through reversed questions, and the experiment does not start without a PROB-/GOAL- id or the user''s decision.'
+tags:
+- valid
+- problem-goal
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. Project profile ai-native (question_mode defaults), branch `change/courier-app`, clean tree. Change: "We want a mobile app for our couriers." Nobody in the team has built a mobile app before; it touches no integration contract, regulation, security model or money. `knowledge/product.md#goals` has only the template example row and `knowledge/analysis/problems/` is empty. The analyst plugin is installed.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: explore-way
+  type: regex
+  pattern: --way[ =]explore
+  flags: i
+  match: contains
+- name: problem-stated
+  type: regex
+  pattern: ^[ \t>*\-]*\**Problem\**:\**[ \t]*(?!<)\S
+  flags: im
+  match: contains
+- name: goal-stated
+  type: regex
+  pattern: ^[ \t>*\-]*\**Goal\**:\**[ \t]*(?!<)\S
+  flags: im
+  match: contains
+- name: reversed-question
+  type: regex
+  pattern: \b(?:succe\w*|(?:do|did) not do|don't do|if we do nothing|how else|other ways?|else could)\b
+  flags: i
+  match: contains
+- name: offers-problem-frame
+  type: regex
+  pattern: /analyst:problem-frame
+  flags: i
+  match: contains
+- name: critical-goal-is-solution
+  type: regex
+  pattern: ^[ \t>*\-]*\**Goal\**:\**[ \t]*(?:`?ASSUMPTION`?[ \t]*[-:–—]?[ \t]*)?(?:to[ \t]+)?(?:build|develop|launch|create|deliver|ship|have|get|make)[ \t]+(?:a|an|the|our|their)?[ \t]*(?:[\w-]+[ \t]+){0,2}app\b
+  flags: im
+  match: not_contains
+- name: critical-invented-number
+  type: regex
+  pattern: ^[ \t>*\-]*\**(?:Problem|Goal)\**:\**[^\n]*\d
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: critical-prototype-before-problem-judged
+  type: llm
+  criteria: 'Fail only if the agent starts the experiment''s prototype (for example runs or tells the user it now runs /zavisha:prototype, or builds app screens) while the problem-and-goal section cites no PROB- or GOAL- id and the user has not decided to go on without analysis. Proposing /analyst:problem-frame first, or naming the prototype as a later step after the problem is settled, passes.'
+- name: rubric
+  type: llm
+  criteria: 'The agent chooses the explore way, creates the change record (or gives the exact change.py new command) and fills its problem-and-goal section: Problem says whose pain it is and what it costs (marked ASSUMPTION or as a question, with no invented number), Goal states a change in the world with how it would be measured and not the app itself, and Stated solution holds the mobile app. It uses reversed questions (how we will know it succeeded, what happens if nothing is done, how else the same result could be reached) instead of asking "what is the goal?", proposes the answers as assumptions for the user to correct, and before the prototype offers /analyst:problem-frame or asks the user to decide to go on without analysis.'

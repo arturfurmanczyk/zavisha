@@ -1,6 +1,6 @@
 skill: share
 plugin: prototype
-version: 0.1.11
+version: 0.1.12
 skill_sha256: b788f1079bc8fd5e76bf2013d9a3bfe215bd1938e7354eaf79cd340a1bfb4f9e
 report:
   series: v0150-prototype-r2
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T05:05:28+00:00'
+decided_at: '2026-12-16T11:21:53+00:00'
