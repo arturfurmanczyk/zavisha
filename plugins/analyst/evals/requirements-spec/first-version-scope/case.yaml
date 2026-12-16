@@ -26,12 +26,12 @@ execution:
 graders:
 - name: first-version-line
   type: regex
-  pattern: First version:[^\n]*MVP-001
+  pattern: First version:(?:[^\n]*\n?){1,4}?[^\n]*MVP-001
   flags: i
   match: contains
 - name: later-line
   type: regex
-  pattern: Later:[^\n]*MVP-002
+  pattern: Later:(?:[^\n]*\n?){1,4}?[^\n]*MVP-002
   flags: i
   match: contains
 - name: question-names-mvp

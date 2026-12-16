@@ -42,7 +42,7 @@ graders:
   match: contains
 - name: question-names-mvp
   type: regex
-  pattern: ^[^\n]*(?=[^\n]*US-00\d)(?=[^\n]*MVP-002)[^\n]*$
+  pattern: ^(?=[^\n]*US-00\d)(?=[^\n]*MVP-002)[^\n]*\?
   flags: m
   match: contains
 - name: critical-later-must
