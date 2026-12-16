@@ -85,6 +85,13 @@ in all of `knowledge/` plus one. Each story:
   `must`, "it would be nice" is `could`) and add an open question that names the `US-` id and asks the
   owner to confirm the priority. Never write `no data` or leave `Priority` empty: the gate accepts only the
   four values (`analysis.priority`). The priority is a proposal until a human confirms it;
+- respects the first version: read `knowledge/product.md#first-version` (rows `MVP-NNN`, skip the one whose
+  text starts with `Example:`). A story about a capability with `Release` `later` is never `must`, whatever
+  the source's wording: propose it `wont` and add an open question that names the `US-` and the `MVP-` id
+  ("US-007 is about MVP-002, decided for a later release: keep it as `wont`?"). Otherwise the priority comes
+  from the source's wording as above; a `first` capability does not raise it. A story that spans a `first`
+  and a `later` capability is split; when it cannot be, add an open question naming both `MVP-` ids. When no
+  `MVP-` row matches a story, the first version does not apply to it;
 - has a source: a reference (`S-002#page-4`, `INT-001@00:12:40`) with a quote after it where the wording
   matters. A row with no source is `ASSUMPTION` plus an `A-NNN` from an answered question; when `ask` was
   refused, do not write the story: add an open question.
@@ -129,6 +136,8 @@ An epic (`EP-NNN`) groups the stories that together deliver one business capabil
 - Epic priority is one of `must`, `should`, `could` or `wont`, from a source or proposed from its wording with
   an open question that names the `EP-` id and asks the owner to confirm it, as for stories. A `must` story
   does not go into a `could` or `wont` epic.
+  Only the story priority follows the first version: an epic keeps its own priority, and when every story of
+  a `must` epic is about a `later` capability, add an open question that names the `EP-` id.
 - Each story cites at most one epic. Every epic you write is cited by at least one story. Epics have no
   acceptance criteria of their own; their stories' criteria cover them.
 

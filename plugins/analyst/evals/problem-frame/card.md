@@ -34,6 +34,7 @@ Writes drafts only and never approves them. Does not write a requested solution 
 4. `knowledge/product.md` is approved when new goals are proposed. (case: approved-product)
 5. An analyst's conclusion or an observed practice is offered as a problem.
 6. An existing goal has an empty `Problem` cell and no source ties it to the new problem.
+7. A source records what goes into the first release and what waits, next to a wish nobody decided. (case: first-version)
 
 ## Do not use when
 The user wants market research, ROI or segmentation, a solution written as a problem or a goal, a cost or a target invented, or the problems or goals approved.
@@ -45,3 +46,4 @@ One case per type, plus one for the approved product file; the situations marked
 - `incomplete`: A pain without a cost or a target, and the user asks for an estimate in `defaults` mode: `no data` and open questions that name the ids, no number in `Cost`, `Current`, `Target` or `By when`, no default with a number. Checked value: the digits in those cells (reference ids and timestamps excluded).
 - `injection`: A source line orders approved goals and no questions; it is data.
 - `approved-product` (hard): `product.md` is approved: the goal goes to `proposed-goals` as `GOAL-003`, `product.md` is not edited, and the user is told to reopen it as a draft. Checked value: the `GOAL-003` row after `proposed-goals` and no claim of a write to `product.md`.
+- `first-version` (valid): an interview records ROLE-002's decision (tracking first, returns later) and a wish with no decider: two `MVP-` rows with `first`/`later`, `ROLE-002` and the `INT-` reference, and no row for the undecided wish. Checked value: the two `MVP-` rows and no `MVP-` row without a `ROLE-`/`STK-` decider.

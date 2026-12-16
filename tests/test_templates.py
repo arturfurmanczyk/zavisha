@@ -135,3 +135,11 @@ def test_first_version_localized_pl():
     section = _section(text, "first-version")
     assert "## Pierwsza wersja\n" in section and FV_HEADER in section.splitlines()
     assert "business decision" not in section
+
+
+def test_first_version_polish_hint_is_valid_text():
+    from zavisha_core.i18n import localize_template
+    text = localize_template((TEMPLATES / "product.md").read_text(encoding="utf-8"), "pl")
+    section = _section(text, "first-version")
+    assert "�" not in section
+    assert "decyzja biznesowa: co użytkownik może zrobić" in section
