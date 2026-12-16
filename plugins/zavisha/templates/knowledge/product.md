@@ -48,6 +48,15 @@ an ID, the role that decided it and a source, so specs and reviews can cite it.
 |----|----------|------------|------|--------|
 | OUT-001 | Example: in-house payment processing | ROLE-001 | 2026-01-01 | ASSUMPTION |
 
+<!-- section: first-version -->
+## First version
+
+The first version is a business decision: what the user can do in the first release and what waits for a later one. Give each capability an ID, the role that decided it and a source. `later` means "not now"; an `OUT-` exclusion means "not this product".
+
+| ID | Capability | Release | Decided by | Date | Source |
+|----|------------|---------|------------|------|--------|
+| MVP-001 | Example: track a parcel | first | ROLE-001 | 2026-01-01 | ASSUMPTION |
+
 <!-- section: open-questions -->
 ## Open questions
 

@@ -45,6 +45,8 @@ sections:
   closed: Zamknięte
   sessions: Spotkania
   proposed-goals: Proponowane cele
+  first-version: Pierwsza wersja
+  proposed-first-version: Proponowana pierwsza wersja
   scope: Zakres
   functional: Wymagania funkcjonalne
   non-functional: Wymagania pozafunkcjonalne
@@ -197,6 +199,8 @@ paragraphs:
   List what matters most, in order. Give each a stable ID so specs can reference it.: Wypisz to, co najważniejsze, w kolejności. Nadaj każdej pozycji stałe ID, żeby specyfikacje mogły się do niej odwoływać.
   ? Business goals the change must reach, each with a stable ID that stories and requirements cite. State the change, not the solution. Cite in `Problem` the `PROB-` this goal answers (from `knowledge/analysis/problems/`). Write `no data` where a value is unknown and add an open question.
   : Cele biznesowe, które zmiana musi osiągnąć, każdy ze stałym ID, na które powołują się historyjki i wymagania. Opisz zmianę, nie rozwiązanie. W `Problem` wskaż `PROB-`, na który odpowiada cel (z `knowledge/analysis/problems/`). Wpisz `no data`, gdy wartość jest nieznana, i dodaj otwarte pytanie.
+  ? 'The first version is a business decision: what the user can do in the first release and what waits for a later one. Give each capability an ID, the role that decided it and a source. `later` means "not now"; an `OUT-` exclusion means "not this product".'
+  : 'Pierwsza wersja to decyzja biznesowa: co użytkownik może zrobić w pierwszym wydaniu, a co czeka na późniejsze. Nadaj każdej możliwości ID, rolę, która o niej zdecydowała, i źródło. `later` znaczy „nie teraz”; wykluczenie `OUT-` znaczy „nie ten produkt”.'
   ? State explicitly what is out of scope, so agents do not invent features in these areas. Give each exclusion an ID, the role that decided it and a source, so specs and reviews can cite it.
   : Wprost wypisz, co jest poza zakresem, żeby agenci nie wymyślali funkcji w tych obszarach. Nadaj każdemu wyłączeniu ID, rolę, która o nim zdecydowała, i źródło, żeby specyfikacje i przeglądy mogły się na nie powołać.
   'Assumptions you act on but have not verified (use the `A-` prefix, keep each until confirmed or dropped):': 'Założenia, na których działasz, choć ich nie sprawdzono (użyj prefiksu `A-` i trzymaj każde, dopóki nie zostanie potwierdzone lub odrzucone):'

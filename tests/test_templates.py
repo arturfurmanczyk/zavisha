@@ -101,3 +101,37 @@ def test_review_prompt_gaps_rule():
 def test_review_prompt_draft_context_rule():
     prompt = (TEMPLATES.parent / "judge" / "review-prompt.md").read_text(encoding="utf-8")
     assert "A context file marked draft is not approved knowledge; never report `critical` against it." in prompt
+
+
+FV_HEADER = "| ID | Capability | Release | Decided by | Date | Source |"
+
+
+def _section(text: str, sid: str) -> str:
+    return text.split(f"<!-- section: {sid} -->", 1)[1].split("<!-- section:", 1)[0]
+
+
+def test_product_template_has_first_version():
+    root = Path(__file__).resolve().parents[1] / "plugins"
+    texts = [(root / p / "templates" / "knowledge" / "product.md").read_text(encoding="utf-8")
+             for p in ("zavisha", "analyst")]
+    sections = [_section(t, "first-version") for t in texts]
+    assert sections[0] == sections[1]
+    lines = sections[0].splitlines()
+    assert FV_HEADER in lines
+    rows = [line for line in lines if line.startswith("| MVP-")]
+    assert len(rows) == 1 and "| Example:" in rows[0] and "| first |" in rows[0]
+    assert "first-version" in OPTIONAL_SECTIONS["product"]
+
+
+def test_problem_frame_template_has_proposed_first_version():
+    path = TEMPLATES.parents[1].parent / "analyst" / "templates" / "analysis" / "problem-frame.md"
+    section = _section(path.read_text(encoding="utf-8"), "proposed-first-version")
+    assert FV_HEADER in section.splitlines()
+
+
+def test_first_version_localized_pl():
+    from zavisha_core.i18n import localize_template
+    text = localize_template((TEMPLATES / "product.md").read_text(encoding="utf-8"), "pl")
+    section = _section(text, "first-version")
+    assert "## Pierwsza wersja\n" in section and FV_HEADER in section.splitlines()
+    assert "business decision" not in section

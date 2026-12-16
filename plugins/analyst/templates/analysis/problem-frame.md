@@ -40,6 +40,15 @@ Used only when knowledge/product.md is approved; moved there on a later run.
 |----|---------|--------|---------|--------|---------|---------|--------|
 | GOAL-NNN | PROB-NNN | <change> | <current> | <target> | <by when> | <measure> | <source> |
 
+<!-- section: proposed-first-version -->
+## Proposed first version
+
+Used only when knowledge/product.md is approved; moved there on a later run.
+
+| ID | Capability | Release | Decided by | Date | Source |
+|----|------------|---------|------------|------|--------|
+| MVP-NNN | <capability> | <first or later> | <ROLE-NNN> | <date> | <source> |
+
 <!-- section: open-questions -->
 ## Open questions
 
