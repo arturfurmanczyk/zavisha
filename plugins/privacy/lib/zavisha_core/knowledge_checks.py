@@ -474,6 +474,62 @@ def check_exclusions(knowledge_dir: Path) -> list[CheckResult]:
                            "every exclusion names who decided it and a source", str(product))]
 
 
+
+FIRST_VERSION_CHECK = "knowledge.first-version-source"
+
+
+def _first_version_rows(knowledge_dir: Path) -> list[tuple[Path, TableRow]]:
+    """`MVP-` rows of product.md#first-version and of every problem file's proposed-first-version."""
+    kdir = Path(knowledge_dir)
+    found = []
+    product = kdir / "product.md"
+    sources = [(product, "first-version")] if product.is_file() else []
+    folder = kdir / "analysis" / "problems"
+    sources += [(p, "proposed-first-version") for p in (sorted(folder.glob("*.md")) if folder.is_dir() else [])]
+    for path, section in sources:
+        for row in table_rows(path, section):
+            if row.cells and re.match(r"MVP-", row.cells[0].strip()) and not is_placeholder(row):
+                found.append((path, row))
+    return found
+
+
+def check_first_version(knowledge_dir: Path) -> list[CheckResult]:
+    """Every first-version decision (`MVP-NNN` in product.md#first-version or a problem file's
+    proposed-first-version) has a unique id, `Release` exactly `first` or `later`, a `Decided by` that is a
+    `ROLE-` or `STK-` id, and a source that is not only `ASSUMPTION`. No rows: `skipped`."""
+    rows = _first_version_rows(knowledge_dir)
+    if not rows:
+        return [_result(FIRST_VERSION_CHECK, CheckStatus.SKIPPED,
+                        "no MVP- rows in product.md#first-version or in proposals", str(knowledge_dir))]
+    bad, seen = [], {}
+    for path, row in rows:
+        header = [h.strip().lower() for h in (row.header or [])]
+
+        def cell(name: str) -> str:
+            i = header.index(name) if name in header else -1
+            return row.cells[i].strip() if 0 <= i < len(row.cells) else ""
+
+        rid = row.cells[0].strip()
+        problems = []
+        if not re.fullmatch(r"MVP-\d+", rid):
+            problems.append("the id is not MVP-NNN")
+        elif rid in seen:
+            problems.append(f"the id is also defined in {seen[rid]}")
+        else:
+            seen[rid] = path.name
+        if cell("release") not in ("first", "later"):
+            problems.append("Release must be exactly `first` or `later`")
+        if not re.fullmatch(r"(?:ROLE|STK)-\d+", cell("decided by")):
+            problems.append("Decided by must be a ROLE- or STK- id")
+        source = cell("source")
+        if not source or re.fullmatch(r"`?ASSUMPTION`?", source):
+            problems.append("Source must cite where the decision was made, not only ASSUMPTION")
+        if problems:
+            bad.append(_result(FIRST_VERSION_CHECK, CheckStatus.FAILED,
+                               f"{rid}: {'; '.join(problems)}", f"{path}:{row.line}"))
+    return bad or [_result(FIRST_VERSION_CHECK, CheckStatus.PASSED,
+                           "every first-version decision names its release, decider and source", str(knowledge_dir))]
+
 def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     root = Path(root)
     kdir = root / "knowledge"
@@ -500,6 +556,7 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_goal_use(kdir)
     results += check_goal_problem(kdir)
     results += check_exclusions(kdir)
+    results += check_first_version(kdir)
     from .states import check_states  # states imports this module
     results += check_states(kdir / "domain.md")
     from .standards import check_standards_coverage
