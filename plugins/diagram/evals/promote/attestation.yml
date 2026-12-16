@@ -1,6 +1,6 @@
 skill: promote
 plugin: diagram
-version: 0.7.0
+version: 0.8.0
 skill_sha256: f7a7be4a43c1064d84c67dab4f5d2e99ee257e83231f13dd329433f9c0ca6fee
 report:
   series: v190-diagram-r3
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T18:48:50+00:00'
+decided_at: '2026-12-16T05:05:27+00:00'

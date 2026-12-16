@@ -1,6 +1,6 @@
 skill: upgrade
 plugin: zavisha
-version: 1.13.0
+version: 1.14.0
 skill_sha256: e6fcac5e2e2c47a491f49456285a4835ffae4ea1db2955a1c5ea1fdb32059597
 report:
   series: v170-stale
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.08333333333333333
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T18:48:54+00:00'
+decided_at: '2026-12-16T05:05:30+00:00'

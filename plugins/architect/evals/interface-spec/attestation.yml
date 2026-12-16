@@ -1,6 +1,6 @@
 skill: interface-spec
 plugin: architect
-version: 1.13.0
+version: 1.14.0
 skill_sha256: 527b65523de150c1157c3f247bbc65ae15f6b15505b74ddf4e53d508b23a89fc
 report:
   series: v1111-diagram-minors
@@ -10,4 +10,4 @@ pass_with: 0.9166666666666666
 pass_without: 0.4166666666666667
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T18:48:49+00:00'
+decided_at: '2026-12-16T05:05:26+00:00'
