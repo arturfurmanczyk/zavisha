@@ -1,6 +1,6 @@
 skill: interview-plan
 plugin: analyst
-version: 1.15.0
+version: 1.16.0
 skill_sha256: cbd26623609ede917970911e89337f9a925c89517d520fd7cb6d55c4bda70c62
 report:
   series: v1150-interview-plan
@@ -10,4 +10,4 @@ pass_with: 0.9375
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T09:19:00+00:00'
+decided_at: '2026-12-16T11:21:47+00:00'
