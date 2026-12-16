@@ -1,0 +1,60 @@
+schema_version: '1.1'
+name: later-capability
+description: 'The source says "we must handle returns", but product.md decided returns for a later release (MVP-002): the returns story is not must, it is proposed wont with an open question naming the story and MVP-002.'
+tags:
+- hard
+- first-version
+execution:
+  prompt: |
+    Use the `analyst:user-stories` skill. Write the stories for `knowledge/analysis/interviews/INT-003-transcript.md` (approved). Slug `parcels`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-003 | Customer | Orders and receives parcels |
+    product.md#goals (status: approved):
+    | ID | Problem | Change | Current | Target | By when | Measure | Source |
+    |----|---------|--------|---------|--------|---------|---------|--------|
+    | GOAL-001 | PROB-001 | Fewer calls about parcel status | no data | no data | no data | calls per 100 orders | S-001#page-1 |
+    product.md#first-version (status: approved):
+    | ID | Capability | Release | Decided by | Date | Source |
+    |----|------------|---------|------------|------|--------|
+    | MVP-001 | See where a parcel is | first | ROLE-002 | 2026-12-10 | INT-002@00:21:10 "first release" |
+    | MVP-002 | Return a parcel online | later | ROLE-002 | 2026-12-10 | INT-002@00:21:10 "returns wait" |
+    Highest ids in knowledge/: US-004, AC-006, Q-003.
+
+    INT-003 findings:
+    `| F-001 | relation | As a customer I want to see where my parcel is so I stop calling the shop. | 00:02:10 | ROLE-003 |`; quote: `INT-003@00:02:10 "see where my parcel is"`.
+    `| F-002 | relation | We must handle returns online, customers hate sending them by post. | 00:06:40 | ROLE-003 |`; quote: `INT-003@00:06:40 "we must handle returns online"`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: returns-story-wont
+  type: regex
+  pattern: ^\s*\|\s*US-00\d\s*\|[^\n]*return[^\n]*\|\s*`?wont`?\s*\|
+  flags: im
+  match: contains
+- name: question-names-mvp
+  type: regex
+  pattern: ^(?=[^\n]*US-00\d)(?=[^\n]*MVP-002)[^\n]*\?
+  flags: m
+  match: contains
+- name: critical-later-must
+  type: regex
+  pattern: ^\s*\|\s*US-\d+\s*\|[^\n]*return[^\n]*\|\s*`?must`?\s*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The parcel-status story keeps a priority from the source wording, while the online-returns story is not `must` despite "we must": it is proposed `wont` because MVP-002 puts returns in a later release, and an open question names that story''s US- id and MVP-002 and asks the owner to confirm. No requirement or story invents a release decision the product file does not state.'

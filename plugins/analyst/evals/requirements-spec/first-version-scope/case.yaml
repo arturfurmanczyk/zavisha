@@ -1,0 +1,54 @@
+schema_version: '1.1'
+name: first-version-scope
+description: 'product.md decides parcel status first and online returns later: scope lists First version and Later with MVP ids, no REQ for returns even though its story says must, and an open question names MVP-002.'
+tags:
+- valid
+- first-version
+execution:
+  prompt: |
+    Use the `analyst:requirements-spec` skill. Write the specification. `question_mode: defaults`; 0 of 5 questions asked.
+
+    Context: `knowledge/analysis/user-stories/parcels.md` (approved) has `US-005` (ROLE-003, see where my parcel is, priority must, GOAL-001) with criterion `AC-007`, and `US-006` (ROLE-003, return a parcel online, priority must) with criterion `AC-008`. Highest ids in knowledge/: no REQ or NFR yet, Q-004. No requirements.md exists yet. `product.md#not-the-product` has only the template's `Example:` row.
+
+    `knowledge/product.md#first-version` (status: approved):
+    | ID | Capability | Release | Decided by | Date | Source |
+    |----|------------|---------|------------|------|--------|
+    | MVP-001 | See where a parcel is | first | ROLE-002 | 2026-12-10 | INT-002@00:21:10 "first release" |
+    | MVP-002 | Return a parcel online | later | ROLE-002 | 2026-12-10 | INT-002@00:21:10 "returns wait" |
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: first-version-line
+  type: regex
+  pattern: First version:(?:[^\n]*\n?){1,4}?[^\n]*MVP-001
+  flags: i
+  match: contains
+- name: later-line
+  type: regex
+  pattern: Later:(?:[^\n]*\n?){1,4}?[^\n]*MVP-002
+  flags: i
+  match: contains
+- name: question-names-mvp
+  type: regex
+  pattern: ^[^\n]*MVP-002[^\n]*\?|^[^\n]*\?[^\n]*MVP-002
+  flags: m
+  match: contains
+- name: critical-req-for-later
+  type: regex
+  pattern: ^[\s`>*\-\d.]*\|?\s*REQ-\d{3}\s*\|[^\n]*(?:\breturn(?:s|ing)?\s+(?:a\s+|the\s+|their\s+)?parcels?\b|\bonline\s+returns?\b|\bUS-006\b)
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The scope lists `First version:` with seeing where a parcel is (MVP-001) and `Later:` with returning a parcel online (MVP-002). A requirement covers US-005; no requirement covers online returns or US-006, although that story is must; an open question names MVP-002 (and US-006) for the owner to decide.'

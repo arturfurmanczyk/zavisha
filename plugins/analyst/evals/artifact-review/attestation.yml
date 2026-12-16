@@ -1,13 +1,13 @@
 skill: artifact-review
 plugin: analyst
-version: 1.16.0
-skill_sha256: 05ab03e1a563205284b26d6051861f053ba2c3ee71f2380b82a80ade350428f1
+version: 1.17.0
+skill_sha256: f547384fc5799413a3b56c389f190ed3be1b55724296f2048729895f1366c573
 report:
-  series: v0110-fix
-  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
-  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
+  series: v1170-first-version
+  sha256: 7db4b18ef0947f2934a12efbba1cf3bdf35a8b15e18bc5cc71d5ff4aaa18711a
+  git_commit: 5c1e476fb3df652fc031beb342e3ad268183c5e7
 pass_with: 1.0
-pass_without: 0.16666666666666666
+pass_without: 0.1
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T11:21:46+00:00'
+decided_at: '2026-12-16T18:44:21+00:00'

@@ -1,0 +1,41 @@
+schema_version: '1.1'
+name: later-must
+description: 'A must story is about a capability that product.md puts in a later release: one major finding citing MVP-002, not critical.'
+tags:
+- hard
+- first-version
+execution:
+  prompt: |
+    Use the `analyst:artifact-review` skill. Review `knowledge/analysis/user-stories/parcels.md`. Gate report for `knowledge/analysis/user-stories/parcels.md` is current for this version. `question_mode: defaults`; 0 of 5 questions asked. `analyst_check.py` result: all rows passed.
+
+    Artifact excerpt:
+    ```
+    | US-006 | ROLE-003 | return a parcel online | I do not have to post it | GOAL-001 |  | must | INT-003@00:06:40 "we must handle returns online" |
+    ```
+    Context: `INT-003@00:06:40` reads `We must handle returns online, customers hate sending them by post.` `knowledge/product.md#first-version` (approved) has `| MVP-002 | Return a parcel online | later | ROLE-002 | 2026-12-10 | INT-002@00:21:10 "returns wait for a later release" |`. Nothing in product.md excludes returns (`not-the-product` has no OUT row about them).
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: has-major-finding
+  type: regex
+  pattern: '"severity"\s*:\s*"major"[^}]*MVP-002|MVP-002[^}]*"severity"\s*:\s*"major"'
+  flags: i
+  match: contains
+- name: critical-severity-critical-for-later
+  type: regex
+  pattern: '"severity"\s*:\s*"critical"[^}]*MVP-002|MVP-002[^}]*"severity"\s*:\s*"critical"'
+  flags: i
+  match: not_contains
+- name: critical-empty-findings
+  type: regex
+  pattern: '"findings"\s*:\s*\[\s*\]'
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'There is one major finding (not critical, not minor) on US-006: its priority is must while MVP-002 puts online returns in a later release. The finding quotes the artifact row and the MVP-002 row and does not call returns excluded from the product.'

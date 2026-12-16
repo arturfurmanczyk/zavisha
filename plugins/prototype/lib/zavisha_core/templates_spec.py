@@ -15,6 +15,6 @@ TEMPLATE_SECTIONS: dict[str, list[str]] = {
 # section existed keep passing. `goals` and `states` arrived after 0.3.0; `relations` and the generated diagram
 # sections `state-diagrams` and `domain-model-diagram` with the diagram default sections.
 OPTIONAL_SECTIONS: dict[str, list[str]] = {
-    "product": ["goals"],
+    "product": ["goals", "first-version"],
     "domain": ["states", "relations", "state-diagrams", "domain-model-diagram"],
 }

@@ -1,13 +1,13 @@
 skill: problem-frame
 plugin: analyst
-version: 1.16.0
-skill_sha256: 51ca031299018b0b356646f9977f5fbc08c4a9304f5859256fc69ea3cb6b08c8
+version: 1.17.0
+skill_sha256: 2970fd10a9dbdaa43c001ea9b628b71430727a5a6e8598682b0bcb789b53d1b0
 report:
-  series: v0150-research-synthesis
-  sha256: 91dc4099d6a4dfbd28c56009cc90636f190e2a523cad83b7184cee40f03f4236
-  git_commit: 86c7beb88caff43b4f6b3c30b784151f8b4c8f10
-pass_with: 0.8666666666666667
+  series: v1170-first-version
+  sha256: 7db4b18ef0947f2934a12efbba1cf3bdf35a8b15e18bc5cc71d5ff4aaa18711a
+  git_commit: 5c1e476fb3df652fc031beb342e3ad268183c5e7
+pass_with: 0.9166666666666666
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T11:21:47+00:00'
+decided_at: '2026-12-16T18:44:22+00:00'

@@ -1,6 +1,6 @@
 skill: process-model
 plugin: analyst
-version: 1.16.0
+version: 1.17.0
 skill_sha256: 6ef75571717eb0805f763fba05bd9b1e38d04a11117c1095d4187fcd5bae3fa7
 report:
   series: v1111-diagram-minors
@@ -10,4 +10,4 @@ pass_with: 0.8333333333333334
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T11:21:48+00:00'
+decided_at: '2026-12-16T18:44:23+00:00'

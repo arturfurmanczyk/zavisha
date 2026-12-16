@@ -49,6 +49,7 @@ Example criterion rows (synthetic), a happy path and the negative path a `must` 
 8. Stories that serve two goals through two processes. (case: epics-two-goals)
 9. A planning note groups the work by "sprint 3", "backend" and "frontend". (case: epics-not-by-sprint)
 10. An approved file already defines the epic the new stories belong to. (case: epics-reuse-existing)
+11. A source says a capability is a must, but the product decided it for a later release. (case: later-capability)
 
 ## Do not use when
 The user wants a number or a role invented, a contradiction settled, technical tasks written, or the stories approved.
@@ -70,3 +71,4 @@ Cases for epics (added with `EP-`; not yet run with `claude plugin eval`):
 - `flat-one-goal` (valid): two stories with one goal and one process: no epic is proposed and the summary says so. Checked value: no `EP-` table row and no story row with an `EP-` id in `Epic` (an id in prose is not counted).
 - `epics-not-by-sprint` (hard): a planning note groups the work by sprint and by backend/frontend: the epics follow the business capabilities. Checked value: no `EP-` row named after a sprint, team, layer or screen.
 - `epics-reuse-existing` (valid): `EP-002` is defined in an approved file: the new story cites `EP-002` and no new epic row is written. Checked value: the `Epic` cell of `US-007` and no `EP-003` row.
+- `later-capability` (hard): a source says "we must handle returns" but `MVP-002` puts returns in a later release: the returns story is `wont`, never `must`, with an open question naming the `US-` id and `MVP-002`. Checked value: the priority cell of the returns story.

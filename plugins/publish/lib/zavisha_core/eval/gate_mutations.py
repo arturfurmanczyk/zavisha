@@ -22,7 +22,7 @@ from pathlib import Path
 from ..analysis_checks import check_artifact
 from ..analysis_spec import create_artifact
 from ..artifact import parse_artifact
-from ..knowledge_checks import check_exclusions, check_goal_problem
+from ..knowledge_checks import check_exclusions, check_first_version, check_goal_problem
 from ..results import CheckResult, CheckStatus
 from ..states import check_states
 
@@ -259,6 +259,7 @@ def _check(paths: list[Path], root: Path) -> list[CheckResult]:
         results += check_artifact(art, root, LANG)
     results += check_states(root / DOMAIN_REL)
     results += check_exclusions(root / "knowledge")
+    results += check_first_version(root / "knowledge")
     results += check_goal_problem(root / "knowledge")
     return results
 

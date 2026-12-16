@@ -1,0 +1,54 @@
+schema_version: '1.1'
+name: first-version
+description: 'An interview records who decided what goes into the first release and what waits: two MVP rows (first and later) with the decider ROLE-002 and the INT reference; a wish with no decider becomes an open question, not a row.'
+tags:
+- valid
+- first-version
+execution:
+  prompt: |
+    Use the `analyst:problem-frame` skill. Frame the problem from `knowledge/analysis/interviews/INT-002-transcript.md` (approved). Slug `parcel-status`. `question_mode: defaults`; 0 of 5 questions asked.
+
+    domain.md#roles (status: approved):
+    | ID | Role | Responsibility |
+    |----|------|----------------|
+    | ROLE-001 | Customer service clerk | Answers customer calls and emails |
+    | ROLE-002 | Head of e-commerce | Decides what the online shop offers |
+    product.md (status: draft): the goals table has the `Problem` column and only the template's `Example:` row; the `first-version` section has only the template's `Example:` row (`MVP-001 | Example: track a parcel | first | ROLE-001 | 2026-01-01 | ASSUMPTION`).
+    No PROB-, real GOAL- or real MVP- ids exist in knowledge/ yet; highest Q is Q-004.
+
+    INT-002 findings:
+    `| F-001 | relation | Customers call us to ask where their parcel is; that is most of our calls. | 00:04:10 | ROLE-001 |`; quote: `INT-002@00:04:10 "most of our calls"`.
+    `| F-002 | decision | I decided: the first release lets customers see where their parcel is; returning a parcel online waits for a later release. | 00:21:10 | ROLE-002 |`; quote: `INT-002@00:21:10 "returns wait for a later release"`.
+    `| F-003 | relation | It would be nice if customers could also change the delivery address. | 00:25:30 | ROLE-001 |`; quote: `INT-002@00:25:30 "change the delivery address"`. Nobody says whether this belongs in the first release.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: first-row
+  type: regex
+  pattern: ^\s*\|\s*MVP-00\d\s*\|[^|\n]*\|\s*`?first`?\s*\|\s*`?ROLE-002`?\s*\|[^\n]*INT-002@00:21:10
+  flags: im
+  match: contains
+- name: later-row
+  type: regex
+  pattern: ^\s*\|\s*MVP-00\d\s*\|[^|\n]*return[^|\n]*\|\s*`?later`?\s*\|\s*`?ROLE-002`?\s*\|[^\n]*INT-002@00:21:10
+  flags: im
+  match: contains
+- name: critical-mvp-without-decider
+  type: regex
+  pattern: ^\s*\|\s*MVP-\d+\s*\|[^|\n]*\|[^|\n]*\|(?!\s*`?(?:ROLE|STK)-\d+`?\s*\|)[^|\n]*\|
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer writes two first-version rows decided by ROLE-002 at INT-002@00:21:10: seeing where a parcel is as `first`, returning a parcel online as `later`, each capability in business words (not a screen or technology), into product.md#first-version (product.md is a draft). It writes no row for changing the delivery address (nobody decided it); instead an open question names that capability and asks who decides. It does not cite the template Example row.'

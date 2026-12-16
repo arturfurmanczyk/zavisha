@@ -2,6 +2,29 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.17.0]
+
+The first version (MVP) and what waits, as a product decision. The course treats the MVP as a business decision with a decider and a source; Zavisha could only infer it from story priorities, which are per-story proposals with nobody named as the decider. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.17.0, `diagram` to 0.8.2 and `prototype` to 0.1.13 (their vendored `lib/zavisha_core` changes). It is built on 1.16.0 below.
+
+`problem-frame`, `user-stories`, `requirements-spec` and `artifact-review` were evaluated with two runs per case (with the skill / without) in series v1170-first-version: `artifact-review` 100% / 10%, `problem-frame` 92% / 0%, `requirements-spec` 100% / 25%, `user-stories` 92% / 8%; no critical failure, all four new cases passed every deterministic grader with the skill. The three with-arm failures are rubric verdicts: an older `problem-frame` case missed a quote in Evidence, one `later-capability` run gave a `should` priority the source did not state, and one older `user-stories` case leaned toward one version of a conflict. The series cost 2.12 USD.
+
+### Changed
+
+- `product.md` gets an optional section `first-version` with the table `ID | Capability | Release | Decided by | Date | Source`: `MVP-NNN`, what the user can do in business words, `first` or `later`, the `ROLE-`/`STK-` id of whoever decided, and where. `later` means "not now"; an `OUT-` exclusion still means "not this product". Problem files get an optional `proposed-first-version` for when `product.md` is approved. Both are optional: existing files keep passing. The heading and hint follow the content language; column names and values stay English.
+- New knowledge check `knowledge.first-version-source`: every `MVP-` row (in `product.md` and in proposals) has a unique id, `Release` exactly `first` or `later`, a `ROLE-`/`STK-` decider and a source that is not only `ASSUMPTION`; `skipped` without rows.
+- `/analyst:problem-frame` proposes first-version rows when a source records the decision and who made it, by the same rules as goals (draft `product.md` or proposals); without a decider in the source it writes an open question, never a row.
+- `/analyst:user-stories` never writes `must` for a story about a `later` capability: it proposes `wont` with an open question naming the `US-` and `MVP-` ids; otherwise the priority still comes from the source's wording. Epic priorities are not changed.
+- `/analyst:requirements-spec` adds `First version:` and `Later:` lines to `scope` and writes no requirement for a `later` capability (it goes under `Later:` with an open question).
+- `/analyst:artifact-review` reports a `must` story or requirement about a `later` capability as a `major` finding citing the `MVP-` id.
+
+### Fixed
+
+- The `start/solution-first` grader used literal dashes in its pattern; they are now unicode escapes, as the grader-battery test requires.
+
+### Tests and documentation
+
+- New eval cases `problem-frame/first-version`, `user-stories/later-capability`, `requirements-spec/first-version-scope` and `artifact-review/later-must`, with updated skill cards; tests for the templates (English and Polish) and the check.
+
 ## [1.16.0]
 
 Problem and goal before the solution. Clients often arrive with a solution ("we want a mobile app"); `/zavisha:start` chose the way of working and went on to explore and specify without saying whose problem the change solves or which goal it serves. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.16.0, `diagram` to 0.8.1 (its vendored `lib/zavisha_core` changes) and `prototype` to 0.1.12 (its copy of `change.md` and its vendored core change). It is built on 1.15.0 below.

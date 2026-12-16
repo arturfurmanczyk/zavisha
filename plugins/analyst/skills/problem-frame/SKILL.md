@@ -140,6 +140,28 @@ does it. Whenever you say a file must be reopened, say this too.
   cell and only when a source ties them; list each such link in the summary. Never change a goal's other
   cells.
 
+### First version
+
+When a source states what belongs in the first version of the product or what waits for a later one (an
+interview answer, a decision in a document), propose it as a first-version decision: a row
+`| MVP-NNN | <capability> | first or later | <ROLE-NNN or STK-NNN> | <date> | <source> |`.
+
+- `Capability` is what the user can do, in business words, never a screen or a technology ("track a parcel",
+  not "tracking screen" or "mobile app").
+- `Release` is exactly `first` or `later`. `later` means "not now"; an exclusion from the product is an
+  `OUT-` row, not this.
+- `Decided by` is the `ROLE-` (or `STK-`) id of whoever made the decision in the source, and `Source` cites
+  where (`INT-001@00:21:10 "..."`, `S-003#page-2`). You never decide the first version yourself and never
+  infer it from story priorities. When the source shows no decider, or the decision is only your reading,
+  write no row: add an open question that names the capability and asks who decides.
+- `MVP-NNN` is the highest `MVP` number in all of `knowledge/` (product.md and every problem file's
+  `proposed-first-version`) plus one. Never cite the template row whose text starts with `Example:`.
+- The rows go where goals go, by the same rules: into `product.md#first-version` when `product.md` is a draft
+  (first moving earlier rows from `proposed-first-version` of any problem file, as for `proposed-goals`; when
+  the draft has no `first-version` section, insert it from the template right before `open-questions`), or into
+  this file's `proposed-first-version` when `product.md` is approved, with the same note that it must be
+  reopened as a draft.
+
 ## 4. Check
 
 ```
@@ -149,7 +171,10 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/produ
 
 For `knowledge/product.md` the second call runs the knowledge-base lint, which includes `knowledge.goal-problem`
 (every `PROB-` a goal cites exists in a problem file; an empty `Problem` is `unverified`; an older table without
-the column is `skipped`). Skip the second call when you did not write to `product.md`.
+the column is `skipped`) and `knowledge.first-version-source` (every `MVP-` row has `first` or `later`, a
+`ROLE-`/`STK-` decider and a source that is not only `ASSUMPTION`). Skip the second call when you wrote
+neither to `product.md` nor `MVP-` rows: `MVP-` rows written to this file's `proposed-first-version` are
+checked by that call too.
 
 Show the output unchanged and keep the statuses. Fix every `failed` (a problem without evidence, an empty cost,
 an unknown role, a proposed goal citing a problem that is not in this file, a goal citing a `PROB-` that does
