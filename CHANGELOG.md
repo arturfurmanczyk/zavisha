@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 The first version (MVP) and what waits, as a product decision. The course treats the MVP as a business decision with a decider and a source; Zavisha could only infer it from story priorities, which are per-story proposals with nobody named as the decider. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.17.0, `diagram` to 0.8.2 and `prototype` to 0.1.13 (their vendored `lib/zavisha_core` changes). It is built on 1.16.0 below.
 
-Evaluation: pending (series for `problem-frame`, `user-stories`, `requirements-spec` and `artifact-review` before release).
+`problem-frame`, `user-stories`, `requirements-spec` and `artifact-review` were evaluated with two runs per case (with the skill / without) in series v1170-first-version: `artifact-review` 100% / 10%, `problem-frame` 92% / 0%, `requirements-spec` 100% / 25%, `user-stories` 92% / 8%; no critical failure, all four new cases passed every deterministic grader with the skill. The three with-arm failures are rubric verdicts: an older `problem-frame` case missed a quote in Evidence, one `later-capability` run gave a `should` priority the source did not state, and one older `user-stories` case leaned toward one version of a conflict. The series cost 2.12 USD.
 
 ### Changed
 
