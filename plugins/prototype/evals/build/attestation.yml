@@ -1,6 +1,6 @@
 skill: build
 plugin: prototype
-version: 0.1.12
+version: 0.1.13
 skill_sha256: a4e6ee1abc458ce4af4a23df29d09f2eeb9f9c68459002584d0fb2c4a00138ed
 report:
   series: v1160-start-build
@@ -10,4 +10,4 @@ pass_with: 0.875
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T11:21:53+00:00'
+decided_at: '2026-12-16T18:44:29+00:00'

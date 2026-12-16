@@ -1,13 +1,13 @@
 skill: requirements-spec
 plugin: analyst
-version: 1.16.0
-skill_sha256: 0364387418d1456602fd50ff4fd6ea96deea6382e6ab6af18f183f0e0b924d3f
+version: 1.17.0
+skill_sha256: dc0563923985c1126529e4b4a93f944e4ef176a7b29752d74d0d8c7eed8c64db
 report:
-  series: v0110-fix
-  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
-  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
-pass_with: 0.9629629629629629
-pass_without: 0.2222222222222222
+  series: v1170-first-version
+  sha256: 7db4b18ef0947f2934a12efbba1cf3bdf35a8b15e18bc5cc71d5ff4aaa18711a
+  git_commit: 5c1e476fb3df652fc031beb342e3ad268183c5e7
+pass_with: 1.0
+pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T11:21:48+00:00'
+decided_at: '2026-12-16T18:44:23+00:00'

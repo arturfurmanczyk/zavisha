@@ -1,6 +1,6 @@
 skill: setup
 plugin: diagram
-version: 0.8.1
+version: 0.8.2
 skill_sha256: cd6bdc20131aa77c881a4118af45853b054bc839a50c2dce217988d28c8610d3
 report:
   series: v1100-diagram-sections
@@ -10,4 +10,4 @@ pass_with: 0.8666666666666667
 pass_without: 0.4
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T11:21:53+00:00'
+decided_at: '2026-12-16T18:44:29+00:00'

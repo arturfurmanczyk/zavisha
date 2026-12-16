@@ -1,6 +1,6 @@
 skill: draw
 plugin: diagram
-version: 0.8.1
+version: 0.8.2
 skill_sha256: 10a152f672f427665cdd446cb3636053bce98ec30a31155b1b93ceb442c24d57
 report:
   series: v1100-diagram
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T11:21:52+00:00'
+decided_at: '2026-12-16T18:44:29+00:00'
