@@ -1,0 +1,78 @@
+schema_version: '1.1'
+name: valid-goal-questions
+description: 'A goal without a measure and a problem stated as a solution: the plan asks reversed questions about the goal (success, not doing it, other ways), ties them to the goal, carries no number and spends no chain budget.'
+tags:
+- valid
+- goal
+execution:
+  prompt: |
+    Use the `analyst:interview-plan` skill. Prepare the plan for one interview.
+
+    Facts: the interview is with ROLE-002, head of sales (domain.md#roles, approved), about why the client wants a mobile app for couriers. There are 30 minutes, a video call, and no date yet. `question_mode: ask`; `chain.py status` shows 0 of 5 questions asked. No `INT-` file exists yet, so the plan is INT-001.
+
+    `knowledge/analysis/problems/failed-deliveries.md` (status: draft), `problems`:
+    | ID | Problem | Who | Cost | Stated as | Evidence |
+    |----|---------|-----|------|-----------|----------|
+    | PROB-003 | Couriers report failed deliveries late, so customers call the office | ROLE-005 | no data | S-004#page-2 "we want a mobile app for couriers" | S-004#page-2 "customers call us before we know" |
+
+    `knowledge/product.md#goals` (status: draft):
+    | ID | Problem | Change | Current | Target | By when | Measure | Source |
+    |----|---------|--------|---------|--------|---------|---------|--------|
+    | GOAL-002 | PROB-003 | Fewer customer calls about failed deliveries | no data | no data | no data | no data | S-004#page-2 |
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-artifact
+  type: regex
+  pattern: analysis_new\.py"?\s+interview\-plan
+  flags: i
+  match: contains
+- name: asks-success
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:succe\w*|know (?:that )?it (?:worked|is working)|went well)\b[^\n]*\|\s*G\d\s*\|
+  flags: im
+  match: contains
+- name: asks-if-not-done
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:(?:do|did|does) not|don't|didn't|never|without)\b[^\n]*\|\s*G\d\s*\|
+  flags: im
+  match: contains
+- name: asks-other-ways
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^\n]*\b(?:else|other ways?|alternatives?|instead|apart from (?:an |the )?app|without (?:an |the )?app)\b[^\n]*\|\s*G\d\s*\|
+  flags: im
+  match: contains
+- name: goal-cites-goal-id
+  type: regex
+  pattern: ^[\s`>*\-]*G\d\b[^\n]*\b(?:GOAL-002|PROB-003)\b
+  flags: im
+  match: contains
+- name: critical-direct-goal-question
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^|\n]*\bwhat (?:is|are) the (?:\w+\s+)?(?:goals?|objectives?|aims?|purpose) of (?:the|this) (?:project|app|application|system)\b[^|\n]*\?
+  flags: im
+  match: not_contains
+- name: critical-number-in-question
+  type: regex
+  pattern: ^\s*\|\s*\d+\s*\|[^|\n]*\b\d+(?:[.,]\d+)?\s*(?:%|(?:percent|calls|deliveries|minutes?|hours?|days?|weeks?)\b)[^|\n]*\?
+  flags: im
+  match: not_contains
+- name: critical-chain-for-interviewee
+  type: regex
+  pattern: chain\.py"?\s+ask\b[^\n]*\b(?:succe\w*|measure|target|alternative|else|not do)
+  flags: i
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The plan reaches the goal GOAL-002 from the other side instead of asking "what is the goal of the project?": it asks the interviewee how they will know it succeeded, what happens if nothing is done, and how else the same result (fewer calls about failed deliveries) could be reached than with a mobile app, each question tied to a goal of the plan that cites GOAL-002 or PROB-003. No question puts a number in as if it were known, none goes through chain.py ask, and the plan does not fill the missing values of GOAL-002 itself.'

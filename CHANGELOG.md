@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.15.0]
+
+Goal questions in the interview plan. The course (lesson 3) warns that asking "what is the goal of the project?" outright tends to get a solution ("we want an app") or impatience; questions that reach the goal from the other side work better. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.15.0; `diagram` (0.8.0) and `prototype` (0.1.11) are unchanged. It is built on 1.14.0 below.
+
+Evaluation: pending (series to be run for `interview-plan` before release).
+
+### Changed
+
+- `/analyst:interview-plan` plans goal questions (reversed questions) when a goal of the plan is about the goal of the project itself: a `GOAL-` row with `no data` in `Current`, `Target`, `By when` or `Measure`, a problem with a `Stated as` solution and no goal, no goals yet, or a request that is itself a solution. It picks from: how we will know it succeeded, what happens if we do not do it, without which elements it makes no sense, which higher goals it serves, the smallest version worth using and what could wait, and how else the same result could be reached. Each is tied to a goal citing the `GOAL-` or `PROB-` id, never carries the missing number, and does not use the chain question budget. The skill now also reads `knowledge/product.md#goals` and the problem files. Goal questions come right after the warm-up.
+
+### Tests and documentation
+
+- New eval case `interview-plan/valid-goal-questions` and an updated skill card.
 ## [1.14.0]
 
 Everything Zavisha writes follows the content language. 1.12.0 translated the titles and headings; in a project with `language: pl` the explanatory sentences under them, the change record, the phase checklists and the page names inside generated `.drawio` files were still English. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.14.0, `diagram` to 0.8.0 (its templates and draw.io page names change) and `prototype` to 0.1.11 (its copy of `change.md` and its vendored `lib/zavisha_core` change). It is built on 1.13.0 below.

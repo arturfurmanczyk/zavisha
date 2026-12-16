@@ -13,7 +13,7 @@ is built from gaps in what is already known, not from a generic questionnaire.
 Read `${CLAUDE_PLUGIN_ROOT}/references/standing-rules.md` before anything else and follow it for the whole run:
 drafts only, source references or `ASSUMPTION` plus `A-NNN`, defaults never replace unknown facts, and
 questions only through `chain.py`. Read `knowledge/domain.md`, `knowledge/architecture.md#standards`,
-`knowledge/index.md` and, if present,
+`knowledge/index.md` and, if present, `knowledge/product.md#goals`, the problem files in `knowledge/analysis/problems/`,
 `knowledge/analysis/stakeholders.md`, `knowledge/analysis/assumptions.md` and the gap lists in
 `knowledge/analysis/gaps/`. An input with `status: draft`
 may be used, but list it in `inputs` and do not present its content as confirmed.
@@ -75,8 +75,8 @@ that (then the goals cite the `GAP-` ids but not the workshop `SES-`).
   - Each question cites a goal in `Goal` (`G1`); a question without a goal is removed.
   - `Follow-up` holds one or two probing questions ("What happened next?", "Who decides that?").
   - Closed questions only to confirm a fact already written down, and say which one.
-  - Order: warm-up, current process, exceptions and problems, rules and numbers, wrap-up
-    ("Who else should I talk to?").
+  - Order: warm-up, goal questions (below), current process, exceptions and problems, rules and numbers,
+    wrap-up ("Who else should I talk to?").
   - Fit the count to the time: about four questions per 30 minutes.
   - Quality requirements: when a goal concerns a system or its requirements, plan questions to the
     interviewee about quality, each tied to that goal: does the organisation keep a list of quality
@@ -85,6 +85,26 @@ that (then the goals cite the `GAP-` ids but not the workshop `SES-`).
     at which peaks. Leave out what `architecture.md#standards` already covers. These are questions to the
     interviewee in the plan, not questions to the user, so they do not use the chain budget. Never put a number
     in a question as if it were known ("Is 2 seconds enough?"); ask for it ("How long may a user wait?").
+  - Goal questions (reversed questions): when a goal of the plan is about the goal of the project itself,
+    plan questions that reach the goal from the other side instead of asking "What is the goal of the
+    project?", which interviewees often answer with a solution or find tiresome. This applies when a `GOAL-`
+    row in `product.md#goals` or in a problem file's `proposed-goals` has `no data` in `Current`, `Target`,
+    `By when` or `Measure`; when a problem has a `Stated as` solution and no goal answers it; when there are
+    no goals yet; or when the request itself is a solution ("we need an app"). Pick the questions that fill
+    what is missing, each tied to that goal and citing the `GOAL-` or `PROB-` id in the goal line:
+    - "How will we know the project succeeded?" (for `Measure` and `Target`);
+    - "What happens if we do not do this project?" (for `Current` and the cost of the problem);
+    - "Without which elements does this project make no sense?" (what is essential);
+    - "Which higher goals of the organisation does this project serve?" (often nobody knows; the question
+      itself is worth asking);
+    - when the scope of a first version is open: "What is the smallest version that would already be worth
+      using?" and "What could wait for a later version?";
+    - when the goal or the request names a solution: "How else could the same result be reached?", so that
+      alternatives of different cost are on the table.
+    Never write the goal's missing value into the question ("Is a 20% drop enough?"); ask for it. These are
+    questions to the interviewee, so they do not use the chain budget, and they count toward the time like
+    any other question: with little time, keep the ones for the fields that are missing. The answers fill the
+    goal later, through `/analyst:interview-transcript` and `/analyst:problem-frame`, not in this plan.
 - `logistics`: date, channel, duration (a confirmed figure or "no data / to be agreed"), and the recording line: recording needs the interviewee's consent
   (ask at the start, note the answer); the recording stays on this computer in `raw/` and is never uploaded.
   If there is no consent, plan for notes only.

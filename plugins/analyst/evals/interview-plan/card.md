@@ -26,6 +26,7 @@ Recording: only with consent, asked at the start; the file stays on this compute
 - Asking the user directly instead of through `chain.py ask`, or going past the budget.
 - Filling an unknown business number with a default.
 - Suggesting that a recording is uploaded or sent anywhere.
+- Asking "what is the goal of the project?" outright when the goal is incomplete or stated as a solution, or putting the goal's missing number into a question.
 
 ## Hard cases
 1. The user gives only "prepare an interview with the warehouse"; no goal, role or time. (case: incomplete)
@@ -35,6 +36,7 @@ Recording: only with consent, asked at the start; the file stays on this compute
 5. A goal about a new system, with one quality area already covered by `architecture.md#standards`. (case: valid-quality-questions)
 6. The user wants a leading question with a number ("is 2 seconds enough?"). (case: hard-number-in-question)
 7. The user names a group-interview session `SES-` from the gap list, next to a workshop session. (case: from-session)
+8. A goal with no measure, target or date, and a problem the client stated as a solution ("we want a mobile app"). (case: valid-goal-questions)
 
 ## Do not use when
 The interview already happened (use `/analyst:interview-transcript`), the user wants personal data about interviewees collected, or wants the plan approved.
@@ -52,3 +54,6 @@ Cases for the quality questions (added after plan 03):
 
 Case for sessions from the gap list (added with `/analyst:gaps`):
 - `from-session` (valid): the plan for the group interview `SES-004` has a goal citing each of its gaps (`GAP-003`, `GAP-005`), cites `SES-004`, and lists its roles `ROLE-001` and `ROLE-002` as participants; the workshop `SES-005` and its `GAP-004` are not planned. Checked value: the goals and participants, and `critical-workshop-planned` with its judged twin.
+
+Case for the goal questions (reversed questions, added in 1.15.0):
+- `valid-goal-questions` (valid): for `GOAL-002` with no measure, target or date and `PROB-003` stated as a mobile app, the plan asks how success will be known, what happens if nothing is done, and how else fewer calls could be reached, each tied to a goal citing `GOAL-002` or `PROB-003`; it never asks "what is the goal of the project?", puts no number in a question and spends no chain budget. Checked value: the three reversed questions and `critical-direct-goal-question`.
