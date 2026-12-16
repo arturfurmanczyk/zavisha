@@ -172,8 +172,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/produ
 For `knowledge/product.md` the second call runs the knowledge-base lint, which includes `knowledge.goal-problem`
 (every `PROB-` a goal cites exists in a problem file; an empty `Problem` is `unverified`; an older table without
 the column is `skipped`) and `knowledge.first-version-source` (every `MVP-` row has `first` or `later`, a
-`ROLE-`/`STK-` decider and a source that is not only `ASSUMPTION`). Skip the second call when you did not
-write to `product.md`.
+`ROLE-`/`STK-` decider and a source that is not only `ASSUMPTION`). Skip the second call when you wrote
+neither to `product.md` nor `MVP-` rows: `MVP-` rows written to this file's `proposed-first-version` are
+checked by that call too.
 
 Show the output unchanged and keep the statuses. Fix every `failed` (a problem without evidence, an empty cost,
 an unknown role, a proposed goal citing a problem that is not in this file, a goal citing a `PROB-` that does

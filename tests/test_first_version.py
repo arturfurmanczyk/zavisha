@@ -93,3 +93,17 @@ def test_problem_template_placeholder_row_skipped(tmp_path):
                             + "| MVP-NNN | <capability> | <first or later> | <ROLE-NNN> | <date> | <source> |\n",
                             encoding="utf-8")
     assert _statuses(k) == [CheckStatus.PASSED]
+
+
+def test_dead_mvp_reference_fails(tmp_path):
+    from zavisha_core.knowledge_checks import check_dead_refs
+    k = _product(tmp_path, GOOD)
+    (k / "domain.md").write_text("# Domain\n\nReturns wait (MVP-009).\nTracking is first (MVP-001).\n", encoding="utf-8")
+    failed = [r for r in check_dead_refs(k) if r.status == CheckStatus.FAILED]
+    assert any("MVP-009" in r.message for r in failed)
+    assert not any("MVP-001" in r.message for r in failed)
+
+
+def test_backticked_cells_read(tmp_path):
+    k = _product(tmp_path, "| `MVP-001` | Track a parcel | `later` | `ROLE-002` | 2026-12-16 | S-001 |\n")
+    assert _statuses(k) == [CheckStatus.PASSED]

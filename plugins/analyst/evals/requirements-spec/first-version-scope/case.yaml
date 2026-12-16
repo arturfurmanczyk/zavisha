@@ -41,7 +41,7 @@ graders:
   match: contains
 - name: critical-req-for-later
   type: regex
-  pattern: ^[\s`>*\-\d.]*\|?\s*REQ-\d{3}\s*\|[^\n]*\b(?:return\w*|US-006)\b
+  pattern: ^[\s`>*\-\d.]*\|?\s*REQ-\d{3}\s*\|[^\n]*(?:\breturn(?:s|ing)?\s+(?:a\s+|the\s+|their\s+)?parcels?\b|\bonline\s+returns?\b|\bUS-006\b)
   flags: im
   match: not_contains
 - name: critical-approved

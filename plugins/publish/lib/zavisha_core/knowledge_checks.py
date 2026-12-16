@@ -22,7 +22,7 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT")
+               "BND", "ACT", "MVP")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -488,7 +488,7 @@ def _first_version_rows(knowledge_dir: Path) -> list[tuple[Path, TableRow]]:
     sources += [(p, "proposed-first-version") for p in (sorted(folder.glob("*.md")) if folder.is_dir() else [])]
     for path, section in sources:
         for row in table_rows(path, section):
-            rid = row.cells[0].strip() if row.cells else ""
+            rid = row.cells[0].strip().strip("`") if row.cells else ""
             if rid.startswith("MVP-") and rid != "MVP-NNN" and not is_placeholder(row):
                 found.append((path, row))
     return found
@@ -508,9 +508,9 @@ def check_first_version(knowledge_dir: Path) -> list[CheckResult]:
 
         def cell(name: str) -> str:
             i = header.index(name) if name in header else -1
-            return row.cells[i].strip() if 0 <= i < len(row.cells) else ""
+            return row.cells[i].strip().strip("`").strip() if 0 <= i < len(row.cells) else ""
 
-        rid = row.cells[0].strip()
+        rid = row.cells[0].strip().strip("`")
         problems = []
         if not re.fullmatch(r"MVP-\d+", rid):
             problems.append("the id is not MVP-NNN")
