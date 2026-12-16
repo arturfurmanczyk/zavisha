@@ -79,6 +79,7 @@ sections:
   concepts: Pojęcia
   messages: Komunikaty
   transitions: Przejścia
+  problem-and-goal: Problem i cel
   way-and-why: Sposób pracy i uzasadnienie
   assumption: Założenie
   evaluation-criterion: Kryterium oceny
@@ -326,6 +327,10 @@ paragraphs:
   : 'Jeden wiersz na strzałkę. From i To: id stanów. Event: co sprawia, że obiekt przechodzi dalej. Guard: warunek, który musi być spełniony, albo puste. Każdy stan, który nie jest końcowy, potrzebuje przejścia wychodzącego; stan końcowy nie ma żadnego. Nie oznaczaj jedynej drogi do stanu lub ze stanu jako `tech`: widok biznesowy pokazałby ślepy zaułek. Zastąp przykładowy wiersz.'
   ? 'State the way chosen (`team`, `explore` or `full`) and the answers to the two questions that led to it: is the solution proven, and does the change have significant consequences (integration contracts, regulation, security model, finance, irreversibility)? Why this way: <one or two sentences>.'
   : 'Podaj wybrany sposób pracy (`team`, `explore` albo `full`) i odpowiedzi na dwa pytania, które do niego doprowadziły: czy rozwiązanie jest sprawdzone i czy zmiana ma istotne konsekwencje (kontrakty integracji, regulacje, model bezpieczeństwa, finanse, nieodwracalność)? Dlaczego ten sposób: <jedno lub dwa zdania>.'
+  'Before any solution: whose problem this change solves, what it costs, and the goal it serves. Cite a `PROB-` or `GOAL-` id from `knowledge/`, a source, or mark the line `ASSUMPTION`. The goal is a change in the world with its measure, never the solution itself. Keep the labels as they are.': 'Zanim padnie rozwiązanie: czyj problem rozwiązuje ta zmiana, ile kosztuje i jakiemu celowi służy. Powołaj się na id `PROB-` lub `GOAL-` z `knowledge/`, na źródło albo oznacz linię jako `ASSUMPTION`. Cel to zmiana w świecie wraz z miarą, nigdy samo rozwiązanie. Etykiety linii zostaw bez zmian.'
+  'Problem: <whose pain and what it costs; cite a PROB- id, a source or ASSUMPTION>': 'Problem: <czyj ból i ile kosztuje; podaj id PROB-, źródło albo ASSUMPTION>'
+  'Goal: <the change in the world and its measure; cite a GOAL- id, a source or ASSUMPTION>': 'Goal: <zmiana w świecie i jej miara; podaj id GOAL-, źródło albo ASSUMPTION>'
+  'Stated solution: <what the client asked for, or none>': 'Stated solution: <o co prosił klient albo none>'
   'What we believe is true and want to test: <one sentence>.': 'W co wierzymy i co chcemy sprawdzić: <jedno zdanie>.'
   'How we will tell the assumption held or not (observable, measurable): <criterion>.': 'Jak poznamy, czy założenie się potwierdziło (obserwowalnie, mierzalnie): <kryterium>.'
   'The most time or effort we will spend before deciding: <budget>.': 'Najwięcej czasu lub pracy, jakie poświęcimy przed decyzją: <budżet>.'

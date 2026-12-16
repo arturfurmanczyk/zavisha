@@ -1,6 +1,6 @@
 skill: business-rules
 plugin: analyst
-version: 1.15.0
+version: 1.16.0
 skill_sha256: 94ec8b016c0bbad8fb9df45353cc6774d8ba1b175d5ca3d9085b3bc8b1150728
 report:
   series: v1111-diagram-minors
@@ -10,4 +10,4 @@ pass_with: 0.8888888888888888
 pass_without: 0.3333333333333333
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T09:19:00+00:00'
+decided_at: '2026-12-16T11:21:47+00:00'

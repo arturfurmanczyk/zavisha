@@ -40,6 +40,8 @@ material or from the description alone.
    uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/proto.py" new "<title>"
    ```
 
+   A new record opens with the section `problem-and-goal`: fill its lines `Problem:` (whose pain, what it costs), `Goal:` (the change in the world and its measure, never the prototype or the app itself) and `Stated solution:` before building, citing a `PROB-`/`GOAL-` id from `knowledge/` (never a template `Example:` row), a source, or marked `ASSUMPTION`; keep the labels in English and write no number the user or a source did not give. The gate reports an empty line as `change.problem-goal` `failed`. For the full intake (reversed questions, `/analyst:problem-frame`) the user can start with `/zavisha:start`.
+
 ## 3. Write the screen map on `change/<slug>`
 
 From the user's words and the sources, list the screens of the prototype and the click paths between them.

@@ -15,6 +15,17 @@ sources: []
 
 # Change record
 
+<!-- section: problem-and-goal -->
+## Problem and goal
+
+Before any solution: whose problem this change solves, what it costs, and the goal it serves. Cite a `PROB-` or `GOAL-` id from `knowledge/`, a source, or mark the line `ASSUMPTION`. The goal is a change in the world with its measure, never the solution itself. Keep the labels as they are.
+
+Problem: <whose pain and what it costs; cite a PROB- id, a source or ASSUMPTION>
+
+Goal: <the change in the world and its measure; cite a GOAL- id, a source or ASSUMPTION>
+
+Stated solution: <what the client asked for, or none>
+
 <!-- section: way-and-why -->
 ## Way and why
 

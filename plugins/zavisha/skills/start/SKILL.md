@@ -70,6 +70,36 @@ is refused: ask for a better title. Then run once
 `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" model --stage explore` and read the `subagents:`
 and `phased:` lines: they decide how the stages and the build run (section 6).
 
+### Problem and goal before the solution
+
+Clients often arrive with a solution ("we want a mobile app"). Before any stage, fill the first section of
+`change.md`, `problem-and-goal` (its heading is in the content language; keep the line labels `Problem:`,
+`Goal:`, `Stated solution:` and `Go on without analysis:` in English):
+
+- Look first in `knowledge/product.md#goals` and `knowledge/analysis/problems/`. When a `PROB-` or `GOAL-` row
+  matches the change, cite its id on the line (`Goal: GOAL-002 fewer calls about failed deliveries`).
+  A template row whose text starts with `Example:` is not a goal or problem: never cite it.
+- Otherwise find out with at most three reversed questions, instead of "what is the goal?": "How will we know
+  it succeeded?", "What happens if we do not do this?", "How else could the same result be reached?". Ask
+  only the ones the request does not already answer. In `question_mode: ask` ask them and wait for the
+  answers; in `question_mode: defaults` propose the answers yourself, mark each line `ASSUMPTION` and ask the
+  user to correct them. A proposed `Goal:` is a concrete change in the world with what would measure it
+  ("fewer failed first delivery attempts, measured as a share of attempts"), not a placeholder such as
+  `<to be confirmed>`; leave out only the number. Filling this section never holds up creating the record:
+  create it with `change.py new` as in section 2, write the section into it, and ask for corrections after.
+- `Problem:` says whose pain it is and what it costs; `Goal:` says the change in the world and how it is
+  measured, never the solution ("Goal: build the app" is the stated solution, not a goal). `Stated
+  solution:` holds what the client asked for, or `none`. Write a number (a cost, a target, a date) only when
+  the user or a source gives it, never as a default.
+- Never write `PROB-` or `GOAL-` rows into `knowledge/` yourself; that is `/analyst:problem-frame`.
+
+Way `team`: a problem and goal from the conversation, even marked `ASSUMPTION`, are enough. Ways `explore`
+and `full`: while the section cites no `PROB-` or `GOAL-` id, do not start `specify` (way `full`) or the
+experiment's prototype (way `explore`). Offer `/analyst:problem-frame` when the analyst plugin is installed;
+if the user decides to go on anyway, write `Go on without analysis: <role>, <date>` in the section and go
+on. The gate reports this section as `change.problem-goal`: `failed` while `Problem:` or `Goal:` is empty,
+`unverified` for `explore`/`full` without a `PROB-`/`GOAL-` id.
+
 ## 3. Check what is installed
 
 The stages use other plugins. Before each stage, check that the skill or tool exists in this session:
@@ -141,7 +171,7 @@ subagent (AI-Assist); `none` for a skipped stage.
 
   `<file>` is the spec engine's status file for the change (OpenSpec:
   `openspec/changes/<id>/proposal.md`; Spec Kit: `specs/<id>/spec.md`), or the change's `.zavisha/changes/<dir>/change.md` when there is
-  no spec engine (B1 checks a change record's frontmatter and version only). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
+  no spec engine (B1 checks a change record's frontmatter, its problem-and-goal section and its version). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
   user says the change has extra agreements. Use `/zavisha:gate` for the interpretation.
 
   Commit the change first, then run the code review from the project root (`--base` is the branch the change started from; the report sha identifies `git diff <base>`):

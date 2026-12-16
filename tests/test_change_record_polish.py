@@ -1,4 +1,5 @@
 """The change record and the phase checklists (Definition of Ready/Done) follow the content language."""
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -36,6 +37,28 @@ def test_change_record_english_without_config(tmp_path):
     body = (d / "change.md").read_text(encoding="utf-8")
     assert "## Way and why\n" in body and "## Impact analysis\n" in body
     assert "<!-- section: impact-analysis -->" in body
+
+
+@pytest.mark.parametrize("way", ["team", "explore", "full"])
+def test_new_change_has_problem_and_goal_first(tmp_path, way):
+    d = new_change(tmp_path, "Try", way, NOW)
+    body = (d / "change.md").read_text(encoding="utf-8")
+    first = re.search(r"<!-- section: ([a-z0-9-]+) -->", body)
+    assert first and first.group(1) == "problem-and-goal"
+    section = body.split("<!-- section: problem-and-goal -->", 1)[1].split("<!-- section:", 1)[0]
+    assert "## Problem and goal\n" in section
+    for label in ("Problem:", "Goal:", "Stated solution:"):
+        assert re.search(rf"^{label} <", section, re.M), label
+
+
+def test_problem_and_goal_localized_pl(tmp_path):
+    d = new_change(_project(tmp_path, "pl"), "Spróbuj", "explore", NOW)
+    body = (d / "change.md").read_text(encoding="utf-8")
+    section = body.split("<!-- section: problem-and-goal -->", 1)[1].split("<!-- section:", 1)[0]
+    assert "## Problem i cel\n" in section and "Problem and goal" not in section
+    for label in ("Problem:", "Goal:", "Stated solution:"):
+        assert re.search(rf"^{label} <", section, re.M), label
+    assert "PROB-" in section and "ASSUMPTION" in section
 
 
 @pytest.mark.parametrize("lang,ready,done", [
