@@ -84,7 +84,10 @@ call: `uv --version` and `python --version`. Nothing is installed or downloaded 
       the user writes in, English when unclear; offer "same as the conversation" first and "English content"
       second. Any language code is allowed. Say whether the content language has full support (`en`, `pl`:
       translated headings and terms, vague-word check) or basic support (any other code: content in that
-      language, headings and terms in English, vague-word check reported as unverified). Write
+      language, headings and terms in English, vague-word check reported as unverified). Say plainly what the
+      choice means for the files Zavisha writes: with `pl` the titles, headings, hint sentences of new files,
+      the change record and the generated diagram sections are in Polish (ids, column names and values stay
+      English); with `en` everything is in English. Write
       `conversation_language` as a code (for example `pl`), or `auto` when the user wants it to follow
       whatever language they write in;
    2. profile, unless the user already named one. Show the profiles to the user by their names

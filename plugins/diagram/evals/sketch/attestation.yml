@@ -1,6 +1,6 @@
 skill: sketch
 plugin: diagram
-version: 0.7.0
+version: 0.8.0
 skill_sha256: 9bfd1a13e1c638036d9c73deae7850c55343d2f0b038dee35ed92e3eb4f09f19
 report:
   series: v161-diagram
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T18:48:50+00:00'
+decided_at: '2026-12-16T05:05:28+00:00'

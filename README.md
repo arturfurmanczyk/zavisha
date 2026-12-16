@@ -2,7 +2,7 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.12.0 (`diagram` 0.6.0: headings in the content language)
+## Status: 1.14.0 (`diagram` 0.8.0: template hints, change record and draw.io pages in the content language)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 

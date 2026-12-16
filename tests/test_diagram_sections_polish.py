@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from zavisha_core import diagram_host as dh
+from zavisha_core import diagram_drawio
 from zavisha_core import diagram_spec as ds
 from zavisha_core.artifact import parse_artifact
 from zavisha_core.architecture_checks import NOT_DRAWN_TEXTS
@@ -145,3 +146,34 @@ def test_diagram_rendered_in_english_stays_current_in_polish_project(tmp_path):
     results = ds.render(path, tmp_path, None)
     assert not [r for r in results if r.status is CheckStatus.FAILED], results
     assert "### Widok biznesowy" in path.read_text(encoding="utf-8")
+
+
+def _page_names(path: Path) -> list[str]:
+    import xml.etree.ElementTree as ET
+    return [d.get("name") for d in ET.fromstring(path.read_bytes()).iter("diagram")]
+
+
+def test_drawio_page_names_polish(tmp_path):
+    path = _diagram_project(tmp_path, "pl")
+    ds.render(path, tmp_path, None)
+    business = path.with_name(f"{path.stem}.business.drawio")
+    tech = path.with_name(f"{path.stem}.tech.drawio")
+    assert _page_names(business) == ["Widok biznesowy (wygenerowano z tabel: przesunięte pozycje zostają; inne zmiany "
+                                     "wprowadź z powrotem przez /diagram:import)"]
+    assert _page_names(tech)[0].startswith("Widok techniczny (wygenerowano z tabel")
+    rendered = [r for r in ds.check_diagram_artifact(parse_artifact(path), tmp_path) if r.check_id == "diagram.rendered"]
+    assert _statuses(rendered) == [CheckStatus.PASSED], rendered
+
+
+def test_drawio_page_names_english_unchanged(tmp_path):
+    path = _diagram_project(tmp_path, "en")
+    ds.render(path, tmp_path, None)
+    assert _page_names(path.with_name(f"{path.stem}.business.drawio")) == [f"business {diagram_drawio.PAGE_NOTE}"]
+
+
+def test_host_drawio_page_names_polish(tmp_path):
+    path = _domain(tmp_path, "pl", STATES)
+    dh.render_host(path, tmp_path)
+    drawio = tmp_path / "knowledge" / "domain-diagrams" / "TERM-001.states.drawio"
+    assert _page_names(drawio)[0].startswith("Widok biznesowy (wygenerowano z tabel")
+    assert _statuses(dh.section_current(parse_artifact(path), tmp_path)) == [CheckStatus.PASSED]

@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 from zavisha_core.config import project_language
-from zavisha_core.i18n import EN_TERMS, lint_i18n, localize_template, term
+from zavisha_core.i18n import EN_TERMS, lint_i18n, localize_template, template_paragraphs, term
 from zavisha_core.paths import DEFAULT_I18N_DIR
 from zavisha_core.results import CheckStatus
 
@@ -85,6 +85,9 @@ def test_every_shipped_template_is_fully_polish():
             assert "Generated from the tables" not in out, path
             assert "No data yet." not in out, path
             assert "Not rendered yet" not in out, path
+            english = set(template_paragraphs(path.read_text(encoding="utf-8")))
+            left = [p for p in template_paragraphs(out) if p in english and not p.startswith("<")]
+            assert not left, (path, left)
 
 
 def test_lint_covers_titles_and_texts():

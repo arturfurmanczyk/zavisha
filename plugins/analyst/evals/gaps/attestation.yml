@@ -1,6 +1,6 @@
 skill: gaps
 plugin: analyst
-version: 1.13.0
+version: 1.14.0
 skill_sha256: 8718c7eeef184aa14417b9f778ee0bd97e5a68becd4b7113fcf71ef3f4512802
 report:
   series: v0171-gaps
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T18:48:47+00:00'
+decided_at: '2026-12-16T05:05:24+00:00'

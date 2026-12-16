@@ -1,6 +1,6 @@
 skill: mockup
 plugin: prototype
-version: 0.1.10
+version: 0.1.11
 skill_sha256: d5128ac7abc9840f7198ca0fc24be047433bbdb8e5eb5bb2a97d749c9856133d
 report:
   series: v0150-prototype-r2
@@ -10,4 +10,4 @@ pass_with: 1.0
 pass_without: 0.25
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-15T18:48:51+00:00'
+decided_at: '2026-12-16T05:05:28+00:00'

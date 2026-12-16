@@ -21,7 +21,7 @@ from .config import project_language
 from .diagram_apply import EDITS_FILE
 from .diagram_checks import validate_diagram
 from .diagram_diff import drop_groups
-from .diagram_drawio import to_drawio
+from .diagram_drawio import localize_page, to_drawio
 from .diagram_import_record import imported_digest
 from .diagram_mermaid import to_mermaid
 from .diagram_model import DIAGRAM_TYPES, parse_diagram
@@ -263,11 +263,14 @@ def expected_output(path: Path, meta: dict, text: str, keep_layout: bool = True,
     mermaid = {a: to_mermaid(d, a) for a, _ in VIEWS}
     files = _files(path)
     out = {}
+    lang = lang or project_language(path)
+    page_note = "diagram.page.sequence" if schema_for(diagram_type).ordered_edges else "diagram.page.render"
     for audience, _ in VIEWS:
         out[files[f"{audience}.mmd"]] = mermaid[audience]
         target = files[f"{audience}.drawio"]
-        out[target] = to_drawio(d, audience, _read_view(target) if keep_layout else None)
-    block = _section_body(path, mermaid, diagram_type, lang or project_language(path))
+        out[target] = localize_page(to_drawio(d, audience, _read_view(target) if keep_layout else None), audience,
+                                    page_note, lang)
+    block = _section_body(path, mermaid, diagram_type, lang)
     return results, out, _SECTION_RE.sub(lambda m: m.group(1) + block, text, count=1)
 
 
