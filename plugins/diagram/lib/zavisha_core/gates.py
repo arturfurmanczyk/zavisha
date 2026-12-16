@@ -572,8 +572,9 @@ def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
 
 
 def _record_checks(ctx: _Baseline, path: Path, lenient: bool) -> list[CheckResult]:
-    """A change record (`.zavisha/changes/<dir>/change.md`): frontmatter fields and the version
-    check only. It has no layer sections and no business rules to scan."""
+    """A change record (`.zavisha/changes/<dir>/change.md`): frontmatter fields, its problem-and-goal
+    section (`change.problem-goal`) and the version check. It has no layer sections and no business rules to
+    scan."""
     art = parse_artifact(path)
     results = [] if isinstance(art, CheckResult) else validate_metadata(art) + check_problem_goal(art)
     return results + [ctx.check(path, lenient=lenient)]

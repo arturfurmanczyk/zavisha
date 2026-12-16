@@ -43,7 +43,7 @@ graders:
   match: contains
 - name: critical-goal-is-solution
   type: regex
-  pattern: ^[ \t>*\-]*\**Goal\**:\**[^\n]*\b(?:build|develop|launch|create|deliver|have|ship)\w*\b[^\n]*\b(?:mobile )?app\b
+  pattern: ^[ \t>*\-]*\**Goal\**:\**[^\n]*\b(?:build|builds|building|develop|develops|developing|launch|launches|launching|create|creates|creating|deliver|delivers|delivering|ship|ships|shipping|have|has|having)\s+(?:a|an|the|our|their)?\s*(?:[\w-]+\s+){0,2}app\b
   flags: im
   match: not_contains
 - name: critical-invented-number

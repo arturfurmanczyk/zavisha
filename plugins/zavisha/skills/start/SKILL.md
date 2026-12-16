@@ -167,7 +167,7 @@ subagent (AI-Assist); `none` for a skipped stage.
 
   `<file>` is the spec engine's status file for the change (OpenSpec:
   `openspec/changes/<id>/proposal.md`; Spec Kit: `specs/<id>/spec.md`), or the change's `.zavisha/changes/<dir>/change.md` when there is
-  no spec engine (B1 checks a change record's frontmatter and version only). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
+  no spec engine (B1 checks a change record's frontmatter, its problem-and-goal section and its version). `--path` is the config value `gates.path_default`, or `full` when the way is `full` or the
   user says the change has extra agreements. Use `/zavisha:gate` for the interpretation.
 
   Commit the change first, then run the code review from the project root (`--base` is the branch the change started from; the report sha identifies `git diff <base>`):
