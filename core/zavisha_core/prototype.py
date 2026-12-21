@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 
 import yaml
@@ -18,8 +19,6 @@ MARKER_TEXT = {
 }
 
 _ID_RE = re.compile(r"^[a-z0-9-]+$")
-_HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
-_MARKER_TAG_RE = re.compile(r"<[a-zA-Z][^<>]*(?<![\w-])" + re.escape(MARKER_ATTR) + r"(?![\w-])[^<>]*>")
 _CHECKSUM_TYPES = frozenset({"pesel", "nip", "regon", "iban", "card"})
 _SAFE_DOMAINS = ("example.com", "example.org")
 _SAFE_SUFFIXES = (".test", ".invalid")
@@ -98,12 +97,33 @@ def _rel(path: Path, base: Path) -> str:
     return path.relative_to(base).as_posix()
 
 
+class _MarkerFinder(HTMLParser):
+    """Sets `found` when a start tag carries the marker attribute; comments, text, attribute values and script
+    or style content do not count."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.found = self.found or any(name == MARKER_ATTR for name, _ in attrs)
+
+
+def _has_marker(html: str) -> bool:
+    finder = _MarkerFinder()
+    try:
+        # no close(): it would read the rest of an unclosed comment as markup on some Python versions
+        finder.feed(html)
+    except AssertionError:  # some Python versions raise it on a malformed `<![...` section
+        pass
+    return finder.found
+
+
 def check_markers(app_dir: Path) -> list[CheckResult]:
     base = Path(app_dir)
     missing = []
     for f in sorted(base.rglob("*.html")):
-        html = _HTML_COMMENT_RE.sub("", f.read_text(encoding="utf-8", errors="replace"))
-        if not _MARKER_TAG_RE.search(html):
+        if not _has_marker(f.read_text(encoding="utf-8", errors="replace")):
             missing.append(_rel(f, base))
     if missing:
         return [_r("prototype.marker", CheckStatus.FAILED,

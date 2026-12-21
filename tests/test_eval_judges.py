@@ -435,6 +435,29 @@ def test_parse_verdict_still_rejects_prose_without_a_valid_trailing_object():
         assert parse_verdict(bad)[0] == "error", bad
 
 
+@pytest.mark.parametrize("cut", [
+    'R.\n{"result": {"verdict": "pass", "reason": "x"}',
+    'R.\n[{"verdict": "pass", "reason": "x"}',
+    'R.\n```json\n{\n  "draft": {"a": 1},\n  "result": {"verdict": "pass", "reason": "x"}\n```',
+])
+def test_parse_verdict_rejects_a_verdict_inside_an_unclosed_container(cut):
+    assert parse_verdict(cut)[0] == "error"
+
+
+@pytest.mark.parametrize("deep", ['R.\n' + '{"a":' * 100_000, '{"a":' * 100_000, "[" * 100_000,
+                                  'R.\n' + '{"a":' * 100_000 + "1" + "}" * 100_000])
+def test_parse_verdict_of_a_very_deep_answer_is_error(deep):
+    assert parse_verdict(deep)[0] == "error"
+
+
+@pytest.mark.parametrize("prose", ["Keeps {x open.", "Uses [a, {b} and ] marks.", 'Quotes {"foo and [1, 2].',
+                                   'A list [{"a": 1}] first.'])
+def test_parse_verdict_ignores_brackets_in_the_prose(prose):
+    multiline = '{\n  "verdict": "pass",\n  "reason": "keeps {x and [y"\n}'
+    assert parse_verdict(f"{prose}\n{multiline}") == ("pass", "keeps {x and [y")
+    assert parse_verdict(f"{prose}\n```json\n{multiline}\n```") == ("pass", "keeps {x and [y")
+
+
 def test_batch_votes_of_another_answer_are_not_reused(tmp_path):
     """A vote counts only for the answer it judged: a run whose answer was replaced is asked again."""
     ok = '{"verdict": "pass", "reason": "r"}'

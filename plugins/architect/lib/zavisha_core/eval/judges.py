@@ -1,8 +1,9 @@
 """Judges for `llm` graders: Claude Haiku through Message Batches (3 votes), Codex CLI and Ollama.
 
 The skill's answer is data: it reaches the judge inside `<material-<nonce>>` with a fresh random nonce,
-and only the judge's own answer in the agreed JSON shape counts. Anything else (prose, another shape,
-a failed or missing call) is an `error` vote, never `pass`.
+and only the judge's own answer in the agreed JSON shape counts, alone or as the last thing after prose.
+Anything else (prose without that object, another shape, a cut-off answer, a failed or missing call) is an
+`error` vote, never `pass`.
 
 Grade files: `grades/<judge>/<run custom_id>.json` with
 `{"run", "judge", "model", "verdicts": {<grader>: {"verdict", "votes", "reason", "criteria_sha"}}, "usage"}`.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import secrets
 import shutil
 import time
@@ -41,6 +43,7 @@ JUDGE_ROUNDS_DIR = "judge_rounds"
 JUDGE_MAX_TOKENS = 2000
 VERDICTS = ("pass", "fail")
 GRADES_DIR = "grades"
+_OPENER_RE = re.compile(r"[{\[]")
 
 
 class JudgePaused(Exception):
@@ -126,20 +129,30 @@ def _strip_fence(text: str) -> str:
 
 
 def _trailing_object(text: str) -> object:
-    """The last well-formed JSON object holding "verdict" that ends the text (a closing ``` fence after it is
-    tolerated), or None. Judges sometimes reason in prose first and put the agreed object last."""
+    """The JSON object holding "verdict" that ends the text (a closing ``` fence after it is tolerated), or None.
+    Judges sometimes reason in prose first and put the agreed object last. Brackets in the prose are skipped, but
+    an object inside a container the text never closes (a cut-off answer) does not count."""
     t = text.rstrip()
     if t.endswith("```"):
         t = t[:-3].rstrip()
     decoder = json.JSONDecoder()
-    i = len(t)
-    while (i := t.rfind("{", 0, i)) >= 0:
+    i = 0
+    while m := _OPENER_RE.search(t, i):
         try:
-            data, end = decoder.raw_decode(t, i)
-        except ValueError:
+            data, end = decoder.raw_decode(t, m.start())
+        except RecursionError:
+            return None
+        except json.JSONDecodeError as exc:
+            if exc.pos >= len(t):  # valid JSON up to the end of the text: a container left open
+                return None
+            i = m.start() + 1
             continue
-        if end == len(t) and isinstance(data, dict) and "verdict" in data:
-            return data
+        except ValueError:  # e.g. an integer over Python's digit limit
+            i = m.start() + 1
+            continue
+        if end == len(t):
+            return data if isinstance(data, dict) and "verdict" in data else None
+        i = end
     return None
 
 
@@ -150,6 +163,8 @@ def parse_verdict(text: str) -> tuple[str, str]:
     stripped = _strip_fence(text or "")
     try:
         data = json.loads(stripped)
+    except RecursionError:
+        return "error", "judge answer is nested too deeply"
     except ValueError:
         data = _trailing_object(stripped)
         if data is None:
