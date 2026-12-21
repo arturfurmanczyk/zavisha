@@ -38,10 +38,12 @@ Choose the type from the signals in the request and in the source:
 | process, lanes, tasks, gateways, BPMN | none: `/analyst:process-model`, no file |
 
 1. The user named a type of this skill: use it.
-2. The signals point to one type: choose it and give the reason in one sentence.
+2. The signals point to one type: choose it and give the reason in exactly one sentence that names every
+   signal of that row found in the source (for `state-machine`: the statuses, what moves them on, what blocks a
+   change).
 3. The signals point to two or more types: stop here. Your whole answer is one question that names those types, the
-   recommended one first with its reason. Give no command, no tables and no file before the user answers. A request
-   for "one diagram" does not choose the type.
+   recommended one first with its reason. Give no command, no tables and no file before the user answers, also not
+   as a preview of what you will run after the answer. A request for "one diagram" does not choose the type.
 4. The user wants several views: one diagram per view, with the same names in all of them.
 
 A BPMN process (lanes, tasks, gateways) is not drawn here: point to `/analyst:process-model` and create no file.

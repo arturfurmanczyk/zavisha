@@ -52,7 +52,7 @@ goes to other skills that branch.
 Decision rules:
 
 1. The user named a type of this skill: use it.
-2. The signals point to one type: choose it and give the reason in one sentence.
+2. The signals point to one type: choose it and give the reason in exactly one sentence that names every signal of that row found in the source.
 3. The signals point to two or more types: stop and ask one question, with the recommended type first; no command,
    tables or file before the answer. A request for "one diagram" does not choose the type (added after the first
    evaluation series, where the skill chose by itself).

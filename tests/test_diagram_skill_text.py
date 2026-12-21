@@ -129,8 +129,10 @@ def test_draw_routes_by_signals():
         assert re.search(rf"\|[^|\n]+\| `{name}` \|", section), name
     assert "/analyst:process-model" in section
     section = " ".join(section.split())
-    assert "one sentence" in section and "one question" in section and "recommended one first" in section
+    assert "exactly one sentence that names every signal of that row" in section
+    assert "one question" in section and "recommended one first" in section
     assert "Give no command, no tables and no file before the user answers" in section
+    assert "also not as a preview of what you will run after the answer" in section
     assert '"one diagram" does not choose the type' in section
 
 
