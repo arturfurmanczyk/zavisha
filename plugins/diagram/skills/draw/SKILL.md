@@ -92,7 +92,8 @@ the readability limit in those rules, propose a split into smaller diagrams; the
 Anything you do not know (which system stores the data, whether an arrow carries personal data, where a
 boundary runs) goes into the `open-questions` section as a row (`Q-NNN`, the next free `Q-` number in
 `knowledge/`, highest plus one), never into the diagram. Do not guess a box or an arrow to make the picture
-complete.
+complete. The `open-questions` table keeps the columns of the template, `ID | Question | Owner | Status`, and has
+no `Source`.
 
 ## 4. Render and check
 

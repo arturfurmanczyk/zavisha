@@ -134,6 +134,14 @@ def test_draw_routes_by_signals():
     assert '"one diagram" does not choose the type' in section
 
 
+def test_draw_names_the_open_questions_columns_of_the_template():
+    columns = "ID | Question | Owner | Status"
+    assert f"`{columns}`, and has no `Source`" in _flat(DRAW / "SKILL.md")
+    for name in DIAGRAM_TYPES:
+        template = DRAW.parents[1] / "templates" / "diagram" / f"{name}.md"
+        assert f"| {columns} |" in template.read_text(encoding="utf-8"), name
+
+
 def test_draw_reads_rules_from_files_when_not_printed():
     text = _flat(DRAW / "SKILL.md")
     assert "references/types/<type>.md" in text and "references/fixes.md" in text
