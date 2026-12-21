@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.17.1]
+
+Two fixes in the shared core. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.17.1, `diagram` to 0.8.3 and `prototype` to 0.1.14, because their vendored `lib/zavisha_core` was synced. No skill text changed. It is built on 1.17.0 below.
+
+### Fixed
+
+- The `prototype.marker` check reads pages with an HTML parser instead of regular expressions. The marker name inside an attribute value (`title="data-zavisha-prototype"`) or a script no longer counts as the marker; a real marker after a quoted `>` (`onclick="if(a>b)"`) or after a script that contains `<!--` is now found.
+- Evaluation judges: a cut-off answer whose verdict sits inside an object or list that is never closed is an `error` vote instead of `pass` or `fail`, and a very deeply nested answer is an `error` instead of stopping the grading with a `RecursionError`. Prose followed by the agreed object still counts.
+
 ## [1.17.0]
 
 The first version (MVP) and what waits, as a product decision. The course treats the MVP as a business decision with a decider and a source; Zavisha could only infer it from story priorities, which are per-story proposals with nobody named as the decider. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.17.0, `diagram` to 0.8.2 and `prototype` to 0.1.13 (their vendored `lib/zavisha_core` changes). It is built on 1.16.0 below.

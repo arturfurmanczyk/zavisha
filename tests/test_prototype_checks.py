@@ -77,6 +77,42 @@ def test_marker_in_a_tag_after_a_comment_passes(tmp_path):
     assert _by_id(check_markers(tmp_path), "prototype.marker").status is CheckStatus.PASSED
 
 
+@pytest.mark.parametrize("html", [
+    f'<a title="{MARKER_ATTR}">x</a>',
+    f"<script>x='<div {MARKER_ATTR}>'</script>",
+])
+def test_marker_name_in_an_attribute_value_or_a_script_fails(tmp_path, html):
+    (tmp_path / "a.html").write_text(html, encoding="utf-8")
+    assert _by_id(check_markers(tmp_path), "prototype.marker").status is CheckStatus.FAILED
+
+
+@pytest.mark.parametrize("html", [
+    f'<div onclick="if(a>b)" {MARKER_ATTR}>x</div>',
+    f'<script>s="<!--"</script><div {MARKER_ATTR}>x</div>',
+])
+def test_marker_after_a_quoted_gt_or_a_comment_opener_in_a_script_passes(tmp_path, html):
+    (tmp_path / "a.html").write_text(html, encoding="utf-8")
+    assert _by_id(check_markers(tmp_path), "prototype.marker").status is CheckStatus.PASSED
+
+
+@pytest.mark.parametrize("html", [
+    f"<body>x</body><!--\n<div {MARKER_ATTR}>\n-->",
+    f"<body>x</body><!-- open\n<p>y</p>\n<div {MARKER_ATTR}>",
+])
+def test_marker_in_a_multiline_or_unclosed_comment_fails(tmp_path, html):
+    (tmp_path / "a.html").write_text(html, encoding="utf-8")
+    assert _by_id(check_markers(tmp_path), "prototype.marker").status is CheckStatus.FAILED
+
+
+def test_badly_encoded_or_malformed_html_does_not_stop_the_check(tmp_path):
+    (tmp_path / "bytes.html").write_bytes(b"<p>\xff\xfe</p><div " + MARKER_ATTR.encode() + b">x</div>")
+    (tmp_path / "section.html").write_text(f"<div {MARKER_ATTR}>x</div><![bad[x]]><p>y</p>", encoding="utf-8")
+    (tmp_path / "unmarked.html").write_text("<![bad[x]]><p>y</p>", encoding="utf-8")
+    r = _by_id(check_markers(tmp_path), "prototype.marker")
+    assert r.status is CheckStatus.FAILED and "unmarked.html" in r.message
+    assert "bytes.html" not in r.message and "section.html" not in r.message
+
+
 def _data(tmp_path, payload):
     (tmp_path / "data").mkdir(exist_ok=True)
     (tmp_path / "data" / "users.json").write_text(json.dumps(payload), encoding="utf-8")
