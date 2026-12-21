@@ -1645,3 +1645,111 @@ def test_class_diagram_keyword_id_round_trip():
     assert "class classDiagram_[" in text
     got = read_class_mermaid(text)
     assert [n.zid for n in got.nodes] == ["classDiagram", "order"]
+
+
+# --- parallel edges of a Mermaid file are matched by label, then by order (with or without the writers' note) ---
+
+def _abc_edges(labels, tech_only=()):
+    return _d([_n("a", "actor"), _n("b", "process")],
+              [_e("a", "b", lab) for lab in labels] + [_e("a", "b", lab, audience="tech") for lab in tech_only])
+
+
+def _mmd_edges(d, audience, labels, with_note):
+    """The Mermaid file of `d` with its a->b edges rewritten to `labels` (in that order), with or without the note."""
+    lines = to_mermaid(d, audience).splitlines()
+    first = next(i for i, ln in enumerate(lines) if "-->" in ln)
+    rows = [ln for ln in lines if "-->" in ln]
+    new = [f'  a -->|"{lab}"| b' for lab in labels]
+    text = "\n".join(lines[:first] + new + lines[first + len(rows):]) + "\n"
+    if not with_note:
+        text = "\n".join(ln for ln in text.splitlines() if not ln.startswith("%% generated")) + "\n"
+    assert ("%% generated" in text) == with_note
+    return text
+
+
+def _changes(diff):
+    return [(c.action, c.key) for c in diff.changes]
+
+
+@pytest.mark.parametrize("with_note", [True, False])
+@pytest.mark.parametrize("audience", ["business", "tech"])
+def test_parallel_edges_deleted_first(with_note, audience):
+    d = _abc_edges(["p", "q", "r"])
+    diff = diff_view(d, audience, read_mermaid(_mmd_edges(d, audience, ["q", "r"], with_note)))
+    assert _changes(diff) == [("remove", "a->b")]
+
+
+@pytest.mark.parametrize("with_note", [True, False])
+def test_parallel_edges_deleted_middle(with_note):
+    d = _abc_edges(["p", "q", "r"])
+    diff = diff_view(d, "tech", read_mermaid(_mmd_edges(d, "tech", ["p", "r"], with_note)))
+    assert _changes(diff) == [("remove", "a->b#2")]
+
+
+@pytest.mark.parametrize("with_note", [True, False])
+@pytest.mark.parametrize("audience", ["business", "tech"])
+def test_parallel_edges_reordered_is_no_change(with_note, audience):
+    d = _abc_edges(["p", "q", "r"])
+    diff = diff_view(d, audience, read_mermaid(_mmd_edges(d, audience, ["r", "p", "q"], with_note)))
+    assert diff.layout_only and diff.changes == ()
+
+
+@pytest.mark.parametrize("with_note", [True, False])
+def test_parallel_edges_with_duplicate_labels(with_note):
+    d = _abc_edges(["p", "p", "q"])
+    same = diff_view(d, "tech", read_mermaid(_mmd_edges(d, "tech", ["q", "p", "p"], with_note)))
+    assert same.layout_only
+    one_less = diff_view(d, "tech", read_mermaid(_mmd_edges(d, "tech", ["q", "p"], with_note)))
+    assert [a for a, _ in _changes(one_less)] == ["remove"]
+    assert one_less.changes[0].key in ("a->b", "a->b#2")  # which of two equal p edges went is not told by the file
+
+
+@pytest.mark.parametrize("with_note", [True, False])
+def test_parallel_edges_business_view_skips_tech_only_edge(with_note):
+    d = _abc_edges(["p", "q"], tech_only=["t"])
+    diff = diff_view(d, "business", read_mermaid(_mmd_edges(d, "business", ["q"], with_note)))
+    assert _changes(diff) == [("remove", "a->b")]
+    again = diff_view(d, "business", read_mermaid(_mmd_edges(d, "business", ["q", "p"], with_note)))
+    assert again.layout_only
+
+
+@pytest.mark.parametrize("with_note", [True, False])
+def test_parallel_edges_relabel_and_new_one(with_note):
+    d = _abc_edges(["p", "q"])
+    diff = diff_view(d, "tech", read_mermaid(_mmd_edges(d, "tech", ["q", "p2", "z"], with_note)))
+    assert _changes(diff) == [("relabel", "a->b"), ("add", "a->b")]
+
+
+# --- a difference is stale when a cell of an affected row changed after diff, not only when its line moved ---
+
+@pytest.mark.parametrize("old, new", [
+    ("| RISK | QUAR | ryzykowne |  |  |  | ASSUMPTION |", "| RISK | QUAR | inaczej |  |  |  | ASSUMPTION |"),  # edge label
+    ("| RISK | QUAR | ryzykowne |  |  |  | ASSUMPTION |", "| RISK | QUAR | ryzykowne |  |  |  | INT-777 |"),  # Source
+    ("| DET | process | Wykrywanie | G1 |  | ASSUMPTION |", "| DET | process | Wykrywanie | G1 | tech | ASSUMPTION |"),
+])
+def test_apply_refuses_a_difference_whose_row_changed_after_diff(tmp_path, old, new):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.label("DET", "Wykrywanie PII")
+    f.label("RISK->QUAR", "ryzykowne!")
+    diff = diff_view(d, "tech", f.read())
+    assert {c.key for c in diff.changes} == {"DET", "RISK->QUAR"}
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_bytes(text.replace(old, new).encode("utf-8"))  # the same lines, another cell
+    changed = path.read_bytes()
+    results = _apply(root, path, diff)
+    assert [(r.check_id, r.status) for r in results] == [("diagram.import", CheckStatus.FAILED)]
+    assert "run diff again" in results[0].message and results[0].message.endswith("nothing written")
+    assert path.read_bytes() == changed
+    assert not (root / EDITS_FILE).exists()
+
+
+def test_apply_accepts_an_unchanged_row(tmp_path):
+    root, path = _owner_project(tmp_path)
+    d = _tables(path)
+    f = _File(d, "tech")
+    f.label("DET", "Wykrywanie PII")
+    results = _apply(root, path, diff_view(d, "tech", f.read()))
+    assert results[-1].status is CheckStatus.PASSED

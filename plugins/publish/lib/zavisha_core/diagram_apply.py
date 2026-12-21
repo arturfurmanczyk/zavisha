@@ -167,7 +167,7 @@ def apply_difference(path: Path, root: Path, diff: Difference, source_file: str,
     numbers = {id(c): f"EDIT-{start + i:03d}" for i, c in enumerate(recorded)}
     sources = {id(c): numbers[id(c)] for c in adds}
     try:
-        new_text = _edit_tables(text, d, diff.audience, applied, sources)
+        new_text = _edit_tables(text, d, diff.audience, applied, sources, diff.seen)
     except _NotApplied as exc:
         return fail(str(exc))
     reopened = None
