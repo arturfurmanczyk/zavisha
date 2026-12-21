@@ -72,8 +72,9 @@ folder. A later change of a rule then makes the attestation stale, as it should.
 
 - `new`: after a successful creation, prints the type's file between two marker lines that name it as instructions
   for the agent. Output on failure does not change.
-- `render` and `check`: after the results, print the `fixes.md` section of each `failed` or `unverified` id, once
-  per id. An id without a section prints nothing.
+- `render` and `check` with `--explain`: after the results, print the `fixes.md` section of each `failed` or `unverified` id, once
+  per id. An id without a section prints nothing. Only `draw` passes `--explain` (added after the review): `import`,
+  `promote` and `sketch` show the output unchanged, so they must not receive text for the agent.
 - Exit codes and the result rows do not change. A missing rules file never fails the command: the script prints one
   line with the path it expected.
 

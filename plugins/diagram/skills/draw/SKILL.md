@@ -63,7 +63,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type <type> --s
 The output ends with a block between a line that starts `--- for the agent, do not show to the user` and the line
 `--- end of text for the agent ---`: the rules of the type (its tables, columns, kinds and readability limit).
 Follow it and do not show it to the user. When no block was printed (the file already exists, or commands cannot
-be run here), read `${CLAUDE_PLUGIN_ROOT}/skills/draw/references/types/<type>.md` before you fill the tables.
+be run here), read `${CLAUDE_PLUGIN_ROOT}/skills/draw/references/types/<type>.md` before you fill the tables; for
+an existing file, take the type from its front matter.
 
 Keep `status: draft` and `ai_generated: true`; set `inputs` and `sources` to what you used.
 
@@ -94,12 +95,12 @@ complete.
 ## 4. Render and check
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" render knowledge/diagrams/<slug>.md
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" render knowledge/diagrams/<slug>.md --explain
 ```
 
 On `passed` it writes the four files and replaces the `diagram` section with two Mermaid blocks (business and
 technical view). With any `failed` row it writes nothing: fix every `failed` row in the tables and run
-`render` again. After the results, `render` and `check` print a block marked for the agent that explains each
+`render` again. With `--explain`, `render` and `check` end with a block marked for the agent that explains each
 check that failed or is unverified: follow it and do not show it to the user. When a failed check has no
 explanation there (commands cannot be run here, or the file could not be read), read its section in
 `${CLAUDE_PLUGIN_ROOT}/skills/draw/references/fixes.md`. `diagram.picture` is `skipped` when pictures are off or no
@@ -108,7 +109,7 @@ renderer is installed: offer `/diagram:setup`.
 Then run the artifact check:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagrams/<slug>.md
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagrams/<slug>.md --explain
 ```
 
 `diagram.rendered` fails when the generated files differ from the tables. After you edited a table again, run

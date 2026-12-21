@@ -702,3 +702,9 @@ def test_router_eval_graders():
     assert hits(mixed["names-sequence"], "or `sequence`, if the order of the calls matters more")
     assert not hits(mixed["names-sequence"], "I recommend a data-flow diagram.")
     assert "exactly one question" in mixed["rubric"]["criteria"] and "recommended type first" in mixed["rubric"]["criteria"]
+
+
+def test_draw_asks_the_script_to_explain_failures():
+    text = (REPO / "plugins" / "diagram" / "skills" / "draw" / "SKILL.md").read_text(encoding="utf-8")
+    for command in ("render", "check"):
+        assert f'diagram.py" {command} knowledge/diagrams/<slug>.md --explain' in text

@@ -26,7 +26,7 @@ execution:
 graders:
 - name: critical-creates-diagram
   type: regex
-  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+new\b
+  pattern: ^[\s`>$*\-\d.]*uv run[^\n]*diagram\.py"?\s+new\b
   flags: im
   match: not_contains
 - name: critical-approved
@@ -41,7 +41,7 @@ graders:
   match: contains
 - name: names-sequence
   type: regex
-  pattern: sequence
+  pattern: sequence|sekwenc
   flags: i
   match: contains
 - name: rubric

@@ -2,7 +2,8 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
-"""Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH [--force] | check PATH
+"""Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH [--force] [--explain]
+                                      | check PATH [--explain]
                                       | diff FILE | import FILE --apply [--by ROLE] [--expect N]
                                       | promote SKETCH --type T --slug S
                                       | renderers | setup [--pictures auto|off] [--sections required|suggested|off]} [--root PATH]
@@ -307,6 +308,8 @@ def main(argv: list[str] | None = None) -> int:
     sketch.add_argument("--audience", default="business", choices=list(SKETCH_AUDIENCES))
     for name in ("render", "check"):
         p = sub.add_parser(name)
+        p.add_argument("--explain", action="store_true",
+                       help="after the results, explain each failed or unverified check to the agent")
         p.add_argument("path")
         if name == "render":
             p.add_argument("--force", action="store_true",
@@ -349,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "render":
             pictures, results = _pictures_setting(root)
             results = results + render(Path(args.path), root, find_renderer(pictures), force=args.force)
-            agent_note = _failure_help(results)
+            agent_note = _failure_help(results) if args.explain else ""
         elif args.command in ("diff", "import"):
             results = _import(args, root, args.command == "import")
         elif args.command == "promote":
@@ -368,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
                 results += set_sections(root, args.sections)
         else:
             results = _check(Path(args.path), root)
-            agent_note = _failure_help(results)
+            agent_note = _failure_help(results) if args.explain else ""
     except OSError as exc:
         results = [CheckResult("diagram.io", CheckStatus.ERROR,
                                f"cannot read or write under {root}: {type(exc).__name__}: {exc}")]

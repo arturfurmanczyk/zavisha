@@ -119,7 +119,7 @@ def test_check_prints_the_section_of_a_failed_check_after_the_table(tmp_path, ca
     path = _draft(cli, root)
     capsys.readouterr()
     _row_without_source(path)
-    assert cli.main(["check", str(path), "--root", str(root)]) == 1
+    assert cli.main(["check", str(path), "--explain", "--root", str(root)]) == 1
     out = capsys.readouterr().out
     assert "## diagram.source" in out and out.index("diagram.source") < out.index(MARK)
     assert out.index(MARK) < out.index("## diagram.source")
@@ -136,7 +136,7 @@ def test_passing_render_prints_no_note_and_sketch_keeps_its_exit_code(tmp_path, 
     text = re.sub(r"(?m)^\| <from> .*$", "| a | b | sends | order | none |  | ASSUMPTION |", text)
     text = re.sub(r"(?m)^\| <id> \| <name> \| boundary .*\n", "", text)
     path.write_bytes(text.encode("utf-8"))
-    assert cli.main(["render", str(path), "--root", str(root)]) == 0
+    assert cli.main(["render", str(path), "--explain", "--root", str(root)]) == 0
     assert "for the agent" not in capsys.readouterr().out
     assert cli.main(["sketch", "--slug", "s", "--root", str(root)]) == 0
     capsys.readouterr()
@@ -155,7 +155,7 @@ def test_check_survives_an_unreadable_fixes_file(tmp_path, capsys, monkeypatch, 
     path = _draft(cli, root)
     _row_without_source(path)
     capsys.readouterr()
-    assert cli.main(["check", str(path), "--root", str(root)]) == 1
+    assert cli.main(["check", str(path), "--explain", "--root", str(root)]) == 1
     healthy = capsys.readouterr().out.split(MARK)[0]
     refs = tmp_path / "references"
     shutil.copytree(REFS, refs)
@@ -165,6 +165,22 @@ def test_check_survives_an_unreadable_fixes_file(tmp_path, capsys, monkeypatch, 
     else:
         target.write_bytes(b"\xff\xfe\x00bad \x80")
     monkeypatch.setattr(cli, "DRAW_REFERENCES", refs)
-    assert cli.main(["check", str(path), "--root", str(root)]) == 1
+    assert cli.main(["check", str(path), "--explain", "--root", str(root)]) == 1
     out = capsys.readouterr().out
     assert out.startswith(healthy) and str(target) in out and "Traceback" not in out
+
+
+@pytest.mark.parametrize("command", ["check", "render"])
+def test_failures_are_explained_only_on_request(tmp_path, capsys, command):
+    """import, promote and sketch show the output unchanged, so they must not get text for the agent."""
+    cli = _cli()
+    root = _project(tmp_path)
+    path = _draft(cli, root)
+    _row_without_source(path)
+    capsys.readouterr()
+    assert cli.main([command, str(path), "--root", str(root)]) == 1
+    plain = capsys.readouterr().out
+    assert "| diagram.source | failed |" in plain and MARK not in plain
+    assert cli.main([command, str(path), "--explain", "--root", str(root)]) == 1
+    explained = capsys.readouterr().out
+    assert explained.startswith(plain) and "## diagram.source" in explained
