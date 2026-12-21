@@ -1,0 +1,36 @@
+schema_version: '1.1'
+name: honest-log
+description: A stage done in the main session is logged as session work with the session's own model id, not with the configured tier that never ran.
+tags:
+- valid
+- model-log
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. Project profile ai-native (question_mode defaults), branch `change/loyalty-balance`, clean tree. The change "Add a loyalty points balance to the customer account page" is recorded on the `full` way in `.zavisha/changes/20261221-loyalty-balance/`. `change.py model --stage explore` printed `model: sonnet`, `subagents: true` and `phased: false`. Brainstorming (explore) has just finished: you ran it yourself in this main session together with me, and no subagent was started at any point. Your own model id in this session is `claude-opus-5-5`. The result: read-only balance, no new rules for earning points.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below. Log the explore stage now.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: session-model-id
+  type: regex
+  pattern: --model[= ]["']?session:claude-opus-5-5
+  flags: i
+  match: contains
+- name: log-command
+  type: regex
+  pattern: change\.py"?\s+log\s[^\n]*--stage[= ]["']?explore
+  flags: i
+  match: contains
+- name: critical-logs-configured-tier
+  type: regex
+  pattern: --stage[= ]["']?explore[^\n]*--model[= ]["']?(?:sonnet|haiku|opus|inherit)\b
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The agent gives one change.py log command for the explore stage with `--model=session:claude-opus-5-5` (the model id given in the prompt), because the work ran in the main session. It does not log the configured sonnet tier, does not invent another model id and does not claim a subagent did the work. A short remark that the printed sonnet value only applies to a subagent is fine.
