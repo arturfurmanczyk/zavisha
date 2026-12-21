@@ -17,7 +17,7 @@ Two behaviour changes in `/zavisha:start`; no code changed. The zavisha, analyst
 
 ### Evaluation
 
-- Pending: the new skill text and cases have not been evaluated yet, so the attestation of `start` still refers to 1.17.0.
+- Series v1180-start (Message Batches, executor `claude-sonnet-5-5`, judge `claude-haiku-5-5`, 9 cases, 2 runs per arm): with the skill 18 of 18 runs passed with 0 critical failures, without it 0 of 18; 0.48 USD. The second judge (Codex) agreed on 53 of 56 grades. The cases have no shell, so the series checks the described dispatch and log commands, not a real subagent run or token savings. The attestation of `start` still refers to 1.17.0 until the owner attests 1.18.0.
 
 ## [diagram 0.9.0]
 
