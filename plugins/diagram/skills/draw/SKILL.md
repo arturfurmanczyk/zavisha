@@ -39,7 +39,9 @@ Choose the type from the signals in the request and in the source:
 
 1. The user named a type of this skill: use it.
 2. The signals point to one type: choose it and give the reason in one sentence.
-3. The signals are mixed: ask one question, with the recommended type first, and create no file before the answer.
+3. The signals point to two or more types: stop here. Your whole answer is one question that names those types, the
+   recommended one first with its reason. Give no command, no tables and no file before the user answers. A request
+   for "one diagram" does not choose the type.
 4. The user wants several views: one diagram per view, with the same names in all of them.
 
 A BPMN process (lanes, tasks, gateways) is not drawn here: point to `/analyst:process-model` and create no file.

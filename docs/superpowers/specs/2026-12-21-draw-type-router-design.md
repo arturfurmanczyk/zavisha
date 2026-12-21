@@ -53,7 +53,9 @@ Decision rules:
 
 1. The user named a type of this skill: use it.
 2. The signals point to one type: choose it and give the reason in one sentence.
-3. The signals are mixed: ask one question, with the recommended type first.
+3. The signals point to two or more types: stop and ask one question, with the recommended type first; no command,
+   tables or file before the answer. A request for "one diagram" does not choose the type (added after the first
+   evaluation series, where the skill chose by itself).
 4. The user wants several views: one diagram per view, with the same names in all of them.
 
 The current rules for BPMN and for features that "come later" stay.
