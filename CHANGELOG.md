@@ -2,6 +2,18 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.18.1]
+
+Fix in `upgrade`; no skill text changed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.18.1; `diagram` moves to 0.9.1 and `prototype` to 0.1.15, because they vendor the changed core file.
+
+### Fixed
+
+- `upgrade` no longer reports a managed agent (`.claude/agents/zavisha-*.md`) as changed when it differs from the template only in line endings (CRLF in the working tree of a Windows project with `core.autocrlf=true`, LF in the template). Such a file is up to date: no diff in the preview and no write with `--apply`. A real change is still shown, only for the changed lines, and is written with the line endings the file already has. The `CLAUDE.md` block was not affected, as it is rebuilt in the file's own line endings.
+
+### Added
+
+- Two tests in `tests/test_upgrade.py`: CRLF-only agents are up to date, and a CRLF agent with a real change gives a two-line diff and keeps CRLF.
+
 ## [1.18.0]
 
 Two behaviour changes in `/zavisha:start`; no code changed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.18.0; `diagram` stays at 0.9.0 and `prototype` at 0.1.14. It is built on 1.17.1 below.

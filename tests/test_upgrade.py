@@ -422,3 +422,40 @@ def test_plan_upgrade_never_raises(project, monkeypatch):
     monkeypatch.setattr(up, "plan_init", boom)
     changes, notes = plan_upgrade(project, TEMPLATES)
     assert changes == [] and notes[0].status is CheckStatus.ERROR and "kaput" in notes[0].message
+
+
+def _to_crlf(path: Path) -> None:
+    text = path.read_bytes().decode("utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
+    path.write_bytes(text.encode("utf-8"))
+
+
+def test_agent_differing_only_in_line_endings_is_up_to_date(project):
+    agents = sorted((project / ".claude" / "agents").glob("zavisha-*.md"))
+    assert agents
+    for agent in agents:
+        _to_crlf(agent)
+    before = _snapshot(project)
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    assert not [c for c in changes if c.action in ("create", "update") and c.path.as_posix().startswith(".claude/agents/")]
+    assert ".claude/agents/" not in render_diff(project, changes)
+    apply_changes(project, changes)
+    for agent in agents:
+        assert b"\r\n" in agent.read_bytes()
+    assert {k: v for k, v in _snapshot(project).items() if k.startswith(".claude/agents/")} == \
+        {k: v for k, v in before.items() if k.startswith(".claude/agents/")}
+
+
+def test_crlf_agent_with_real_change_shows_only_changed_lines_and_keeps_crlf(project):
+    agent = project / ".claude" / "agents" / "zavisha-task-reviewer.md"
+    agent.write_text(agent.read_text(encoding="utf-8").replace("model: sonnet", "model: haiku"), encoding="utf-8")
+    _to_crlf(agent)
+    changes, _ = plan_upgrade(project, TEMPLATES)
+    assert _by_path(changes)[".claude/agents/zavisha-task-reviewer.md"].action == "update"
+    only = [c for c in changes if c.path.name == "zavisha-task-reviewer.md"]
+    diff = render_diff(project, only)
+    changed = [ln for ln in diff.splitlines() if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+    assert len(changed) == 2, diff
+    assert all(r.status is CheckStatus.PASSED for r in apply_changes(project, only))
+    raw = agent.read_bytes()
+    assert raw.count(b"\r\n") == raw.count(b"\n") > 0
+    assert b"model: sonnet" in raw
