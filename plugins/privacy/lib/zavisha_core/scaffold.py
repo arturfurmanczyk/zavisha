@@ -237,6 +237,10 @@ def _agent_change(root: Path, rel: Path, content: str) -> Change:
         return Change(rel, "skip", "user-owned agent (no 'zavisha-managed: true'); left untouched")
     if old == content:
         return Change(rel, "skip", "agent is up to date")
+    if "\r\n" in old and "\n" not in old.replace("\r\n", ""):  # the file is CRLF throughout (git autocrlf)
+        content = content.replace("\r\n", "\n").replace("\n", "\r\n")
+        if old == content:
+            return Change(rel, "skip", "agent is up to date (line endings differ only)")
     return Change(rel, "update", "refresh Zavisha-managed agent", content)
 
 
