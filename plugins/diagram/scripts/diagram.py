@@ -2,7 +2,8 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
-"""Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH [--force] | check PATH
+"""Diagrams: uv run --script diagram.py {new --type T --slug S | sketch --slug S [--audience A] | render PATH [--force] [--explain]
+                                      | check PATH [--explain]
                                       | diff FILE | import FILE --apply [--by ROLE] [--expect N]
                                       | promote SKETCH --type T --slug S
                                       | renderers | setup [--pictures auto|off] [--sections required|suggested|off]} [--root PATH]
@@ -49,6 +50,28 @@ from zavisha_core.diagram_spec import (  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 TEMPLATES = PLUGIN / "templates" / "diagram"
+DRAW_REFERENCES = PLUGIN / "skills" / "draw" / "references"  # read at call time, tests replace it
+NOTE_START = "--- for the agent, do not show to the user: {title} ---"
+NOTE_END = "--- end of text for the agent ---"
+
+
+def _note(title: str, body: str) -> str:
+    return NOTE_START.format(title=title) + "\n" + body.strip() + "\n" + NOTE_END + "\n"
+
+
+def _read_reference(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _type_rules(diagram_type: str) -> str:
+    path = DRAW_REFERENCES / "types" / f"{diagram_type}.md"
+    body = _read_reference(path)
+    if body is None:
+        return f"The rules of type {diagram_type} could not be read; read {path} before you fill the tables.\n"
+    return _note(f"rules of type {diagram_type}", body)
 
 
 def _check(path: Path, root: Path) -> list[CheckResult]:
@@ -248,6 +271,31 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
     return [CheckResult("diagram.diff", CheckStatus.PASSED, "difference shown; nothing written", str(target))]
 
 
+def _failure_help(results: list[CheckResult]) -> str:
+    """One note with the fixes.md section of every failed or unverified check id, each id once."""
+    ids: list[str] = []
+    for r in results:
+        if r.status in (CheckStatus.FAILED, CheckStatus.UNVERIFIED) and r.check_id not in ids:
+            ids.append(r.check_id)
+    if not ids:
+        return ""
+    path = DRAW_REFERENCES / "fixes.md"
+    text = _read_reference(path)
+    if text is None:
+        return f"The explanations of failed checks could not be read; read {path} for the checks that failed.\n"
+    sections: dict[str, str] = {}
+    current = None
+    for line in text.splitlines():
+        m = re.fullmatch(r"## (\S+)", line)
+        if m:
+            current = m.group(1)
+            sections[current] = line + "\n"
+        elif current is not None:
+            sections[current] += line + "\n"
+    found = [sections[i].strip() for i in ids if i in sections]
+    return _note("what the failed checks mean", "\n\n".join(found)) if found else ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Create, render and check diagrams.")
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
@@ -260,6 +308,8 @@ def main(argv: list[str] | None = None) -> int:
     sketch.add_argument("--audience", default="business", choices=list(SKETCH_AUDIENCES))
     for name in ("render", "check"):
         p = sub.add_parser(name)
+        p.add_argument("--explain", action="store_true",
+                       help="after the results, explain each failed or unverified check to the agent")
         p.add_argument("path")
         if name == "render":
             p.add_argument("--force", action="store_true",
@@ -288,11 +338,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = Path(args.sub_root or args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     sys.stdout.reconfigure(encoding="utf-8")
+    agent_note = ""
     try:
         if args.command == "new":
             path, results = create_diagram(root, args.type, args.slug, TEMPLATES, date.today())
             if any(r.status is CheckStatus.PASSED for r in results):
                 print(path)
+                agent_note = _type_rules(args.type)
         elif args.command == "sketch":
             path, results = create_sketch(root, args.slug, args.audience, TEMPLATES, date.today())
             if any(r.status is CheckStatus.PASSED for r in results):
@@ -300,6 +352,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "render":
             pictures, results = _pictures_setting(root)
             results = results + render(Path(args.path), root, find_renderer(pictures), force=args.force)
+            agent_note = _failure_help(results) if args.explain else ""
         elif args.command in ("diff", "import"):
             results = _import(args, root, args.command == "import")
         elif args.command == "promote":
@@ -318,10 +371,12 @@ def main(argv: list[str] | None = None) -> int:
                 results += set_sections(root, args.sections)
         else:
             results = _check(Path(args.path), root)
+            agent_note = _failure_help(results) if args.explain else ""
     except OSError as exc:
         results = [CheckResult("diagram.io", CheckStatus.ERROR,
                                f"cannot read or write under {root}: {type(exc).__name__}: {exc}")]
     sys.stdout.write(format_results(results))
+    sys.stdout.write(agent_note)
     return exit_code(results)
 
 

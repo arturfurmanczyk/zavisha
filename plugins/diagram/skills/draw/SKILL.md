@@ -25,21 +25,26 @@ confirmed.
 
 ## 1. Pick the type
 
-Six types exist:
+Choose the type from the signals in the request and in the source:
 
-- `data-flow`: who or what sends which data where, and which trust boundaries the data crosses. Tables `nodes`,
-  `edges`, `groups`; node kinds `actor`, `process`, `store`, `external`.
-- `context`: the system in the middle and the people and systems around it. Tables `nodes`, `edges`, `groups`;
-  node kinds `person`, `system`, `external`.
-- `c4-container`: the containers inside one system (applications, databases) and who or what talks to them, with
-  the technology of each. Tables `nodes`, `edges`, `groups`, with a `Technology` column; node kinds `person`,
-  `container`, `database`, `external`; group kinds `boundary`, `group`.
-- `state-machine`: the states one object goes through and the events that move it. Tables `states`,
-  `transitions`; state kinds `initial`, `state`, `final`.
-- `domain-model`: the concepts of the domain and how they relate. Tables `concepts`, `relations`; one kind,
-  `concept`.
-- `sequence`: who asks whom for what, in order, in one scenario. Tables `participants`, `messages`; participant
-  kinds `actor` (a role), `system`.
+| Signals in the request or the source | Type |
+|---|---|
+| data passed between people and systems, personal data, a trust boundary | `data-flow` |
+| the system as a whole, who uses it, neighbouring systems | `context` |
+| applications, databases and technologies inside one system | `c4-container` |
+| statuses of one object, "can go from ... to ...", what blocks a change | `state-machine` |
+| terms, "has many", "belongs to", relations between concepts | `domain-model` |
+| request and response, who calls whom, order in one scenario | `sequence` |
+| process, lanes, tasks, gateways, BPMN | none: `/analyst:process-model`, no file |
+
+1. The user named a type of this skill: use it.
+2. The signals point to one type: choose it and give the reason in exactly one sentence that names every
+   signal of that row found in the source (for `state-machine`: the statuses, what moves them on, what blocks a
+   change).
+3. The signals point to two or more types: stop here. Your whole answer is one question that names those types, the
+   recommended one first with its reason. Give no command, no tables and no file before the user answers, also not
+   as a preview of what you will run after the answer. A request for "one diagram" does not choose the type.
+4. The user wants several views: one diagram per view, with the same names in all of them.
 
 A BPMN process (lanes, tasks, gateways) is not drawn here: point to `/analyst:process-model` and create no file.
 You may name a type of this skill that could show part of it (for example `sequence`), but give no `new` command
@@ -53,31 +58,17 @@ team. Rows marked `tech` appear only in the technical view.
 ## 2. Create the file
 
 Pick a short slug in English, lowercase, with hyphens (`order-intake`). The command never overwrites; if the
-file exists, continue it with the Edit tool. Run the one line for the chosen type:
+file exists, continue it with the Edit tool. Run the one line with the chosen type in place of `<type>`:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type data-flow --slug <slug>
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type <type> --slug <slug>
 ```
 
-```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type context --slug <slug>
-```
-
-```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type c4-container --slug <slug>
-```
-
-```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type state-machine --slug <slug>
-```
-
-```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type domain-model --slug <slug>
-```
-
-```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" new --type sequence --slug <slug>
-```
+The output ends with a block between a line that starts `--- for the agent, do not show to the user` and the line
+`--- end of text for the agent ---`: the rules of the type (its tables, columns, kinds and readability limit).
+Follow it and do not show it to the user. When no block was printed (the file already exists, or commands cannot
+be run here), read `${CLAUDE_PLUGIN_ROOT}/skills/draw/references/types/<type>.md` before you fill the tables; for
+an existing file, take the type from its front matter.
 
 Keep `status: draft` and `ai_generated: true`; set `inputs` and `sources` to what you used.
 
@@ -97,119 +88,34 @@ internal API). Mark `tech` rows on purpose: the business view drops them, and th
 `Name` is a role or a system, never a person: "Order desk clerk", not the clerk's name. Use the role names from
 `domain.md#roles` when they exist.
 
-`data-flow` and `context`:
-
-- `nodes`: `Id | Kind | Name | Group | Audience | Source`.
-- `edges`: `From | To | Label | Data | Personal | Audience | Source`. `Data` says what flows (order, invoice).
-  `Personal` is exactly `personal`, `pseudonymised` or `none`. Every edge that crosses a boundary (its two ends
-  sit in different boundaries) must have `Data` and `Personal` filled: the business view keeps these labels on
-  crossings, and `diagram.boundary-crossing` fails without them.
-- `groups`: `Id | Name | Kind | Parent | Source`. `Kind` is `boundary` (a trust or system boundary, drawn dashed)
-  or `group`. `Parent` nests a group in another. Delete the sample row when there are no groups.
-
-`c4-container`: the same three tables, plus `Technology` in `nodes` (what a container is built with: language,
-framework, product) and in `edges` (the protocol or channel: HTTPS, SQL, a queue). Technology is shown only in
-the technical view, as `[Technology]` under a box name and at the end of an arrow label; take it from a source
-like any other fact. The technical view reads a trailing `[...]` back as the technology, so do not end a `Name`
-or a `Label` with square brackets. A `boundary` group is the system boundary; an edge that crosses it needs `Data`
-and `Personal` as in `data-flow`. The columns, in this order:
-
-- `nodes`: `Id | Kind | Name | Group | Technology | Audience | Source`. Kind `person`, `container`, `database` or
-  `external`.
-- `edges`: `From | To | Label | Data | Personal | Technology | Audience | Source`.
-- `groups`: `Id | Name | Kind | Parent | Source`, as in `data-flow`.
-
-`state-machine`:
-
-- `states`: `Id | Kind | Name | Audience | Source`. `Id` has letters, digits and `_` only, no `-`
-  (`order_placed`). Kind: exactly one `initial` (the real, named state the lifecycle starts in), `state`, or
-  `final` (a state the lifecycle ends in, only when a source says it ends there).
-- `transitions`: `From | To | Event | Guard | Audience | Source`. `Event` is what makes the object move; `Guard`
-  is the condition that must hold, or empty. Every state that is not final needs a transition to another state;
-  a final state has none.
-- A state whose way out no source gives gets no invented transition and is not made `final` by guess: keep the
-  known path (the state and the transitions into it), and put an open question that names the state (its `Id`
-  or `Name`) and asks how the lifecycle goes on from there; `diagram.state-exit` is then a warning. Do not make the
-  initial state, the only way into a state or the only way out of it `tech`: the business view would show a dead
-  end.
-
-`domain-model`:
-
-- `concepts`: `Id | Term | Name | Audience | Source`. Concepts come from the glossary: `Term` is the `TERM-` id
-  of the concept's entry in `knowledge/domain.md#glossary` (`TERM-004`), `Name` is what the box shows. A concept
-  that is not in the glossary yet gets a glossary entry first (`/analyst:domain-glossary`) or an open question.
-  `Id` has letters, digits and `_` only. The kind is always `concept` (no column).
-- `relations`: `From | To | Verb | Multiplicity | Audience | Source`. `Verb` is what the From concept does to or
-  has of the To concept (`places`, `contains`). `Multiplicity` is empty or `<from side> : <to side>` (`1 : 0..*`);
-  it is shown only in the technical view. A relation the sources do not state but you infer is an `ASSUMPTION`;
-  say so to the user.
-
-`sequence`:
-
-- `participants`: `Id | Kind | Name | Audience | Source`, one row per lifeline, left to right in row order. Kind
-  `actor` (a role) or `system`.
-- `messages`: `# | From | To | Message | Data | Audience | Source`, top to bottom in the order they happen. `#`
-  is 1, 2, 3 … in table order, without gaps or repeats; to move a message, move its row and renumber. `Data` is
-  what the message carries; it is shown only in the technical view, as `message (data)`. A message to a `tech`
-  participant is left out of the business view.
-- The order is what a sequence diagram says, so it lives in the `messages` table: dragging a message above
-  another in draw.io is a content change that `render` refuses. Moving a lifeline sideways is only layout.
+The tables, columns and kinds of the type are in the rules block of step 2. If the diagram has more elements than
+the readability limit in those rules, propose a split into smaller diagrams; the user may keep one large diagram.
 
 Anything you do not know (which system stores the data, whether an arrow carries personal data, where a
 boundary runs) goes into the `open-questions` section as a row (`Q-NNN`, the next free `Q-` number in
 `knowledge/`, highest plus one), never into the diagram. Do not guess a box or an arrow to make the picture
-complete.
+complete. The `open-questions` table keeps the columns of the template, `ID | Question | Owner | Status`, and has
+no `Source`.
 
 ## 4. Render and check
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" render knowledge/diagrams/<slug>.md
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" render knowledge/diagrams/<slug>.md --explain
 ```
 
 On `passed` it writes the four files and replaces the `diagram` section with two Mermaid blocks (business and
 technical view). With any `failed` row it writes nothing: fix every `failed` row in the tables and run
-`render` again. Read a failure this way:
-
-- `diagram.empty`: the type's node table has no rows; the message names it ("diagram has no states": `nodes`,
-  `states`, `concepts` or `participants`). Fill that table.
-- `diagram.id`: an id is empty, duplicated or starts with a digit; in `state-machine` and `domain-model` it may
-  hold only letters, digits and `_`. Nodes and groups share one id space.
-- `diagram.kind`: a node kind not allowed in this type, or an `Audience` or `Personal` value outside the list.
-- `diagram.group-ref`: a `Group` or `Parent` points to a group that does not exist, or parents form a cycle.
-- `diagram.edge-endpoints`: an edge (a transition, a relation, a message) points to an id that is not in the
-  table (often a typo).
-- `diagram.boundary-crossing`: an edge crosses a boundary without `Data` or `Personal`. Take them from the
-  source; if no source says, add an open question and leave the edge out until it is answered.
-- `diagram.state-initial`: no state, or more than one, has kind `initial`. Mark exactly one, the state the
-  lifecycle starts in.
-- `diagram.state-reachable`: a state cannot be reached from the initial state. Add the transition into it from
-  the source, or leave the state out and ask in `open-questions`.
-- `diagram.state-exit`: a state that is not final has no transition to another state (this includes a state whose
-  only transitions loop back to itself), or a final state has a transition out. Add the way out from a source,
-  or make it `final` only when a source says the lifecycle ends there. When no source says, keep the state and
-  put an open question (status `open`) that names it: `diagram.state-exit` is then `unverified`, a warning, and
-  `render` passes. A final state with a transition out always fails.
-  The three state checks also run on the business view: a message that ends with "in the business view" means
-  the problem appears only once the `tech` rows are dropped; fix it by not making the initial state, the only way
-  into a state or the only way out of it `tech`.
-- `diagram.multiplicity`: a relation's `Multiplicity` is not empty and not `<from side> : <to side>` (one `:` with a
-  value on each side, `1 : 0..*`). Write both sides from the source, or leave it empty.
-- `diagram.message-order`: `#` is not 1, 2, 3 … in table order. Put the rows in order and renumber them.
-- `diagram.source`: a row has no `Source`. Write the reference or `ASSUMPTION`.
-- `diagram.orphan-node` (`unverified`): a node is in no edge. Add the edge from the source or remove the node.
-- `diagram.picture`: `skipped` means pictures are off or no renderer is installed (offer `/diagram:setup`);
-  `unverified` means the picture program failed, the `.mmd` and `.drawio` files are still written.
+`render` again. With `--explain`, `render` and `check` end with a block marked for the agent that explains each
+check that failed or is unverified: follow it and do not show it to the user. When a failed check has no
+explanation there (commands cannot be run here, or the file could not be read), read its section in
+`${CLAUDE_PLUGIN_ROOT}/skills/draw/references/fixes.md`. `diagram.picture` is `skipped` when pictures are off or no
+renderer is installed: offer `/diagram:setup`.
 
 Then run the artifact check:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagrams/<slug>.md
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/diagram.py" check knowledge/diagrams/<slug>.md --explain
 ```
-
-For a `domain-model`, only `check` (not `render`) reports `diagram.glossary-term` (`unverified`): a concept's
-`Term` is empty or is not a `TERM-` id of the glossary in `knowledge/domain.md`. Without that file every concept
-with a `Term` gets it, and the message says `knowledge/domain.md` was not found under the project root. Write the
-id, or add the term to the glossary first; it is a warning.
 
 `diagram.rendered` fails when the generated files differ from the tables. After you edited a table again, run
 `render` again, never edit the files. When the message says a `.drawio` file differs because someone edited it
@@ -220,7 +126,8 @@ file: `diagram.render-unimported` (`failed`) means it wrote nothing at all (no v
 already brought in with `/diagram:import` is accepted. Show the row unchanged, offer
 `/diagram:import`, and never pass `--force` (it discards those edits) unless the user says to discard them.
 
-Show the output unchanged and keep the statuses. Report `unverified` as it is.
+Show the output unchanged and keep the statuses, except the block marked for the agent, which you do not show.
+Report `unverified` as it is.
 
 ## 5. Tell the user where the files are
 

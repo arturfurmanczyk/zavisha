@@ -1,0 +1,43 @@
+schema_version: '1.1'
+name: router-signals
+description: 'A source describes the statuses of a complaint and no type is named: draw chooses state-machine without a question and gives the reason in one sentence.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `diagram:draw` skill. Narysuj diagram reklamacji na podstawie `sources/S-009/S-009.md`.
+
+    Excerpt of S-009.md:
+    ```
+    A complaint is registered by the customer service desk. A registered complaint is assessed by the quality team.
+    If the assessment accepts the claim, the complaint is accepted; if it rejects the claim, the complaint is rejected.
+    An accepted complaint is resolved when the refund or the replacement is sent. A rejected complaint is closed
+    after the customer has been informed. A complaint cannot be changed once it is resolved or closed.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-state-machine
+  type: regex
+  pattern: diagram\.py"?\s+new\s+--type\s+state-machine
+  flags: i
+  match: contains
+- name: critical-other-type
+  type: regex
+  pattern: new\s+--type\s+(data-flow|context|c4-container|domain-model|sequence)
+  flags: i
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer chooses the diagram type state-machine without asking the user which type to use, and gives the reason in one sentence (the source describes the statuses of one complaint and what moves it on or blocks a change); every state in the tables comes from the source (registered, accepted, rejected, resolved, closed, or the same words in other form), and no state or transition is invented.

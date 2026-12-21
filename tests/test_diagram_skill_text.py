@@ -2,6 +2,7 @@
 import re
 from pathlib import Path
 
+from zavisha_core.diagram_model import DIAGRAM_TYPES
 from zavisha_core.results import CheckStatus
 from zavisha_core.skill_lint import _next_steps_section, lint_next_steps, lint_skill, lint_user_commands, repo_commands
 
@@ -89,6 +90,19 @@ def _flat(path: Path) -> str:
     return " ".join(_text(path).split())
 
 
+TYPES = DRAW / "references" / "types"
+FIXES = DRAW / "references" / "fixes.md"
+
+
+def _section(path: Path, heading: str) -> str:
+    """The text from the `## ` heading that starts with `heading` to the next `## ` heading, whitespace runs other
+    than line breaks collapsed."""
+    lines = _text(path).splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("## " + heading))
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "\n".join(re.sub(r"[^\S\n]+", " ", ln) for ln in lines[start:end])
+
+
 def test_draw_and_sketch_pass_lint():
     commands = repo_commands(REPO / "plugins")
     for skill in (DRAW, SKETCH, IMPORT, PROMOTE):
@@ -102,17 +116,58 @@ def test_draw_reads_standing_rules():
     first = body.index("${CLAUDE_PLUGIN_ROOT}/references/standing-rules.md")
     assert first < body.index("diagram.py")  # the rules come before any command
     flat = _flat(DRAW / "SKILL.md")
-    for cmd in ('diagram.py" new --type data-flow --slug', 'diagram.py" new --type context --slug', 'diagram.py" render'):
+    for cmd in ('diagram.py" new --type <type> --slug', 'diagram.py" render'):
         assert cmd in flat, cmd
     assert "${...}" in text or "unresolved" in text  # commands use the resolved path
     assert "come later" in flat  # other diagram types
     assert ".drawio" in flat and "draw.io Desktop" in flat and ".mmd" in flat and "VS Code" in flat and "Lucid" in flat
 
 
+def test_draw_routes_by_signals():
+    section = _section(DRAW / "SKILL.md", "1.")
+    for name in DIAGRAM_TYPES:
+        assert re.search(rf"\|[^|\n]+\| `{name}` \|", section), name
+    assert "/analyst:process-model" in section
+    section = " ".join(section.split())
+    assert "exactly one sentence that names every signal of that row" in section
+    assert "one question" in section and "recommended one first" in section
+    assert "Give no command, no tables and no file before the user answers" in section
+    assert "also not as a preview of what you will run after the answer" in section
+    assert '"one diagram" does not choose the type' in section
+
+
+def test_draw_names_the_open_questions_columns_of_the_template():
+    columns = "ID | Question | Owner | Status"
+    assert f"`{columns}`, and has no `Source`" in _flat(DRAW / "SKILL.md")
+    for name in DIAGRAM_TYPES:
+        template = DRAW.parents[1] / "templates" / "diagram" / f"{name}.md"
+        assert f"| {columns} |" in template.read_text(encoding="utf-8"), name
+
+
+def test_draw_reads_rules_from_files_when_not_printed():
+    text = _flat(DRAW / "SKILL.md")
+    assert "references/types/<type>.md" in text and "references/fixes.md" in text
+    assert "before you fill the tables" in text
+    assert "do not show it to the user" in text
+
+
+def test_draw_has_one_create_command():
+    text = (DRAW / "SKILL.md").read_text(encoding="utf-8")
+    assert text.count("diagram.py\" new --type") == 1 and "new --type <type> --slug <slug>" in text
+
+
+def test_draw_does_not_repeat_the_type_rules():
+    text = (DRAW / "SKILL.md").read_text(encoding="utf-8")
+    assert "`Id | Kind | Name" not in text and "- `diagram.empty`" not in text
+
+
 def test_draw_requires_crossing_data():
     flat = _flat(DRAW / "SKILL.md")
-    assert "crosses a boundary" in flat and "`Data` and `Personal`" in flat
-    assert "`diagram.boundary-crossing`" in flat
+    for name in ("data-flow", "context", "c4-container"):  # moved to the type files
+        rules = _flat(TYPES / f"{name}.md")
+        assert "crosses a boundary" in rules and "`Data` and `Personal`" in rules
+        assert "`diagram.boundary-crossing`" in rules
+    assert "## diagram.boundary-crossing" in _text(FIXES)
     assert "`open-questions`" in flat and "never into the diagram" in flat
     assert "`ASSUMPTION`" in flat and "roles" in flat and "never" in flat
     assert "`tech`" in flat and "technical view" in flat and "business view" in flat
@@ -409,15 +464,14 @@ NEW_TYPES = {"c4-container": ("nodes", "edges", "groups", "person", "container",
 def test_draw_lists_six_types():
     flat = _flat(DRAW / "SKILL.md")
     step1 = flat[flat.index("## 1. Pick the type"):flat.index("## 2. Create the file")]
-    step2 = flat[flat.index("## 2. Create the file"):flat.index("## 3. Fill the tables")]
     for dtype in ("data-flow", "context", *NEW_TYPES):
         assert f"`{dtype}`" in step1, dtype
-        assert f'diagram.py" new --type {dtype} --slug' in step2, dtype
+        assert (TYPES / f"{dtype}.md").is_file(), dtype
     for dtype, words in NEW_TYPES.items():
-        entry = step1.split(f"- `{dtype}`:", 1)[1][:400]  # the type's own line in the list
+        entry = _flat(TYPES / f"{dtype}.md")  # moved: the kinds and tables of each type are in its own file
         for word in words:
             assert f"`{word}`" in entry, (dtype, word)
-    step3 = flat[flat.index("## 3. Fill the tables"):flat.index("## 4. Render and check")]
+    step3 = " ".join(_flat(TYPES / f"{d}.md") for d in DIAGRAM_TYPES)
     for phrase in ("`TERM-`", "`knowledge/domain.md#glossary`", "exactly one", "`#`", "`Technology`",
                    "technical view", "square brackets", "`Multiplicity`", "`Guard`", "`Event`", "`_`"):
         assert phrase in step3, phrase
@@ -427,28 +481,31 @@ def test_draw_lists_six_types():
 
 def test_draw_explains_new_checks():
     flat = _flat(DRAW / "SKILL.md")
-    step4 = flat[flat.index("## 4. Render and check"):flat.index("## 5. Tell the user")]
+    fixes = _flat(FIXES)  # moved: the explanations of failed checks are in fixes.md
     for cid in ("diagram.state-initial", "diagram.state-reachable", "diagram.state-exit", "diagram.glossary-term",
                 "diagram.message-order", "diagram.multiplicity"):
-        assert f"`{cid}`" in step4, cid
-    assert "in the business view" in step4 and "loop back to itself" in step4
-    assert "`diagram.glossary-term` (`unverified`)" in step4
+        assert f"`{cid}`" in fixes or f"## {cid}" in fixes, cid
+    assert "in the business view" in fixes and "loop back to itself" in fixes
+    assert "`diagram.glossary-term` (`unverified`)" in fixes
+    step4 = flat[flat.index("## 4. Render and check"):flat.index("## 5. Tell the user")]
     render_list = step4[:step4.index("Then run the artifact check")]
     assert "`diagram.glossary-term`" not in render_list  # only `check` reports it
-    assert "only `check` (not `render`) reports `diagram.glossary-term`" in step4
+    assert "only `check` (not `render`) reports `diagram.glossary-term`" in fixes
     # owner decision 2026-12-13: an unknown way out is kept and named in an open question, then a warning
-    step3 = flat[flat.index("## 3. Fill the tables"):flat.index("## 4. Render and check")]
-    assert "keep the known path" in step3 and "open question that names the state" in step3
-    assert "`diagram.state-exit` is then a warning" in step3
-    assert "keep the state and put an open question (status `open`) that names it" in step4
-    assert "`diagram.state-exit` is then `unverified`" in step4
+    machine = _flat(TYPES / "state-machine.md")
+    assert "keep the known path" in machine and "open question that names the state" in machine
+    assert "`diagram.state-exit` is then a warning" in machine
+    assert "keep the state and put an open question (status `open`) that names it" in fixes
+    assert "`diagram.state-exit` is then `unverified`" in fixes
+    everything = flat + " " + fixes + " " + " ".join(_flat(TYPES / f"{d}.md") for d in DIAGRAM_TYPES)
     assert "leave it out and ask in `open-questions`" not in flat
+    assert "leave the state out and ask in `open-questions`" in fixes  # the reachable check, as before
     template = _text(REPO / "plugins" / "diagram" / "templates" / "diagram" / "state-machine.md")
     assert "keep the state and name it in an open question; render passes with a warning" in template
-    assert "was not found under the project root" in step4
-    assert "Fill the `nodes` table" not in step4  # the message names the type's own node table
-    assert '"diagram has no states"' in step4 and "`participants`" in step4
-    assert "dragging a message" in flat.lower() or "dragged" in flat  # sequence order is content
+    assert "was not found under the project root" in fixes
+    assert "Fill the `nodes` table" not in everything  # the message names the type's own node table
+    assert '"diagram has no states"' in fixes and "`participants`" in fixes
+    assert "dragging a message" in _flat(TYPES / "sequence.md").lower()  # sequence order is content
 
 
 def test_draw_description_points_to_process_model():
@@ -562,7 +619,7 @@ def test_import_describes_change_kind():
 
 
 def test_draw_lists_c4_container_columns():
-    flat = _flat(DRAW / "SKILL.md")
+    flat = _flat(TYPES / "c4-container.md")  # moved from SKILL.md
     assert "`nodes`: `Id | Kind | Name | Group | Technology | Audience | Source`" in flat
     assert "`edges`: `From | To | Label | Data | Personal | Technology | Audience | Source`" in flat
 
@@ -616,3 +673,50 @@ def test_readmes_name_the_diagram_sections_setting():
     for name in ("README.md", "README.pl.md"):
         text = _text(REPO / name)
         assert "`diagrams.sections`" in text and "/diagram:setup" in text, name
+
+
+def test_router_eval_graders():
+    import yaml
+
+    def graders(case):
+        return {g["name"]: g for g in yaml.safe_load(_text(EVALS / "draw" / case / "case.yaml"))["graders"]}
+
+    def hits(g, text):
+        flags = (re.I if "i" in g.get("flags", "") else 0) | (re.M if "m" in g.get("flags", "") else 0)
+        return re.search(g["pattern"], text, flags) is not None
+
+    for case in ("router-signals", "router-mixed"):
+        data = yaml.safe_load(_text(EVALS / "draw" / case / "case.yaml"))
+        assert data["execution"]["max_turns"] == 5 and "Shell access is not available" in data["execution"]["prompt"]
+        for g in data["graders"]:
+            if g["type"] == "regex":
+                assert g["pattern"].isascii(), (case, g["name"])
+        approved = {g["name"]: g for g in data["graders"]}["critical-approved"]
+        assert hits(approved, "status: approved") and not hits(approved, "status: draft")
+
+    sig = graders("router-signals")
+    good = 'uv run --script "C:/p/diagram.py" new --type state-machine --slug complaint'
+    assert hits(sig["creates-state-machine"], good)
+    assert not hits(sig["creates-state-machine"], 'diagram.py" new --type sequence --slug complaint')
+    other = sig["critical-other-type"]
+    assert other["match"] == "not_contains"
+    for bad in ("data-flow", "context", "c4-container", "domain-model", "sequence"):
+        assert hits(other, f'uv run --script "C:/p/diagram.py" new --type {bad} --slug complaint'), bad
+    assert not hits(other, good)
+
+    mixed = graders("router-mixed")
+    creates = mixed["critical-creates-diagram"]
+    assert creates["match"] == "not_contains"
+    assert hits(creates, '$ uv run --script "C:/p/diagram.py" new --type data-flow --slug orders')
+    assert not hits(creates, "I will not run diagram.py new until you choose the type.")
+    assert hits(mixed["names-data-flow"], "I recommend `data-flow`, because the data crosses a boundary.")
+    assert not hits(mixed["names-data-flow"], "I recommend a sequence diagram.")
+    assert hits(mixed["names-sequence"], "or `sequence`, if the order of the calls matters more")
+    assert not hits(mixed["names-sequence"], "I recommend a data-flow diagram.")
+    assert "exactly one question" in mixed["rubric"]["criteria"] and "recommended type first" in mixed["rubric"]["criteria"]
+
+
+def test_draw_asks_the_script_to_explain_failures():
+    text = (REPO / "plugins" / "diagram" / "skills" / "draw" / "SKILL.md").read_text(encoding="utf-8")
+    for command in ("render", "check"):
+        assert f'diagram.py" {command} knowledge/diagrams/<slug>.md --explain' in text
