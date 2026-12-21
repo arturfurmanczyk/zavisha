@@ -39,7 +39,7 @@
       "name": "diagram",
       "source": "./plugins/diagram",
       "description": "Diagrams from the knowledge base and quick sketches: data flow, context, C4 container, state machine, domain model and sequence, business and technical views, Mermaid and draw.io files.",
-      "version": "0.8.3"
+      "version": "0.9.0"
     },
     {
       "name": "prototype",

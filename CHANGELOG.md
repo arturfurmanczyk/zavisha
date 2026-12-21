@@ -2,6 +2,34 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [diagram 0.9.0]
+
+`/diagram:draw` picks the diagram type from signals and loads only the rules of that type. Only the `diagram` plugin changes (0.9.0); the other plugins and the marketplace stay at 1.17.1, `prototype` at 0.1.14. It is built on 1.17.1 below.
+
+### Added
+
+- A type router in `/diagram:draw`: a table of signals (data between systems, statuses of one object, order of calls and so on) and the type each one points to. One clear type: the skill chooses it and gives the reason. Two or more types: it stops and asks one question, the recommended type first, with no command, tables or file before the answer.
+- `diagram.py render` and `check` have `--explain`, which prints how to fix the checks that failed. `draw` uses it.
+- Two evaluation cases, `router-signals` and `router-mixed`.
+
+### Changed
+
+- The rules of each type moved from `SKILL.md` to `skills/draw/references/types/<type>.md`, and the explanations of failed checks to `references/fixes.md`. `diagram.py new` prints the rules of the created type.
+- `draw` names the columns of the `open-questions` table, which has no `Source`.
+
+### Measured
+
+- Nine runs per version on three tasks, a small sample: the skill text read by the model fell from 17,358 to 11,843 characters (-32%), the median number of tool calls from 9 to 8, the estimated cost per run by about 8%. Measured before the last wording changes of the skill.
+
+### Evaluation
+
+- Series v0903-draw-router, on the released skill text (six cases, two runs each): 92% with the skill, 0% without, no critical failure with the skill.
+- Three earlier series were not accepted and led to fixes: `router-mixed` chose a type instead of asking (v0900), `valid` added a `Source` column to the open questions (v0901), and `router-mixed` showed the command before the answer (v0902).
+
+### Known limits
+
+- The reason for a chosen type may take two or three sentences instead of one: one of two `router-signals` runs fails for it with the main judge, both with the second judge. The type was right in every run.
+
 ## [1.17.1]
 
 Two fixes in the shared core. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.17.1, `diagram` to 0.8.3 and `prototype` to 0.1.14, because their vendored `lib/zavisha_core` was synced. No skill text changed. It is built on 1.17.0 below.
