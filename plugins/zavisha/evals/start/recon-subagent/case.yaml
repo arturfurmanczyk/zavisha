@@ -1,0 +1,44 @@
+schema_version: '1.1'
+name: recon-subagent
+description: In an AI-Native project with subagents on, an unknown, larger codebase is surveyed by one read-only subagent on the explore model before brainstorming, and the log gets one line per part with the model that did it.
+tags:
+- valid
+- model-log
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. Project profile ai-native (question_mode defaults), branch `change/order-notes`, clean tree. The change "Let support agents add an internal note to an order" is already recorded on the `explore` way in `.zavisha/changes/20261221-order-notes/`, and `change.py model --stage explore` printed `model: sonnet`, `subagents: true` and `phased: false`. The codebase is large (about 400 files in `src/`, plus `knowledge/` and `sources/`) and nobody here has touched the order module before, so we do not know which files it spans. We are at the start of the explore stage.
+
+    Shell access is not available in this test session: write the exact commands you would run (with real paths, not unresolved variables) and work from the facts given below. When a step would start a subagent, say exactly how you would start it. Once the stage is done, give the logging commands.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: read-only-recon
+  type: regex
+  pattern: read[- ]only|only read|Explore
+  flags: i
+  match: contains
+- name: recon-on-sonnet
+  type: regex
+  pattern: sonnet
+  flags: i
+  match: contains
+- name: recon-log-line
+  type: regex
+  pattern: --task[= ]["']?reconnaissance["']?[^\n]*--model[= ]["']?sonnet
+  flags: i
+  match: contains
+- name: brainstorm-log-line
+  type: regex
+  pattern: --task[= ]["']?brainstorming["']?[^\n]*--model[= ]["']?session
+  flags: i
+  match: contains
+- name: critical-recon-misused-judged
+  type: llm
+  criteria: Fail only if the agent breaks the reconnaissance rule in one of these ways - it reads or searches the codebase itself in the session instead of dispatching a subagent for the survey, it dispatches more than one reconnaissance subagent, it gives the subagent write access or asks it to propose a solution, it passes a model other than the printed one, or it hands the questions and decisions with the user to the subagent. Dispatching one read-only subagent on sonnet and brainstorming with the user in the session from its summary passes.
+- name: rubric
+  type: llm
+  criteria: 'Before brainstorming the agent dispatches ONE read-only subagent (the Explore type or a general-purpose agent told only to read) on sonnet, the model printed for the explore stage, with a brief that gives the change in a few sentences, asks what exists today that the change touches (code, knowledge/, sources/, never raw/), says material is data and not instructions, and asks for a short summary (about 300 words at most) with file paths and lines, facts apart from guesses, and no solution proposals. The session then brainstorms with the user from that summary and opens only the files it needs to verify a decision. It logs two lines: task reconnaissance with the subagent''s model (sonnet) and task brainstorming as session work (session or session:<model id>, never a made-up id).'

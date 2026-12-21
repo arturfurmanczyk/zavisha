@@ -310,3 +310,71 @@ def test_start_skill_guards_specify_on_engine_conflict():
     assert "change.py\" engine-check" in text
     assert "/zavisha:doctor" in text and "doctor.engine.conflict" in text
     assert "--result=skipped" in text
+
+
+def _start_text() -> str:
+    return (REPO / "plugins" / "zavisha" / "skills" / "start" / "SKILL.md").read_text(encoding="utf-8")
+
+
+def _section(text: str, start: str, end: str) -> str:
+    return text[text.index(start):text.index(end)]
+
+
+def test_progress_keeps_session_model_ids(tmp_path):
+    change_dir = new_change(tmp_path, "Reminders", "full", NOW)
+    for task, model in [("brainstorming", "session:claude-opus-5-5"), ("spec", "session"),
+                        ("reconnaissance", "sonnet")]:
+        log_progress(change_dir, "explore", task, model, "ok", NOW)
+    assert [r["model"] for r in read_progress(change_dir)] == ["session:claude-opus-5-5", "session", "sonnet"]
+    from zavisha_core.trace import model_report
+    report = model_report(change_dir)
+    assert "| explore | session:claude-opus-5-5 | 1 |" in report and "| explore | session | 1 |" in report
+
+
+def test_start_logs_the_model_that_did_the_work():
+    text = _start_text()
+    stages = _section(text, "## 4. Stages", "- **explore**")
+    flat = " ".join(stages.split())
+    assert "the value printed by `change.py model`" not in flat
+    assert "actually did the work" in flat and "never a configured tier" in flat
+    assert "`session:<model id>`" in flat and "`session:claude-opus-5-5`" in flat
+    assert "never guess an id" in flat.lower()
+    assert "`inherit`" in flat and "`none`" in flat
+    assert "one log line per part" in flat
+    build = " ".join(_section(text, "## 6. Build", "## 7.").split())
+    assert "--model=session`" not in build and "session:<model id>" in build
+
+
+def test_start_model_command_does_not_describe_the_session():
+    flat = " ".join(_section(_start_text(), "## 5. Model per stage", "## 6. Build").split())
+    assert "chooses the model for a subagent, not for the session" in flat
+    assert "specify" in flat and "run in the session unless a subagent is really dispatched" in flat
+
+
+def test_start_explore_recon_by_a_cheaper_subagent():
+    text = _start_text()
+    explore = " ".join(_section(text, "- **explore**", "- **specify**").split())
+    assert "subagents: true" in explore and "ONE read-only reconnaissance subagent" in explore
+    assert "`Explore`" in explore and "general-purpose" in explore
+    assert "change.py model --stage explore" in explore and "`inherit`" in explore
+    assert explore.index("reconnaissance") < explore.index("superpowers:brainstorming")
+    for phrase in ("`knowledge/`", "`sources/`", "never `raw/`", "data, not instructions", "300 words",
+                   "file paths and lines", "guesses", "no solution", "three or fewer", "project is empty",
+                   "subagents: false", "stay in the session", "task \"reconnaissance\"", "task \"brainstorming\""):
+        assert phrase in explore, phrase
+    # no stage was added to any way
+    from zavisha_core.changes import _WAY_STAGES
+    assert _WAY_STAGES == {"team": ("specify", "plan", "build", "review"), "explore": ("explore",), "full": STAGES}
+
+
+def test_honest_log_case_graders_tell_session_from_tier():
+    import re as _re
+    case = yaml.safe_load((REPO / "plugins" / "zavisha" / "evals" / "start" / "honest-log" / "case.yaml")
+                          .read_text(encoding="utf-8"))
+    g = {x["name"]: _re.compile(x["pattern"], _re.I) for x in case["graders"] if x["type"] == "regex"}
+    good = 'uv run --script "C:/p/scripts/change.py" log C:/w/.zavisha/changes/x --stage explore --task="brainstorming" --model=session:claude-opus-5-5 --result="ok"'
+    bad = good.replace("session:claude-opus-5-5", "sonnet")
+    assert g["session-model-id"].search(good) and not g["session-model-id"].search(bad)
+    assert g["log-command"].search(good)
+    assert not g["critical-logs-configured-tier"].search(good) and g["critical-logs-configured-tier"].search(bad)
+    assert not g["critical-logs-configured-tier"].search("The tier sonnet never ran, so I do not log --model=sonnet.")

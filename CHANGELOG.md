@@ -2,6 +2,23 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.18.0]
+
+Two behaviour changes in `/zavisha:start`; no code changed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.18.0; `diagram` stays at 0.9.0 and `prototype` at 0.1.14. It is built on 1.17.1 below.
+
+### Changed
+
+- Honest model log: `--model` names the model that actually did the work, never a configured tier only because it is configured. A subagent: the model passed to it (with `inherit`, log it as session work). The main session, AI-Assist included: `session:<model id>` when the session knows its own id, else `session`; an id is never guessed. A skipped stage stays `none`. A stage split between a subagent and the session gets one log line per part. Section 5 says that `change.py model` chooses the model for a subagent and does not describe the session.
+- Reconnaissance in the `explore` stage: with `subagents: true`, one read-only subagent (the `Explore` type) on the model printed for `explore` surveys what the change touches before `superpowers:brainstorming` and returns a short summary with file paths and lines. The session brainstorms with the user from that summary and opens only the files it needs to verify a decision. It is skipped when the files are known and few or the project is empty, and with `subagents: false` the session reads itself. No stage was added to any way.
+
+### Added
+
+- Two evaluation cases for `start`, `recon-subagent` and `honest-log`, and tests for both rules and for `session:<model id>` in `progress.md` and `trace.py --models`.
+
+### Evaluation
+
+- Pending: the new skill text and cases have not been evaluated yet, so the attestation of `start` still refers to 1.17.0.
+
 ## [diagram 0.9.0]
 
 `/diagram:draw` picks the diagram type from signals and loads only the rules of that type. Only the `diagram` plugin changes (0.9.0); the other plugins and the marketplace stay at 1.17.1, `prototype` at 0.1.14. It is built on 1.17.1 below.
