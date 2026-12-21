@@ -49,6 +49,28 @@ from zavisha_core.diagram_spec import (  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 TEMPLATES = PLUGIN / "templates" / "diagram"
+DRAW_REFERENCES = PLUGIN / "skills" / "draw" / "references"  # read at call time, tests replace it
+NOTE_START = "--- for the agent, do not show to the user: {title} ---"
+NOTE_END = "--- end of text for the agent ---"
+
+
+def _note(title: str, body: str) -> str:
+    return NOTE_START.format(title=title) + "\n" + body.strip() + "\n" + NOTE_END + "\n"
+
+
+def _read_reference(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _type_rules(diagram_type: str) -> str:
+    path = DRAW_REFERENCES / "types" / f"{diagram_type}.md"
+    body = _read_reference(path)
+    if body is None:
+        return f"The rules of type {diagram_type} could not be read; read {path} before you fill the tables.\n"
+    return _note(f"rules of type {diagram_type}", body)
 
 
 def _check(path: Path, root: Path) -> list[CheckResult]:
@@ -288,11 +310,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = Path(args.sub_root or args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     sys.stdout.reconfigure(encoding="utf-8")
+    agent_note = ""
     try:
         if args.command == "new":
             path, results = create_diagram(root, args.type, args.slug, TEMPLATES, date.today())
             if any(r.status is CheckStatus.PASSED for r in results):
                 print(path)
+                agent_note = _type_rules(args.type)
         elif args.command == "sketch":
             path, results = create_sketch(root, args.slug, args.audience, TEMPLATES, date.today())
             if any(r.status is CheckStatus.PASSED for r in results):
@@ -322,6 +346,7 @@ def main(argv: list[str] | None = None) -> int:
         results = [CheckResult("diagram.io", CheckStatus.ERROR,
                                f"cannot read or write under {root}: {type(exc).__name__}: {exc}")]
     sys.stdout.write(format_results(results))
+    sys.stdout.write(agent_note)
     return exit_code(results)
 
 
