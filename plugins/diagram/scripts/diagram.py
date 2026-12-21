@@ -270,6 +270,31 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
     return [CheckResult("diagram.diff", CheckStatus.PASSED, "difference shown; nothing written", str(target))]
 
 
+def _failure_help(results: list[CheckResult]) -> str:
+    """One note with the fixes.md section of every failed or unverified check id, each id once."""
+    ids: list[str] = []
+    for r in results:
+        if r.status in (CheckStatus.FAILED, CheckStatus.UNVERIFIED) and r.check_id not in ids:
+            ids.append(r.check_id)
+    if not ids:
+        return ""
+    path = DRAW_REFERENCES / "fixes.md"
+    text = _read_reference(path)
+    if text is None:
+        return f"The explanations of failed checks could not be read; read {path} for the checks that failed.\n"
+    sections: dict[str, str] = {}
+    current = None
+    for line in text.splitlines():
+        m = re.fullmatch(r"## (\S+)", line)
+        if m:
+            current = m.group(1)
+            sections[current] = line + "\n"
+        elif current is not None:
+            sections[current] += line + "\n"
+    found = [sections[i].strip() for i in ids if i in sections]
+    return _note("what the failed checks mean", "\n\n".join(found)) if found else ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Create, render and check diagrams.")
     parser.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
@@ -324,6 +349,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "render":
             pictures, results = _pictures_setting(root)
             results = results + render(Path(args.path), root, find_renderer(pictures), force=args.force)
+            agent_note = _failure_help(results)
         elif args.command in ("diff", "import"):
             results = _import(args, root, args.command == "import")
         elif args.command == "promote":
@@ -342,6 +368,7 @@ def main(argv: list[str] | None = None) -> int:
                 results += set_sections(root, args.sections)
         else:
             results = _check(Path(args.path), root)
+            agent_note = _failure_help(results)
     except OSError as exc:
         results = [CheckResult("diagram.io", CheckStatus.ERROR,
                                f"cannot read or write under {root}: {type(exc).__name__}: {exc}")]
