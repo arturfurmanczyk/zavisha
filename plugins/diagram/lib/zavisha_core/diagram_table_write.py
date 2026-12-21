@@ -151,10 +151,12 @@ def write_tables(text: str, nodes: list[Node], edges: list[Edge], groups: list[G
     return _rebuild(lines, tables, dropped, {}, {}, appended)
 
 
-def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], sources: dict[int, str]) -> str:
+def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], sources: dict[int, str],
+                 seen: tuple = ()) -> str:
     """`text` with `changes` made: rows of renamed, moved, relabelled and reconnected elements edited in place
     (only the cells the change is about), removed rows deleted, new rows appended to their table in change order.
-    Raises _NotApplied when the tables no longer match the difference."""
+    Raises _NotApplied when the tables no longer match the difference: a row moved to another line, or (`seen`, the
+    rows the difference was made from) a row of a change that reads otherwise now."""
     s = schema_for(d.type)
     names = _tables(s)
     lines = text.splitlines(keepends=True)
@@ -166,6 +168,7 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
         rows["node"].setdefault(n.id, n)
     for g in v.groups:
         rows["group"].setdefault(g.id, g)
+    seen_rows = {(element, k): row for element, k, row in seen}
     dropped: set[int] = set()
     updates: dict[int, dict[str, str]] = {}
     header_of: dict[int, list[str]] = {}
@@ -185,6 +188,10 @@ def _edit_tables(text: str, d: Diagram, audience: str, changes: list[Change], so
         fresh = rows[c.element].get(c.key)
         if fresh is None or (c.row is not None and c.row.line != fresh.line):
             raise _NotApplied(f"{c.element} {c.key} is not where the difference found it; the tables changed, "
+                              "run diff again")
+        was = seen_rows.get((c.element, c.key))
+        if was is not None and was != fresh:
+            raise _NotApplied(f"{c.element} {c.key} was changed after the difference was made; the tables changed, "
                               "run diff again")
         idx = fresh.line - 1
         if section not in tables or idx not in tables[section].body:

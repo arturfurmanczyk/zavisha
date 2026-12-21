@@ -45,6 +45,9 @@ class Difference:
     matching: str  # ids | names
     changes: tuple[Change, ...]
     layout_only: bool
+    # (element, key, row) of every row of the view as `diff_view` read it: `apply_difference` refuses the difference
+    # when a row it is about reads otherwise by then (a changed cell, not only a moved line). Empty: not checked.
+    seen: tuple[tuple[str, str, Node | Edge | Group], ...] = ()
 
 
 def _match(table: list, items: list, matching: str, element: str) -> tuple[dict[str, str], set[str], set[str],
@@ -362,15 +365,29 @@ def _match_edges(st: _DiffState, tkeys: list[str], group_of: dict[str, str]
         for i, e in enumerate(v.edges):
             if i not in skipped_t:
                 waiting.setdefault((e.src, e.dst), []).append(i)
+        # parallel edges (same ends) are matched by label first, then by order, as with Mermaid ids above: deleting
+        # or reordering one of them must not shift the rows of the others
+        rest = []
         for f in imported.edges:
             if f.src in st.namb_f or f.dst in st.namb_f:
                 continue  # an end is reported as ambiguous already
             pair = (_end(st, f.src), _end(st, f.dst))
             queue = waiting.get(pair)  # type: ignore[arg-type]
-            if None not in pair and queue:
+            if None in pair or not queue:
+                new_edges.append(f)
+                continue
+            same = [i for i in queue if _norm(_edge_label(v, v.edges[i], st.audience, group_of)) == _clean(f.label)]
+            if same:
+                queue.remove(same[0])
+                matched_e[same[0]] = f
+            else:
+                rest.append((f, queue))
+        for f, queue in rest:
+            if queue:
                 matched_e[queue.pop(0)] = f
             else:
                 new_edges.append(f)
+        new_edges.sort(key=imported.edges.index)  # new edges keep the order of the file
     return matched_e, new_edges, skipped_t
 
 
@@ -537,7 +554,9 @@ def diff_view(d: Diagram, audience: str, imported: ImportedView) -> Difference:
     _diff_edges(st)
     changes = (st.group_changes + st.group_adds + st.group_amb + st.group_late + st.node_changes + st.node_adds
                + st.node_amb + st.node_late + st.edge_changes + st.edge_adds + st.edge_late)
-    return Difference(audience, st.matching, tuple(changes), not changes)
+    seen = ([("node", n.id, n) for n in v.nodes] + [("group", g.id, g) for g in v.groups]
+            + [("edge", k, e) for k, e in zip(edge_keys(v.edges), v.edges)])
+    return Difference(audience, st.matching, tuple(changes), not changes, tuple(seen))
 
 
 def describe(diff: Difference) -> list[str]:
