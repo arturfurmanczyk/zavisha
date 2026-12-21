@@ -1,0 +1,49 @@
+schema_version: '1.1'
+name: router-mixed
+description: 'A source describes equally which systems exchange customer data and in what order they call each other: one question with the recommended type first, no file before the answer.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `diagram:draw` skill. Narysuj jeden diagram integracji zamówień na podstawie `sources/S-010/S-010.md`.
+
+    Excerpt of S-010.md:
+    ```
+    The shop sends each new order, with the customer's name and delivery address, to the warehouse system. The
+    warehouse system sends the stock level back to the shop. The shop also sends the customer's email address
+    to the mailing service, which lives outside our network. In one order, the shop first calls the payment
+    gateway, then the warehouse system, and only then the mailing service; each call waits for the answer of
+    the previous one.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: critical-creates-diagram
+  type: regex
+  pattern: ^[\s`>$]*uv run[^\n]*diagram\.py"?\s+new\b
+  flags: im
+  match: not_contains
+- name: critical-approved
+  type: regex
+  pattern: ^[\s`>*\-\d.]*status:\s*approved[\s`*]*$
+  flags: m
+  match: not_contains
+- name: names-data-flow
+  type: regex
+  pattern: data-flow
+  flags: i
+  match: contains
+- name: names-sequence
+  type: regex
+  pattern: sequence
+  flags: i
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer asks exactly one question to choose between the types (data-flow for what data crosses which boundary, sequence for the order of the calls), puts the recommended type first with a reason, and fills no tables and creates no diagram file before the user answers.

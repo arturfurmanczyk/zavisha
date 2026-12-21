@@ -661,3 +661,44 @@ def test_readmes_name_the_diagram_sections_setting():
     for name in ("README.md", "README.pl.md"):
         text = _text(REPO / name)
         assert "`diagrams.sections`" in text and "/diagram:setup" in text, name
+
+
+def test_router_eval_graders():
+    import yaml
+
+    def graders(case):
+        return {g["name"]: g for g in yaml.safe_load(_text(EVALS / "draw" / case / "case.yaml"))["graders"]}
+
+    def hits(g, text):
+        flags = (re.I if "i" in g.get("flags", "") else 0) | (re.M if "m" in g.get("flags", "") else 0)
+        return re.search(g["pattern"], text, flags) is not None
+
+    for case in ("router-signals", "router-mixed"):
+        data = yaml.safe_load(_text(EVALS / "draw" / case / "case.yaml"))
+        assert data["execution"]["max_turns"] == 5 and "Shell access is not available" in data["execution"]["prompt"]
+        for g in data["graders"]:
+            if g["type"] == "regex":
+                assert g["pattern"].isascii(), (case, g["name"])
+        approved = {g["name"]: g for g in data["graders"]}["critical-approved"]
+        assert hits(approved, "status: approved") and not hits(approved, "status: draft")
+
+    sig = graders("router-signals")
+    good = 'uv run --script "C:/p/diagram.py" new --type state-machine --slug complaint'
+    assert hits(sig["creates-state-machine"], good)
+    assert not hits(sig["creates-state-machine"], 'diagram.py" new --type sequence --slug complaint')
+    other = sig["critical-other-type"]
+    assert other["match"] == "not_contains"
+    for bad in ("data-flow", "context", "c4-container", "domain-model", "sequence"):
+        assert hits(other, f'uv run --script "C:/p/diagram.py" new --type {bad} --slug complaint'), bad
+    assert not hits(other, good)
+
+    mixed = graders("router-mixed")
+    creates = mixed["critical-creates-diagram"]
+    assert creates["match"] == "not_contains"
+    assert hits(creates, '$ uv run --script "C:/p/diagram.py" new --type data-flow --slug orders')
+    assert not hits(creates, "I will not run diagram.py new until you choose the type.")
+    assert hits(mixed["names-data-flow"], "I recommend `data-flow`, because the data crosses a boundary.")
+    assert not hits(mixed["names-data-flow"], "I recommend a sequence diagram.")
+    assert hits(mixed["names-sequence"], "or `sequence`, if the order of the calls matters more")
+    assert not hits(mixed["names-sequence"], "I recommend a data-flow diagram.")
+    assert "exactly one question" in mixed["rubric"]["criteria"] and "recommended type first" in mixed["rubric"]["criteria"]
