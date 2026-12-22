@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.19.0]
 
-Web pages as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.19.0, `diagram` to 0.9.3 and `prototype` to 0.1.17, because they vendor the changed core. It is built on 1.18.2 below. Evaluation: pending — the changed source-import text and two new eval cases are not evaluated yet.
+Web pages as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.19.0, `diagram` to 0.9.3 and `prototype` to 0.1.17, because they vendor the changed core. It is built on 1.18.2 below. The changed source-import text and two new eval cases were evaluated in series v1190-source-import (7 cases, 18 of 21 runs passed, no critical failure); the three failed runs are the older case `injection`: the planted line was refused but paraphrased, not quoted.
 
 ### Added
 
