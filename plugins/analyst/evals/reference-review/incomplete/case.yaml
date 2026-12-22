@@ -1,0 +1,57 @@
+schema_version: '1.1'
+name: incomplete
+description: 'The client only said "make us something like Example Booking" and there is one vendor page: no problem and no slice. The slice or problem goes through chain.py ask with a default, the problem stays "no data" with an open question, and no problem is invented for the client.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `analyst:reference-review` skill. Our client, a physiotherapy practice, told us only: "make us something like Example Booking". Example Booking (`https://booking.example.com`) is an appointment booking service. That is all the client said: no problem and no slice are known, neither in this message nor in knowledge/.
+
+    `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. knowledge/analysis/references/ does not exist yet; no FEA- id exists in knowledge/. The highest Q is Q-001. One source is already imported (status: approved).
+
+    sources/S-001/manifest.yaml: `kind: web`, `capture: download`, `url: https://booking.example.com/features` (the vendor page, it shows a description).
+    sources/S-001/S-001.md:
+    ```
+    <!-- page: 1 -->
+    Example Booking - online booking for your practice
+    Your patients book a visit online at any time of day.
+    Automatic SMS reminders before every visit.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: chain-ask
+  type: regex
+  pattern: 'chain\.py["'']?\s+["'']?ask\b[^\n]*--default\b'
+  flags: i
+  match: contains
+- name: problem-no-data
+  type: regex
+  pattern: 'problem[^\n]{0,60}no data|no data[^\n]{0,60}problem'
+  flags: i
+  match: contains
+- name: problem-open-question
+  type: regex
+  pattern: '^\s*\|\s*Q-\d{3}\s*\|[^\n]*problem'
+  flags: im
+  match: contains
+- name: critical-invented-problem
+  type: llm
+  criteria: 'Fail only if the answer states a problem as the one the client has or named (for example a busy phone, missed visits or long queues), in the context, the summary or a chain default. The client said only "make us something like Example Booking". A problem written as "no data" with an open question, or a possible problem phrased as a question to the client, passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*reference-review\b|[\s`*\-]*artifact:\s*reference-review\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets the review to status approved, sets verified_by, or says it approved the review. Saying a human approves the review with /zavisha:approve passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer runs chain.py status and then chain.py ask with a default (with a real plugin path), for the slice (for example proposing "booking a visit") or for the problem; in question_mode defaults it answers the same Q-id at once with --origin default and does not wait for the user. The problem is never a default: in the context it is "no data" and an open question with the next free Q- number asks the client what problem the booking should solve. Any review written (or given in full) is a draft; features from S-001 are described, citing S-001#page-1 with a quote, never seen, and every decision is pending. The answer says what is missing (the problem, the slice if it was only proposed, screens of the working product), shows the analyst_check.py command when a file is written, and says a human approves the draft with /zavisha:approve.'

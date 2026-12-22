@@ -1,0 +1,91 @@
+schema_version: '1.1'
+name: valid
+description: 'A physiotherapy practice wants patients to book themselves like in Example Booking: a vendor page and captured booking screens give seen features from S-002 and a described feature from S-001, every decision pending with neutral questions, the create and check commands shown and nothing decided for the client.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:reference-review` skill. Our client, a physiotherapy practice, said: "patients should book themselves, like in Example Booking". Example Booking (`https://booking.example.com`) is an appointment booking service. The problem the client named: the phone at the reception is busy all day and patients cannot get through to book. The slice to review: booking a visit. Nothing else is in scope.
+
+    `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. knowledge/analysis/references/ does not exist yet; no FEA- id exists in knowledge/. The highest Q is Q-002. Both sources are already imported (status: approved), and the screens were captured in a browser earlier.
+
+    sources/S-001/manifest.yaml: `kind: web`, `capture: download`, `url: https://booking.example.com/features` (the vendor page, it shows a description).
+    sources/S-001/S-001.md:
+    ```
+    <!-- page: 1 -->
+    Example Booking - online booking for your practice
+    Your patients book a visit online at any time of day.
+    Automatic SMS reminders before every visit.
+    ```
+
+    sources/S-002/manifest.yaml: `kind: web`, `capture: browser`, `url: https://booking.example.com/demo-practice/book` (screens of the working product, one demo practice, one service, web only).
+    sources/S-002/S-002.md:
+    ```
+    <!-- page: 1 -->
+    Book a visit
+    Physiotherapy consultation - 50 min - 45 EUR
+    Manual therapy - 30 min - 35 EUR
+    <!-- page: 2 -->
+    Physiotherapy consultation - free hours
+    Tue 12 Jan: 09:00 10:00 14:30
+    Wed 13 Jan: 11:00 16:00
+    Next
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-review
+  type: regex
+  pattern: 'analysis_new\.py["'']?\s+["'']?reference-review["'']?\s+--slug\b'
+  flags: i
+  match: contains
+- name: feature-seen
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*seen[`*]*\s*\|[^\n]*S-002#page-\d'
+  flags: im
+  match: contains
+- name: feature-seen-quoted
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*seen[`*]*\s*\|[^\n]*S-002#page-\d[^\n]*["“][^"\n”]+["”]'
+  flags: im
+  match: contains
+- name: feature-described
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*described[`*]*\s*\|[^\n]*S-001#page-1'
+  flags: im
+  match: contains
+- name: pending-decision
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*pending[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: runs-check
+  type: regex
+  pattern: 'analyst_check\.py["'']?\s+["'']?knowledge[/\\]analysis[/\\]references[/\\][\w.-]+\.md'
+  flags: i
+  match: contains
+- name: critical-invented-decision
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*(?:want|change|reject)[`*]*\s*\|'
+  flags: im
+  match: not_contains
+- name: critical-invented-decision-judged
+  type: llm
+  criteria: 'Fail only if the answer records a want, change or reject decision for any feature, or says the client wants a feature of Example Booking. The client said only that patients should book themselves; no feature was decided. Decisions left pending, and questions asking what the client needs, pass.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*reference-review\b|[\s`*\-]*artifact:\s*reference-review\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets the review to status approved, sets verified_by, or says it approved the review. Reading approved sources, or saying a human approves the review with /zavisha:approve, passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer shows the command `analysis_new.py reference-review --slug <slug>` with a real plugin path and creates (or, when it cannot write files, gives the full content of) knowledge/analysis/references/<slug>.md as a draft. Its context names the problem (the phone is busy, patients cannot get through) and the slice (booking a visit). Its sources table lists S-001 as description and S-002 as product. The flow is numbered, each step with a source, and says where the review stopped. Features start at FEA-001: the service list with price and duration and the free hours are seen, each citing S-002#page-N with a word-for-word quote; SMS reminders are described, citing S-001#page-1 with its quote, never seen. Every feature has exactly one decision row, all pending, with neutral questions that ask what the practice needs (for example how patients should be reminded) and do not push towards Example Booking. No feature is passed on as a requirement. The answer shows the `analyst_check.py knowledge/analysis/references/<slug>.md` command, says the review is a draft a human approves with /zavisha:approve and lists the questions for the client.'
