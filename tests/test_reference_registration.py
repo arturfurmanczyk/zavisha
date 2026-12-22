@@ -84,6 +84,67 @@ def test_fea_twice_in_one_review_file_is_a_duplicate(tmp_path):
     assert any(r.status is CheckStatus.FAILED and "FEA-001" in r.message for r in results)
 
 
+def _write_ids(path, ids):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["| ID | Name |", "|----|------|"]
+    lines += [f"| {id_} | <name> |" for id_ in ids]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _assert_duplicate(kdir, id_):
+    results = check_unique_ids(kdir)
+    assert any(r.status is CheckStatus.FAILED and id_ in r.message for r in results), results
+
+
+def test_fea_in_references_and_elsewhere_is_a_duplicate(tmp_path):
+    # The FEA- relaxation needs both the prefix and the references folder:
+    # one definition outside references/ makes the cross-file repeat a duplicate.
+    kdir = tmp_path / "knowledge"
+    _write_review(kdir / "analysis" / "references" / "booking.md", features=("FEA-001",))
+    _write_ids(kdir / "analysis" / "other.md", ("FEA-001",))
+    _assert_duplicate(kdir, "FEA-001")
+
+
+def test_fea_in_two_non_reference_files_is_a_duplicate(tmp_path):
+    kdir = tmp_path / "knowledge"
+    _write_ids(kdir / "analysis" / "gaps" / "a.md", ("FEA-001",))
+    _write_ids(kdir / "analysis" / "gaps" / "b.md", ("FEA-001",))
+    _assert_duplicate(kdir, "FEA-001")
+
+
+def test_gap_in_gaps_and_elsewhere_is_a_duplicate(tmp_path):
+    # Symmetrically for GAP-: both the prefix and the gaps folder are required.
+    kdir = tmp_path / "knowledge"
+    _write_ids(kdir / "analysis" / "gaps" / "pass-1.md", ("GAP-001",))
+    _write_ids(kdir / "analysis" / "other.md", ("GAP-001",))
+    _assert_duplicate(kdir, "GAP-001")
+
+
+def test_gap_in_references_is_a_duplicate(tmp_path):
+    # GAP- in the references folder does not match either (prefix, folder) pair.
+    kdir = tmp_path / "knowledge"
+    _write_ids(kdir / "analysis" / "references" / "a.md", ("GAP-001",))
+    _write_ids(kdir / "analysis" / "references" / "b.md", ("GAP-001",))
+    _assert_duplicate(kdir, "GAP-001")
+
+
+def test_other_prefix_in_gaps_folder_is_a_duplicate(tmp_path):
+    # Being in gaps/ alone (without the GAP- prefix) grants no relaxation.
+    kdir = tmp_path / "knowledge"
+    _write_ids(kdir / "analysis" / "gaps" / "a.md", ("TERM-001",))
+    _write_ids(kdir / "analysis" / "gaps" / "b.md", ("TERM-001",))
+    _assert_duplicate(kdir, "TERM-001")
+
+
+def test_other_prefix_in_references_folder_is_a_duplicate(tmp_path):
+    # Being in references/ alone (without the FEA- prefix) grants no relaxation.
+    kdir = tmp_path / "knowledge"
+    _write_ids(kdir / "analysis" / "references" / "a.md", ("TERM-001",))
+    _write_ids(kdir / "analysis" / "references" / "b.md", ("TERM-001",))
+    _assert_duplicate(kdir, "TERM-001")
+
+
 def test_decisions_first_column_is_a_reference_not_a_definition(tmp_path):
     kdir = tmp_path / "knowledge"
     _write_review(kdir / "analysis" / "references" / "booking.md",
