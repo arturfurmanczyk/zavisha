@@ -154,3 +154,8 @@ def test_unterminated_tag_never_leaks_an_attribute(monkeypatch):
     monkeypatch.setattr(web_text, "_render_html", broken)
     out = md(page)
     assert "SECRET" not in out and "hi <b>" in out
+
+
+def test_links_that_touch_in_the_markup_are_separate_words():
+    assert "Help Book now" in md('<nav><a href="/h">Help</a><a href="/b">Book now</a></nav>')
+    assert "wordy" in md("<p><b>word</b>y</p>")

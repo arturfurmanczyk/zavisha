@@ -20,6 +20,7 @@ _HEADINGS = {f"h{i}": i for i in range(1, 7)}
 _META_CHARSET = re.compile(rb"""<meta[^>]+?charset\s*=\s*["']?\s*([A-Za-z0-9_.:\-]+)""", re.I)
 _ESCAPED_LT = re.compile(r"&(?:lt|LT)(?:;|(?![A-Za-z0-9=]))|&#0*60(?:;|(?![0-9]))|&#[xX]0*3[cC](?:;|(?![0-9A-Fa-f]))")
 _LT = "\ue000"  # stands for an escaped "<" while parsing, so visible "&lt;code&gt;" is not taken for a broken tag
+_TOUCHING_LINKS = re.compile(r"(</(?:a|button)\s*>)(?=<(?:a|button)\b)", re.I)  # menus separate links by style only
 _HIDDEN_STYLE = ("display:none", "visibility:hidden")
 
 
@@ -263,6 +264,7 @@ def _hidden(node) -> bool:
 def _render_html(html: str) -> str:
     from bs4 import BeautifulSoup, NavigableString, Tag
 
+    html = _TOUCHING_LINKS.sub(r"\1 ", html)
     soup = BeautifulSoup(_ESCAPED_LT.sub(_LT, html.replace(_LT, "")), "html.parser")
     r = _Renderer()
     stack: list[tuple[str | None, object]] = [(None, iter(list(soup.contents)))]
