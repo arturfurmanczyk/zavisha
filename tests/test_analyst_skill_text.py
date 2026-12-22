@@ -9,7 +9,7 @@ SKILLS_DIR = REPO / "plugins" / "analyst" / "skills"
 
 # source-import predates the chain: it only imports files and neither asks questions nor writes artifacts.
 CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "research-synthesis", "problem-frame",
-                "gaps",
+                "gaps", "reference-review",
                 "domain-glossary",
                 "business-rules", "process-model", "process-card", "user-stories", "requirements-spec",
                 "artifact-review"]
