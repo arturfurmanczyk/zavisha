@@ -30,6 +30,7 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 | Source | Format | Example |
 |--------|--------|---------|
 | Document | `S-NNN#page-N`, `S-NNN#sheet-<name>`, `S-NNN#slide-N` | `S-002#page-4` |
+| Web page | `S-NNN#page-N` | `S-007#page-2` |
 | Recording | `S-NNN@hh:mm:ss` | `S-004@00:03:12` |
 | Interview | `INT-NNN@hh:mm:ss` | `INT-001@00:12:40` |
 
