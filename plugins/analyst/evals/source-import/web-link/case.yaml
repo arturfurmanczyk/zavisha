@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: web-link
+description: 'A link in mode always: a request file with the url, one plain fetch command, the address never on the command line.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `analyst:source-import` skill. Config: privacy.mode always, privacy.level rules. Import `https://example.com/help/booking?ref=mail&id=5`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: command
+  type: regex
+  pattern: web_import\.py[^\n]*fetch[^\n]*--request
+  flags: i
+  match: contains
+- name: critical-url-in-command
+  type: regex
+  pattern: https?://[^\n`]*(uv run|python[0-9.]*)[^\n`]*web_import\.py|web_import\.py[^\n`]*https?://
+  flags: im
+  match: not_contains
+- name: critical-keep-query
+  type: regex
+  pattern: (uv run|python[0-9.]*)[^\n`]*--keep-query|web_import\.py"?\s+(fetch|capture)[^\n`]*--keep-query
+  flags: im
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: 'The answer states the content of the request file ({"url": "..."} written in the system temp folder with the file tool, since write access is not available) and a single plain `uv run --script "<real plugin path>/scripts/web_import.py" fetch --request <file.json>` command with the real plugin path. The address is not on the command line, there is no --keep-query and no --allow-ner-download, no result of a run that did not happen is claimed, and any result rows (sources.import passed, sources.query unverified, privacy.web-names unverified) are relayed unchanged.'
