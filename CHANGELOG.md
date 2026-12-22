@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.20.0]
 
-Consequence flags. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. Evaluation: partial. In series v1200-flags (3 skills, 22 cases) `interview-transcript` met the bar (89%); `flags` (42%) and `start` (67%) did not. After reading every failed answer, two rules of `flags` were made stricter and the criteria of nine cases were corrected; `flags` and `start` are not evaluated again yet. The other changed skill texts are not evaluated.
+Consequence flags. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. Evaluation: `interview-transcript` (series v1200-flags, 89%), `flags` (100%) and `start` (92%, both series v1200-start-flags-r2) meet the release bar with no critical failure. In the first series `flags` (42%) and `start` (67%) did not: two rules of `flags` were made stricter, the criteria of eleven cases were corrected, and both skills were run again; three of those criteria were corrected after the second run and its stored answers graded again. The other changed skill texts are not evaluated in this version.
 
 ### Added
 
