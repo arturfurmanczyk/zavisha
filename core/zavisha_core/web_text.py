@@ -280,7 +280,8 @@ def _render_html(html: str) -> str:
             r.enter(tag)
             stack.append((tag, iter(list(node.contents))))
         elif type(node) is NavigableString:
-            r.text(str(node))
+            # an unterminated start tag (e.g. '<a href="...') arrives as text: cut it off
+            r.text(re.sub(r"(?s)<[A-Za-z/!?].*\Z", "", str(node)))
         # comments, doctype, CDATA, processing instructions: dropped
     return r.result()
 
