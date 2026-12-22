@@ -110,6 +110,22 @@ def test_deep_nesting_does_not_raise():
     assert "deep inner text" in md(html)
 
 
+def test_plain_paragraph_is_not_a_heading():
+    assert md("<p>just text</p>") == "just text"
+    assert md("<h2>T</h2><p>after</p>") == "## T\n\nafter"
+
+
+def test_inline_tags_inside_table_cell_stay_in_cell():
+    out = md("<table><tr><td>a <b>bold</b> c</td><td>d</td></tr></table>")
+    assert "| a bold c |" in out or "a bold c" in out
+    assert "a bold c" in out
+    assert "| bold |" not in out
+
+
+def test_invalid_input_returns_empty_string():
+    assert to_markdown(None, "text/html", None) == ""  # type: ignore[arg-type]
+
+
 def test_has_text_threshold():
     assert MIN_TEXT == 200
     assert not has_text("a" * 199)
