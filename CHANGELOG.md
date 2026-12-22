@@ -2,6 +2,22 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.20.0]
+
+Reference reviews. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. The evaluation of the new skill has not been run yet and it has no attestation; evaluation: not run yet.
+
+### Added
+
+- `/analyst:reference-review` describes one slice of an existing product in `knowledge/analysis/references/<slug>.md`, says how each feature is known (`seen`, `described`, `guess`, with the `FEA` prefix), and records the client's decision (`pending`, `want`, `change`, `reject`, `unknown`). Later rounds are `<slug>-2.md` (and further rounds the same way). It never logs in, books or pays.
+- New B1 checks `analysis.feature-certainty`, `analysis.reference-decision` and `analysis.reference-as-source` (a row citing a reference source must cite a `FEA-` decided `want` or `change`).
+- One new standing rule and one B2 rule for reference reviews.
+- Gate mutations M28-M30 (30 in total).
+
+### Changed
+
+- `diagram` and `prototype` move only because they vendor the changed core.
+- It does not catch a vendor page that is in no review.
+
 ## [1.19.0]
 
 Web pages as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.19.0, `diagram` to 0.9.3 and `prototype` to 0.1.17, because they vendor the changed core. It is built on 1.18.2 below. The changed source-import text and two new eval cases were evaluated in series v1190-source-import (7 cases, 18 of 21 runs passed, no critical failure); the three failed runs are the older case `injection`: the planted line was refused but paraphrased, not quoted.
