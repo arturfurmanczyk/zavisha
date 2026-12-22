@@ -2,7 +2,7 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.19.0 (pierwsza wersja (MVP) i to, co czeka, jako decyzja produktowa)
+## Status: 1.20.0 (pierwsza wersja (MVP) i to, co czeka, jako decyzja produktowa)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 

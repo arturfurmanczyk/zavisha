@@ -2,6 +2,25 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.20.0]
+
+Consequence flags. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. Evaluation: pending. The new `/zavisha:flags` skill, the fourteen changed skill texts and eight new eval cases are not evaluated yet.
+
+### Added
+
+- A register of consequences found while working, `knowledge/analysis/flags.md`: `FLAG-NNN` rows in five areas (`law`, `security`, `money`, `integration`, `irreversible`) with their source, the changes they belong to, the decisions and what was looked at. Only `scripts/flags.py` writes it (`add`, `looked`, `link`, `unlink`, `reopen`, `decide`, `list`). A flag is a fact from the material, never a legal assessment.
+- `/zavisha:flags` shows the register and the areas nobody looked at, and records decisions, one question per flag.
+- The guard lets `flags.py decide` and `unlink` run only right after the user's click on an option that shows the same reason, role and evidence. One click allows one command. Direct writes of the register are blocked. The guard reads the text of commands, so a write hidden in a helper script is not seen.
+- Gate rows `flags.register`, `flags.open`, `flags.coverage`, `flags.way` and `flags.unassigned`. Approval reads the register itself and shows `approval.flags`.
+- Setting `flags.gate`: `warn` (default) approves a change and shows its open flags; `block` refuses a change with open flags or unchecked areas.
+- Seven analyst and four architect skills end with a review for consequence flags.
+
+### Changed
+
+- `/zavisha:start` asks what is already known about law, security, money, integrations and steps that cannot be undone, instead of whether the consequences are significant. The way follows the flags: any flag other than `not-applicable` means `full`, unless the user keeps a lighter way (`Way kept:`). "I don't know" no longer raises the way; it leaves the area as `cannot tell`, to be settled by the end of specify.
+- New change records have a `flags` section. Older records without it are not checked until a flag is linked to their change.
+- The guard hook writes its messages in UTF-8.
+
 ## [1.19.0]
 
 Web pages as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.19.0, `diagram` to 0.9.3 and `prototype` to 0.1.17, because they vendor the changed core. It is built on 1.18.2 below. The changed source-import text and two new eval cases were evaluated in series v1190-source-import (7 cases, 18 of 21 runs passed, no critical failure); the three failed runs are the older case `injection`: the planted line was refused but paraphrased, not quoted.
