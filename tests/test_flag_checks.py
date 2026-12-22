@@ -276,3 +276,12 @@ def test_doubled_flag_and_unknown_decision_fail(tmp_path):
     register.write_text(good, encoding="utf-8")
     _edit_register(tmp_path, lambda t: t.replace("| FLAG-001 | 2026-12-22 | accepted", "| FLAG-009 | 2026-12-22 | accepted", 1))
     assert any("FLAG-009" in r.message for r in flag_checks.check_register(tmp_path) if r.status is CheckStatus.FAILED)
+
+
+def test_coverage_naming_an_unknown_flag_fails(tmp_path):
+    change = _setup(tmp_path)
+    fid = _add(tmp_path, change)
+    flags.looked(tmp_path, change.name, "plan", ["change.md"], {"law": fid}, NOW)
+    assert [r.status for r in flag_checks.check_register(tmp_path)] == [CheckStatus.PASSED]
+    _edit_register(tmp_path, lambda t: t.replace(f"flags: {fid}", "flags: FLAG-999", 1))
+    assert any("FLAG-999" in r.message for r in flag_checks.check_register(tmp_path) if r.status is CheckStatus.FAILED)

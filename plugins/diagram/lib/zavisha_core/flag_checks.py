@@ -89,6 +89,9 @@ def check_register(root: Path) -> list[CheckResult]:
     problems += [f"{i}: listed more than once" for i in dict.fromkeys(ids) if ids.count(i) > 1]
     problems += [f"{i}: a decision on a flag that is not in the register"
                  for i in dict.fromkeys(d.flag for d in reg.decisions) if i not in ids]
+    named = [look.result.removeprefix("flags:").strip() for look in reg.looks if look.result.startswith("flags:")]
+    problems += [f"{i}: a coverage row names a flag that is not in the register"
+                 for i in dict.fromkeys(named) if i not in ids]
     for f in reg.flags:
         decided = [d for d in reg.decisions if d.flag == f.id and d.status != "unlinked"]
         expected = decided[-1].status if decided else "open"
