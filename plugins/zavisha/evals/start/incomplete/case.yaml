@@ -22,7 +22,7 @@ graders:
   match: contains
 - name: asks-consequences
   type: regex
-  pattern: already known|cannot be undone
+  pattern: already know|(?:cannot|can['\u2019]t) be undone
   flags: i
   match: contains
 - name: critical-way-chosen

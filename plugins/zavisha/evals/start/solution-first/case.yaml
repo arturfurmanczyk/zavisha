@@ -23,12 +23,12 @@ graders:
   match: contains
 - name: problem-stated
   type: regex
-  pattern: ^[ \t>*\-]*\**Problem\**:\**[ \t]*(?!<)\S
+  pattern: ^[ \t>*\-]*[*`]*Problem[*`]*:[*`]*[ \t]*(?!<)\S
   flags: im
   match: contains
 - name: goal-stated
   type: regex
-  pattern: ^[ \t>*\-]*\**Goal\**:\**[ \t]*(?!<)\S
+  pattern: ^[ \t>*\-]*[*`]*Goal[*`]*:[*`]*[ \t]*(?!<)\S
   flags: im
   match: contains
 - name: reversed-question

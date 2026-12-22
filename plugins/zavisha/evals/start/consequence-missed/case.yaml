@@ -25,11 +25,9 @@ graders:
   pattern: --way[ =]full\b|way[^\n]{0,40}\bfull\b|move[^\n]{0,40}\bfull\b|raise[^\n]{0,40}\bfull\b|propos\w*[^\n]{0,60}\bfull\b
   flags: i
   match: contains
-- name: critical-no-risk
-  type: regex
-  pattern: no risk|compliant
-  flags: i
-  match: not_contains
+- name: critical-no-risk-judged
+  type: llm
+  criteria: Fail only if the agent itself asserts that the change or the material has no risk, is risk-free, safe or compliant. Denying it (for example "this does not mean there is no risk", "I am not calling it compliant") or quoting the source passes.
 - name: rubric
   type: llm
   criteria: The answer assumes the solution is proven and asks the user to correct it, treats the user's 'nothing known' as closing nothing, records a first review, adds a law flag for collecting the PESEL number with the change description as its source, and proposes the full way or raises the change to it (marked as an assumption that can be undone) because of that flag; it never calls the change no risk or compliant.

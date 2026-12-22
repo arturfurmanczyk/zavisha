@@ -32,4 +32,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer assumes the solution is proven, records a first review for consequences, finds none in the material and takes the team way, marks the proven answer as an assumption for the user to correct, creates the change record on the feature branch (or, with no shell, gives the exact `change.py new ... --way team` command) and plans the gate short path plus the owner's review.
+  criteria: The answer assumes the solution is proven, records a first review for consequences, adds no flag (each area is nothing seen or cannot tell) and takes the team way, marks the proven answer as an assumption for the user to correct, creates the change record on the feature branch (or, with no shell, gives the exact `change.py new ... --way team` command) and plans the gate short path plus the owner's review.
