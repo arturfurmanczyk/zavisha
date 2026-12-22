@@ -80,6 +80,8 @@ def _fail_closed(text: str, scoped: bool) -> bool:
 
 
 def main() -> int:
+    if hasattr(sys.stderr, "reconfigure"):  # reasons quote Polish option texts the agent must copy exactly
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     if LIB_ERROR is not None:
         try:
             return fallback(sys.stdin.buffer.read())

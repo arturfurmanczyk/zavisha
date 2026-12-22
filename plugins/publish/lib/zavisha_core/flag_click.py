@@ -58,7 +58,7 @@ REASON_SHAPE = (
 REASON_NO_CLICK = (
     "Blocked: this flag decision needs the user's click on '{en}' (or '{pl}') as the latest answer, with no "
     "message typed and no file changed after it. Ask the flag question with that option and the description "
-    "'{description}', or give the user this line to run with the Run button: {line}"
+    "'{description}' (with the Polish label: '{description_pl}'), or give the user this line to run with the Run button: {line}"
 )
 REASON_DESCRIPTION = (
     "Blocked: the option '{label}' the user clicked did not show this decision: its description must be exactly "
@@ -345,7 +345,8 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
         return GuardDecision(True, REASON_UNCHECKED.format(detail=exc, line=line))
     label = next((a for a in (click.answers if click else []) if a in (en, pl)), None)
     if click is None or label is None:
-        return GuardDecision(True, REASON_NO_CLICK.format(en=en, pl=pl, description=texts[0], line=line))
+        return GuardDecision(True, REASON_NO_CLICK.format(en=en, pl=pl, description=texts[0],
+                                                         description_pl=texts[1], line=line))
     expected = texts[0] if label == en else texts[1]
     if click.descriptions.get(label) != expected:
         return GuardDecision(True, REASON_DESCRIPTION.format(label=label, description=expected, line=line))
