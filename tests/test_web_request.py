@@ -51,6 +51,15 @@ def test_fetch_and_capture_requests_read(root, req):
     assert len(read_request(many, root, "capture")["screens"]) == MAX_SCREENS
 
 
+def test_request_of_exactly_the_limit_is_read_whole(root, req):
+    body = json.dumps({"url": URL}).encode("utf-8")
+    content = body[:-1] + b" " * (MAX_REQUEST_BYTES - len(body)) + body[-1:]
+    assert len(content) == MAX_REQUEST_BYTES
+    path = req / "limit.json"
+    path.write_bytes(content)
+    assert read_request(path, root, "fetch") == {"url": URL}
+
+
 def _missing(root, req):
     return req / "missing.json"
 
