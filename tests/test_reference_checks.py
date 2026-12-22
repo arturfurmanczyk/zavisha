@@ -268,6 +268,18 @@ def test_newer_draft_that_differs_from_approved_is_unverified_and_names_both(tmp
     assert "reject" in results[0].message and "want" in results[0].message
 
 
+def test_interview_time_without_a_segment_fails(tmp_path):
+    root = _project(tmp_path)
+    path = _write(root, decisions=_with(DECISIONS, 0, "| FEA-001 | Q? | want | Guests need it | INT-001@00:09:59 |"))
+    assert "no transcript segment at 00:09:59" in _msgs(_run(path, root, DEC))
+
+
+def test_placeholder_decision_row_is_ignored(tmp_path):
+    root = _project(tmp_path)
+    path = _write(root, decisions=[*DECISIONS, "| FEA-009 | Example: question | want | Example: why | user 2026-02-03 |"])
+    assert [r.status for r in _run(path, root, DEC)] == [CheckStatus.PASSED], _msgs(_run(path, root, DEC))
+
+
 def test_fea_of_an_unrelated_review_fails(tmp_path):
     root = _project(tmp_path)
     _write(root, name="shop.md")
