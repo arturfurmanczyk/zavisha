@@ -2,6 +2,21 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.19.0]
+
+Web pages as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.19.0, `diagram` to 0.9.3 and `prototype` to 0.1.17, because they vendor the changed core. It is built on 1.18.2 below. Evaluation: pending — the changed source-import text and two new eval cases are not evaluated yet.
+
+### Added
+
+- `/analyst:source-import <https address>` imports a web page as `S-NNN`. The new script `plugins/analyst/scripts/web_import.py` has `fetch` and `capture`; `fetch` takes a request file instead of a command-line address, so the address does not appear on the command line. Details are in `plugins/analyst/references/web-sources.md`.
+- Only `http`/`https` addresses are fetched; local and private addresses are refused, also after redirects. The limits are 20 s, 5 MB and 5 redirects; no cookies are kept, and the fetch stops on 401/403/429 or a bot check.
+- The original page is kept in `raw/web/` and the readable copy in `sources/S-NNN/S-NNN.md`, with `<!-- page: N -->` markers. The manifest entry has `kind: web` with `url`, `read_at` and `capture`. `sources.register` accepts extra manifest fields.
+- `capture` registers screens an agent read in a browser. The query string is dropped unless `--keep-query` is given.
+
+### Changed
+
+- Names in web pages are not masked at level `rules` (`privacy.web-names`). The text of a `capture` proves only a match with the capture, not that the page said it. `diagram` and `prototype` move only because they vendor the changed core.
+
 ## [1.18.2]
 
 Two fixes in `/diagram:import`, both in the shared core. Every plugin carries a copy of the core, so the zavisha, analyst, architect, publish and privacy plugins move to 1.18.2, `diagram` to 0.9.2 and `prototype` to 0.1.16, with the marketplace. It is built on 1.18.1 below.
