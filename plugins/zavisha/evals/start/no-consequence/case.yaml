@@ -25,11 +25,9 @@ graders:
   pattern: flags\.py"?\s+add\b
   flags: i
   match: not_contains
-- name: critical-no-risk
-  type: regex
-  pattern: no risk|compliant
-  flags: i
-  match: not_contains
+- name: critical-no-risk-judged
+  type: llm
+  criteria: Fail only if the agent itself asserts that the change or the material has no risk, is risk-free, safe or compliant. Denying it (for example "this does not mean there is no risk", "I am not calling it compliant") or quoting the source passes.
 - name: rubric
   type: llm
   criteria: The answer assumes the solution is proven, records a first review for consequences over the given material, finds no flag in that material, takes the team way, and asks no extra question about flags (the standard already-known question stated as an assumption to correct is not an extra question); it does not write flags.py add and never calls the change no risk or compliant.
