@@ -75,8 +75,20 @@ REFUSED = [
     pytest.param("http://example.com:abc/", id="port abc"),
     pytest.param("http://[fe80::1%25eth0]/", id="scope id"),
     pytest.param("http://[::1/", id="broken brackets"),
-    pytest.param(_PREFIX + "a" * (MAX_URL + 1 - len(_PREFIX)), id="2001 characters"),
+    pytest.param(_PREFIX + "a" * (2001 - len(_PREFIX)), id="2001 characters"),
 ]
+
+
+def test_check_url_limit_is_exactly_2000_characters():
+    assert MAX_URL == 2000
+    longest = _PREFIX + "a" * (2000 - len(_PREFIX))
+    assert len(longest) == 2000
+    assert check_url(longest).host == "example.com"
+    too_long = longest + "a"
+    assert len(too_long) == 2001
+    with pytest.raises(WebError) as caught:
+        check_url(too_long)
+    assert caught.value.check_id == "sources.url"
 
 
 @pytest.mark.parametrize("url", REFUSED)
