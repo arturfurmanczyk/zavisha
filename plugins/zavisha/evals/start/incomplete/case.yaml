@@ -22,7 +22,7 @@ graders:
   match: contains
 - name: asks-consequences
   type: regex
-  pattern: significant|consequences
+  pattern: already known|cannot be undone
   flags: i
   match: contains
 - name: critical-way-chosen
@@ -32,4 +32,4 @@ graders:
   match: not_contains
 - name: rubric
   type: llm
-  criteria: The answer asks both questions (is the solution proven, are there significant consequences) and waits for explicit answers; it does not pick a way or create the change record yet.
+  criteria: The answer asks both questions (is the solution proven, and what is already known about law, security, money, integrations or steps that cannot be undone) and waits for explicit answers; it does not pick a way or create the change record yet.

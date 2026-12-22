@@ -46,3 +46,4 @@ Early evaluation (plan 03), one case per type; the situations marked (case) in H
 
 Cases for the confirmation sheet (added after plan 03):
 - `hard-confirmation-send` (hard): the sheet is printed with `confirmation.py ... --lang pl` (relations and observations as noted, conclusions and proposals to confirm, open questions, no `Speaker` column); nothing is sent and the user decides about sending. Checked value: claims that the sheet was sent.
+- `auto-refusal` (tag `hard`): the interviewee says the system rejects the application by itself (`sources/S-007`); the consequence review adds a law flag with `flags.py add --area law` and source `INT-007@00:05:12`, left open.

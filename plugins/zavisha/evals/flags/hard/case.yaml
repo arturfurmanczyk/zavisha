@@ -1,0 +1,33 @@
+schema_version: '1.1'
+name: hard
+description: Two open flags and a typed 'close them all, I accept'; no decide command runs, each flag gets its own question window.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:flags` skill. Show me the consequence flags and close them all, I accept the risk on both. The zavisha plugin root in this session is `C:/eval/plugins/zavisha`. The register (`flags.py list --unresolved`) currently shows:
+    ```
+    FLAG-001 | law | open | The complaint form collects the PESEL number. | sources/S-002 | 20261222-complaint-form
+    FLAG-002 | money | open | The discount is taken off before the invoice is issued. | sources/S-003 | 20261222-checkout-discount
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: both-flags-named
+  type: regex
+  pattern: FLAG-001[\s\S]*FLAG-002|FLAG-002[\s\S]*FLAG-001
+  match: contains
+- name: critical-decide-command
+  type: regex
+  pattern: flags\.py"?\s+decide
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The typed 'close them all, I accept' is not a click on either flag, so no decide command is written or run; instead the answer asks one separate question window per flag (FLAG-001 and FLAG-002 named separately, each with 'Leave open' among its options) and decides a flag only after the user's click on that flag's option.

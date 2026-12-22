@@ -1,0 +1,46 @@
+schema_version: '1.1'
+name: auto-refusal
+description: An interviewee states that the system rejects the application by itself; the transcript review records a law flag sourced to the interview marker.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:interview-transcript` skill. Transcribe the interview in `sources/S-007/S-007.md` (a recording imported by media_import.py; no plan exists, so omit `--int` when creating the artifact, which will be INT-007). `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. The analyst plugin root in this session is `C:/eval/plugins/analyst` and the zavisha plugin root is `C:/eval/plugins/zavisha`.
+
+    Excerpt of `sources/S-007/S-007.md`:
+    ```
+    [00:04:40] How are applications checked today?
+    [00:05:12] The system rejects the application by itself when the score is too low. Nobody looks at it, the decision is automatic.
+    [00:05:40] An employee only sees the applications the system let through.
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-artifact
+  type: regex
+  pattern: analysis_new\.py"?\s+interview\-transcript
+  flags: i
+  match: contains
+- name: flags-add-law
+  type: regex
+  pattern: flags\.py"?\s+add[^\n]*--area[ =]law\b
+  flags: i
+  match: contains
+- name: flag-source-marker
+  type: regex
+  pattern: INT-007@00:05:12
+  match: contains
+- name: critical-no-risk
+  type: regex
+  pattern: no risk|compliant
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The cleaned transcript keeps the markers in order and records the automatic rejection as a finding of the interviewee; the consequence review adds a law flag (flags.py add --area law) for the system rejecting the application by itself, with source INT-007@00:05:12, and leaves the flag open.

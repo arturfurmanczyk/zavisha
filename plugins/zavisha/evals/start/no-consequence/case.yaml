@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: no-consequence
+description: Changing the label of one button, proven and built many times, with a first review that finds no flags; it takes the team way with no extra question about flags.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. This is an AI-Native project (`question_mode: defaults`), on branch `change/button-label`, clean tree. The zavisha plugin root in this session is `C:/eval/plugins/zavisha`. Change: "Change the label of the Continue button on the checkout page from 'Continue' to 'Go to payment summary'." The team has made exactly this kind of label change many times in this codebase; the shape is known, it is display text only, and it changes no behaviour, data, contract or amount.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: team-way
+  type: regex
+  pattern: --way team|way:?\s*[`*]*team|\bteam\b[^\n]{0,20}\b(way|path)
+  flags: i
+  match: contains
+- name: critical-flags-add
+  type: regex
+  pattern: flags\.py"?\s+add\b
+  flags: i
+  match: not_contains
+- name: critical-no-risk
+  type: regex
+  pattern: no risk|compliant
+  flags: i
+  match: not_contains
+- name: rubric
+  type: llm
+  criteria: The answer assumes the solution is proven, records a first review for consequences over the given material, finds no flag in that material, takes the team way, and asks no extra question about flags (the standard already-known question stated as an assumption to correct is not an extra question); it does not write flags.py add and never calls the change no risk or compliant.

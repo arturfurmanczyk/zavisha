@@ -64,8 +64,8 @@ Once a project is initialised, the hooks also record it in the repository's loca
 Open the project in Claude Code, on a clean working tree, then:
 
 1. `/zavisha:init` diagnoses the project, asks at most 5 questions (each with a default; the first is always the language: of the conversation and of the content), shows a preview and, after your yes, writes `.zavisha/config.yml`, a `knowledge/` scaffold, a marked block in `CLAUDE.md`, rules in `.claude/settings.json` and drafts of the project agents in `.claude/agents/`. It never writes on `main` or `master`: when the project is on one, the apply creates the branch `zavisha/init` first. Only uncommitted changes in the files init writes block it; your other files are listed and left untouched. It never overwrites your own content.
-2. `/zavisha:start` takes in a change. Two questions (is the solution proven? are the consequences significant?) pick the way of working: `team`, `explore` (idea check) or `full`. It creates a change record in `.zavisha/changes/` and drives the stages (explore, specify, plan, build, review), logging the model used at each one.
-3. `/zavisha:gate <file>` runs the quality gate on a knowledge file or a spec change: deterministic checks (B1), a model review (B2) on the full path, and your own comparison with the approved glossary and rules (B3). Fix what it reports, then run it again.
+2. `/zavisha:start` takes in a change. Whether the solution is proven or not and the flags found choose the way of working: `team`, `explore` (idea check) or `full` — any flag other than `not-applicable` means `full`. "I don't know" does not raise the way by itself; it leaves an area as `cannot tell`, to be settled by the end of specify. Keeping a lighter way is your decision (`Way kept:`). It creates a change record in `.zavisha/changes/` and drives the stages (explore, specify, plan, build, review), logging the model used at each one.
+3. `/zavisha:gate <file>` runs the quality gate on a knowledge file or a spec change: deterministic checks (B1), a model review (B2) on the full path, and your own comparison with the approved glossary and rules (B3). Fix what it reports, then run it again. The gate also reports `flags.register`, `flags.open`, `flags.coverage`, `flags.way` and `flags.unassigned`.
 4. `approve`: only you can do this, with a click. It turns a draft into `approved`.
    - `/zavisha:approve` asks for your name, then asks one question per file ("Approve <path>" or "Zatwierdź <path>"). Your click on that option is the approval.
    - The guard hook lets the approval script run only right after that click, which it checks in the session record. Each click works once, so a second approval needs a new click.
@@ -84,6 +84,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Build a clickable, disposable prototype for the client | `/prototype:build` |
 | Show the prototype in a demo on this machine | `/prototype:share` |
 | Check an artifact before approval | `/zavisha:gate` |
+| See the consequence flags and the unchecked areas, and record your decisions | `/zavisha:flags` |
 | See whether every scenario has a task and a test | `/zavisha:trace` |
 | Approve a draft (you click to approve) | `/zavisha:approve` |
 | Turn documents into draft knowledge | `/zavisha:ingest` |
@@ -180,6 +181,18 @@ Facts worth knowing before you use it: it never deletes or merges a tracker item
 ## Choosing the gate judge
 
 The model review (B2) of the gate runs on the judge in `gates.judge_model`: `claude` (default), `codex` or `ollama`. `/zavisha:init` proposes `codex` when the Codex CLI is installed, because a different model family gives the most independent review. It uses your own `codex login`; Zavisha never installs it or handles a key. `codex` is not allowed with `models.sensitive_tasks: local` (it sends material to OpenAI). A missing CLI, no sign-in or a usage limit makes B2 `unverified`, never `passed` and never another judge. `/zavisha:doctor` checks it with `codex login status` only.
+
+## Consequence flags
+
+While the work goes on, consequences in five areas (`law`, `security`, `money`, `integration`, `irreversible`) are recorded as `FLAG-NNN` rows in `knowledge/analysis/flags.md`, written only by `flags.py`. A flag is a fact from the material, never a legal assessment; Zavisha does not state that a change is free of risk or meets the law.
+
+Statuses: `open` and `handed-over` are unresolved; `not-applicable`, `addressed` and `accepted` are resolved, and are set by your click. The register is not approved.
+
+`/zavisha:flags` shows the register and the unchecked areas and records your decisions. The gate reports `flags.register`, `flags.open`, `flags.coverage`, `flags.way` and `flags.unassigned`.
+
+`flags.gate` decides what happens at approval: `warn` (the default) lets a change be approved with the open flags shown; `block` refuses the approval of a change with open flags or unchecked areas.
+
+The click is enforced by the guard of the `zavisha` plugin; with only `analyst` or `architect` installed nothing enforces it — only the skill's instruction does.
 
 ## Working locally
 
