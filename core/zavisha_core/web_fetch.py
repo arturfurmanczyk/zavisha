@@ -6,15 +6,18 @@ contains the address, the host, the query or any byte of the page.
 """
 from __future__ import annotations
 
+import html
 import http.client
 import io
+import re
 import socket
 import ssl
 import threading
 import time
 import urllib.parse
+from dataclasses import dataclass
 
-from .web_address import Address, WebError, resolve_public
+from .web_address import Address, WebError, check_url, resolve_public
 
 TIMEOUT_S = 20.0
 MAX_BYTES = 5 * 1024 * 1024
@@ -324,3 +327,120 @@ def open_response(address: Address, *, resolver=socket.getaddrinfo, connect=conn
         if isinstance(exc, Exception):
             raise _as_fetch_error(exc) from None
         raise
+
+
+@dataclass(frozen=True)
+class Page:
+    final_url: str            # after redirects, without fragment, query still present
+    content_type: str         # lower-case mime type without parameters
+    charset: str | None       # from the Content-Type header
+    body: bytes
+
+
+MAX_REDIRECTS = 5
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+_BLOCKED_STATUSES = frozenset({401, 403, 429})
+_PAGE_TYPES = frozenset({"text/html", "application/xhtml+xml", "text/plain"})
+_HTML_TYPES = frozenset({"text/html", "application/xhtml+xml"})
+_TITLE_SCAN = 64 * 1024
+_TITLE_RE = re.compile(r"<title\b[^>]*>(.*?)(?:</title\s*>|\Z)", re.IGNORECASE | re.DOTALL)
+_CHALLENGE_TITLES = (
+    "just a moment",
+    "attention required! | cloudflare",
+    "access denied",
+    "are you a robot",
+    "verify you are human",
+    "please verify you are a human",
+    "ddos-guard",
+    "robot check",
+)
+_BLOCKED_MESSAGE = (
+    "the site refused the automatic reader (an access block or a bot check); "
+    "capture the page in a browser instead, or save it as a PDF into raw/ and import it as a file"
+)
+_TYPE_MESSAGE = "the address is not a web page or plain text; save it in raw/ and import it as a file"
+
+
+def _blocked_error() -> WebError:
+    return WebError("sources.blocked", _BLOCKED_MESSAGE)
+
+
+def _has_challenge_header(headers: dict[str, str]) -> bool:
+    value = headers.get("cf-mitigated", "")
+    return any(part.strip().lower() == "challenge" for part in value.split(","))
+
+
+def _parse_content_type(value: str) -> tuple[str, str | None]:
+    parts = value.split(";")
+    mime = parts[0].strip().lower()
+    charset = None
+    for param in parts[1:]:
+        name, sep, raw = param.partition("=")
+        if not sep or name.strip().lower() != "charset":
+            continue
+        text = raw.strip().strip('"').strip("'").strip().lower()
+        charset = text or None
+        break
+    return mime, charset
+
+
+def _is_challenge_page(body: bytes) -> bool:
+    text = body[:_TITLE_SCAN].decode("utf-8", errors="replace")
+    match = _TITLE_RE.search(text)
+    if match is None:
+        return False
+    title = " ".join(html.unescape(match.group(1)).split()).lower()
+    return any(title == marker or title.startswith(marker) for marker in _CHALLENGE_TITLES)
+
+
+def _redirect_target(base: str, headers: dict[str, str]) -> str:
+    location = headers.get("location", "").strip()
+    if not location:
+        raise _fetch_error("the server redirected without saying where to")
+    try:
+        target = urllib.parse.urljoin(base, location)
+    except (ValueError, UnicodeError):
+        raise WebError("sources.url", "the redirect address cannot be parsed") from None
+    return target
+
+
+def download(url: str, *, resolver=socket.getaddrinfo, connect=connect_ip, clock=time.monotonic) -> Page:
+    """Fetch one web page, following at most five checked redirects, all within one deadline."""
+    deadline = clock() + TIMEOUT_S
+    current = url
+    redirects = 0
+    while True:
+        address = check_url(current)
+        response = open_response(address, resolver=resolver, connect=connect, clock=clock, deadline=deadline)
+        try:
+            status = response.status
+            headers = response.headers
+            if _has_challenge_header(headers) or status in _BLOCKED_STATUSES:
+                raise _blocked_error()
+            if status in _REDIRECT_STATUSES:
+                target = _redirect_target(address.url, headers)
+                if redirects >= MAX_REDIRECTS:
+                    raise _fetch_error(f"the page redirected more than {MAX_REDIRECTS} times")
+                redirects += 1
+                current = target
+                continue
+            if status not in (200, 503):
+                raise _fetch_error(f"the server answered with status {status}")
+
+            mime, charset = _parse_content_type(headers.get("content-type", ""))
+            if status == 503:
+                if mime in _HTML_TYPES and _is_challenge_page(response.read_body()):
+                    raise _blocked_error()
+                raise _fetch_error(f"the server answered with status {status}")
+            if mime not in _PAGE_TYPES:
+                raise _fetch_error(_TYPE_MESSAGE)
+            body = response.read_body()
+            if mime in _HTML_TYPES and _is_challenge_page(body):
+                raise _blocked_error()
+            return Page(final_url=current.partition("#")[0], content_type=mime, charset=charset, body=body)
+        except WebError:
+            raise
+        except Exception as exc:
+            raise _as_fetch_error(exc) from None
+        finally:
+            response.close()
