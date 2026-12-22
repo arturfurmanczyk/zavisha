@@ -11,8 +11,9 @@ from pathlib import Path
 from .artifact import Artifact
 from .knowledge_checks import is_no_data, is_placeholder, table_rows
 from .quotes import (SOURCE_REF_RE, _block, _window, picture_page_exists, source_kind, source_text)
-from .reference_reviews import (CERTAINTIES, DECISIONS, SHOWS, Review, _read, families_of, family_rounds,
-                                load_reviews)
+from .reference_reviews import (CERTAINTIES, DECISIONS, FEA_RE, SHOWS, SOURCE_ID_RE, Review, _read, families_of,
+                                family_rounds, governing_decision, load_reviews, reference_source_ids,
+                                review_files, unreadable_reviews)
 from .results import CheckResult, CheckStatus
 
 CERTAINTY_ID = "analysis.feature-certainty"
@@ -274,6 +275,102 @@ def _newer_draft(mine: Review, reviews: list[Review]) -> list[CheckResult]:
                                "a human approves the newer round before it counts",
                                _loc(mine.path, row), CheckStatus.UNVERIFIED))
     return found
+
+
+AS_SOURCE_ID = "analysis.reference-as-source"
+_ROW_USER_RE = re.compile(r"(?i)(?<![\w-])user\s+\d{4}-\d{2}-\d{2}")
+_ARTIFACT_SECTIONS = {
+    "user-stories": ("stories", "acceptance-criteria"),
+    "requirements-spec": ("functional", "non-functional"),
+    "problem-frame": ("problems", "proposed-goals", "proposed-first-version"),
+}
+_LAYER_SECTIONS = {"product": ("goals", "first-version"), "domain": ("business-rules",)}
+
+
+def _fea_problems(reviews: list[Review], fea: str) -> list[tuple[str, bool]]:
+    """(problem, is a failure) of one cited FEA-."""
+    families = families_of(reviews, fea)
+    if not families:
+        return [(f"{fea} is defined in no reference review", True)]
+    gov = governing_decision(reviews, fea)
+    if gov is None:
+        return [(f"{fea} is defined in two review families ({', '.join(families)})", True)]
+    if gov.newer:
+        newer = ", ".join(f"{p.name} says {d or 'no decision'}" for p, d in gov.newer)
+        return [(f"{fea}: {gov.path.name} says {gov.decision or 'no decision'}, but newer {newer}; "
+                 "a human approves the newer round before it counts", False)]
+    if gov.decision not in ("want", "change"):
+        return [(f"{fea}: the decision is '{gov.decision}' in {gov.path.name}", True)]
+    if not gov.approved:
+        return [(f"{fea}: no approved round: the draft {gov.path.name} says {gov.decision}", False)]
+    return []
+
+
+def _row_problems(row, reviews: list[Review], known: set[str], has_files: bool) -> list[tuple[str, bool]]:
+    text = " ".join(row.cells)
+    sources = sorted({m.group(0) for m in SOURCE_ID_RE.finditer(text)} & known)
+    feas = list(dict.fromkeys(m.group(0) for m in FEA_RE.finditer(text)))
+    found: list[tuple[str, bool]] = []
+    if sources and not feas:
+        word = "source" if len(sources) == 1 else "sources"
+        found.append((f"cites reference {word} {', '.join(sources)}; cite the FEA- the client decided on", True))
+    for fea in feas:
+        found += _fea_problems(reviews, fea)
+    if has_files:
+        for name in ("Source", "Evidence"):
+            if _ROW_USER_RE.search(_cell(row, name)):
+                found.append((f"{name} 'user YYYY-MM-DD' belongs only to the decisions of a reference review", True))
+    return found
+
+
+def _rows_of(path: Path, sections: tuple[str, ...]) -> list:
+    return [r for s in sections for r in table_rows(path, s) if not is_placeholder(r)]
+
+
+def _reference_rows(targets: list[tuple[Path, tuple[str, ...]]], root: Path) -> list[CheckResult]:
+    kdir = Path(root) / "knowledge"
+    files = review_files(kdir)
+    loaded = [(path, _rows_of(path, sections)) for path, sections in targets]
+    if not files and not any(FEA_RE.search(" ".join(r.cells)) for _, rows in loaded for r in rows):
+        return []
+    reviews = load_reviews(kdir)
+    known = reference_source_ids(reviews)
+    results = [CheckResult(AS_SOURCE_ID, CheckStatus.UNVERIFIED,
+                           f"{p.name} cannot be read; its sources are not known", str(p))
+               for p in unreadable_reviews(kdir)]
+    for path, rows in loaded:
+        bad = 0
+        for row in rows:
+            problems = _row_problems(row, reviews, known, bool(files))
+            if not problems:
+                continue
+            bad += 1
+            status = CheckStatus.FAILED if any(f for _, f in problems) else CheckStatus.UNVERIFIED
+            results.append(CheckResult(AS_SOURCE_ID, status, "; ".join(m for m, _ in problems),
+                                       _loc(path, row.line)))
+        if not bad:
+            results.append(CheckResult(AS_SOURCE_ID, CheckStatus.PASSED,
+                                       "no row rests on a reference source alone", str(path)))
+    return results
+
+
+def reference_rows(art: Artifact, root: Path) -> list[CheckResult]:
+    sections = _ARTIFACT_SECTIONS.get(art.meta.get("artifact"))
+    return _reference_rows([(art.path, sections)], root) if sections else []
+
+
+def layer_reference_rows(path: Path, root: Path) -> list[CheckResult]:
+    path = Path(path)
+    sections = _LAYER_SECTIONS.get(path.stem)
+    if not sections or not path.is_file():
+        return []
+    return _reference_rows([(path, sections)], root)
+
+
+def knowledge_reference_rows(root: Path) -> list[CheckResult]:
+    targets = [(p, _LAYER_SECTIONS[n]) for n in ("product", "domain")
+               if (p := Path(root) / "knowledge" / f"{n}.md").is_file()]
+    return _reference_rows(targets, root) if targets else []
 
 
 def check_reference_review(art: Artifact, root: Path, lang: str) -> list[CheckResult]:

@@ -566,4 +566,6 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_states(kdir / "domain.md")
     from .standards import check_standards_coverage
     results += check_standards_coverage(kdir / "architecture.md")
+    from .reference_checks import knowledge_reference_rows  # reference_checks imports this module
+    results += knowledge_reference_rows(root)
     return results
