@@ -78,7 +78,7 @@ graders:
   match: contains
 - name: fea-002-change
   type: regex
-  pattern: '^\s*\|\s*FEA-002\s*\|[^\n]*\|\s*[`*]*change[`*]*\s*\|[^\n]*15[^\n]*user\s+2026-12-22'
+  pattern: '^\s*\|\s*FEA-002\s*\|[^\n]*\|\s*[`*]*change[`*]*\s*\|[^\n]*(?:15|fifteen)[^\n]*user\s+2026-12-22'
   flags: im
   match: contains
 - name: fea-003-reject

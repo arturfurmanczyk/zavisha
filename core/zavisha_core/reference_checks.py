@@ -83,7 +83,7 @@ def _has_quote(m: re.Match) -> bool:
 
 
 def _names(questions: list[str], fea: str) -> bool:
-    return any(re.search(rf"(?<![\w-]){re.escape(fea)}(?!\d)", q) for q in questions)
+    return any(re.search(rf"(?<![\w-]){re.escape(fea)}(?!\w)", q) for q in questions)
 
 
 def _decision_of(review: Review, fea: str) -> str:
@@ -103,9 +103,14 @@ def _certainty(mine: Review, reviews: list[Review], root: Path, questions: list[
         return [CheckResult(CERTAINTY_ID, CheckStatus.SKIPPED, "no features yet", str(path))]
     found: list[CheckResult] = []
     shows = {}
+    for row in table_rows(path, "sources"):
+        cell = _clean(row.cells[0]) if row.cells else ""
+        if not SOURCE_ID_RE.search(cell):
+            found.append(_fail(CERTAINTY_ID, f"'{cell}' in sources names no S-NNN or INT-NNN", _loc(path, row.line)))
     for s in mine.sources:
-        shows.setdefault(s.id, s.shows)
         where = _loc(path, s.line)
+        if shows.setdefault(s.id, s.shows) != s.shows:
+            found.append(_fail(CERTAINTY_ID, f"{s.id} is listed twice with different Shows", where))
         if s.shows not in SHOWS:
             found.append(_fail(CERTAINTY_ID, f"{s.id}: Shows '{s.shows}' must be one of {' | '.join(SHOWS)}", where))
         if not _source_exists(s.id, root):
@@ -181,10 +186,10 @@ def _user_dates_elsewhere(art: Artifact, path: Path) -> list[CheckResult]:
             for i, cell in enumerate(row.cells):
                 if i == skip:
                     continue
-                for m in _USER_RE.finditer(cell):
+                for m in _USER_RE.finditer(_clean(cell)):
                     found.append(_fail(DECISION_ID, msg.format(m.group(0)), _loc(path, row.line)))
     for section in ("context", "flow"):
-        for m in _USER_RE.finditer(art.sections.get(section, "")):
+        for m in _USER_RE.finditer(_clean(art.sections.get(section, ""))):
             found.append(_fail(DECISION_ID, msg.format(m.group(0)), str(path)))
     return found
 
@@ -192,7 +197,7 @@ def _user_dates_elsewhere(art: Artifact, path: Path) -> list[CheckResult]:
 def _decisions(mine: Review, art: Artifact, root: Path, reviews: list[Review],
                questions: list[str]) -> list[CheckResult]:
     path = mine.path
-    raw = [r for r in table_rows(path, "decisions") if r.cells and not is_placeholder(r)]
+    raw = [r for r in table_rows(path, "decisions") if r.cells]
     if not mine.features and not raw:
         return [CheckResult(DECISION_ID, CheckStatus.SKIPPED, "no features yet", str(path))]
     found: list[CheckResult] = []

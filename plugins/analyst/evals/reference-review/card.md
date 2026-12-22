@@ -13,8 +13,8 @@ Writes drafts only and never approves them. Never edits an approved review; a la
 `knowledge/analysis/references/<slug>.md` with `context`, `sources`, `flow`, `features`, `decisions`, `missing` and `open-questions`, listed in `knowledge/index.md`, and the `analyst_check.py` output unchanged. Example rows (synthetic, "Example Booking"):
 
 ```
-| Example Booking booking page | product | one salon, one service, web only |
-| FEA-001 | Choose a time slot from a calendar | seen | S-001#page-2 "Choose a time" |
+| S-001 | product | one salon, one service, web only |
+| FEA-001 | Choose a time slot from a calendar | seen | S-001#page-2 "Choose a time slot from the calendar" |
 | FEA-001 | What does the client need when choosing a time? | pending | | |
 ```
 

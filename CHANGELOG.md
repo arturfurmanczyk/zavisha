@@ -9,14 +9,13 @@ Reference reviews. The zavisha, analyst, architect, publish and privacy plugins 
 ### Added
 
 - `/analyst:reference-review` describes one slice of an existing product in `knowledge/analysis/references/<slug>.md`, says how each feature is known (`seen`, `described`, `guess`, with the `FEA` prefix), and records the client's decision (`pending`, `want`, `change`, `reject`, `unknown`). Later rounds are `<slug>-2.md` (and further rounds the same way). It never logs in, books or pays.
-- New B1 checks `analysis.feature-certainty`, `analysis.reference-decision` and `analysis.reference-as-source` (a row citing a reference source must cite a `FEA-` decided `want` or `change`).
+- New B1 checks `analysis.feature-certainty`, `analysis.reference-decision` and `analysis.reference-as-source` (a row citing a reference source must cite a `FEA-` decided `want` or `change`). They do not catch a vendor page that is in no review.
 - One new standing rule and one B2 rule for reference reviews.
 - Gate mutations M28-M30 (30 in total).
 
 ### Changed
 
 - `diagram` and `prototype` move only because they vendor the changed core.
-- It does not catch a vendor page that is in no review.
 
 ## [1.19.0]
 

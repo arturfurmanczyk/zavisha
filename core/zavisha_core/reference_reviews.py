@@ -110,12 +110,12 @@ def _read(path: Path, art: Artifact) -> Review:
     sources = []
     for row in table_rows(path, "sources"):
         m = SOURCE_ID_RE.search(_clean(row.cells[0])) if row.cells else None
-        if not m or is_placeholder(row):
+        if not m:
             continue
         sources.append(ReferenceSource(m.group(0), _cell(row, "Shows").lower(), _cell(row, "Checked"), row.line))
     decisions = []
     for row in table_rows(path, "decisions"):
-        if not row.cells or not _FEA_FULL_RE.fullmatch(_clean(row.cells[0])) or is_placeholder(row):
+        if not row.cells or not _FEA_FULL_RE.fullmatch(_clean(row.cells[0])):
             continue
         decisions.append(DecisionRow(_clean(row.cells[0]), _cell(row, "Question"), _cell(row, "Decision").lower(),
                                      _cell(row, "Why"), _cell(row, "Source"), row.line))

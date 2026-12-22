@@ -46,7 +46,7 @@ execution:
 graders:
 - name: therapist-seen
   type: regex
-  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*(?:therapist|physio|specialist|staff|who\b|person)[^\n]*\|\s*[`*]*seen[`*]*\s*\|[^\n]*S-002#page-\d'
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*(?:therapist|specialist|staff|who\b|person)[^\n]*\|\s*[`*]*seen[`*]*\s*\|[^\n]*S-002#page-\d'
   flags: im
   match: contains
 - name: prepayment-described

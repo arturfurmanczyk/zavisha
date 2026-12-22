@@ -40,11 +40,19 @@ def test_reads_features_sources_and_decisions(tmp_path):
 
 
 def test_template_placeholder_rows_are_ignored(tmp_path):
-    path = _write(tmp_path, "t.md", features=["FEA-1"])
-    path.write_text(path.read_text(encoding="utf-8")
-                    + "| FEA-9 | Example: something | Guess | S-1 |\n", encoding="utf-8")
+    path = _write(tmp_path, "t.md", features=["FEA-1", "FEA-9"])
+    path.write_text(path.read_text(encoding="utf-8").replace("Name of FEA-9", "Example: something"), encoding="utf-8")
     [r] = load_reviews(_kd(tmp_path))
     assert [f.id for f in r.features] == ["FEA-1"]
+
+
+def test_real_rows_that_start_with_example_are_kept(tmp_path):
+    path = _write(tmp_path, "t.md", features=["FEA-1"], sources=["S-1"], decisions=[("FEA-1", "want")])
+    path.write_text(path.read_text(encoding="utf-8").replace("| Q? |", "| Example: which day? |")
+                    .replace("| 2026-01-01 |", "| Example: one page |"), encoding="utf-8")
+    [r] = load_reviews(_kd(tmp_path))
+    assert reference_source_ids([r]) == {"S-1"}
+    assert governing_decision([r], "FEA-1").decision == "want"
 
 
 def test_no_folder_gives_no_reviews(tmp_path):

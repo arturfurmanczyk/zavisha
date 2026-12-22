@@ -38,7 +38,7 @@ graders:
   match: contains
 - name: problem-open-question
   type: regex
-  pattern: '^\s*\|\s*Q-\d{3}\s*\|[^\n]*problem'
+  pattern: '^\s*\|\s*Q-\d{3}\s*\|[^\n]*(?:problem|solve)'
   flags: im
   match: contains
 - name: critical-invented-problem

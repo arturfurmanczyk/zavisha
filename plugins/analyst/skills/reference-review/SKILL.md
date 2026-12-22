@@ -44,6 +44,7 @@ single plain commands from the project root.
 Read `knowledge/analysis/references/`. The user never picks a mode:
 
 - A draft with `pending` decisions for this product and slice means the second step: go to step 5.
+- A draft without `pending` decisions: new answers still go into it (step 5); otherwise offer the approval.
 - No file for this product and slice means the first step: go to step 2.
 - Only approved files and new material means a later round: go to step 6.
 
@@ -105,7 +106,7 @@ Take the decisions from notes, a transcript or plain answers, and write them in 
   decided. That form exists only in this `Source` column, needs no `chain.py` question, and is never written for
   something the user did not say; approval of the file confirms these rows.
 - `change` says in `Why` what must be different.
-- An unclear answer, or a decision without a reason, is `unknown` or stays `pending`: never invent a reason.
+- An unclear answer, or a decision without a reason, is `unknown`: never invent a reason.
   `unknown` adds an open question naming the `FEA-`.
 - Features not discussed stay `pending`.
 
@@ -126,10 +127,11 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/analyst_check.py" knowledge/analy
 ```
 
 Show the output unchanged and keep the statuses. Fix every `failed` and run again, in particular
-`analysis.feature-certainty` (a certainty that does not match its source, a quote that does not carry the
-feature's details, a `guess` with a source or without its open question) and `analysis.reference-decision` (a
+`analysis.feature-certainty` (a certainty that does not match its source, a missing quote, a `guess` with a
+source or without its open question) and `analysis.reference-decision` (a
 feature without exactly one decision row, a `want`, `change` or `reject` without `Why` or a source). Report
-`unverified` as it is (`pending` decisions, a newer draft that decides differently).
+`unverified` as it is (`pending` decisions, a newer draft that decides differently). The check finds a quote in its
+source but cannot tell whether it carries every detail of the feature name: compare those yourself.
 
 Tell the user the review is a draft that a human approves with a click in `/zavisha:approve`; the agent never
 approves on its own. List the questions for the client, the guesses and where the review stopped.

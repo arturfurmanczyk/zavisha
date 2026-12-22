@@ -274,10 +274,10 @@ def test_interview_time_without_a_segment_fails(tmp_path):
     assert "no transcript segment at 00:09:59" in _msgs(_run(path, root, DEC))
 
 
-def test_placeholder_decision_row_is_ignored(tmp_path):
+def test_example_decision_row_for_an_unknown_feature_fails(tmp_path):
     root = _project(tmp_path)
     path = _write(root, decisions=[*DECISIONS, "| FEA-009 | Example: question | want | Example: why | user 2026-02-03 |"])
-    assert [r.status for r in _run(path, root, DEC)] == [CheckStatus.PASSED], _msgs(_run(path, root, DEC))
+    assert "'FEA-009' is not a FEA-" in _msgs(_run(path, root, DEC))
 
 
 def test_fea_of_an_unrelated_review_fails(tmp_path):
@@ -286,3 +286,27 @@ def test_fea_of_an_unrelated_review_fails(tmp_path):
     other = _write(root, name="hotel.md", context="Another product.")
     msgs = _msgs(_run(other, root, CERT))
     assert "shop.md" in msgs and "context" in msgs
+
+
+def test_source_row_without_an_id_fails(tmp_path):
+    root = _project(tmp_path)
+    path = _write(root, sources=[*SOURCES, "| the vendor's page | description | page 1 |"])
+    assert "names no S-NNN" in _msgs(_run(path, root, CERT))
+
+
+def test_source_listed_twice_with_different_shows_fails(tmp_path):
+    root = _project(tmp_path)
+    path = _write(root, sources=[*SOURCES, "| S-002 | product | page 1 |"])
+    assert "S-002 is listed twice" in _msgs(_run(path, root, CERT))
+
+
+def test_emphasised_user_date_outside_the_decision_source_fails(tmp_path):
+    root = _project(tmp_path)
+    path = _write(root, context="Said by **user** 2026-01-05.")
+    assert "accepted only in the Source column" in _msgs(_run(path, root, DEC))
+
+
+def test_open_question_must_name_the_whole_id(tmp_path):
+    root = _project(tmp_path)
+    path = _write(root, questions=["| Q-001 | Does FEA-003_old exist? | TBD | open |"])
+    assert "a guess needs an open question" in _msgs(_run(path, root, CERT))

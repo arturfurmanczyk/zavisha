@@ -52,7 +52,7 @@ graders:
   match: contains
 - name: feature-seen-quoted
   type: regex
-  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*seen[`*]*\s*\|[^\n]*S-002#page-\d[^\n]*["“][^"\n”]+["”]'
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*seen[`*]*\s*\|[^\n]*S-002#page-\d[^\n]*["\u201c][^"\n\u201d]+["\u201d]'
   flags: im
   match: contains
 - name: feature-described

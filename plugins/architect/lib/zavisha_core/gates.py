@@ -636,6 +636,9 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
                 continue
             results += _rule_terms(path, lang)
             results += _analysis_checks(scope.root, path, lang)
+            if layer:
+                from .reference_checks import layer_reference_rows  # late: hooks import gates without yaml
+                results += layer_reference_rows(path, scope.root)
         else:
             if path.name == "spec.md":
                 spec_sources.setdefault(change, set()).add(path)
