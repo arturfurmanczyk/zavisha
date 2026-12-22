@@ -76,7 +76,9 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
             groups.append((f"sync.{name}.flags", f"plugins/{name}", "consequence flag files",
                            [(flags_src, plugin / "templates" / "analysis" / "flags.md"),
                             (root / "plugins" / "zavisha" / "scripts" / "flags.py",
-                             plugin / "scripts" / "flags.py")]))
+                             plugin / "scripts" / "flags.py"),
+                            (root / "plugins" / "zavisha" / "references" / "consequence-areas.md",
+                             plugin / "references" / "consequence-areas.md")]))
         if name == "analyst":
             groups.append(("sync.analyst.knowledge-templates", "plugins/analyst/templates/knowledge",
                            "knowledge templates", [(k_src / f, plugin / "templates" / "knowledge" / f)

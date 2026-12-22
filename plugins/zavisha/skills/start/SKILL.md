@@ -1,6 +1,6 @@
 ---
 name: start
-description: Zavisha workshop (the user may write Zawisza). Take in a change and choose how to work on it - team change, idea check (explore) or change with extra agreements (full) - from two questions, create the change record and drive the stages (explore, specify, plan, build, review) with Superpowers, OpenSpec and the gate, logging progress and the model per stage. Use when the user runs /zavisha:start or describes a change to build. Do not use for a one-line fix or small bug (use Superpowers directly), for one-off experiments or helper scripts, or to approve anything.
+description: Zavisha workshop (the user may write Zawisza). Take in a change and choose how to work on it - team change, idea check (explore) or change with extra agreements (full) - from whether the solution is proven and what the first review of the material finds, create the change record and drive the stages (explore, specify, plan, build, review) with Superpowers, OpenSpec and the gate, logging progress and the model per stage. Use when the user runs /zavisha:start or describes a change to build. Do not use for a one-line fix or small bug (use Superpowers directly), for one-off experiments or helper scripts, or to approve anything.
 ---
 
 # Start a change
@@ -22,35 +22,78 @@ Do not start a change record for:
 
 Say which case applies and why. If the user insists on a record anyway, go on.
 
-## 1. Choose the way (two questions)
+## 1. Choose the way
+
+Consequences are found while working, not asked once at the start. They are `FLAG-` rows written by
+`${CLAUDE_PLUGIN_ROOT}/scripts/flags.py`; the areas, rules, commands and labels of decisions are in
+`${CLAUDE_PLUGIN_ROOT}/references/consequence-areas.md`: read it before the first review and follow it.
 
 Read `.zavisha/config.yml` (if it is missing or unreadable, use `question_mode: defaults` and say so).
-The two questions:
+Ask the user two questions, in the conversation language:
 
 1. Is the solution proven (done before, in this team or this codebase, with a known shape)?
-2. Does the change have significant consequences: integration contracts, regulation, security model,
-   finance, or irreversibility?
+2. `What is already known about law, security, money, integrations or steps that cannot be undone? If nothing, go on: I will check it as we work.`
 
-- `question_mode: ask` (AI-Assist): ask both questions and wait for explicit answers. Until both answers
-  are in, no way is chosen: if you show the `change.py new` command ahead, write it with `--way <way>`,
-  never with `team`, `explore` or `full` filled in, not even as an example.
-- `question_mode: defaults` (AI-Native, AI-First): state the answers you assume, choosing the more careful
-  answer wherever you are unsure, ask the user to correct them, and mark each assumed answer as an
-  `ASSUMPTION` in the `way-and-why` section of `change.md`.
+The answer to question 2 can add something (a fact, written as a flag in the first review) but closes
+nothing: "nothing" does not mean there are no consequences.
 
-Way precedence (first match wins):
+- `question_mode: ask` (AI-Assist): ask both questions and wait for explicit answers. Until the way is
+  chosen, if you show the `change.py new` command ahead, write it with `--way <way>`, never with `team`,
+  `explore` or `full` filled in, not even as an example.
+- `question_mode: defaults` (AI-Native, AI-First): state the answers you assume, ask the user to correct
+  them, and mark each assumed answer as an `ASSUMPTION` in the `way-and-why` section of `change.md`.
 
-| Answers | Way | What it means |
+An unsure "proven" means not proven.
+
+Order:
+
+1. Create the change record (section 2), as `team` when the solution is proven and as `explore` when it is
+   not, so that `add --change` has an id.
+2. Run `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" list --unassigned` and offer to `link` the
+   flags that fit the change (`uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" link FLAG-NNN --change <folder name>`).
+3. Do the first review (below).
+4. Pick the way from the table and say why.
+
+| State | Way | What it means |
 |---|---|---|
-| significant consequences (proven or not) | `full` | full path: impact analysis, ADR, all gates; keep decision material, never overwrite it. If also not proven, run a `/zavisha:prototype` experiment inside the explore stage |
-| not proven, no significant consequences | `explore` | write the assumption, evaluation criterion and budget; prototype with `/zavisha:prototype`; decide continue / change direction / stop |
-| proven, no significant consequences | `team` | spec + tests + code in one change; gate short path (B1) plus the owner's review |
+| at least one flag with a status other than `not-applicable` | `full` | full path: impact analysis, ADR, all gates; keep decision material, never overwrite it. If the solution is not proven, run a `/zavisha:prototype` experiment inside the explore stage |
+| no such flag, solution not proven | `explore` | write the assumption, evaluation criterion and budget; prototype with `/zavisha:prototype`; decide continue / change direction / stop |
+| no such flag, solution proven | `team` | spec + tests + code in one change; gate short path (B1) plus the owner's review |
 
-When unsure about an answer, choose the more careful way (unsure about "proven" means not proven; unsure
-about "significant consequences" means significant). Record the answers and reasoning in the change
-record's `way-and-why` section. The change record finds its sections by their `<!-- section: id -->` markers;
+When the table gives a higher way than the record has, raise it as section 7 says (`way`, `stages` and the
+full-way sections of `change.md`). Record the answers and reasoning in the change record's `way-and-why`
+section. The change record finds its sections by their `<!-- section: id -->` markers;
 the headings are in the project's content language (`language` in `.zavisha/config.yml`), for example
 "Way and why" in English and "Sposób pracy i uzasadnienie" in Polish.
+
+### Reviews for consequence flags
+
+The first review reads the description and the sources the change names, over the five areas of
+`${CLAUDE_PLUGIN_ROOT}/references/consequence-areas.md`. Compare with `flags.py list` before adding. For each fact
+with a concrete place in the material or the user's own words:
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" add --area <area> --fact "<fact>" --source "<source>" --found-by "start: <path>" --change <folder name>
+```
+
+Then record the review, with the material read and one `--result` for each of the five areas (`nothing seen`,
+`cannot tell` or a flag id). For the first review `<stage>` is the first name in the record's `stages`:
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" looked --for <folder name> --stage <stage> --material "<material>" --result law="nothing seen" --result security="nothing seen" --result money="nothing seen" --result integration="nothing seen" --result irreversible="nothing seen"
+```
+
+The same review runs at the end of `explore`, `specify` and `plan`, and in `review` over the code diff
+(`git diff <base>`), with `--stage` naming the stage. Show only new flags: a count, one line per flag (id,
+area, fact, source) and, when it applies, the proposal to move to `full`. Decisions about a flag go as the
+reference file says; in `question_mode: defaults` leave flags `open`.
+
+`cannot tell`: a short or vague description gives `cannot tell`, never `nothing seen`. On `team` and `full`
+it has to be settled by the end of `specify`, by another review with new material or by asking the user; if
+that fails, add an `open` flag with source `user, <date>` or the unclear material. `explore` has no specify
+stage: there `cannot tell` is named in the decision after the experiment and settled before building.
+
+Never write "no risk" or "compliant" about a change (in Polish never "brak ryzyk" or "zgodne z prawem").
 
 ## 2. Create the change record
 
@@ -60,7 +103,7 @@ never commit to `main`. If the working tree has uncommitted changes, stop and as
 stash them. Then:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" new "<title>" --way <team|explore|full>
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/change.py" new "<title>" --way <team|explore>
 ```
 
 It prints the change directory (`.zavisha/changes/<YYYYMMDD>-<slug>/`) containing `change.md` and an empty
@@ -112,7 +155,8 @@ skipped brainstorming; install it or do this stage by hand") and log it as skipp
 
 With `phased: true` (AI-First, AI-Assist) every stage below runs as a phase: check its Definition of Ready before it and its Definition of Done after it, and stop at the human gates (section 6) before going on.
 
-Run the stages the way's `stages` list names, in order. After each stage, or after each task inside
+Run the stages the way's `stages` list names, in order. Before you close `explore`, `specify` or `plan`, and in
+`review` over the code diff, do the review for consequence flags (section 1). After each stage, or after each task inside
 `build`, log it (use the `--option=value` form so values that start with `-` are accepted):
 
 ```
@@ -255,12 +299,23 @@ Then branch on the `phased:` value (`true` for AI-First and AI-Assist):
 
 ## 7. Change of way mid-flight
 
-If significant consequences appear while working (a contract, a regulation, security, money or an
-irreversible step), stop, tell the user and switch to `full`: add the note to the `way-changes` section of
-`change.md` (date, what was found), set `way: full`, add the `impact-analysis` and `adr` sections (each with
-its `<!-- section: id -->` marker and a heading in the content language), and run
-the remaining stages on the full path. The human decides. Log it with `change.py log` using the current
-stage (for example `--task="way change: team to full"`).
+A review (section 1) that shows a new flag with a status other than `not-applicable` (a contract, a
+regulation, security, money or an irreversible step) raises the way to `full`: add the note to the
+`way-changes` section of `change.md` (date, what was found, flag ids), set `way: full`, set `stages` to the
+full list, add the `impact-analysis` and `adr` sections (each with its `<!-- section: id -->` marker and a
+heading in the content language), and run the remaining stages on the full path. Log it with `change.py log`
+using the current stage (for example `--task="way change: team to full"`).
+
+- `question_mode: ask`: propose the move and let the human decide.
+- `question_mode: defaults`: raise it yourself, mark it `ASSUMPTION` and say it can be undone.
+- Staying on a lighter way or going down is only the human's decision. Write it in `way-changes` as
+  `Way kept: <way> (FLAG-003, FLAG-004): <reason>, <role>, <date>`. A new flag not listed there asks again.
+  Going down keeps the sections already written.
+- Stop at once, without waiting for the end of the stage, only when the next step itself would be
+  irreversible, send data outside or spend money.
+
+Impact analysis in `change.md` starts from
+`uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" list --change <folder name>`.
 
 ## Next steps
 

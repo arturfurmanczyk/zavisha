@@ -13,10 +13,13 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 - A default answer never replaces an unknown business fact or number. Write "no data" and add an open question.
 - Reuse existing IDs. New IDs continue the highest number found anywhere in `knowledge/` (three digits).
   Prefixes: `TERM`, `RULE`, `PROC`, `ROLE`, `ADR`, `PRI`, `SYS`, `SRC`, `DISC`, `Q`, `A`, `INT`, `STK`, `US`,
-  `AC`, `REQ`, `NFR`, `PROB`, `GOAL`, `OUT`, `THM`, `GAP`, `SES`.
+  `AC`, `REQ`, `NFR`, `PROB`, `GOAL`, `OUT`, `THM`, `GAP`, `SES`, `FLAG`.
 - Create artifacts only with `scripts/analysis_new.py`; it never overwrites a file and lists the new file in
   `knowledge/index.md`.
 - Record a disagreement between sources as a `DISC-` row in `knowledge/domain.md`; do not pick a side.
+- When you notice a fact of one of the five areas in `consequence-areas.md` (law, security, money, integration,
+  irreversible), record it with `flags.py add`; after a review use `flags.py looked`; only the script writes
+  `knowledge/analysis/flags.md`, and only the user decides about a flag.
 - Raw material stays in `raw/`. A recording never leaves the computer. A model is downloaded only with
   `--allow-download`, passed only after the user agreed to that model and its size.
 - With `models.sensitive_tasks: local`, content from sources marked as sensitive is processed through the `local_llm_run` tool (local-llm MCP server, skill `local-mode`), never by reading the files in the session. You work from its masked answer only.

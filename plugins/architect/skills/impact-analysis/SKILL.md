@@ -60,6 +60,7 @@ The script never overwrites a file and lists the new file in `knowledge/index.md
 
 ## 2. Fill the file
 
+- **Flags first.** For a change with a record, start from its flags: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" list --change <change>` (the full folder name, for example 20261222-pesel-form). Every flag listed appears under affected systems, data or risks, or in an open question.
 - **Change.** The change in one paragraph with a source (the change id or the `S-NNN` the user named).
 - **Affected systems.** Table `ID | System | Impact | Kind | Source`. Rows `IMP-NNN`; the next `IMP` number is the
   highest in all of `knowledge/` plus one. `System` is a `SYS-` id defined in `knowledge/`. `Kind` is exactly one
@@ -89,6 +90,16 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/architect_check.py" knowledge/arc
 Show the output unchanged and keep the statuses. Fix every `failed` and run again, at most 3 rounds. Report
 `unverified` as it is; an unexecuted check is never passed. Then show the user the file and remind them that it
 is a draft that a human approves.
+
+## Review for consequence flags
+
+Read `${CLAUDE_PLUGIN_ROOT}/references/consequence-areas.md`. Go through the material you used and what you wrote, area by area.
+
+- For each new fact: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" add --area <area> --fact "<one fact>" --source "<reference>" --found-by "impact-analysis: knowledge/architecture/impact/<slug>.md"`.
+- Then record the review, with one `--result` for each of the five areas (`nothing seen`, `cannot tell` or a flag id): `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" looked --for knowledge/architecture/impact/<slug>.md --stage analysis --material "<what you read>" --result law="nothing seen" ...`.
+- Show the user only the new flags (id, area, fact, source). Say nothing when there are none.
+- A decision about a flag is the user's click, as `consequence-areas.md` describes; it does not go through `chain.py`. In `question_mode: defaults` do not ask: leave the flag `open`.
+- With `models.sensitive_tasks: local`, write the fact only from the local model's masked answer.
 
 ## Next steps
 

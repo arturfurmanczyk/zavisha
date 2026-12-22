@@ -25,7 +25,7 @@ def make_repo(root: Path, plugins=("alpha", "beta")) -> Path:
     return root
 
 
-FLAG_SOURCES = ("templates/analysis/flags.md", "scripts/flags.py")
+FLAG_SOURCES = ("templates/analysis/flags.md", "scripts/flags.py", "references/consequence-areas.md")
 
 
 def _flag_sources(repo: Path) -> None:

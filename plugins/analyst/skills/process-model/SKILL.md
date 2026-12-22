@@ -156,6 +156,16 @@ For `knowledge/domain.md` this runs the knowledge-base lint (duplicate ids and t
 Show the output unchanged and keep the statuses. Report `unverified` as it is. Tell the user the `.bpmn` file
 opens in bpmn.io or Camunda Modeler, and that the files are drafts that a human approves.
 
+## Review for consequence flags
+
+Read `${CLAUDE_PLUGIN_ROOT}/references/consequence-areas.md`. Go through the material you used and what you wrote, area by area.
+
+- For each new fact: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" add --area <area> --fact "<one fact>" --source "<reference>" --found-by "process-model: knowledge/analysis/processes/PROC-NNN-model.md"`.
+- Then record the review, with one `--result` for each of the five areas (`nothing seen`, `cannot tell` or a flag id): `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" looked --for knowledge/analysis/processes/PROC-NNN-model.md --stage analysis --material "<what you read>" --result law="nothing seen" ...`.
+- Show the user only the new flags (id, area, fact, source). Say nothing when there are none.
+- A decision about a flag is the user's click, as `consequence-areas.md` describes; it does not go through `chain.py`. In `question_mode: defaults` do not ask: leave the flag `open`.
+- With `models.sensitive_tasks: local`, write the fact only from the local model's masked answer.
+
 ## Next steps
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
