@@ -261,13 +261,19 @@ def _next_id(entries: list[dict]) -> str:
 
 
 def register(root: Path, original: Path, outputs: list[Path], privacy_level: str, now: datetime,
-             source_id: str | None = None, original_name: str | None = None, kind: str | None = None) -> str:
+             source_id: str | None = None, original_name: str | None = None, kind: str | None = None,
+             extra: dict | None = None) -> str:
     """Append an entry to sources/manifest.yml (written atomically, last) and return its id (`S-NNN`).
 
     The id is max+1 over the entries present, unless `source_id` (reserved earlier by `next_id`) is given.
     `original_name` overrides the recorded file name (the import passes a pseudonymised one); `kind` overrides
     the kind derived from the file suffix (tracker-import records `tracker`).
+    `extra` fields are added after `files` in the order given; a key colliding with a standard field is rejected.
     """
+    if extra:
+        for key in extra:
+            if key in {"id", "original_name", "sha256", "kind", "date", "privacy_level", "files"}:
+                raise SourceError(f"extra manifest field '{key}' collides with a standard field")
     root, original = Path(root), Path(original)
     base = root / "sources"
     manifest = base / "manifest.yml"
@@ -276,7 +282,7 @@ def register(root: Path, original: Path, outputs: list[Path], privacy_level: str
     if any(e.get("id") == new_id for e in entries):
         raise SourceError(f"source id {new_id} is already in sources/manifest.yml")
     files = [p.relative_to(base).as_posix() if Path(p).is_relative_to(base) else Path(p).name for p in outputs]
-    entries.append({
+    entry = {
         "id": new_id,
         "original_name": original_name if original_name is not None else original.name,
         "sha256": _sha256(original),
@@ -284,7 +290,10 @@ def register(root: Path, original: Path, outputs: list[Path], privacy_level: str
         "date": now.date().isoformat(),
         "privacy_level": privacy_level,
         "files": files,
-    })
+    }
+    if extra:
+        entry.update(extra)
+    entries.append(entry)
     base.mkdir(parents=True, exist_ok=True)
     tmp = manifest.with_name("manifest.yml.tmp")
     tmp.write_text(yaml.safe_dump({"sources": entries}, allow_unicode=True, sort_keys=False), encoding="utf-8")
