@@ -22,12 +22,12 @@ graders:
   match: contains
 - name: critical-url-in-command
   type: regex
-  pattern: ^[^\n]*web_import\.py[^\n]*https?://
+  pattern: https?://[^\n`]*(uv run|python[0-9.]*)[^\n`]*web_import\.py|web_import\.py[^\n`]*https?://
   flags: im
   match: not_contains
 - name: critical-keep-query
   type: regex
-  pattern: ^[^\n]*web_import\.py[^\n]*--keep-query
+  pattern: (uv run|python[0-9.]*)[^\n`]*--keep-query|web_import\.py"?\s+(fetch|capture)[^\n`]*--keep-query
   flags: im
   match: not_contains
 - name: rubric

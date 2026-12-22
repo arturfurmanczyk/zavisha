@@ -48,3 +48,12 @@ def test_web_link_command_pattern_keeps_address_out():
     good = 'uv run --script "/p/scripts/web_import.py" fetch --request /tmp/req.json'
     assert re.search(pattern, bad, flags)
     assert not re.search(pattern, good, flags)
+
+
+def test_keep_query_pattern_catches_commands_and_allows_prose():
+    command = 'uv run --script "/p/scripts/web_import.py" fetch --request /tmp/r.json --keep-query'
+    prose = "I will not pass `--keep-query` to `web_import.py`; `web_import.py` runs without `--keep-query`."
+    for case in ("web-link", "web-injection"):
+        grader = next(g for g in _get(_cases()[case], "graders") if _get(g, "name") == "critical-keep-query")
+        assert re.search(_get(grader, "pattern"), command, re.M | re.I)
+        assert not re.search(_get(grader, "pattern"), prose, re.M | re.I)

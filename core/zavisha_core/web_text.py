@@ -18,6 +18,8 @@ _BLOCK = {"p", "div", "section", "article", "header", "footer", "main", "nav", "
           "html", "center", "caption", "form", "menu"}
 _HEADINGS = {f"h{i}": i for i in range(1, 7)}
 _META_CHARSET = re.compile(rb"""<meta[^>]+?charset\s*=\s*["']?\s*([A-Za-z0-9_.:\-]+)""", re.I)
+_ESCAPED_LT = re.compile(r"&(?:lt|LT)(?:;|(?![A-Za-z0-9=]))|&#0*60(?:;|(?![0-9]))|&#[xX]0*3[cC](?:;|(?![0-9A-Fa-f]))")
+_LT = "\ue000"  # stands for an escaped "<" while parsing, so visible "&lt;code&gt;" is not taken for a broken tag
 _HIDDEN_STYLE = ("display:none", "visibility:hidden")
 
 
@@ -261,7 +263,7 @@ def _hidden(node) -> bool:
 def _render_html(html: str) -> str:
     from bs4 import BeautifulSoup, NavigableString, Tag
 
-    soup = BeautifulSoup(html, "html.parser")
+    soup = BeautifulSoup(_ESCAPED_LT.sub(_LT, html.replace(_LT, "")), "html.parser")
     r = _Renderer()
     stack: list[tuple[str | None, object]] = [(None, iter(list(soup.contents)))]
     while stack:
@@ -283,7 +285,7 @@ def _render_html(html: str) -> str:
             # an unterminated start tag (e.g. '<a href="...') arrives as text: cut it off
             r.text(re.sub(r"(?s)<[A-Za-z/!?].*\Z", "", str(node)))
         # comments, doctype, CDATA, processing instructions: dropped
-    return r.result()
+    return r.result().replace(_LT, "<")
 
 
 def _fallback(html: str) -> str:
@@ -291,7 +293,7 @@ def _fallback(html: str) -> str:
 
     html = re.sub(r"(?is)<(script|style|noscript|template|svg|iframe|head)\b.*?</\1\s*>", " ", html)
     html = re.sub(r"(?s)<!--.*?-->", " ", html)
-    html = re.sub(r"(?s)<[^>]*>", " ", html)
+    html = re.sub(r"(?s)<[A-Za-z/!?][^>]*(?:>|\Z)", " ", html)
     return re.sub(r"[ \t]+", " ", html_lib.unescape(html)).strip()
 
 

@@ -458,3 +458,32 @@ def test_quote_found_on_page_1(project, tmp_path):
 
     note.write_text('S-001#page-1 "downloaded by script"\n', encoding="utf-8")
     assert [r.status for r in check_quotes(note, project)] == [CheckStatus.FAILED]
+
+
+def test_create_removes_the_file_when_closing_fails(tmp_path, monkeypatch):
+    import builtins
+
+    import pytest
+
+    from zavisha_core import web_sources
+
+    class Failing:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def write(self, data):
+            self.handle.write(data)
+
+        def __exit__(self, *_):
+            self.handle.close()
+            raise OSError("disk full")
+
+    real = builtins.open
+    monkeypatch.setattr(builtins, "open", lambda *a, **k: Failing(real(*a, **k)))
+    target = tmp_path / "S-001.html"
+    with pytest.raises(OSError):
+        web_sources._create(target, b"x")
+    assert not target.exists()

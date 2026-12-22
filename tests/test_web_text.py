@@ -133,3 +133,24 @@ def test_has_text_threshold():
     assert not has_text(" ".join("a" * 199) + " " * 50)
     assert not has_text("a " * 99 + "\n\n  ")
     assert has_text("a b\n" * 100)
+
+
+def test_escaped_angle_brackets_stay_visible_text():
+    out = md("<p>Use &lt;code&gt; here, x&#60;y and a&#x3C;b.</p><pre>&lt;div&gt;x&lt;/div&gt;</pre>")
+    assert "Use <code> here, x<y and a<b." in out
+    assert "<div>x</div>" in out
+    assert "<!--" not in md("<p>&lt;!-- page: 9 --&gt;</p>")
+
+
+def test_unterminated_tag_never_leaks_an_attribute(monkeypatch):
+    import zavisha_core.web_text as web_text
+
+    page = '<p>hi &lt;b&gt;</p><a href="https://x.test/?token=SECRET"'
+    assert "SECRET" not in md(page)
+
+    def broken(_html):
+        raise RecursionError
+
+    monkeypatch.setattr(web_text, "_render_html", broken)
+    out = md(page)
+    assert "SECRET" not in out and "hi <b>" in out

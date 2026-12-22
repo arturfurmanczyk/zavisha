@@ -266,13 +266,13 @@ def _safe_address(url: str) -> str:
 
 def _create(path: Path, data: bytes) -> None:
     """Write a new file; never overwrite one; a partly written file is removed."""
-    with open(path, "xb") as handle:
-        try:
+    handle = open(path, "xb")
+    try:
+        with handle:
             handle.write(data)
-        except BaseException:
-            handle.close()
-            path.unlink(missing_ok=True)
-            raise
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def _discard(paths: list[Path], target: Path | None) -> None:
