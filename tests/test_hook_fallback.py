@@ -128,6 +128,11 @@ def _without_lib(tmp_path: Path, hook: Path) -> Path:
     ("Write", {"file_path": "evals/adr/attestation.yml", "content": "x"}, 2),
     ("Bash", {"command": "git push origin main"}, 2),
     ("Bash", {"command": "gh pr merge 12 --merge --base master"}, 2),
+    # AC-5: a flag decision fails closed too
+    ("Bash", {"command": 'uv run --script "x/flags.py" decide FLAG-001 --status accepted'}, 2),
+    ("Bash", {"command": "python x/flags.py unlink FLAG-001"}, 2),
+    ("Bash", {"command": "python 'x/flags.py' decide FLAG-001 --status accepted"}, 2),
+    ("Edit", {"file_path": "src/flags.py", "old_string": "a", "new_string": "b"}, 0),
 ])
 def test_guard_hook_fallback(tmp_path, tool, tool_input, code):
     hook = _without_lib(tmp_path, GUARD_HOOK)

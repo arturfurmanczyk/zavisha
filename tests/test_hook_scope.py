@@ -252,6 +252,39 @@ def test_zavishas_own_approval_script_still_blocks_everywhere(tmp_path, command)
     assert proc.returncode == 2 and proc.stderr, command
 
 
+PLUGIN_FLAGS = "C:/Users/me/.claude/plugins/cache/zavisha/analyst/1.0.0/scripts/flags.py"
+
+
+# AC-5: outside an initialised project a flag decision through Zavisha's own flags.py still needs the click
+@pytest.mark.parametrize("command", [
+    f'uv run --script "{PLUGIN_FLAGS}" decide FLAG-003 --status accepted --by "Ann" --reason "low volume"',
+    f'uv run --script "{PLUGIN_FLAGS}" unlink FLAG-003 --change "20261222-x" --by "Ann" --reason "other change"',
+    f"python {PLUGIN_FLAGS} decide FLAG-003 --status accepted",
+])
+def test_zavishas_flag_decision_blocks_outside_a_project(tmp_path, command):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for project_dir in (repo, None):
+        proc = _run(GUARD, _bash(command, repo), repo, project_dir)
+        assert proc.returncode == 2 and proc.stderr, (command, project_dir, proc.stdout)
+    assert not (repo / ".zavisha").exists()
+
+
+# AC-5: other flags.py work and a project's own flags.py stay silent there
+@pytest.mark.parametrize("command", [
+    f'uv run --script "{PLUGIN_FLAGS}" add --area law --fact "we decide later" --source "S-1" --found-by "x: y"',
+    f'uv run --script "{PLUGIN_FLAGS}" list --unresolved',
+    "python src/flags.py decide",
+])
+def test_other_flag_commands_are_silent_outside_a_project(tmp_path, command):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for project_dir in (repo, None):
+        proc = _run(GUARD, _bash(command, repo), repo, project_dir)
+        assert (proc.returncode, proc.stdout, proc.stderr) == (0, b"", b""), (command, project_dir, proc.stderr)
+    assert not (repo / ".zavisha").exists()
+
+
 def test_ordinary_work_is_silent_in_an_uninitialised_repo(tmp_path):
     repo = tmp_path / "repo"
     (repo / "knowledge").mkdir(parents=True)

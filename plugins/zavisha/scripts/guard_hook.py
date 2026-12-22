@@ -30,7 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 # Kept equal to zavisha_core.guard.FAIL_CLOSED_MARKERS by tests/test_hook_fallback.py; used only when the library
 # cannot be loaded.
 FALLBACK_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval", "skill_attest.py",
-                    "zavisha_core.eval.release", "from zavisha_core.eval import release", "attestation.yml")
+                    "zavisha_core.eval.release", "from zavisha_core.eval import release", "attestation.yml",
+                    "flags.py decide", "flags.py unlink", 'flags.py\\" decide', 'flags.py\\" unlink',
+                    "flags.py' decide", "flags.py' unlink",
+                    "zavisha_core.flags", "from zavisha_core import flags")
 FALLBACK_MERGE_RE = re.compile(r"\b(?:git|gh)\b.*\b(?:merge|push)\b.*\b(?:main|master)\b", re.DOTALL)
 FIX_HINT = ("Fix: make `python` on PATH a Python 3.11+ from python.org, then reinstall the plugin "
             "(see docs: Troubleshooting).")

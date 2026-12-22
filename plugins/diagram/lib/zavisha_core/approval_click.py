@@ -10,7 +10,7 @@ import json
 import os
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -72,6 +72,9 @@ class ApprovalCall:
 class Click:
     tool_use_id: str
     answers: list[str]
+    # option label -> its description, from the offered options; a label offered twice with two different
+    # descriptions gets "" (so no exact description check can pass on it)
+    descriptions: dict[str, str] = field(default_factory=dict, compare=False)
 
 
 def _tokens(command: str) -> list[tuple[str, str]] | None:
@@ -152,6 +155,22 @@ def _offered_labels(tool_use: dict) -> set[str]:
     return labels
 
 
+def _offered_descriptions(tool_use: dict) -> dict[str, str]:
+    """Option label -> its description; "" when the description is missing or the label was offered with two
+    different descriptions."""
+    questions = tool_use.get("input", {}).get("questions") if isinstance(tool_use.get("input"), dict) else None
+    out: dict[str, str] = {}
+    for q in questions if isinstance(questions, list) else []:
+        options = q.get("options") if isinstance(q, dict) else None
+        for o in options if isinstance(options, list) else []:
+            if not isinstance(o, dict) or not isinstance(o.get("label"), str):
+                continue
+            label = o["label"]
+            description = o.get("description") if isinstance(o.get("description"), str) else ""
+            out[label] = description if out.get(label, description) == description else ""
+    return out
+
+
 def latest_click(transcript: Path) -> Click | None:
     """The latest answered question, read from the end, with only the answers that are option
     labels it offered. None when something cancels it first: a message from the user (typed,
@@ -213,7 +232,9 @@ def latest_click(transcript: Path) -> Click | None:
             tool_use_id = item.get("id")
             if isinstance(tool_use_id, str) and tool_use_id in results:
                 offered = _offered_labels(item)
-                return Click(tool_use_id, [a for a in _answers(results[tool_use_id]) if a in offered])
+                descriptions = _offered_descriptions(item)
+                return Click(tool_use_id, [a for a in _answers(results[tool_use_id]) if a in offered],
+                             descriptions)
     return None
 
 
