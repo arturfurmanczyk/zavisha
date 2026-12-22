@@ -177,6 +177,31 @@ def test_request_headers_are_exactly_the_allowed_set(url, ips, request_line, hos
     assert "fragment" not in sock.sent.decode("ascii")
 
 
+def test_host_characters_at_printable_boundaries():
+    from zavisha_core.web_address import Address
+
+    def open_address(host):
+        sock = FakeSocket([b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"])
+        connector = Connector(sock)
+        clock = FakeClock()
+        address = Address(url=f"http://{host}/", scheme="http", host=host, port=80)
+        response = open_response(address, resolver=fake_resolver(PUBLIC_IP), connect=connector,
+                                 clock=clock, deadline=clock.now + 10.0)
+        response.close()
+        return sock
+
+    for host in ("a!b.example", "a~b.example"):
+        sock = open_address(host)
+        _, headers = parse_request(sock.sent)
+        assert dict(headers)["Host"] == host
+
+    for host in ("a b.example", "a\x7fb.example", "a\x1fb.example"):
+        with pytest.raises(WebError) as caught:
+            open_address(host)
+        assert caught.value.check_id == "sources.fetch"
+        assert "example" not in caught.value.message
+
+
 def test_proxy_environment_is_ignored(monkeypatch):
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.setenv(name, "http://10.9.9.9:3128")
