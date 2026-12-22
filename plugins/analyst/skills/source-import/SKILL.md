@@ -1,6 +1,6 @@
 ---
 name: source-import
-description: Zavisha workshop (the user may write Zawisza). Import a raw PDF, Word, Excel, PowerPoint, image, audio or video file from the project's raw/ folder into sources/ as anonymised Markdown with page, sheet, slide or time markers (a recording is transcribed locally with Whisper), and record it in sources/manifest.yml with an id such as S-001 (import źródła, dokument do analizy, anonimizacja, nagranie, transkrypcja, wideo). Use when the user runs /analyst:source-import, drops a document or recording into raw/, or wants a source readable for analysis. Do not use to read, quote or summarise anything in raw/, to import plain text files (use /privacy:anonymize), to pass --images-reviewed, --allow-download or --allow-ner-download without the user's explicit confirmation, or to OCR scans.
+description: Zavisha workshop (the user may write Zawisza). Import a raw PDF, Word, Excel, PowerPoint, image, audio or video file from the project's raw/ folder into sources/ as anonymised Markdown with page, sheet, slide or time markers (a recording is transcribed locally with Whisper), and record it in sources/manifest.yml with an id such as S-001; a link to a web page is accepted too (import źródła, dokument do analizy, anonimizacja, nagranie, transkrypcja, wideo, link, strona internetowa). Use when the user runs /analyst:source-import, drops a document or recording into raw/, or wants a source readable for analysis. Do not use to read, quote or summarise anything in raw/, to import plain text files (use /privacy:anonymize), to pass --images-reviewed, --allow-download or --allow-ner-download without the user's explicit confirmation, or to OCR scans.
 ---
 
 # Import a source
@@ -141,6 +141,10 @@ before transcribing; if it is missing the recording is quarantined. Ask about ea
 pass each flag only after a yes for that model.
 
 Exit code 2 is normal for a recording, because `sources.speakers` is always `unverified`.
+
+## Web pages (a link)
+
+A web address is imported too. Before anything else, read `${CLAUDE_PLUGIN_ROOT}/references/web-sources.md` and follow it.
 
 ## Next steps
 
