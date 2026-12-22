@@ -1296,7 +1296,13 @@ def _gaps(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
             + _gap_closed(art, open_ids, root) + _session_gaps(art, rows))
 
 
+def _flags(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    from .flag_checks import check_register
+    return check_register(root)
+
+
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
+    "flags": _flags,
     "user-stories": _user_stories,
     "requirements-spec": _requirements,
     "stakeholders": _stakeholders,

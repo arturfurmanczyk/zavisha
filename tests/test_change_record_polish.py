@@ -32,6 +32,16 @@ def test_change_record_polish(tmp_path):
     assert "Impact analysis" not in body and "Analiza wpływu" not in body
 
 
+@pytest.mark.parametrize("way", ["team", "explore", "full"])
+def test_change_record_polish_has_flags_section(tmp_path, way):
+    d = new_change(_project(tmp_path, "pl"), "Spróbuj", way, NOW)
+    body = (d / "change.md").read_text(encoding="utf-8")
+    assert "<!-- section: flags -->\n## Sygnały konsekwencji\n" in body
+    assert "Consequence flags" not in body
+    assert "Way kept: <way> (FLAG-NNN)" in body
+    assert "Decyzja o pozostaniu na lżejszej ścieżce" in body
+
+
 def test_change_record_english_without_config(tmp_path):
     d = new_change(tmp_path, "Try", "full", NOW)
     body = (d / "change.md").read_text(encoding="utf-8")

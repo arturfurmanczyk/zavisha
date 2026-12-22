@@ -29,9 +29,7 @@ Stated solution: <what the client asked for, or none>
 <!-- section: way-and-why -->
 ## Way and why
 
-State the way chosen (`team`, `explore` or `full`) and the answers to the two questions that led to it:
-is the solution proven, and does the change have significant consequences (integration contracts,
-regulation, security model, finance, irreversibility)? Why this way: <one or two sentences>.
+State the way chosen (`team`, `explore` or `full`) and the answers to the two questions that led to it: is the solution proven, and what is already known about law, security, money, integrations or steps that cannot be undone ("nothing yet" closes nothing)? Why this way: <one or two sentences>.
 
 <!-- way:explore -->
 <!-- section: assumption -->
@@ -68,8 +66,12 @@ Cite sources; mark anything not in the sources as an open question.
 Decision, alternatives considered, consequences. Link the ADR file once it is written.
 
 <!-- /way -->
+<!-- section: flags -->
+## Consequence flags
+
+Consequences found while working are `FLAG-` rows in `knowledge/analysis/flags.md`, listed there under this change. Do not copy them here.
+
 <!-- section: way-changes -->
 ## Way changes
 
-Record any switch of way here (for example `team` to `full` when significant consequences appear):
-date, what was found, who decided.
+Record any switch of way here (for example `team` to `full` when significant consequences appear): date, what was found, who decided. A decision to keep a lighter way is one line: `Way kept: <way> (FLAG-NNN): <reason>, <role>, <date>`.
