@@ -90,7 +90,10 @@ sections:
   impact-analysis: Analiza wpływu
   adr: ADR
   way-changes: Zmiany sposobu pracy
+  flags: Sygnały konsekwencji
+  coverage: Pokrycie
 titles:
+  Consequence flags: Sygnały konsekwencji
   Assumptions: Założenia
   Gaps: Luki
   Interview plan: Plan wywiadu
@@ -358,3 +361,11 @@ paragraphs:
   Acceptance criteria are testable.: Kryteria akceptacji da się przetestować.
   Risks and dependencies are listed.: Ryzyka i zależności są wypisane.
   The human who approves the phase is named.: Wskazano człowieka, który zatwierdza fazę.
+  ? 'Only `flags.py` writes this register. A flag is a fact seen in the material, never a legal assessment. The register is not approved: the decisions in it are the human''s word.'
+  : 'Tylko `flags.py` zapisuje ten rejestr. Sygnał to fakt zauważony w materiale, nigdy ocena prawna. Rejestr nie podlega zatwierdzaniu: decyzje w nim są słowem człowieka.'
+  ? 'One fact per row. Area is `law`, `security`, `money`, `integration` or `irreversible`.'
+  : 'Jeden fakt w wierszu. Area to `law`, `security`, `money`, `integration` albo `irreversible`.'
+  ? 'Rows are only added. By is a role, never a person''s name.'
+  : 'Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko.'
+  ? 'What was looked at and with what result: `flags: FLAG-...`, `nothing seen` or `cannot tell`.'
+  : 'Co przejrzano i z jakim wynikiem: `flags: FLAG-...`, `nothing seen` albo `cannot tell`.'
