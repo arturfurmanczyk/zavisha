@@ -22,6 +22,7 @@ from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placehold
                                table_rows, theme_ids)
 from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, SOURCE_KINDS, source_kind, source_text,
                      transcript_findings, transcript_sources)
+from .reference_checks import check_reference_review
 from .results import CheckResult, CheckStatus
 
 PRIORITIES = ("must", "should", "could", "wont")
@@ -1306,6 +1307,7 @@ _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "problem-frame": _problem_frame,
     "research-synthesis": _research_synthesis,
     "gaps": _gaps,
+    "reference-review": check_reference_review,
 }
 
 
