@@ -47,6 +47,7 @@ class WorkshopConfig:
     media_device: str = "auto"
     diagram_pictures: str | None = None  # None: no key, behaves as auto
     diagram_sections: str | None = None  # None: no key, behaves as suggested
+    flags_gate: str = "warn"
 
 
 def _dotted(path) -> str:
@@ -138,6 +139,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
     models = data.get("models") or {}
     media = data.get("media") or {}
     diagrams = data.get("diagrams") or {}
+    flags = data.get("flags") or {}
     dictionary = privacy.get("dictionary") or {}
     d = WorkshopConfig()
     return WorkshopConfig(
@@ -167,4 +169,5 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         media_device=media.get("device", d.media_device),
         diagram_pictures=diagrams.get("pictures", d.diagram_pictures),
         diagram_sections=diagrams.get("sections", d.diagram_sections),
+        flags_gate=flags.get("gate", d.flags_gate),
     )

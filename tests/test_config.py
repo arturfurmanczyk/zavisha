@@ -243,3 +243,15 @@ def test_sections_invalid_value_is_config_error(tmp_path):
     with pytest.raises(ConfigError, match=r"diagrams\.sections"):
         load_config(tmp_path)
     assert sections_mode(tmp_path) == "suggested"  # an invalid config never turns sections off or on
+
+
+def test_flags_gate_defaults_and_validation(tmp_path):
+    assert load_config(tmp_path).flags_gate == "warn"
+    write(tmp_path, "flags: {gate: block}\n")
+    assert load_config(tmp_path).flags_gate == "block"
+    (tmp_path / ".zavisha" / "config.yml").write_text("flags: {gate: strict}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"flags\.gate"):
+        load_config(tmp_path)
+    (tmp_path / ".zavisha" / "config.yml").write_text("flags: {other: 1}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="other"):
+        load_config(tmp_path)
