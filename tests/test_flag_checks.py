@@ -223,3 +223,56 @@ def test_messages_never_claim_safety(tmp_path):
         low = message.lower()
         for word in ("no risk", "compliant", "safe"):
             assert word not in low, message
+
+
+def _drop_section(change):
+    path = change / "change.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text[:text.index("<!-- section: flags -->")] + text[text.index("<!-- section: way-changes -->"):],
+                    encoding="utf-8")
+    return path
+
+
+def test_record_without_the_section_but_with_a_flag_is_checked(tmp_path):
+    change = _setup(tmp_path)
+    fid = _add(tmp_path, change)
+    _drop_section(change)
+    row = _rows(tmp_path, change)["flags.open"]
+    assert row.status is CheckStatus.UNVERIFIED and fid in row.message
+
+
+def test_record_without_the_section_reports_a_broken_register(tmp_path):
+    change = _setup(tmp_path)
+    _add(tmp_path, change)
+    _drop_section(change)
+    _edit_register(tmp_path, lambda text: text.replace("| FLAG-001 | law", "| BAD | law", 1))
+    assert _rows(tmp_path, change)["flags.register"].status is CheckStatus.ERROR
+
+
+def test_missing_or_unknown_way_does_not_hide_the_flags(tmp_path):
+    change = _setup(tmp_path, "team")
+    _add(tmp_path, change)
+    path = change / "change.md"
+    text = path.read_text(encoding="utf-8")
+    for way in ("way: tem", "way:"):
+        path.write_text(text.replace("way: team", way, 1), encoding="utf-8")
+        assert _rows(tmp_path, change)["flags.way"].status is CheckStatus.UNVERIFIED, way
+
+
+def test_doubled_flag_and_unknown_decision_fail(tmp_path):
+    change = _setup(tmp_path)
+    fid = _add(tmp_path, change)
+    _decide(tmp_path, fid, "accepted")
+
+    def double(text):
+        row = next(ln for ln in text.split("\n") if ln.startswith("| FLAG-001 | law"))
+        return text.replace(row, row + "\n" + row, 1)
+
+    register = flags.register_path(tmp_path)
+    good = register.read_text(encoding="utf-8")
+    _edit_register(tmp_path, double)
+    assert any(r.status is CheckStatus.FAILED and "more than once" in r.message
+               for r in flag_checks.check_register(tmp_path))
+    register.write_text(good, encoding="utf-8")
+    _edit_register(tmp_path, lambda t: t.replace("| FLAG-001 | 2026-12-22 | accepted", "| FLAG-009 | 2026-12-22 | accepted", 1))
+    assert any("FLAG-009" in r.message for r in flag_checks.check_register(tmp_path) if r.status is CheckStatus.FAILED)

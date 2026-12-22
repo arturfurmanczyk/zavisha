@@ -182,3 +182,15 @@ def test_hidden_subcommand_is_a_decision(tail):
     f"python {S} list > out.txt"])
 def test_shell_signs_elsewhere_are_left_alone(command):
     assert not flag_click.is_decision(command)
+
+
+# A reason may name another guarded script: the flag check decides, not the approval check
+@pytest.mark.parametrize("reason", ["approve.py logs names", "attestation.yml is not touched", "skill_attest.py is not used"])
+def test_reason_naming_another_script_is_routed_to_the_flag_check(tmp_path, reason):
+    from zavisha_core import guard
+    root = project(tmp_path)
+    description = flag_click.option_texts("product owner", reason, "")[0]
+    data = {"tool_name": "Bash", "cwd": str(root), "tool_input": {"command": decide(reason=reason)},
+            "transcript_path": clicked(tmp_path, description=description)}
+    assert guard.decide(data, root).allow
+    assert guard.decide(data, root).block  # the click is used

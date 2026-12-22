@@ -662,10 +662,14 @@ def test_register_is_recognised_in_other_spellings(tmp_path):
 
     for c in ("cd knowledge/analysis && echo x >> flags.md", "cd knowledge && sed -i s/a/b/ analysis/flags.md",
               "cd knowledge; cd analysis; echo x > flags.md", "echo x > knowledge//analysis/flags.md",
-              "echo x > ./knowledge/./analysis/flags.md", "git -C knowledge/analysis checkout flags.md"):
+              "echo x > ./knowledge/./analysis/flags.md", "echo x > knowledge/x/../analysis/flags.md",
+              "echo x > knowledge\\analysis\\..\\analysis\\flags.md", "Clear-Content knowledge/analysis/flags.md",
+              "truncate -s 0 knowledge/analysis/flags.md", "sed --in-place s/a/b/ knowledge/analysis/flags.md",
+              "find knowledge/analysis -name flags.md -delete", "cd knowledge/analysis && find . -name flags.md -delete",
+              "git -C knowledge/analysis checkout flags.md"):
         assert "flags.py" in run(c).reason and run(c).block, c
     assert run("echo x >> flags.md", tmp_path / "knowledge" / "analysis").block
     assert run("echo x >> analysis/flags.md", tmp_path / "knowledge").block
     for c in ("echo x > docs/flags.md", "echo x > flags.md", "cp knowledge/analysis/goals.md docs/flags.md",
-              "cd knowledge/analysis && cat flags.md"):
+              "cd knowledge/analysis && cat flags.md", "find knowledge/analysis -name flags.md -print"):
         assert not run(c).block, c

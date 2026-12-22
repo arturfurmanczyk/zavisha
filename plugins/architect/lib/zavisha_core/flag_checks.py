@@ -85,6 +85,10 @@ def check_register(root: Path) -> list[CheckResult]:
             problems.append(f"{d.flag}: decision of {d.date} has no reason")
         if _blank(d.by):
             problems.append(f"{d.flag}: decision of {d.date} has no role")
+    ids = [f.id for f in reg.flags]
+    problems += [f"{i}: listed more than once" for i in dict.fromkeys(ids) if ids.count(i) > 1]
+    problems += [f"{i}: a decision on a flag that is not in the register"
+                 for i in dict.fromkeys(d.flag for d in reg.decisions) if i not in ids]
     for f in reg.flags:
         decided = [d for d in reg.decisions if d.flag == f.id and d.status != "unlinked"]
         expected = decided[-1].status if decided else "open"
@@ -126,8 +130,6 @@ def check_change(root: Path, target: Path) -> list[CheckResult]:
     art = parse_artifact(record)
     if not isinstance(art, Artifact):
         return [art]
-    if "flags" not in art.sections:
-        return [_row("flags.open", CheckStatus.SKIPPED, "a change record made before consequence flags", record)]
     try:
         reg = flags.load(root)
     except flags.RegisterError as exc:
@@ -135,6 +137,8 @@ def check_change(root: Path, target: Path) -> list[CheckResult]:
     path = flags.register_path(root)
     name = folder.name
     mine = [f for f in (reg.flags if reg else []) if name in f.changes]
+    if "flags" not in art.sections and not mine:  # with a linked flag the change is checked like any other
+        return [_row("flags.open", CheckStatus.SKIPPED, "a change record made before consequence flags", record)]
     results: list[CheckResult] = []
 
     unresolved = [f for f in mine if f.status in flags.UNRESOLVED]
@@ -169,6 +173,9 @@ def check_change(root: Path, target: Path) -> list[CheckResult]:
         else:
             results.append(_row("flags.way", CheckStatus.PASSED,
                                 f"the lighter way {way} is kept by a recorded decision", record))
+    elif way != "full" and required_way(mine) == "full":
+        results.append(_row("flags.way", CheckStatus.UNVERIFIED,
+                            f"flags need the way full, but the record's way is '{way or 'missing'}'", record))
     else:
         results.append(_row("flags.way", CheckStatus.PASSED, "the way of this change needs no further decision",
                             record))

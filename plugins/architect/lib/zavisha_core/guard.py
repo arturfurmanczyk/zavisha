@@ -418,6 +418,8 @@ def _names_register(command: str, cwd: object) -> bool:
     """The command names the register: by its path (also with // or /./), or by its bare name after a `cd` into
     knowledge/, next to the folder's path, or from a working directory there."""
     low = re.sub(r"/(?:\./|/)+", "/", command.lower().replace("\\", "/"))
+    while (shorter := re.sub(r"(?<![^/\s\"'=>(])(?!\.\.?/)[^/\s\"'=>(]+/\.\./", "", low)) != low:  # a/../b is b
+        low = shorter
     if FLAGS_REGISTER in low:
         return True
     here = cwd.lower().replace("\\", "/").rstrip("/") if isinstance(cwd, str) else ""
@@ -428,6 +430,7 @@ def _names_register(command: str, cwd: object) -> bool:
 
 
 _BARE_REGISTER_RE = re.compile(r"(?:^|[\s\"'>=(])(?:\./)?flags\.md\b")
+_TRUNCATE_RE = re.compile(r"\b(?:truncate|clear-content|clc)\b|\bsed\b[^|;&]*\s--in-place\b", re.IGNORECASE)
 _GIT_DIR_WRITE_RE = re.compile(r"\bgit\s+(?:-\S+\s+(?:[^\s-]\S*\s+)?)+(?:mv|rm|checkout|restore|apply|stash|reset|clean)\b", re.IGNORECASE)
 _INTO_KNOWLEDGE_RE = re.compile(r"\b(?:cd|chdir|pushd|sl|set-location|push-location)\b[^;&|\n]*\bknowledge\b")
 
@@ -437,7 +440,8 @@ def _writes_register(command: str, cwd: object = None) -> bool:
     or approve.py may name it in a value; its own checks apply."""
     if not _names_register(command, cwd):
         return False
-    if not (_WRITE_RE.search(command) or _REMOVE_RE.search(command) or _GIT_DIR_WRITE_RE.search(command)):
+    if not (_WRITE_RE.search(command) or _REMOVE_RE.search(command) or _GIT_DIR_WRITE_RE.search(command)
+            or _FIND_DELETE_RE.search(command.lower()) or _TRUNCATE_RE.search(command)):
         return False
     from . import flag_click  # late import: flag_click imports this module
     return not flag_click.runs_own_script(command)
@@ -564,13 +568,14 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(True, REASON_GIT_MARKER)
         if _writes_register(command, hook_input.get("cwd")):
             return GuardDecision(True, REASON_REGISTER)
+        from . import flag_click  # late import: flag_click imports this module
+        if flag_click.parse_command(command) is not None:  # exactly one flag decision; its reason may name any script
+            return flag_click.check(command, hook_input.get("transcript_path"), Path(project_root))
         marked = _shell_markers(command, hook_input, project_root)
         if marked is not None:
             return marked
-        if "flags.py" in command.lower() or any(m in command.lower() for m in FLAG_MODULES):
-            from . import flag_click  # late import: flag_click imports this module
-            if flag_click.is_decision(command):
-                return flag_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        if flag_click.is_decision(command):
+            return flag_click.check(command, hook_input.get("transcript_path"), Path(project_root))
         from . import merge_click  # late import: merge_click imports this module
         cwd = hook_input.get("cwd")
         merge = merge_click.check(command, hook_input.get("transcript_path"), Path(project_root),

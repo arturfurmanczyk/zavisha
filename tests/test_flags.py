@@ -107,3 +107,19 @@ def test_link_twice_adds_nothing(tmp_path):
     assert flags.link(tmp_path, fid, "CH-1", NOW).status is CheckStatus.PASSED
     assert flags.link(tmp_path, fid, "CH-1", NOW).status is CheckStatus.PASSED
     assert flags.load(tmp_path).flags[0].changes == ("CH-1",)
+
+
+def test_another_fact_from_the_same_source_is_not_dropped_silently(tmp_path):
+    now = date(2026, 12, 22)
+    first, _ = flags.add(tmp_path, "law", "Form collects PESEL", "S-001#page-1", "x: y", [], now)
+    again, same = flags.add(tmp_path, "law", "Form collects PESEL", "S-001#page-1", "x: y", [], now)
+    other, res = flags.add(tmp_path, "law", "A machine rejects people", "S-001#page-1", "x: y", [], now)
+    assert first == again == other and "not recorded" not in same.message
+    assert "not recorded" in res.message and "Form collects PESEL" in res.message
+
+
+def test_a_dash_is_not_a_reason_or_a_role(tmp_path):
+    now = date(2026, 12, 22)
+    fid, _ = flags.add(tmp_path, "law", "Form collects PESEL", "S-001#page-1", "x: y", [], now)
+    for by, reason in (("-", "low volume"), ("product owner", " - ")):
+        assert flags.decide(tmp_path, fid, "accepted", by, reason, "", now).status is CheckStatus.FAILED

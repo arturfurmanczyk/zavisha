@@ -252,7 +252,7 @@ def _flag_row(lines: list[str], flag_id: str, path: Path) -> tuple[int, list[str
 
 
 def _blank(value: str) -> bool:
-    return not isinstance(value, str) or not value.strip()
+    return not isinstance(value, str) or value.strip() in ("", "-")
 
 
 def _require(**fields: str) -> None:
@@ -313,7 +313,11 @@ def add(root: Path, area: str, fact: str, source: str, found_by: str, changes: S
                 lines[n] = _row(cells)
                 _save(path, lines)
             out.append(same.id)
-            return f"{same.id} already records this fact" + (f"; linked {', '.join(missing)}" if missing else "")
+            linked = f"; linked {', '.join(missing)}" if missing else ""
+            if " ".join(same.fact.lower().split()) != " ".join(_cell(fact).lower().split()):
+                return (f"{same.id} already covers this source in the area {area} with the text '{same.fact}'; your text "
+                        f"was not recorded. If it is a different fact, add it with a more exact source{linked}")
+            return f"{same.id} already records this fact{linked}"
         fid = next_id(root / "knowledge", "FLAG")
         _append(lines, "flags", [fid, area, fact, source, found_by, _changes_cell(list(dict.fromkeys(new))), "open"],
                 path)

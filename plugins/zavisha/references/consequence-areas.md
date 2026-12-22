@@ -33,7 +33,7 @@ Run the script as `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" ...`
 - Link a flag to a change: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" link FLAG-NNN --change C`
 - Reopen a flag: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" reopen FLAG-NNN --source S --reason T`
 
-Compare similar facts with `list` before `add`, so one fact is not recorded twice. A review result never changes a flag's status.
+Compare similar facts with `list` before `add`, so one fact is not recorded twice. The same area and the same source give back the existing flag; when `add` says your text was not recorded and it is a different fact, add it again with a more exact source (a paragraph, a row, a time marker). A review result never changes a flag's status.
 
 `nothing seen` is reported together with the material read: name the material that was looked at, so an empty result can be told from a stage that was never reviewed.
 

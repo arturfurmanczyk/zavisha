@@ -80,7 +80,7 @@ Then record the review, with the material read and one `--result` for each of th
 `cannot tell` or a flag id). For the first review `<stage>` is the first name in the record's `stages`:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" looked --for <folder name> --stage <stage> --material "<material>" --result law="nothing seen" --result security="nothing seen" --result money="nothing seen" --result integration="nothing seen" --result irreversible="nothing seen"
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" looked --for <folder name> --stage <stage> --material "<material>" --result law="<result>" --result security="<result>" --result money="<result>" --result integration="<result>" --result irreversible="<result>"
 ```
 
 The same review runs at the end of `explore`, `specify` and `plan`, and in `review` over the code diff
