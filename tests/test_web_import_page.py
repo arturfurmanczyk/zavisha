@@ -292,6 +292,22 @@ def test_percent_encoded_email_in_address_masked(project, tmp_path):
     assert _manifest(project)[1]["url"] == head
 
 
+def test_address_unquoted_at_most_three_times(project, tmp_path):
+    triple = "https://example.org/people/jan%252540example.com/profile"  # three rounds reach the @
+    results = _import(project, _request(tmp_path, triple), FakeDownload())
+    assert results[-1].status is CheckStatus.PASSED
+    head = _out(project).split("\n")[0]
+    assert "⟦email:" in head and "jan%252540example.com" not in head
+
+    quadruple = "https://example.org/people/jan%25252540example.com/profile"  # needs a fourth round
+    results = _import(project, _request(tmp_path, quadruple), FakeDownload())
+    assert results[-1].status is CheckStatus.PASSED
+    head = _out(project, "S-002").split("\n")[0]
+    assert "⟦email:" not in head
+    assert "jan%25252540example.com" in head
+    assert _manifest(project)[1]["url"] == head
+
+
 @pytest.mark.parametrize("level,final_url", [
     ("off", "https://example.org/a\n<!-- page: 3 -->\r\nRead at: x\tb>"),
     ("rules", "https://example.org/u/jan%40example.com/%0A%3C!--%20page:%202%20--%3E%0D%0Ax"),
