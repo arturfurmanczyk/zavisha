@@ -2,6 +2,23 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.22.0]
+
+Prototype debrief (phase 4 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.22.0, `prototype` to 0.2.0 and `diagram` to 0.9.7; all but `prototype` move because they vendor the changed core. The new skill `debrief` and the changed texts of `guide` and `share` were not evaluated with a model in this version, and their attestations wait for that evaluation.
+
+### Added
+
+- `/prototype:debrief`: turns the notes from a demo into a findings record with a quote for each finding, a result for each assumption and pictures of the screens, then names the analyst skill that takes each finding further. The notes are anonymised at the project's `privacy.level` and registered as a source `S-NNN`; the record is checked by a script (`proto.py debrief-check`).
+- `/zavisha:doctor` shows `doctor.prototype.browser` and `doctor.prototype.analyst`, as information only (`passed` or `skipped`).
+
+### Changed
+
+- `/prototype:guide` and `/prototype:share` point to `/prototype:debrief` after a demo.
+
+### Fixed
+
+- `/prototype:build` could not create its change record: `proto.py new` stopped with a missing `jsonschema` package when started with `uv run --script`. The script now declares the package.
+
 ## [1.21.1]
 
 Click check fix. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.21.1, `diagram` to 0.9.6 and `prototype` to 0.1.20, because they vendor the changed core. No skill text changed.
