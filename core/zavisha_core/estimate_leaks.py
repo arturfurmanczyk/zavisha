@@ -28,7 +28,11 @@ _MONEY = ("a money value is in no cost row of the estimate of this round and in 
           "knowledge/analysis/problems/")
 _SECRET = "a known rate or an amount computed from rates is shown"
 
-_RATE_COLUMNS = frozenset({"rate", "rates", "stawka", "salary", "wynagrodzenie", "hourly cost", "hourly rate"})
+_RATE_COLUMNS = frozenset({
+    "rate", "rates", "hourly rate", "hourly rates", "daily rate", "daily rates", "hourly cost", "salary",
+    "stawka", "stawki", "stawka godzinowa", "stawki godzinowe", "stawka dzienna", "stawki dzienne", "koszt godzinowy",
+    "wynagrodzenie",
+})
 _CENT = Decimal("0.01")
 _ONE = Decimal(1)
 _AMOUNT_UNITS = (_CENT, _ONE, Decimal(10), Decimal(100), Decimal(1000))
@@ -43,9 +47,11 @@ _NUM = (r"(?<![0-9])(?:[0-9]{1,3}(?:[ \u00a0\u202f\u2009'’.,][0-9]{3}(?![0-9])
 _MULT = r"(?:tysięcy|tysiąc\w*|tys\.?|thousand|milion\w*|millions?|mln\.?|k|m)"
 _SEP = rf"(?:{_GAP}/{_GAP}|[-–—])"  # `low / likely / high PLN`, `10-20 PLN`
 _UNIT = (rf"(?:/{_GAP}(?:h|hrs?|hours?|godz(?:\.|in\w*)?|md|day|dzień|dnia|rbh|rbg)"
-         r"|per\s+(?:hour|hr|h|day|md|man-?day)"
-         r"|(?:za|na)\s+(?:roboczo)?godz(?:in\w*|\.)?"
-         rf"|za\s+dzień)(?!{_LETTER})")
+         r"|per[\s_-]+(?:(?:man|person|working)[\s_-]*)?(?:hour|hr|h|day|md)"
+         r"|(?:za|na)[\s_]+(?:roboczo)?godz(?:in\w*|\.)?"
+         rf"|za[\s_]+(?:dzień|md))(?!{_LETTER})")
+# What may stand between `rate` and its number: `rate per hour: 100`, `stawka godzinowa: 100`
+_PERIOD = (rf"(?:{_UNIT}|(?<!{_LETTER})(?:hourly|daily|(?:godzinow|dzienn)(?:a|y|e|ą|ej))(?!{_LETTER}))")
 
 _QUANTITY_RE = re.compile(rf"(?P<num>{_NUM})(?:{_GAP}(?P<mult>{_MULT})(?!{_LETTER}))?", re.IGNORECASE)
 _PERCENT_RE = re.compile(rf"{_GAP}%")
@@ -88,17 +94,17 @@ def _patterns(currency: str) -> _Patterns:
     label = (rf"(?<!{_LETTER})(?:rates?(?!{_LETTER})(?![\s_-]*sets?(?!{_LETTER}))"
              rf"|staw(?:ka|ki|kę|ką|ce)(?!{_LETTER})"
              rf"|hourly(?!{_LETTER})(?:[ _-]+(?:cost|price|pay|wage|salary|fee)(?!{_LETTER}))?"
-             rf"|(?:{either}|cost|price|fee|koszt|cena){_GAP}{_UNIT})")
+             rf"|(?:{either}|cost|price|fee|koszt|cena){_GAP}{_PERIOD})")
     link = (r"(?:[ \t\u00a0*_`~\\:=≈()\[\]+–—#-]"  # `#` stands for an id, see `_prepare`
             rf"|(?<!{_LETTER})(?:of|is|was|at|for|to|wynosi|dla|about|around|około|netto|brutto|net|gross)(?!{_LETTER})"
-            rf"|{symbol}|(?<!{_LETTER}){word})*")
+            rf"|{_PERIOD}|{symbol}|(?<!{_LETTER}){word})*")
     number = rf"{link}(?P<nums>{right})"
     labels = (
         rf"{label}{number}",
         # Into the next cell only from the first cell or from a cell that holds nothing else: a reason that ends with
         # "change rate" stands beside a cell of hours.
         rf"^[ \t>]*\|[^|\n]*?{label}[^|\n]*\|{number}",
-        rf"\|{_GAP}{label}{_GAP}:?{_GAP}\|{number}",
+        rf"\|{_GAP}{label}{_GAP}(?:[(\[]?{_PERIOD}[)\]]?{_GAP})?:?{_GAP}\|{number}",
     )
     flags = re.IGNORECASE | re.MULTILINE
     return _Patterns(

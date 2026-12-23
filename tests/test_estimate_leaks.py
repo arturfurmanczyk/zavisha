@@ -182,7 +182,10 @@ def test_ac_11_problem_frame_quote_passes(tmp_path):
 @pytest.mark.parametrize("value", [
     "20 PLN/h", "20/h", "20 PLN per hour", "€20 per hour", "20 hourly", "hourly cost: 20", "20 / godz", "20 / godz.",
     "20 zł za godzinę", "20 per day", "20 PLN / MD", "20 zł za dzień", "stawka 20", "Stawka: 20 zł", "rate 20",
-    "rate of 20", "Rate for ROLE-001: 20", "cost per hour: 20", "PLN/h: 20",
+    "rate of 20", "Rate for ROLE-001: 20", "cost per hour: 20", "PLN/h: 20", "rate per hour: 20", "rate per day: 20",
+    "Rate (per hour): 20", "rate/h: 20", "rate_per_hour: 20", "rate per MD = 20", "daily rate: 20",
+    "stawka godzinowa: 20", "stawka_godzinowa: 20", "Stawka dzienna 20 zł", "stawka za godzinę: 20",
+    "stawka za dzień: 20", "stawka za MD: 20", "koszt godzinowy: 20",
 ])
 def test_ac_11_price_per_time_always_fails(tmp_path, value):
     path = _estimate(tmp_path, f"Note: {value}")
@@ -196,10 +199,18 @@ def test_ac_11_rate_in_a_key_value_row_fails(tmp_path):
 
 
 # AC-11
+@pytest.mark.parametrize("label", ["Rate", "Rate per hour", "Rate (per day)", "Stawka godzinowa"])
+def test_ac_11_rate_beside_a_later_cell_fails(tmp_path, label):
+    path = _estimate(tmp_path, f"| No | Field | Value |\n|---|---|---|\n| one | {label} | 20 |")
+    assert [r.location for r in _check(tmp_path, path)] == [_location(path, f"| one | {label}")]
+
+
+# AC-11
 @pytest.mark.parametrize("text", [
     "{{money.first.total}}", "{{money.first.total}} PLN", "Total in PLN: {{ money.all.one-off }}",
     "Rate set: base-2026", "The team works 8 hours per day.", "The error rate 5% stays.", "Amounts are in PLN.",
-    "Decided on 2026-12-22 for REQ-001.", "| Rate set | 2026 |",
+    "Decided on 2026-12-22 for REQ-001.", "| Rate set | 2026 |", "The rate per hour stays secret.",
+    "Stawka godzinowa jest poufna.",
 ])
 def test_ac_11_placeholders_and_plain_text_pass(tmp_path, text):
     assert _statuses(_check(tmp_path, _estimate(tmp_path, text))) == [PASSED]
@@ -207,7 +218,8 @@ def test_ac_11_placeholders_and_plain_text_pass(tmp_path, text):
 
 # AC-11
 @pytest.mark.parametrize("name", ["Rate", "Stawka", "Salary", "Wynagrodzenie", "Hourly cost", "**rate**",
-                                  "Rate (PLN)"])
+                                  "Rate (PLN)", "Rate per hour", "Daily rate", "Stawka godzinowa",
+                                  "Stawka godzinowa (PLN)"])
 @pytest.mark.parametrize("table", ["| Role | {} |\n|---|---|\n| ROLE-001 | x |", "Role | {}\n---|---\nROLE-001 | x",
                                    "```\n| Role | {} |\n|---|---|\n```"])
 def test_ac_11_rate_column_fails(tmp_path, name, table):
