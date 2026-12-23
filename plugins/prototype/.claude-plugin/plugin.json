@@ -1,6 +1,6 @@
 {
   "name": "prototype",
-  "version": "0.1.20",
+  "version": "0.2.0",
   "description": "Clickable, disposable prototypes as evidence for requirements: mockups, a static clickable app and a local demo.",
   "author": {
     "name": "Artur Furmańczyk",
