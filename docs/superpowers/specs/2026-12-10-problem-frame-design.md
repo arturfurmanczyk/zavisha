@@ -14,7 +14,7 @@ whole analysis. This is the open part of package P1 in
 `AI-Native/docs/superpowers/specs/2026-12-05-kurs-ba-szanse-dla-zavisha.md`.
 
 `/analyst:problem-frame` is the first of three discovery skills the owner wants (`problem-frame`, then
-`research-synthesis`, then `assumptions`). It also gives the course project a visible argument: a trace
+`research-synthesis`, then `assumptions`). It also gives the analysis a visible argument: a trace
 from an evidenced problem to a tested scenario.
 
 ## Goals
