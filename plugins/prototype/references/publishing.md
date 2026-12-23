@@ -77,6 +77,8 @@ project down and publish it again under a new name.
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/proto.py" take-down <name> --confirmed
 ```
 
-It deletes only a project from the record. `prototype.publish.gone` `unverified` means an address still answered; run
-the check in the browser a few minutes later. Commit the record (`docs(prototype): taken down <slug>`). A project that
+It deletes only a project from the record. `prototype.publish.gone` `unverified` means an address was not
+seen to be gone: say so, never that it is down, and run the same command again in a few minutes (the record keeps the
+project open as `deleting`). When it stays so, the user looks in the Cloudflare dashboard. A publication that was
+interrupted stands in the record as `deploying`: publish again or take the project down. Commit the record (`docs(prototype): taken down <slug>`). A project that
 is not in the record is not Zavisha's: the user deletes it in the Cloudflare dashboard.

@@ -51,6 +51,10 @@ _TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8"
           ".woff2": "font/woff2", ".webp": "image/webp"}
 
 
+CONTROL_URL = "https://pages.dev/"  # tells "this address is silent" from "this computer is offline"
+_NOT_FOUND_RE = re.compile(r"8000007|project not found|could not find (?:the )?project", re.IGNORECASE)
+
+
 class PublishError(RuntimeError):
     """A step that needs the user; the message says what to do."""
 
@@ -122,11 +126,13 @@ def check_shown(root: Path, commit: str) -> list[CheckResult]:
             source = entry.get("source") if isinstance(entry, dict) else None
             if source and (base / source).resolve().is_relative_to(base.resolve()):
                 try:
-                    _git(root, "cat-file", "-e", f"{commit}:./{source}")
+                    kind = _git(root, "cat-file", "-t", f"{commit}:./{source}").strip()
                 except ValueError:
                     continue
-                (base / source).parent.mkdir(parents=True, exist_ok=True)
-                (base / source).touch()
+                folder = base / source if kind == b"tree" else (base / source).parent
+                folder.mkdir(parents=True, exist_ok=True)
+                if kind != b"tree":
+                    (base / source).touch()
         return check_app(app, screens, base)
 
 
@@ -144,11 +150,13 @@ class Wrangler:
     def __call__(self, cwd: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
         full = {**scrubbed_env(prefixes=("CLOUDFLARE_",)), "WRANGLER_SEND_METRICS": "false", "NO_COLOR": "1", "CI": "1",
                 **(env or {})}
-        return self._run([self.npx, "--yes" if self.allow_download else "--no", WRANGLER, *args], cwd=cwd, env=full,
+        # `--yes=false`, never `--no`: npx would take the package for the value of `--no` and drop it
+        return self._run([self.npx, "--yes" if self.allow_download else "--yes=false", WRANGLER, *args], cwd=cwd, env=full,
                          timeout=WRANGLER_TIMEOUT_S)
 
     def ready(self, cwd: Path) -> None:
-        if self(cwd, "--version").returncode != 0:
+        version = self(cwd, "--version")
+        if version.returncode != 0 or WRANGLER.split("@")[1] not in (version.stdout or ""):
             raise PublishError(f"{WRANGLER} (Cloudflare's tool, from npm) is not on this computer yet; after the user "
                                "agreed to the download, run the command again with --allow-wrangler-download")
         if self(cwd, "whoami", "--json").returncode != 0:
@@ -230,6 +238,12 @@ def publish(root: Path, ref: str, project: str, templates: Path, now: datetime, 
         return failed
     with _bundle(root, commit, templates) as (folder, files):
         wrangler.ready(folder)
+        # recorded before the upload: an interrupted run may have published a copy under an address nobody was told
+        entry["deployments"] = [d for d in entry["deployments"] if d["url"]]
+        entry["deployments"].append({"url": None, "date": now.date().isoformat(), "branch": ref, "commit": commit,
+                                     "files": files})
+        entry["state"] = "deploying"
+        _save(root, entries)
         report = folder.parent / "wrangler.ndjson"
         done = wrangler(folder, "pages", "deploy", str(folder), "--project-name", project, "--branch", BRANCH,
                         "--commit-hash", commit, "--commit-message", "prototype", "--commit-dirty=false", "--no-bundle",
@@ -242,7 +256,7 @@ def publish(root: Path, ref: str, project: str, templates: Path, now: datetime, 
                            "take it down if it is there")
     entry["url"] = "https://" + _URL_RE.fullmatch(url).group(1)
     entry["state"] = "live"
-    entry["deployments"].append({"url": url, "date": now.date().isoformat(), "branch": ref, "commit": commit})
+    entry["deployments"][-1]["url"] = url
     _save(root, entries)
     return [_r("prototype.publish.deployed", CheckStatus.PASSED, entry["url"], RECORD),
             *verify([entry["url"], url], files, fetch=fetch, wait=wait)]
@@ -329,44 +343,65 @@ def verify_recorded(root: Path, project: str, fetch: Callable | None = None, wai
     entry = _entry(load_record(root), project)
     if not entry.get("deployments"):
         return [_r("prototype.publish.locked", CheckStatus.SKIPPED, f"nothing is published in {project} yet")]
-    results = []
+    results, main_checked = [], False
     for deployment in reversed(entry["deployments"]):  # every old deployment keeps its own address
-        try:
-            with exported_app(root, deployment["commit"]) as app:
-                files = list(app_files(app))
-        except ValueError:  # the prototype branch is gone and git dropped the commit
-            files = ["index.html"]
-        addresses = [deployment["url"]] if results else [entry["url"], deployment["url"]]
-        results += verify(addresses, files, fetch=fetch, wait=wait)
+        if not deployment["url"]:
+            results.append(_r("prototype.publish.locked", CheckStatus.UNVERIFIED, "a publication was interrupted and its "
+                              "address is unknown; publish again or take the project down", RECORD))
+            continue
+        addresses = [deployment["url"]]
+        if entry["url"] and not main_checked:
+            addresses, main_checked = [entry["url"], *addresses], True
+        results += verify(addresses, deployment["files"], fetch=fetch, wait=wait)
     return results
+
+
+def _gone(status: int | None) -> bool:
+    """What an address without a project answers: not found, or Cloudflare's own "no origin" codes."""
+    return status in (404, 410, 522, 530)
 
 
 def take_down(root: Path, project: str, now: datetime, wrangler: Wrangler, fetch: Callable | None = None,
               wait: float = VERIFY_WAIT_S, sleep: Callable = time.sleep) -> list[CheckResult]:
-    """Delete a recorded Pages project with all its deployments, then check that its addresses stopped answering."""
+    """Delete a recorded Pages project with all its deployments, then check that its addresses stopped answering.
+
+    The project stays open in the record, as `deleting`, until every address is seen to be gone; running it again
+    after that is safe."""
     fetch = fetch or _fetch
     entries = load_record(root)
     entry = _entry(entries, check_project_name(project))
+    addresses = list(dict.fromkeys(a for a in [entry.get("url"), *(d["url"] for d in entry["deployments"])] if a))
     with tempfile.TemporaryDirectory(prefix="zavisha-takedown-", ignore_cleanup_errors=True) as tmp:
         wrangler.ready(Path(tmp))
         done = wrangler(Path(tmp), "pages", "project", "delete", project, "--yes")
-        if done.returncode != 0:
-            raise _failure("deleting the project", done)
-    entry.update(state="taken-down", taken_down=now.date().isoformat())
+    missing = done.returncode != 0 and bool(_NOT_FOUND_RE.search(f"{done.stderr}\n{done.stdout}"))
+    if done.returncode != 0 and not missing:
+        raise _failure("deleting the project", done)
+    if missing and not addresses:
+        raise PublishError(f"the signed-in Cloudflare account has no project {project}, and no address is recorded to "
+                           "check; look in the Cloudflare dashboard, also of other accounts")
+    entry["state"] = "deleting"
     _save(root, entries)
-    results = [_r("prototype.publish.deleted", CheckStatus.PASSED, f"{project} is deleted at Cloudflare", RECORD)]
-    addresses = list(dict.fromkeys(a for a in [entry.get("url"), *(d["url"] for d in entry["deployments"])] if a))
+    results = [_r("prototype.publish.deleted", CheckStatus.UNVERIFIED if missing else CheckStatus.PASSED,
+                  f"the signed-in account has no project {project}; it may be deleted already or stand in another account"
+                  if missing else f"{project} is deleted at Cloudflare", RECORD)]
     deadline = time.monotonic() + wait
-    left = addresses
+    left = {a: None for a in addresses}
     while True:
-        left = [a for a in left if (s := fetch(a + "/"))[0] in (200, 503) or _is_ours(*s)]
+        left = {a: answer[0] for a in left if not _gone((answer := fetch(a + "/"))[0])}
+        if left and all(s is None for s in left.values()) and fetch(CONTROL_URL)[0] is not None:
+            left = {a: s for a in left if (s := fetch(a + "/")[0]) is not None and not _gone(s)}  # only they are silent
         if not left or time.monotonic() >= deadline:
             break
         sleep(5)
-    results += [_r("prototype.publish.gone", CheckStatus.UNVERIFIED, "still answers; look again in a few minutes", a)
-                for a in left]
-    if addresses and not left:
-        results.append(_r("prototype.publish.gone", CheckStatus.PASSED, f"{len(addresses)} address(es) no longer answer"))
+    results += [_r("prototype.publish.gone", CheckStatus.UNVERIFIED, "not seen to be gone (" + ("no answer" if s is None
+                   else f"status {s}") + "); run take-down again in a few minutes", a) for a, s in left.items()]
+    if not left:
+        entry.update(state="taken-down", taken_down=now.date().isoformat())
+        _save(root, entries)
+        if addresses:
+            results.append(_r("prototype.publish.gone", CheckStatus.PASSED,
+                              f"{len(addresses)} address(es) no longer answer"))
     return results
 
 

@@ -66,7 +66,8 @@ def project(built, tmp_path):
 class FakeWrangler(pp.Wrangler):
     """Records the calls and what stood in the working folder; answers like wrangler does."""
 
-    def __init__(self, fail=(), url="https://ab12cd.orders-x1.pages.dev"):
+    def __init__(self, fail=(), url="https://ab12cd.orders-x1.pages.dev", error="boom for anna@klient.pl"):
+        self.error = error
         self.calls, self.folders, self.fail, self.url = [], [], fail, url
         super().__init__(run=self._answer, which=lambda n: "/bin/" + n)
 
@@ -79,7 +80,8 @@ class FakeWrangler(pp.Wrangler):
         if "deploy" in args and not failed and self.url:
             Path(env["WRANGLER_OUTPUT_FILE_PATH"]).write_text(
                 json.dumps({"type": "pages-deploy", "url": self.url}) + "\n", encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 1 if failed else 0, "", "boom for anna@klient.pl" if failed else "")
+        out = pp.WRANGLER.split("@")[1] if "--version" in args else ""
+        return subprocess.CompletedProcess(cmd, 1 if failed else 0, out, self.error if failed else "")
 
     def named(self, word):
         return [c for c in self.calls if word in c]
@@ -227,8 +229,11 @@ def test_wrangler_is_pinned_and_downloaded_only_with_consent(monkeypatch):
     with pytest.raises(pp.PublishError, match="agreed to the download"):
         pp.Wrangler(run=run, which=lambda n: n).ready(Path("."))
     cmd, env = calls[0]
-    assert cmd[1:3] == ["--no", pp.WRANGLER] and pp.WRANGLER.split("@")[1][0].isdigit()
+    assert cmd[1:3] == ["--yes=false", pp.WRANGLER] and pp.WRANGLER.split("@")[1][0].isdigit()
     assert "ZAVISHA" not in env and env["CLOUDFLARE_ACCOUNT_ID"] == "acc" and env["WRANGLER_SEND_METRICS"] == "false"
+    other = lambda cmd, cwd, env, timeout: subprocess.CompletedProcess(cmd, 0, "11.19.1", "")  # noqa: E731 - npm's own
+    with pytest.raises(pp.PublishError, match="agreed to the download"):
+        pp.Wrangler(run=other, which=lambda n: n).ready(Path("."))
     with pytest.raises(pp.PublishError, match="Node.js"):
         pp.Wrangler(which=lambda n: None)
     with pytest.raises(pp.PublishError, match="login"):
@@ -249,7 +254,9 @@ def test_publish_records_and_checks_the_address(project):
     entry = pp.load_record(project)[0]
     assert entry["state"] == "live" and entry["url"] == "https://orders-x1.pages.dev"
     assert entry["deployments"] == [{"url": "https://ab12cd.orders-x1.pages.dev", "date": "2026-12-23",
-                                     "branch": "proto/orders", "commit": git(project, "rev-parse", "proto/orders")}]
+                                     "branch": "proto/orders", "commit": git(project, "rev-parse", "proto/orders"),
+                                     "files": entry["deployments"][0]["files"]}]
+    assert "data/orders.json" in entry["deployments"][0]["files"]
     assert "https://orders-x1.pages.dev/data/orders.json" in seen and "https://ab12cd.orders-x1.pages.dev/" in seen
     cmd = w.named("deploy")[0]
     assert cmd[cmd.index("--branch") + 1] == "production" and cmd[cmd.index("--commit-message") + 1] == "prototype"
@@ -278,9 +285,28 @@ def test_a_failed_wrangler_step_is_an_error_without_personal_data(project):
     ready(project)
     with pytest.raises(pp.PublishError):
         pp.publish(project, "proto/orders", "orders", TEMPLATES, NOW, FakeWrangler(fail=("deploy",)), fetch=locked)
-    assert pp.load_record(project)[0]["state"] == "created"
+    # wrangler may have uploaded before it failed, so the record and the check do not call it unpublished
+    assert pp.load_record(project)[0]["state"] == "deploying"
+    assert [r.status for r in pp.verify_recorded(project, "orders", fetch=locked)] == [CheckStatus.UNVERIFIED]
     with pytest.raises(pp.PublishError, match="named no address"):
         pp.publish(project, "proto/orders", "orders", TEMPLATES, NOW, FakeWrangler(url=None), fetch=locked)
+    pp.publish(project, "proto/orders", "orders", TEMPLATES, NOW, FakeWrangler(), fetch=locked, wait=0)
+    entry = pp.load_record(project)[0]
+    assert entry["state"] == "live" and len(entry["deployments"]) == 1
+
+
+def test_a_folder_and_a_file_in_it_can_both_be_sources(project):
+    git(project, "switch", "-q", "proto/orders")
+    screens = project / "prototype" / "screens.yml"
+    doc = yaml.safe_load(screens.read_text(encoding="utf-8"))
+    (project / "notes").mkdir()
+    (project / "notes" / "a.md").write_text("x", encoding="utf-8")
+    doc["screens"] = [dict(doc["screens"][0], id=i, source=s) for i, s in (("a", "notes"), ("b", "notes/a.md"))]
+    screens.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    git(project, "add", "-A")
+    git(project, "commit", "-q", "-m", "x")
+    rows = pp.check_shown(project, git(project, "rev-parse", "HEAD"))
+    assert next(r for r in rows if r.check_id.endswith("sources")).status is CheckStatus.PASSED
 
 
 # ----- the check without a password -----------------------------------------------------------------------------
@@ -336,7 +362,7 @@ def test_take_down_deletes_only_a_recorded_project(project):
     with pytest.raises(ValueError, match="not an open project"):
         pp.take_down(project, "company-site", NOW, w)
     assert not w.calls
-    rows = pp.take_down(project, "orders", NOW, w, fetch=lambda u: (None, {}), wait=0)
+    rows = pp.take_down(project, "orders", NOW, w, fetch=lambda u: (404, {}), wait=0)
     assert all(r.status is CheckStatus.PASSED for r in rows) and w.named("delete")
     entry = pp.load_record(project)[0]
     assert entry["state"] == "taken-down" and entry["taken_down"] == "2026-12-23" and entry["deployments"]
@@ -349,6 +375,29 @@ def test_take_down_says_when_an_address_still_answers(project):
     rows = pp.take_down(project, "orders", NOW, FakeWrangler(), fetch=lambda u: LOCKED if "ab12cd" in u else (404, {}),
                         wait=0)
     assert [r.location for r in rows if r.status is CheckStatus.UNVERIFIED] == ["https://ab12cd.orders-x1.pages.dev"]
+    # still open in the record: it can be checked and taken down again, also when the project is already deleted
+    assert pp.load_record(project)[0]["state"] == "deleting"
+    assert pp.verify_recorded(project, "orders", fetch=locked)
+    again = FakeWrangler(fail=("delete",), error="Project not found. [code: 8000007]")
+    rows = pp.take_down(project, "orders", NOW, again, fetch=lambda u: (522, {}), wait=0)
+    assert rows[-1].status is CheckStatus.PASSED and pp.load_record(project)[0]["state"] == "taken-down"
+
+
+@pytest.mark.parametrize("answer", [200, 302, 403, 429, 500, 503])
+def test_take_down_calls_an_unclear_answer_not_gone(project, answer):
+    published(project)
+    rows = pp.take_down(project, "orders", NOW, FakeWrangler(), fetch=lambda u: (answer, {}), wait=0)
+    assert [r.status for r in rows[1:]] == [CheckStatus.UNVERIFIED] * 2
+    assert pp.load_record(project)[0]["state"] == "deleting"
+
+
+def test_silence_counts_as_gone_only_when_this_computer_is_online(project):
+    published(project)
+    rows = pp.take_down(project, "orders", NOW, FakeWrangler(), fetch=lambda u: (None, {}), wait=0)
+    assert rows[-1].status is CheckStatus.UNVERIFIED
+    online = lambda u: (200, {}) if u == pp.CONTROL_URL else (None, {})  # noqa: E731
+    rows = pp.take_down(project, "orders", NOW, FakeWrangler(), fetch=online, wait=0)
+    assert rows[-1].status is CheckStatus.PASSED and pp.load_record(project)[0]["state"] == "taken-down"
 
 
 def test_a_failed_deletion_stays_live(project):
