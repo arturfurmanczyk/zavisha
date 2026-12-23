@@ -279,6 +279,21 @@ def test_change_keeps_the_other_sets(tmp_path):
     assert [p.name for p in (root / RATES_REL).parent.iterdir()] == ["rates.yml"]
 
 
+def test_written_file_keeps_the_order_of_sets_keys_and_roles(tmp_path):
+    root = _repo(tmp_path)
+    path = _rates_file(root)
+    set_rates(root, "base-2026", {"ROLE-003": "90"}, NOW)
+    results = set_rates(root, "a-new", {"STK-001": "20", "ROLE-001": "10"}, NOW, currency="PLN")
+    assert [r.status for r in results] == [CheckStatus.PASSED]
+    saved = load_rates(root)
+    assert list(saved) == ["base-2026", "other", "a-new"]  # a new set goes last
+    assert list(saved["base-2026"].rates) == ["ROLE-001", "ROLE-002", "STK-001", "ROLE-003"]
+    assert list(saved["a-new"].rates) == ["STK-001", "ROLE-001"]
+    lines = path.read_text(encoding="utf-8").splitlines()
+    keys = [line.strip().split(":")[0] for line in lines if line.startswith("    ") and line[4] != " "]
+    assert keys == ["date", "currency", "amounts", "rates"] * 3
+
+
 @pytest.mark.parametrize("values, options, named", [
     ({"ROLE-001": "80"}, {}, "ROLE-001"),
     ({"ROLE-001": "no data"}, {}, "ROLE-001"),
