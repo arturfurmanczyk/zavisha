@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -62,13 +63,14 @@ _RANGES = {"font-size-base": (12, 24), "font-size-small": (10, 20), "font-size-h
 _SPACE = (0, 160)
 _GENERIC = ("sans-serif", "serif", "monospace", "system-ui", "cursive", "fantasy")
 
-_NUM = r"-?(?:\d+(?:\.\d+)?|\.\d+)"
+_NUM = r"-?(?:\d{1,6}(?:\.\d{1,20})?|\.\d{1,20})"
 _LENGTH_RE = re.compile(rf"({_NUM})(px|rem)")
 _HEX_RE = re.compile(r"#(?:[0-9a-f]{3}|[0-9a-f]{6})")
 _RGB_RE = re.compile(rf"rgba?\(\s*(\d{{1,3}})\s*[, ]\s*(\d{{1,3}})\s*[, ]\s*(\d{{1,3}})\s*(?:[,/]\s*({_NUM})\s*)?\)")
 _FONT_RE = re.compile(r"[^\W_][\w .&+-]{0,60}|-apple-system")
 _SOURCE_RE = re.compile(r"(S-\d{3,})(?:#page-\d+)?")
-_NOTE_BAD = re.compile(r"[\x00-\x1f|<>`]")
+_NOTE_BAD = re.compile(r"[\x00-\x1f|<>`\[\]()!\\]|://")  # nothing Markdown or HTML would act on
+_PATH_SAFE = "/%:@-._~$&'()*+,;="
 
 
 def _r(check_id: str, status: CheckStatus, message: str, location: str | None = None) -> CheckResult:
@@ -136,9 +138,10 @@ def _shadow(text: str) -> dict | list:
 def _font_family(text: str) -> list[str]:
     names = [n.strip().strip("\"'").strip() for n in text.split(",")]
     names = list(dict.fromkeys(n for n in names if n))
-    if not names or len(names) > 12 or any(not _FONT_RE.fullmatch(n) for n in names):
+    if not names or any(not _FONT_RE.fullmatch(n) for n in names):
         raise ValueError("expected font names separated by commas")
-    return names if names[-1] in _GENERIC else [*names, "sans-serif"]
+    names = names[:12]
+    return names if names[-1] in _GENERIC else [*names[:11], "sans-serif"]
 
 
 def _px(value: dict) -> float:
@@ -201,7 +204,8 @@ def check_source(root: Path, source: object) -> str:
     text = source.strip() if isinstance(source, str) else ""
     if re.match(r"https?://", text, re.IGNORECASE):
         check_url(text)
-        return record_url(text, keep_query=False)[0]
+        parts = urllib.parse.urlsplit(record_url(text, keep_query=False)[0])
+        return f"{parts.scheme}://{parts.netloc}{urllib.parse.quote(parts.path, safe=_PATH_SAFE)}"
     if m := _SOURCE_RE.fullmatch(text):
         manifest = Path(root) / "sources" / "manifest.yml"
         if not manifest.is_file() or not re.search(rf"\b{m.group(1)}\b", manifest.read_text(encoding="utf-8")):
@@ -212,6 +216,8 @@ def check_source(root: Path, source: object) -> str:
     if not text or not target.is_relative_to(base) or not target.is_file():
         raise ValueError("source: expected an http(s) address, a source id S-NNN or a file of this project")
     relative = target.relative_to(base).as_posix()
+    if re.search(r"[\x00-\x1f`]", relative):
+        raise ValueError("source: rename the file, its name holds a backtick or a control character")
     if relative.lower().startswith("raw/"):
         raise ValueError("source: files in raw/ are not read; import the file first and give its S-NNN")
     return relative
@@ -247,7 +253,8 @@ def load(root: Path) -> tuple[dict[str, tuple[object, str]], dict]:
             if parse(name, css(name, value)) != value:
                 raise ValueError
             tokens[name] = (value, _origin(name, origin))
-        if not {"source", "method", "date"} <= set(record) or record["method"] not in METHODS:
+        if record["method"] not in METHODS or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", record["date"]) \
+                or not re.fullmatch(r"[^\x00-\x1f`]{1,2100}", record["source"]):
             raise ValueError
     except FileNotFoundError:
         raise ValueError(f"{BRAND}/tokens.json does not exist; run `proto.py brand -` first") from None
@@ -264,7 +271,7 @@ def render_css(tokens: dict[str, tuple[object, str]]) -> str:
 
 def render_record(tokens: dict[str, tuple[object, str]], record: dict) -> str:
     unread = [n for n in TOKENS if tokens[n][1] == DEFAULT]
-    lines = [START, "", f"- Source: {record['source']}", f"- Read on: {record['date']}",
+    lines = [START, "", f"- Source: `{record['source']}`", f"- Read on: {record['date']}",
              f"- Method: {METHODS[record['method']]}",
              f"- Not read, neutral default used: {', '.join(unread) or 'none'}", "",
              "| Token | Value | Where it was read |", "|---|---|---|"]

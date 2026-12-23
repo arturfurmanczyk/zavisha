@@ -62,7 +62,7 @@
     if (px(s.borderTopLeftRadius)) set("radius", s.borderTopLeftRadius, "corner of the most common coloured button");
   } else {
     const link = most(all("a").filter((e) => saturated(colour(e))), (e) => hex(colour(e)));
-    if (link) set("color-primary", hex(colour(link)), "most common coloured link (no coloured button found)");
+    if (link) set("color-primary", hex(colour(link)), "most common coloured link, no coloured button found");
   }
 
   const boxes = all("header, footer, section, aside, div, li, article, input");

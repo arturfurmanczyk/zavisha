@@ -55,7 +55,7 @@ def test_values_become_tokens_css_and_a_record(tmp_path):
     token = json.loads((tmp_path / pb.BRAND / "tokens.json").read_text(encoding="utf-8"))["color-primary"]
     assert token["$type"] == "color" and token["$value"]["hex"] == "#0a6847" and token["$description"] == "main page"
     notes = (tmp_path / pb.BRAND / "brand.md").read_text(encoding="utf-8")
-    assert f"- Source: {SITE}\n" in notes and "2026-12-23" in notes
+    assert f"- Source: `{SITE}`\n" in notes and "2026-12-23" in notes
     assert "neutral default used: color-bg, " in notes
     fill_notes(tmp_path)
     assert all(r.status is CheckStatus.PASSED for r in pb.check_brand(tmp_path))
@@ -108,7 +108,7 @@ def test_unreadable_colours_fail_the_contrast_check(tmp_path):
 
 
 def test_origin_must_be_a_plain_line_without_personal_data(tmp_path):
-    for origin in ("", "a | b", "<!-- generated: end -->", "asked jan@client.pl", None):
+    for origin in ("", "a | b", "see ![x](https://evil.example/p.png)", "a\\b", "x https://evil.example", "<!-- generated: end -->", "asked jan@client.pl", None):
         data = {"source": SITE, "method": "browser", "tokens": {"radius": {"value": "2px", "from": origin}}}
         with pytest.raises(ValueError, match="'from'"):
             pb.write_brand(tmp_path, json.dumps(data), TEMPLATE, NOW)
@@ -128,6 +128,20 @@ def test_source_must_be_an_address_a_registered_source_or_a_project_file(tmp_pat
         write(tmp_path, source="https://user:secret@client.example/", radius="2px")
     for source in ("docs/book.css", "S-004", "S-004#page-3"):
         assert write(tmp_path, source=source, method="files", radius="2px")
+
+
+def test_an_address_cannot_put_markup_into_the_record(tmp_path):
+    write(tmp_path, source="https://client.example/![x](https:/evil)`<img/src=x>", radius="2px")
+    line = next(x for x in (tmp_path / pb.BRAND / "brand.md").read_text(encoding="utf-8").splitlines() if "Source:" in x)
+    assert line == "- Source: `https://client.example/%21%5Bx%5D(https:/evil)%60%3Cimg/src=x%3E`"
+
+
+def test_many_fonts_and_huge_numbers_do_not_lock_the_files(tmp_path):
+    write(tmp_path, font_family=", ".join(f"Font {i}" for i in range(12)))
+    write(tmp_path, radius="2px")
+    assert "Font 10\", sans-serif;" in (tmp_path / pb.BRAND / "tokens.css").read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="radius"):
+        write(tmp_path, radius="9" * 350 + "px")
 
 
 def test_hand_edits_are_seen(tmp_path):
