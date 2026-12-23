@@ -137,6 +137,24 @@ def test_answers_are_only_added(tmp_path):
     assert not bad, bad
 
 
+def test_new_says_which_case_was_created(tmp_path):
+    assert ok(tmp_path, "new", {"stage": "idea"}).message == f"case {SLUG} created"
+
+
+def test_written_answer_cites_a_document_but_never_a_law_source(tmp_path):
+    project(tmp_path)
+    law_source(tmp_path)
+    folder = tmp_path / "sources" / "S-002"
+    folder.mkdir()
+    (folder / "S-002.md").write_text("Consent is required.\n", encoding="utf-8")
+    data = {"question": "LQ-001", "form": "written", "by": "external counsel", "answer": "yes", "outcome": "clear",
+            "reference": "OP/1/2026"}
+    refused(tmp_path, "answer", {**data, "source": "S-001", "quote": "Zgoda musi byc uprzednia."})
+    ok(tmp_path, "answer", {**data, "source": "S-002", "quote": "Consent is required."})
+    [stored] = case(tmp_path).answers
+    assert (stored.form, stored.source) == ("written", 'S-002 "Consent is required."')
+
+
 def test_oral_never_replaces_written(tmp_path):
     project(tmp_path)
     answer(tmp_path, "conditional")
