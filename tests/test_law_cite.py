@@ -90,6 +90,16 @@ def test_cite_respects_privacy_mode_never(tmp_path):
     assert [(r.check_id, r.status) for r in results] == [("privacy.mode", CheckStatus.ERROR)]
 
 
+def test_compare_reads_everything_after_the_first_page_marker(tmp_path):
+    # Words added to a saved source behind a second page marker can be quoted, so compare must not skip them.
+    service = Service()
+    cite(tmp_path, REF, "27", NOW, get=service)
+    saved = tmp_path / "sources" / "S-001" / "S-001.md"
+    added = "\n<!-- page: 1 -->\n\nSłowa, których nie ma w ustawie.\n"
+    saved.write_bytes(saved.read_bytes() + added.encode("utf-8"))
+    assert compare(tmp_path, "S-001", TODAY, get=service)[0] == "changed"
+
+
 def test_compare_same_changed_repealed_unavailable(tmp_path):
     service = Service()
     cite(tmp_path, REF, "27", NOW, get=service)
