@@ -16,7 +16,7 @@ id: F1
 title: Add the empty estimate plugin to the marketplace and to the script that copies shared files
 level: medium
 files: [plugins/estimate/.claude-plugin/plugin.json, .claude-plugin/marketplace.json, scripts/sync_core.py, tests/test_manifests.py, tests/test_sync_core.py]
-check: ["uv run python -m pytest -q tests/test_manifests.py", "uv run python -m pytest -q tests/test_sync_core.py -k 'not repo_is_in_sync'"]
+check: ["uv run python -m pytest -q tests/test_manifests.py", "uv run python -m pytest -q tests/test_sync_core.py --deselect tests/test_sync_core.py::test_repo_is_in_sync"]
 criteria: [AC-1]
 ```
 
