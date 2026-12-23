@@ -73,6 +73,7 @@ class ActState:
     version: str
     text_url: str
     upcoming: tuple[Upcoming, ...]
+    uncorrected: bool = False  # the base act stands in and has corrections this text lacks
 
 
 @dataclass(frozen=True)
@@ -276,10 +277,11 @@ def _eu_state(ref: ActRef, lang: str, today: date, get) -> ActState:
     return ActState(ref, title, in_force, version, EU_RESOURCE + version, upcoming)
 
 
-def _eu_amended(ref: ActRef, get) -> bool:
+def _eu_linked(ref: ActRef, relation: str, get) -> bool:
+    """Whether another work `amends` or `corrects` the act."""
     query = ("PREFIX cdm:<http://publications.europa.eu/ontology/cdm#> SELECT ?a WHERE{"
              f'?b cdm:resource_legal_id_celex "{ref.value}"^^<{_XSD_STRING}>.'
-             "?a cdm:resource_legal_amends_resource_legal ?b}LIMIT 1")
+             f"?a cdm:resource_legal_{relation}_resource_legal ?b}}LIMIT 1")
     address = urllib.parse.urlencode({"query": query, "format": _SPARQL_JSON}, quote_via=urllib.parse.quote)
     data = _ask_json(get, f"{EU_SPARQL}?{address}", _SPARQL_JSON, "en")
     try:
@@ -331,9 +333,10 @@ def text(root: Path, ref: ActRef, lang: str, today: date, *, get=fetch) -> ActTe
         # Some consolidations of the publication itself have no text. The base act is the same wording only when
         # no act amends it.
         if ref.kind != "eu" or current.version == ref.value or not exc.message.endswith("status 404") \
-                or _eu_amended(ref, get):
+                or _eu_linked(ref, "amends", get):
             raise
-        current = replace(current, version=ref.value, text_url=EU_RESOURCE + ref.value)
+        current = replace(current, version=ref.value, text_url=EU_RESOURCE + ref.value,
+                          uncorrected=_eu_linked(ref, "corrects", get))
         stem, marker = ref.value, folder / f"{ref.value}.lang"
         paths = {mime: folder / f"{stem}.{ext}" for mime, ext in _EXTENSIONS.items()}
         page = _ask(get, current.text_url, accept, language)

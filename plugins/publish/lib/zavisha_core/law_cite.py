@@ -91,6 +91,9 @@ def _write_atomic(path: Path, content: str) -> None:
             os.unlink(temp)
 
 
+UNCORRECTED = "Note: published corrections of this act may be missing from this text"
+
+
 def cite(root: Path, ref: ActRef, number: str, now: datetime, *,
          get=fetch) -> tuple[str | None, list[CheckResult]]:
     """Save article `number` of the act as a source `S-NNN` of kind `law`; (None, rows) when nothing was saved."""
@@ -112,6 +115,8 @@ def cite(root: Path, ref: ActRef, number: str, now: datetime, *,
         title = " ".join(neutralise(current.title).split())
         head = [f"Act: {ref.value} {title}".rstrip(), f"Article: {found.number}", f"Version: {current.version}",
                 f"Address: {current.text_url}", f"Read at: {read_at}", WARNING]
+        if current.uncorrected:
+            head.insert(-1, UNCORRECTED)
         document = "\n".join([*head, "", _MARKER]) + f"\n\n{found.text}\n"
 
         planned = unique_destination(root / "sources", source_id)
@@ -135,6 +140,9 @@ def cite(root: Path, ref: ActRef, number: str, now: datetime, *,
     two = [CheckResult(CHECK_ID, CheckStatus.UNVERIFIED, f"{source_id}: the article holds wording marked as outgoing "
                        "[..] or not yet in force <..>; quote a part outside these marks and tell the lawyer",
                        f"sources/{target.name}/{out.name}")] if marked else []
+    if current.uncorrected:
+        two.append(CheckResult(CHECK_ID, CheckStatus.UNVERIFIED, f"{source_id}: corrections of {ref.value} were "
+                               "published that this text may lack; tell the lawyer", f"sources/{target.name}/{out.name}"))
     return source_id, [done, *two, *upcoming_rows(current, cfg.language)]
 
 

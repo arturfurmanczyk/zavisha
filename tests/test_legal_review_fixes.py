@@ -1,4 +1,5 @@
 """Findings of the branch review and of the live test of the legal module."""
+import json
 import os
 import subprocess
 import sys
@@ -8,9 +9,11 @@ from pathlib import Path
 import pytest
 from test_legal_brief import QUOTE, SLUG, ask, failed, make, ok, project, write
 
-from zavisha_core import approval, legal_brief, legal_case, legal_checks, quotes
+from zavisha_core import approval, law_acts, law_text, legal_brief, legal_case, legal_checks, quotes
 from zavisha_core.artifact import parse_artifact
 from zavisha_core.results import CheckStatus
+from zavisha_core.web_address import WebError
+from zavisha_core.web_fetch import Page
 
 NOW = date(2026, 3, 1)
 REPO = Path(__file__).resolve().parents[1]
@@ -171,8 +174,8 @@ def test_live_shaped_brief_lists_only_names_and_amounts(tmp_path):
     path = make(project(tmp_path), "external")
     write(path, "summary", "Strony są dwie. Dla strony klienta mamy formularz. Sprzedaż idzie przez sklep, "
                            "a dane o sprzedaży zostają. Sklep sprzedaje w KasaPro.")
-    found = {t.term for t in legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))}
-    assert found == {"KasaPro"}
+    found = legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))
+    assert {t.term for t in found if t.kind != "opener"} == {"KasaPro"}
 
 
 def test_headings_are_those_of_the_template():
@@ -199,3 +202,94 @@ def test_the_approval_script_of_the_zavisha_plugin_approves_a_brief(tmp_path):
                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     assert "approval.legal-brief | passed" in run.stdout and "approved_body" in path.read_text(encoding="utf-8"), (
         run.stdout + run.stderr)
+
+
+# --- second round of the review ---------------------------------------------------------------------------------
+
+def test_marks_open_before_the_article_are_carried_into_it():
+    assert law_text.open_marks(["<Chapter 6d", "Art. 1. text [old]", "22[1] > new"]) == ["", "<", "<"]
+    assert law_text.open_marks(["a [ b", "c ] d", "e"]) == ["", "[", ""]
+    assert law_text.open_marks(["width < 600 mm", "Art. 2.", "<Chapter", "Art. 3. x >", "end"]) == ["", "", "", "<", ""]
+
+
+def test_a_wholly_marked_article_has_its_own_message(tmp_path):
+    law_project(tmp_path, "< Art. 5. Zgoda musi byc pisemna.")
+    ask(tmp_path, "later", "how?")
+    result = legal_case.apply(tmp_path, SLUG, "provision",
+                              {"question": "LQ-002", "source": "S-001", "quote": "Zgoda musi byc pisemna."}, NOW)
+    assert result.status is CheckStatus.FAILED and "whole article" in result.message
+
+
+def test_rebuild_for_an_outside_reader_asks_again(tmp_path):
+    path = make(project(tmp_path))
+    write(path, "summary", "We sell through Allegro for 15 000 zł.")
+    legal_brief.refresh_terms(tmp_path, path)
+    assert {t.decision for t in legal_brief.terms(path)} == {"keep"}
+    legal_brief.create(tmp_path, SLUG, "external", NOW, rebuild=True)
+    assert {t.decision for t in legal_brief.terms(path)} == {""}
+
+
+def test_the_audience_is_part_of_what_was_approved(tmp_path):
+    path = make(project(tmp_path))
+    before = legal_brief.body_hash(parse_artifact(path))
+    path.write_bytes(path.read_bytes().replace(b"audience: internal", b"audience: external"))
+    assert legal_brief.body_hash(parse_artifact(path)) != before
+
+
+@pytest.mark.parametrize("body,expected", [
+    ("Allegro sprzedaje. Na allegro jest konto.", {"Allegro"}),
+    ("Żabka odbiera paczki, a żabki są w logo.", {"Żabka"}),
+    ("Play obsługuje numery. We play fair.", {"Play"}),
+    ("Poczta Polska dostarcza paczki. Kod wysyłamy pocztą.", {"Poczta Polska"}),
+    ("May Consulting helps. IT Solutions too.", {"May Consulting", "IT Solutions"}),
+    ("Obsługują to eMAG, mBank i 4F.", {"eMAG", "mBank", "4F"})])
+def test_names_that_open_a_sentence_are_listed(tmp_path, body, expected):
+    assert expected <= listed(tmp_path, body)
+
+
+def test_opening_words_form_a_group_of_their_own(tmp_path):
+    path = make(project(tmp_path), "external")
+    write(path, "summary", "Regulamin jest gotowy. Współpracujemy z firmą Orlen.")
+    kinds = {t.term: t.kind for t in legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))}
+    assert kinds == {"Regulamin": "opener", "Współpracujemy": "opener", "Orlen": "name"}
+
+
+@pytest.mark.parametrize("phrase", ["Nie ma ryzyka utraty danych przy imporcie.", "Klient nie narusza limitu zamówień."])
+def test_ordinary_facts_are_not_verdicts(phrase):
+    assert not legal_checks.verdict_phrases(phrase)
+
+
+def test_rebuild_keeps_a_hand_written_bullet_of_not_checked(tmp_path):
+    path = make(project(tmp_path))
+    text = path.read_text(encoding="utf-8").replace("- ai: not-checked", "- ai: not-checked\n- subcontracts, later")
+    path.write_bytes(text.encode("utf-8"))
+    legal_brief.create(tmp_path, SLUG, "internal", NOW, rebuild=True)
+    after = path.read_text(encoding="utf-8")
+    assert "- subcontracts, later" in after and after.count("- ai: not-checked") == 1
+
+
+@pytest.mark.parametrize("amending,corrections", [(False, False), (False, True), (True, False)])
+def test_eu_base_act_stands_in_only_for_an_unamended_one(tmp_path, amending, corrections):
+    celex = "32022L2555"
+
+    def get(url, accept, language):
+        if "sparql" in url and "amends" in url:
+            rows = [{"a": {"value": "x"}}] if amending else []
+        elif "sparql" in url and "corrects" in url:
+            rows = [{"a": {"value": "x"}}] if corrections else []
+        elif "sparql" in url:
+            rows = [{"celex": {"value": v}, "force": {"value": "1"}} for v in (celex, "02022L2555-20221227")]
+        elif url.endswith("02022L2555-20221227"):
+            raise WebError("sources.fetch", "the server answered with status 404")
+        else:
+            return Page(url, "application/xhtml+xml", None, b"<html/>")
+        return Page(url, "application/sparql-results+json", None,
+                    json.dumps({"results": {"bindings": rows}}).encode())
+
+    ref = law_acts.parse_ref(celex)
+    if amending:
+        with pytest.raises(law_acts.LawError):
+            law_acts.text(tmp_path, ref, "pl", NOW, get=get)
+        return
+    found = law_acts.text(tmp_path, ref, "pl", NOW, get=get)
+    assert found.state.version == celex and found.state.uncorrected is corrections

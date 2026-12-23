@@ -44,8 +44,8 @@ _QUESTION_RE = re.compile(
     r"(?:(?i:(?<!\w)czy(?!\w))|(?:^[ \t]*(?:[-+] )?|(?<=[.!?|:] ))(?:Is|Are|Does|Do|Can|May|Would|Will)(?!\w))"
     r"(?:[^?!.|\n]|\.(?![ \t]+[A-ZĄĆĘŁŃÓŚŹŻ]))*\?", re.MULTILINE)
 _VERDICT_RE = re.compile(
-    r"(?<!\w)(?:(?:nie)?zgodn(?:e|y|a|ego|ej|ym)\s+z\s+(?:prawem|przepisami|RODO)|brak\s+ryzyka?|nie\s+ma\s+ryzyka"
-    r"|nie\s+narusza\w*|(?:jest|są|będzie)\s+(?:w\s+pełni\s+)?(?:nie)?legaln(?:y|a|e|i)|compliant"
+    r"(?<!\w)(?:(?:nie)?zgodn(?:e|y|a|ego|ej|ym)\s+z\s+(?:prawem|przepisami|RODO)|brak\s+ryzyka?|nie\s+ma\s+ryzyka\s+prawnego"
+    r"|nie\s+narusza\w*\s+(?:prawa|przepisów|RODO|ustawy)|(?:jest|są|będzie)\s+(?:w\s+pełni\s+)?(?:nie)?legaln(?:y|a|e|i)|compliant"
     r"|no\s+(?:legal\s+)?risks?|(?:is|are|be)\s+(?:(?:fully|completely|perfectly|entirely)\s+)?"
     r"(?:il|un)?(?:legal|lawful))(?!\w)", re.IGNORECASE)
 

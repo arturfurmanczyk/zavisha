@@ -338,7 +338,11 @@ def _quoted(root: Path, source_id: str, quote: str) -> str:
     if normalize_quote(quote) not in normalize_quote(text):
         raise _Refused(f"the quote was not found in {source_id}")
     if source_kind(source_id, root) == "law" and _law_entry(root, source_id)[0].startswith(("DU/", "MP/")):
-        if not any(normalize_quote(quote) in normalize_quote(part) for part in unmarked_parts(text)):
+        parts = unmarked_parts(text)
+        if not any(c.isalnum() for c in "".join(parts)):
+            raise _Refused(f"the whole article in {source_id} stands in wording that is outgoing [..] or not yet in "
+                           "force <..>, so it is not quoted; record that with provision-missing and tell the lawyer")
+        if not any(normalize_quote(quote) in normalize_quote(part) for part in parts):
             raise _Refused(f"the quote stands in wording of {source_id} that is outgoing [..] or not yet in force "
                            "<..>; quote a part outside these marks")
     if '"' not in quote:

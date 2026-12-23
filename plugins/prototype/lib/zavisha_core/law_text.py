@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 
 from .law_acts import ActText, LawError
+from .quotes import _INDEX_RE
 from .web_text import neutralise
 
 CHECK_ID = "law.article"
@@ -251,8 +252,31 @@ def _pl_problem(head: re.Match, rows: list[_Row], text: str, depth: int) -> str:
     return ""
 
 
+def open_marks(rows: list[str]) -> list[str]:
+    """The marks of outgoing `[` and future `<` wording still open before each row: a mark may open at a chapter
+    heading and close many articles later. A sign that never closes is no mark (`< 600 mm` in a table)."""
+    opened: list[tuple[str, int]] = []
+    pairs: list[tuple[int, int, str]] = []
+    for index, row in enumerate(rows):
+        for mark in re.findall(r"[\[\]<>]", _INDEX_RE.sub(" ", row)):
+            if mark in "[<":
+                opened.append((mark, index))
+                continue
+            for at in range(len(opened) - 1, -1, -1):
+                if opened[at][0] == {"]": "[", ">": "<"}[mark]:
+                    pairs.append((opened[at][1], index, opened[at][0]))
+                    del opened[at:]  # what was opened inside and not closed was no mark
+                    break
+    before = [""] * len(rows)
+    for first, last, mark in sorted(pairs):
+        for index in range(first + 1, last + 1):
+            before[index] += mark
+    return before
+
+
 def _pl_places(data: bytes) -> list[_Place]:
     rows = _pdf_rows(data)
+    marks = open_marks([row.text for row in rows])
     heads: list[tuple[int, re.Match, bool]] = []
     ends: list[int] = []
     depths: list[int] = []  # open quotation marks before each row
@@ -278,7 +302,10 @@ def _pl_places(data: bytes) -> list[_Place]:
             continue
         end = next(e for e in ends if e > index)
         text = " ".join(row.text for row in rows[index:end])[head.start("art"):]
-        places.append(_Place(first, last, True, text, _pl_problem(head, rows[index:end], text, depths[end])))
+        problem = _pl_problem(head, rows[index:end], text, depths[end])
+        if marks[index]:
+            text = f"{marks[index]} {text}"  # so that a reader and the quote check see the mark
+        places.append(_Place(first, last, True, text, problem))
     return places
 
 

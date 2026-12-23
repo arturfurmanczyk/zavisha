@@ -25,7 +25,8 @@ from .results import CheckResult, CheckStatus
 
 AUDIENCES = ("internal", "external")
 DECISIONS = ("", "keep", "replace")
-KINDS = ("amount", "address", "system", "party", "name", "other")
+# opener: a single word whose capital may only open a sentence; the user settles these as one group
+KINDS = ("amount", "address", "system", "party", "name", "other", "opener")
 BRIEF_ID = "legal.brief"
 TERMS_ID = "legal.brief-confidential"
 MAX_WORDS = 900
@@ -194,16 +195,13 @@ def similar_forms(term: str, text: str) -> list[str]:
     return list(found.values())
 
 
-def _ordinary(word: str, lower: frozenset[str]) -> bool:
-    """The word, or a form of it that differs only in the ending, also stands in lower case."""
-    stem = max(4, len(word) - 2)
-    return word in lower or any(len(os.path.commonprefix([word, other])) >= stem and abs(len(word) - len(other)) <= 3
-                                for other in lower)
+# a capital or a digit inside a word: eMAG, mBank, 4F
+_ODD_RE = re.compile(r"(?<![\w-])(?:[a-ząćęłńóśźż]+[A-ZĄĆĘŁŃÓŚŹŻ]\w*|\d+[A-Z][A-Za-z]*)(?![\w-])")
 
 
-def _capitalized(segment: str, lower: frozenset[str]) -> list[str]:
-    """Words and runs of words with a capital letter. The word that opens a sentence, a cell or a bullet is left out
-    only when it is a common word or also stands in lower case (`lower`)."""
+def _capitalized(segment: str) -> list[tuple[str, str]]:
+    """(term, kind) of words and runs of words with a capital letter. A sentence, cell or bullet opener is left out
+    only when it is a common word; otherwise it is listed, as `opener` when it stands alone."""
     runs: list[list[re.Match]] = []
     previous = None
     for m in _WORD_RE.finditer(segment):
@@ -216,16 +214,22 @@ def _capitalized(segment: str, lower: frozenset[str]) -> list[str]:
             runs.append([m])
         previous = m
     found = []
+
+    def add(run: list[re.Match], kind: str) -> None:
+        term = segment[run[0].start():run[-1].end()]
+        if len(term) > 1:
+            found.append((term, kind))
+
     for run in runs:
         before = segment[:run[0].start()].rstrip(" \t\u00a0*_`\"'„“”«(")
-        if not before or before[-1] in ".!?…":
-            first = run[0].group(0).casefold()
-            if first in _COMMON or _ordinary(first, lower):
-                run = run[1:]
-        if run:
-            term = segment[run[0].start():run[-1].end()]
-            if len(term) > 1:
-                found.append(term)
+        opens = not before or before[-1] in ".!?…"
+        if opens and run[0].group(0).casefold() in _COMMON:
+            if len(run) > 1:
+                add(run[1:], "name")
+                add(run, "opener")  # "May Consulting", "IT Solutions"
+        else:
+            add(run, "opener" if opens and len(run) == 1 else "name")
+    found += [(m.group(0), "name") for m in _ODD_RE.finditer(segment)]
     return found
 
 
@@ -269,8 +273,8 @@ def candidates(root: Path, text: str) -> list[Term]:
     found += [(m.group(0).rstrip(".,;:"), "address") for s in segments for rx in _ADDRESS_RES for m in rx.finditer(s)]
     found += [(name, kind) for name, kind in _knowledge_names(root)
               if _present(name, joined) or similar_forms(name, joined)]
-    lower = frozenset(w.casefold() for w in _WORD_RE.findall(joined) if w[0].islower())
-    found += [(term, "name") for s in segments for term in _capitalized(s, lower)]
+    words = [pair for s in segments for pair in _capitalized(s)]
+    found += sorted(words, key=lambda pair: pair[1] == "opener")
 
     out: dict[str, Term] = {}
 
@@ -309,7 +313,8 @@ def terms(brief: Path) -> list[Term]:
 
 def body_hash(art: Artifact) -> str:
     """Of the text a person approved; the approval writes it into the frontmatter as `approved_body`."""
-    return hashlib.sha256(art.body.replace("\r\n", "\n").strip().encode("utf-8")).hexdigest()
+    covered = f"{_audience(art)}\n" + art.body.replace("\r\n", "\n").strip()
+    return hashlib.sha256(covered.encode("utf-8")).hexdigest()
 
 
 def _withdraw(lines: list[str]) -> bool:
@@ -470,6 +475,9 @@ def decide_terms(root: Path, brief: Path, rows: list[dict]) -> CheckResult:
                 listed.append(Term(name, kind, "", ""))
                 listed += [Term(f, kind, "", "") for f in similar_forms(name, "\n".join(_segments(text)))
                            if not any(t.term.casefold() == f.casefold() for t in listed)]
+            if decision == "replace":  # word forms of a listed opener are not on the list yet
+                listed += [Term(f, "name", "", "") for f in similar_forms(name, "\n".join(_segments(text)))
+                           if not any(t.term.casefold() == f.casefold() for t in listed)]
             for i, t in enumerate(listed):
                 own = t.term.casefold() == name.casefold()
                 if own or (t.term.casefold() not in explicit and _same_group(name, t.term)):
@@ -509,6 +517,9 @@ def _add_bullets(lines: list[str], section: str, items: list[str]) -> None:
     lines[end:end] = [*(f"- {legal_case._clean(item)}" for item in items), ""]
 
 
+_AREA_BULLET_RE = re.compile(rf"- [^:]+: (?:not-checked|cannot-tell|{'|'.join(_RESULT_PL.values())})\s*$")
+
+
 def _emptied(lines: list[str], path: Path) -> dict[str, str]:
     """Take out what the script writes, so that it can be written again; returns flag -> 'Described as'."""
     start, end = chain._table_span(lines, "facts", path)
@@ -522,7 +533,7 @@ def _emptied(lines: list[str], path: Path) -> dict[str, str]:
         del lines[start + 2:end]
     first = next(n for n, line in enumerate(lines) if line.strip() == "<!-- section: not-checked -->")
     last = next((n for n in range(first + 1, len(lines)) if lines[n].startswith("<!-- section:")), len(lines))
-    lines[first:last] = [line for line in lines[first:last] if not line.startswith("- ")]
+    lines[first:last] = [line for line in lines[first:last] if not _AREA_BULLET_RE.match(line)]
     return described
 
 
@@ -586,6 +597,12 @@ def create(root: Path, slug: str, audience: str, now: date,
             if rebuild:
                 if last not in files or files[last].stem in sent:
                     return refused("there is no brief that can be rebuilt")
+                old = parse_artifact(files[last])
+                if audience == "external" and (isinstance(old, CheckResult) or _audience(old) != "external"):
+                    # "keep" was the default for a reader inside the company, not a decision of the user
+                    lines = chain._lines(files[last])
+                    _write_terms(files[last], lines, [t if t.decision == "replace" else replace(t, decision="")
+                                                      for t in _term_rows(lines, files[last])])
                 chain._atomic_write(files[last], _set_meta(chain._read(files[last]), {"audience": audience}))
                 _fill(files[last], case, root, [*legal_case.AREAS, *(a["id"] for a in config.legal_extra_areas)],
                       config.language, rebuild=True)

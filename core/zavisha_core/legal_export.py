@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 from xml.etree import ElementTree
 
-from . import chain, gates, i18n, legal_brief, legal_case, pii
+from . import chain, gates, i18n, law_cite, legal_brief, legal_case, pii
 from .analysis_spec import _result
 from .artifact import SECTION_RE, Artifact, parse_artifact
 from .config import ConfigError, WorkshopConfig, load_config
@@ -58,6 +58,7 @@ LABELS = {
     "later": "later",
     "provision": "Provision (hypothesis)",
     "checked": "Text checked on",
+    "uncorrected": "The text read may lack published corrections of this act.",
     "two-wordings": "In the text read, this article holds wording that is outgoing or not yet in force.",
     "answer": "Answer",
     "reply": "About the answer",
@@ -229,16 +230,17 @@ def _add_table(document, header: list[str], rows: list[list[str]]) -> None:
                                           *map(legal_case._row, rows)]))
 
 
-def _act_notes(root: Path, quote: str) -> tuple[str, bool]:
-    """(title of the act, whether the article holds two wordings) from the law source a quote cell names."""
+def _act_notes(root: Path, quote: str) -> tuple[str, list[str]]:
+    """(title of the act, label keys of the warnings) from the law source a quote cell names."""
     source = legal_case._source_of(quote)
     body, _ = source_text(source, root) if re.fullmatch(r"S-\d+", source) else (None, "")
     if body is None:
-        return "", False
+        return "", []
     head, _, text = body.partition(legal_case._SOURCE_MARKER)
     line = re.search(r"(?m)^Act: \S+ (.+)$", head)
     two = bool(re.search(r"<(?!!--)[^<>]*[a-ząćęłńóśźż]{3}", text))
-    return (line.group(1).strip() if line else ""), two
+    notes = [key for key, holds in (("two-wordings", two), ("uncorrected", law_cite.UNCORRECTED in head)) if holds]
+    return (line.group(1).strip() if line else ""), notes
 
 
 def _has_content(lines: list[str]) -> bool:
@@ -264,11 +266,11 @@ def _add_questions(document, rows: list[list[str]], words: _Words, root: Path) -
             if quote in ("", "-"):  # "no provision found" and its reason
                 _add_inline(document.add_paragraph(), words.clean(provision))
             else:
-                title, two = _act_notes(root, quote)
+                title, notes = _act_notes(root, quote)
                 named = f"{provision} ({title})" if title else provision
                 document.add_paragraph(f"{labels['provision']}: {named}")
-                if two:
-                    document.add_paragraph(labels["two-wordings"])
+                for key in notes:
+                    document.add_paragraph(labels[key])
                 document.add_paragraph(_SOURCE_PREFIX_RE.sub("", quote), style="Quote")
             if checked not in ("", "-"):
                 document.add_paragraph(f"{labels['checked']}: {words.clean(checked)}")
