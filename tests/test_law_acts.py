@@ -157,6 +157,34 @@ def test_service_error_message_has_no_query():
         assert fragment not in info.value.message
 
 
+@pytest.mark.parametrize("body", [b"<html>error</html>", b"\xff\xfe\x00", b"[]"])
+def test_unreadable_answer_is_a_law_error(body):
+    def get(url, accept, language):
+        return Page(url, "application/json", None, body)
+
+    with pytest.raises(LawError) as info:
+        law_acts.state(PL, "pl", TODAY, get=get)
+    assert info.value.check_id == "law.service"
+
+
+def test_repealed_polish_act_without_texts_has_empty_text_url():
+    data = json.loads(sample("pl_act.json"))
+    data["inForce"] = "NOT_IN_FORCE"
+    data["texts"] = []
+    get = Get()
+    get.state = json.dumps(data).encode("utf-8")
+    s = state(PL, get=get)
+    assert not s.in_force and s.text_url == ""
+
+
+@pytest.mark.parametrize("end, in_force", [("2026-12-22", False), ("2026-12-23", True), ("2026-12-24", True)])
+def test_eu_end_of_validity_date_ends_the_act_after_that_day(end, in_force):
+    row = {"celex": {"value": "32016R0679"}, "force": {"value": "1"}, "end": {"value": end}}
+    get = Get()
+    get.state = json.dumps({"results": {"bindings": [row]}}).encode("utf-8")
+    assert state(eu("32016R0679"), get=get).in_force is in_force
+
+
 class Socket:
     def __init__(self, answer):
         self.answer = answer
