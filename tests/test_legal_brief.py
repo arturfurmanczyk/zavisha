@@ -1,6 +1,7 @@
 from datetime import date
 
-from zavisha_core import flags, legal_brief, legal_case
+from zavisha_core import analysis_checks, flags, legal_brief, legal_case
+from zavisha_core.artifact import parse_artifact
 from zavisha_core.legal_brief import similar_forms
 from zavisha_core.results import CheckStatus
 
@@ -138,6 +139,24 @@ def test_changed_or_repealed_provision_blocks(tmp_path):
     for verdict in ("changed", "repealed"):
         legal_case.recheck(tmp_path, SLUG, NOW, compare=lambda *_, v=verdict: (v, "new wording"))
         assert [r for r in failed(legal_brief.blockers(tmp_path, path)) if r.check_id == "legal.brief"]
+
+
+def test_artifact_checks_include_the_checks_of_a_brief(tmp_path):
+    path = make(project(tmp_path))
+    write(path, "summary", "the number is 44051401359")
+    rows = analysis_checks.check_artifact(parse_artifact(path), tmp_path, "en")
+    assert [r for r in failed(rows) if r.check_id == "legal.brief" and "pesel" in r.message]
+    assert {"legal.provision", "legal.brief-confidential"} <= {r.check_id for r in rows}
+
+
+def test_system_and_stakeholder_names_of_knowledge_are_candidates(tmp_path):
+    folder = tmp_path / "knowledge"
+    folder.mkdir()
+    (folder / "architecture.md").write_text(
+        "| ID | Name |\n|---|---|\n| SYS-001 | old ledger |\n| STK-001 | sales team |\n", encoding="utf-8")
+    text = "<!-- section: summary -->\nthe sales team types orders into the old ledger.\n"
+    found = {t.term: t.kind for t in legal_brief.candidates(tmp_path, text)}
+    assert found == {"old ledger": "system", "sales team": "party"}
 
 
 def test_long_brief_and_missing_deadline_only_warn(tmp_path):
