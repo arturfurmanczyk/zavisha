@@ -212,6 +212,16 @@ def test_check_verdicts_skips_only_the_named_sections(tmp_path):
     assert of(legal_checks.check_verdicts(art, ("answers",)), "legal.no-verdict") == {PASSED}
 
 
+def test_verdict_location_is_the_line_in_the_file(tmp_path):
+    project(tmp_path)
+    edit(tmp_path, "A newsletter for clients.", "The newsletter is compliant.")
+    path = legal_case.case_path(tmp_path, SLUG)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    number = next(n for n, line in enumerate(lines, 1) if "is compliant" in line)
+    [row] = checks(tmp_path, "legal.no-verdict")
+    assert row.location == f"{path}:{number}"
+
+
 def test_law_as_source(tmp_path):
     project(tmp_path)
     answer(tmp_path, "clear")
