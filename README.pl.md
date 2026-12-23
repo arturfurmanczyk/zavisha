@@ -86,7 +86,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Sprawdzić ryzykowny pomysł jednorazowym prototypem | `/zavisha:prototype` |
 | Naszkicować ekran dla klienta jako makietę niskiej wierności | `/prototype:mockup` |
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
-| Pokazać prototyp w demo na tym komputerze | `/prototype:share` |
+| Pokazać prototyp w demo na tym komputerze albo opublikować go za hasłem i zdjąć | `/prototype:share` |
 | Zamienić notatki z demo w ustalenia z cytatami dla skilli analityka | `/prototype:debrief` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Zobaczyć sygnały konsekwencji i niesprawdzone obszary oraz zapisać swoje decyzje | `/zavisha:flags` |

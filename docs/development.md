@@ -328,6 +328,11 @@ The optional `diagram` plugin (0.5.0) draws data-flow, context, c4-container, st
 | `proto.py debrief <S-NNN> --ref proto/<slug>` | creates `prototype/debrief/<S-NNN>/` with `findings.md` and the `screens.yml` of the shown commit; never overwrites |
 | `proto.py shots <S-NNN> <screen-id>...` | saves `screens/<id>.png` from the shown commit (`git archive` into a temporary folder, no branch switch) with the Chrome or Edge of this machine; every host but `127.0.0.1` is blocked |
 | `proto.py debrief-check <S-NNN>` | prints one table row per check of the record |
+| `proto.py publish-setup <project> --ref proto/<slug>` | checks the committed prototype, creates an empty Cloudflare Pages project, records it and prints the command for the password |
+| `proto.py publish <project> --ref proto/<slug>` | deploys the committed prototype behind the password, records the address and runs the check without a password |
+| `proto.py verify <project>` | repeats that check for every recorded address |
+| `proto.py take-down <project> --confirmed` | deletes a recorded project at Cloudflare and checks that its addresses stopped answering |
+| `proto.py published` | lists `prototype/deployments.yml` |
 
 Exit codes: `0` all passed, `1` a check failed, `2` error or refusal (message on stderr). `serve` refuses (exit `2`) an `<app_dir>` outside the project root, an HTML file without the illustration marker, and a busy port.
 
@@ -346,7 +351,15 @@ Check ids of a demo record (`plugins/prototype/scripts/proto_debrief.py`):
 - `prototype.debrief.screenshots`: every screen a finding names has a picture. It cannot tell whether the picture shows the state the finding is about.
 - `prototype.debrief.personal-data`: no e-mail, phone or id number in `findings.md`; names of people are not detected.
 
-`/zavisha:doctor` shows `doctor.prototype.browser` and `doctor.prototype.analyst`, only as information (`passed` or `skipped`).
+Publishing (`plugins/prototype/scripts/proto_publish.py`, user steps in `references/publishing.md`):
+
+- `templates/worker.js` runs in the advanced mode of Cloudflare Pages and holds every file of the app; the only static file is a neutral page. Pages can answer with static files when a function does not run, and it was not possible to confirm from the documentation what happens at the daily limit of the free plan, so nothing of the prototype may be static.
+- Basic Auth against the secret `PROTOTYPE_PASSWORD`; missing or under 12 characters answers 503. Every answer has `X-Robots-Tag: noindex` and `Cache-Control: no-store`. No limit on attempts.
+- `wrangler` is pinned (`proto_publish.WRANGLER`), called through `npx --no` unless `--allow-wrangler-download` is given, with the scrubbed environment of `child_env` plus `CLOUDFLARE_*`. It always runs from the bundle folder: `wrangler` started by an AI agent for a new project in a folder without `_worker.js` deploys that folder to Workers as a public site (read in the source of 4.171.1, `delegate-to-workers.ts`). Check this again when you raise the version.
+- Check ids: `prototype.publish.project`, `.password`, `.deployed`, `.locked` (only 401 from this worker with `noindex` passes), `.deleted`, `.gone`, `.recorded`.
+- Tests run the worker under Node and replace `wrangler` and the network with fakes. A real deployment needs a Cloudflare account and is a manual check.
+
+`/zavisha:doctor` shows `doctor.prototype.browser`, `.analyst`, `.publishing` and `.published`, only as information (`passed` or `skipped`).
 
 File layout and branches:
 
@@ -355,6 +368,7 @@ File layout and branches:
 | `prototype/screens.yml` (screen map: `id`, `name`, `purpose`, `source`, `assumption`) | `change/<slug>` | `build` |
 | `prototype/mockups/<screen-id>.html` and `.md` (sketch and field table) | `change/<slug>` | `mockup` |
 | change record in `.zavisha/changes/` | `change/<slug>` | `proto.py new` |
+| `prototype/deployments.yml` (published projects, addresses, commits, state) | `change/<slug>` | `proto.py publish-setup`, `publish`, `take-down` |
 | `prototype/debrief/<S-NNN>/` (`findings.md`, `screens.yml`, `screens/<id>.png`) and the source in `sources/` | `change/<slug>` | `proto.py source`, `debrief`, `shots` |
 | `prototype/app/` (static app with a hash router, `data/`, marker) | `proto/<slug>`, made from `change/<slug>` | `build` |
 

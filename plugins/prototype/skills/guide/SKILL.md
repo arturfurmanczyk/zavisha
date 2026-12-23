@@ -22,13 +22,15 @@ and stops. Speak as "Zavisha", in the user's language.
    | a prototype or clickable demo of an application for the client, several screens, "zbuduj prototyp" | `/prototype:build` | `/prototype:mockup` |
    | one screen or form to discuss with the client, its fields ("makieta dla klienta") | `/prototype:mockup` | `/prototype:build` |
    | showing a built prototype to the client in a call ("demo dla klienta") | `/prototype:share` | `/prototype:build` |
+   | a link the client can open alone, or taking such a link down | `/prototype:share` | `/prototype:build` |
    | the client's look, colours and logo in a prototype ("wygląd klienta") | `/prototype:build` | `/prototype:mockup` |
    | the notes or the recording of a demo that already took place ("uwagi z pokazu") | `/prototype:debrief` | `/analyst:interview-transcript` |
    | testing a technical assumption (speed, an algorithm, a library, an integration) | `/zavisha:prototype` | `/prototype:build` |
 
    - `/prototype:build`: a clickable, disposable web prototype with mock data on its own `proto/<slug>` branch.
    - `/prototype:mockup`: one screen or form in low fidelity, with a field table.
-   - `/prototype:share`: runs the built prototype on this machine for the demo by screen sharing.
+   - `/prototype:share`: runs the built prototype on this machine for the demo by screen sharing, or publishes a copy behind a
+     password.
    - `/prototype:debrief`: turns the demo notes into checked findings for the analyst skills.
    - `/zavisha:prototype`: the engineer's idea-check of a technical assumption, not a prototype for the client.
 3. One line: a click does not start a `/prototype:` command; type it.

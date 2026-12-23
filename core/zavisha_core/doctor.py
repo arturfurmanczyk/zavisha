@@ -16,6 +16,8 @@ import subprocess
 from pathlib import Path
 from typing import Callable
 
+import yaml
+
 from .adapters import openspec as _openspec
 from .adapters import speckit as _speckit
 from .code_review import INSTALL_HINTS as _CR_HINTS
@@ -408,7 +410,8 @@ PROTOTYPE_PLUGIN = "prototype@zavisha"
 def check_prototype(ctx: _Context) -> list[CheckResult]:
     """What the prototype plugin uses, as information only: never `failed`, so a project that builds a real
     application is never told that something is wrong (nothing is started or installed)."""
-    ids = ("doctor.prototype.browser", "doctor.prototype.analyst")
+    ids = ("doctor.prototype.browser", "doctor.prototype.analyst", "doctor.prototype.publishing",
+           "doctor.prototype.published")
     listing = ctx.plugins()
     if isinstance(listing, CheckResult) or not plugin_installed(listing, PROTOTYPE_PLUGIN):
         why = listing.message if isinstance(listing, CheckResult) else "the prototype plugin is not installed"
@@ -422,7 +425,28 @@ def check_prototype(ctx: _Context) -> list[CheckResult]:
         _r(ids[1], CheckStatus.PASSED, "/prototype:debrief hands over to the analyst skills") if analyst else
         _r(ids[1], CheckStatus.SKIPPED, "the analyst plugin is not installed (optional); /prototype:debrief stops at "
            "the findings"),
+        _r(ids[2], CheckStatus.PASSED, "npx found; /prototype:share can publish behind a password (the user signs in to "
+           "Cloudflare)") if ctx.which("npx") else
+        _r(ids[2], CheckStatus.SKIPPED, f"npx not found (optional, only to publish a prototype); to install: "
+           f"{INSTALL_HINTS['npx']}"),
+        _published_prototypes(ctx.root, ids[3]),
     ]
+
+
+def _published_prototypes(root: Path, check_id: str) -> CheckResult:
+    """The projects the record of this branch calls live (the file only; no address is contacted)."""
+    path = root / "prototype" / "deployments.yml"
+    if not path.is_file():
+        return _r(check_id, CheckStatus.SKIPPED, "no published prototype is recorded on this branch")
+    try:
+        entries = yaml.safe_load(path.read_text(encoding="utf-8"))["projects"]
+        live = [f"{e['project']} ({e.get('url') or 'empty'})" for e in entries if e.get("state") != "taken-down"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
+        return _r(check_id, CheckStatus.SKIPPED, "prototype/deployments.yml cannot be read", path.as_posix())
+    if not live:
+        return _r(check_id, CheckStatus.PASSED, "every recorded prototype is taken down", path.as_posix())
+    return _r(check_id, CheckStatus.PASSED, "still online: " + ", ".join(live) + "; take down with /prototype:share when "
+              "the demo is over", path.as_posix())
 
 
 def check_code_review(ctx: _Context) -> list[CheckResult]:
