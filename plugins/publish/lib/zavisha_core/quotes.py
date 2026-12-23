@@ -200,7 +200,7 @@ def _label(m: re.Match) -> str:
     return out
 
 
-SOURCE_KINDS = ("interview", "document", "recording", "data", "picture")
+SOURCE_KINDS = ("interview", "document", "recording", "data", "picture", "law")
 _PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 _FINDING_TIME_RE = re.compile(r"\d{1,2}:\d{2}:\d{2}")
 
@@ -231,6 +231,8 @@ def source_kind(ref_id: str, root: Path) -> str | None:
         return "picture"
     if kind == "xlsx":
         return "data"
+    if kind == "law":
+        return "law"
     return "document"
 
 

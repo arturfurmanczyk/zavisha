@@ -94,6 +94,7 @@ def test_new_project_has_no_approval_deny_rule(tmp_path):
 def test_gitignore_block_ignores_state_folder(tmp_path):
     change = _by_path(plan_init(tmp_path, _config(), TEMPLATES))[".gitignore"]
     assert ".zavisha/state/" in change.content.splitlines()
+    assert {".zavisha/cache/", "exports/legal/"} <= set(change.content.splitlines())
 
 
 def test_render_agent_substitutes_model_in_frontmatter():
