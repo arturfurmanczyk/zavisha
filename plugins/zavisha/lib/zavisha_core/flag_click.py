@@ -340,7 +340,8 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     if not isinstance(transcript_path, str) or not transcript_path:
         return GuardDecision(True, REASON_UNCHECKED.format(detail="no session record in the hook input", line=line))
     try:
-        click = latest_click(Path(transcript_path))
+        # A notification may follow the click: the user decided on the text of the option, which is compared below.
+        click = latest_click(Path(transcript_path), skip_notifications=True)
     except ClickError as exc:
         return GuardDecision(True, REASON_UNCHECKED.format(detail=exc, line=line))
     label = next((a for a in (click.answers if click else []) if a in (en, pl)), None)

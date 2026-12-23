@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from zavisha_core import flag_click
-from test_approval_click import answer, other_tool, project, typed, write_transcript
+from test_approval_click import answer, notice_queued, notice_turn, other_tool, project, typed, write_transcript
 
 S = "C:/Users/me/.claude/plugins/zavisha/scripts/flags.py"
 LABELS = {"not-applicable": ("Not applicable", "Nie dotyczy"), "addressed": ("Requirement added", "Wymóg dopisany"),
@@ -194,3 +194,17 @@ def test_reason_naming_another_script_is_routed_to_the_flag_check(tmp_path, reas
             "transcript_path": clicked(tmp_path, description=description)}
     assert guard.decide(data, root).allow
     assert guard.decide(data, root).block  # the click is used
+
+
+@pytest.mark.parametrize("notice", [notice_queued(), notice_turn()])
+def test_background_notification_after_the_click_keeps_the_decision(tmp_path, notice):
+    root = project(tmp_path)
+    t = str(clicked(tmp_path, after=[notice]))
+    assert flag_click.check(decide(), t, root).allow
+    assert flag_click.check(decide(), t, root).block
+
+
+@pytest.mark.parametrize("record", [typed(), notice_queued(commandMode="prompt"), notice_turn(origin={"kind": "human"})])
+def test_message_beside_a_notification_still_cancels_the_decision(tmp_path, record):
+    root = project(tmp_path)
+    assert flag_click.check(decide(), str(clicked(tmp_path, after=[record, notice_queued()])), root).block

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -553,3 +555,110 @@ def test_latest_click_raises_on_unreadable(tmp_path):
     bad.write_bytes(b"\xff\xfe\n")
     with pytest.raises(ClickError):
         latest_click(bad)
+
+
+# --- background-task notifications after the click ---------------------------
+
+NOTICE = "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"
+ORIGIN = {"kind": "task-notification", "producer": "session-task"}
+ASKED = "2026-12-23T08:00:00.000Z"
+BEFORE, AFTER = (datetime(2026, 12, 23, h, tzinfo=timezone.utc).timestamp() for h in (7, 9))
+
+
+def notice_queued(**changes) -> dict:
+    """A notification delivered while the agent works, as Claude Code 2.1.308-2.1.354 records it."""
+    return {"type": "attachment", "attachment": {"type": "queued_command", "prompt": NOTICE,
+                                                 "commandMode": "task-notification", "origin": ORIGIN, **changes}}
+
+
+def notice_turn(content: object = NOTICE, **changes) -> dict:
+    """A notification that starts a new turn, recorded as a user message."""
+    return {"type": "user", "message": {"role": "user", "content": content}, "origin": ORIGIN,
+            "promptSource": "system", **changes}
+
+
+def clicked_then(tmp_path: Path, *after: dict, asked: str | None = ASKED, label="Approve knowledge/product.md") -> Path:
+    question = ask("toolu_1", labels=(label, "Stop"))
+    if asked is not None:
+        question["timestamp"] = asked
+    return write_transcript(tmp_path, [typed("go"), question, answer("toolu_1", label), *after])
+
+
+def aged_project(tmp_path: Path, mtime: float = BEFORE) -> Path:
+    root = project(tmp_path)
+    os.utime(root / "knowledge" / "product.md", (mtime, mtime))
+    return root
+
+
+@pytest.mark.parametrize("notice", [notice_queued(), notice_turn()])
+def test_notification_after_click_keeps_the_approval(tmp_path, notice):
+    root = aged_project(tmp_path)
+    t = str(clicked_then(tmp_path, notice))
+    assert check(cmd(root), t, root).allow
+    assert check(cmd(root), t, root).block  # still one click, one command
+
+
+@pytest.mark.parametrize("notice", [notice_queued(), notice_turn()])
+def test_notification_blocks_when_the_file_changed_after_the_question(tmp_path, notice):
+    root = aged_project(tmp_path, AFTER)
+    d = check(cmd(root), str(clicked_then(tmp_path, notice)), root)
+    assert d.block and "changed" in d.reason
+    assert used_lines(root) == []
+
+
+def test_notification_blocks_when_another_file_of_the_change_folder_changed(tmp_path):
+    root = project(tmp_path)
+    (root / ".zavisha").mkdir()
+    (root / ".zavisha" / "config.yml").write_text("language: en\n", encoding="utf-8")
+    change = root / "openspec" / "changes" / "x"
+    (change / "specs").mkdir(parents=True)
+    for name, mtime in (("proposal.md", BEFORE), ("specs/spec.md", AFTER)):
+        (change / name).write_text("x\n", encoding="utf-8")
+        os.utime(change / name, (mtime, mtime))
+    rel = "openspec/changes/x/proposal.md"
+    t = str(clicked_then(tmp_path, notice_queued(), label=f"Approve {rel}"))
+    assert check(cmd(root, rel), t, root).block
+    for path in (change / "specs" / "spec.md", change / "specs", change):
+        os.utime(path, (BEFORE, BEFORE))
+    (change / "specs" / "spec.md").unlink()  # a removed file shows in the time of its folder
+    assert check(cmd(root, rel), t, root).block
+    os.utime(change / "specs", (BEFORE, BEFORE))
+    assert check(cmd(root, rel), t, root).allow
+
+
+@pytest.mark.parametrize("asked", [None, "yesterday", "2026-12-23T08:00:00"])
+def test_notification_blocks_when_the_time_of_the_question_is_unknown(tmp_path, asked):
+    root = aged_project(tmp_path)
+    assert check(cmd(root), str(clicked_then(tmp_path, notice_queued(), asked=asked)), root).block
+
+
+@pytest.mark.parametrize("record", [
+    notice_queued(commandMode="prompt"),
+    notice_queued(origin={"kind": "human"}),
+    notice_queued(origin=None),
+    notice_queued(prompt="stop"),
+    notice_queued(prompt=[{"type": "text", "text": NOTICE}]),
+    notice_turn(origin={"kind": "human"}),
+    notice_turn(origin=None),
+    notice_turn(promptSource="typed"),
+    notice_turn("stop"),
+    notice_turn([{"type": "text", "text": NOTICE}]),
+    typed(NOTICE),
+    queued(NOTICE),
+])
+def test_message_not_fully_marked_as_a_notification_still_blocks(tmp_path, record):
+    root = aged_project(tmp_path)
+    assert check(cmd(root), str(clicked_then(tmp_path, record)), root).block
+
+
+@pytest.mark.parametrize("cancel", [typed(), queued(), other_tool("toolu_2", "Edit")[0]])
+def test_notification_does_not_hide_a_message_or_edit(tmp_path, cancel):
+    root = aged_project(tmp_path)
+    for i, after in enumerate(((cancel, notice_queued()), (notice_queued(), cancel))):
+        assert check(cmd(root), str(clicked_then(tmp_path / str(i), *after)), root).block
+
+
+def test_a_notification_cancels_by_default_for_other_callers(tmp_path):
+    t = clicked_then(tmp_path, notice_queued())
+    assert latest_click(t) is None
+    assert latest_click(t, skip_notifications=True).notified
