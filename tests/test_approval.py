@@ -925,6 +925,19 @@ def test_approved_brief_reports_kept_and_replaced_terms(tmp_path):
     assert parse_artifact(path).meta["status"] == "approved"
 
 
+def test_approved_brief_does_not_swap_kept_and_replaced_counts(tmp_path):
+    path = _brief(tmp_path, "external", "We sell through Allegro for 100 zł and return 250 zł.")
+    decided = legal_brief.decide_terms(tmp_path, path, [
+        {"term": "Allegro", "decision": "replace", "replace_with": "a marketplace"},
+        {"term": "100 zł", "decision": "keep"},
+        {"term": "250 zł", "decision": "keep"}])
+    assert decided.status is CheckStatus.PASSED, decided.message
+    results = _approve(tmp_path, path)
+    assert by_id(results, "approval.approve") is not None, results
+    row = by_id(results, "approval.legal-brief")
+    assert row.status is CheckStatus.PASSED and row.message == "confidential terms: 2 kept, 1 replaced"
+
+
 def test_brief_is_refused_when_a_blocker_is_error(tmp_path, monkeypatch):
     path = _brief(tmp_path)
     before = path.read_bytes()
