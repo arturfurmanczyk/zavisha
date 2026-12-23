@@ -15,6 +15,7 @@ from .i18n import text
 
 _FIRST_ROLE_ROW = 5  # Rates: years, hours per day, an empty row and the header stand above
 _SUMMARY_HEADER_ROW = 10
+_HEADER_HEIGHT = 32  # two lines
 _SCOPES = (*RELEASES, "all")
 _MEASURES = ("one_off", "yearly", "total", "own_hours", "business_hours", "yearly_hours")
 _INPUT_COLOUR = "FFF2CC"
@@ -36,12 +37,14 @@ def _quoted(title: str) -> str:
 def _put_text(ws, row: int, column: int, value: str):
     """A text cell. It is always typed as a string, so that text from the project never becomes a formula."""
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+    from openpyxl.styles import Alignment
 
     cell = ws.cell(row=row, column=column)
     value = ILLEGAL_CHARACTERS_RE.sub("", value)
     if value:
         cell.value = value
         cell.data_type = "s"
+        cell.alignment = Alignment(horizontal="left", indent=1)  # kept apart from a number in the column before
     return cell
 
 
@@ -60,10 +63,13 @@ def _fill(cell, colour: str) -> None:
 
 
 def _header(ws, row: int, titles: list[str]) -> None:
-    from openpyxl.styles import Font
+    from openpyxl.styles import Alignment, Font
 
     for column, title in enumerate(titles, start=1):
-        _put_text(ws, row, column, title).font = Font(bold=True)
+        cell = _put_text(ws, row, column, title)
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal="left", vertical="top", indent=1, wrap_text=True)
+    ws.row_dimensions[row].height = _HEADER_HEIGHT
 
 
 def _layout(ws, widths: tuple[int, ...], freeze: str) -> None:
@@ -130,7 +136,7 @@ def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str,
                 _fill(ws.cell(row=row, column=column), _PROPOSED_COLOUR)
         if item and (rates is None or rates.rates.get(role) is None) and hours != _ZERO_RANGE:
             unknown.setdefault((release, kind == "maintenance"), []).append(f"K{row}")
-    _layout(ws, (10, 40, 16, 10, 12, 12, 12, 12, 26, 12, 14, 14, 14), "A2")
+    _layout(ws, (10, 40, 16, 12, 12, 19, 19, 19, 34, 12, 19, 19, 19), "A2")
     return unknown
 
 
@@ -151,7 +157,7 @@ def _costs_sheet(ws, est: Estimate, t) -> dict[tuple[str, bool], list[str]]:
             _fill(cell, _INPUT_COLOUR)
         if amount is None:
             unknown.setdefault((release, kind == "yearly"), []).append(f"E{row}")
-    _layout(ws, (12, 40, 12, 10, 14, 14, 14, 40), "A2")
+    _layout(ws, (12, 40, 12, 12, 14, 19, 14, 40), "A2")
     return unknown
 
 
@@ -172,6 +178,8 @@ class _Terms:
 def _summary_sheet(ws, est: Estimate, rates: RateSet | None, titles: dict[str, str],
                    unknown_hours: dict[tuple[str, bool], list[str]],
                    unknown_costs: dict[tuple[str, bool], list[str]], t) -> None:
+    from openpyxl.styles import Alignment
+
     hours_title, costs_title = _quoted(titles["hours"]), _quoted(titles["costs"])
     years_cell = f"{_quoted(titles['rates'])}!B1"
     amounts = _bare(est.context.get("Amounts", "")).lower()
@@ -181,7 +189,7 @@ def _summary_sheet(ws, est: Estimate, rates: RateSet | None, titles: dict[str, s
     for row, (key, value) in enumerate(info, start=1):
         _put_text(ws, row, 1, t(key))
         if key in ("round", "years"):
-            _put(ws, row, 2, value)
+            _put(ws, row, 2, value).alignment = Alignment(horizontal="left", indent=1)
         else:
             _put_text(ws, row, 2, value)
     for row, key, colour in ((7, "input_note", _INPUT_COLOUR), (8, "proposed_note", _PROPOSED_COLOUR)):
@@ -255,7 +263,7 @@ def _summary_sheet(ws, est: Estimate, rates: RateSet | None, titles: dict[str, s
                 _put(ws, row, 3 + index, f"={expression}", _HOURS_FORMAT if amount is None else _MONEY_FORMAT)
             if amount is not None and amount.missing:
                 _put_text(ws, row, 6, t.missing(amount.missing))
-    _layout(ws, (28, 34, 16, 16, 16, 60), f"A{_SUMMARY_HEADER_ROW + 1}")
+    _layout(ws, (28, 38, 16, 19, 16, 60), f"A{_SUMMARY_HEADER_ROW + 1}")
 
 
 def _changes_sheet(ws, est: Estimate, rates: RateSet | None, previous: tuple[Estimate, RateSet | None], t) -> None:

@@ -262,3 +262,14 @@ def test_ac_20_header_names_the_dependencies():
     header = SCRIPT.read_text(encoding="utf-8").split("# ///")[1]
     for dependency in ("pyyaml>=6", "jsonschema>=4", "openpyxl>=3.1.5", "python-docx>=1.2.0"):
         assert f'"{dependency}"' in header
+
+
+# AC-20
+def test_ac_20_a_refused_revision_shows_no_passed_line(project):
+    _new(project)
+    _fill(project)
+    project.run("totals", "--slug", "demo")
+    _replace(project.root / "knowledge" / "analysis" / "requirements.md", "Take orders", "Take larger orders")
+    _replace(project.root / "knowledge" / "analysis" / "requirements.md", "status: approved", "status: draft")
+    output = project.run("revise", "--slug", "demo", "--sent", "yes", code=1)
+    assert "approve the changed requirements first" in output and "| passed |" not in output

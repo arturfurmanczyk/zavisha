@@ -265,6 +265,8 @@ def _feedback_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 def _revise(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     _folder(root, args.slug)
     path, results = next_round(root, args.slug, datetime.now(), TEMPLATES, sent=args.sent == "yes")
+    if any(r.status in (CheckStatus.FAILED, CheckStatus.ERROR) for r in results):
+        return results
     return results + [_info("estimate.status", f"the newest round is {path.name}", path)]
 
 

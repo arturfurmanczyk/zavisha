@@ -187,9 +187,9 @@ def _table(document, rows: list[list[str]]) -> None:
     table = document.add_table(rows=len(rows), cols=width)
     table.style = "Table Grid"
     table.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))  # repeated on every page
-    for row, cells in zip(table.rows, rows):
+    for number, (row, cells) in enumerate(zip(table.rows, rows)):
         for cell, value in zip(row.cells, cells):
-            _inline(cell.paragraphs[0], value)
+            _inline(cell.paragraphs[0], value, bold=number == 0)
 
 
 def _new_numbering(document, style: str, start: int) -> int:
@@ -234,6 +234,15 @@ def _starts_block(lines: list[str], at: int) -> bool:
     return (not line.strip() or bool(_HEADING_RE.match(line) or _ITEM_RE.match(line))
             or FenceTracker().skip(line)
             or (line.lstrip().startswith("|") and at + 1 < len(lines) and _is_separator(lines[at + 1])))
+
+
+def _space_after_tables(document) -> None:
+    from docx.shared import Pt
+
+    for paragraph in document.paragraphs:
+        before = paragraph._p.getprevious()
+        if before is not None and before.tag.endswith("}tbl") and not paragraph.style.name.startswith("Heading"):
+            paragraph.paragraph_format.space_before = Pt(6)
 
 
 def _write_blocks(document, lines: list[str]) -> str:
@@ -293,6 +302,7 @@ def _write_blocks(document, lines: list[str]) -> str:
                 parts.append(lines[at].strip())
                 at += 1
             _inline(document.add_paragraph(), " ".join(parts))
+    _space_after_tables(document)
     return title
 
 
@@ -342,12 +352,15 @@ def build_document(cost_case: Artifact, est: Estimate, rates: RateSet | None, la
     that does not fit the estimate."""
     import docx
 
-    amounts = _amounts(est, rates, previous, lang)
-    lines = [_filled(line, amounts) for line in _without_comments(cost_case.body)]
-    lines = _with_status(lines, _status_line(cost_case, est, lang))
+    source = _without_comments(cost_case.body)
+    status = _status_line(cost_case, est, lang)
 
-    document = docx.Document()
-    title = _write_blocks(document, lines) or text("estimate.docx.title", lang)
+    def written(amounts: dict[str, str]) -> tuple[docx.document.Document, str]:
+        document = docx.Document()
+        lines = _with_status([_filled(line, amounts) for line in source], status)
+        return document, _write_blocks(document, lines) or text("estimate.docx.title", lang)
+
+    document, title = written(_amounts(est, rates, previous, lang))
     if draft:
         _mark_draft(document, text("estimate.docx.draft", lang))
 
@@ -356,9 +369,10 @@ def build_document(cost_case: Artifact, est: Estimate, rates: RateSet | None, la
     for name in ("author", "last_modified_by", "subject", "keywords", "comments", "category"):
         setattr(properties, name, "")
 
-    content = _document_text(document)
-    if "{{" in content:
+    if "{{" in _document_text(document):
         raise ValueError("the cost case has a '{{' that is not a placeholder")
     old_rates = previous[1] if previous is not None else None
-    _check_no_rates(content, [s for s in (rates, old_rates) if s is not None])
+    # Searched without the amounts of the program: a licence of 150 a year is no rate, even when a rate is 150 too.
+    by_hand, _ = written(dict.fromkeys(PLACEHOLDERS, "x"))
+    _check_no_rates(f"{title}\n{_document_text(by_hand)}", [s for s in (rates, old_rates) if s is not None])
     return document

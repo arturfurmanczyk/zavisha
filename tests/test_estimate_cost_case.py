@@ -169,3 +169,13 @@ def test_markers_in_a_code_block_and_spaces_in_a_placeholder_are_fine(tmp_path):
                               "{{ money.first.total }}\n\n```\n<!-- computed -->\n<!-- /computed -->\n```"))
     assert [r.status for r in refresh(path)] == [CheckStatus.PASSED]
     assert [r.status for r in _check(tmp_path, path)] == [CheckStatus.PASSED]
+
+
+# AC-15
+def test_note_to_confirm_again_is_not_shown_to_the_decision_maker(tmp_path):
+    path = _estimate(tmp_path)
+    text = path.read_text(encoding="utf-8").replace(
+        "| depends on form size |", "| REQ-001, NFR-002 changed, confirm again: depends on form size |")
+    _write(path, text)
+    drivers = computed_sections(load_estimate(path), "pl")["range-drivers"]
+    assert "depends on form size" in drivers and "confirm again" not in drivers

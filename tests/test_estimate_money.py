@@ -110,7 +110,7 @@ def test_ac_10_round_change() -> None:
     missing = ("COST-003", "STK-001")
     assert change == {
         "scope": Amount(rng("100.5", "100.5", "100.5"), missing),
-        "rates": Amount(rng("35", "55", "80"), missing),
+        "rates": Amount(rng("35", "55", "80"), ("STK-001",)),
         "total": Amount(rng("135.5", "155.5", "180.5"), missing),
     }
 
@@ -123,6 +123,15 @@ def test_ac_10_round_change_negative_and_role_without_old_rate() -> None:
     assert change["rates"].value == rng("-25", "-45", "-70")
     assert "STK-001" in change["scope"].missing
     assert "STK-001" in change["rates"].missing
+
+
+# AC-10
+def test_ac_10_unknown_vendor_price_does_not_hide_that_the_rates_are_the_same() -> None:
+    old = estimate()
+    old.effort = old.effort[:4]  # every role has a rate; the price of COST-003 is unknown
+    change = round_change(old, rate_set(), old, rate_set())
+    assert change["rates"] == Amount(rng("0", "0", "0"), ())
+    assert change["scope"].missing == ("COST-003",)
 
 
 # AC-10

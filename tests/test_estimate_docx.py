@@ -201,3 +201,26 @@ def test_ac18_the_same_number_as_hours_is_not_a_rate(tmp_path):
     body = "# T\n\nThe work takes 150 hours.\n"
     document = build_document(_case(tmp_path, body), _estimate(tmp_path), _rates(), "en")
     assert "The work takes 150 hours." in _texts(_reopen(document, tmp_path))
+
+
+# AC-18
+@pytest.mark.parametrize("lang", ["en", "pl"])
+def test_ac18_an_amount_of_the_program_may_equal_a_rate(tmp_path, lang):
+    est = _estimate(tmp_path)
+    est.costs[:] = [Cost("COST-001", "Licence", "yearly", "first", "150", "150", "150", "offer", 1)]
+    body = "# Cost case\n\nPer year: {{money.first.yearly}}\n"
+    document = build_document(_case(tmp_path, body), est, _rates(), lang)
+    assert f"Per year: {_money('150', '150', '150')}" in _texts(document)
+    with pytest.raises(ValueError) as error:  # written by hand it is still refused
+        build_document(_case(tmp_path, body + "\nWe pay 150 PLN per hour.\n"), est, _rates(), lang)
+    assert "150" not in str(error.value)
+
+
+# AC-18
+def test_ac18_table_header_is_bold_and_text_after_a_table_keeps_a_distance(tmp_path):
+    document = build_document(_case(tmp_path, "# T\n\n| A | B |\n|---|---|\n| c | d |\n\nAfter.\n"),
+                              _estimate(tmp_path), _rates(), "en")
+    header, row = document.tables[0].rows
+    assert header.cells[0].paragraphs[0].runs[0].bold and not row.cells[0].paragraphs[0].runs[0].bold
+    after = next(p for p in document.paragraphs if p.text == "After.")
+    assert after.paragraph_format.space_before.pt == 6
