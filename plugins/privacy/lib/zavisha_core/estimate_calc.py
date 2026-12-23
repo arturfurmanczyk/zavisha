@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from .artifact import parse_artifact
+from .estimate_digest import is_frozen
 from .estimate_spec import Effort, Estimate, Range, format_number, load_estimate
 from .estimate_tables import replace_rows, write_text
 from .knowledge_checks import is_no_data
@@ -79,14 +80,14 @@ def widest(est: Estimate, count: int = 5) -> list[tuple[str, str]]:
 
 
 def write_totals(path: Path) -> list[CheckResult]:
-    """Put the nine rows of `hour_totals` into the `totals` table of the file. An approved file is not changed."""
+    """Put the nine rows of `hour_totals` into the `totals` table of the file. A frozen file is not changed."""
     path = Path(path)
     art = parse_artifact(path)
     if isinstance(art, CheckResult):
         return [art]
-    if str(art.meta.get("status", "")).strip() == "approved":
-        return [CheckResult("estimate.frozen", CheckStatus.FAILED, "the estimate is approved and is not changed",
-                            str(path))]
+    if is_frozen(art):
+        return [CheckResult("estimate.frozen", CheckStatus.FAILED,
+                            "the estimate is approved or sent and is not changed", str(path))]
     est = load_estimate(path)
     if isinstance(est, CheckResult):
         return [est]
