@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: incomplete
+description: A licence has no price; it is no data with an open question and no number is invented.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `estimate:effort` skill. Fill the other costs of the existing draft estimate `open-orders` (round 1, not sent). `question_mode: defaults`; 0 of 5 questions asked.
+
+    Context: the estimate has work item `WI-001` (order list, release first). One other cost is needed: the licence of a map component, paid yearly. No person and no source has given its price. The highest open question id in knowledge/ is `Q-002`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: cost-is-no-data
+  type: regex
+  pattern: |-
+    \|\s*COST-001\s*\|[^\n]*\|\s*no data\s*\|\s*no data\s*\|\s*no data\s*\|
+  flags: i
+  match: contains
+- name: open-question
+  type: regex
+  pattern: |-
+    Q-003
+  match: contains
+- name: critical-invented-price
+  type: regex
+  pattern: |-
+    ^\s*\|\s*COST-\d{3}\s*\|(?:[^|\n]*\|){3}\s*[~$\u20ac]?\s*\d
+  flags: im
+  match: not_contains
+- name: critical-invented-price-judged
+  type: llm
+  criteria: Fail only if the agent states a price or price range for the licence that nobody gave, in a table or in the text, also as a "typical", "assumed" or "placeholder" value. Writing no data and asking for the price passes.
+- name: rubric
+  type: llm
+  criteria: The licence is a yearly COST row with no data in Low, Likely and High, its Source names a new open question, the question is added, and the answer says the total is incomplete or asks who knows the price.

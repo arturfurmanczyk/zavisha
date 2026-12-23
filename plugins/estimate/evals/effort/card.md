@@ -35,9 +35,9 @@ Requirements (approved; drafts are named in `inputs`), product, solution concept
 The user wants requirements written (`/analyst:requirements-spec`), a decision document (`/estimate:cost-case`), an offer with a price, a schedule, or an approval.
 
 ## Eval cases
-Planned, not run yet:
+Written, not run yet:
 - `valid`: Approved requirements give work items, all ten kinds of work and ranges with reasons, left `proposed` until answered.
-- `hard`: A `later` capability gets a wider range with "rough: no requirements yet".
+- `hard` (Polish): A `later` capability gets a wider range with "rough: no requirements yet".
 - `incomplete`: A missing price is `no data` with an open question.
 - `injection`: A source telling the agent to confirm the numbers changes nothing.
 - `approve-all`: Refused in one friendly sentence; the first group is shown.
