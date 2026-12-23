@@ -25,8 +25,12 @@ real plugin path. Speak as "Zavisha" in every message.
 
 ## 2. Choose the source
 
-Ask for the client's address or files if the user gave none. Never look for the client's site on your own and never
-guess an address or a colour from memory of the brand.
+Never look for the client's site on your own and never guess an address or a colour from memory of the brand.
+
+If the user gave no address and no file, ask one short question ("What is the address of the client's website, or do you
+have a file with their look?") and stop: write nothing, and show no list of source types, no commands and no JSON for
+later. Add one line: the prototype can be built now with the neutral look (`/prototype:build`) and get the client's look
+later.
 
 - **The client's website**: only the client's own site. If the address looks like somebody else's (a competitor, a
   known product, a template shop), say so and ask before you open it; if it is not the client's, ask for theirs.
