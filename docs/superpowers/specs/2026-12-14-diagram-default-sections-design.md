@@ -7,9 +7,8 @@ sections" and "Suggested order of work", item 4). Where this document is more sp
 
 Stages 1 to 3 let the owner draw sourced diagrams on purpose, with `/diagram:draw`. Stage 4 makes diagrams a
 normal part of the analysis: the skills the owner uses every day draw their own diagram from the tables they
-already fill, with no extra step. The owner will use this on the FinTech case after the course meeting of
-2026-12-14 and attach the result to the course work (deadline 11.01.2027), so the diagrams must appear from
-ordinary work, not from a separate diagram session.
+already fill, with no extra step. The diagrams must appear from ordinary work, not from a separate diagram
+session.
 
 The rule from the plugin design stays: one place for each fact. A diagram reads the host artifact's tables;
 it never keeps a copy that can drift.

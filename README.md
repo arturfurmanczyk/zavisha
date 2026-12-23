@@ -2,9 +2,13 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.21.1 (consequence flags)
+## Status: 1.23.0 (prototype behind a password)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) lets `/prototype:share` publish a prototype behind a password on the user's own Cloudflare Pages account, check that nothing opens without the password, record the deployment and take it down. It was tested with a stand-in for Cloudflare, not with a real account, and the changed skill texts were not evaluated with a model yet. `diagram` moves only because it vendors the changed core.
+
+Version 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) adds `/prototype:debrief`: notes from a prototype demo become findings with quotes and screen pictures, checked by a script and handed over to the analyst skills. The new and changed skill texts were not evaluated with a model yet. `diagram` moves only because it vendors the changed core.
 
 Version 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) adds consequence flags and `/zavisha:flags`; see "Consequence flags" below. `diagram` and `prototype` move only because they vendor the changed core.
 
