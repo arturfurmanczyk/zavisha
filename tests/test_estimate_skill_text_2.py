@@ -29,7 +29,8 @@ def test_ac22_skills_name_their_commands() -> None:
     cost_case = _HELPERS._commands_named(COST_CASE.read_text(encoding="utf-8"))
     assert {"status", "cost-case", "rates status", "check", "export"} <= cost_case
     revise = _HELPERS._commands_named(REVISE.read_text(encoding="utf-8"))
-    assert {"status", "feedback add", "feedback set", "revise", "confirm", "changes", "totals", "check"} <= revise
+    assert {"status", "feedback add", "feedback set", "revise", "confirm", "changes", "totals", "check",
+            "rates set", "use-rates"} <= revise
 
 
 # AC-22
@@ -55,6 +56,7 @@ def test_ac22_skills_name_their_commands() -> None:
     "a draft may be exported",
     "marked as a draft",
     "only after a yes",
+    "--overwrite",
     "every time the workbook is made, name it as confidential",
     "never set `status: approved`",
 ])
@@ -76,6 +78,9 @@ def test_ac22_cost_case_states_the_rules(words: str) -> None:
     "a sent round is never edited, also not when the user asks for a small correction",
     "a new round is one command",
     "the difference in hours",
+    "has no earlier round: give its new totals and state no difference",
+    "pass through the model provider",
+    "never repeat a rate",
     "never set `status: approved`",
 ])
 def test_ac22_revise_states_the_rules(words: str) -> None:

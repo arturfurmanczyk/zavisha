@@ -20,6 +20,22 @@ def _plugin_names() -> list[str]:
     return [entry["name"] for entry in _marketplace()["plugins"]]
 
 
+def _install_list(path: Path) -> set[str]:
+    """The quoted names of the `$Plugins` list of a script, or of the install loop of a README."""
+    found = re.search(r"\$Plugins = @\(([^)]*)\)|foreach \(\$p in ([^)]*)\)", path.read_text(encoding="utf-8"))
+    assert found, f"{path.name} has no install list"
+    return set(re.findall(r"'([a-z-]+)'", found.group(1) or found.group(2)))
+
+
+# AC-24
+def test_ac_24_install_lists_hold_every_marketplace_plugin():
+    names = set(_plugin_names())
+    for path in SCRIPTS:
+        assert _install_list(path) == names, path.name
+    for path in READMES:  # diagrams are optional there and have a line of their own
+        assert _install_list(path) == names - {"diagram"}, path.name
+
+
 def _names_every_plugin(text: str, names: list[str]) -> bool:
     return all(re.search(rf"\b{re.escape(name)}\b", text) for name in names)
 
@@ -48,4 +64,3 @@ def test_ac_24_changelog_has_an_entry_for_the_marketplace_zavisha_version():
     assert "zavisha" in versions
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     assert f"## [{versions['zavisha']}]" in changelog
-    assert f"## [{versions['zavisha'] + 'x'}]" not in changelog

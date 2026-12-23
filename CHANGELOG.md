@@ -10,12 +10,12 @@ Cost estimates. The zavisha, analyst, architect, publish and privacy plugins and
 
 - The new `estimate` plugin 0.1.0: an effort estimate, an internal cost case for the decision maker and rounds after feedback, with Word and Excel files for sending. Hours are proposed by Zavisha with a reason and confirmed by a person; money computed from hourly rates never enters `knowledge/`.
 - Three skills: `/estimate:effort` splits the scope into work items with hours per role (each a low / likely / high range), other costs and coverage of every kind of work, in `knowledge/estimates/<slug>/estimate-rN.md`; `/estimate:cost-case` writes the decision document `cost-case-rN.md` from one round and exports `cost-case-rN.docx` and `estimate-rN.xlsx` to `exports/estimates/<slug>/`; `/estimate:revise` records feedback as `FB-` rows and opens the next round with a computed difference and a cause for each change.
-- Checks `estimate.confirmed`, `estimate.coverage`, `estimate.range`, `estimate.reason`, `estimate.totals`, `estimate.no-rates`, `estimate.frozen`, `estimate.changes` and `cost-case.source`, wired into the gate.
+- Checks `estimate.confirmed`, `estimate.coverage`, `estimate.range`, `estimate.reason`, `estimate.source`, `estimate.item-size`, `estimate.totals`, `estimate.no-rates`, `estimate.frozen`, `estimate.changes` and `cost-case.source`, wired into the gate.
 - Two ignored folders for projects: `.zavisha/estimate/` (holding `rates.yml`, with named and dated rate sets per role) and `exports/estimates/` (holding the Word and Excel files, the workbook being confidential because it holds rates). `/zavisha:init` and `/zavisha:upgrade` add them to the project's `.gitignore`.
 
 ### Changed
 
-- Approval refuses the two new artifact types when they are not ready: for an `estimate` and for a `cost-case` it runs `estimate.confirmed`, `estimate.totals`, `estimate.no-rates` and `cost-case.source` itself and refuses when one of them fails, whatever the gate report says. An estimate with rows still `proposed` and a cost case whose round is still a draft therefore cannot be approved.
+- Approval refuses the two new artifact types when they are not ready: for an `estimate` it runs `estimate.confirmed`, `estimate.range` and `estimate.totals`, for a `cost-case` `cost-case.source`, and for both `estimate.no-rates` and `estimate.frozen`, and refuses when one of them does not pass, whatever the gate report says. An estimate with rows still `proposed` and a cost case whose round is still a draft therefore cannot be approved.
 - Every plugin carries the changed core (the new estimate modules are vendored into each plugin's `lib/zavisha_core/`), so `diagram` and `prototype` move only for that reason.
 - `scripts/install.ps1` and `scripts/update.ps1` list the `estimate` plugin, as do both READMEs.
 

@@ -73,9 +73,13 @@ Edit `work-items`, `effort`, `other-costs`, `coverage` and `not-estimated` of th
 `/estimate:effort` does. A new or changed range is `proposed` with a reason, and `Confirmed` and `Confirmed by` are
 empty.
 
-A price or rate comes from a person or a source, otherwise `no data`. New rates go into a new named set, then:
+A price or rate comes from a person or a source, otherwise `no data`. New rates go into a new named set, never into the
+set an earlier round used, and in one of the two ways of `/estimate:effort`: the user types them into
+`.zavisha/estimate/rates.yml` (first check that `.gitignore` lists it, and do not open the file afterwards), or gives
+them in the conversation, after you said that they then pass through the model provider. Never repeat a rate. Then:
 
 ```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" rates set --set <set-name> --currency <CUR> --amounts net ROLE-001=<rate>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" use-rates --slug <slug> --set <set-name>
 ```
 
@@ -105,7 +109,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" check --slug <slug>
 Show the check output unchanged. Fix every `failed` and run the three again. Rows still `proposed` stay `unverified`.
 
 Then summarize: the difference in hours against the earlier round (low, likely, high), the causes, the feedback still
-open or rejected, and the rows still proposed. No money amounts.
+open or rejected, and the rows still proposed. A first round corrected in place has no earlier round: give its new
+totals and state no difference. No money amounts.
 
 ## Review for consequence flags
 

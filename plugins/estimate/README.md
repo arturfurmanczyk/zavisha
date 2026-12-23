@@ -19,7 +19,7 @@ Zavisha proposes hours for each work item, as a low / likely / high range with a
 | `exports/estimates/<slug>/cost-case-rN.docx` | The Word file for the sponsor or board. No rates. |
 | `exports/estimates/<slug>/estimate-rN.xlsx` | The Excel workbook for whoever checks the numbers, with live formulas (change an hour or a rate and the totals follow). It holds rates, so treat it as confidential. |
 
-The exported files are generated from the Markdown and are never edited back; new numbers are given in the conversation. A file made from a draft carries "DRAFT" in its name and on its first page or sheet. Without rates the estimate is complete in hours, and the exports say `no data` for money.
+The exported files are generated from the Markdown and are never edited back; new numbers are given in the conversation. A file made from a draft carries "DRAFT" (in Polish "ROBOCZE") in its name and on its first page or sheet. Without rates the estimate is complete in hours, and the exports say `no data` for money.
 
 `rates.yml` needs a backup. It is ignored by git on purpose, so it is not in the repository history; whoever keeps it keeps a copy outside the project. Without it, the amounts of old rounds remain only in the Word and Excel files already exported, and a colleague who has only the repository sees hours, not amounts.
 

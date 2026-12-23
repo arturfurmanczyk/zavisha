@@ -133,7 +133,7 @@ def test_ac21_rules_for_numbers(words: str) -> None:
 # AC-21
 @pytest.mark.parametrize("words", [
     "references/estimate-rules.md",
-    "/analyst:requirements-spec",
+    "no requirements file: stop and point to `/analyst:requirements-spec`",
     "list them in `inputs`",
     "currency: always ask",
     "net amounts, 3 years of running costs, 8 hours per day",
@@ -151,6 +151,10 @@ def test_ac21_rules_for_numbers(words: str) -> None:
     "approve all the numbers yourself",
     "first group is shown",
     "`no data`",
+    "add an open question",
+    "type them into the file",
+    "with exactly the rows of that answer",
+    "how many rows were confirmed as proposed",
     "/analyst:source-import",
     "on which day it was read",
     "only if the user wants money",
