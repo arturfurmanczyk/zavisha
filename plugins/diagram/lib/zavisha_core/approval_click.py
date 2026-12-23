@@ -80,7 +80,7 @@ class Click:
     # descriptions gets "" (so no exact description check can pass on it)
     descriptions: dict[str, str] = field(default_factory=dict, compare=False)
     asked_at: str | None = field(default=None, compare=False)  # timestamp of the question's record
-    notified: bool = field(default=False, compare=False)  # a background-task notification came after the click
+    notified: bool = field(default=False, compare=False)  # background work ended after the click
 
 
 def _tokens(command: str) -> list[tuple[str, str]] | None:
@@ -196,7 +196,8 @@ def _is_notification(record: dict) -> bool:
         text = message.get("content")
     origin = source.get("origin")
     return (isinstance(origin, dict) and origin.get("kind") == NOTIFICATION
-            and isinstance(text, str) and text.startswith(f"<{NOTIFICATION}>"))
+            and isinstance(text, str) and text.startswith(f"<{NOTIFICATION}>")
+            and text.rstrip().endswith(f"</{NOTIFICATION}>"))
 
 
 def latest_click(transcript: Path, skip_notifications: bool = False) -> Click | None:
@@ -232,6 +233,8 @@ def latest_click(transcript: Path, skip_notifications: bool = False) -> Click | 
                 return None  # a message the user typed while the agent was working
             continue
         if kind not in ("user", "assistant") or record.get("isMeta") is True:
+            if kind == "user" and record.get("origin") is not None:
+                notified = True  # e.g. the report of a finished subagent, which may have changed files
             continue
         message = record.get("message")
         if not isinstance(message, dict):
@@ -272,10 +275,10 @@ def latest_click(transcript: Path, skip_notifications: bool = False) -> Click | 
     return None
 
 
-def _changed_since(asked_at: object, target: Path, project_root: Path | None) -> str | None:
-    """Why the approved content may differ from what the user was asked about, or None. A knowledge file is judged
-    alone; any other file (a change record, a spec proposal) with its whole folder, which the approval covers.
-    The time of a folder counts too: it changes when a file in it is added or removed."""
+def changed_since(asked_at: object, paths: list[Path]) -> str | None:
+    """Why one of `paths` (a folder counts with everything in it) may differ from what the user was asked about, or
+    None. The time of a folder counts too: it changes when a file in it is added or removed. A write that keeps an
+    old file time is not seen."""
     try:
         asked = datetime.fromisoformat(asked_at) if isinstance(asked_at, str) else None
     except ValueError:
@@ -283,13 +286,21 @@ def _changed_since(asked_at: object, target: Path, project_root: Path | None) ->
     if asked is None or asked.tzinfo is None:
         return "the time of the question is unknown"
     try:
-        alone = project_root is not None and target.is_relative_to(Path(project_root).resolve() / "knowledge")
-        for path in [target] if alone else [target.parent, *target.parent.rglob("*")]:
-            if path.stat().st_mtime >= asked.timestamp():
-                return f"'{path.name}' changed after the question"
+        for top in paths:
+            for path in [top, *top.rglob("*")] if top.is_dir() else [top]:
+                if path.stat().st_mtime >= asked.timestamp():
+                    return f"'{path.name}' changed after the question"
     except OSError as exc:
         return f"the files could not be checked ({exc})"
     return None
+
+
+def _approved_paths(target: Path, project_root: Path) -> list[Path]:
+    """What an approval of `target` covers: a file of knowledge/ or of the project root alone, any other file (a
+    change record, a spec proposal) with its whole folder."""
+    project_root = Path(project_root).resolve()
+    alone = target.parent == project_root or target.is_relative_to(project_root / "knowledge")
+    return [target] if alone else [target.parent]
 
 
 def _resolve(raw: str, root: Path) -> str:
@@ -376,7 +387,7 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     if not any(_resolve(clicked[0], r) == target for r in (root, project_root) if r is not None):
         return GuardDecision(True, REASON_OTHER_FILE.format(clicked=clicked[0], line=line))
     if click.notified:  # the background task that ended may have changed what the user approved
-        changed = _changed_since(click.asked_at, Path(call.file).resolve(), project_root or root)
+        changed = changed_since(click.asked_at, _approved_paths(Path(call.file).resolve(), project_root or root))
         if changed:
             return GuardDecision(True, REASON_CHANGED.format(detail=changed, line=line))
     try:

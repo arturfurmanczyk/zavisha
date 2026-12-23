@@ -637,6 +637,8 @@ def test_notification_blocks_when_the_time_of_the_question_is_unknown(tmp_path, 
     notice_queued(origin={"kind": "human"}),
     notice_queued(origin=None),
     notice_queued(prompt="stop"),
+    notice_queued(prompt=NOTICE + "\nstop, do not approve"),
+    notice_turn(NOTICE + "\nstop, do not approve"),
     notice_queued(prompt=[{"type": "text", "text": NOTICE}]),
     notice_turn(origin={"kind": "human"}),
     notice_turn(origin=None),
@@ -662,3 +664,26 @@ def test_a_notification_cancels_by_default_for_other_callers(tmp_path):
     t = clicked_then(tmp_path, notice_queued())
     assert latest_click(t) is None
     assert latest_click(t, skip_notifications=True).notified
+
+
+def handback() -> dict:
+    """The report of a finished subagent, recorded as a meta user message."""
+    return {**meta("report"), "promptSource": "system", "origin": {"kind": "peer", "handback": True}}
+
+
+def test_subagent_report_after_click_needs_unchanged_files(tmp_path):
+    t = str(clicked_then(tmp_path, handback()))
+    root = aged_project(tmp_path, AFTER)
+    assert check(cmd(root), t, root).block
+    aged_project(tmp_path)
+    assert check(cmd(root), t, root).allow
+
+
+def test_file_in_the_project_root_is_judged_alone(tmp_path):
+    root = project(tmp_path)
+    (root / ".zavisha").mkdir()
+    (root / ".zavisha" / "config.yml").write_text("language: en\n", encoding="utf-8")
+    (root / "SPEC.md").write_text("x\n", encoding="utf-8")
+    os.utime(root / "SPEC.md", (BEFORE, BEFORE))
+    t = str(clicked_then(tmp_path, notice_queued(), label="Approve SPEC.md"))
+    assert check(cmd(root, "SPEC.md"), t, root).allow

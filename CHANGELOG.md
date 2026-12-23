@@ -8,7 +8,7 @@ Click check fix. The zavisha, analyst, architect, publish and privacy plugins an
 
 ### Fixed
 
-- A background task that ends after the user's click no longer cancels the click in `/zavisha:flags`. In `/zavisha:approve` the click still counts when the file (for a change, its whole folder) has not changed since the question; otherwise the guard says what changed and the question is asked again. A message typed by the user, a newer question or a file edit cancels the click as before, and a merge click is still cancelled by such a notification.
+- A background task that ends after the user's click no longer cancels the click in `/zavisha:flags` and `/zavisha:approve`, as long as nothing the click covers has changed since the question: the flag register (and the files that may define a requirement cited as evidence), or the approved file (for a change, its whole folder). Otherwise the guard says what changed and the question is asked again. The same check now runs after the report of a finished subagent, which was not checked before. A message typed by the user, a newer question or a file edit cancels the click as before, and a merge click is still cancelled by such a notification.
 
 ## [1.21.0]
 
