@@ -219,6 +219,11 @@ terms:
   estimate.change_scope: Zmiana sumy z powodu zakresu
   estimate.change_rates: Zmiana sumy z powodu stawek
   estimate.change_total: Zmiana sumy
+  estimate.docx.title: Uzasadnienie kosztów
+  estimate.docx.draft: WERSJA ROBOCZA, niezatwierdzona
+  estimate.docx.status_line: "Runda {round}, data {date}, wersja {version}, status {status}."
+  estimate.docx.status_draft: szkic
+  estimate.docx.status_approved: zatwierdzony
   estimate.xlsx.sheet_summary: Podsumowanie
   estimate.xlsx.sheet_hours: Godziny
   estimate.xlsx.sheet_costs: Inne koszty

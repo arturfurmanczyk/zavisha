@@ -97,6 +97,12 @@ EN_TERMS: dict[str, str] = {
     "estimate.change_scope": "Change of the total from scope",
     "estimate.change_rates": "Change of the total from rates",
     "estimate.change_total": "Change of the total",
+    # the Word file of a cost case; `{round}`, `{date}`, `{version}`, `{status}` are filled in
+    "estimate.docx.title": "Cost case",
+    "estimate.docx.draft": "DRAFT, not approved",
+    "estimate.docx.status_line": "Round {round}, date {date}, version {version}, status {status}.",
+    "estimate.docx.status_draft": "draft",
+    "estimate.docx.status_approved": "approved",
     # the Excel workbook of an estimate; sheet titles have at most 31 characters
     "estimate.xlsx.sheet_summary": "Summary",
     "estimate.xlsx.sheet_hours": "Hours",
