@@ -25,7 +25,9 @@ GATE_PATHS = ("short", "full")
 NOT_B1_PREFIXES = ("b2.", "gate.")  # every other row of a gate report comes from B1
 # B1 rows whose `unverified` is advice, not a missing verdict: `diagram.section-current` warns under
 # `diagrams.sections: suggested` (under `required` it is `failed` and counts as any failed row)
-ADVISORY_B1_IDS = ("diagram.section-current",)
+# and the consequence flag rows `flags.open`, `flags.coverage`, `flags.way`, `flags.unassigned` (approval reads the
+# live register itself and reports them as `approval.flags`); `flags.register` is not advisory
+ADVISORY_B1_IDS = ("diagram.section-current", "flags.open", "flags.coverage", "flags.way", "flags.unassigned")
 
 LOG_TITLE = "# Knowledge log"
 LOG_HEADER = "| Date | Action | File | By | Commit | Note |"
@@ -220,6 +222,50 @@ def approve(path: Path, approver: str, note: str, now: datetime, log_path: Path)
     return out + [r for r in extra if r.check_id == "approval.signals"]  # gate notes only describe an approval
 
 
+def _flag_rows(root: Path, path: Path) -> tuple[list[CheckResult], bool]:
+    """(rows of the live flag register that concern `path`, whether `path` belongs to a change)."""
+    from . import flag_checks
+    folder = flag_checks.change_dir_of(root, path)
+    if folder is None:
+        return flag_checks.check_artifact_flags(root, path), False
+    rows = flag_checks.check_change(root, path)
+    open_row = next((r for r in rows if r.check_id == "flags.open"), None)
+    if open_row is not None and open_row.status is not CheckStatus.SKIPPED:
+        rows = rows + [r for r in flag_checks.check_register(root) if r.status is CheckStatus.FAILED]
+    return rows, True
+
+
+def _flags_row(root: Path, path: Path) -> CheckResult | None:
+    """The `approval.flags` row for `path`, None when the register holds no problem. `failed` means refuse."""
+    try:
+        rows, is_change = _flag_rows(root, path)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        rows = [CheckResult("flags.register", CheckStatus.ERROR, str(exc), None)]
+        is_change = _rel(path, root)[0].split("/")[0] != "knowledge"  # fail closed for anything that may be a change
+    bad = [r for r in rows if r.status in (CheckStatus.UNVERIFIED, CheckStatus.FAILED, CheckStatus.ERROR)]
+    if not bad:
+        return None
+    parts = [f"{r.check_id}: {r.message}" for r in bad]
+    message = "; ".join(parts)
+    if any(r.check_id == "flags.register" and r.status is CheckStatus.ERROR for r in bad):
+        message = "cannot read the register; " + message
+    blocking = any((r.check_id in ("flags.open", "flags.coverage") and r.status is CheckStatus.UNVERIFIED)
+                   or (r.check_id == "flags.register" and r.status in (CheckStatus.ERROR, CheckStatus.FAILED))
+                   for r in bad)
+    gate, config_note = "warn", ""
+    try:
+        from .config import load_config
+        gate = load_config(root).flags_gate
+    except (ValueError, OSError, UnicodeDecodeError) as exc:  # ConfigError is a ValueError
+        gate = "block"
+        config_note = f" (cannot read .zavisha/config.yml: {exc})"
+    if gate == "block" and is_change and blocking:
+        return CheckResult("approval.flags", CheckStatus.FAILED,
+                           f"flags.gate: block{config_note}; open consequence flags stop the approval: {message}. "
+                           f"Nothing written", path.as_posix())
+    return CheckResult("approval.flags", CheckStatus.UNVERIFIED, message + config_note, path.as_posix())
+
+
 def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[CheckResult]:
     try:
         raw_bytes = path.read_bytes()  # read once: everything below is judged and written from these bytes
@@ -232,6 +278,9 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
         return [parsed]
     if parsed.meta.get("artifact") == "diagram-sketch":
         return _fail("approval.sketch", "a sketch cannot be approved; turn it into a sourced diagram first", path)
+    if parsed.meta.get("artifact") == "flags":
+        return _fail("approval.flags-register",
+                     "the flag register is not approved; its decisions are the human's word", path)
     if parsed.meta.get("artifact") == "diagram":
         from .diagram_spec import _capped, sketch_sourced_rows  # imported late, like gates.py
         rows = sketch_sourced_rows(parsed)
@@ -257,6 +306,12 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
 
     rel, outside = _rel(path, root)
     where = {"path": rel, **({"outside_root": True} if outside else {})}
+
+    flags_row = None if outside else _flags_row(root, path)
+    if flags_row is not None:
+        if flags_row.status is CheckStatus.FAILED:
+            return [flags_row]
+        extra.append(flags_row)
 
     pending: list[tuple[str, dict]] = []
     state, text, critical = _gate_state(root, rel, outside, raw_bytes)

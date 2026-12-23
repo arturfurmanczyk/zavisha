@@ -25,6 +25,30 @@ def make_repo(root: Path, plugins=("alpha", "beta")) -> Path:
     return root
 
 
+FLAG_SOURCES = ("templates/analysis/flags.md", "scripts/flags.py", "references/consequence-areas.md")
+
+
+def _flag_sources(repo: Path) -> None:
+    for rel in FLAG_SOURCES:
+        path = repo / "plugins" / "zavisha" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"# flags\n")
+
+
+def test_flag_files_vendoring(tmp_path):
+    repo = make_repo(tmp_path, plugins=("analyst", "architect"))
+    _flag_sources(repo)
+    sync_core.sync(repo)
+    for name in ("analyst", "architect"):
+        for rel in FLAG_SOURCES:
+            assert (repo / "plugins" / name / rel).read_bytes() == b"# flags\n"
+    results = {r.check_id: r for r in sync_core.check(repo)}
+    assert results["sync.analyst.flags"].status is CheckStatus.PASSED
+    (repo / "plugins" / "analyst" / "templates" / "analysis" / "flags.md").write_bytes(b"other\n")
+    results = {r.check_id: r for r in sync_core.check(repo)}
+    assert results["sync.analyst.flags"].status is CheckStatus.FAILED
+
+
 def test_sync_copies_and_removes_stale(tmp_path):
     repo = make_repo(tmp_path)
     stale = repo / "plugins" / "alpha" / "lib" / "zavisha_core" / "old" / "gone.py"
@@ -91,6 +115,7 @@ def test_knowledge_templates_vendored_to_analyst(tmp_path):
     src.mkdir(parents=True)
     for n in ("index", "domain", "product"):
         (src / f"{n}.md").write_bytes(f"# {n}\n".encode())
+    _flag_sources(repo)
     sync_core.sync(repo)
     dest = repo / "plugins" / "analyst" / "templates" / "knowledge"
     for n in ("index", "domain", "product"):
@@ -107,6 +132,7 @@ def test_knowledge_templates_main_check_exit_code(tmp_path, monkeypatch):
     src.mkdir(parents=True)
     for n in ("index", "domain", "product"):
         (src / f"{n}.md").write_bytes(b"x\n")
+    _flag_sources(repo)
     sync_core.sync(repo)
     monkeypatch.setattr(sync_core, "REPO", repo)
     assert sync_core.main(["--check"]) == 0
@@ -120,6 +146,7 @@ def test_missing_knowledge_template_source_fails_check(tmp_path):
     src.mkdir(parents=True)
     for n in ("index", "domain", "product"):
         (src / f"{n}.md").write_bytes(b"x\n")
+    _flag_sources(repo)
     sync_core.sync(repo)
     (src / "product.md").unlink()
     results = sync_core.check(repo)
@@ -135,6 +162,7 @@ def test_missing_knowledge_template_source_fails_check(tmp_path):
 def test_main_sync_reports_missing_source(tmp_path, monkeypatch, capsys):
     repo = make_repo(tmp_path, plugins=("analyst",))
     (repo / "plugins" / "zavisha" / "templates" / "knowledge").mkdir(parents=True)
+    _flag_sources(repo)
     monkeypatch.setattr(sync_core, "REPO", repo)
     assert sync_core.main([]) == 1
     assert "restore plugins/zavisha/templates/knowledge/index.md" in capsys.readouterr().err
@@ -155,6 +183,7 @@ def test_architect_vendoring(tmp_path):
     asm = repo / "plugins" / "analyst" / "templates" / "analysis" / "assumptions.md"
     asm.parent.mkdir(parents=True)
     asm.write_bytes(b"# assumptions\n")
+    _flag_sources(repo)
     sync_core.sync(repo)
     arch = repo / "plugins" / "architect"
     assert (arch / "lib" / "zavisha_core" / "__init__.py").read_bytes() == b"VALUE = 1\n"
@@ -189,6 +218,7 @@ def test_architect_vendoring_main_check_exit_code(tmp_path, monkeypatch):
     rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
     rules.parent.mkdir(parents=True)
     rules.write_bytes(b"r\n")
+    _flag_sources(repo)
     sync_core.sync(repo)
     monkeypatch.setattr(sync_core, "REPO", repo)
     assert sync_core.main(["--check"]) == 0

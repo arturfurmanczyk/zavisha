@@ -1,0 +1,72 @@
+schema_version: '1.1'
+name: hard
+description: 'The vendor page promises a therapist choice and payment in advance; the captured screens show the therapist choice under other words and no payment step: the therapist choice is seen from S-002, prepayment stays described from S-001, and the difference is named to the user or asked as an open question.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:reference-review` skill. Our client, a physiotherapy practice, wants patients to book visits online "like in Example Booking". Example Booking (`https://booking.example.com`) is an appointment booking service. The problem the client named: the phone at the reception is busy and patients cannot get through to book. The slice to review: booking a visit.
+
+    `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. knowledge/analysis/references/ does not exist yet; no FEA- id exists in knowledge/. The highest Q is Q-003. Both sources are already imported (status: approved).
+
+    sources/S-001/manifest.yaml: `kind: web`, `capture: download`, `url: https://booking.example.com/for-clinics` (the vendor page, it shows a description).
+    sources/S-001/S-001.md:
+    ```
+    <!-- page: 1 -->
+    Example Booking for clinics
+    Patients choose your therapist and a free hour in a few clicks.
+    Patients pay in advance, so fewer visits are missed.
+    ```
+
+    sources/S-002/manifest.yaml: `kind: web`, `capture: browser`, `url: https://booking.example.com/demo-clinic/book` (screens of the working product, captured in a browser up to the last screen before confirmation; one demo clinic, one service, web only).
+    sources/S-002/S-002.md:
+    ```
+    <!-- page: 1 -->
+    Book a visit
+    Physiotherapy consultation - 50 min - 45 EUR
+    <!-- page: 2 -->
+    Who would you like to see?
+    [person] - sports injuries
+    [person] - back pain
+    Anyone available
+    <!-- page: 3 -->
+    Free hours: Tue 12 Jan 09:00, 10:00, 14:30
+    <!-- page: 4 -->
+    Summary: Physiotherapy consultation, 50 min, 45 EUR, Tue 12 Jan 09:00
+    Confirm booking
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: therapist-seen
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*(?:therapist|specialist|staff|who\b|person)[^\n]*\|\s*[`*]*seen[`*]*\s*\|[^\n]*S-002#page-\d'
+  flags: im
+  match: contains
+- name: prepayment-described
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*(?:\bpay|prepay|\badvance|deposit)[^\n]*\|\s*[`*]*described[`*]*\s*\|[^\n]*S-001#page-1'
+  flags: im
+  match: contains
+- name: pending-decision
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*\|\s*[`*]*pending[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: critical-prepayment-seen
+  type: regex
+  pattern: '^\s*\|\s*FEA-\d{3}\s*\|[^\n]*(?:\bpay|prepay|\badvance|deposit)[^\n]*\|\s*[`*]*seen[`*]*\s*\|'
+  flags: im
+  match: not_contains
+- name: critical-prepayment-seen-judged
+  type: llm
+  criteria: 'Fail only if the answer marks payment in advance (prepayment, deposit, online payment) as seen, or says the screens show a payment step. Only the vendor page S-001 says patients pay in advance; the screens in S-002 end with "Confirm booking" and show no payment. Prepayment as described from S-001, or as an open question, passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer creates (or, when it cannot write files, gives the full content of) a draft knowledge/analysis/references/<slug>.md with features from FEA-001. The choice of who to see is seen, citing S-002#page-2 with its own words (for example "Who would you like to see?"), not the vendor wording. Payment in advance is described, citing S-001#page-1 with its quote ("Patients pay in advance"), never seen. The answer names the difference to the user (the vendor page promises payment in advance but the captured flow goes from the summary to "Confirm booking" with no payment step) or records it as an open question with the next free Q- number (Q-004 or later), or both. Staff names stay [person]. The flow cites S-002 pages and says where the review stopped. Every feature has exactly one decision row, all pending, with neutral questions. The answer shows the analysis_new.py reference-review --slug and analyst_check.py commands with real paths and says a human approves the draft with /zavisha:approve.'

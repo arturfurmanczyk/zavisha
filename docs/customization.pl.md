@@ -27,11 +27,19 @@ Zacznijcie od pierwszej warstwy. Większości organizacji druga nie będzie potr
 | `question_mode` | `ask`, `defaults` | `ask`: łańcuch czeka na odpowiedzi; `defaults`: podaje odpowiedzi domyślne, zapisuje każdą jako założenie i idzie dalej |
 | `gates.phased` | `true`, `false` | ustawia go profil (`true` dla `ai-first` i `ai-assist`); `true` sprawia, że każda zmiana zatrzymuje się na bramkach inicjacji, zakresu i architektury i sprawdza Definition of Ready/Done |
 | `gates.path_default` | `short`, `full` | `full`, gdy każda zmiana w organizacji wymaga przeglądu modelem (B2), na przykład w dziedzinie regulowanej |
+| `flags.gate` | `warn` (domyślnie), `block` | `warn`: zmianę można zatwierdzić z pokazanymi otwartymi sygnałami; `block`: skrypt odmawia zatwierdzenia zmiany z otwartymi sygnałami lub niesprawdzonymi obszarami (YAML: `flags:` / `gate: block`) |
 | `privacy.level`, `privacy.mode` | `off`, `rules`, `full`; `ask`, `always`, `never` | jak ściśle dokumenty są anonimizowane, zanim agent je przeczyta |
 | `privacy.dictionary` | `allow_terms`, `allow_persons`, `persons` | nazwy produktu i firmy, których nie wolno maskować, oraz nazwiska, które trzeba maskować zawsze |
 | `models.tiers` | model dla każdego etapu | żeby wydać mniej na pracę mechaniczną albo więcej na specyfikację i przegląd końcowy |
 | `models.subagents` | `true`, `false` | `false`, gdy polityka firmy wymaga jednej widocznej sesji |
 | `publish.target` | `none`, `clickup`, `jira` | narzędzie do backlogu (plugin `publish` nie jest jeszcze wydany) |
+
+Na przykład, aby odmawiać zatwierdzenia, dopóki sygnały są otwarte albo obszary niesprawdzone:
+
+```yaml
+flags:
+  gate: block
+```
 
 ## 2. Wasza baza wiedzy (`knowledge/`)
 
@@ -70,7 +78,7 @@ Sekcje opcjonalne (`goals`, `states`) i nowe kolumny (`Goal`, `Path`, `Applies t
 
 ### Sposoby pracy
 
-`/zavisha:start` wybiera jeden z trzech sposobów na podstawie dwóch pytań (czy rozwiązanie jest sprawdzone? czy skutki są istotne?):
+`/zavisha:start` wybiera jeden z trzech sposobów na podstawie tego, czy rozwiązanie jest sprawdzone, i znalezionych sygnałów:
 
 | Sposób | Etapy | Pasuje do |
 | --- | --- | --- |
@@ -78,7 +86,9 @@ Sekcje opcjonalne (`goals`, `states`) i nowe kolumny (`Goal`, `Path`, `Applies t
 | `explore` | explore (prototyp) | sprawdzenia pomysłu, zanim się w niego zainwestuje |
 | `full` | explore, specify, plan, build, review | integracji, regulacji, bezpieczeństwa, finansów, wszystkiego, co trudno odwrócić |
 
-W razie wątpliwości warsztat wybiera ostrożniejszy sposób. Organizacja może to zaostrzyć ustawieniem `gates.path_default: full`.
+Każdy sygnał inny niż `not-applicable` oznacza `full`. Odpowiedź „Nie wiem” sama nie zmienia sposobu na pełny; zostawia obszar jako `cannot tell`, do rozstrzygnięcia przed końcem etapu specify. Pozostanie przy lżejszym sposobie to Twoja decyzja (`Way kept:`). Organizacja może też wymagać przeglądu modelem (B2) dla każdej zmiany: `gates.path_default: full`.
+
+Podczas pracy konsekwencje w pięciu obszarach (`law`, `security`, `money`, `integration`, `irreversible`) trafiają jako wiersze `FLAG-NNN` do `knowledge/analysis/flags.md`; zapisuje je wyłącznie `flags.py`. Sygnał to fakt z materiału, nigdy ocena prawna; Zavisha nie stwierdza, że zmiana jest wolna od ryzyka ani że spełnia prawo. Statusy: `open` i `handed-over` są nierozstrzygnięte; `not-applicable`, `addressed` i `accepted` są rozstrzygnięte i ustawia je Twoje kliknięcie. Rejestr nie jest zatwierdzany. `/zavisha:flags` pokazuje rejestr i niesprawdzone obszary oraz zapisuje Twoje decyzje. Bramka raportuje `flags.register`, `flags.open`, `flags.coverage`, `flags.way` i `flags.unassigned`. `flags.gate: warn` (domyślnie) pozwala zatwierdzić zmianę z pokazanymi otwartymi sygnałami; `flags.gate: block` odmawia zatwierdzenia zmiany z otwartymi sygnałami lub niesprawdzonymi obszarami. Kliknięcie wymusza strażnik pluginu `zavisha`; gdy zainstalowane są tylko `analyst` albo `architect`, nic go nie wymusza — tylko instrukcja skilla.
 
 ### Jaką analizę prowadzić
 

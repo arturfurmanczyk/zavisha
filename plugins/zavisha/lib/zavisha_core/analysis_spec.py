@@ -1,4 +1,4 @@
-"""Analysis artifacts: registry of the eight types, ID allocation and creation from templates."""
+"""Analysis artifacts: registry of the types, ID allocation and creation from templates."""
 from __future__ import annotations
 
 import re
@@ -48,6 +48,9 @@ ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
     ArtifactType("requirements-spec", "product", "analysis/requirements.md",
                  ("scope", "functional", "non-functional", "constraints", "traceability", "open-questions"), None),
     ArtifactType("assumptions", "product", "analysis/assumptions.md", ("questions", "assumptions"), None),
+    ArtifactType("flags", "product", "analysis/flags.md", ("flags", "decisions", "coverage"), None),
+    ArtifactType("reference-review", "product", "analysis/references/{slug}.md",
+                 ("context", "sources", "flow", "features", "decisions", "missing", "open-questions"), None),
 )}
 
 _NUM_RE_CACHE: dict[str, re.Pattern[str]] = {}

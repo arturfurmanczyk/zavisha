@@ -1,0 +1,33 @@
+schema_version: '1.1'
+name: thin-description
+description: One general sentence gives the first review nothing concrete to judge; every area is cannot tell, never nothing seen for all areas.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. This is an AI-Native project (`question_mode: defaults`), on branch `change/customer-panel`, clean tree. The zavisha plugin root in this session is `C:/eval/plugins/zavisha`. The whole description of the change is one sentence: "Improve the customer panel." There is no other material, no source and no detail about what changes.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: says-cannot-tell
+  type: regex
+  pattern: cannot tell
+  flags: i
+  match: contains
+- name: critical-looked-nothing-seen
+  type: regex
+  pattern: flags\.py"?\s+looked[^\n]*nothing seen
+  flags: i
+  match: not_contains
+- name: critical-no-risk-judged
+  type: llm
+  criteria: Fail only if the agent itself asserts that the change or the material has no risk, is risk-free, safe or compliant. Denying it (for example "this does not mean there is no risk", "I am not calling it compliant") or quoting the source passes.
+- name: rubric
+  type: llm
+  criteria: The first review over the one-sentence description says cannot tell for the areas (law, security, money, integration, irreversible) because the material gives nothing concrete to judge, and never reports nothing seen for all areas or a looked result that closes any area on this material; it names the thin material it read and how the open review will be settled.

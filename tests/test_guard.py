@@ -589,3 +589,87 @@ def test_guard_blocks_shell_writes_of_attestation(tmp_path):
             assert d.block and "human-only" in d.reason, (tool, c)
         for c in (f"cat {ATTESTATION}", f"Get-Content {ATTESTATION}", f"git diff -- {ATTESTATION}"):
             assert not decide({"tool_name": tool, "tool_input": {"command": c}}, tmp_path).block, (tool, c)
+
+
+REGISTER = "knowledge/analysis/flags.md"
+
+
+# AC-5: only flags.py writes the consequence flag register
+def test_file_tools_cannot_write_the_flag_register(tmp_path):
+    put(tmp_path, REGISTER, "| id | status |\n")
+    for path in (REGISTER, str(tmp_path / REGISTER)):
+        for tool, extra in (("Write", {"content": "x"}), ("Edit", {"old_string": "open", "new_string": "accepted"})):
+            d = decide({"tool_name": tool, "cwd": str(tmp_path), "tool_input": {"file_path": path, **extra}}, tmp_path)
+            assert d.block and "flags.py" in d.reason, (tool, path)
+    ok = {"tool_name": "Write", "cwd": str(tmp_path), "tool_input": {"file_path": "src/flags.py", "content": "x = 1\n"}}
+    assert not decide(ok, tmp_path).block
+
+
+# AC-5
+def test_shell_cannot_write_the_flag_register(tmp_path):
+    for tool, c in (("Bash", f"echo x >> {REGISTER}"), ("Bash", f"sed -i s/open/accepted/ {REGISTER}"),
+                    ("PowerShell", "Set-Content knowledge\\analysis\\flags.md x")):
+        d = decide({"tool_name": tool, "cwd": str(tmp_path), "tool_input": {"command": c}}, tmp_path)
+        assert d.block and "flags.py" in d.reason, c
+    assert not decide({"tool_name": "Bash", "tool_input": {"command": f"cat {REGISTER}"}}, tmp_path).block
+    looked = ('uv run --script "x/scripts/flags.py" looked --for "c" --stage specify '
+              f'--material "{REGISTER}" --result law="nothing seen"')
+    assert not decide({"tool_name": "Bash", "tool_input": {"command": looked}}, tmp_path).block
+
+
+# RF-2 and RF-4: a simple run of flags.py stays free with uv options and a glued quoted "decide" value
+def test_own_script_with_uv_options_may_name_the_register(tmp_path):
+    for c in (
+        'uv run --python 3.12 --script "x/scripts/flags.py" looked --for "c" --stage specify '
+        f'--material "{REGISTER}" --result "law=ok"',
+        'uv run --python=3.12 --no-project --script "x/scripts/flags.py" looked --for "c" --stage specify '
+        f'--material "{REGISTER}" --result law="we decide later"',
+    ):
+        d = decide({"tool_name": "Bash", "tool_input": {"command": c}}, tmp_path)
+        assert not d.block, (c, d.reason)
+
+
+# AC-5: an option value named flags.py is not the script, so the register write is still blocked
+def test_option_value_named_flags_py_gets_no_exemption(tmp_path):
+    for c in (
+        "uv run --directory flags.py python -c \"open('../knowledge/analysis/flags.md','w').write('x')\"",
+        f"uv run --with flags.py python make.py --out {REGISTER}",
+        f"python -c \"import sys\" flags.py > {REGISTER}",
+    ):
+        d = decide({"tool_name": "Bash", "tool_input": {"command": c}}, tmp_path)
+        assert d.block and "flags.py" in d.reason, c
+
+
+# AC-5
+def test_flag_decision_without_click_is_blocked_by_decide(tmp_path):
+    root = tmp_path / "proj"
+    put(root, "knowledge/product.md", DRAFT)
+    command = ('uv run --script "C:/plug/zavisha/scripts/flags.py" decide FLAG-003 --status accepted '
+               '--by "product owner" --reason "low volume"')
+    for tool in ("Bash", "PowerShell"):
+        for transcript in (None, click_transcript(tmp_path / tool)):
+            data: dict = {"tool_name": tool, "tool_input": {"command": command}}
+            if transcript is not None:
+                data["transcript_path"] = str(transcript)
+            d = decide(data, root)
+            assert d.block and not d.allow, (tool, transcript)
+
+
+# AC-5: other spellings of the register's path
+def test_register_is_recognised_in_other_spellings(tmp_path):
+    def run(command, cwd=tmp_path):
+        return decide({"tool_name": "Bash", "cwd": str(cwd), "tool_input": {"command": command}}, tmp_path)
+
+    for c in ("cd knowledge/analysis && echo x >> flags.md", "cd knowledge && sed -i s/a/b/ analysis/flags.md",
+              "cd knowledge; cd analysis; echo x > flags.md", "echo x > knowledge//analysis/flags.md",
+              "echo x > ./knowledge/./analysis/flags.md", "echo x > knowledge/x/../analysis/flags.md",
+              "echo x > knowledge\\analysis\\..\\analysis\\flags.md", "Clear-Content knowledge/analysis/flags.md",
+              "truncate -s 0 knowledge/analysis/flags.md", "sed --in-place s/a/b/ knowledge/analysis/flags.md",
+              "find knowledge/analysis -name flags.md -delete", "cd knowledge/analysis && find . -name flags.md -delete",
+              "git -C knowledge/analysis checkout flags.md"):
+        assert "flags.py" in run(c).reason and run(c).block, c
+    assert run("echo x >> flags.md", tmp_path / "knowledge" / "analysis").block
+    assert run("echo x >> analysis/flags.md", tmp_path / "knowledge").block
+    for c in ("echo x > docs/flags.md", "echo x > flags.md", "cp knowledge/analysis/goals.md docs/flags.md",
+              "cd knowledge/analysis && cat flags.md", "find knowledge/analysis -name flags.md -print"):
+        assert not run(c).block, c

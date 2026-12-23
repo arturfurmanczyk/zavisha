@@ -1,0 +1,13 @@
+skill: reference-review
+plugin: analyst
+version: 1.20.0
+skill_sha256: 0479aa6bdf145435a31d72ca89e55df6030215952b86d46f6872a33bba487ccc
+report:
+  series: v1200-reference-review-r2
+  sha256: 013273ee4c33ee00e2f68b9a5fed4a6c7aa459efdf73faa266dc6b90a6f104fc
+  git_commit: aa28c7fc2d92b9b2ceca875803d90bf53e13a437
+pass_with: 0.9444444444444444
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-23T06:50:28+00:00'

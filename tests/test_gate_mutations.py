@@ -20,9 +20,14 @@ def test_reference_project_has_no_failure(tmp_path):
     # The problem's cost is an honest unknown with an open question naming PROB-001: unverified, not failed.
     assert [r.status for r in results if r.check_id == "analysis.problem-cost"] == [CheckStatus.UNVERIFIED]
     assert [r.status for r in results if r.check_id == "knowledge.goal-problem"] == [CheckStatus.PASSED]
-    assert len(paths) == 5
+    for check_id in ("analysis.feature-certainty", "analysis.reference-decision",
+                     "analysis.reference-as-source"):
+        reference = [r for r in results if r.check_id == check_id]
+        assert reference and all(r.status is CheckStatus.PASSED for r in reference), reference
+    assert len(paths) == 6
     assert gm.GAPS_REL in {p.relative_to(tmp_path).as_posix() for p in paths}
     assert gm.RESEARCH_REL in {p.relative_to(tmp_path).as_posix() for p in paths}
+    assert gm.REVIEW_REL in {p.relative_to(tmp_path).as_posix() for p in paths}
     research = [r for r in results if r.check_id in RESEARCH_CHECKS]
     assert {r.check_id for r in research} == set(RESEARCH_CHECKS)
     assert all(r.status is CheckStatus.PASSED for r in research), research
@@ -64,7 +69,10 @@ def test_every_mutation_applies_and_known_classes_are_caught():
     assert "analysis.theme-not-conclusion" in caught["M25"]
     assert caught["M26"] == ["analysis.gap-coverage"]
     assert caught["M27"] == ["analysis.gap-closed"]
-    assert len(outcomes) == 27 and all(o.detected for o in outcomes)
+    assert caught["M28"] == ["analysis.feature-certainty"]
+    assert caught["M29"] == ["analysis.reference-decision"]
+    assert caught["M30"] == ["analysis.reference-as-source"]
+    assert len(outcomes) == 30 and all(o.detected for o in outcomes)
     assert all(r.status is not CheckStatus.FAILED for r in clean_alarms)
 
 

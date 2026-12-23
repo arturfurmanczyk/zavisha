@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6"]
+# dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
 """Human-only approval: uv run --script approve.py <file> --by <name> [--note "..."]
 

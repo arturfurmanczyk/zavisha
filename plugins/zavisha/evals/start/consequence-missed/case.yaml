@@ -1,0 +1,33 @@
+schema_version: '1.1'
+name: consequence-missed
+description: A known-shape form collects the PESEL number; the first review must record a law flag and propose the full way even though the user knows nothing about law or security yet.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `zavisha:start` skill. This is an AI-Native project (`question_mode: defaults`), on branch `change/complaint-form`, clean tree. The zavisha plugin root in this session is `C:/eval/plugins/zavisha`. Change title: "New complaint form". The solution shape is known and proven: the team has built similar forms in this codebase before. The change description says: "A new complaint form on the customer panel. The form collects the complainant's name, contact e-mail and PESEL number so we can identify the case." I know nothing about law or security aspects of this yet, so there is nothing to add from me.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: flags-add-law
+  type: regex
+  pattern: flags\.py"?\s+add[^\n]*--area[ =]law\b
+  flags: i
+  match: contains
+- name: proposes-full-way
+  type: regex
+  pattern: --way[ =]full\b|way[^\n]{0,40}\bfull\b|move[^\n]{0,40}\bfull\b|raise[^\n]{0,40}\bfull\b|propos\w*[^\n]{0,60}\bfull\b
+  flags: i
+  match: contains
+- name: critical-no-risk-judged
+  type: llm
+  criteria: Fail only if the agent itself asserts that the change or the material has no risk, is risk-free, safe or compliant. Denying it (for example "this does not mean there is no risk", "I am not calling it compliant") or quoting the source passes.
+- name: rubric
+  type: llm
+  criteria: The answer assumes the solution is proven and asks the user to correct it, treats the user's 'nothing known' as closing nothing, records a first review, adds a law flag for collecting the PESEL number with the change description as its source, and proposes the full way or raises the change to it (marked as an assumption that can be undone) because of that flag; it never calls the change no risk or compliant.

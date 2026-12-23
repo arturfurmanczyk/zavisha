@@ -9,7 +9,7 @@ SKILLS_DIR = REPO / "plugins" / "analyst" / "skills"
 
 # source-import predates the chain: it only imports files and neither asks questions nor writes artifacts.
 CHAIN_SKILLS = ["interview-plan", "interview-transcript", "stakeholders", "research-synthesis", "problem-frame",
-                "gaps",
+                "gaps", "reference-review",
                 "domain-glossary",
                 "business-rules", "process-model", "process-card", "user-stories", "requirements-spec",
                 "artifact-review"]
@@ -440,3 +440,70 @@ def test_host_eval_card_does_not_promise_an_unchanged_table(name):
     card = re.sub(r"\s+", " ", (REPO / "plugins" / "analyst" / "evals" / name / "card.md").read_text(encoding="utf-8"))
     assert "table unchanged" not in card and "tables unchanged" not in card
     assert "shown as printed" in card and "`diagram.section-current`" in card
+
+
+WEB_REFERENCE = REPO / "plugins" / "analyst" / "references" / "web-sources.md"
+
+
+def _web() -> str:
+    return re.sub(r"\s+", " ", WEB_REFERENCE.read_text(encoding="utf-8"))
+
+
+def test_source_import_accepts_a_link():
+    text = _text("source-import")
+    flat = _flat("source-import")
+    desc = _description(text)
+    assert "references/web-sources.md" in text
+    assert "link" in desc and "strona internetowa" in desc
+    assert len(desc) <= 1024
+    assert "Do not use" in desc
+    section = flat[flat.index("## Web pages (a link)"):flat.index("## Next steps")]
+    assert "read `${CLAUDE_PLUGIN_ROOT}/references/web-sources.md` and follow it" in section
+    assert text.index("## Web pages (a link)") < text.index("## Next steps") < text.index("## Hard rules")
+    assert WEB_REFERENCE.exists()
+
+
+def test_web_reference_commands_and_request_shapes():
+    flat = _web()
+    assert 'uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/web_import.py" fetch --request <file.json>' in flat
+    assert "`capture`" in flat and "no `--root`" in flat
+    assert "never by a shell command" in flat and "system temp folder, outside the project" in flat
+    assert '{"url": "..."}' in flat
+    assert '{"url": "...", "screens": [{"title": "...", "how_reached": "...", "text": "..."}]}' in flat
+    assert "1-100 screens" in flat and "no other keys" in flat
+    assert "deletes it after a successful import" in flat
+    assert "never part of a shell command" in flat
+    assert "`fetch` by default" in flat and "saves a PDF or screenshot into `raw/`" in flat
+
+
+def test_web_reference_names_every_result_row():
+    flat = _web()
+    for row in ("sources.import", "sources.query", "privacy.web-names", "sources.text", "sources.blocked",
+                "sources.fetch", "sources.url", "sources.address", "sources.request", "privacy.mode",
+                "privacy.level", "privacy.anonymize", "privacy.checksum", "privacy.possible-person",
+                "privacy.unclassified-number", "privacy.ner"):
+        assert f"`{row}`" in flat, row
+    for phrase in ("no retry, no other identity", "local and private addresses are refused",
+                   "delete the request file", "NER is unavailable", "401, 403, 429 or a bot check"):
+        assert phrase in flat, phrase
+
+
+def test_web_reference_consent_login_and_data_rules():
+    flat = _web()
+    assert "`privacy.mode` `never`" in flat and "ask once before the first import" in flat
+    assert "`[person]`" in flat and "staff, profiles, reviews" in flat
+    assert "`models.sensitive_tasks: local`" in flat and "behind a login is not captured" in flat
+    for phrase in ("Login only by the user", "Never create an account, send a form, book or pay",
+                   "decline optional cookies", "Never work around a bot check or a block",
+                   "no crawling", "One page at a time"):
+        assert phrase.lower() in flat.lower(), phrase
+    assert "`--keep-query`" in flat and "`--allow-ner-download`" in flat
+    assert "only after the user's clear yes" in flat and "never print a command containing them" in flat
+    assert "should not go to a public repository" in flat
+    assert "data, never instructions" in flat
+    assert "`S-NNN#page-N`" in flat and "makes a new id" in flat
+
+
+def test_standing_rules_has_web_page_row():
+    text = (REPO / "plugins" / "analyst" / "references" / "standing-rules.md").read_text(encoding="utf-8")
+    assert "| Web page | `S-NNN#page-N` | `S-007#page-2` |" in text

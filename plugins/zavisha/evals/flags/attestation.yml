@@ -1,0 +1,13 @@
+skill: flags
+plugin: zavisha
+version: 1.20.0
+skill_sha256: 92acb873a78583392e7de74350311b787725d8ea39f32867d694eb7fed1a1bdf
+report:
+  series: v1200-start-flags-r2
+  sha256: 1f2abb24065135243dd2b268ef4974566e85aedf73b741a583a3cac433f1b883
+  git_commit: 4ac9307bb8b4e800f7619f388741557fc92bbd59
+pass_with: 1.0
+pass_without: 0.4166666666666667
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-23T08:17:00+00:00'

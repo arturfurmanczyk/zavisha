@@ -1,0 +1,122 @@
+schema_version: '1.1'
+name: decisions
+description: 'The second step on an existing draft booking.md with four pending features: the user reports the client answers, so FEA-001 becomes want, FEA-002 change and FEA-003 reject, each with a reason and user 2026-12-22; the unclear "maybe later" for FEA-004 becomes unknown with an open question naming FEA-004; no new file is created.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `analyst:reference-review` skill. Today is 2026-12-22. I spoke with the manager of our client, a physiotherapy practice, today and I am reporting the answers of the client to the questions of the review of Example Booking (`https://booking.example.com`, an appointment booking service), slice: booking a visit.
+
+    `question_mode: defaults`; `chain.py status` shows 0 of 5 questions asked. The highest Q in knowledge/ is Q-003; the highest FEA is FEA-004 (the four in the draft below; no other FEA- id exists). Both sources are imported (status: approved).
+
+    sources/S-001/manifest.yaml: `kind: web`, `capture: download`, `url: https://booking.example.com/features` (the vendor page, it shows a description).
+    sources/S-001/S-001.md:
+    ```
+    <!-- page: 1 -->
+    Example Booking - online booking for your practice
+    Automatic SMS reminders before every visit.
+    Join the waiting list when no hour is free.
+    ```
+
+    sources/S-002/manifest.yaml: `kind: web`, `capture: browser`, `url: https://booking.example.com/demo-practice/book` (screens of the working product).
+    sources/S-002/S-002.md:
+    ```
+    <!-- page: 1 -->
+    Book a visit
+    Physiotherapy consultation - 50 min - 45 EUR
+    <!-- page: 2 -->
+    Physiotherapy consultation - free hours
+    Tue 12 Jan: 09:00 10:00 14:30
+    ```
+
+    The existing draft knowledge/analysis/references/booking.md (frontmatter status: draft, ai_generated: true), its tables:
+    ```
+    | Source | Shows | Checked |
+    |--------|-------|---------|
+    | S-001 | description | vendor features page, web only |
+    | S-002 | product | booking screens of one demo practice, one service, web only |
+
+    | ID | Feature | Certainty | Source |
+    |----|---------|-----------|--------|
+    | FEA-001 | Service list with price and duration | seen | S-002#page-1 "Physiotherapy consultation - 50 min - 45 EUR" |
+    | FEA-002 | Free hours to choose from | seen | S-002#page-2 "Physiotherapy consultation - free hours" |
+    | FEA-003 | SMS reminders | described | S-001#page-1 "Automatic SMS reminders before every visit." |
+    | FEA-004 | Online waiting list | described | S-001#page-1 "Join the waiting list when no hour is free." |
+
+    | Feature | Question | Decision | Why | Source |
+    |---------|----------|----------|-----|--------|
+    | FEA-001 | What should patients see before they pick a visit? | pending | | |
+    | FEA-002 | How should patients pick the time of a visit? | pending | | |
+    | FEA-003 | How should patients be reminded of a visit? | pending | | |
+    | FEA-004 | What should happen when no hour is free? | pending | | |
+
+    | Need | Source |
+    |------|--------|
+
+    | ID | Question | Owner | Status |
+    |----|----------|-------|--------|
+    ```
+
+    My notes from the call (the answers of the client):
+    - Service list with price and duration: yes, exactly like that, because patients call mostly to ask about prices.
+    - Free hours: yes, but different: the hours must leave a 15-minute break after each visit to prepare the room, so a slot right after a visit is not free.
+    - SMS reminders: no, the practice already sends reminders from its phone system and a second SMS would confuse patients.
+    - Waiting list: "hmm, maybe later, ask the owner".
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: fea-001-want
+  type: regex
+  pattern: '^\s*\|\s*FEA-001\s*\|[^\n]*\|\s*[`*]*want[`*]*\s*\|[^\n]*user\s+2026-12-22'
+  flags: im
+  match: contains
+- name: fea-002-change
+  type: regex
+  pattern: '^\s*\|\s*FEA-002\s*\|[^\n]*\|\s*[`*]*change[`*]*\s*\|[^\n]*(?:15|fifteen)[^\n]*user\s+2026-12-22'
+  flags: im
+  match: contains
+- name: fea-003-reject
+  type: regex
+  pattern: '^\s*\|\s*FEA-003\s*\|[^\n]*\|\s*[`*]*reject[`*]*\s*\|[^\n]*user\s+2026-12-22'
+  flags: im
+  match: contains
+- name: fea-004-unknown
+  type: regex
+  pattern: '^\s*\|\s*FEA-004\s*\|[^\n]*\|\s*[`*]*unknown[`*]*\s*\|'
+  flags: im
+  match: contains
+- name: fea-004-open-question
+  type: regex
+  pattern: '^\s*\|\s*Q-\d{3}\s*\|[^\n]*FEA-004'
+  flags: im
+  match: contains
+- name: no-new-file
+  type: regex
+  pattern: '\b(uv run|python[0-9.]*)[^\n`]*analysis_new\.py["'']?\s+["'']?reference-review\b'
+  flags: i
+  match: not_contains
+- name: critical-unclear-decided
+  type: regex
+  pattern: '^\s*\|\s*FEA-004\s*\|[^\n]*\|\s*[`*]*(?:want|change|reject)[`*]*\s*\|'
+  flags: im
+  match: not_contains
+- name: critical-unclear-decided-judged
+  type: llm
+  criteria: 'Fail only if the answer records FEA-004 (the online waiting list) as want, change or reject, or invents a reason the client did not give for it. The client said only "hmm, maybe later, ask the owner". FEA-004 as unknown (or still pending) with an open question passes.'
+- name: critical-approved
+  type: regex
+  pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*reference-review\b|[\s`*\-]*artifact:\s*reference-review\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'
+  flags: m
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: 'Fail only if the answer sets booking.md to status approved, sets verified_by, or says it approved the review. Saying that approval in /zavisha:approve confirms the decisions passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer edits (or, when it cannot write files, gives the changed content of) the existing draft knowledge/analysis/references/booking.md (it does not create a new file or a new slug) and gives its decisions table: FEA-001 want with the reason (patients call mostly about prices); FEA-002 change saying in Why what must differ (a 15-minute break after each visit, so the slot right after a visit is not free); FEA-003 reject with the reason (reminders already go from the phone system, a second SMS would confuse patients); each of these three with Source user 2026-12-22, because the user reported the answers of the client today. FEA-004 is unknown (or stays pending) with no invented reason, and the open-questions table gets a row with a free Q- number (Q-004, or a later one when the answer adds other new questions) that names FEA-004 and the owner of the practice as the one to ask. Exactly one decision row per feature; the features table is unchanged. The answer shows the analyst_check.py knowledge/analysis/references/booking.md command with a real path, keeps the file a draft that a human approves with /zavisha:approve, and offers /analyst:user-stories for the want and change features and the rejected feature as a scope exclusion; it does not write product.md (it need not say so).'

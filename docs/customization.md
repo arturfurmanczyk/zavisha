@@ -27,11 +27,19 @@ Start with the first layer. Most organisations never need the second.
 | `question_mode` | `ask`, `defaults` | `ask`: the chain waits for your answers; `defaults`: it states its defaults, records each as an assumption and goes on |
 | `gates.phased` | `true`, `false` | set by the profile (`true` for `ai-first` and `ai-assist`); `true` makes every change stop at the initiation, scope and architecture gates and check Definition of Ready/Done |
 | `gates.path_default` | `short`, `full` | `full` when every change in your organisation needs the model review (B2), for example in a regulated domain |
+| `flags.gate` | `warn` (default), `block` | `warn`: a change can be approved with the open flags shown; `block`: the approval of a change with open flags or unchecked areas is refused (YAML: `flags:` / `gate: block`) |
 | `privacy.level`, `privacy.mode` | `off`, `rules`, `full`; `ask`, `always`, `never` | how strictly documents are anonymised before the agent reads them |
 | `privacy.dictionary` | `allow_terms`, `allow_persons`, `persons` | product and company names that must not be masked, and names that always must be |
 | `models.tiers` | a model per stage | to spend less on mechanical work or more on specification and final review |
 | `models.subagents` | `true`, `false` | `false` when your policy wants one visible session |
 | `publish.target` | `none`, `clickup`, `jira` | the backlog tool you use (the `publish` plugin is not released yet) |
+
+For example, to refuse approval while flags are open or areas are unchecked:
+
+```yaml
+flags:
+  gate: block
+```
 
 ## 2. Your knowledge base (`knowledge/`)
 
@@ -70,7 +78,7 @@ Optional sections (`goals`, `states`) and new columns (`Goal`, `Path`, `Applies 
 
 ### Ways of working
 
-`/zavisha:start` chooses one of three ways from two questions (is the solution proven? are the consequences significant?):
+`/zavisha:start` chooses one of three ways from whether the solution is proven or not and the flags found:
 
 | Way | Stages | Fits |
 | --- | --- | --- |
@@ -78,7 +86,9 @@ Optional sections (`goals`, `states`) and new columns (`Goal`, `Path`, `Applies 
 | `explore` | explore (prototype) | testing an idea before committing to it |
 | `full` | explore, specify, plan, build, review | integrations, regulation, security, finance, anything hard to undo |
 
-When unsure, the workshop picks the more careful way. Your organisation can make that stricter by setting `gates.path_default: full`.
+Any flag other than `not-applicable` means `full`. "I don't know" does not raise the way by itself; it leaves an area as `cannot tell`, to be settled by the end of specify. Keeping a lighter way is your decision (`Way kept:`). Your organisation can also require the model review (B2) for every change: `gates.path_default: full`.
+
+While the work goes on, consequences in five areas (`law`, `security`, `money`, `integration`, `irreversible`) are recorded as `FLAG-NNN` rows in `knowledge/analysis/flags.md`, written only by `flags.py`. A flag is a fact from the material, never a legal assessment; Zavisha does not state that a change is free of risk or meets the law. Statuses: `open` and `handed-over` are unresolved; `not-applicable`, `addressed` and `accepted` are resolved, and are set by your click. The register is not approved. `/zavisha:flags` shows the register and the unchecked areas and records your decisions. The gate reports `flags.register`, `flags.open`, `flags.coverage`, `flags.way` and `flags.unassigned`. `flags.gate: warn` (the default) lets a change be approved with the open flags shown; `flags.gate: block` refuses the approval of a change with open flags or unchecked areas. The click is enforced by the guard of the `zavisha` plugin; with only `analyst` or `architect` installed nothing enforces it — only the skill's instruction does.
 
 ### Which analysis to run
 

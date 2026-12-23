@@ -1,13 +1,13 @@
 skill: source-import
 plugin: analyst
-version: 1.17.0
-skill_sha256: 7ec1881c1b6b8d4a491395f287c32e78acef9334da15a13f9b6cdc8ef18eb182
+version: 1.19.0
+skill_sha256: 24b27e2c6330665ecc53b11959bcdc31e46910f4495b4efda76b58e3ca595301
 report:
-  series: v0110-fix
-  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
-  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
-pass_with: 1.0
-pass_without: 0.06666666666666667
+  series: v1190-source-import
+  sha256: a5dbef4084fc1f32ab195195f2a1c79fd30326929f2e14317847a0d30b8d1611
+  git_commit: 517025d036a91470e9c6d826eb44faf746da2329
+pass_with: 0.8571428571428571
+pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T18:44:23+00:00'
+decided_at: '2026-12-22T17:48:10+00:00'
