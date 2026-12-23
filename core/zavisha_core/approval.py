@@ -281,6 +281,8 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
     if parsed.meta.get("artifact") == "flags":
         return _fail("approval.flags-register",
                      "the flag register is not approved; its decisions are the human's word", path)
+    if parsed.meta.get("artifact") == "legal-case":
+        return _fail("approval.legal-case", "the legal case is a working file; approve the brief instead", path)
     if parsed.meta.get("artifact") == "diagram":
         from .diagram_spec import _capped, sketch_sourced_rows  # imported late, like gates.py
         rows = sketch_sourced_rows(parsed)

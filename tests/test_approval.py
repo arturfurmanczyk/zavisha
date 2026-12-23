@@ -668,6 +668,16 @@ def test_sketch_cannot_be_approved(tmp_path):
     assert art.read_bytes() == before and not log.exists()
 
 
+def test_legal_case_cannot_be_approved(tmp_path):
+    case = DRAFT.replace("layer: product", "layer: product\nartifact: legal-case")
+    art, log = make(tmp_path, case)
+    before = art.read_bytes()
+    results = approve(art, "Ann", "", NOW, log)
+    assert [(r.check_id, r.status) for r in results] == [("approval.legal-case", CheckStatus.FAILED)]
+    assert results[0].message == "the legal case is a working file; approve the brief instead"
+    assert art.read_bytes() == before and not log.exists()
+
+
 def test_approve_refuses_sketch_source(tmp_path):
     diagram = DRAFT.replace("layer: product", "layer: domain\nartifact: diagram\ndiagram_type: data-flow") + (
         "\n<!-- section: nodes -->\n## Nodes\n\n| Id | Kind | Name | Group | Audience | Source |\n|---|---|---|---|---|---|\n"

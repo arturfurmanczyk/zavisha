@@ -1,9 +1,14 @@
-from datetime import date, timedelta
+import shutil
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from zavisha_core import flags, legal_case, legal_checks
+from zavisha_core.approval import approve
 from zavisha_core.artifact import parse_artifact
+from zavisha_core.changes import new_change
+from zavisha_core.gates import run_b1
+from zavisha_core.knowledge_checks import lint_knowledge
 from zavisha_core.results import CheckStatus
 
 TODAY = date.today()
@@ -252,6 +257,51 @@ def test_decision_reason_in_the_register(tmp_path, reason, status):
     assert of(legal_checks.legal_rows([], tmp_path), "legal.decision") == {status}
 
 
+def with_frontmatter(path):
+    """The gate reads the rows of a layer file only when the file parses."""
+    head = ('---\nlayer: domain\nversion: "0.1"\ndate: 2026-01-01\nowner: owner\nreview_by: 2027-07-01\n'
+            "status: draft\nai_generated: false\nsources: [note]\n---\n\n")
+    path.write_text(head + path.read_text(encoding="utf-8"), encoding="utf-8")
+
+
 def test_project_without_legal_files_gets_no_new_rows(tmp_path):
     source(tmp_path, "S-002", kind="md")
     assert rules(tmp_path, "S-002") == []
+    with_frontmatter(tmp_path / "knowledge" / "domain.md")
+    results = lint_knowledge(tmp_path, TODAY) + run_b1(tmp_path, [tmp_path / "knowledge" / "domain.md"], None)
+    assert results and not [r for r in results if r.check_id.startswith("legal.")]
+
+
+def test_gate_runs_the_legal_checks(tmp_path):
+    project(tmp_path)
+    rules(tmp_path, "S-001")
+    domain = tmp_path / "knowledge" / "domain.md"
+    with_frontmatter(domain)
+    for results in (lint_knowledge(tmp_path, TODAY), run_b1(tmp_path, [domain], None)):
+        assert of(results, "legal.law-as-source") == {UNVERIFIED}
+    assert of(run_b1(tmp_path, [legal_case.case_path(tmp_path, SLUG)], None), "legal.areas") == {PASSED}
+
+
+def test_change_gate_is_not_blocked_by_legal_rows(tmp_path):
+    root, plain = tmp_path / "with", tmp_path / "without"
+    project(root)
+    rules(root, "S-001")
+    now = datetime(TODAY.year, TODAY.month, TODAY.day, 12)
+    change = new_change(root, "Newsletter form", "full", now)
+    proposal = change / "change.md"
+    text = proposal.read_text(encoding="utf-8")
+    proposal.write_text(text.replace("owner: TBD", "owner: owner").replace("sources: []", "sources: [note]"),
+                        encoding="utf-8")
+    shutil.copytree(root, plain)
+    shutil.rmtree(legal_case.case_path(plain, SLUG).parent)
+    (plain / "knowledge" / "domain.md").unlink()
+
+    def outcome(base):
+        target = base / proposal.relative_to(root)
+        gate = [(r.check_id, r.status) for r in run_b1(base, [target], None) if r.check_id.startswith("flags.")]
+        approval = approve(target, "owner", "", now, base / "knowledge" / "log.md")
+        return gate, [(r.check_id, r.status) for r in approval]
+
+    after = outcome(root)
+    assert after == outcome(plain)
+    assert ("approval.approve", PASSED) in after[1]
