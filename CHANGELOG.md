@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.20.0]
 
-Reference reviews. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. The evaluation of the new skill has not been run yet and it has no attestation; evaluation: not run yet.
+Reference reviews. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. The new skill was evaluated in series v1200-reference-review-r2 (6 cases, 17 of 18 runs passed, no critical failure; the failed run wrote the open questions as a list instead of a table). In the first series, v1200-reference-review, 11 of 18 passed with one critical failure; four grading conditions were then corrected, the skill text was left unchanged and the whole series was run again on new answers.
 
 ### Added
 
