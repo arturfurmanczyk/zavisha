@@ -1,9 +1,12 @@
 """Command line of the legal plugin: legal.py and `law.py recheck`."""
 import importlib.util
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
+
+from zavisha_core import flags
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "plugins" / "legal" / "scripts"
 
@@ -58,6 +61,42 @@ def test_status_of_a_new_case(tmp_path, project, capsys):
     capsys.readouterr()
     assert legal.main(["status", "--slug", "idea", "--root", str(project)]) == 0
     assert "personal-data: not-checked" in capsys.readouterr().out
+
+
+def test_status_prints_a_later_oral_answer_only_when_there_is_one(tmp_path, project, capsys):
+    def write(op, values):
+        assert _run(op, _data(tmp_path / "data.json", values), project) == 0
+
+    def shown():
+        capsys.readouterr()
+        assert legal.main(["status", "--slug", "idea", "--root", str(project)]) == 0
+        return capsys.readouterr().out
+
+    write("new", {"stage": "idea"})
+    flag, _ = flags.add(project, "law", "e-mails are collected", "note", "test", [], date(2026, 3, 1))
+    write("question", {"flag": flag, "question": "Is consent needed?", "needed_by": "before-build",
+                       "asks_about": "basis of collection"})
+    write("answer", {"question": "LQ-001", "form": "written-outside", "by": "external counsel",
+                     "answer": "Yes, with conditions", "outcome": "conditional", "reference": "OP/1/2026"})
+    out = shown()
+    assert "Yes, with conditions [conditional]" in out
+    assert "later oral answer" not in out
+
+    write("answer", {"question": "LQ-001", "form": "oral", "by": "external counsel", "answer": "No conditions",
+                     "outcome": "clear"})
+    out = shown()
+    assert "Yes, with conditions [conditional]" in out
+    assert "later oral answer LA-002: No conditions [clear]" in out
+
+
+@pytest.mark.parametrize("command", ["new", "status"])
+def test_slug_is_required(tmp_path, project, command):
+    data = _data(tmp_path / "data.json", {"stage": "idea"})
+    extra = [] if command == "status" else ["--data", str(data)]
+    with pytest.raises(SystemExit) as stopped:
+        legal.main([command, *extra, "--root", str(project)])
+    assert stopped.value.code == 2
+    assert data.exists()
 
 
 def test_recheck_without_a_case_fails(project, capsys):
