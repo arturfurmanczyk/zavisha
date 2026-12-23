@@ -1,0 +1,176 @@
+"""Text of the estimate skills and of the rules for numbers (AC-21)."""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+from zavisha_core.artifact import Artifact, parse_text
+from zavisha_core.skill_lint import lint_next_steps, lint_skill, lint_user_commands
+from zavisha_core.results import CheckStatus
+
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "estimate"
+SKILLS = sorted(p for p in (PLUGIN / "skills").iterdir() if p.is_dir())
+RULES = PLUGIN / "references" / "estimate-rules.md"
+EFFORT = PLUGIN / "skills" / "effort" / "SKILL.md"
+_CALL_RE = re.compile(r'estimate\.py(?:"[ \t]*|[ \t]+)([a-z][^`\n]*)')
+
+
+def _flat(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split()).lower()
+
+
+def _parser() -> argparse.ArgumentParser:
+    spec = importlib.util.spec_from_file_location("estimate_cli_for_text", PLUGIN / "scripts" / "estimate.py")
+    module = importlib.util.module_from_spec(spec)
+    before = list(sys.path)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = before
+    return module._parser()
+
+
+def _subcommands(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return dict(action.choices)
+    return {}
+
+
+def _problems(text: str, parser: argparse.ArgumentParser) -> list[str]:
+    """Every `estimate.py` call in `text` whose command or option the script does not have."""
+    found = []
+    for call in _CALL_RE.findall(text):
+        words = re.sub(r'"[^"]*"', "VALUE", call).split()
+        current, used = parser, 0
+        while _subcommands(current):
+            choices = _subcommands(current)
+            if used >= len(words) or words[used] not in choices:
+                found.append(f"unknown command: {call}")
+                break
+            current, used = choices[words[used]], used + 1
+        else:
+            options = re.findall(r"(?<![\w-])--[a-z][a-z-]*", " ".join(words[used:]))
+            found += [f"unknown option {o}: {call}" for o in options if o not in current._option_string_actions]
+    return found
+
+
+def _commands_named(text: str) -> set[str]:
+    named = set()
+    for call in _CALL_RE.findall(text):
+        words = call.split()
+        named.add(" ".join(words[:2]) if words[0] in ("rates", "feedback") else words[0])
+    return named
+
+
+# AC-21
+@pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.name)
+def test_ac21_skill_frontmatter_and_lint(skill: Path) -> None:
+    results = lint_skill(skill) + lint_user_commands(skill) + lint_next_steps(skill, set())[:1]
+    assert [r for r in results if r.status is not CheckStatus.PASSED] == []
+    text = (skill / "SKILL.md").read_text(encoding="utf-8")
+    parsed = parse_text(text, skill / "SKILL.md")
+    assert isinstance(parsed, Artifact)
+    assert set(parsed.meta) == {"name", "description"}
+    description = parsed.meta["description"]
+    assert description.startswith("Zavisha workshop (the user may write Zawisza).")
+    assert len(description) <= 1024
+    assert "Do not use " in description
+    assert re.search(r"\([^()]*[ąćęłńóśźż][^()]*\)", description), "Polish key words in brackets"
+    assert "\n## Next steps\n" in text
+    assert "\n## Hard rules\n" in text
+    assert "\u2014" not in text
+
+
+# AC-21
+@pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.name)
+def test_ac21_skill_commands_exist_with_their_options(skill: Path) -> None:
+    text = (skill / "SKILL.md").read_text(encoding="utf-8")
+    assert _problems(text, _parser()) == []
+
+
+# AC-21
+def test_ac21_command_check_finds_wrong_calls() -> None:
+    parser = _parser()
+    assert _problems('uv run --script "x/estimate.py" nothing --slug a', parser)
+    assert _problems('uv run --script "x/estimate.py" rates drop', parser)
+    assert _problems('uv run --script "x/estimate.py" totals --slug a --force', parser)
+    assert _problems('uv run --script "x/estimate.py" new --estimated "--not-an-option" --slug a', parser) == []
+
+
+# AC-21
+def test_ac21_effort_names_its_commands() -> None:
+    named = _commands_named(EFFORT.read_text(encoding="utf-8"))
+    assert {"new", "status", "confirm", "totals", "check", "rates set", "rates status", "use-rates"} <= named
+
+
+# AC-21
+@pytest.mark.parametrize("words", [
+    "hours only",
+    "`proposed` with a reason",
+    "only by a person's answer",
+    "silence never confirms",
+    "a default never confirms",
+    "`question_mode: defaults` never confirms",
+    "rates, prices, licence fees, volumes and benefits come from a person or a source",
+    "per role only",
+    "no money computed from rates goes into any file under `knowledge/`",
+    "`exports/estimates/<slug>/`",
+    "`wi-nnn`",
+    "`cost-nnn`",
+    "`fb-nnn`",
+    "no automatic discount for work with ai",
+])
+def test_ac21_rules_for_numbers(words: str) -> None:
+    assert words in _flat(RULES)
+
+
+# AC-21
+@pytest.mark.parametrize("words", [
+    "references/estimate-rules.md",
+    "/analyst:requirements-spec",
+    "list them in `inputs`",
+    "currency: always ask",
+    "net amounts, 3 years of running costs, 8 hours per day",
+    "how the team works",
+    "rough: no requirements yet",
+    "all ten kinds of work",
+    "`none` is allowed only with a reason",
+    "business people",
+    "data migration",
+    "running costs",
+    "names what the range depends on",
+    "at most 12 related rows",
+    "what could make it wrong",
+    "outside the limit of 5 questions",
+    "approve all the numbers yourself",
+    "first group is shown",
+    "`no data`",
+    "/analyst:source-import",
+    "on which day it was read",
+    "only if the user wants money",
+    "never per person",
+    "pass through the model provider",
+    "never repeat a rate or a salary",
+    "named person's salary",
+    "average per role",
+    "how many are still proposed",
+    "## review for consequence flags",
+    "references/consequence-areas.md",
+    '--found-by "effort: <path of the estimate>"',
+    "--stage analysis",
+    "neither a rate nor an amount goes into a flag",
+    "only through a requirement",
+    "/zavisha:gate",
+    "/zavisha:approve",
+    "/estimate:cost-case",
+    "never edit `confirmed`, `status`, `confirmed by`, `totals` or `changes` by hand",
+    "only a human approves",
+])
+def test_ac21_effort_states_the_rules(words: str) -> None:
+    assert words in _flat(EFFORT)
