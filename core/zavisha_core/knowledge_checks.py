@@ -22,7 +22,7 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT", "MVP", "FLAG", "FEA")
+               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -38,6 +38,10 @@ REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architectu
                               ("concepts/*", "relations"), ("interfaces/*", "participants"),
                               ("analysis/flags.md", "decisions"), ("analysis/flags.md", "coverage"),
                               ("references/*", "decisions")})
+# In an estimate or cost case file only these sections define ids; every other first column is a reference.
+ESTIMATE_DEFINING_SECTIONS = frozenset({"work-items", "other-costs", "feedback", "open-questions"})
+# Outside knowledge/estimates/ text such as `WI-12` is often a ticket number of another system, not a reference.
+_ESTIMATE_REF_PREFIXES = ("WI-", "COST-", "FB-")
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -108,10 +112,13 @@ def _body_start(lines: list[str]) -> int:
 
 
 def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tuple[list[_Row], list[tuple[str, Path, int]]]:
+    from .estimate_spec import is_estimate_path  # estimate_spec imports this module
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return [], []
+    estimate = is_estimate_path(path)
+    in_estimates = ("knowledge", "estimates") in zip(path.parts, path.parts[1:])
     rows: list[_Row] = []
     refs: list[tuple[str, Path, int]] = []
     fence = FenceTracker()
@@ -141,18 +148,25 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
             elif (definitions and cells and ID_RE.fullmatch(_plain(cells[0]))
                   and not (section == "sources" and path.parent.name == "research")
                   and not (section == "closed" and path.parent.name == "gaps")
+                  and not (estimate and section not in ESTIMATE_DEFINING_SECTIONS)
                   and not {(f"{path.parent.name}/{path.name}", section),
                            (f"{path.parent.name}/*", section)} & REFERENCE_TABLES):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
                 texts = cells[1:]
             elif include_all and cells:
-                rows.append(_Row(path, number, cells, section, header))
+                # a referencing id in an estimate reads the same as a defining one: without markup
+                first = _plain(cells[0])
+                if estimate and ID_RE.fullmatch(first):
+                    rows.append(_Row(path, number, [first, *cells[1:]], section, header))
+                else:
+                    rows.append(_Row(path, number, cells, section, header))
                 texts = cells
             else:
                 texts = cells
         for chunk in texts:
             for m in ID_RE.finditer(chunk):
-                refs.append((m.group(0), path, number))
+                if in_estimates or not m.group(0).startswith(_ESTIMATE_REF_PREFIXES):
+                    refs.append((m.group(0), path, number))
     return rows, refs
 
 
@@ -196,7 +210,16 @@ def _loc(path: Path, line: int | None = None) -> str:
     return f"{path}:{line}" if line else str(path)
 
 
+def _repeat_in_one_file(rows: list[_Row]) -> list[_Row]:
+    """The definitions of the first file that defines the id more than once, else none."""
+    by_file: dict[Path, list[_Row]] = {}
+    for r in rows:
+        by_file.setdefault(r.path, []).append(r)
+    return next((same for same in by_file.values() if len(same) > 1), [])
+
+
 def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
+    from .estimate_spec import is_estimate_path  # estimate_spec imports this module
     seen: dict[str, list[_Row]] = {}
     for row in _scan(knowledge_dir).rows:
         seen.setdefault(row.cells[0], []).append(row)
@@ -206,10 +229,11 @@ def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
                for prefix, folder in (("GAP-", "gaps"), ("FEA-", "references"))):
             # a gap keeps its id across passes and a feature its id across reviews:
             # only a repeat inside one file is a duplicate
-            by_file: dict[Path, list[_Row]] = {}
-            for r in rows:
-                by_file.setdefault(r.path, []).append(r)
-            rows = next((same for same in by_file.values() if len(same) > 1), [])
+            rows = _repeat_in_one_file(rows)
+        elif (id_.startswith(("WI-", "COST-", "FB-", "Q-")) and all(is_estimate_path(r.path) for r in rows)
+              and len({r.path.parent for r in rows}) == 1):
+            # the rounds of one estimate keep their ids
+            rows = _repeat_in_one_file(rows)
         if len(rows) > 1:
             results.append(_result(
                 "knowledge.id-unique", CheckStatus.FAILED,
@@ -233,12 +257,24 @@ def file_defined_ids(knowledge_dir: Path) -> set[str]:
 
 
 def check_dead_refs(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> list[CheckResult]:
+    from .estimate_spec import is_estimate_path, newest_round, round_of  # estimate_spec imports this module
     scan = _scan(knowledge_dir, reference_dirs)
-    defined = {row.cells[0] for row in scan.rows} | file_defined_ids(knowledge_dir)
+    newest: dict[Path, int] = {}
+
+    def superseded(path: Path) -> bool:
+        """An earlier round is history: it may cite what has since been removed."""
+        number = round_of(path)
+        if number is None or not is_estimate_path(path):
+            return False
+        if path.parent not in newest:
+            newest[path.parent] = newest_round(path.parent)
+        return number < newest[path.parent]
+
+    defined ={row.cells[0] for row in scan.rows} | file_defined_ids(knowledge_dir)
     results: list[CheckResult] = []
     reported: set[tuple[str, Path, int]] = set()
     for id_, path, line in scan.refs:
-        if id_ in defined or (id_, path, line) in reported:
+        if id_ in defined or (id_, path, line) in reported or superseded(path):
             continue
         reported.add((id_, path, line))
         results.append(_result("knowledge.dead-ref", CheckStatus.FAILED,
