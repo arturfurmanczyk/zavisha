@@ -115,7 +115,9 @@ def round_change(old: Estimate, old_rates: RateSet | None, new: Estimate,
     # Roles of the old estimate without an old rate; those of the new one are already in `at_old.missing`.
     old_roles = _ids(labour(old, old_rates, "all", False).missing, labour(old, old_rates, "all", True).missing)
     scope = Amount(_minus(at_old.value, before.value), _ids(before.missing, at_old.missing))
-    rates = Amount(_minus(at_new.value, at_old.value), _ids(old_roles, at_old.missing, at_new.missing))
+    # An unknown price of a vendor cannot change with the rates: only roles without a rate matter here.
+    new_roles = [labour(new, r, "all", yearly).missing for r in (old_rates, new_rates) for yearly in (False, True)]
+    rates = Amount(_minus(at_new.value, at_old.value), _ids(old_roles, *new_roles))
     return {"scope": scope, "rates": rates, "total": scope + rates}
 
 

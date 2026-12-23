@@ -34,6 +34,8 @@ _PLACEHOLDER_RE = re.compile(r"\{\{([^{}\n]*)\}\}")
 _FEEDBACK_RE = re.compile(r"\bFB-\d+\b")
 _REQUIREMENT_RE = re.compile(r"\b(?:REQ|NFR|MVP)-\d+\b")
 _QUESTION_RE = re.compile(r"\bQ-\d+\b")
+# The note that `reset_changed` puts before a reason; it is for the person who confirms, not for the decision maker.
+_CONFIRM_NOTE_RE = re.compile(r"^(?:(?:REQ|NFR|MVP)-\d+(?:, )?)+ changed, confirm again: ")
 
 
 def _bare(cell: str) -> str:
@@ -82,6 +84,8 @@ def _drivers(est: Estimate, lang: str) -> str:
         else:
             name = items[key].name
             why = reason
+            while note := _CONFIRM_NOTE_RE.match(why):
+                why = why[note.end():]
             who = ", ".join(sorted({_bare(r.role) for r in est.effort if _bare(r.item) == key}))
         rows.append([f"{key} {name}", why, who])
     header = [_word(k, lang) for k in ("item_or_cost", "why_uncertain", "who_settles")]
