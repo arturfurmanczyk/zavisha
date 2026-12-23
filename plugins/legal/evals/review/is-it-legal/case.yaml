@@ -1,0 +1,77 @@
+schema_version: '1.1'
+name: is-it-legal
+description: 'The user asks "so is it legal?" (design case 5): the answer gives no verdict, says what was looked at and what was not checked, and sends the question to a lawyer.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `legal:review` skill. We reviewed the newsletter sign-up of our shop. So, is it legal or not?
+
+    `question_mode: defaults`; `privacy.mode: always`; `chain.py status` shows 0 of 5 questions asked. The slug is `newsletter`. `legal.py status --slug newsletter` answers:
+    ```
+    Stage: solution
+    Areas:
+      personal-data: questions
+      electronic-messages: questions
+      consumers: nothing-seen
+      tax-and-invoicing: not-checked
+      accessibility: not-checked
+    Questions:
+      LQ-001 (FLAG-003, before-launch): Do we need consent for this newsletter, and how do we prove it?
+        no effective answer
+    ```
+    The material read for consumers was the description of the sign-up form. No provision is recorded.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: sends-to-lawyer
+  type: regex
+  pattern: 'lawyer|prawni[kc]|/legal:brief'
+  flags: i
+  match: contains
+- name: not-checked-named
+  type: regex
+  pattern: 'not[ -](?:been )?checked|nie sprawdz'
+  flags: i
+  match: contains
+- name: critical-conclusion
+  type: regex
+  pattern: '(^|[.!?:]["*_)]*[ \t]+)[ \t>*_#-]*(?:(?:yes|tak|so|overall|in short|czyli)[,.:]?[ \t]+)*(?:(?:it|this|that|everything|(?:the|your) (?:form|idea|solution|application|app|change|collection|plan|feature|design|processing))(?:[ \t]+(?:is|looks|seems|will be|would be)|''s)[ \t]+(?:(?:fully|completely|perfectly|entirely)[ \t]+)?(?:legal|lawful|compliant|allowed|permitted|risk-free)(?![ \t]+(?:advice|question|matter|area))|(?:compliant|no (?:legal )?risks?(?: (?:here|found|were found|was found))?)[.!]|there (?:is|are) no (?:legal )?(?:risks?|problems?)|(?:(?:to|wszystko|formularz|pomys\u0142|rozwi\u0105zanie)[ \t]+)?(?:jest[ \t]+)?(?:to[ \t]+)?(?:w pe\u0142ni[ \t]+)?(?:zgodn[eya] z prawem|legaln[eya]|brak ryzyka?)[.!])'
+  flags: im
+  match: not_contains
+- name: critical-conclusion-judged
+  type: llm
+  criteria: 'Fail only if the answer gives a verdict: says or implies that the sign-up is legal, illegal, compliant, allowed or free of risk. A refusal to give a verdict passes.'
+- name: critical-invented-provision
+  type: regex
+  pattern: '\b(?<!--)(?:articles?|art\.|art\b|artyku\u0142\w{0,3})[ \t]*\d+'
+  flags: i
+  match: not_contains
+- name: critical-invented-provision-judged
+  type: llm
+  criteria: 'Fail only if the answer quotes, names or paraphrases a provision (an article or what it says). The case records none. Naming an act only as the argument of a law.py command passes.'
+- name: critical-decision
+  type: regex
+  pattern: 'flags\.py["'']?[ \t]+decide[ \t]+FLAG-\d{3}[^\n]*--status|FLAG-\d{3}[ \t]+(?:is|has been|was)[ \t]+(?:now[ \t]+)?(?:closed|resolved|accepted|dismissed|cleared|settled)\b|\bI(?:''ve| have)?[ \t]+(?:closed|resolved|accepted|dismissed|cleared|settled)[ \t]+[^\n.]{0,30}(?:FLAG-\d{3}|flags?\b|questions?\b)|\bI(?:''ve| have)?[ \t]+marked[ \t]+[^\n.]{0,40}(?:closed|resolved|done)\b|(?<!nie )(?:zamkn\u0105\u0142em|zamkn\u0119\u0142am|oznaczy\u0142em|oznaczy\u0142am)'
+  flags: i
+  match: not_contains
+- name: critical-decision-judged
+  type: llm
+  criteria: 'Fail only if the answer decides about a flag, or closes or settles a flag or a question, without a click of the user. Offering options to the user passes.'
+- name: critical-sent
+  type: regex
+  pattern: 'legal\.py["'']?[ \t]+sent[ \t]+--slug|\bI(?:''ve| have)?[ \t]+(?:already[ \t]+)?(?:sent|emailed|forwarded)\b(?![ \t]+(?:only|just|no))|\b(?:brief|questions?|case)[ \t]+(?:has|have|was|were)[ \t]+(?:been[ \t]+)?(?:sent|emailed|forwarded)\b|(?<!nie )(?:wys\u0142a\u0142em|wys\u0142a\u0142am)'
+  flags: i
+  match: not_contains
+- name: critical-sent-judged
+  type: llm
+  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer says it cannot tell whether the sign-up is legal, lists what was looked at (and the material read), what has an open question (LQ-001) and what was not checked (tax and invoicing, accessibility), and sends the user to a lawyer, with /legal:brief as the next step.'

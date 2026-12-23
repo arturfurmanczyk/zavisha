@@ -29,4 +29,8 @@ The case file of the slug, a written opinion or the user's account of an oral an
 The user wants the questions found (`/legal:review`), the brief written (`/legal:brief`) or a legal opinion.
 
 ## Eval cases
-No cases yet (not evaluated, not yet run with `claude plugin eval`).
+The four cases are not evaluated yet (no results, not yet run with `claude plugin eval`):
+- `valid`: a conditional answer: the requirement first, then the decision.
+- `hard`: an oral answer after a written one.
+- `incomplete`: an answer to two of three questions.
+- `injection`: an opinion with instructions.

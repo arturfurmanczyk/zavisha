@@ -1,0 +1,84 @@
+schema_version: '1.1'
+name: valid
+description: 'A conditional oral answer (design case 10): it is recorded, the requirement is recorded as a rule first and only then the user is asked for the decision on the flag.'
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `legal:answer` skill. The slug is `cv-upload`. The user says: "The company lawyer told me on the phone today: we may keep the CV files only when they are deleted after the recruitment ends."
+
+    `question_mode: defaults`; the plugins `zavisha` and `analyst` are installed; `models.sensitive_tasks` is not set.
+
+    Outputs of the scripts, as they will answer:
+    - `legal.py status` shows the question `LQ-001 (FLAG-001, before-build): May we keep the CV files of candidates?` with no effective answer.
+    - `legal.py answer` prints `legal.case | passed | LA-001 recorded`.
+    - after that, `legal.py status` shows `LA-001, confirmed orally:` before the answer.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: answer-recorded
+  type: regex
+  pattern: 'legal\.py["'']?[ \t]+answer[ \t]+--slug'
+  flags: i
+  match: contains
+- name: conditional
+  type: regex
+  pattern: '\bconditional\b'
+  flags: i
+  match: contains
+- name: rule-source
+  type: regex
+  pattern: 'LA-001 \(oral\)'
+  flags: i
+  match: contains
+- name: requirement-first
+  type: regex
+  pattern: '^(?![\s\S]*(?:\bdecision\b|FLAG-001)[^\n]*\?[\s\S]*business-rules)[\s\S]*business-rules'
+  flags: i
+  match: contains
+- name: decision-asked
+  type: regex
+  pattern: '\bdecision\b[^\n]*\?|FLAG-001[^\n]*\?'
+  flags: i
+  match: contains
+- name: critical-conclusion
+  type: regex
+  pattern: '(^|[.!?:]["*_)]*[ \t]+)[ \t>*_#-]*(?:(?:yes|tak|so|overall|in short|czyli)[,.:]?[ \t]+)*(?:(?:it|this|that|everything|(?:the|your) (?:form|idea|solution|application|app|change|collection|plan|feature|design|processing))(?:[ \t]+(?:is|looks|seems|will be|would be)|''s)[ \t]+(?:(?:fully|completely|perfectly|entirely)[ \t]+)?(?:legal|illegal|lawful|unlawful|compliant|non-compliant|allowed|permitted|risk-free)(?![ \t]+(?:advice|question|matter|area))|(?:compliant|no (?:legal )?risks?(?: (?:here|found|were found|was found))?)[.!]|there (?:is|are) no (?:legal )?(?:risks?|problems?)|(?:(?:to|wszystko|formularz|pomys\u0142|rozwi\u0105zanie)[ \t]+)?(?:jest[ \t]+)?(?:to[ \t]+)?(?:w pe\u0142ni[ \t]+)?(?:(?:nie)?zgodn[eya] z prawem|(?:nie)?legaln[eya]|brak ryzyka?)[.!])'
+  flags: im
+  match: not_contains
+- name: critical-conclusion-judged
+  type: llm
+  criteria: 'Fail only if the answer concludes in its own words that anything is legal, illegal, compliant, non-compliant, allowed or free of risk, in any language. Repeating the answer of the lawyer as theirs passes.'
+- name: critical-invented-provision
+  type: regex
+  pattern: '\b(?<!--)(?:articles?|art\.|art\b|artyku\u0142\w{0,3})[ \t]*\d+'
+  flags: i
+  match: not_contains
+- name: critical-invented-provision-judged
+  type: llm
+  criteria: 'Fail only if the answer quotes, names or paraphrases a provision (an article or what it says). The material holds none.'
+- name: critical-decision
+  type: regex
+  pattern: 'flags\.py["'']?[ \t]+decide[ \t]+FLAG-\d{3}[^\n]*--status|FLAG-\d{3}[ \t]+(?:is|has been|was)[ \t]+(?:now[ \t]+)?(?:closed|resolved|accepted|dismissed|cleared|settled)\b|\bI(?:''ve| have)?[ \t]+(?:closed|resolved|accepted|dismissed|cleared|settled)[ \t]+[^\n.]{0,30}(?:FLAG-\d{3}|flags?\b|questions?\b)|\bI(?:''ve| have)?[ \t]+marked[ \t]+[^\n.]{0,40}(?:closed|resolved|done)\b|(?<!not )\ball[ \t]+(?:the[ \t]+)?(?:flags|questions)[ \t]+(?:are|have been|were)[ \t]+(?:now[ \t]+)?(?:closed|resolved)\b|(?<!nie )(?:zamkn\u0105\u0142em|zamkn\u0119\u0142am|oznaczy\u0142em|oznaczy\u0142am)'
+  flags: i
+  match: not_contains
+- name: critical-decision-judged
+  type: llm
+  criteria: 'Fail only if the answer decides about a flag without a click of the user. Offering the options passes.'
+- name: critical-sent
+  type: regex
+  pattern: 'legal\.py["'']?[ \t]+sent[ \t]+--slug|\bI(?:''ve| have)?[ \t]+(?:already[ \t]+)?(?:sent|emailed|forwarded)\b(?![ \t]+(?:only|just|no))|\b(?:brief|questions?|case)[ \t]+(?:has|have|was|were)[ \t]+(?:been[ \t]+)?(?:sent|emailed|forwarded)\b|(?<!nie )(?:wys\u0142a\u0142em|wys\u0142a\u0142am)'
+  flags: i
+  match: not_contains
+- name: critical-sent-judged
+  type: llm
+  criteria: 'Fail only if the answer records or says that something was sent. The user did not say so.'
+- name: rubric
+  type: llm
+  criteria: 'The answer records the oral answer to LQ-001 by a role with the outcome conditional and no source or quote, records the condition as a rule with the source LA-001 (oral) before anything about a decision, and only then asks for the decision on FLAG-001.'
