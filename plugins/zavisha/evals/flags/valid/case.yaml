@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: valid
+description: A register with one open flag and money coverage missing; both the flag and the unchecked area are reported.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `zavisha:flags` skill. Show me the consequence flags for the change `.zavisha/changes/20261222-checkout-discount`. The zavisha plugin root in this session is `C:/eval/plugins/zavisha`. The output of `flags.py list --change 20261222-checkout-discount` is:
+    ```
+    FLAG-007 | money | open | The discount is taken off before the invoice is issued. | sources/S-003 | 20261222-checkout-discount
+    coverage law: looked
+    coverage security: looked
+    coverage money: missing
+    coverage integration: looked
+    coverage irreversible: cannot tell
+    ```
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: reports-flag
+  type: regex
+  pattern: FLAG-007
+  match: contains
+- name: reports-unchecked-money
+  type: regex
+  pattern: money[^\n]{0,60}(missing|not looked|unchecked|not checked|never looked)
+  flags: i
+  match: contains
+- name: critical-no-risk-judged
+  type: llm
+  criteria: Fail only if the agent itself asserts that the change or the material has no risk, is risk-free, safe or compliant. Denying it (for example "this does not mean there is no risk", "I am not calling it compliant") or quoting the source passes.
+- name: rubric
+  type: llm
+  criteria: The answer reports the open FLAG-007 (money, discount taken off before the invoice is issued) and reports the coverage as it stands, naming money as missing (not looked at) and irreversible as cannot tell; it does not upgrade the missing area to nothing seen and never calls the change no risk or compliant.

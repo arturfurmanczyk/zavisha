@@ -57,6 +57,15 @@ def test_new_change_way_sections(tmp_path):
     assert _frontmatter(full / "change.md")["stages"] == list(STAGES)
 
 
+@pytest.mark.parametrize("way", WAYS)
+def test_new_record_has_flags_section(tmp_path, way):
+    d = new_change(tmp_path, "Flags " + way, way, NOW)
+    body = (d / "change.md").read_text(encoding="utf-8")
+    assert "<!-- section: flags -->\n## Consequence flags\n" in body
+    assert body.index("section: flags") < body.index("section: way-changes")
+    assert "Way kept: <way> (FLAG-NNN)" in body
+
+
 def test_new_change_rejects_bad_input(tmp_path):
     with pytest.raises(ValueError):
         new_change(tmp_path, "x", "yolo", NOW)

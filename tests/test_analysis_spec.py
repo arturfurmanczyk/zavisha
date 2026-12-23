@@ -41,7 +41,8 @@ def test_every_template_metadata_valid(name):
 def test_registry_types():
     assert set(ARTIFACTS) == {"interview-plan", "interview-transcript", "stakeholders", "process-model",
                               "process-card", "user-stories", "requirements-spec", "assumptions",
-                              "problem-frame", "research-synthesis", "gaps", "reference-review"}
+                              "problem-frame", "research-synthesis", "gaps", "reference-review",
+                              "flags"}
 
 
 def test_templates_define_no_ids():

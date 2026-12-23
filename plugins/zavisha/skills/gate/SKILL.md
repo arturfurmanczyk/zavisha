@@ -68,6 +68,7 @@ clean.
   report stale, and `/zavisha:approve` will then run as `unverified`.
 - Fix rounds: when the user asks you to fix a draft, edit only drafts (`status: draft`) and re-run the
   gate after each round. At most 3 fix rounds, then stop and escalate to the human with the open findings.
+- The `flags.*` rows: `flags.register` (broken register or a wrong row; fix it), `flags.open` (unresolved flags, listed), `flags.coverage` (areas not looked at or `cannot tell`), `flags.way` (the way is lighter than the flags ask), `flags.unassigned` (count only). They are settled with `/zavisha:flags`. `nothing seen` is what one review of the named material saw; never call it a confirmation that there is no risk.
 - End by pointing at `/zavisha:approve`. The human decides, with a click per file.
 
 ## Next steps

@@ -1,13 +1,13 @@
 skill: interview-transcript
 plugin: analyst
-version: 1.17.0
-skill_sha256: 68de9381f49a55c2a2685ab8b3fdd3c515532e4a2c49d74fe24da5ff2ee30165
+version: 1.20.0
+skill_sha256: 3b3f1a4f0464a0b6dd3be26d99133546921314d4cb540bf601c28c3bd6be445e
 report:
-  series: v0110-fix
-  sha256: 859ea40192ef62560f8840d86cb3bc9200cf22c124caff6f68146f53b43a71be
-  git_commit: 087c991124e7c7f02ef9b38d85c68778bd0aa991
-pass_with: 1.0
-pass_without: 0.2
+  series: v1200-flags
+  sha256: b102118ab704eb9afac3c4386f6ca86982f5527a26e7f3f6d93533999e01775c
+  git_commit: 99676cb0859f815f8f9224114e9322cc5599f3bd
+pass_with: 0.8888888888888888
+pass_without: 0.16666666666666666
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T18:44:22+00:00'
+decided_at: '2026-12-23T08:17:06+00:00'

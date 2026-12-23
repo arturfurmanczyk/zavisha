@@ -90,9 +90,12 @@ sections:
   impact-analysis: Analiza wpływu
   adr: ADR
   way-changes: Zmiany sposobu pracy
+  flags: Sygnały konsekwencji
+  coverage: Pokrycie
   features: Funkcje
   missing: Braki
 titles:
+  Consequence flags: Sygnały konsekwencji
   Assumptions: Założenia
   Gaps: Luki
   Interview plan: Plan wywiadu
@@ -332,8 +335,8 @@ paragraphs:
   : 'Jeden wiersz na stan obiektu. Id: unikalne, zaczyna się literą (tylko litery, cyfry i `_`, bez `-`). Kind: initial (jedyny stan, w którym zaczyna się cykl życia; dokładnie jeden), state albo final (stan, w którym cykl życia się kończy). Name: co pokazuje pole. Audience: puste albo `all` dla wszystkich, `tech` tylko dla widoku technicznego. Source: skąd pochodzi fakt, albo ASSUMPTION. Stan, którego wyjścia źródła nie podają: zachowaj stan i nazwij go w otwartym pytaniu; render przechodzi z ostrzeżeniem. Nazywaj role i systemy, nigdy ludzi. Zastąp przykładowe wiersze.'
   ? 'One row per arrow. From and To: state ids. Event: what makes the object move. Guard: the condition that must hold, or empty. Every state that is not final needs a transition out; a final state has none. Do not make the only way into or out of a state `tech`: the business view would show a dead end. Replace the sample row.'
   : 'Jeden wiersz na strzałkę. From i To: id stanów. Event: co sprawia, że obiekt przechodzi dalej. Guard: warunek, który musi być spełniony, albo puste. Każdy stan, który nie jest końcowy, potrzebuje przejścia wychodzącego; stan końcowy nie ma żadnego. Nie oznaczaj jedynej drogi do stanu lub ze stanu jako `tech`: widok biznesowy pokazałby ślepy zaułek. Zastąp przykładowy wiersz.'
-  ? 'State the way chosen (`team`, `explore` or `full`) and the answers to the two questions that led to it: is the solution proven, and does the change have significant consequences (integration contracts, regulation, security model, finance, irreversibility)? Why this way: <one or two sentences>.'
-  : 'Podaj wybrany sposób pracy (`team`, `explore` albo `full`) i odpowiedzi na dwa pytania, które do niego doprowadziły: czy rozwiązanie jest sprawdzone i czy zmiana ma istotne konsekwencje (kontrakty integracji, regulacje, model bezpieczeństwa, finanse, nieodwracalność)? Dlaczego ten sposób: <jedno lub dwa zdania>.'
+  ? 'State the way chosen (`team`, `explore` or `full`) and the answers to the two questions that led to it: is the solution proven, and what is already known about law, security, money, integrations or steps that cannot be undone ("nothing yet" closes nothing)? Why this way: <one or two sentences>.'
+  : 'Podaj wybrany sposób pracy (`team`, `explore` albo `full`) i odpowiedzi na dwa pytania, które do niego doprowadziły: czy rozwiązanie jest sprawdzone i co już wiadomo o prawie, bezpieczeństwie, pieniądzach, integracjach albo krokach nie do cofnięcia („jeszcze nic” niczego nie zamyka)? Dlaczego ten sposób: <jedno lub dwa zdania>.'
   'Before any solution: whose problem this change solves, what it costs, and the goal it serves. Cite a `PROB-` or `GOAL-` id from `knowledge/`, a source, or mark the line `ASSUMPTION`. The goal is a change in the world with its measure, never the solution itself. Keep the labels as they are.': 'Zanim padnie rozwiązanie: czyj problem rozwiązuje ta zmiana, ile kosztuje i jakiemu celowi służy. Powołaj się na id `PROB-` lub `GOAL-` z `knowledge/`, na źródło albo oznacz linię jako `ASSUMPTION`. Cel to zmiana w świecie wraz z miarą, nigdy samo rozwiązanie. Etykiety linii zostaw bez zmian.'
   'Problem: <whose pain and what it costs; cite a PROB- id, a source or ASSUMPTION>': 'Problem: <czyj ból i ile kosztuje; podaj id PROB-, źródło albo ASSUMPTION>'
   'Goal: <the change in the world and its measure; cite a GOAL- id, a source or ASSUMPTION>': 'Goal: <zmiana w świecie i jej miara; podaj id GOAL-, źródło albo ASSUMPTION>'
@@ -345,8 +348,10 @@ paragraphs:
   ? 'What the change touches and what could break: contracts, regulation, security, finance, data, rollback. Cite sources; mark anything not in the sources as an open question.'
   : 'Czego dotyka zmiana i co może się zepsuć: kontrakty, regulacje, bezpieczeństwo, finanse, dane, wycofanie. Podawaj źródła; wszystko, czego nie ma w źródłach, oznacz jako otwarte pytanie.'
   Decision, alternatives considered, consequences. Link the ADR file once it is written.: Decyzja, rozważone alternatywy, konsekwencje. Podlinkuj plik ADR, gdy zostanie napisany.
-  ? 'Record any switch of way here (for example `team` to `full` when significant consequences appear): date, what was found, who decided.'
-  : 'Zapisz tu każdą zmianę sposobu pracy (na przykład z `team` na `full`, gdy pojawią się istotne konsekwencje): datę, co znaleziono, kto zdecydował.'
+  ? 'Consequences found while working are `FLAG-` rows in `knowledge/analysis/flags.md`, listed there under this change. Do not copy them here.'
+  : 'Konsekwencje zauważone w trakcie pracy to wiersze `FLAG-` w `knowledge/analysis/flags.md`, przypisane tam do tej zmiany. Nie przepisuj ich tutaj.'
+  ? 'Record any switch of way here (for example `team` to `full` when significant consequences appear): date, what was found, who decided. A decision to keep a lighter way is one line: `Way kept: <way> (FLAG-NNN): <reason>, <role>, <date>`.'
+  : 'Zapisz tu każdą zmianę sposobu pracy (na przykład z `team` na `full`, gdy pojawią się istotne konsekwencje): datę, co znaleziono, kto zdecydował. Decyzja o pozostaniu na lżejszej ścieżce to jedna linia: `Way kept: <way> (FLAG-NNN): <reason>, <role>, <date>`.'
   A phase is closed only when every item is true. Mark each with the evidence (file, link, test output).: Faza jest zamknięta tylko wtedy, gdy każdy punkt jest spełniony. Oznacz każdy dowodem (plik, link, wynik testu).
   Every acceptance criterion is met and verified (tests or a recorded manual check).: Każde kryterium akceptacji jest spełnione i sprawdzone (testy albo zapisane sprawdzenie ręczne).
   Artifacts are written as drafts; none was approved by an agent.: Artefakty są zapisane jako szkice; żaden nie został zatwierdzony przez agenta.
@@ -361,6 +366,14 @@ paragraphs:
   Acceptance criteria are testable.: Kryteria akceptacji da się przetestować.
   Risks and dependencies are listed.: Ryzyka i zależności są wypisane.
   The human who approves the phase is named.: Wskazano człowieka, który zatwierdza fazę.
+  ? 'Only `flags.py` writes this register. A flag is a fact seen in the material, never a legal assessment. The register is not approved: the decisions in it are the human''s word.'
+  : 'Tylko `flags.py` zapisuje ten rejestr. Sygnał to fakt zauważony w materiale, nigdy ocena prawna. Rejestr nie podlega zatwierdzaniu: decyzje w nim są słowem człowieka.'
+  ? 'One fact per row. Area is `law`, `security`, `money`, `integration` or `irreversible`.'
+  : 'Jeden fakt w wierszu. Area to `law`, `security`, `money`, `integration` albo `irreversible`.'
+  ? 'Rows are only added. By is a role, never a person''s name.'
+  : 'Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko.'
+  ? 'What was looked at and with what result: `flags: FLAG-...`, `nothing seen` or `cannot tell`.'
+  : 'Co przejrzano i z jakim wynikiem: `flags: FLAG-...`, `nothing seen` albo `cannot tell`.'
   Only the pages, screens and files of the reference product. A document that belongs to the client is not listed here.: Tylko strony, ekrany i pliki produktu wzorcowego. Dokumentu należącego do klienta nie wpisuje się tutaj.
   '<step, its source, and where the review stopped and why>': '<krok, jego źródło oraz gdzie przegląd się zatrzymał i dlaczego>'
   '`seen` cites a source that shows the product, `described` cites the vendor''s text, `guess` has no source and an open question.': '`seen` cytuje źródło pokazujące produkt, `described` cytuje tekst dostawcy, `guess` nie ma źródła i ma otwarte pytanie.'

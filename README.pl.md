@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.20.0 (przeglądy wzorca)
+## Status: 1.21.0 (sygnały konsekwencji)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) dodaje sygnały konsekwencji i `/zavisha:flags`; opis jest niżej w części „Sygnały konsekwencji”. `diagram` i `prototype` zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
 Wersja 1.20.0 (`diagram` 0.9.4, `prototype` 0.1.18) dodaje `/analyst:reference-review`: jeden wycinek istniejącego produktu w `knowledge/analysis/references/<slug>.md`, z każdą funkcją (`FEA-`) oznaczoną jako `seen`, `described` albo `guess` oraz zapisaną decyzją klienta (`pending`, `want`, `change`, `reject`, `unknown`); kolejne rundy to `<slug>-2.md`. Nowe kontrole B1 `analysis.feature-certainty`, `analysis.reference-decision` i `analysis.reference-as-source` pilnują, by wiersz powołujący się na źródło wzorca wskazywał `FEA-` z decyzją `want` lub `change`. Nowy skill oceniono w serii v1200-reference-review-r2 (6 przypadków, 17 z 18 prób zaliczonych, bez błędów krytycznych); w pierwszej serii zaliczył 11 z 18, po czym poprawiono cztery warunki oceny, a tekstu skilla nie zmieniono. Nigdy się nie loguje, nie rezerwuje i nie płaci oraz nie wyłapuje strony dostawcy, której nie ma w żadnym przeglądzie. `diagram` i `prototype` mają nowe numery tylko dlatego, że zawierają zmieniony rdzeń.
 
@@ -66,8 +68,8 @@ Gdy projekt jest zainicjowany, hooki zapisują to także w lokalnej konfiguracji
 Otwórz projekt w Claude Code, przy czystym drzewie roboczym, i po kolei:
 
 1. `/zavisha:init` zbada projekt, zada najwyżej 5 pytań (każde z odpowiedzią domyślną, pierwsze zawsze o język: rozmowy i treści), pokaże podgląd i po Twoim „tak” zapisze `.zavisha/config.yml`, szkielet `knowledge/`, oznaczony blok w `CLAUDE.md`, reguły w `.claude/settings.json` oraz szkice agentów projektu w `.claude/agents/`. Nigdy nie pisze na `main` ani `master`: gdy projekt jest na jednej z nich, zapis najpierw tworzy gałąź `zavisha/init`. Blokują go tylko niezapisane zmiany w plikach, które init zapisuje; pozostałe Twoje pliki są wymienione i zostają nietknięte. Nie nadpisuje Twoich treści.
-2. `/zavisha:start` przyjmuje zmianę. Dwa pytania (czy rozwiązanie jest sprawdzone? czy skutki są istotne?) wyznaczają sposób pracy: `team`, `explore` (sprawdzenie pomysłu) albo `full`. Powstaje wpis zmiany w `.zavisha/changes/`, a polecenie prowadzi przez etapy (explore, specify, plan, build, review) i zapisuje, jaki model pracował na którym.
-3. `/zavisha:gate <plik>` uruchamia bramkę jakości na pliku wiedzy lub zmianie specyfikacji: kontrole deterministyczne (B1), przegląd modelem (B2) na ścieżce pełnej oraz porównanie z zatwierdzonym słownikiem i regułami (B3). Popraw to, co zgłosi, i uruchom ponownie.
+2. `/zavisha:start` przyjmuje zmianę. To, czy rozwiązanie jest sprawdzone, i znalezione sygnały wyznaczają sposób pracy: `team`, `explore` (sprawdzenie pomysłu) albo `full` — każdy sygnał inny niż `not-applicable` oznacza `full`. Odpowiedź „Nie wiem” sama nie zmienia sposobu na pełny; zostawia obszar jako `cannot tell`, do rozstrzygnięcia przed końcem etapu specify. Pozostanie przy lżejszym sposobie to Twoja decyzja (`Way kept:`). Powstaje wpis zmiany w `.zavisha/changes/`, a polecenie prowadzi przez etapy (explore, specify, plan, build, review) i zapisuje, jaki model pracował na którym.
+3. `/zavisha:gate <plik>` uruchamia bramkę jakości na pliku wiedzy lub zmianie specyfikacji: kontrole deterministyczne (B1), przegląd modelem (B2) na ścieżce pełnej oraz porównanie z zatwierdzonym słownikiem i regułami (B3). Popraw to, co zgłosi, i uruchom ponownie. Bramka raportuje też `flags.register`, `flags.open`, `flags.coverage`, `flags.way` i `flags.unassigned`.
 4. `approve`: robisz to wyłącznie Ty, kliknięciem. Zmienia szkic w `approved`.
    - `/zavisha:approve` pyta o Twoje imię i nazwisko, a potem zadaje po jednym pytaniu na plik („Zatwierdź <ścieżka>” lub „Approve <path>”). Zatwierdzeniem jest Twoje kliknięcie tej opcji.
    - Hak ochronny pozwala uruchomić skrypt zatwierdzania tylko zaraz po tym kliknięciu, co sprawdza w zapisie sesji. Każde kliknięcie działa raz, więc kolejne zatwierdzenie wymaga nowego kliknięcia.
@@ -86,6 +88,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
 | Pokazać prototyp w demo na tym komputerze | `/prototype:share` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
+| Zobaczyć sygnały konsekwencji i niesprawdzone obszary oraz zapisać swoje decyzje | `/zavisha:flags` |
 | Zobaczyć, czy każdy scenariusz ma zadanie i test | `/zavisha:trace` |
 | Zatwierdzić szkic (zatwierdzasz kliknięciem) | `/zavisha:approve` |
 | Zamienić dokumenty w szkice wiedzy | `/zavisha:ingest` |
@@ -184,6 +187,18 @@ Warto wiedzieć przed użyciem: plugin nigdy nie usuwa ani nie scala elementów 
 ## Wybór sędziego bramki
 
 Przegląd modelem (B2) bramki działa na sędzim z `gates.judge_model`: `claude` (domyślnie), `codex` albo `ollama`. `/zavisha:init` proponuje `codex`, gdy Codex CLI jest zainstalowany, bo inna rodzina modeli daje najbardziej niezależną ocenę. Używa Twojego własnego `codex login`; Zavisha niczego nie instaluje i nie obsługuje klucza. `codex` jest niedozwolony przy `models.sensitive_tasks: local` (wysyła materiał do OpenAI). Brak CLI, logowania albo limit daje B2 `unverified`, nigdy `passed` i nigdy innego sędziego. `/zavisha:doctor` sprawdza go samym `codex login status`.
+
+## Sygnały konsekwencji
+
+Podczas pracy konsekwencje w pięciu obszarach (`law`, `security`, `money`, `integration`, `irreversible`) trafiają jako wiersze `FLAG-NNN` do `knowledge/analysis/flags.md`; zapisuje je wyłącznie `flags.py`. Sygnał to fakt z materiału, nigdy ocena prawna; Zavisha nie stwierdza, że zmiana jest wolna od ryzyka ani że spełnia prawo.
+
+Statusy: `open` i `handed-over` są nierozstrzygnięte; `not-applicable`, `addressed` i `accepted` są rozstrzygnięte i ustawia je Twoje kliknięcie. Rejestr nie jest zatwierdzany.
+
+`/zavisha:flags` pokazuje rejestr i niesprawdzone obszary oraz zapisuje Twoje decyzje. Bramka raportuje `flags.register`, `flags.open`, `flags.coverage`, `flags.way` i `flags.unassigned`.
+
+`flags.gate` decyduje, co dzieje się przy zatwierdzaniu: `warn` (domyślnie) pozwala zatwierdzić zmianę z pokazanymi otwartymi sygnałami; `block` odmawia zatwierdzenia zmiany z otwartymi sygnałami lub niesprawdzonymi obszarami.
+
+Kliknięcie wymusza strażnik pluginu `zavisha`; gdy zainstalowane są tylko `analyst` albo `architect`, nic go nie wymusza — tylko instrukcja skilla.
 
 ## Praca lokalna (working locally)
 

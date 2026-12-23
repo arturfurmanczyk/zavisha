@@ -680,3 +680,182 @@ def test_approve_refuses_sketch_source(tmp_path):
     msg = results[0].message
     assert "a, c" in msg and "ASSUMPTION" in msg and "EDIT-NNN" in msg
     assert art.read_bytes() == before and not log.exists()
+
+
+# --- consequence flags at approval ----------------------------------------------------------------------------
+
+def _flag(root, changes=(), found_by="start: change.md"):
+    from zavisha_core import flags
+    fid, _ = flags.add(root, "law", "Form collects PESEL", "S-001#page-1", found_by, list(changes), NOW.date())
+    return fid
+
+
+def _flag_change(root, gate="warn", looked=True):
+    from zavisha_core import flags
+    (root / ".zavisha").mkdir(parents=True, exist_ok=True)
+    (root / ".zavisha" / "config.yml").write_text(f"flags: {{gate: {gate}}}\n", encoding="utf-8")
+    change = new_change(root, "PESEL form", "full", NOW)
+    _fill_owner_and_sources(change / "change.md")
+    if looked:
+        flags.looked(root, change.name, "specify", ["change.md"], {a: "nothing seen" for a in flags.AREAS}, NOW.date())
+    return change
+
+
+def _approve(root, art):
+    return approve(art, "Ann", "", NOW, root / "knowledge" / "log.md")
+
+
+def _short_report(root, art, extra=()):
+    gate_report(root, art, b2="not_run", path_mode="short", extra=list(extra))
+
+
+def test_open_flag_warns_and_approves(tmp_path):  # AC-10
+    change = _flag_change(tmp_path)
+    fid = _flag(tmp_path, [change.name])
+    art = change / "change.md"
+    _short_report(tmp_path, art, [CheckResult("flags.open", CheckStatus.UNVERIFIED, "unresolved flags")])
+    results = _approve(tmp_path, art)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    row = by_id(results, "approval.flags")
+    assert row.status is CheckStatus.UNVERIFIED and fid in row.message
+    assert by_id(results, "approval.gate-missing") is None
+    assert "approval-no-gate" not in kinds(tmp_path)
+
+
+def test_flag_added_after_gate_is_seen(tmp_path):  # AC-6
+    change = _flag_change(tmp_path)
+    art = change / "change.md"
+    _short_report(tmp_path, art)
+    fid = _flag(tmp_path, [change.name])
+    results = _approve(tmp_path, art)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    assert fid in by_id(results, "approval.flags").message
+
+
+def test_block_refuses_open_flag(tmp_path):  # AC-6
+    change = _flag_change(tmp_path, "block")
+    fid = _flag(tmp_path, [change.name])
+    art = change / "change.md"
+    before = art.read_bytes()
+    results = _approve(tmp_path, art)
+    assert [r.check_id for r in results] == ["approval.flags"]
+    assert results[0].status is CheckStatus.FAILED and "flags.gate: block" in results[0].message
+    assert fid in results[0].message
+    assert art.read_bytes() == before and not (tmp_path / "knowledge" / "log.md").exists()
+    assert kinds(tmp_path) == []
+
+
+def test_block_refuses_missing_coverage(tmp_path):  # AC-6
+    change = _flag_change(tmp_path, "block", looked=False)
+    art = change / "change.md"
+    before = art.read_bytes()
+    results = _approve(tmp_path, art)
+    assert results[0].check_id == "approval.flags" and results[0].status is CheckStatus.FAILED
+    assert "flags.coverage" in results[0].message
+    assert art.read_bytes() == before
+
+
+def test_block_ignores_way_and_unassigned(tmp_path):
+    from zavisha_core import flags
+    change = _flag_change(tmp_path, "block")
+    fid = _flag(tmp_path, [change.name])
+    assert flags.decide(tmp_path, fid, "accepted", "Ann", "risk accepted", "", NOW.date()).status is CheckStatus.PASSED
+    flags.add(tmp_path, "money", "Fee is charged", "S-002#page-2", "start: change.md", [], NOW.date())
+    art = change / "change.md"
+    art.write_text(art.read_text(encoding="utf-8").replace("way: full", "way: team"), encoding="utf-8")
+    results = _approve(tmp_path, art)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED, results
+    assert by_id(results, "approval.flags").status is CheckStatus.UNVERIFIED
+
+
+def test_block_does_not_stop_knowledge_artifact(tmp_path):
+    art, _ = make(tmp_path)
+    (tmp_path / ".zavisha").mkdir()
+    (tmp_path / ".zavisha" / "config.yml").write_text("flags: {gate: block}\n", encoding="utf-8")
+    _flag(tmp_path, found_by="x: knowledge/product.md")
+    results = _approve(tmp_path, art)
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    assert by_id(results, "approval.flags").status is CheckStatus.UNVERIFIED
+
+
+def test_broken_register(tmp_path):  # RF-5
+    for gate, refused in (("warn", False), ("block", True)):
+        root = tmp_path / gate
+        change = _flag_change(root, gate)
+        (root / "knowledge" / "analysis" / "flags.md").write_text("not a register\n", encoding="utf-8")
+        art = change / "change.md"
+        before = art.read_bytes()
+        results = _approve(root, art)
+        row = by_id(results, "approval.flags")
+        if refused:
+            assert row.status is CheckStatus.FAILED and by_id(results, "approval.approve") is None
+            assert art.read_bytes() == before
+        else:
+            assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+            assert "cannot read the register" in row.message
+
+
+def test_hand_edited_status_blocks(tmp_path):  # RF-5
+    for gate, refused in (("warn", False), ("block", True)):
+        root = tmp_path / gate
+        change = _flag_change(root, gate)
+        _flag(root, [change.name])
+        reg = root / "knowledge" / "analysis" / "flags.md"
+        lines = reg.read_text(encoding="utf-8").split("\n")
+        lines = [ln[:-len("| open |")] + "| accepted |" if ln.startswith("| FLAG-001") and ln.rstrip().endswith("| open |")
+                 else ln for ln in lines]
+        reg.write_text("\n".join(lines), encoding="utf-8")
+        art = change / "change.md"
+        before = art.read_bytes()
+        results = _approve(root, art)
+        row = by_id(results, "approval.flags")
+        assert "flags.register" in row.message
+        if refused:
+            assert row.status is CheckStatus.FAILED and by_id(results, "approval.approve") is None
+            assert art.read_bytes() == before
+        else:
+            assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+
+
+def test_unreadable_config_counts_as_block(tmp_path):
+    change = _flag_change(tmp_path)
+    _flag(tmp_path, [change.name])
+    (tmp_path / ".zavisha" / "config.yml").write_text("flags: [unclosed\n", encoding="utf-8")
+    art = change / "change.md"
+    before = art.read_bytes()
+    results = _approve(tmp_path, art)
+    assert results[0].check_id == "approval.flags" and results[0].status is CheckStatus.FAILED
+    assert "config.yml" in results[0].message
+    assert art.read_bytes() == before
+
+
+def test_register_cannot_be_approved(tmp_path):
+    _flag(tmp_path)
+    reg = tmp_path / "knowledge" / "analysis" / "flags.md"
+    before = reg.read_bytes()
+    results = _approve(tmp_path, reg)
+    assert [(r.check_id, r.status) for r in results] == [("approval.flags-register", CheckStatus.FAILED)]
+    assert reg.read_bytes() == before and not (tmp_path / "knowledge" / "log.md").exists()
+
+
+def test_no_flags_no_row(tmp_path):
+    change = _flag_change(tmp_path)
+    results = _approve(tmp_path, change / "change.md")
+    assert by_id(results, "approval.approve").status is CheckStatus.PASSED
+    assert by_id(results, "approval.flags") is None
+
+
+def test_unexpected_error_blocks_a_change(tmp_path, monkeypatch):  # RF-5
+    from zavisha_core import flag_checks
+    change = _flag_change(tmp_path, "block")
+    art = change / "change.md"
+    before = art.read_bytes()
+
+    def broken(*_):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(flag_checks, "change_dir_of", broken)
+    results = _approve(tmp_path, art)
+    assert [(r.check_id, r.status) for r in results] == [("approval.flags", CheckStatus.FAILED)]
+    assert "cannot read the register" in results[0].message and "disk gone" in results[0].message
+    assert art.read_bytes() == before

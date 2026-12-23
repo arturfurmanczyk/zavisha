@@ -33,6 +33,7 @@ from .artifact import Artifact, parse_artifact, parse_text, required_sections, v
 from .changes import check_problem_goal
 from .config import ConfigError, WorkshopConfig, load_config
 from .diagram_host import host_type, section_current
+from .flag_checks import check_artifact_flags, check_change, check_register, check_unassigned
 from .judge import (Finding, Judge, UnavailableJudge, findings_to_results, get_judge, unavailable_reason,
                     write_gate_report)
 from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, lint_knowledge, table_rows
@@ -580,6 +581,24 @@ def _record_checks(ctx: _Baseline, path: Path, lenient: bool) -> list[CheckResul
     return results + [ctx.check(path, lenient=lenient)]
 
 
+def _add_unique(results: list[CheckResult], rows: Iterable[CheckResult]) -> None:
+    """Append `rows` that are not already in `results` (flag rows may be reached by several paths)."""
+    for row in rows:
+        if row not in results:
+            results.append(row)
+
+
+def _new_flag_rows(results: list[CheckResult], rows: list[CheckResult]) -> list[CheckResult]:
+    """`rows` without the flag register rows already reported; rows of other checks are never dropped."""
+    return [r for r in rows if r.check_id != "flags.register" or r not in results]
+
+
+def _flag_rows(root: Path, target: Path, explicit: bool) -> list[CheckResult]:
+    """Register and change checks of one change record or spec status file."""
+    rows = check_register(root) + check_change(root, target)
+    return [r for r in rows if explicit or r.status is not CheckStatus.SKIPPED]
+
+
 def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckResult]:
     results = lint_knowledge(scope.root, today)
     if scope.knowledge.is_dir():
@@ -588,7 +607,7 @@ def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckRe
             found = ctx.check(path, lenient=True)
             if found.status is not CheckStatus.SKIPPED and found not in results:
                 results.append(found)
-            results += _analysis_checks(scope.root, path, lang)
+            results += _new_flag_rows(results, _analysis_checks(scope.root, path, lang))
     for directory, change in scope.change_dirs.items():
         results += _spec_checks(scope, change, None, lang)
         status = scope.status_file(change)
@@ -598,6 +617,11 @@ def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckRe
         if record.is_file():
             results += [r for r in _record_checks(ctx, record, lenient=True)
                         if r.status is not CheckStatus.SKIPPED]
+            _add_unique(results, [r for r in check_change(scope.root, record)
+                                  if r.status is not CheckStatus.SKIPPED and r.check_id != "flags.unassigned"
+                                  and r.check_id != "flags.register"])
+    _add_unique(results, check_register(scope.root))
+    _add_unique(results, check_unassigned(scope.root))
     return results + ctx.deleted(scope)
 
 
@@ -624,6 +648,7 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
         if kind == "record":
             results += [r for r in _record_checks(ctx, path, lenient=not explicit)
                         if explicit or r.status is not CheckStatus.SKIPPED]
+            _add_unique(results, _flag_rows(scope.root, path, explicit))
             continue
         if kind == "knowledge":
             if path.suffix != ".md":
@@ -635,10 +660,11 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
             if any(r.status is CheckStatus.ERROR for r in found):
                 continue
             results += _rule_terms(path, lang)
-            results += _analysis_checks(scope.root, path, lang)
+            results += _new_flag_rows(results, _analysis_checks(scope.root, path, lang))
             if layer:
                 from .reference_checks import layer_reference_rows  # late: hooks import gates without yaml
                 results += layer_reference_rows(path, scope.root)
+            _add_unique(results, check_artifact_flags(scope.root, path))
         else:
             if path.name == "spec.md":
                 spec_sources.setdefault(change, set()).add(path)
@@ -649,6 +675,7 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
         if status.is_file():
             results += _artifact_checks(ctx, status, layer=False, lenient=not named,
                                         change_dir=scope.directory_of(change))
+            _add_unique(results, _flag_rows(scope.root, status, named))
     return results + (ctx.deleted(scope) if full_scan_deleted else [])
 
 

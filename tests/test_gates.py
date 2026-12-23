@@ -302,9 +302,93 @@ def test_b1_change_record_is_in_scope(tmp_path):
     results = run_b1(root, [record], None, today=TODAY)
     assert not _status(results, "b1.scope"), results
     assert not [r for r in results if r.status in (CheckStatus.ERROR, CheckStatus.FAILED,
-                                                    CheckStatus.UNVERIFIED)], results
+                                                    CheckStatus.UNVERIFIED)
+                and r.check_id != "flags.coverage"], results
+    assert _status(results, "flags.coverage") == [CheckStatus.UNVERIFIED]
     assert _status(results, "b1.version-bump") == [CheckStatus.PASSED]
     assert _status(results, "meta.owner") == [CheckStatus.PASSED]
+
+
+def _flag(root, changes=(), found_by="start: change.md", source="S-001#page-1"):
+    from zavisha_core import flags
+    fid, _ = flags.add(root, "law", "Form collects PESEL", source, found_by, list(changes), TODAY)
+    return fid
+
+
+def test_b1_named_record_with_linked_flag(tmp_path):
+    root = _repo(tmp_path)
+    record = _change_record(root)
+    _flag(root, [record.parent.name])
+    results = run_b1(root, [record], None, today=TODAY)
+    assert _status(results, "flags.open") == [CheckStatus.UNVERIFIED]
+    assert len(_status(results, "flags.way")) == 1
+    assert len(_status(results, "flags.register")) == 1
+
+
+def test_b1_full_run_flag_rows_appear_once(tmp_path):
+    from datetime import datetime
+
+    from zavisha_core.changes import new_change
+    root = _repo(tmp_path)
+    first = _change_record(root)
+    new_change(root, "Second change", "team", datetime(2026, 3, 2, 9, 0))
+    _flag(root)
+    _commit(root)
+    results = run_b1(root, None, None, today=TODAY)
+    assert first.is_file()
+    assert len(_status(results, "flags.unassigned")) == 1
+    assert len(_status(results, "flags.register")) == 1
+    coverage = [r.message for r in results if r.check_id == "flags.coverage"]
+    assert len(coverage) == 2 and any(first.parent.name in m for m in coverage)
+
+
+def test_b1_identical_rows_of_other_checks_are_kept(tmp_path, monkeypatch):
+    from zavisha_core import gates
+    from zavisha_core.results import CheckResult
+    root = _repo(tmp_path)
+    row = CheckResult("bpmn.start", CheckStatus.PASSED, "one start")
+    monkeypatch.setattr(gates, "_analysis_checks", lambda *_: [row])
+    targets = [root / "knowledge" / "domain.md", root / "knowledge" / "product.md"]
+    assert all(t.is_file() for t in targets)
+    assert run_b1(root, targets, None, today=TODAY).count(row) == 2
+
+
+def test_b1_named_proposal_checks_its_change_record(tmp_path):
+    from datetime import datetime
+
+    from zavisha_core.changes import new_change
+    root = _repo(tmp_path)
+    shutil.copytree(OPENSPEC_FIXTURE / "openspec", root / "openspec")
+    new_change(root, "add task reminders", "team", datetime(2026, 3, 1, 9, 0))
+    proposal = root / "openspec" / "changes" / "add-task-reminders" / "proposal.md"
+    results = run_b1(root, [proposal], None, today=TODAY)
+    assert "flags.coverage" in {r.check_id for r in results}
+
+
+def test_b1_knowledge_file_named_in_found_by(tmp_path):
+    root = _repo(tmp_path)
+    _flag(root, found_by="start: knowledge/domain.md")
+    results = run_b1(root, [root / "knowledge" / "domain.md"], None, today=TODAY)
+    assert "flags.open" in {r.check_id for r in results}
+
+
+def test_b1_full_run_without_register_has_no_flag_rows(tmp_path):
+    root = _repo(tmp_path)
+    _commit(root)
+    results = run_b1(root, None, None, today=TODAY)
+    assert not [r for r in results if r.check_id.startswith("flags.")]
+
+
+def test_b1_record_without_flags_section_skipped_only_when_named(tmp_path):
+    root = _repo(tmp_path)
+    record = _change_record(root)
+    _commit(root)
+    _edit(record, "<!-- section: flags -->\n", "")
+    named = run_b1(root, [record], None, today=TODAY)
+    assert _status(named, "flags.open") == [CheckStatus.SKIPPED]
+    implicit = run_b1(root, None, "HEAD", today=TODAY)
+    assert any(r.check_id == "b1.version-bump" for r in implicit)
+    assert not [r for r in implicit if r.check_id.startswith("flags.") and r.status is CheckStatus.SKIPPED]
 
 
 def test_b1_change_record_metadata_and_silent_edit(tmp_path):

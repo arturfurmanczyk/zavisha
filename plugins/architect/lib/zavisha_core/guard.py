@@ -24,7 +24,15 @@ APPROVAL_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core im
 RELEASE_MARKERS = ("skill_attest.py", "zavisha_core.eval.release", "from zavisha_core.eval import release")
 BASH_MARKERS = APPROVAL_MARKERS + RELEASE_MARKERS
 ATTESTATION_FILE = "attestation.yml"  # same name as eval.suite.ATTESTATION_FILE (no eval import here)
-FAIL_CLOSED_MARKERS = BASH_MARKERS + (ATTESTATION_FILE,)  # the hook blocks unparseable input naming one
+# Consequence flag decisions (flags.py decide/unlink) need the user's click (flag_click.py); the raw JSON quotes
+# the script path as \" so both spellings count.
+FLAG_MODULES = ("zavisha_core.flags", "from zavisha_core import flags")
+FLAG_DECISION_MARKERS = ("flags.py decide", "flags.py unlink", 'flags.py\\" decide', 'flags.py\\" unlink',
+                         "flags.py' decide", "flags.py' unlink")
+FAIL_CLOSED_MARKERS = (BASH_MARKERS + (ATTESTATION_FILE,) + FLAG_DECISION_MARKERS
+                       + FLAG_MODULES)  # the hook blocks unparseable input naming one
+# The consequence flag register: written only by the plugin's scripts/flags.py.
+FLAGS_REGISTER = "knowledge/analysis/flags.md"
 # A shell command naming attestation.yml is blocked when it can write: redirection, copy/move, write cmdlets,
 # in-place sed, or an interpreter (python, uv run, node, ...) that could write the file.
 _WRITE_RE = re.compile(
@@ -56,6 +64,12 @@ REASON_PROTECTED = (
     "Blocked: the session records (.jsonl transcripts and session folders under the Claude projects "
     "folder) and .zavisha/state/ hold the user's approval clicks; agents cannot write, change or name "
     "them. Other files there, such as memory/, are not affected."
+)
+REASON_REGISTER = (
+    "Blocked: knowledge/analysis/flags.md is the consequence flag register, and only the plugin's scripts/flags.py "
+    "writes it (add, decide, unlink and the other subcommands); agents cannot write, edit, copy over or delete it "
+    "directly. Reading it stays allowed. Run flags.py with the matching subcommand instead; decide and unlink need "
+    "the user's click first."
 )
 REASON_MARKER = (
     "Blocked: .zavisha/config.yml marks this project as initialised with Zavisha, and the guards act only in "
@@ -395,6 +409,44 @@ def _is_attestation(target: Path) -> bool:
     return _real_name(target.name).lower() == ATTESTATION_FILE and target.parent.parent.name.lower() == "evals"
 
 
+def _is_flags_register(target: Path) -> bool:
+    parts = [p.lower() for p in target.parts]
+    return len(parts) >= 3 and parts[-3:-1] == ["knowledge", "analysis"] and _real_name(parts[-1]) == "flags.md"
+
+
+def _names_register(command: str, cwd: object) -> bool:
+    """The command names the register: by its path (also with // or /./), or by its bare name after a `cd` into
+    knowledge/, next to the folder's path, or from a working directory there."""
+    low = re.sub(r"/(?:\./|/)+", "/", command.lower().replace("\\", "/"))
+    while (shorter := re.sub(r"(?<![^/\s\"'=>(])(?!\.\.?/)[^/\s\"'=>(]+/\.\./", "", low)) != low:  # a/../b is b
+        low = shorter
+    if FLAGS_REGISTER in low:
+        return True
+    here = cwd.lower().replace("\\", "/").rstrip("/") if isinstance(cwd, str) else ""
+    if _BARE_REGISTER_RE.search(low):
+        return ("knowledge/analysis" in low or bool(re.search(r"\banalysis\b", low) and _INTO_KNOWLEDGE_RE.search(low))
+                or here.endswith("/knowledge/analysis"))
+    return "analysis/flags.md" in low and (here.endswith("/knowledge") or bool(_INTO_KNOWLEDGE_RE.search(low)))
+
+
+_BARE_REGISTER_RE = re.compile(r"(?:^|[\s\"'>=(])(?:\./)?flags\.md\b")
+_TRUNCATE_RE = re.compile(r"\b(?:truncate|clear-content|clc)\b|\bsed\b[^|;&]*\s--in-place\b", re.IGNORECASE)
+_GIT_DIR_WRITE_RE = re.compile(r"\bgit\s+(?:-\S+\s+(?:[^\s-]\S*\s+)?)+(?:mv|rm|checkout|restore|apply|stash|reset|clean)\b", re.IGNORECASE)
+_INTO_KNOWLEDGE_RE = re.compile(r"\b(?:cd|chdir|pushd|sl|set-location|push-location)\b[^;&|\n]*\bknowledge\b")
+
+
+def _writes_register(command: str, cwd: object = None) -> bool:
+    """A shell command that names the flag register and may write or remove it. A simple run of flags.py, gate.py
+    or approve.py may name it in a value; its own checks apply."""
+    if not _names_register(command, cwd):
+        return False
+    if not (_WRITE_RE.search(command) or _REMOVE_RE.search(command) or _GIT_DIR_WRITE_RE.search(command)
+            or _FIND_DELETE_RE.search(command.lower()) or _TRUNCATE_RE.search(command)):
+        return False
+    from . import flag_click  # late import: flag_click imports this module
+    return not flag_click.runs_own_script(command)
+
+
 def _shell_markers(command: str, hook_input: dict, project_root: Path) -> GuardDecision | None:
     """The release, attestation and approval checks on a shell command; None when the command names none."""
     if any(m in command.lower() for m in RELEASE_MARKERS):
@@ -407,11 +459,13 @@ def _shell_markers(command: str, hook_input: dict, project_root: Path) -> GuardD
     return None
 
 
-# Outside an initialised project only Zavisha's own forms count: the plugin's scripts/approve.py or
-# scripts/skill_attest.py under a path naming zavisha (plugin cache, plugin root, plugins/zavisha/) or under
+# Outside an initialised project only Zavisha's own forms count: the plugin's scripts/approve.py,
+# scripts/skill_attest.py or scripts/flags.py (decide and unlink only) under a path naming zavisha (plugin cache, plugin root, plugins/zavisha/) or under
 # $CLAUDE_PLUGIN_ROOT, and the zavisha_core modules. A project's own approve.py or test_approve.py is not Zavisha's.
 _ZAVISHA_SCRIPT_RE = re.compile(
-    r"(?:zavisha[^\s\"'`;|&<>]*|claude_plugin_root\}?)[/\\]+scripts[/\\]+(approve|skill_attest)\.py", re.IGNORECASE)
+    r"(?:zavisha[^\s\"'`;|&<>]*|claude_plugin_root\}?)[/\\]+scripts[/\\]+(approve|skill_attest|flags)\.py",
+    re.IGNORECASE)
+_DECISION_WORD_RE = re.compile(r"\b(?:decide|unlink)\b")
 _ZAVISHA_APPROVAL_MODULES = ("zavisha_core.approval", "from zavisha_core import approval")
 _ZAVISHA_RELEASE_MODULES = RELEASE_MARKERS[1:]  # the zavisha_core release module, imported either way
 _ATTESTATION_WORD_RE = re.compile(r"[^\s\"'`;|&<>]*attestation\.yml", re.IGNORECASE)
@@ -433,11 +487,13 @@ def _approves_project_file(text: str) -> bool:
 
 def names_zavisha(text: str) -> bool:
     """Loose check on raw hook input (fail-closed basis outside an initialised project): Zavisha's own approval or
-    release script, its modules, an attestation.yml under evals/<skill>/, or a bare approve.py run on a file in an
-    initialised project."""
+    release script, its modules, an attestation.yml under evals/<skill>/, a bare approve.py run on a file in an
+    initialised project, or Zavisha's own scripts/flags.py with the word decide or unlink (or its module)."""
     low = text.lower()
-    return bool(_ZAVISHA_SCRIPT_RE.search(low) or _EVALS_ATTESTATION_RE.search(low)
-                or any(m in low for m in _ZAVISHA_APPROVAL_MODULES + _ZAVISHA_RELEASE_MODULES)
+    scripts = {m.group(1) for m in _ZAVISHA_SCRIPT_RE.finditer(low)}
+    return bool(scripts & {"approve", "skill_attest"} or ("flags" in scripts and _DECISION_WORD_RE.search(low))
+                or _EVALS_ATTESTATION_RE.search(low)
+                or any(m in low for m in _ZAVISHA_APPROVAL_MODULES + _ZAVISHA_RELEASE_MODULES + FLAG_MODULES)
                 or _approves_project_file(text))
 
 
@@ -478,6 +534,10 @@ def decide_zavisha_markers(hook_input: dict, project_root: Path) -> GuardDecisio
                 or _approves_project_file(command)):
             from . import approval_click  # late import: approval_click imports this module
             return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
+        if "flags" in scripts or any(m in low for m in FLAG_MODULES):
+            from . import flag_click  # late import: flag_click imports this module
+            if flag_click.is_decision(command):
+                return flag_click.check(command, hook_input.get("transcript_path"), Path(project_root))
         return GuardDecision(False)
     if tool in FILE_TOOLS:
         raw = next((tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str) and tool_input[k]), None)
@@ -506,9 +566,16 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
             return GuardDecision(True, REASON_MARKER)
         if changes_git_marker(command):
             return GuardDecision(True, REASON_GIT_MARKER)
+        if _writes_register(command, hook_input.get("cwd")):
+            return GuardDecision(True, REASON_REGISTER)
+        from . import flag_click  # late import: flag_click imports this module
+        if flag_click.parse_command(command) is not None:  # exactly one flag decision; its reason may name any script
+            return flag_click.check(command, hook_input.get("transcript_path"), Path(project_root))
         marked = _shell_markers(command, hook_input, project_root)
         if marked is not None:
             return marked
+        if flag_click.is_decision(command):
+            return flag_click.check(command, hook_input.get("transcript_path"), Path(project_root))
         from . import merge_click  # late import: merge_click imports this module
         cwd = hook_input.get("cwd")
         merge = merge_click.check(command, hook_input.get("transcript_path"), Path(project_root),
@@ -531,6 +598,8 @@ def decide(hook_input: dict, project_root: Path) -> GuardDecision:
         return GuardDecision(True, REASON_RELEASE)
     if _is_git_config(target):
         return GuardDecision(True, REASON_GIT_MARKER)
+    if _is_flags_register(target):
+        return GuardDecision(True, REASON_REGISTER)
 
     current_text = _read(target) if target.is_file() else None
     if current_text is not None:

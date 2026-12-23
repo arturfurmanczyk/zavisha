@@ -17,6 +17,7 @@ SKILLS = [
     "zavisha:knowledge-lint",
     "zavisha:feedback",
     "zavisha:approve",
+    "zavisha:flags",
     "zavisha:skill-card",
     "zavisha:skill-eval",
     "zavisha:skill-release",
