@@ -10,6 +10,7 @@ from typing import Callable
 from .analysis_checks import check_inputs
 from .artifact import Artifact, required_sections
 from .estimate_calc import hour_totals
+from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
 from .estimate_spec import (COST_KINDS, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES, ROUND_SECTIONS, WHOLE_SCOPE,
                             WHOLE_SCOPE_KINDS, Estimate, Range, format_number, load_estimate, newest_round,
@@ -331,10 +332,12 @@ def check_estimate_artifact(art: Artifact, root: Path, lang: str) -> list[CheckR
     results = required_sections(art, sections)
     results += check_inputs(art, root)
     leaks = check_no_rates(art, root)
+    frozen = check_frozen(art)
     if atype.name != "estimate":
         # A cost case lists `estimate.` checks only when they found something.
-        return results + [r for r in leaks if r.status is not CheckStatus.PASSED]
-    results += leaks  # before the tables are read: a file with a broken table can leak too
+        quiet = (CheckStatus.PASSED, CheckStatus.SKIPPED)
+        return results + [r for r in leaks + frozen if r.status not in quiet]
+    results += leaks + frozen  # before the tables are read: a file with a broken table can leak or be changed too
     est = load_estimate(art.path)
     if isinstance(est, CheckResult):
         return results + [est]

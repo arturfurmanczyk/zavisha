@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .estimate_calc import write_totals
+from .estimate_digest import is_frozen
 from .estimate_spec import Effort, Estimate, load_estimate, parse_range
 from .estimate_tables import edit_row, write_text
 from .knowledge_checks import collect_ids, is_estimate_path
@@ -59,8 +60,12 @@ def confirm(path: Path, rows: list[tuple[str, str]], by: str, hours: str | None 
         return [_fail(est.message, est.location or where)]
 
     found: list[CheckResult] = []
-    if str(est.art.meta.get("status", "")).strip() == "approved":
-        found.append(_fail("the estimate is approved and is not changed", where))
+    if is_frozen(est.art):
+        # An approved file keeps the id `estimate.confirm` (AC-8); a sent draft is `estimate.frozen`.
+        approved = str(est.art.meta.get("status", "")).strip() == "approved"
+        found.append(_fail("the estimate is approved and is not changed", where) if approved else
+                     CheckResult("estimate.frozen", CheckStatus.FAILED, "the estimate is sent and is not changed",
+                                 where))
 
     resolved = path.resolve()
     if not is_estimate_path(resolved):
