@@ -11,6 +11,7 @@ from .analysis_checks import check_inputs
 from .artifact import Artifact, required_sections
 from .estimate_calc import hour_totals
 from .estimate_changes import TOTAL, compute_changes, previous_round
+from .estimate_cost_case import check_source
 from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
 from .estimate_rounds import changed_requirements
@@ -406,7 +407,7 @@ def check_estimate_artifact(art: Artifact, root: Path, lang: str) -> list[CheckR
     if atype.name != "estimate":
         # A cost case lists `estimate.` checks only when they found something.
         quiet = (CheckStatus.PASSED, CheckStatus.SKIPPED)
-        return results + [r for r in leaks + frozen if r.status not in quiet]
+        return results + [r for r in leaks + frozen if r.status not in quiet] + check_source(art)
     results += leaks + frozen  # before the tables are read: a file with a broken table can leak or be changed too
     est = load_estimate(art.path)
     if isinstance(est, CheckResult):
