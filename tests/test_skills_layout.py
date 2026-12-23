@@ -26,6 +26,7 @@ SKILLS = [
     "analyst:stakeholders",
     "analyst:research-synthesis",
     "analyst:gaps",
+    "analyst:reference-review",
     "analyst:problem-frame",
     "analyst:domain-glossary",
     "analyst:business-rules",

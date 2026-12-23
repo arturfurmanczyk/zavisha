@@ -8,6 +8,8 @@ Runs the deterministic analysis checks (sections, inputs, quotes against sources
 artifact type) without the zavisha plugin. Without PATHS it checks every artifact under knowledge/analysis/.
 A named knowledge layer file (knowledge/product.md, domain.md or architecture.md, which has no `artifact:`
 field) runs the knowledge-base lint (`lint_knowledge`) instead, once per invocation.
+Without PATHS it also checks the rows of knowledge/product.md and domain.md that cite a reference source
+(`analysis.reference-as-source`).
 A diagram host (a process model, and `knowledge/domain.md` when named) is drawn after its own checks pass: the generated files and
 its generated section (`diagram_host.render_host`), unless `diagrams.sections` is `off`;
 `diagram.section-current` follows.
@@ -31,6 +33,7 @@ from zavisha_core.artifact import parse_artifact  # noqa: E402
 from zavisha_core.knowledge_checks import LAYER_FILES, lint_knowledge  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.diagram_host import checked_and_drawn, host_type, located_in  # noqa: E402
+from zavisha_core.reference_checks import knowledge_reference_rows  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 
@@ -78,6 +81,8 @@ def run(root: Path, paths: list[Path] | None = None) -> list[CheckResult]:
                                            "not an analysis artifact (no known `artifact:` field)", str(path)))
         else:
             results += checked_and_drawn(art, root, lambda a: check_artifact(a, root, lang, diagram_section=False))
+    if not explicit:
+        results += knowledge_reference_rows(root)
     return results
 
 
