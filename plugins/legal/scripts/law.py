@@ -4,10 +4,10 @@
 # ///
 """Read and cite law acts from the two official services:
 uv run --script law.py find --title WORDS | show --act A | read --act A --article N | cite --act A --article N
-[--root PATH]
+| recheck --case S [--root PATH]
 
-A is DU/<year>/<position>, MP/<year>/<position> or a CELEX number. Only the act identifier or the words of a title
-go out. `privacy.mode: never` in .zavisha/config.yml refuses every command.
+A is DU/<year>/<position>, MP/<year>/<position> or a CELEX number. `recheck` compares the provisions of the legal
+case S with the wording in force. Only the act identifier or the words of a title go out. `privacy.mode: never` in .zavisha/config.yml refuses every command.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 ok, 1 failed (refused, for example a repealed act), 2 unverified or error (for example no network).
 """
@@ -17,11 +17,12 @@ import argparse
 import os
 import sys
 from datetime import date, datetime, timezone
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core import law_acts, law_cite  # noqa: E402
+from zavisha_core import law_acts, law_cite, legal_case  # noqa: E402
 from zavisha_core.law_text import article, articles, normalize_article  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.web_text import neutralise  # noqa: E402
@@ -73,6 +74,9 @@ def run(args, root: Path, get) -> tuple[list[str], list[CheckResult]]:
     try:
         if args.command == "find":
             return _find(args.title, get)
+        if args.command == "recheck":
+            compare = partial(law_cite.compare, get=get)
+            return lines, legal_case.recheck(root, args.case, now.date(), compare=compare)
         ref = law_acts.parse_ref(args.act)
         if args.command == "show":
             return lines, _show(ref, root, cfg.language, now.date(), get, lines)
@@ -85,13 +89,16 @@ def run(args, root: Path, get) -> tuple[list[str], list[CheckResult]]:
 
 def main(argv: list[str] | None = None, get=None) -> int:
     parser = argparse.ArgumentParser(description="Read and cite law acts from the official services.")
-    subparsers = parser.add_subparsers(dest="command", required=True, metavar="{find,show,read,cite}")
+    subparsers = parser.add_subparsers(dest="command", required=True, metavar="{find,show,read,cite,recheck}")
     for name, help_text in (("find", "search Polish acts by words of the title"),
                             ("show", "title, state, coming changes and articles of an act"),
                             ("read", "print one article of the current wording"),
-                            ("cite", "save one article as a source")):
+                            ("cite", "save one article as a source"),
+                            ("recheck", "compare the provisions of a legal case with the wording in force")):
         sub = subparsers.add_parser(name, help=help_text)
-        if name == "find":
+        if name == "recheck":
+            sub.add_argument("--case", required=True, help="slug of the legal case")
+        elif name == "find":
             sub.add_argument("--title", required=True, help=f"at most {law_acts.MAX_WORDS} words of the title")
         else:
             sub.add_argument("--act", required=True, help="DU/2014/827, MP/<year>/<position> or a CELEX number")
