@@ -6,7 +6,7 @@ import pytest
 
 from zavisha_core.estimate_confirm import confirm
 from zavisha_core.estimate_spec import load_estimate
-from zavisha_core.results import CheckStatus
+from zavisha_core.results import CheckResult, CheckStatus
 
 
 def _estimate(tmp_path: Path, status: str = "draft", count: int = 2, newline: str = "\n",
@@ -92,6 +92,25 @@ def test_ac_8_approved_or_without_totals_table_is_not_changed(tmp_path, status, 
     before = path.read_bytes()
     [result] = confirm(path, [("ROLE-001", "WI-001")], "STK-001")
     assert result.check_id == "estimate.confirm" and result.status == CheckStatus.FAILED
+    assert path.read_bytes() == before
+
+
+# AC-8
+@pytest.mark.parametrize("location", ["estimate-r1.md:3", ""])
+def test_ac_8_unreadable_after_writing_is_taken_back(tmp_path, monkeypatch, location):
+    path = _estimate(tmp_path)
+    before = path.read_bytes()
+    loaded = []
+
+    def load_once(target):
+        if loaded:
+            return CheckResult("estimate.format", CheckStatus.FAILED, "unreadable", location)
+        loaded.append(target)
+        return load_estimate(target)
+
+    monkeypatch.setattr("zavisha_core.estimate_confirm.load_estimate", load_once)
+    [result] = confirm(path, [("ROLE-001", "WI-001")], "STK-001")
+    assert result == CheckResult("estimate.confirm", CheckStatus.FAILED, "unreadable", location or str(path))
     assert path.read_bytes() == before
 
 
