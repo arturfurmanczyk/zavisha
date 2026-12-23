@@ -24,6 +24,7 @@ _ARTICLE_RE = re.compile(
     r"([1-9][0-9]*)([a-z]{0,3})(?:\s?(?:\[([0-9]+[a-z]{0,3})\]|\(([0-9]+[a-z]{0,3})\))([a-z]{0,3}))?\.?")
 _ANNEX_RE = re.compile(r"(?:anx_|annex\s+|załącznik\s+(?:nr\s+)?)([0-9A-Za-z]+)", re.IGNORECASE)
 _KEY_RE = re.compile(r"([0-9]+)([a-z]*)(?:\[([0-9]+)([a-z]*)\])?")
+_DASHES_RE = re.compile(r"[-–—]{3,}")  # stands where a consolidated text left something out
 _GONE_RE = re.compile(r"\W*(?:uchylon|skreślon|pominięt|utracił|deleted|repealed)\w*(?:\s+moc)?\W*", re.IGNORECASE)
 
 
@@ -84,7 +85,7 @@ _TITLE_RE = re.compile(
     r"(?:część|księga|tytuł|dział|rozdział|oddział)\s+"
     r"(?:[0-9]+[a-z]*(?:\[[0-9a-z]+\])?|[ivxlc]+[a-z]?"
     r"|(?:pierwsz|drug|trzeci|czwart|piąt|szóst|siódm|ósm|dziewiąt|dziesiąt)\w*)(?!\w)", re.IGNORECASE)
-_ANNEX_TITLE_RE = re.compile(r"(?:Załączniki?|ZAŁĄCZNIKI?)(?:\s+(?:nr|NR)\s+[0-9]+\w*)?(?:\s+do\s+ustawy(?:\s+z\s+dnia.*)?)?")
+_ANNEX_TITLE_RE = re.compile(r"(?:Załączniki?|ZAŁĄCZNIKI?)(?:\s+(?:(?:nr|Nr|NR)\s+)?(?:[0-9]+\w*|[IVXL]+))?(?:\s+do\s+ustawy(?:\s+z\s+dnia.*)?)?")
 _NOTE_RE = re.compile(r"(?:(?:[0-9]+|\*+)\)[,;\s]*)+")
 _NOTE_START_RE = re.compile(r"(?:[0-9]+|\*+)\s?\)")
 _PAGE_HEADER_RE = re.compile(
@@ -310,7 +311,9 @@ class _Sections(HTMLParser):
             return
         values = dict(attrs)
         parts = None
-        if tag == "div" and "eli-subdivision" in (values.get("class") or "").split():
+        # A consolidated version marks an annex by its id alone, without the class.
+        marked = "eli-subdivision" in (values.get("class") or "").split()
+        if tag == "div" and (marked or (values.get("id") or "").startswith("anx_")):
             number = _id_number(values.get("id") or "")
             if number:
                 nested = any(open_parts is not None for _, open_parts in self._stack)
@@ -365,7 +368,9 @@ def _eu_places(data: bytes) -> list[_Place]:
     for number, own, parts in parser.found:
         lines = _eu_lines(parts)
         rest = " ".join(lines[1:])  # the first line is the heading
-        gone = _GONE_RE.fullmatch(rest) or not any(c.isalnum() for c in rest)
+        # A left-out article may keep its own title: heading, title and dashes, nothing more.
+        dashes = bool(lines) and len(lines) <= 3 and bool(_DASHES_RE.fullmatch(lines[-1]))
+        gone = dashes or _GONE_RE.fullmatch(rest) or not any(c.isalnum() for c in rest)
         problem = "the article is repealed or left out in the current text" if gone else ""
         places.append(_Place(number, number, own, "\n".join(lines), problem))
     return places

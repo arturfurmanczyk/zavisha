@@ -2,6 +2,7 @@
 import functools
 import json
 import socket
+import urllib.parse
 from datetime import date
 from pathlib import Path
 
@@ -183,6 +184,28 @@ def test_eu_end_of_validity_date_ends_the_act_after_that_day(end, in_force):
     get = Get()
     get.state = json.dumps({"results": {"bindings": [row]}}).encode("utf-8")
     assert state(eu("32016R0679"), get=get).in_force is in_force
+
+
+def test_eu_act_with_an_old_and_an_open_end_date_is_in_force():
+    rows = [{"celex": {"value": "32011L0083"}, "force": {"value": "1"}, "end": {"value": end}}
+            for end in ("2021-12-31", "9999-12-31")]
+    get = Get()
+    get.state = json.dumps({"results": {"bindings": [{}, *rows]}}).encode("utf-8")
+    assert state(eu("32011L0083"), get=get).in_force
+
+
+def test_eu_query_asks_by_exact_values():
+    get = Get("eu_ai_act.json")
+    state(eu("32024R1689"), get=get)
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(get.states[0]).query)["query"][0]
+    assert "FILTER" not in query and "act_consolidated_consolidates_resource_legal" in query
+    assert '"32024R1689"^^<http://www.w3.org/2001/XMLSchema#string>' in query
+
+
+def test_polish_text_is_asked_for_with_any_type(tmp_path):
+    get = Get()
+    law_acts.text(tmp_path, PL, "pl", TODAY, get=get)
+    assert get.texts[0][1] == "*/*"
 
 
 class Socket:

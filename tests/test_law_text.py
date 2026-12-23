@@ -230,6 +230,24 @@ def test_eu_article_left_out_is_refused():
     assert "repealed" in refused(eu(CONSOLIDATED), "5")
 
 
+def test_eu_article_left_out_with_its_title_is_refused():
+    titled = CONSOLIDATED.replace('<p class="modref"><a href="#">▼M1</a></p>',
+                                  '<div class="eli-title"><p>Tytuł usunięty</p></div>')
+    assert "repealed" in refused(eu(titled), "5")
+
+
+@pytest.mark.parametrize("title", ["Załącznik Nr 1 do ustawy", "Załącznik 1", "ZAŁĄCZNIK III"])
+def test_annex_title_ends_the_last_article(title):
+    source = pdf([[b("Art. 9."), " Ostatni przepis obowiązujący, także ze zwykłą treścią."],
+                  title, "Tabela z załącznika, która nie jest częścią artykułu."])
+    assert article(source, "9").text == "Art. 9. Ostatni przepis obowiązujący, także ze zwykłą treścią."
+
+
+def test_eu_annex_of_a_consolidated_version_has_no_class():
+    plain = CONSOLIDATED.replace('<div class="eli-subdivision" id="anx_III">', '<div id="anx_III">')
+    assert article(eu(plain), "anx_III").text == "ZAŁĄCZNIK III\nSystemy wysokiego ryzyka & inne"
+
+
 def test_eu_number_in_two_places_is_refused():  # RF-2
     quoted = '<div class="eli-subdivision" id="art_7"><p>Artykuł 7</p><p>Inny akt.</p></div>'
     source = eu(OFFICIAL_JOURNAL.replace("Sąsiad przed.</p>", f"Sąsiad przed.</p>{quoted}"))

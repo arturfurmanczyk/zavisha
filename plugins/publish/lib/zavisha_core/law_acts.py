@@ -34,6 +34,9 @@ _AMENDING = "Akty zmieniające"
 _JSON = "application/json"
 _SPARQL_JSON = "application/sparql-results+json"
 _EU_ACCEPT = "application/xhtml+xml, text/html"
+# The Sejm service answers 406 to a list of types for some PDFs; the type of the answer is checked anyway.
+_PL_ACCEPT = "*/*"
+_XSD_STRING = "http://www.w3.org/2001/XMLSchema#string"
 _EXTENSIONS = {"application/pdf": "pdf", "application/xhtml+xml": "xhtml", "text/html": "html"}
 _TYPES = frozenset({_JSON, _SPARQL_JSON, *_EXTENSIONS})
 
@@ -218,11 +221,15 @@ def _eu_language(lang: str) -> str:
 
 
 def _eu_query(celex: str, language: str) -> str:
+    """The act and the consolidated versions that consolidate it. Both are found by an exact value: a filter
+    over every work of the service takes longer than the time limit."""
+    number = f'"{celex}"^^<{_XSD_STRING}>'
     return (
         "PREFIX cdm:<http://publications.europa.eu/ontology/cdm#> "
         "SELECT ?celex ?force ?end ?title WHERE{"
+        f"{{?w cdm:resource_legal_id_celex {number}}}UNION"
+        f"{{?b cdm:resource_legal_id_celex {number}.?w cdm:act_consolidated_consolidates_resource_legal ?b}}"
         "?w cdm:resource_legal_id_celex ?celex."
-        f'FILTER(STR(?celex)="{celex}"||STRSTARTS(STR(?celex),"0{celex[1:]}-"))'
         "OPTIONAL{?w cdm:resource_legal_in-force ?force}"
         "OPTIONAL{?w cdm:resource_legal_date_end-of-validity ?end}"
         "OPTIONAL{?e cdm:expression_belongs_to_work ?w;cdm:expression_uses_language "
@@ -246,7 +253,9 @@ def _eu_state(ref: ActRef, lang: str, today: date, get) -> ActState:
     flags = {r["force"].lower() for r in base if "force" in r}
     if not flags:
         raise LawError("law.state", "the service does not say whether the act is in force")
-    ended = any("end" in r and not _later(r["end"], today) and r["end"][:10] != today.isoformat() for r in base)
+    # The service may list several end dates (an old one next to 9999-12-31): the act ended when all are past.
+    ends = [r["end"][:10] for r in base if "end" in r]
+    ended = bool(ends) and all(end < today.isoformat() for end in ends)
     in_force = flags <= {"1", "true"} and not ended
 
     consolidated = re.compile(f"0{ref.value[1:]}-([0-9]{{8}})")
@@ -303,7 +312,7 @@ def text(root: Path, ref: ActRef, lang: str, today: date, *, get=fetch) -> ActTe
             if path.is_file():
                 return ActText(current, mime, path.read_bytes())
 
-    accept = _EU_ACCEPT if ref.kind == "eu" else ",".join(_EXTENSIONS)
+    accept = _EU_ACCEPT if ref.kind == "eu" else _PL_ACCEPT
     page = _ask(get, current.text_url, accept, language if ref.kind == "eu" else "pl")
     if page.content_type not in paths or not page.body:
         raise _unreadable()
