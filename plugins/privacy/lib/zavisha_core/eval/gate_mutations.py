@@ -23,6 +23,7 @@ from ..analysis_checks import check_artifact
 from ..analysis_spec import create_artifact
 from ..artifact import parse_artifact
 from ..knowledge_checks import check_exclusions, check_first_version, check_goal_problem
+from ..reference_checks import knowledge_reference_rows
 from ..results import CheckResult, CheckStatus
 from ..states import check_states
 
@@ -39,6 +40,7 @@ RESEARCH_REL = "knowledge/analysis/research/booking.md"
 TRANSCRIPT_REL = "knowledge/analysis/interviews/INT-001-transcript.md"
 GAPS_REL = "knowledge/analysis/gaps/pass-1.md"
 REGISTER_REL = "knowledge/analysis/assumptions.md"
+REVIEW_REL = "knowledge/analysis/references/booking.md"
 
 TEMPLATE_GOAL_PREFIX = "| GOAL-001 | PROB-NNN | Example:"
 GOAL = ("| GOAL-001 | PROB-001 | mniej konfliktów rezerwacji sal | no data | 0 konfliktów tygodniowo | 2026-06-30 "
@@ -82,7 +84,9 @@ TRACE = ["| REQ-001 | US-001 | S-001#page-1 |", "| NFR-001 | US-001 | S-001#page
 
 # The research round: one interview (the relation and the conclusion sit far apart, so that quote windows and
 # finding matches never overlap) and one document, the recording of the interview (S-002) is not listed.
-MANIFEST = "sources:\n  - id: S-001\n    kind: pdf\n    files: [S-001/S-001.md]\n"
+MANIFEST = ("sources:\n  - id: S-001\n    kind: pdf\n    files: [S-001/S-001.md]\n"
+            "  - id: S-003\n    kind: web\n    files: [S-003/S-003.md]\n"
+            "  - id: S-004\n    kind: web\n    files: [S-004/S-004.md]\n")
 REL_TIME = "00:00:10"
 CONC_TIME = "00:05:00"
 REL_QUOTE = "często trafiam na zajętą salę"
@@ -115,6 +119,12 @@ SESSION = ("| SES-001 | Rozmowa z organizatorem o rezerwacjach, kosztach i dost�
            "| GAP-001, GAP-002, GAP-003 |")
 CLOSED_HEADER = "|-----|-----------|----------|\n"
 CLOSED_BY_ASSUMPTION = "| GAP-004 | przyjęto, że rezerwacja trwa jeden dzień | A-001 |\n"
+
+REF_SEEN = '| FEA-001 | Wybór terminu na ekranie | seen | S-003#page-1 "Wybierz termin" |'
+REF_DESCRIBED = '| FEA-002 | Przypomnienie SMS | described | S-004#page-1 "wyślemy przypomnienie SMS" |'
+DEC_1 = "| FEA-001 | Czy klienci mają sami wybierać termin? | want | organizator sam wybiera termin | user 2026-02-10 |"
+DEC_2 = "| FEA-002 | Czy chcecie przypomnienia SMS? | reject | koszt wiadomości | user 2026-02-10 |"
+REF_SOURCES = ["| S-003 | product | jeden ekran wyboru terminu |", "| S-004 | description | jedna strona dostawcy |"]
 
 
 @dataclass(frozen=True)
@@ -172,6 +182,12 @@ MUTATIONS: tuple[Mutation, ...] = (
              _sub(THM, f'INT-001@{REL_TIME} "{REL_QUOTE}"', f'INT-001@{CONC_TIME} "{CONC_QUOTE}"')),
     Mutation("M26", "a default assumption left off the gap list", GAPS_REL, GAP_DEFAULT + "\n", ""),
     Mutation("M27", "a gap closed by an assumption", GAPS_REL, CLOSED_HEADER, CLOSED_HEADER + CLOSED_BY_ASSUMPTION),
+    Mutation("M28", "a vendor's claim marked as seen", REVIEW_REL, REF_DESCRIBED,
+             _sub(REF_DESCRIBED, "| described |", "| seen |")),
+    Mutation("M29", "a decision without a source", REVIEW_REL, DEC_1,
+             _sub(DEC_1, "| user 2026-02-10 |", "|  |")),
+    Mutation("M30", "a story backed only by the reference product", STORIES_REL, STORY,
+             _sub(STORY, "| S-001#page-1 |", "| S-003#page-1 |")),
 )
 
 
@@ -193,7 +209,9 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     research, research_results = create_artifact(root, "research-synthesis", analysis, NOW, slug="booking")
     transcript, transcript_results = create_artifact(root, "interview-transcript", analysis, NOW, int_id="INT-001")
     gaps, gaps_results = create_artifact(root, "gaps", analysis, NOW, slug="pass-1")
+    review, review_results = create_artifact(root, "reference-review", analysis, NOW, slug="booking")
     failed = [r for r in results + more + prob_results + research_results + transcript_results + gaps_results
+              + review_results
               if r.status is CheckStatus.FAILED]
     if failed:
         raise RuntimeError(f"cannot create the reference artifacts: {failed}")
@@ -226,6 +244,13 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     source = root / "sources" / "S-001"
     source.mkdir(parents=True, exist_ok=True)
     (source / "S-001.md").write_text(SOURCE, encoding="utf-8")
+    ref_source_3 = root / "sources" / "S-003"
+    ref_source_3.mkdir(parents=True, exist_ok=True)
+    (ref_source_3 / "S-003.md").write_text("<!-- page: 1 -->\nWybierz termin\n", encoding="utf-8")
+    ref_source_4 = root / "sources" / "S-004"
+    ref_source_4.mkdir(parents=True, exist_ok=True)
+    (ref_source_4 / "S-004.md").write_text("<!-- page: 1 -->\nKlientom wyślemy przypomnienie SMS.\n",
+                                           encoding="utf-8")
     (root / "sources" / "manifest.yml").write_text(MANIFEST, encoding="utf-8")
     text = transcript.read_text(encoding="utf-8").replace("sources: []", "sources: [S-002]", 1)
     transcript.write_text(text, encoding="utf-8")
@@ -246,7 +271,15 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     _replace_line(gaps, "| <GAP-NNN>", [""])
     _replace_line(gaps, "| SES-NNN", [SESSION])
     _replace_line(gaps, "| Q-NNN", [""])
-    return [stories, reqs, problems, research, gaps]
+    _replace_line(review, "<context>", ["Przegląd systemu referencyjnego na potrzeby rezerwacji sal."])
+    _replace_line(review, "| <source>", REF_SOURCES)
+    _replace_line(review, "1. <step",
+                  ["1. Wybór terminu (S-003#page-1); przegląd zatrzymał się przed potwierdzeniem."])
+    _replace_line(review, "| FEA-NNN | <feature>", [REF_SEEN, REF_DESCRIBED])
+    _replace_line(review, "| FEA-NNN | <question", [DEC_1, DEC_2])
+    _replace_line(review, "| <need>", [""])
+    _replace_line(review, "| Q-NNN", [""])
+    return [stories, reqs, problems, research, gaps, review]
 
 
 def _check(paths: list[Path], root: Path) -> list[CheckResult]:
@@ -261,6 +294,7 @@ def _check(paths: list[Path], root: Path) -> list[CheckResult]:
     results += check_exclusions(root / "knowledge")
     results += check_first_version(root / "knowledge")
     results += check_goal_problem(root / "knowledge")
+    results += knowledge_reference_rows(root)
     return results
 
 

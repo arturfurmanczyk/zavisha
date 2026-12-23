@@ -38,10 +38,11 @@ def test_every_template_metadata_valid(name):
     assert not _failed(validate_metadata(art))
 
 
-def test_registry_has_twelve_types():
+def test_registry_types():
     assert set(ARTIFACTS) == {"interview-plan", "interview-transcript", "stakeholders", "process-model",
                               "process-card", "user-stories", "requirements-spec", "assumptions",
-                              "problem-frame", "research-synthesis", "gaps", "flags"}
+                              "problem-frame", "research-synthesis", "gaps", "reference-review",
+                              "flags"}
 
 
 def test_templates_define_no_ids():

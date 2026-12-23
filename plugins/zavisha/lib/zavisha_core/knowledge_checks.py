@@ -22,7 +22,7 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT", "MVP", "FLAG")
+               "BND", "ACT", "MVP", "FLAG", "FEA")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -32,10 +32,12 @@ LAYER_FILES = ("product", "domain", "architecture")
 # file of the folder): domain `relations` starts with `From` (a glossary TERM-), `data-flows` with `Integration` (an
 # IF- of the `integrations` table), a solution concept's `relations` with `From` (a CNT- or ACT- of the concept), an
 # interface spec's `participants` with `Id` (a SYS- of the architecture, a ROLE- of the domain or an ACT- of a concept),
-# the consequence flag register's `decisions` with `Flag` and `coverage` with the change or artifact (a FLAG- of `flags`).
+# the consequence flag register's `decisions` with `Flag` and `coverage` with the change or artifact (a FLAG- of `flags`),
+# a reference review's `decisions` with `Feature` (a FEA- of its `features` table, cited here, not defined).
 REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architecture/as-is.md", "data-flows"),
                               ("concepts/*", "relations"), ("interfaces/*", "participants"),
-                              ("analysis/flags.md", "decisions"), ("analysis/flags.md", "coverage")})
+                              ("analysis/flags.md", "decisions"), ("analysis/flags.md", "coverage"),
+                              ("references/*", "decisions")})
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -200,8 +202,10 @@ def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
         seen.setdefault(row.cells[0], []).append(row)
     results = []
     for id_, rows in sorted(seen.items()):
-        if id_.startswith("GAP-") and all(r.path.parent.name == "gaps" for r in rows):
-            # a gap keeps its id across passes: only a repeat inside one file is a duplicate
+        if any(id_.startswith(prefix) and all(r.path.parent.name == folder for r in rows)
+               for prefix, folder in (("GAP-", "gaps"), ("FEA-", "references"))):
+            # a gap keeps its id across passes and a feature its id across reviews:
+            # only a repeat inside one file is a duplicate
             by_file: dict[Path, list[_Row]] = {}
             for r in rows:
                 by_file.setdefault(r.path, []).append(r)
@@ -564,4 +568,6 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_states(kdir / "domain.md")
     from .standards import check_standards_coverage
     results += check_standards_coverage(kdir / "architecture.md")
+    from .reference_checks import knowledge_reference_rows  # reference_checks imports this module
+    results += knowledge_reference_rows(root)
     return results

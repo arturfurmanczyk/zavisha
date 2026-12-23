@@ -92,6 +92,8 @@ sections:
   way-changes: Zmiany sposobu pracy
   flags: Sygnały konsekwencji
   coverage: Pokrycie
+  features: Funkcje
+  missing: Braki
 titles:
   Consequence flags: Sygnały konsekwencji
   Assumptions: Założenia
@@ -127,6 +129,7 @@ titles:
   Change record: Rekord zmiany
   Definition of Done: Definition of Done (warunki zakończenia fazy)
   Definition of Ready: Definition of Ready (warunki rozpoczęcia fazy)
+  Reference review: Przegląd wzorca
 terms:
   assumption: ZAŁOŻENIE
   open_question: OTWARTE PYTANIE
@@ -371,3 +374,8 @@ paragraphs:
   : 'Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko.'
   ? 'What was looked at and with what result: `flags: FLAG-...`, `nothing seen` or `cannot tell`.'
   : 'Co przejrzano i z jakim wynikiem: `flags: FLAG-...`, `nothing seen` albo `cannot tell`.'
+  Only the pages, screens and files of the reference product. A document that belongs to the client is not listed here.: Tylko strony, ekrany i pliki produktu wzorcowego. Dokumentu należącego do klienta nie wpisuje się tutaj.
+  '<step, its source, and where the review stopped and why>': '<krok, jego źródło oraz gdzie przegląd się zatrzymał i dlaczego>'
+  '`seen` cites a source that shows the product, `described` cites the vendor''s text, `guess` has no source and an open question.': '`seen` cytuje źródło pokazujące produkt, `described` cytuje tekst dostawcy, `guess` nie ma źródła i ma otwarte pytanie.'
+  'What the client decided. Only `want` and `change` features may become requirements.': 'Co postanowił klient. Wymaganiami mogą zostać tylko funkcje `want` i `change`.'
+  What the client needs and the reference does not have.: Czego klient potrzebuje, a wzorzec nie ma.

@@ -661,6 +661,9 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
                 continue
             results += _rule_terms(path, lang)
             results += _new_flag_rows(results, _analysis_checks(scope.root, path, lang))
+            if layer:
+                from .reference_checks import layer_reference_rows  # late: hooks import gates without yaml
+                results += layer_reference_rows(path, scope.root)
             _add_unique(results, check_artifact_flags(scope.root, path))
         else:
             if path.name == "spec.md":

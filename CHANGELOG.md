@@ -2,9 +2,9 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [1.20.0]
+## [1.21.0]
 
-Consequence flags. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. Evaluation: `interview-transcript` (series v1200-flags, 89%), `flags` (100%) and `start` (92%, both series v1200-start-flags-r2) meet the release bar with no critical failure. In the first series `flags` (42%) and `start` (67%) did not: two rules of `flags` were made stricter, the criteria of eleven cases were corrected, and both skills were run again; three of those criteria were corrected after the second run and its stored answers graded again. The other changed skill texts are not evaluated in this version.
+Consequence flags. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.21.0, `diagram` to 0.9.5 and `prototype` to 0.1.19, because they vendor the changed core. It is built on 1.20.0 below. Evaluation: `interview-transcript` (series v1200-flags, 89%), `flags` (100%) and `start` (92%, both series v1200-start-flags-r2) meet the release bar with no critical failure. In the first series `flags` (42%) and `start` (67%) did not: two rules of `flags` were made stricter, the criteria of eleven cases were corrected, and both skills were run again; three of those criteria were corrected after the second run and its stored answers graded again. The other changed skill texts are not evaluated in this version.
 
 ### Added
 
@@ -20,6 +20,21 @@ Consequence flags. The zavisha, analyst, architect, publish and privacy plugins 
 - `/zavisha:start` asks what is already known about law, security, money, integrations and steps that cannot be undone, instead of whether the consequences are significant. The way follows the flags: any flag other than `not-applicable` means `full`, unless the user keeps a lighter way (`Way kept:`). "I don't know" no longer raises the way; it leaves the area as `cannot tell`, to be settled by the end of specify.
 - New change records have a `flags` section. Older records without it are not checked until a flag is linked to their change.
 - The guard hook writes its messages in UTF-8.
+
+## [1.20.0]
+
+Reference reviews. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.20.0, `diagram` to 0.9.4 and `prototype` to 0.1.18, because they vendor the changed core. It is built on 1.19.0 below. The new skill was evaluated in series v1200-reference-review-r2 (6 cases, 17 of 18 runs passed, no critical failure; the failed run wrote the open questions as a list instead of a table). In the first series, v1200-reference-review, 11 of 18 passed with one critical failure; four grading conditions were then corrected, the skill text was left unchanged and the whole series was run again on new answers.
+
+### Added
+
+- `/analyst:reference-review` describes one slice of an existing product in `knowledge/analysis/references/<slug>.md`, says how each feature is known (`seen`, `described`, `guess`, with the `FEA` prefix), and records the client's decision (`pending`, `want`, `change`, `reject`, `unknown`). Later rounds are `<slug>-2.md` (and further rounds the same way). It never logs in, books or pays.
+- New B1 checks `analysis.feature-certainty`, `analysis.reference-decision` and `analysis.reference-as-source` (a row citing a reference source must cite a `FEA-` decided `want` or `change`). They do not catch a vendor page that is in no review.
+- One new standing rule and one B2 rule for reference reviews.
+- Gate mutations M28-M30 (30 in total).
+
+### Changed
+
+- `diagram` and `prototype` move only because they vendor the changed core.
 
 ## [1.19.0]
 
