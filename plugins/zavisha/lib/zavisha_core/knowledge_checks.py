@@ -22,7 +22,7 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT", "MVP", "FLAG", "FEA")
+               "BND", "ACT", "MVP", "FLAG", "FEA", "LQ", "LA")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -37,7 +37,10 @@ LAYER_FILES = ("product", "domain", "architecture")
 REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architecture/as-is.md", "data-flows"),
                               ("concepts/*", "relations"), ("interfaces/*", "participants"),
                               ("analysis/flags.md", "decisions"), ("analysis/flags.md", "coverage"),
-                              ("references/*", "decisions")})
+                              ("references/*", "decisions"),
+                              # a legal case and its briefs cite LQ- ids in the first column
+                              ("legal/*", "provisions"), ("legal/*", "options"),
+                              ("briefs/*", "questions"), ("briefs/*", "facts")})
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")

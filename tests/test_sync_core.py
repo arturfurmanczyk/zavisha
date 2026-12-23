@@ -226,6 +226,54 @@ def test_architect_vendoring_main_check_exit_code(tmp_path, monkeypatch):
     assert sync_core.main(["--check"]) == 1
 
 
+def test_legal_vendoring(tmp_path):
+    repo = make_repo(tmp_path, plugins=("legal",))
+    k_src = repo / "plugins" / "zavisha" / "templates" / "knowledge"
+    k_src.mkdir(parents=True)
+    for n in ("index", "domain", "product", "architecture"):
+        (k_src / f"{n}.md").write_bytes(f"# {n}\n".encode())
+    rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
+    rules.parent.mkdir(parents=True)
+    rules.write_bytes(b"# rules\n")
+    chain_src = repo / "plugins" / "analyst" / "scripts" / "chain.py"
+    chain_src.parent.mkdir(parents=True)
+    chain_src.write_bytes(b"# chain\n")
+    asm = repo / "plugins" / "analyst" / "templates" / "analysis" / "assumptions.md"
+    asm.parent.mkdir(parents=True)
+    asm.write_bytes(b"# assumptions\n")
+    _flag_sources(repo)
+    sync_core.sync(repo)
+    legal = repo / "plugins" / "legal"
+    assert (legal / "lib" / "zavisha_core" / "__init__.py").read_bytes() == b"VALUE = 1\n"
+    for rel in FLAG_SOURCES:
+        assert (legal / rel).read_bytes() == b"# flags\n"
+    for n in ("index", "domain", "architecture"):
+        assert (legal / "templates" / "knowledge" / f"{n}.md").read_bytes() == f"# {n}\n".encode()
+    assert not (legal / "templates" / "knowledge" / "product.md").exists()
+    assert (legal / "scripts" / "chain.py").read_bytes() == b"# chain\n"
+    assert (legal / "templates" / "analysis" / "assumptions.md").read_bytes() == b"# assumptions\n"
+    assert (legal / "references" / "standing-rules.md").read_bytes() == b"# rules\n"
+    results = {r.check_id: r for r in sync_core.check(repo)}
+    for check_id in ("sync.legal.flags", "sync.legal.knowledge-templates",
+                     "sync.legal.standing-rules", "sync.legal.chain"):
+        assert results[check_id].status is CheckStatus.PASSED
+    assert sync_core.sync(repo) == []
+    rules.write_bytes(b"# changed\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert failed == {"sync.legal.standing-rules"}
+    chain_src.write_bytes(b"# chain v2\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert "sync.legal.chain" in failed
+    sync_core.sync(repo)
+    assert (legal / "scripts" / "chain.py").read_bytes() == b"# chain v2\n"
+    (k_src / "architecture.md").write_bytes(b"# changed\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert failed == {"sync.legal.knowledge-templates"}
+    (legal / "templates" / "analysis" / "flags.md").write_bytes(b"other\n")
+    failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+    assert "sync.legal.flags" in failed
+
+
 def test_diagram_vendoring(tmp_path):
     repo = make_repo(tmp_path, plugins=("diagram",))
     rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"

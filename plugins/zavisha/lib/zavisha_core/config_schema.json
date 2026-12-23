@@ -113,6 +113,25 @@
       }
     },
     "flags": {"type": "object", "additionalProperties": false, "properties": {"gate": {"enum": ["warn", "block"]}}},
+    "legal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extra_areas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "look_for"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+              "look_for": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "provision_max_age_days": {"type": "integer", "minimum": 1}
+      }
+    },
     "vtr": {"type": "boolean"}
   }
 }

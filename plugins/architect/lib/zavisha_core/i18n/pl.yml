@@ -94,7 +94,13 @@ sections:
   coverage: Pokrycie
   features: Funkcje
   missing: Braki
+  material: Materiały
+  areas: Obszary
+  provisions: Przepisy
+  briefs: Pakiety pytań
+  answers: Odpowiedzi
 titles:
+  Legal case: Sprawa prawna
   Consequence flags: Sygnały konsekwencji
   Assumptions: Założenia
   Gaps: Luki
@@ -379,3 +385,13 @@ paragraphs:
   '`seen` cites a source that shows the product, `described` cites the vendor''s text, `guess` has no source and an open question.': '`seen` cytuje źródło pokazujące produkt, `described` cytuje tekst dostawcy, `guess` nie ma źródła i ma otwarte pytanie.'
   'What the client decided. Only `want` and `change` features may become requirements.': 'Co postanowił klient. Wymaganiami mogą zostać tylko funkcje `want` i `change`.'
   What the client needs and the reference does not have.: Czego klient potrzebuje, a wzorzec nie ma.
+  ? A working file of one idea or change, from the first look to the answer of a lawyer. It is not approved. Provisions are hypotheses until a lawyer answers.
+  : Plik roboczy jednego pomysłu lub zmiany, od pierwszego przeglądu do odpowiedzi prawnika. Nie podlega zatwierdzaniu. Przepisy są hipotezami, dopóki prawnik nie odpowie.
+  What was read.: Co przeczytano.
+  'One row per area. Result is `questions`, `nothing-seen`, `cannot-tell` or `not-checked`.': 'Jeden wiersz na obszar. Result to `questions`, `nothing-seen`, `cannot-tell` albo `not-checked`.'
+  'The fact stays in the flag. Needed by is `before-build`, `before-launch` or `later`: a date to have the answer, not a weight.': 'Fakt zostaje w sygnale. Needed by to `before-build`, `before-launch` albo `later`: termin na odpowiedź, a nie waga.'
+  State is `hypothesis`, `not-found`, `changed`, `repealed`, `confirmed` or `rejected`.: State to `hypothesis`, `not-found`, `changed`, `repealed`, `confirmed` albo `rejected`.
+  Solution variants named by the user or a source; may be empty.: Warianty rozwiązania podane przez użytkownika lub źródło; mogą być puste.
+  Briefs that were sent. A sent brief is not changed.: Wysłane pakiety pytań. Wysłanego pakietu się nie zmienia.
+  ? Rows are only added. By is a role, never a person's name. An oral answer never replaces a written one.
+  : Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko. Odpowiedź ustna nigdy nie zastępuje pisemnej.
