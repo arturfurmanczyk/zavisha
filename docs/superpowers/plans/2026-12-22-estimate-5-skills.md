@@ -101,7 +101,7 @@ criteria: [AC-24]
 
 Read every file in the list first, and the newest three entries of `CHANGELOG.md` for its style.
 
-- The numbers below follow release 1.21.0. If the manifests already hold higher ones, stop and say so. `zavisha`, `analyst`, `architect`, `publish`, `privacy`: 1.22.0; `diagram`: 0.9.6; `prototype`: 0.1.20 (also in `tests/test_prototype_plugin.py`); `estimate`: 0.1.0. The same in `marketplace.json`; its top description also names cost estimates.
+- The numbers below follow release 1.21.1. If the manifests already hold higher ones, stop and say so. `zavisha`, `analyst`, `architect`, `publish`, `privacy`: 1.22.0; `diagram`: 0.9.7; `prototype`: 0.1.21 (also in `tests/test_prototype_plugin.py`); `estimate`: 0.1.0. The same in `marketplace.json`; its top description also names cost estimates.
 - `CHANGELOG.md`: `## [1.22.0]` with Added (plugin, three skills, checks, ignored folders) and Changed (approval refuses the two new types when they are not ready; every plugin carries the changed core). Say that existing projects run `/zavisha:upgrade` once before they store rates, and that the skills are not attested yet.
 - `install.ps1`, `update.ps1`: add `'estimate'` to the list. Both READMEs: the plugin in the install lines, "eight plugins" / "osiem wtyczek", and three rows in the table of skills, in the style of the neighbours.
 - `plugins/estimate/README.md`: what it does, commands, where rates and exported files live, that `rates.yml` needs a backup, what is not in stage 1.
