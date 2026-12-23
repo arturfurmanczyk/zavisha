@@ -85,7 +85,16 @@ def test_ac22_revise_states_the_rules(words: str) -> None:
 # AC-22
 def test_ac22_revise_keeps_the_order_of_the_steps() -> None:
     text = _HELPERS._flat(REVISE)
-    steps = ["## 2. each piece of feedback", "## 3. was it sent?", "estimate.py\" revise ", "estimate.py\" feedback add",
+    steps = ["## 2. each piece of feedback", "## 3. what is built", "run no `revise` and store no row yet",
+             "## 4. was it sent?", "estimate.py\" revise ", "estimate.py\" feedback add",
              "estimate.py\" confirm ", "estimate.py\" changes ", "estimate.py\" totals ", "estimate.py\" check "]
+    positions = [text.index(step) for step in steps]
+    assert positions == sorted(positions)
+
+
+# AC-22
+def test_ac22_cost_case_reviews_flags_before_approval_and_export() -> None:
+    text = _HELPERS._flat(COST_CASE)
+    steps = ["## 5. review for consequence flags", "## 6. check, gate, approval", "## 7. export"]
     positions = [text.index(step) for step in steps]
     assert positions == sorted(positions)

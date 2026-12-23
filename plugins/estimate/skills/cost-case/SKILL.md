@@ -73,7 +73,20 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" rates status
 A colleague without `rates.yml` gets hours, and money reads `no data`. Tell them to ask the person who keeps the rates
 for the Word file.
 
-## 5. Check, gate, approval
+## 5. Review for consequence flags
+
+Do this before the check, so a fact found now is handled while the round is still a draft.
+
+Read `${CLAUDE_PLUGIN_ROOT}/references/consequence-areas.md`. Go through the material you used and what you wrote, area by area.
+
+- For each new fact: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" add --area <area> --fact "<one fact>" --source "<reference>" --found-by "cost-case: <path of the cost case>"`.
+- Then record the review, with one `--result` for each of the five areas (`nothing seen`, `cannot tell` or a flag id): `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" looked --for <path of the cost case> --stage analysis --material "<what you read>" --result law="<result>" ...`.
+- Neither a rate nor an amount goes into a flag.
+- Show the user only the new flags (id, area, fact, source). Say nothing when there are none.
+- A decision about a flag is the user's click, as `consequence-areas.md` describes; it does not go through `chain.py`. In `question_mode: defaults` do not ask: leave the flag `open`.
+- With `models.sensitive_tasks: local`, write the fact only from the local model's masked answer.
+
+## 6. Check, gate, approval
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" check --slug <slug>
@@ -82,7 +95,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" check --slug <slug>
 Show the check output unchanged and fix every `failed`. Then `/zavisha:gate`, then `/zavisha:approve`: the estimate of
 the round first, then the cost case. A human approves with a click.
 
-## 6. Export
+## 7. Export
 
 Export after approval. A draft may be exported too, when the user wants it: its files are marked as a draft in the name
 and on the first page.
@@ -100,17 +113,6 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" export --slug <slug>
 
 - Every time the workbook is made, name it as confidential: it holds rates. The Word file is the one for the sponsor or
   board.
-
-## Review for consequence flags
-
-Read `${CLAUDE_PLUGIN_ROOT}/references/consequence-areas.md`. Go through the material you used and what you wrote, area by area.
-
-- For each new fact: `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" add --area <area> --fact "<one fact>" --source "<reference>" --found-by "cost-case: <path of the cost case>"`.
-- Then record the review, with one `--result` for each of the five areas (`nothing seen`, `cannot tell` or a flag id): `uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" looked --for <path of the cost case> --stage analysis --material "<what you read>" --result law="<result>" ...`.
-- Neither a rate nor an amount goes into a flag.
-- Show the user only the new flags (id, area, fact, source). Say nothing when there are none.
-- A decision about a flag is the user's click, as `consequence-areas.md` describes; it does not go through `chain.py`. In `question_mode: defaults` do not ask: leave the flag `open`.
-- With `models.sensitive_tasks: local`, write the fact only from the local model's masked answer.
 
 ## Next steps
 
