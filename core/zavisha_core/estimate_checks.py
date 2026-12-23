@@ -12,6 +12,7 @@ from .artifact import Artifact, required_sections
 from .estimate_calc import hour_totals
 from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
+from .estimate_rounds import changed_requirements
 from .estimate_spec import (COST_KINDS, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES, ROUND_SECTIONS, WHOLE_SCOPE,
                             WHOLE_SCOPE_KINDS, Estimate, Range, format_number, load_estimate, newest_round,
                             parse_number, parse_range, round_of)
@@ -253,6 +254,9 @@ def _check_coverage(est: Estimate, root: Path) -> list[CheckResult]:
     for kind in KINDS:
         if kind not in seen:
             fail(f"{kind}: has no row in the coverage table")
+    if "covered" in est.art.meta:
+        for ref in sorted(changed_requirements(est, root)):
+            fail(f"{ref}: changed since the hours were confirmed; run /estimate:revise")
     return _verdict(check_id, found, "every requirement and kind of work is covered", est)
 
 
