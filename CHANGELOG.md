@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.21.1]
+
+Click check fix. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.21.1, `diagram` to 0.9.6 and `prototype` to 0.1.20, because they vendor the changed core. No skill text changed.
+
+### Fixed
+
+- A background task that ends after the user's click no longer cancels the click in `/zavisha:flags` and `/zavisha:approve`, as long as nothing the click covers has changed since the question: the flag register (and the files that may define a requirement cited as evidence), or the approved file (for a change, its whole folder). Otherwise the guard says what changed and the question is asked again. The same check now runs after the report of a finished subagent, which was not checked before. A message typed by the user, a newer question or a file edit cancels the click as before, and a merge click is still cancelled by such a notification.
+
 ## [1.21.0]
 
 Consequence flags. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.21.0, `diagram` to 0.9.5 and `prototype` to 0.1.19, because they vendor the changed core. It is built on 1.20.0 below. Evaluation: `interview-transcript` (series v1200-flags, 89%), `flags` (100%) and `start` (92%, both series v1200-start-flags-r2) meet the release bar with no critical failure. In the first series `flags` (42%) and `start` (67%) did not: two rules of `flags` were made stricter, the criteria of eleven cases were corrected, and both skills were run again; three of those criteria were corrected after the second run and its stored answers graded again. The other changed skill texts are not evaluated in this version.

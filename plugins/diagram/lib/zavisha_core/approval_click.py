@@ -43,6 +43,10 @@ REASON_OTHER_FILE = (
     "Blocked: the user's click approved '{clicked}', not this file. Ask the approval question for "
     "this file, or give the user this line to run with the Run button: {line}"
 )
+REASON_CHANGED = (
+    "Blocked: a background task ended after the user's click, and {detail}, so the click was not used. Ask the "
+    "approval question for this file again, or give the user this line to run with the Run button: {line}"
+)
 REASON_USED = (
     "Blocked: the user's click was already used for an approval. Ask the approval question again, "
     "or give the user this line to run with the Run button: {line}"
@@ -75,6 +79,8 @@ class Click:
     # option label -> its description, from the offered options; a label offered twice with two different
     # descriptions gets "" (so no exact description check can pass on it)
     descriptions: dict[str, str] = field(default_factory=dict, compare=False)
+    asked_at: str | None = field(default=None, compare=False)  # timestamp of the question's record
+    notified: bool = field(default=False, compare=False)  # background work ended after the click
 
 
 def _tokens(command: str) -> list[tuple[str, str]] | None:
@@ -171,16 +177,42 @@ def _offered_descriptions(tool_use: dict) -> dict[str, str]:
     return out
 
 
-def latest_click(transcript: Path) -> Click | None:
+NOTIFICATION = "task-notification"
+
+
+def _is_notification(record: dict) -> bool:
+    """A background-task notification written by Claude Code, not a message from the user. Every mark must be there
+    (the app sets them apart from the text, so a user who types or pastes the same text does not match); a record
+    with a missing or unknown mark counts as the user's message."""
+    if record.get("type") == "attachment":
+        source = record.get("attachment")
+        if not isinstance(source, dict) or source.get("commandMode") != NOTIFICATION:
+            return False
+        text = source.get("prompt")
+    else:
+        source, message = record, record.get("message")
+        if record.get("promptSource") != "system" or not isinstance(message, dict):
+            return False
+        text = message.get("content")
+    origin = source.get("origin")
+    return (isinstance(origin, dict) and origin.get("kind") == NOTIFICATION
+            and isinstance(text, str) and text.startswith(f"<{NOTIFICATION}>")
+            and text.rstrip().endswith(f"</{NOTIFICATION}>"))
+
+
+def latest_click(transcript: Path, skip_notifications: bool = False) -> Click | None:
     """The latest answered question, read from the end, with only the answers that are option
     labels it offered. None when something cancels it first: a message from the user (typed,
     queued while the agent worked, or sent with a rejected tool call) or a file-editing tool call
-    after the question; also None when there is no answered question at all."""
+    after the question; also None when there is no answered question at all. A background-task notification
+    cancels it too, unless `skip_notifications`: then the click counts and is marked `notified`, and the caller
+    must make sure that what the user decided on is still the same."""
     try:
         text = Path(transcript).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise ClickError(f"cannot read the session record: {exc}") from exc
     results: dict[str, dict] = {}
+    notified = False
     for line in reversed(text.split("\n")):
         line = line.strip()
         if not line:
@@ -192,12 +224,17 @@ def latest_click(transcript: Path) -> Click | None:
         if not isinstance(record, dict):
             raise ClickError("a line of the session record is not a JSON object")
         kind = record.get("type")
+        if skip_notifications and kind in ("attachment", "user") and _is_notification(record):
+            notified = True
+            continue
         if kind == "attachment":
             attachment = record.get("attachment")
             if isinstance(attachment, dict) and attachment.get("type") == "queued_command":
                 return None  # a message the user typed while the agent was working
             continue
         if kind not in ("user", "assistant") or record.get("isMeta") is True:
+            if kind == "user" and record.get("origin") is not None:
+                notified = True  # e.g. the report of a finished subagent, which may have changed files
             continue
         message = record.get("message")
         if not isinstance(message, dict):
@@ -234,8 +271,36 @@ def latest_click(transcript: Path) -> Click | None:
                 offered = _offered_labels(item)
                 descriptions = _offered_descriptions(item)
                 return Click(tool_use_id, [a for a in _answers(results[tool_use_id]) if a in offered],
-                             descriptions)
+                             descriptions, record.get("timestamp"), notified)
     return None
+
+
+def changed_since(asked_at: object, paths: list[Path]) -> str | None:
+    """Why one of `paths` (a folder counts with everything in it) may differ from what the user was asked about, or
+    None. The time of a folder counts too: it changes when a file in it is added or removed. A write that keeps an
+    old file time is not seen."""
+    try:
+        asked = datetime.fromisoformat(asked_at) if isinstance(asked_at, str) else None
+    except ValueError:
+        asked = None
+    if asked is None or asked.tzinfo is None:
+        return "the time of the question is unknown"
+    try:
+        for top in paths:
+            for path in [top, *top.rglob("*")] if top.is_dir() else [top]:
+                if path.stat().st_mtime >= asked.timestamp():
+                    return f"'{path.name}' changed after the question"
+    except OSError as exc:
+        return f"the files could not be checked ({exc})"
+    return None
+
+
+def _approved_paths(target: Path, project_root: Path) -> list[Path]:
+    """What an approval of `target` covers: a file of knowledge/ or of the project root alone, any other file (a
+    change record, a spec proposal) with its whole folder."""
+    project_root = Path(project_root).resolve()
+    alone = target.parent == project_root or target.is_relative_to(project_root / "knowledge")
+    return [target] if alone else [target.parent]
 
 
 def _resolve(raw: str, root: Path) -> str:
@@ -305,7 +370,7 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     if not isinstance(transcript_path, str) or not transcript_path:
         return GuardDecision(True, REASON_UNCHECKED.format(detail="no session record in the hook input", line=line))
     try:
-        click = latest_click(Path(transcript_path))
+        click = latest_click(Path(transcript_path), skip_notifications=True)
     except ClickError as exc:
         return GuardDecision(True, REASON_UNCHECKED.format(detail=exc, line=line))
     clicked = [a[len(p):] for a in (click.answers if click else []) for p in APPROVE_PREFIXES if a.startswith(p)]
@@ -321,6 +386,10 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     target = _resolve(call.file, root)  # call.file is absolute
     if not any(_resolve(clicked[0], r) == target for r in (root, project_root) if r is not None):
         return GuardDecision(True, REASON_OTHER_FILE.format(clicked=clicked[0], line=line))
+    if click.notified:  # the background task that ended may have changed what the user approved
+        changed = changed_since(click.asked_at, _approved_paths(Path(call.file).resolve(), project_root or root))
+        if changed:
+            return GuardDecision(True, REASON_CHANGED.format(detail=changed, line=line))
     try:
         fresh = _use_click(project_root or root, click.tool_use_id, clicked[0])
     except (OSError, ValueError) as exc:
