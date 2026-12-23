@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.21.1 (sygnały konsekwencji)
+## Status: 1.22.0 (kosztorys / wycena)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.22.0 dodaje plugin `estimate` 0.1.0: `/estimate:effort` szacuje godziny według ról, `/estimate:cost-case` pisze wewnętrzny dokument decyzyjny i eksportuje pliki Word i Excel, a `/estimate:revise` otwiera nową rundę po uwagach. Istniejące projekty uruchamiają `/zavisha:upgrade` raz, zanim zapiszą stawki. Trzy nowe skille nie są jeszcze poświadczone. `diagram` (0.9.7) i `prototype` (0.1.21) zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
 Wersja 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) dodaje sygnały konsekwencji i `/zavisha:flags`; opis jest niżej w części „Sygnały konsekwencji”. `diagram` i `prototype` zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
@@ -17,14 +19,14 @@ Wersja 1.19.0 (`diagram` 0.9.3, `prototype` 0.1.17) pozwala `/analyst:source-imp
 Potrzebujesz Claude Code, gita, Pythona 3.11+ jako `python` w PATH (na nim działają hooki; na Windows weź podpisany instalator z python.org) i [uv](https://docs.astral.sh/uv/) (na nim działają skrypty Zavishy). Na Windows: `winget install astral-sh.uv`. Na Windows wyłącz też „alias wykonywania aplikacji” dla python, który tylko otwiera Microsoft Store. Jeśli brakuje uv albo Pythona, wtyczki i tak się zainstalują, ale skrypty albo strażnicy Zavishy nie wystartują. `/zavisha:init` i `/zavisha:doctor` sprawdzają oba narzędzia przed pierwszym poleceniem, mówią, czego brakuje i po co to jest, a uv instalują dopiero po Twoim kliknięciu (Python to link: jego instalator działa poza czatem). Samo ostrzeżenie na starcie sesji działa na `python`, więc bez Pythona nie może się pojawić: na nowym komputerze zacznij od `/zavisha:doctor`. Problemy: zobacz [Rozwiązywanie problemów](#rozwiązywanie-problemów).
 
 1. **Dodaj wtyczki.** Otwórz sesję Claude Code w folderze swojego projektu i wpisz:
-   > Dodaj marketplace `arturfurmanczyk/zavisha` i zainstaluj w tym projekcie wtyczki zavisha, analyst, architect, privacy, publish i prototype (scope local). Dopisz `diagram`, jeśli chcesz mieć diagramy.
+   > Dodaj marketplace `arturfurmanczyk/zavisha` i zainstaluj w tym projekcie wtyczki zavisha, analyst, architect, privacy, publish, prototype i estimate (scope local). Dopisz `diagram`, jeśli chcesz mieć diagramy.
 
    Albo w terminalu, w folderze projektu:
    ```powershell
    claude plugin marketplace add arturfurmanczyk/zavisha
    ```
    ```powershell
-   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype') { claude plugin install "$p@zavisha" --scope local }
+   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate') { claude plugin install "$p@zavisha" --scope local }
    ```
    Diagramy są opcjonalne: dodaj `claude plugin install diagram@zavisha --scope local` (potem `/diagram:setup` włącza obrazy PNG i SVG). Skrypt instalacyjny opisany niżej instaluje `diagram` razem z pozostałymi wtyczkami.
    Bez `--scope local` wtyczki instalują się dla wszystkich Twoich projektów; i tak działają tylko w projektach zainicjowanych przez `/zavisha:init`. Plugin `prototype` warto instalować dla projektu (`--scope local` albo `--scope project`), żeby jego polecenia pojawiały się tylko tam, gdzie pokazujesz klientom prototypy.
@@ -43,11 +45,11 @@ pwsh -File scripts/install.ps1
 
 Jeśli polityka wykonywania PowerShella blokuje skrypt, uruchom go tak jak wyżej (`pwsh -File`) albo użyj `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-Skrypt instaluje wszystkie siedem wtyczek, także `diagram` i `prototype`; uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
+Skrypt instaluje wszystkie osiem wtyczek, także `diagram`, `prototype` i `estimate`; uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
 
 ### Zakresy instalacji
 
-Marketplace dodajesz raz, na poziomie użytkownika. Każdy plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`) możesz zainstalować w jednym z trzech zakresów; polecenie uruchom w katalogu projektu:
+Marketplace dodajesz raz, na poziomie użytkownika. Każdy plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`, `estimate`) możesz zainstalować w jednym z trzech zakresów; polecenie uruchom w katalogu projektu:
 
 | Zakres | Polecenie | Dla kogo |
 | --- | --- | --- |
@@ -87,6 +89,9 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Naszkicować ekran dla klienta jako makietę niskiej wierności | `/prototype:mockup` |
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
 | Pokazać prototyp w demo na tym komputerze | `/prototype:share` |
+| Oszacować pracochłonność jako pozycje prac z godzinami według ról, potwierdzonymi przez osobę | `/estimate:effort` |
+| Napisać wewnętrzny dokument decyzyjny (uzasadnienie kosztów) i wyeksportować go do Worda i Excela | `/estimate:cost-case` |
+| Zapisać uwagi do wyceny i otworzyć nową rundę z wyliczoną różnicą | `/estimate:revise` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Zobaczyć sygnały konsekwencji i niesprawdzone obszary oraz zapisać swoje decyzje | `/zavisha:flags` |
 | Zobaczyć, czy każdy scenariusz ma zadanie i test | `/zavisha:trace` |
