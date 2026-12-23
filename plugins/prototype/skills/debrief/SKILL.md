@@ -76,20 +76,21 @@ Read `sources/<S-NNN>/` and the record's `screens.yml`. Fill the `findings` tabl
 - `Source`: `<S-NNN>#page-1 "quote"` (or `<S-NNN>@hh:mm:ss "quote"` for a transcript) with words that stand in the
   source exactly so. An `open-question` may leave it empty.
 
-Politeness is not confirmation: "looks nice" or silence confirms nothing. Two remarks that contradict each other
+Politeness is not confirmation: a nod, "looks nice", opening or going through a screen, or silence confirms nothing. Two remarks that contradict each other
 stay two rows, plus an open question.
 
 ## 5. Give every assumption a result
 
 Each row of the `assumptions` table is a screen no source backed. Set `Result` and cite the finding:
 
-- `confirmed`: the client used the screen for its purpose or said they need it; cite that `observed` or
-  `client-said` finding on this screen.
+- `confirmed`: the client did on the screen what it is for (placed the order again, not only looked at it), or said
+  they need it; cite that `observed` or `client-said` finding on this screen.
 - `rejected`: the client said or showed they do not need it or need something else; cite the finding.
 - `open`: everything else, also a screen that was not shown or not discussed. Add an `open-question` finding on that
   screen and cite it.
 
-Never mark an assumption `confirmed` because the user thinks it is right, wants to move on or asks you to.
+Weak or doubtful evidence is `open`, never `confirmed` with a remark. Never mark an assumption `confirmed` because
+the user thinks it is right, wants to move on or asks you to.
 
 ## 6. Pictures and check
 
