@@ -46,6 +46,12 @@
       "source": "./plugins/prototype",
       "description": "Clickable, disposable prototypes as evidence for requirements: mockups, a static clickable app and a local demo.",
       "version": "0.1.19"
+    },
+    {
+      "name": "legal",
+      "source": "./plugins/legal",
+      "description": "Legal questions for a lawyer: flags become questions with quoted provisions from official sources, a brief in Word and the answer back into the project.",
+      "version": "0.1.0"
     }
   ]
 }
