@@ -94,3 +94,27 @@ def _gate_state_for(tmp_path: Path, check_id: str) -> tuple[str, str, int]:
 def test_gate_state_treats_unverified_item_size_as_advice(tmp_path, check_id, expected):
     state, _text, _critical = _gate_state_for(tmp_path, check_id)
     assert state == expected
+
+
+# AC-6
+def test_run_b1_non_estimate_string_artifact_gets_its_own_checks(tmp_path):
+    # A string `artifact` that is not an estimate type must fall through to its own checks
+    # (here the diagram-sketch ones), not be claimed by the estimate checks, which return nothing for it.
+    _project(tmp_path, with_estimate=False)
+    path = _write(tmp_path / "knowledge" / "diagrams" / "sketch.md",
+                  "---\nartifact: diagram-sketch\nstatus: draft\ninputs: []\n---\nNotes.\n")
+    results = run_b1(tmp_path, [path], None)
+    assert not [r for r in results if r.check_id.startswith("estimate.")]
+    assert "diagram.sketch-block" in {r.check_id for r in results}
+
+
+# AC-6
+@pytest.mark.parametrize("artifact_line", ["artifact: [diagram]", "artifact: {kind: diagram}"])
+def test_run_b1_non_string_artifact_is_not_an_estimate(tmp_path, artifact_line):
+    # A non-string `artifact` (a list or a mapping in YAML) is not a string naming an estimate type:
+    # the gate must not look it up among the estimate artifacts (unhashable) nor report estimate results.
+    _project(tmp_path, with_estimate=False)
+    path = _write(tmp_path / "knowledge" / "notes.md",
+                  f"---\n{artifact_line}\ninputs: []\n---\nNotes.\n")
+    results = run_b1(tmp_path, [path], None)
+    assert not [r for r in results if r.check_id.startswith("estimate.")]
