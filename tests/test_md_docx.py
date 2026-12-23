@@ -75,6 +75,13 @@ def test_lists_with_levels_and_continuation(tmp_path):
     ]
 
 
+@pytest.mark.parametrize(("marker", "style"), [("-", "List Bullet 3"), ("1.", "List Number 3")])
+def test_lists_deeper_than_three_levels_stay_on_the_third(tmp_path, marker, style):
+    markdown = "".join(f"{'   ' * depth}{marker} {depth + 1}\n" for depth in range(5))
+    document = _render(tmp_path, markdown)
+    assert _paragraphs(document)[2:] == [(style, "3"), (style, "4"), (style, "5")]
+
+
 def _number(document, paragraph) -> tuple[int, int]:
     """(numbering instance, first number of that instance)."""
     num_id = paragraph._p.pPr.numPr.numId.val
