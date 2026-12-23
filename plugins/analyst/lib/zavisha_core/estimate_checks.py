@@ -9,9 +9,11 @@ from typing import Callable
 
 from .analysis_checks import check_inputs
 from .artifact import Artifact, required_sections
+from .estimate_calc import hour_totals
+from .estimate_leaks import check_no_rates
 from .estimate_spec import (COST_KINDS, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES, ROUND_SECTIONS, WHOLE_SCOPE,
                             WHOLE_SCOPE_KINDS, Estimate, Range, format_number, load_estimate, newest_round,
-                            parse_range, round_of)
+                            parse_number, parse_range, round_of)
 from .knowledge_checks import collect_ids, is_no_data, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 
@@ -268,6 +270,41 @@ def _check_item_size(est: Estimate, root: Path) -> list[CheckResult]:
     return _verdict(check_id, found, f"no item is above {format_number(MAX_ITEM_HOURS)} likely hours", est)
 
 
+# --- totals ------------------------------------------------------------------------------------------
+
+def _check_totals(est: Estimate, root: Path) -> list[CheckResult]:
+    check_id = "estimate.totals"
+    try:
+        expected = hour_totals(est)
+    except ValueError as exc:  # `estimate.range` fails for it
+        return [CheckResult(check_id, CheckStatus.SKIPPED, str(exc), _at(est))]
+    found: list[CheckResult] = []
+
+    def fail(scope: str, hours: str, problem: str, line: int | None = None) -> None:
+        found.append(_fail(check_id, est, f"{scope} / {hours}: {problem}; run `estimate.py totals`", line))
+
+    rows: dict[tuple[str, str], list] = {}
+    for row in est.totals:
+        rows.setdefault((_bare(row.scope), _bare(row.hours)), []).append(row)
+    for scope, hours, value in expected:
+        same = rows.pop((scope, hours), [])
+        if len(same) != 1:
+            fail(scope, hours, "has more than one row" if same else "has no row", same[1].line if same else None)
+            continue
+        try:
+            written = Range(*(parse_number(_bare(c)) for c in (same[0].low, same[0].likely, same[0].high)))
+        except ValueError:
+            written = None
+        if written != value:
+            fail(scope, hours, f"the totals table must say {value.text()}", same[0].line)
+    for (scope, hours), extra in rows.items():
+        fail(scope, hours, "is not a row of the totals", extra[0].line)
+    order = [(scope, hours) for scope, hours, _ in expected]
+    if not found and [(_bare(r.scope), _bare(r.hours)) for r in est.totals] != order:
+        fail(*order[0], "the rows of the totals table are out of order", est.totals[0].line)
+    return _verdict(check_id, found, "the hour totals match the effort rows", est)
+
+
 # --- entry point -------------------------------------------------------------------------------------
 
 ESTIMATE_CHECKS: tuple[Callable[[Estimate, Path], list[CheckResult]], ...] = (
@@ -277,6 +314,7 @@ ESTIMATE_CHECKS: tuple[Callable[[Estimate, Path], list[CheckResult]], ...] = (
     _check_confirmed,
     _check_coverage,
     _check_item_size,
+    _check_totals,
 )
 
 
@@ -292,8 +330,11 @@ def check_estimate_artifact(art: Artifact, root: Path, lang: str) -> list[CheckR
         sections += ROUND_SECTIONS[atype.name]
     results = required_sections(art, sections)
     results += check_inputs(art, root)
+    leaks = check_no_rates(art, root)
     if atype.name != "estimate":
-        return results
+        # A cost case lists `estimate.` checks only when they found something.
+        return results + [r for r in leaks if r.status is not CheckStatus.PASSED]
+    results += leaks  # before the tables are read: a file with a broken table can leak too
     est = load_estimate(art.path)
     if isinstance(est, CheckResult):
         return results + [est]
