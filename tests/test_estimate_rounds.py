@@ -8,7 +8,7 @@ import pytest
 from zavisha_core.artifact import parse_artifact
 from zavisha_core.estimate_checks import check_estimate_artifact
 from zavisha_core.estimate_new import create_estimate
-from zavisha_core.estimate_rounds import (add_feedback, changed_requirements, covered, next_round, reset_changed,
+from zavisha_core.estimate_rounds import (_without_meta, add_feedback, changed_requirements, covered, next_round, reset_changed,
                                           set_outcome, store_covered)
 from zavisha_core.estimate_spec import load_estimate
 from zavisha_core.estimate_tables import replace_rows
@@ -167,3 +167,52 @@ def test_feedback_rows(tmp_path):
     add_feedback(new, "again", "ROLE-001", "open")
     assert [r.id for r in load_estimate(new).feedback] == ["FB-003"]
     assert add_feedback(path, "late", "ROLE-001", "open")[0].status is CheckStatus.FAILED
+
+
+# AC-13
+def test_stored_value_that_is_not_json_leaves_all_files(tmp_path):
+    path = _project(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert text.count('"name": "Fast"') == 1
+    _write(path, text.replace('"name": "Fast"', '"name": 2026-01-01'))  # YAML reads a date
+    _requirements(tmp_path, text="Order form with totals")
+    before = _files(tmp_path)
+    assert [r.status for r in store_covered(path, tmp_path)] == [CheckStatus.FAILED]
+    for sent in (True, False):
+        _, results = next_round(tmp_path, "demo", NOW, TEMPLATES, sent=sent)
+        assert [r.status for r in results] == [CheckStatus.FAILED] and "not JSON" in results[0].message
+    assert _files(tmp_path) == before
+
+
+# AC-13
+def test_any_exception_leaves_all_files(tmp_path, monkeypatch):
+    _project(tmp_path)
+    before = _files(tmp_path)
+
+    def broken(*_args):
+        raise TypeError("broken")
+
+    monkeypatch.setattr("zavisha_core.estimate_rounds.reset_changed", broken)
+    _, results = next_round(tmp_path, "demo", NOW, TEMPLATES, sent=True)
+    assert [r.status for r in results] == [CheckStatus.FAILED]
+    assert _files(tmp_path) == before
+
+
+# AC-13
+def test_multi_line_values_with_a_blank_line_are_not_copied():
+    text = "---\nverified_by: |\n  one\n\n  two\nowner: x\n---\nbody\n"
+    assert _without_meta(text, ("verified_by",)) == "---\nowner: x\n---\nbody\n"
+
+
+# AC-13
+def test_feedback_section_without_a_table(tmp_path):
+    path = _project(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    marker = "<!-- section: open-questions -->"
+    _write(path, text.replace(marker, f"<!-- section: feedback -->\n## Feedback\n\n{marker}"))
+    assert add_feedback(path, "add a filter", "ROLE-001", "open")[0].status is CheckStatus.PASSED
+    assert path.read_text(encoding="utf-8").count("<!-- section: feedback -->") == 1
+    _write(path, text.replace(marker, f"<!-- section: feedback -->\n## Feedback\n\nA note.\n\n{marker}"))
+    before = path.read_bytes()
+    assert add_feedback(path, "add a filter", "ROLE-001", "open")[0].status is CheckStatus.FAILED
+    assert path.read_bytes() == before

@@ -158,3 +158,14 @@ def test_missing_estimate_fails(tmp_path):
 def test_placeholder_names():
     assert len(PLACEHOLDERS) == 9
     assert {"money.first.one-off", "money.all.total", "money.change.scope"} <= PLACEHOLDERS
+
+
+# AC-15
+def test_markers_in_a_code_block_and_spaces_in_a_placeholder_are_fine(tmp_path):
+    _estimate(tmp_path)
+    path = _case(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    _write(path, text.replace("Written by hand: cost-options.",
+                              "{{ money.first.total }}\n\n```\n<!-- computed -->\n<!-- /computed -->\n```"))
+    assert [r.status for r in refresh(path)] == [CheckStatus.PASSED]
+    assert [r.status for r in _check(tmp_path, path)] == [CheckStatus.PASSED]

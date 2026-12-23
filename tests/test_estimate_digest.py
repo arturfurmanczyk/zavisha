@@ -109,3 +109,20 @@ def test_ac_12_sent_draft_refuses_totals_and_confirmation(tmp_path):
     results = confirm(path, [("ROLE-001", "WI-001")], "STK-001")
     assert "estimate.frozen" in {r.check_id for r in results}
     assert path.read_bytes() == before
+
+
+# AC-12
+def test_ac_12_unreadable_file_is_an_error(tmp_path):
+    path = _file(tmp_path, TEXT)
+    path.write_bytes(b"\xff\xfe\x00")
+    assert [r.status for r in mark_sent(path, NOW)] == [CheckStatus.ERROR]
+    assert [r.status for r in mark_sent(tmp_path / "none.md", NOW)] == [CheckStatus.ERROR]
+
+
+# AC-12: the digest key is on a second line too, so the edit would not give the expected frontmatter
+def test_ac_12_frontmatter_that_cannot_be_edited_is_left_alone(tmp_path):
+    path = _file(tmp_path, TEXT.replace("inputs: []", "digest:\n  ''\ninputs: []"))
+    before = path.read_bytes()
+    results = mark_sent(path, NOW)
+    assert results and all(r.status is not CheckStatus.PASSED for r in results)
+    assert path.read_bytes() == before

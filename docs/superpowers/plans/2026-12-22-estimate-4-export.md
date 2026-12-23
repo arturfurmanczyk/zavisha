@@ -79,7 +79,7 @@ Read `core/zavisha_core/estimate_cost_case.py`, `estimate_money.py`, `estimate_s
 
 - Markdown to Word with the built-in styles: title, headings, paragraphs, `-` and numbered lists, tables (header row repeated, style "Table Grid"), bold, italic, code text and links (text only). Comments, section markers and frontmatter do not appear. The status line of the template is replaced by
   round, date, version and status. Anything not known is written as plain text, never dropped.
-- Every placeholder of `PLACEHOLDERS` becomes `amount_text`; without rates it becomes `no data`. An unknown placeholder raises `ValueError`. After building, no `{{` is left.
+- Every placeholder of `PLACEHOLDERS`, also with spaces inside the braces (`{{ money.first.total }}`), becomes `amount_text`; without rates it becomes `no data`. An unknown placeholder raises `ValueError`. After building, no `{{` is left.
 - The document never holds a rate: after building, the text is searched for every rate of the set next to a currency or a price per time; a hit raises `ValueError` without the value.
 - `draft=True`: the first paragraph is "DRAFT, not approved" (Polish: "WERSJA ROBOCZA, niezatwierdzona"), large, and the same words stand in the header of every page.
 - Core properties: title only; author and last modified by are empty.

@@ -93,7 +93,10 @@ def changed_requirements(est: Estimate, root: Path) -> dict[str, str]:
 
 
 def _with_covered(text: str, entries: dict, path: Path) -> str:
-    line = json.dumps(dict(sorted(entries.items())), ensure_ascii=False)
+    try:
+        line = json.dumps(dict(sorted(entries.items())), ensure_ascii=False)
+    except TypeError:  # a hand-edited entry, for example a YAML date
+        raise ValueError("the `covered` line holds a value that is not JSON") from None
     # YAML refuses some characters that JSON leaves as they are.
     line = "".join(c if c.isprintable() or ord(c) > 0xFFFF else f"\\u{ord(c):04x}" for c in line)
     edited = set_meta(text, "covered", line)
@@ -182,7 +185,7 @@ def _without_meta(text: str, keys: tuple[str, ...]) -> str:
             fences += 1
             skipping = False
         elif fences == 1:
-            if not (skipping and line.startswith((" ", "\t", "-"))):
+            if not (skipping and (not line.strip() or line.startswith((" ", "\t", "-")))):
                 name, colon, _ = line.partition(":")
                 skipping = bool(colon) and name.rstrip() in keys
         if not skipping:
@@ -310,7 +313,7 @@ def next_round(root: Path, slug: str, now: datetime | date, templates_dir: Path,
             return source, results
         reset_changed(path, root)
         return path, results
-    except (OSError, ValueError, KeyError) as exc:
+    except Exception as exc:  # whatever went wrong, no half-made round stays behind
         _restore(snapshot)
         return failed(str(exc) or "the next round cannot be written")
 
@@ -353,7 +356,13 @@ def add_feedback(path: Path, text: str, role: str, outcome: str, reason: str = "
     try:
         content = _read(path)
         if "feedback" not in _locate(content.splitlines(keepends=True), ("feedback",)):
-            # A round 1 file has no feedback section yet.
+            # A round 1 file has no feedback section yet; one without a table is replaced only when it holds no text.
+            old = content.splitlines(keepends=True)
+            span = _section_span(old, "feedback")
+            if span:
+                if any(line.strip() and not line.startswith("#") for line in old[span[0] + 1:span[1]]):
+                    raise ValueError("the feedback section has no table; add the table or remove the section")
+                content = "".join(old[:span[0]] + old[span[1]:])
             root = path.parents[3]
             title = section_title("feedback", project_language(root), "Feedback")
             content = _insert_section(content, f"<!-- section: feedback -->\n## {title}\n\n"

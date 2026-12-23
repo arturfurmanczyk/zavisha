@@ -153,8 +153,10 @@ def _section_span(lines: list[str], section: str) -> tuple[int, int] | None:
 
 def _block(lines: list[str], span: tuple[int, int]) -> tuple[int, int] | None:
     """The lines of the two computed markers, or None when there is neither. Raises ValueError otherwise."""
-    opened = [i for i in range(*span) if lines[i].strip() == _OPEN]
-    closed = [i for i in range(*span) if lines[i].strip() == _CLOSE]
+    fence = FenceTracker()  # an example of the markers in a code block does not count
+    plain = [i for i in range(*span) if not fence.skip(lines[i].rstrip("\r\n"))]
+    opened = [i for i in plain if lines[i].strip() == _OPEN]
+    closed = [i for i in plain if lines[i].strip() == _CLOSE]
     if not opened and not closed:
         return None
     if len(opened) != 1 or len(closed) != 1 or closed[0] < opened[0]:
@@ -251,7 +253,7 @@ def check_source(art: Artifact) -> list[CheckResult]:
     lines = content.splitlines()
     for number, line in enumerate(lines, start=1):
         for match in _PLACEHOLDER_RE.finditer(line):
-            if match.group(1) not in PLACEHOLDERS:
+            if match.group(1).strip() not in PLACEHOLDERS:
                 fail(f"unknown placeholder '{match.group()}'", number)
 
     source = _estimate_path(path)
