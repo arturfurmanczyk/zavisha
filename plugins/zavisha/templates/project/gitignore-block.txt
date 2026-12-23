@@ -5,3 +5,5 @@ raw/
 .zavisha/local-llm.log
 .zavisha/publish/runs/
 .zavisha/state/
+.zavisha/cache/
+exports/legal/
