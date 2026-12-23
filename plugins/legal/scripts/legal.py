@@ -5,7 +5,9 @@
 """Write and show the legal case file of a project (knowledge/analysis/legal/<slug>.md):
 uv run --script legal.py <op> --slug S --data FILE.json [--root PATH]
 uv run --script legal.py status --slug S [--root PATH]
+uv run --script legal.py check --slug S [--root PATH]
 
+`check` runs the deterministic checks of the case and of the rules and requirements of the project (no network).
 <op> is new, material, area, question, provision, provision-missing, provision-verdict, answer or sent. The values
 travel in the data file (outside the project), never on the command line, as quotes and answers hold quotation
 marks; the data file is deleted only after a successful write.
@@ -22,7 +24,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core import legal_case, web_sources  # noqa: E402
+from zavisha_core import legal_case, legal_checks, web_sources  # noqa: E402
+from zavisha_core.artifact import parse_artifact  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.web_address import WebError  # noqa: E402
@@ -91,13 +94,45 @@ def status(slug: str, root: Path) -> tuple[list[str], list[CheckResult]]:
     return lines, [CheckResult(legal_case.CHECK_ID, CheckStatus.PASSED, f"{len(case.questions)} question(s)")]
 
 
+def _row_targets(root: Path) -> list[tuple[Path, tuple[str, ...]]]:
+    """The knowledge files whose rows may rest on law or on an answer, with their tables."""
+    kdir = root / "knowledge"
+    targets = [(path, sections) for name, sections in legal_checks.LAYER_SECTIONS.items()
+               if (path := kdir / f"{name}.md").is_file()]
+    analysis = kdir / "analysis"
+    for path in sorted(analysis.rglob("*.md")) if analysis.is_dir() else []:
+        art = parse_artifact(path)
+        if isinstance(art, CheckResult):
+            continue
+        sections = legal_checks.ARTIFACT_SECTIONS.get(art.meta.get("artifact"))
+        if sections:
+            targets.append((path, sections))
+    return targets
+
+
+def check(slug: str, root: Path) -> list[CheckResult]:
+    path = legal_case.case_path(root, slug)
+    if not path.is_file():
+        return [CheckResult(legal_case.CHECK_ID, CheckStatus.FAILED, "there is no case file")]
+    art = parse_artifact(path)
+    if isinstance(art, CheckResult):
+        return [art]
+    try:
+        lang = load_config(root).language
+    except ConfigError as exc:
+        return [CheckResult(legal_case.CHECK_ID, CheckStatus.ERROR, str(exc), ".zavisha/config.yml")]
+    return legal_checks.check_case(art, root, lang) + legal_checks.legal_rows(_row_targets(root), root)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write and show the legal case file.")
-    subparsers = parser.add_subparsers(dest="command", required=True, metavar="{" + ",".join(OPERATIONS) + ",status}")
-    for name in (*OPERATIONS, "status"):
-        sub = subparsers.add_parser(name, help="show the case" if name == "status" else f"write: {name}")
+    subparsers = parser.add_subparsers(dest="command", required=True,
+                                       metavar="{" + ",".join(OPERATIONS) + ",status,check}")
+    reading = {"status": "show the case", "check": "check the case and the rows that rest on it"}
+    for name in (*OPERATIONS, *reading):
+        sub = subparsers.add_parser(name, help=reading.get(name, f"write: {name}"))
         sub.add_argument("--slug", required=True, help="name of the case")
-        if name != "status":
+        if name not in reading:
             sub.add_argument("--data", required=True, help="JSON file outside the project with the values")
         sub.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
@@ -107,6 +142,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "status":
             lines, results = status(args.slug, root)
+        elif args.command == "check":
+            results = check(args.slug, root)
         else:
             results = write(args.command, args.slug, Path(args.data), root)
     except Exception as exc:  # last resort: no traceback, and no message that holds the data

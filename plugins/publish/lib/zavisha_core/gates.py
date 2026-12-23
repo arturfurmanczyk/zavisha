@@ -36,7 +36,7 @@ from .diagram_host import host_type, section_current
 from .flag_checks import check_artifact_flags, check_change, check_register, check_unassigned
 from .judge import (Finding, Judge, UnavailableJudge, findings_to_results, get_judge, unavailable_reason,
                     write_gate_report)
-from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, lint_knowledge, table_rows
+from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, layer_legal_rows, lint_knowledge, table_rows
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
 from .signals import record_gate_findings
@@ -589,8 +589,9 @@ def _add_unique(results: list[CheckResult], rows: Iterable[CheckResult]) -> None
 
 
 def _new_flag_rows(results: list[CheckResult], rows: list[CheckResult]) -> list[CheckResult]:
-    """`rows` without the flag register rows already reported; rows of other checks are never dropped."""
-    return [r for r in rows if r.check_id != "flags.register" or r not in results]
+    """`rows` without the rows about the flag register already reported (`flags.register`, and `legal.decision`,
+    which reads its reasons for every file); rows of other checks are never dropped."""
+    return [r for r in rows if r.check_id not in ("flags.register", "legal.decision") or r not in results]
 
 
 def _flag_rows(root: Path, target: Path, explicit: bool) -> list[CheckResult]:
@@ -664,6 +665,7 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
             if layer:
                 from .reference_checks import layer_reference_rows  # late: hooks import gates without yaml
                 results += layer_reference_rows(path, scope.root)
+                results += _new_flag_rows(results, layer_legal_rows(path, scope.root))
             _add_unique(results, check_artifact_flags(scope.root, path))
         else:
             if path.name == "spec.md":

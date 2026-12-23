@@ -71,3 +71,9 @@ def test_guard_shows_polish_option_texts_in_utf8(tmp_path):
     reason = proc.stderr.decode("utf-8")
     assert "FLAG-001: Przyjmuję ryzyko" in reason
     assert "Powód: mała skala / Decyduje: właściciel / Dowód: -" in reason
+
+
+def test_knowledge_lint_runs_with_the_packages_it_declares(tmp_path):
+    (tmp_path / "knowledge").mkdir()
+    proc = _run("knowledge_lint.py", "--root", str(tmp_path))
+    assert b"Error" not in proc.stderr, proc.stderr.decode("utf-8", "replace")

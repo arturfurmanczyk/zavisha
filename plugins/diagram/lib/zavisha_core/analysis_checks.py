@@ -18,8 +18,8 @@ from .diagram_host import section_current
 from .gates import _language, _terms_in
 from .gaps import (GapRow, default_assumptions, gap_passes, one_source_themes, open_questions, pass_closed,
                    pass_gaps, pass_sessions, user_assumptions)
-from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placeholder, normalize_term, problem_ids,
-                               table_rows, theme_ids)
+from .knowledge_checks import (NO_DATA_RE, collect_ids, is_no_data, is_placeholder, legal_rows_of, normalize_term,
+                               problem_ids, table_rows, theme_ids)
 from .quotes import (SOURCE_REF_RE, check_quotes, parse_time, picture_page_exists, SOURCE_KINDS, source_kind, source_text,
                      transcript_findings, transcript_sources)
 from .reference_checks import check_reference_review, reference_rows
@@ -1302,8 +1302,21 @@ def _flags(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     return check_register(root)
 
 
+def _legal_case(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    from .legal_checks import check_case
+    return check_case(art, root, lang)
+
+
+def _legal_rows(art: Artifact, root: Path) -> list[CheckResult]:
+    """legal.law-as-source and legal.decision over the tables of a rule or requirement artifact."""
+    from .legal_checks import ARTIFACT_SECTIONS
+    sections = ARTIFACT_SECTIONS.get(art.meta.get("artifact"))
+    return legal_rows_of([(art.path, sections)], root) if sections else []
+
+
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "flags": _flags,
+    "legal-case": _legal_case,
     "user-stories": _user_stories,
     "requirements-spec": _requirements,
     "stakeholders": _stakeholders,
@@ -1331,6 +1344,7 @@ def check_artifact(art: Artifact, root: Path, lang: str, diagram_section: bool =
     extra = _TYPE_CHECKS.get(atype.name)
     results += extra(art, root, lang) if extra else []
     results += reference_rows(art, root)
+    results += _legal_rows(art, root)
     if diagram_section:
         results += section_current(art, root)
     return results
