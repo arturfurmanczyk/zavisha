@@ -321,8 +321,9 @@ def _check_names(data: dict, persons: Sequence[str]) -> None:
                 names.add(words[-1])
     for key, value in data.items():
         text = f" {normalize_term(value)} "
-        if key != "quote" and any(f" {name} " in text for name in names):
-            raise _Refused(f"{key} names a person from privacy.dictionary; write a role or a reference number")
+        if any(f" {name} " in text for name in names):
+            hint = "quote a part without the name" if key == "quote" else "write a role or a reference number"
+            raise _Refused(f"{key} names a person from privacy.dictionary; {hint}")
 
 
 def _quoted(root: Path, source_id: str, quote: str) -> str:

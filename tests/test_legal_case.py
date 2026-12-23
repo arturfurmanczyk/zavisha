@@ -185,6 +185,12 @@ def test_name_like_role_is_not_stored(tmp_path):
         "privacy: {dictionary: {persons: [Jan Testowy]}}\n", encoding="utf-8")
     refused(tmp_path, "answer", {"question": "LQ-001", "form": "oral", "by": "counsel Testowy", "answer": "yes",
                                  "outcome": "clear"})
+    folder = tmp_path / "sources" / "S-002"
+    folder.mkdir(parents=True)
+    (folder / "S-002.md").write_text("Consent is required. Jan Testowy, counsel.\n", encoding="utf-8")
+    refused(tmp_path, "answer", {"question": "LQ-001", "form": "written", "by": "external counsel", "answer": "yes",
+                                 "outcome": "clear", "reference": "OP/1/2026", "source": "S-002",
+                                 "quote": "Consent is required. Jan Testowy, counsel."})
 
 
 @pytest.mark.parametrize("verdict,state,status", [
