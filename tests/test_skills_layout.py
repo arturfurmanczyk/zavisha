@@ -43,6 +43,9 @@ SKILLS = [
     "prototype:build",
     "prototype:share",
     "prototype:guide",
+    "legal:review",
+    "legal:brief",
+    "legal:answer",
 ]
 
 
