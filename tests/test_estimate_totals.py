@@ -152,3 +152,38 @@ def test_edit_row_changes_only_the_named_cell(tmp_path):
 def test_wrong_section_table_column_or_line_raises(call):
     with pytest.raises(ValueError):
         call(_text())
+
+
+# AC-7: hours and prices have separate sums, equal shares go by id, a share of 0 is left out
+def test_widest_shares_are_per_unit_with_ties_by_id(tmp_path):
+    effort = ["| ROLE-001 | WI-003 | 5 / 10 / 15 | third |  | proposed |  |",
+              "| ROLE-001 | WI-001 | 5 / 10 / 15 | first |  | proposed |  |",
+              "| ROLE-001 | WI-002 | 20 / 20 / 20 | no spread |  | proposed |  |"]
+    costs = ["| COST-001 | Licence | yearly | first | 900 | 1000 | 1100 | price page |"]
+    est = load_estimate(_file(tmp_path, _text(effort, costs=costs)))
+    # shares: WI 10/40 = 0.25 each, COST 200/1000 = 0.2; with one common sum the cost would come first
+    assert widest(est) == [("WI-001", "first"), ("WI-003", "third"), ("COST-001", "price page")]
+
+
+# AC-7
+def test_widest_of_zero_hours_is_empty(tmp_path):
+    effort = ["| ROLE-001 | WI-001 | 0 / 0 / 0 | nothing to do |  | proposed |  |"]
+    assert widest(load_estimate(_file(tmp_path, _text(effort, costs=[])))) == []
+
+
+# AC-7
+@pytest.mark.parametrize("old, new, word", [
+    ("| later | own | 0 | 0 | 0 |\n", "", "has no row"),
+    ("| later | own | 0 | 0 | 0 |\n", "| later | own | 0 | 0 | 0 |\n" * 2, "more than one row"),
+    ("| later | own | 0 | 0 | 0 |\n", "| later | own | 0 | 0 | 0 |\n| never | own | 0 | 0 | 0 |\n", "not a row"),
+    ("| first | own | 5.5 | 10 | 15 |\n| first | business | 0 | 0 | 0 |\n",
+     "| first | business | 0 | 0 | 0 |\n| first | own | 5.5 | 10 | 15 |\n", "out of order"),
+])
+def test_wrong_rows_of_the_totals_table_fail(tmp_path, old, new, word):
+    path = _file(tmp_path, _text())
+    write_totals(path)
+    text = path.read_bytes().decode("utf-8")
+    assert text.count(old) == 1
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
+    results = _check(tmp_path, path)
+    assert [r.status for r in results] == [CheckStatus.FAILED] and word in results[0].message

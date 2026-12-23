@@ -83,10 +83,11 @@ def _patterns(currency: str) -> _Patterns:
     left = rf"{_NUM}(?:{_GAP}{_MULT})?"
     right = rf"{_NUM}(?:{_GAP}{_MULT}(?!{_LETTER}))?"
     # A line may break before a currency code. Not before a symbol: `$` also starts a line of a shell example.
-    after = (rf"(?P<nums>{left}(?:{_SEP}{left})*)"
+    # The chains are bounded: without a limit a long run of numbers takes quadratic time.
+    after = (rf"(?P<nums>{left}(?:{_SEP}{left}){{0,9}})"
              rf"(?:{_GAP}{symbol}|{_GAP}(?:\n{_GAP})?{word})")
     before = (rf"(?:{symbol}|(?<!{_LETTER}){word}){_GAP}(?:[)\]]?{_GAP}[:=]{_GAP})?[-+]?"
-              rf"(?P<nums>{right}(?:{_SEP}{right})*)")
+              rf"(?P<nums>{right}(?:{_SEP}{right}){{0,9}})")
 
     price = (rf"(?P<nums>{left})(?:{_GAP}{either})?(?:{_GAP}(?:netto|brutto|net|gross))?{_GAP}\n?{_GAP}"
              rf"(?:{_UNIT}|hourly(?!{_LETTER}))")
@@ -94,7 +95,7 @@ def _patterns(currency: str) -> _Patterns:
     label = (rf"(?<!{_LETTER})(?:rates?(?!{_LETTER})(?![\s_-]*sets?(?!{_LETTER}))"
              rf"|staw(?:ka|ki|kę|ką|ce)(?!{_LETTER})"
              rf"|hourly(?!{_LETTER})(?:[ _-]+(?:cost|price|pay|wage|salary|fee)(?!{_LETTER}))?"
-             rf"|(?:{either}|cost|price|fee|koszt|cena){_GAP}{_PERIOD})")
+             rf"|(?:{either}|cost|price|fee|salary|wage|pay|koszt|cena|wynagrodzenie|pensja|płaca){_GAP}{_PERIOD})")
     link = (r"(?:[ \t\u00a0*_`~\\:=≈()\[\]+–—#-]"  # `#` stands for an id, see `_prepare`
             rf"|(?<!{_LETTER})(?:of|is|was|at|for|to|wynosi|dla|about|around|około|netto|brutto|net|gross)(?!{_LETTER})"
             rf"|{_PERIOD}|{symbol}|(?<!{_LETTER}){word})*")

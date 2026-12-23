@@ -179,8 +179,8 @@ def _parse(data: bytes) -> dict[str, RateSet]:
         raise _Malformed("the file is not UTF-8 text") from None
     except (yaml.YAMLError, ValueError, OverflowError, RecursionError):  # the original error quotes the file
         raise _Malformed("the file is not valid YAML") from None
-    if node is None:  # an empty file, or comments only
-        return {}
+    if node is None:  # not `no sets`: the file may have been cut short, and a write would hide that
+        raise _Malformed("the file is empty: restore it, or delete it to start again")
     top = _mapping(node, "the file", "sets".__eq__, "the only key is 'sets'")
     if "sets" not in top:
         raise _Malformed("the file has no 'sets'", node)
@@ -250,6 +250,9 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
         return [failed(_SET_RULE)]
     where = f"set '{set_name}'"
     old = sets.get(set_name)
+    if old is None and set_name in used_sets:
+        return [failed(f"{where} is used by an approved or sent round but is not in the file: restore the file, or "
+                       "make a new set")]
     found: list[CheckResult] = []
     if currency is not None and not _CURRENCY_RE.fullmatch(currency):
         found.append(failed(f"{where}: currency must be three capital letters"))

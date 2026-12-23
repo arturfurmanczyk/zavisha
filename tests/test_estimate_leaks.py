@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -309,3 +310,16 @@ def test_ac_11_both_types_run_the_check(tmp_path):
     broken = _estimate(tmp_path, "It is 500 PLN.")
     _write(broken, broken.read_text(encoding="utf-8").replace("| Proposed |", "| Guess |"))
     assert run(broken) == [FAILED]
+
+
+@pytest.mark.parametrize("value", ["salary per hour: 20", "wynagrodzenie godzinowe: 20", "pensja za godzinę 20"])
+def test_ac_11_salary_per_time_fails(tmp_path, value):
+    results = check_no_rates(parse_artifact(_estimate(tmp_path, value)), tmp_path)
+    assert [r.status for r in results] == [FAILED]
+
+
+def test_ac_11_a_long_run_of_numbers_is_judged_quickly_and_its_end_is_seen(tmp_path):
+    started = time.perf_counter()
+    results = check_no_rates(parse_artifact(_estimate(tmp_path, "7/" * 10000 + "7 PLN")), tmp_path)
+    assert [r.status for r in results] == [FAILED]
+    assert time.perf_counter() - started < 10  # 30 seconds without a limit on the chain

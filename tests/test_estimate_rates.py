@@ -390,3 +390,22 @@ def test_malformed_file_is_not_overwritten(tmp_path):
     assert [r.status for r in results] == [CheckStatus.ERROR]
     assert SECRET not in repr(results)
     assert path.read_bytes() == before
+
+
+def test_used_set_that_is_gone_is_not_made_again(tmp_path):
+    root = _repo(tmp_path)
+    results = set_rates(root, "base-2026", {"ROLE-001": SECRET}, NOW, currency="PLN",
+                        used_sets=frozenset({"base-2026"}))
+    assert [r.status for r in results] == [CheckStatus.FAILED]
+    assert "make a new set" in results[0].message and SECRET not in repr(results)
+    assert not (root / RATES_REL).exists()
+
+
+@pytest.mark.parametrize("text", ["", "# only a comment\n"])
+def test_an_emptied_file_is_an_error_and_is_not_overwritten(tmp_path, text):
+    root = _repo(tmp_path)
+    path = _rates_file(root, text)
+    assert load_rates(root).status is CheckStatus.ERROR
+    results = set_rates(root, "base-2026", {"ROLE-001": SECRET}, NOW, currency="PLN")
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert path.read_bytes() == text.encode("utf-8")
