@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.24.0]
+
+Prototype in the client's look (phase 2 of the prototype plugin). `prototype` moves to 0.4.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.24.0 and only follow the version; `diagram` stays at 0.9.8. The new skill `brand` and the changed texts of `build` and `guide` were not evaluated with a model in this version, and their attestations wait for that evaluation.
+
+### Added
+
+- `/prototype:brand`: reads the client's colours, fonts and shapes from a page (computed styles in the browser) or from files, and writes them to `prototype/brand/` as design tokens (`tokens.json`, `tokens.css`) with a note of where each value comes from (`brand.md`) and, when wanted, a picture of the page. A second run changes only the named values. It needs no extra tool.
+- `proto.py brand`, `brand-picture` and `brand-check`. `brand-picture` refuses local and private addresses.
+
+### Changed
+
+- `/prototype:build` also takes a logo from `prototype/brand/` and shows it in the header, and `/prototype:guide` names `/prototype:brand`.
+
 ## [1.23.0]
 
 Prototype at an address with a password (phase 3 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.23.0, `prototype` to 0.3.0 and `diagram` to 0.9.8; all but `prototype` move because they vendor the changed core. Publishing was tested with a stand-in for Cloudflare and with the worker under Node.js, not on a real Cloudflare account. The changed texts of `share` and `guide` were not evaluated with a model in this version, and their attestations wait for that evaluation.

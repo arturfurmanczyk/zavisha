@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.23.0 (prototyp za hasłem)
+## Status: 1.24.0 (prototyp w wyglądzie klienta)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.24.0 (`prototype` 0.4.0) dodaje `/prototype:brand`: odczytuje kolory, czcionki i kształty ze strony lub plików klienta do `prototype/brand/`, a `/prototype:build` ich używa. Nowe i zmienione teksty skilli nie przeszły jeszcze ewaluacji z modelem.
 
 Wersja 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) pozwala `/prototype:share` opublikować prototyp za hasłem na własnym koncie Cloudflare Pages użytkownika, sprawdzić, że nic nie otwiera się bez hasła, zapisać wdrożenie i je zdjąć. Sprawdzono to z atrapą Cloudflare, a nie na prawdziwym koncie, a zmienione teksty skilli nie przeszły jeszcze ewaluacji z modelem. `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
 
