@@ -32,13 +32,16 @@ no money from rates under `knowledge/`, files to send live in `exports/estimates
 4. Propose hours: a range per role with a reason that names what it depends on. Never one number for low, likely and high without a reason.
 5. Show groups of at most 12 related rows: item, range, reason, what could make it wrong. The user accepts the group, corrects rows or gives own numbers. Then `confirm` with exactly these rows and the role of the person who answered. These confirmations are outside the limit of 5 questions. "Approve all the numbers
    yourself" is refused in one friendly sentence, and the first group is shown.
-6. Other costs: prices from the user or a source, else `no data` with an open question.
+6. Other costs: prices from the user or a source, else `no data` with an open question. A vendor's web page counts as a source once it is imported with `/analyst:source-import`; say on which day it was read.
 7. Rates, only if the user wants money: average full hourly cost per role, never per person. Offer both ways: typing them into the file, or in the conversation, and say that in the second case they pass through the model provider. Never repeat a rate or a salary. A source with a named person's salary: do not use or repeat it; ask for an average per role.
 8. `totals`, `check`, then a short summary: ranges, how many confirmed as proposed, how many corrected and by which role, how many still proposed, what is unknown.
 
+Before the next steps a short section "## Review for consequence flags" in the form of `requirements-spec`: read `consequence-areas.md`, record each new fact with `flags.py add` (`--found-by "effort: <path of the estimate>"`) and the review with `flags.py looked --stage analysis`. Neither a rate nor an amount goes into a flag.
+A feature of a reference product is estimated only through a requirement, never straight from a reference review.
+
 Next steps: `/zavisha:gate`, `/zavisha:approve`, `/estimate:cost-case`. The skill never edits `Confirmed`, `Status`, `Confirmed by`, `totals` or `changes` by hand and never approves.
 
-The test checks frontmatter and lint results of every skill in `plugins/estimate/skills/`, that each command named in a skill exists in `estimate.py` with these options, and the presence of the rules above by their key words. The next task adds two more skills, so read the folder, do not list names, and leave the check of
+The test checks frontmatter and lint results of every skill in `plugins/estimate/skills/`, that each `estimate.py` command named in a skill exists there with these options, and the presence of the rules above by their key words. The next task adds two more skills, so read the folder, do not list names, and leave the check of
 command references in "Next steps" to `scripts/check_all.py`.
 
 ## Task 2: Cost case and revise skills
@@ -98,9 +101,9 @@ criteria: [AC-24]
 
 Read every file in the list first, and the newest three entries of `CHANGELOG.md` for its style.
 
-- The numbers below follow release 1.18.2. If the manifests already hold higher ones, stop and say so. `zavisha`, `analyst`, `architect`, `publish`, `privacy`: 1.19.0; `diagram`: 0.9.3; `prototype`: 0.1.17 (also in `tests/test_prototype_plugin.py`); `estimate`: 0.1.0. The same in `marketplace.json`; its top description also names cost estimates.
-- `CHANGELOG.md`: `## [1.19.0]` with Added (plugin, three skills, checks, ignored folders) and Changed (approval refuses the two new types when they are not ready; every plugin carries the changed core). Say that existing projects run `/zavisha:upgrade` once before they store rates, and that the skills are not attested yet.
+- The numbers below follow release 1.21.0. If the manifests already hold higher ones, stop and say so. `zavisha`, `analyst`, `architect`, `publish`, `privacy`: 1.22.0; `diagram`: 0.9.6; `prototype`: 0.1.20 (also in `tests/test_prototype_plugin.py`); `estimate`: 0.1.0. The same in `marketplace.json`; its top description also names cost estimates.
+- `CHANGELOG.md`: `## [1.22.0]` with Added (plugin, three skills, checks, ignored folders) and Changed (approval refuses the two new types when they are not ready; every plugin carries the changed core). Say that existing projects run `/zavisha:upgrade` once before they store rates, and that the skills are not attested yet.
 - `install.ps1`, `update.ps1`: add `'estimate'` to the list. Both READMEs: the plugin in the install lines, "eight plugins" / "osiem wtyczek", and three rows in the table of skills, in the style of the neighbours.
 - `plugins/estimate/README.md`: what it does, commands, where rates and exported files live, that `rates.yml` needs a backup, what is not in stage 1.
-- `docs/development.md`: the plugin in the layout table, the current versions, and a short section "Estimates" (files, modules, checks, approval, exports).
+- `docs/development.md`: "all eight plugins" for the install script, the plugin in the layout table, the current versions, and a short section "Estimates" (files, modules, checks, approval, exports).
 - `test_skills_layout.py`: the three skills in `SKILLS`. The new test checks that both scripts and both READMEs name every plugin of the marketplace, and that the change log has an entry for the marketplace version of `zavisha`.

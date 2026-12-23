@@ -125,10 +125,12 @@ Read `core/zavisha_core/approval.py` in full, then `estimate_checks.py`, `estima
 - `approval_problems(art, root) -> list[CheckResult]`: for `estimate` runs `estimate.confirmed`, `estimate.range`, `estimate.totals`, `estimate.no-rates` and `estimate.frozen`; for `cost-case` `cost-case.source`, `estimate.no-rates` and `estimate.frozen`. It returns every result that is `failed`,
   `error` or `unverified`, each turned into `failed`, because here an unverified row (a proposed range, a draft estimate) must stop the approval too. `estimate.no-rates` that is `unverified` only because `rates.yml` cannot be read also stops it. Other types: an empty list. An exception inside a check
   becomes one failed `estimate.approval` result: fail closed.
-- `_approve`: call it after the check of `status: approved` and before anything is written, whatever the gate report says. With problems, return them; no log row, no change of the file, no approval signal. The checks read the file from disk again, so compare its bytes with those already read and
+- `_approve`: call it after the check of `status: approved`, before `_flags_row` and before anything is written, whatever the gate report says. With problems, return them; no log row, no change of the file, no approval signal. The checks read the file from disk again, so compare its bytes with those already read and
   stop with `approval.changed` when they differ.
 - When it passes, the edited frontmatter also gets `digest: "<content_digest>"` for these two types. The control read after the edit also verifies the digest. All other types keep byte-identical results; the protected tests prove it.
 - A file outside a project root that claims one of these types is refused.
 - An `artifact` value that differs only by case or spaces from the two names, or a file named `estimate-rN.md` or `cost-case-rN.md` inside `knowledge/estimates/` with another or no `artifact` value, is refused too, so that a changed label is no way around.
 
-Test every refusal, with no gate report, with a passed gate report and with a report for older content; a correct estimate and then its cost case can be approved without `rates.yml`; one changed byte after approval makes `estimate.frozen` fail.
+- Consequence flags stay as they are: an open flag only adds its `approval.flags` row to a correct estimate and never replaces a refusal of this task.
+
+Test an estimate with an open flag, and every refusal, with no gate report, with a passed gate report and with a report for older content; a correct estimate and then its cost case can be approved without `rates.yml`; one changed byte after approval makes `estimate.frozen` fail.

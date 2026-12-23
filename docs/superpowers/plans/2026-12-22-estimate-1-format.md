@@ -25,12 +25,13 @@ Read `plugins/prototype/.claude-plugin/plugin.json`, `scripts/sync_core.py` and 
 1. `plugin.json`: name `estimate`, version `0.1.0`, same author and license as `prototype`, description: "Effort estimate,
    internal cost case and rounds after feedback, with Word and Excel files."
 2. `marketplace.json`: add the entry last, source `./plugins/estimate`, same description and version. Change no other version.
-3. `sync_core.py`, function `_groups`: a branch for `estimate` with three groups, built like those of `architect`:
+3. `sync_core.py`, function `_groups`: a branch for `estimate` with three groups, built like those of `architect`, beside the existing group for consequence flags (point 4):
    `sync.estimate.standing-rules` (`references/standing-rules.md`), `sync.estimate.chain` (`scripts/chain.py` and
    `templates/analysis/assumptions.md`), `sync.estimate.knowledge-templates` (`templates/knowledge/index.md` and `domain.md`,
    from a new constant `ESTIMATE_KNOWLEDGE_TEMPLATES`). Do not create the copies yourself.
-4. `test_manifests.py`: rename the test to `test_marketplace_lists_eight_plugins` and add `estimate`.
-5. `test_sync_core.py`: a test like `test_prototype_change_template_vendoring` that proves the three groups copy their files
+4. The standing rules tell every skill to record facts with `flags.py`, so add `estimate` to the tuple `("analyst", "architect")` that makes the group `sync.<plugin>.flags`. Change nothing else in that group.
+5. `test_manifests.py`: rename the test to `test_marketplace_lists_eight_plugins` and add `estimate`.
+6. `test_sync_core.py`: a test like `test_flag_files_vendoring` that proves the four groups copy their files
    and that a changed copy makes exactly its own group fail. Build the source files in the temporary repo.
 
 ## Task 2: Read an estimate file
@@ -100,7 +101,7 @@ id: F3
 title: Add both templates with Polish texts and create new files from them
 level: hard
 depends_on: [F2]
-files: [plugins/estimate/templates/estimate/estimate.md, plugins/estimate/templates/estimate/cost-case.md, core/zavisha_core/estimate_new.py, core/zavisha_core/i18n/pl.yml, scripts/check_all.py, tests/test_estimate_new.py]
+files: [plugins/estimate/templates/estimate/estimate.md, plugins/estimate/templates/estimate/cost-case.md, core/zavisha_core/estimate_new.py, core/zavisha_core/i18n/pl.yml, scripts/check_all.py, tests/test_i18n.py, tests/test_estimate_new.py]
 check: ["uv run python -m pytest -q tests/test_estimate_new.py tests/test_i18n.py tests/test_i18n_paragraphs.py"]
 criteria: [AC-3]
 ```
@@ -116,9 +117,11 @@ with the defaults `net`, `3`, `8`; its `coverage` table one row per kind with `n
 section has one sentence saying what belongs there. No em dashes.
 
 A section id that already exists in `pl.yml` must have the same English heading as in the templates where it is used now
-(`context`: "Context", `open-questions`: "Open questions"). Add the missing sections, both titles ("Effort estimate" = "Oszacowanie
+(`context`: "Context", `open-questions`: "Open questions", `coverage`: "Coverage", `decision`: "Decision"), and its
+Polish text stays as it is. Add the missing sections, both titles ("Effort estimate" = "Oszacowanie
 pracochłonności", "Cost case" = "Uzasadnienie kosztów") and every hint paragraph to `pl.yml`, in good Polish. Add
-`REPO / "plugins" / "estimate" / "templates" / "estimate"` to `I18N_TEMPLATE_DIRS` in `check_all.py`.
+`REPO / "plugins" / "estimate" / "templates" / "estimate"` to `I18N_TEMPLATE_DIRS` in `check_all.py` and to
+the same list in `tests/test_i18n.py`; change nothing else in that test file.
 
 `estimate_new.py`:
 
@@ -149,11 +152,12 @@ criteria: [AC-4]
 
 Read `core/zavisha_core/knowledge_checks.py` in full and `core/zavisha_core/estimate_spec.py` first. `estimate_spec` imports `knowledge_checks`, so import it here only inside functions.
 
-1. Add `WI`, `COST`, `FB` to `ID_PREFIXES`.
+1. Add `WI`, `COST`, `FB` to `ID_PREFIXES`; keep every prefix that is there, `FLAG` and `FEA` too.
 2. In a file for which `is_estimate_path` is true, only the first column of `work-items`, `other-costs`, `feedback` and `open-questions`
    defines ids. In every other table the first column is a reference (`effort` starts with a `ROLE-`, `not-estimated` with a `REQ-`).
+   Do this beside `REFERENCE_TABLES`, whose entries stay as they are.
 3. `check_unique_ids`: an id with the prefix `WI`, `COST`, `FB` or `Q` whose definitions all lie in one `estimates/<slug>/` folder is a
-   duplicate only when it is defined twice inside one file, as `GAP-` ids are. The same id in two different slugs, or a `Q-`
+   duplicate only when it is defined twice inside one file, as `GAP-` and `FEA-` ids are; the branch for those two keeps its behaviour. The same id in two different slugs, or a `Q-`
    also defined outside the folder, stays a duplicate.
 4. `check_dead_refs`: an estimate or cost case that is not of the newest round of its folder (`newest_round`) gives no dead reference.
 5. A reference with the prefix `WI`, `COST` or `FB` counts only inside `knowledge/estimates/`. Elsewhere such text is often a
@@ -183,7 +187,7 @@ Keep the checks in a tuple of functions `(Estimate, Path) -> list[CheckResult]`,
   Kind, release, cost kind and outcome come from their fixed lists. Each pair of role and work item appears once. Every effort row names an existing item, every item
   has at least one effort row, and `Role` is a `ROLE-` or `STK-` id.
 - `estimate.reason`: every effort row has a reason of at least three words.
-- `estimate.source`: every item and every cost has a source.
+- `estimate.source`: every item and every cost has a source. Do not call `reference_rows` here: the page of a vendor is a fair source of a price.
 - `estimate.confirmed`: a row with status `proposed` gives `unverified`, naming role and item. Status `confirmed` without a confirmed range, or with a
   `Confirmed by` that is not exactly one `ROLE-` or `STK-` id, fails; so does any other status. When all rows are confirmed the `passed` message is
   `N ranges confirmed: A as proposed, B corrected; by ROLE-002 (N1), ROLE-005 (N2)`, because the person who approves reads it.
@@ -212,7 +216,7 @@ criteria: [AC-6]
 
 1. `gates.py`, function `_analysis_checks`: when `art.meta.get("artifact")` is a key of `ESTIMATE_ARTIFACTS`, return `check_estimate_artifact(art, root, lang)`. Import both inside
    the function, like the ones already there.
-2. `approval.py`: `ADVISORY_B1_IDS = ("diagram.section-current", "estimate.item-size")`; extend the comment above it by "`estimate.item-size` only suggests a split". Change nothing else.
+2. `approval.py`: append `"estimate.item-size"` to `ADVISORY_B1_IDS` and keep every id that is there, the four `flags.` ids too; extend the comment above it by "`estimate.item-size` only suggests a split". Change nothing else.
 3. Tests, with a small project in `tmp_path` (see `tests/fakes/project.py` and how `tests/test_gates.py` builds one): `run_b1` on an estimate returns `estimate.*` results; on a project without estimates none;
    with a gate report written by hand (rows as `write_gate_report` stores them) an `unverified` `estimate.item-size` does not make `_gate_state` say `no-verdict`, and an `unverified` `estimate.confirmed` does.
    Never assert the whole list of results: later tasks add checks.
