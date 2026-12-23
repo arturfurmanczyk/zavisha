@@ -1,0 +1,451 @@
+"""The brief for a lawyer as a Word file (exports/legal/<slug>-N.docx).
+
+The brief leaves the company in this file, so every doubt refuses: the checks of the brief run first, the folder must
+be ignored by git, the terms the user decided to replace are replaced in the Markdown before the document is built, and
+the saved file is read back before it gets its name. A refusal leaves neither a new nor a temporary file. The internal
+ids FLAG-, S- and INT- become question numbers and descriptions of sources; LQ- numbers stay, as answers are matched by
+them. Quotes and names of provisions are never changed.
+
+`docx` is imported only inside the functions that use it.
+"""
+from __future__ import annotations
+
+import os
+import re
+import tempfile
+import unicodedata
+import zipfile
+from contextlib import suppress
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from itertools import groupby
+from pathlib import Path
+from typing import Callable, Iterator
+from xml.etree import ElementTree
+
+from . import chain, gates, i18n, legal_brief, legal_case, pii
+from .analysis_spec import _result
+from .artifact import SECTION_RE, Artifact, parse_artifact
+from .config import ConfigError, WorkshopConfig, load_config
+from .knowledge_checks import _SEPARATOR_CELL_RE, _plain, _split_row
+from .legal_brief import Term
+from .md_docx import _add_inline, add_markdown
+from .paths import DEFAULT_I18N_DIR
+from .results import CheckResult, CheckStatus
+from .spec_engine import run_bounded, slugify
+
+EXPORT_ID = "legal.export"
+NAMES_ID = "legal.names"
+FOLDER = ("exports", "legal")
+ANSWER_LINES = 3
+
+# English labels of the file; other languages: the table `legal_export` of their dictionary
+LABELS = {
+    "draft-prefix": "DRAFT-",
+    "draft-header": "DRAFT, not approved",
+    "brief": "Brief",
+    "version": "version",
+    "questions": "Questions",
+    "fact": "Fact",
+    "source": "Source",
+    "option": "Option",
+    "effect": "Effect",
+    "question": "Question",
+    "needed-by": "Answer needed",
+    "before-build": "before build",
+    "before-launch": "before launch",
+    "later": "later",
+    "provision": "Provision (hypothesis)",
+    "checked": "Text checked on",
+    "answer": "Answer",
+    "reply": "About the answer",
+    "role": "Role",
+    "date": "Date",
+    "reference": "Reference of the opinion",
+    "some-fact": "a fact noted in the project",
+    "some-source": "a source in the project",
+}
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_BREAKS = {f"{_W}tab": "\t", f"{_W}br": "\n", f"{_W}cr": "\n", f"{_W}noBreakHyphen": "-"}
+_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+_ID_RE = re.compile(r"(?<![^\W_])(?<!-)(?P<id>(?:FLAG|INT|S)-\d{3,})"
+                    r"(?:#(?:page|sheet|slide)-[\w\-]+(?:\.[\w\-]+)*|@\d{1,2}:\d{2}:\d{2})?")
+_SOURCE_PREFIX_RE = re.compile(r"^S-\d+\s+")
+_MARKUP_RE = re.compile(r"([\\`*_\[\]<>!&|#~])")
+_ANY_GAP = r"\s+"
+_LINE_GAP = r"(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)"  # a term may be wrapped over two lines, never over two paragraphs
+
+
+class _Refused(Exception):
+    """The file must not be made; nothing is written."""
+
+
+# --- terms ------------------------------------------------------------------------------------------------------
+
+def _normal(text: str) -> str:
+    """Composed characters, without the invisible ones a term could hide behind."""
+    return "".join(c for c in unicodedata.normalize("NFC", text) if c not in pii.IGNORABLE)
+
+
+def _pattern(term: Term, gap: str) -> str | None:
+    """A whole-word pattern; `_` is markup in Markdown, so it does not count as a letter."""
+    words = _normal(term.term).split()
+    if not words:
+        return None
+    before = r"(?<![^\W_])" if words[0][0].isalnum() else ""
+    after = r"(?![^\W_])" if words[-1][-1].isalnum() else ""
+    return before + gap.join(map(re.escape, words)) + after
+
+
+def _replaceable(term: Term) -> str | None:
+    """The pattern for replacing. An amount is not replaced inside a longer number ("100 zł" in "2.100 zł"), as that
+    would write a wrong number; `leaks` still finds it and the export is refused."""
+    pattern = _pattern(term, _LINE_GAP)
+    if pattern and term.kind == "amount":
+        name = _normal(term.term).strip()
+        if name[0].isdigit():
+            pattern = "(?<!\\d[.,\u00a0\u202f ])" + pattern
+        if name[-1].isdigit():
+            pattern += "(?![.,\u00a0\u202f ]\\d)"
+    return pattern
+
+
+def replace_terms(text: str, terms: list[Term]) -> str:
+    """`text` with every term decided `replace` replaced: the longest first, whole words, in any letter case. One
+    pass, so a replacement is not replaced again."""
+    chosen = sorted((t for t in terms if t.decision == "replace"), key=lambda t: len(_normal(t.term)), reverse=True)
+    pairs = [(pattern, t.replace_with) for t in chosen if (pattern := _replaceable(t))]
+    if not pairs:
+        return text
+    regex = re.compile("|".join(f"({pattern})" for pattern, _ in pairs), re.IGNORECASE)
+    return regex.sub(lambda m: pairs[m.lastindex - 1][1], _normal(text))
+
+
+def _paragraph_text(paragraph: ElementTree.Element) -> str:
+    return "".join(node.text or "" if node.tag == f"{_W}t" else _BREAKS.get(node.tag, "")
+                   for node in paragraph.iter())
+
+
+def _texts(path: Path) -> list[str]:
+    """Every text of a saved Word file: whole paragraphs of the body, tables, headers, footers and notes (however
+    they are split into runs) and the values of the properties."""
+    found = []
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not name.endswith(".xml") or not name.startswith(("word/", "docProps/")):
+                continue
+            root = ElementTree.fromstring(archive.read(name))
+            if name.startswith("word/"):
+                found += [_paragraph_text(p) for p in root.iter(f"{_W}p")]
+            else:
+                found += [node.text for node in root.iter() if node.text]
+    return [text for text in found if text.strip()]
+
+
+def leaks(path: Path, terms: list[Term]) -> list[str]:
+    """The terms decided `replace` that still stand in the saved file."""
+    texts = [_normal(text) for text in _texts(Path(path))]
+    found = []
+    for term in terms:
+        pattern = _pattern(term, _ANY_GAP) if term.decision == "replace" else None
+        if pattern and any(re.search(pattern, text, re.IGNORECASE) for text in texts):
+            found.append(term.term)
+    return found
+
+
+# --- content ----------------------------------------------------------------------------------------------------
+
+def _labels(lang: str) -> dict[str, str]:
+    if i18n._english(lang, DEFAULT_I18N_DIR):
+        return dict(LABELS)
+    own = i18n._table(i18n._load_dictionary(lang, DEFAULT_I18N_DIR), "legal_export")
+    return {key: str(own.get(key, text)) for key, text in LABELS.items()}
+
+
+@dataclass(frozen=True)
+class _Words:
+    """What replaces the words that must not reach the reader."""
+    labels: dict[str, str]
+    terms: list[Term]               # their replacements are escaped for Markdown
+    flags: dict[str, str]           # FLAG- id -> numbers of its questions
+    sources: dict[str, str]         # S- or INT- id -> its description
+
+    def _name(self, match: re.Match) -> str:
+        key = match.group("id")
+        if key.startswith("FLAG-"):
+            return self.flags.get(key, self.labels["some-fact"])
+        return self.sources.get(key, self.labels["some-source"])
+
+    def clean(self, markdown: str) -> str:
+        return replace_terms(_ID_RE.sub(self._name, markdown), self.terms)
+
+
+def _blocks(section: str) -> Iterator[tuple[bool, list[str]]]:
+    """(is a table, its lines) for every block of a section, without comments."""
+    lines = _COMMENT_RE.sub(" ", section).split("\n")
+    for is_table, group in groupby(lines, key=lambda line: line.lstrip().startswith("|")):
+        yield is_table, list(group)
+
+
+def _rows(lines: list[str]) -> tuple[list[str], list[list[str]]]:
+    """(header, body rows) of a table."""
+    rows = [cells for cells in map(_split_row, lines)
+            if not all(_SEPARATOR_CELL_RE.match(c) for c in cells if c)]
+    return (rows[0], rows[1:]) if rows else ([], [])
+
+
+def _padded(rows: list[list[str]], width: int) -> list[list[str]]:
+    return [[*row, *[""] * width][:width] for row in rows]
+
+
+def _words(art: Artifact, case: legal_case.Case, labels: dict[str, str], terms: list[Term]) -> tuple[_Words, int]:
+    """(the words, number of facts without a description of their source)."""
+    flags: dict[str, list[str]] = {}
+    for question in case.questions:
+        flags.setdefault(question.flag, []).append(question.id)
+    sources: dict[str, str] = {}
+    undescribed = 0
+    for is_table, lines in _blocks(art.sections.get("facts", "")):
+        header, rows = _rows(lines) if is_table else ([], [])
+        if len(header) != 4:
+            continue
+        for _, _, source, described in _padded(rows, 4):
+            if described in ("", "-"):
+                undescribed += 1
+                continue
+            described = _ID_RE.sub(labels["some-source"], described).replace("|", "\\|")
+            for match in _ID_RE.finditer(source):
+                sources.setdefault(match.group("id"), described)
+    escaped = [replace(t, replace_with=_MARKUP_RE.sub(r"\\\1", t.replace_with)) for t in terms]
+    return _Words(labels, escaped, {k: ", ".join(v) for k, v in flags.items()}, sources), undescribed
+
+
+def _add_table(document, header: list[str], rows: list[list[str]]) -> None:
+    if rows:
+        add_markdown(document, "\n".join([legal_case._row(header), "|" + "---|" * len(header),
+                                          *map(legal_case._row, rows)]))
+
+
+def _add_questions(document, rows: list[list[str]], words: _Words) -> None:
+    """Every question with its provisions and an empty box for the answer. Quotes and provisions stay as they are; a
+    term in them is found by `leaks`."""
+    labels = words.labels
+    grouped: dict[str, list[list[str]]] = {}
+    for row in _padded(rows, 6):
+        grouped.setdefault(_plain(row[0]), []).append(row)
+    for qid, items in grouped.items():
+        _, needed, question, *_ = items[0]
+        _add_inline(document.add_heading(level=3), f"{qid}: {words.clean(question)}")
+        needed = labels[needed] if needed in legal_case.NEEDED_BY else needed
+        document.add_paragraph(f"{labels['needed-by']}: {needed}")
+        for *_, provision, quote, checked in items:
+            if quote in ("", "-"):  # "no provision found" and its reason
+                _add_inline(document.add_paragraph(), words.clean(provision))
+            else:
+                document.add_paragraph(f"{labels['provision']}: {provision}")
+                document.add_paragraph(_SOURCE_PREFIX_RE.sub("", quote), style="Quote")
+            if checked not in ("", "-"):
+                document.add_paragraph(f"{labels['checked']}: {checked}")
+        box = document.add_table(rows=1, cols=1)
+        box.style = "Table Grid"
+        cell = box.cell(0, 0)
+        cell.paragraphs[0].add_run(f"{qid}. {labels['answer']}:").bold = True
+        for _ in range(ANSWER_LINES):
+            cell.add_paragraph()
+        document.add_paragraph()
+
+
+def _clear_properties(document) -> None:
+    """No author and no trace of the tool; the parts with the application name and the preview are dropped."""
+    core = document.core_properties
+    for name in ("author", "category", "comments", "content_status", "identifier", "keywords", "language",
+                 "last_modified_by", "subject", "title", "version"):
+        setattr(core, name, "")
+    core.created = core.modified = datetime.now(timezone.utc)
+    relations = document.part.package.rels
+    for key in [k for k, r in relations.items() if r.reltype.endswith(("/extended-properties", "/thumbnail"))]:
+        del relations[key]
+
+
+def _build(art: Artifact, number: int, words: _Words, approved: bool):
+    """The document in memory."""
+    import docx
+
+    labels = words.labels
+    document = docx.Document()
+    # the leading newline keeps a `---` line from being read as frontmatter
+    add_markdown(document, "\n" + words.clean(art.body[:SECTION_RE.search(art.body).start()]))
+    for name, text in art.sections.items():
+        if name == "confidential":
+            continue
+        if name not in ("facts", "questions", "options"):
+            add_markdown(document, "\n" + words.clean(text))
+            continue
+        for is_table, lines in _blocks(text):
+            header, rows = _rows(lines) if is_table else ([], [])
+            if is_table and name == "questions":
+                _add_questions(document, rows, words)
+            elif name == "facts" and len(header) == 4:
+                _add_table(document, [labels["questions"], labels["fact"], labels["source"]],
+                           [[words.flags.get(_plain(flag), "-"), words.clean(fact), words.clean(described)]
+                            for flag, fact, _, described in _padded(rows, 4)])
+            elif name == "options" and [c.lower() for c in header] == ["option", "effect", "question"]:
+                _add_table(document, [labels["option"], labels["effect"], labels["question"]],
+                           [[words.clean(cell) for cell in row] for row in _padded(rows, 3)])
+            else:
+                add_markdown(document, "\n" + words.clean("\n".join(lines)))
+
+    document.add_heading(labels["reply"], level=2)
+    fields = document.add_table(rows=3, cols=2)
+    fields.style = "Table Grid"
+    for row, key in zip(fields.rows, ("role", "date", "reference")):
+        row.cells[0].text = f"{labels[key]}:"
+
+    for section in document.sections:
+        if not approved:
+            section.header.paragraphs[0].text = labels["draft-header"]
+        # the number only: the name of the case may hold a replaced term
+        section.footer.paragraphs[0].text = (f"{labels['brief']} {number}, {labels['version']} "
+                                             f"{art.meta.get('version')}, {art.meta.get('date')}")
+    _clear_properties(document)
+    return document
+
+
+# --- export -----------------------------------------------------------------------------------------------------
+
+def _require_ignored(root: Path, target: Path, run: Callable) -> None:
+    """The file is confidential: without a clear "ignored" from git nothing is written."""
+    proc, reason = gates._git(root, run, "check-ignore", "-q", "--", target.relative_to(root).as_posix())
+    if proc is None:
+        raise _Refused(f"cannot check that {'/'.join(FOLDER)} is ignored by git: {reason}")
+    if proc.returncode == 1:
+        raise _Refused(f"{'/'.join(FOLDER)} is not ignored by git; add 'exports/' to .gitignore first")
+    if proc.returncode != 0:
+        tail = (proc.stderr or "").strip().splitlines()
+        raise _Refused(f"cannot check that {'/'.join(FOLDER)} is ignored by git: "
+                       f"{tail[-1] if tail else 'git check-ignore failed'}")
+
+
+def _write(document, target: Path, terms: list[Term], config: WorkshopConfig) -> list[str]:
+    """Save, read the saved file back and only then give it its name; returns its texts."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=target.parent, prefix=f"{target.stem}.", suffix=".docx")
+    os.close(handle)
+    temporary = Path(name)
+    try:
+        document.save(str(temporary))
+        left = leaks(temporary, terms)
+        if left:
+            raise _Refused("the finished file still held " + ", ".join(f"'{t}'" for t in left)
+                           + "; reword the brief there or decide about the longer term that holds it")
+        texts = _texts(temporary)
+        words = config.privacy_dictionary
+        kinds = sorted({hit.type for text in texts for hit in
+                        pii.detect(text, words["allow_terms"], words["allow_persons"], words["persons"])})
+        if kinds:
+            raise _Refused(f"the finished file held personal data of kind {', '.join(kinds)}")
+        try:
+            os.replace(temporary, target)
+        except PermissionError:
+            raise _Refused(f"{target.name} is open in another program; close it in Word and run again") from None
+    except BaseException:
+        with suppress(OSError):
+            temporary.unlink(missing_ok=True)
+        raise
+    return texts
+
+
+def _names_row(texts: list[str], config: WorkshopConfig, target: Path, run: Callable) -> CheckResult:
+    """Always `unverified`: a person reads the file before it is sent."""
+    message = "names of people are not detected"
+    if config.privacy_level == "full":
+        from . import ner
+        text = "\n".join(texts)
+        words = config.privacy_dictionary
+        try:
+            spans = ner.SubprocessNer(run=run)(text)
+        except ner.NerUnavailable as exc:
+            message += f" (the local model did not run: {exc.reason})"
+        else:
+            hits = pii.merge_ner(text, [], spans, words["allow_terms"], words["allow_persons"])
+            count = sum(1 for hit in hits if hit.type == "person")
+            message = (f"the local model marked {count} possible name(s) of people; it can miss names and its quality "
+                       "on Polish text is unverified")
+    return _result(NAMES_ID, CheckStatus.UNVERIFIED,
+                   f"{message}. A replaced term may also remain in a word form that is not on the list. Read the whole "
+                   "file before it is sent", target)
+
+
+def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable) -> list[CheckResult]:
+    case_file = legal_case.case_path(root, slug)
+    path = case_file.parent / "briefs" / f"{case_file.stem}-{number}.md"
+    if not path.is_file():
+        raise _Refused(f"there is no brief {path.stem}")
+    before = path.read_bytes()
+    checked = legal_brief.blockers(root, path)
+    stop = [r for r in checked if r.status in (CheckStatus.FAILED, CheckStatus.ERROR)]
+    if stop:
+        ids = ", ".join(dict.fromkeys(r.check_id for r in stop))
+        return [_result(EXPORT_ID, CheckStatus.FAILED, f"checks of the brief stop the export: {ids}; nothing was "
+                        "written", path), *stop]
+    rows = [r for r in checked if r.status is CheckStatus.UNVERIFIED]
+
+    config = load_config(root)
+    labels = _labels(config.language)
+    art = parse_artifact(path)
+    case = legal_case.load(root, slug)
+    if isinstance(art, CheckResult) or case is None:
+        raise _Refused("the brief or its case cannot be read")
+    # unlike `terms`, this raises when the table cannot be read: an empty list would replace nothing
+    terms = legal_brief._term_rows(chain._lines(path), path)
+    approved = art.meta.get("status") == "approved"
+    if approved:
+        version = gates.check_version_bump(root, path, run=run)
+        if version.status in (CheckStatus.FAILED, CheckStatus.ERROR):
+            approved = False
+            rows.append(_result(EXPORT_ID, CheckStatus.UNVERIFIED,
+                                f"exported as a draft, because the brief changed after its approval: {version.message}",
+                                path))
+        elif version.status is CheckStatus.UNVERIFIED:
+            rows.append(version)
+    if path.read_bytes() != before:
+        raise _Refused("the brief changed during the export; run it again")
+
+    target = root.joinpath(*FOLDER, f"{'' if approved else labels['draft-prefix']}{path.stem}.docx")
+    _require_ignored(root, target, run)
+    if target.exists() and not overwrite:
+        return [_result(EXPORT_ID, CheckStatus.UNVERIFIED,
+                        "already exists; ask the user, and use --overwrite only when they agree", target)]
+
+    words, undescribed = _words(art, case, labels, terms)
+    texts = _write(_build(art, number, words, approved), target, terms, config)
+
+    rows.insert(0, _result(EXPORT_ID, CheckStatus.PASSED,
+                           "written" if approved else "written and marked as a draft on every page", target))
+    if undescribed:
+        rows.append(_result(EXPORT_ID, CheckStatus.UNVERIFIED,
+                            f"{undescribed} fact(s) have no 'Described as', so the file does not say where they come "
+                            "from", path))
+    in_name = [t.term for t in terms if t.decision == "replace" and (name := slugify(t.term))
+               and f"-{name}-" in f"-{path.stem}-"]
+    if in_name:
+        rows.append(_result(EXPORT_ID, CheckStatus.UNVERIFIED, "the name of the file holds "
+                            + ", ".join(f"'{t}'" for t in in_name) + "; rename the file before it is sent", target))
+    return [*rows, _names_row(texts, config, target, run)]
+
+
+def export(root: Path, slug: str, number: int, overwrite: bool = False,
+           run: Callable = run_bounded) -> list[CheckResult]:
+    """Write brief `number` of the case to Word. A brief that is not approved, or changed after its approval, gives a
+    file marked as a draft."""
+    try:
+        return _export(Path(root), slug, number, overwrite, run)
+    except _Refused as exc:
+        return [_result(EXPORT_ID, CheckStatus.FAILED, f"{exc}; nothing was written")]
+    except ConfigError as exc:
+        return [_result(EXPORT_ID, CheckStatus.ERROR, str(exc), ".zavisha/config.yml")]
+    except (chain.RegisterError, legal_case.CaseError, OSError, ValueError, zipfile.BadZipFile,
+            ElementTree.ParseError) as exc:  # only the type: the text of an error could quote the brief
+        return [_result(EXPORT_ID, CheckStatus.ERROR,
+                        f"the Word file could not be made ({type(exc).__name__}); nothing was written")]

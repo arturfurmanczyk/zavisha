@@ -1307,6 +1307,11 @@ def _legal_case(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     return check_case(art, root, lang)
 
 
+def _legal_brief(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
+    from .legal_brief import check_brief
+    return check_brief(art, root, lang)
+
+
 def _legal_rows(art: Artifact, root: Path) -> list[CheckResult]:
     """legal.law-as-source and legal.decision over the tables of a rule or requirement artifact."""
     from .legal_checks import ARTIFACT_SECTIONS
@@ -1317,6 +1322,7 @@ def _legal_rows(art: Artifact, root: Path) -> list[CheckResult]:
 _TYPE_CHECKS: dict[str, Callable[[Artifact, Path, str], list[CheckResult]]] = {
     "flags": _flags,
     "legal-case": _legal_case,
+    "legal-brief": _legal_brief,
     "user-stories": _user_stories,
     "requirements-spec": _requirements,
     "stakeholders": _stakeholders,

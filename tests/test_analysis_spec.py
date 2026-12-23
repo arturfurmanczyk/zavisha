@@ -16,7 +16,7 @@ NOW = date(2026, 3, 1)
 
 
 def _template(name):
-    folder = REPO / "plugins" / "legal" / "templates" / "analysis" if name == "legal-case" else TEMPLATES
+    folder = REPO / "plugins" / "legal" / "templates" / "analysis" if name.startswith("legal-") else TEMPLATES
     return folder / f"{name}.md"
 
 
@@ -47,7 +47,7 @@ def test_registry_types():
     assert set(ARTIFACTS) == {"interview-plan", "interview-transcript", "stakeholders", "process-model",
                               "process-card", "user-stories", "requirements-spec", "assumptions",
                               "problem-frame", "research-synthesis", "gaps", "reference-review",
-                              "flags", "legal-case"}
+                              "flags", "legal-case", "legal-brief"}
 
 
 def test_templates_define_no_ids():

@@ -52,6 +52,9 @@ ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
     ArtifactType("legal-case", "product", "analysis/legal/{slug}.md",
                  ("context", "material", "areas", "questions", "provisions", "options", "briefs", "answers",
                   "open-questions"), None),
+    ArtifactType("legal-brief", "product", "analysis/legal/briefs/{slug}.md",
+                 ("summary", "what-we-build", "data-and-parties", "facts", "assumptions", "questions", "options",
+                  "decision", "attachments", "not-checked", "confidential"), None),
     ArtifactType("reference-review","product", "analysis/references/{slug}.md",
                  ("context", "sources", "flow", "features", "decisions", "missing", "open-questions"), None),
 )}

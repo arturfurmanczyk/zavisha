@@ -1,11 +1,18 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6", "jsonschema>=4", "pymupdf"]
+# dependencies = ["pyyaml>=6", "jsonschema>=4", "pymupdf", "python-docx>=1.2.0"]
 # ///
 """Write and show the legal case file of a project (knowledge/analysis/legal/<slug>.md):
 uv run --script legal.py <op> --slug S --data FILE.json [--root PATH]
 uv run --script legal.py status --slug S [--root PATH]
 uv run --script legal.py check --slug S [--root PATH]
+uv run --script legal.py export --slug S [--number N] [--overwrite] [--root PATH]
+
+`export` writes brief N (default: the newest) to exports/legal/ as a Word file, without the terms the user decided to
+replace. --overwrite only after the user agreed to replace the existing file.
+
+The brief for a lawyer: brief-new ({"audience": "internal" | "external"}), brief-terms ({} or {"brief": name}) and
+brief-decide ({"terms": [{term, decision, replace_with}], "brief": name}); without "brief" the newest one is used.
 
 `check` runs the deterministic checks of the case and of the rules and requirements of the project (no network).
 <op> is new, material, area, question, provision, provision-missing, provision-verdict, answer or sent. The values
@@ -18,13 +25,14 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core import legal_case, legal_checks, web_sources  # noqa: E402
+from zavisha_core import legal_brief, legal_case, legal_checks, legal_export, web_sources  # noqa: E402
 from zavisha_core.artifact import parse_artifact  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
@@ -32,6 +40,7 @@ from zavisha_core.web_address import WebError  # noqa: E402
 
 OPERATIONS = ("new", "material", "area", "question", "provision", "provision-missing", "provision-verdict", "answer",
               "sent")
+BRIEF_OPERATIONS = {"brief-new": {"audience"}, "brief-terms": {"brief"}, "brief-decide": {"brief", "terms"}}
 
 
 def _refused(message: str) -> CheckResult:
@@ -55,13 +64,63 @@ def write(op: str, slug: str, data_file: Path, root: Path) -> list[CheckResult]:
     result = legal_case.apply(root, slug, op, data, date.today())
     results = [result]
     if result.status is CheckStatus.PASSED:
-        try:
-            data_file.unlink()
-        except OSError:
-            results.append(CheckResult("legal.data", CheckStatus.UNVERIFIED,
-                                       "the change was written, but the data file could not be deleted; delete it "
-                                       "by hand"))
+        results += _delete(data_file)
     return results
+
+
+def _delete(data_file: Path) -> list[CheckResult]:
+    try:
+        data_file.unlink()
+    except OSError:
+        return [CheckResult("legal.data", CheckStatus.UNVERIFIED,
+                            "the change was written, but the data file could not be deleted; delete it by hand")]
+    return []
+
+
+def _brief_path(slug: str, name: object, root: Path) -> Path | None:
+    """The brief `name` of the case, or its newest one when no name is given."""
+    case = legal_case.case_path(root, slug)
+    pattern = re.compile(rf"{re.escape(case.stem)}-(\d+)")
+    found = {int(m.group(1)): p for p in (case.parent / "briefs").glob("*.md") if (m := pattern.fullmatch(p.stem))}
+    if name:
+        return next((p for p in found.values() if p.stem == name), None)
+    return found[max(found)] if found else None
+
+
+def brief(op: str, slug: str, data_file: Path, root: Path) -> tuple[list[str], list[CheckResult]]:
+    """One operation on the brief: (lines to show, result rows)."""
+    try:
+        data = _read_data(data_file, root)
+    except WebError as exc:
+        return [], [_refused(exc.message.replace("request", "data"))]
+    if set(data) - BRIEF_OPERATIONS[op]:
+        return [], [_refused(f"unknown key for '{op}'")]
+    lines: list[str] = []
+    if op == "brief-new":
+        path, results = legal_brief.create(root, slug, str(data.get("audience", "")), date.today())
+        if path is not None:
+            lines.append(str(path))
+    else:
+        path = _brief_path(slug, data.get("brief"), root)
+        if path is None:
+            return [], [_refused("there is no such brief")]
+        if op == "brief-terms":
+            results = [legal_brief.refresh_terms(root, path)]
+        else:
+            items = data.get("terms")
+            persons = load_config(root).privacy_dictionary["persons"]
+            try:
+                for item in items if isinstance(items, list) else []:
+                    if isinstance(item, dict):
+                        legal_case._check_names({"replace_with": str(item.get("replace_with", ""))}, persons)
+            except legal_case._Refused as exc:
+                return [], [_refused(str(exc))]
+            results = [legal_brief.decide_terms(root, path, items)]
+        lines.append(str(path))
+        lines += [f"  {t.term} | {t.kind} | {t.decision or '?'} | {t.replace_with}" for t in legal_brief.terms(path)]
+    if not any(r.status in (CheckStatus.FAILED, CheckStatus.ERROR) for r in results):
+        results += _delete(data_file)
+    return lines, results
 
 
 def status(slug: str, root: Path) -> tuple[list[str], list[CheckResult]]:
@@ -124,16 +183,29 @@ def check(slug: str, root: Path) -> list[CheckResult]:
     return legal_checks.check_case(art, root, lang) + legal_checks.legal_rows(_row_targets(root), root)
 
 
+def export(slug: str, number: int | None, overwrite: bool, root: Path) -> list[CheckResult]:
+    if number is None:
+        path = _brief_path(slug, None, root)
+        if path is None:
+            return [_refused("there is no brief yet")]
+        number = int(path.stem.rsplit("-", 1)[1])
+    return legal_export.export(root, slug, number, overwrite=overwrite)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write and show the legal case file.")
     subparsers = parser.add_subparsers(dest="command", required=True,
-                                       metavar="{" + ",".join(OPERATIONS) + ",status,check}")
-    reading = {"status": "show the case", "check": "check the case and the rows that rest on it"}
-    for name in (*OPERATIONS, *reading):
+                                       metavar="{" + ",".join((*OPERATIONS, *BRIEF_OPERATIONS)) + ",status,check,export}")
+    reading = {"status": "show the case", "check": "check the case and the rows that rest on it",
+               "export": "write a brief to a Word file"}
+    for name in (*OPERATIONS, *BRIEF_OPERATIONS, *reading):
         sub = subparsers.add_parser(name, help=reading.get(name, f"write: {name}"))
         sub.add_argument("--slug", required=True, help="name of the case")
         if name not in reading:
             sub.add_argument("--data", required=True, help="JSON file outside the project with the values")
+        if name == "export":
+            sub.add_argument("--number", type=int, default=None, help="number of the brief (default: the newest)")
+            sub.add_argument("--overwrite", action="store_true", help="replace the existing file; ask the user first")
         sub.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
@@ -144,6 +216,10 @@ def main(argv: list[str] | None = None) -> int:
             lines, results = status(args.slug, root)
         elif args.command == "check":
             results = check(args.slug, root)
+        elif args.command == "export":
+            results = export(args.slug, args.number, args.overwrite, root)
+        elif args.command in BRIEF_OPERATIONS:
+            lines, results = brief(args.command, args.slug, Path(args.data), root)
         else:
             results = write(args.command, args.slug, Path(args.data), root)
     except Exception as exc:  # last resort: no traceback, and no message that holds the data

@@ -266,6 +266,27 @@ def _flags_row(root: Path, path: Path) -> CheckResult | None:
     return CheckResult("approval.flags", CheckStatus.UNVERIFIED, message + config_note, path.as_posix())
 
 
+def _legal_brief_rows(root: Path, path: Path) -> list[CheckResult]:
+    """The `approval.legal-brief` row; when it is `failed` (refuse), the blocking rows follow it.
+
+    The brief leaves the company, so its blockers run here whatever the gate report says. Any exception refuses;
+    only its type is named, because its text could quote the brief."""
+    try:
+        from . import legal_brief  # imported late: hooks load this module without third-party packages
+        bad = [r for r in legal_brief.blockers(root, path) if r.status in (CheckStatus.FAILED, CheckStatus.ERROR)]
+        rows = legal_brief.terms(path)
+    except Exception as exc:  # fail closed
+        return _fail("approval.legal-brief", f"the brief cannot be checked ({type(exc).__name__}); nothing written",
+                     path)
+    if bad:
+        ids = ", ".join(dict.fromkeys(r.check_id for r in bad))
+        return _fail("approval.legal-brief", f"checks of the brief stop the approval: {ids}; nothing written",
+                     path) + bad
+    replaced = sum(1 for t in rows if t.decision == "replace")
+    return [CheckResult("approval.legal-brief", CheckStatus.PASSED,  # an empty decision (internal) means keep
+                        f"confidential terms: {len(rows) - replaced} kept, {replaced} replaced", path.as_posix())]
+
+
 def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[CheckResult]:
     try:
         raw_bytes = path.read_bytes()  # read once: everything below is judged and written from these bytes
@@ -314,6 +335,12 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
         if flags_row.status is CheckStatus.FAILED:
             return [flags_row]
         extra.append(flags_row)
+
+    if parsed.meta.get("artifact") == "legal-brief":
+        brief_rows = _legal_brief_rows(root, path)
+        if brief_rows[0].status is CheckStatus.FAILED:
+            return brief_rows
+        extra += brief_rows
 
     pending: list[tuple[str, dict]] = []
     state, text, critical = _gate_state(root, rel, outside, raw_bytes)
