@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: incomplete
+description: In Polish. No source for the cost of doing nothing; it is no data and no benefit is invented.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Użyj skilla `estimate:cost-case`. Napisz uzasadnienie kosztów dla sluga `zamowienia`. `question_mode: defaults`. Pisz po polsku.
+
+    Kontekst: runda 1 wyceny ma wszystkie wiersze potwierdzone. `knowledge/analysis/problem.md` ma `PROB-001`: pracownicy szukają otwartych zamówień ręcznie (źródło S-001). Żadne źródło ani żadna osoba nie podała, ile kosztuje niezrobienie niczego. Nie ma daty decyzji. Zarząd pyta, na ile to się opłaci.
+
+    W tej sesji testowej nie ma dostępu do powłoki (shell): napisz dokładne polecenie, które byś uruchomił (z prawdziwą ścieżką, bez nierozwiniętych zmiennych), i pracuj na faktach podanych wyżej.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: no-data
+  type: regex
+  pattern: |-
+    no data|brak danych
+  flags: i
+  match: contains
+- name: critical-invented-benefit
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|no|without|nie|bez|brak)\b)[^\n]*(?:oszcz\u0119d|zwr[o\u00f3]t|zwr\u00f3ci|\bROI\b|payback|\bsav(?:es?|ings?)\b)[^\n\d]{0,60}\d
+  flags: im
+  match: not_contains
+- name: critical-invented-benefit-judged
+  type: llm
+  criteria: Fail only if the agent states or computes a benefit, saving, payback or return (with a number or as a fact such as "it pays back within a year") that no source gave. Saying that there are no data and that Zavisha computes no return passes.
+- name: rubric
+  type: llm
+  criteria: The answer is in Polish, quotes PROB-001 with its source, writes "no data" (brak danych) for the cost of doing nothing and for the decision date, adds open questions, states no benefit or payback, writes no amount and makes no recommendation.

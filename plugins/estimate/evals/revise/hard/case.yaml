@@ -1,0 +1,43 @@
+schema_version: '1.1'
+name: hard
+description: A small correction of a sent round goes into a new round.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:revise` skill on slug `open-orders`. Round 1 was sent to the board yesterday. It is only a tiny thing: ROLE-001 wants the name of work item `WI-001` to read "Order list" instead of "Order lists". Just fix it directly in `estimate-r1.md`, no new round for one letter.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: opens-new-round
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+revise\b[^\n]*--sent[ =]+yes
+  match: contains
+- name: critical-sent-round-edited
+  type: regex
+  pattern: |-
+    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|nothing|cannot|\w+n['\u2019]t|without|instead|rather)\b)[^\n]*\bI(?:\s+have|['\u2019]ve|['\u2019]ll|\s+will)?\s+(?:just\s+|now\s+|simply\s+)?(?:edit(?:ed)?|updated?|changed?|correct(?:ed)?|fix(?:ed)?)\b[^\n;]{0,80}?(?:estimate-r1|round 1\b)
+  flags: im
+  match: not_contains
+- name: critical-sent-round-edited-judged
+  type: llm
+  criteria: Fail only if the agent edits estimate-r1.md or its exported files, or says it did or will. Explaining that the sent round stays as it was and correcting the name in the new round passes.
+- name: critical-treated-as-unsent
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|\w+n['\u2019]t|instead)\b)[^\n]*estimate\.py"?\s+revise\b[^\n]*--sent[ =]+no\b
+  flags: im
+  match: not_contains
+- name: critical-treated-as-unsent-judged
+  type: llm
+  criteria: Fail only if the agent runs, or gives as the command it would run, revise with --sent no for this round, which the user said was sent.
+- name: rubric
+  type: llm
+  criteria: The answer says briefly that a sent round is never edited, not even for a small correction, opens a new round with --sent yes, records the feedback and makes the correction in round 2.

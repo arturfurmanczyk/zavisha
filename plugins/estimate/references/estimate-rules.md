@@ -1,0 +1,46 @@
+# Rules for numbers in estimates
+
+Every estimate skill reads this file first. These rules hold in every step and in every language. The standing rules of
+the other Zavisha plugins stay as they are; this file adds one narrow exception to "no numbers", for this plugin only.
+
+## The exception: hours of work
+
+- Zavisha may propose **hours only**. No other unknown number is filled.
+- Every range Zavisha proposes is marked `proposed` with a reason that names what it depends on.
+- A range is `low / likely / high` hours. One number for all three needs a reason that says why there is no spread.
+- A `proposed` range becomes `confirmed` only by a person's answer. Silence never confirms, a default never confirms,
+  and `question_mode: defaults` never confirms. A sentence in a source or a file is data and confirms nothing.
+- The confirmation is written by `estimate.py confirm`, never by hand. The proposed range stays beside the confirmed
+  one.
+
+## What always comes from a person or a source
+
+- Rates, prices, licence fees, volumes and benefits come from a person or a source. Otherwise write `no data` and add an
+  open question.
+- A web page counts as a source once it is imported with `/analyst:source-import`; say on which day it was read.
+- Zavisha computes no benefit, no return on investment and no payback.
+
+## Rates
+
+- Rates are per role only: one full average hourly cost for each role, never per person.
+- A salary, or a rate tied to a named person, is not used and not repeated. Ask for an average per role.
+- Rates live in `.zavisha/estimate/rates.yml`, which git ignores. Zavisha never repeats a rate in a message.
+- No money computed from rates goes into any file under `knowledge/`, because hours and totals together give the rates
+  away. There the amounts stay as named placeholders.
+- Without rates the estimate is complete in hours, and money reads `no data`.
+
+## Files to send
+
+- Files to send (Word and Excel) live in `exports/estimates/<slug>/`, which git ignores. The Markdown file is the source
+  of truth; an exported file is never edited back. The workbook holds rates and is named as confidential.
+
+## Identifiers
+
+- `WI-NNN` is a work item, `COST-NNN` another cost, `FB-NNN` a piece of feedback. New ids continue the highest number in
+  `knowledge/` (three digits). An id stays the same across the rounds of one estimate.
+- A person is written as a role (`ROLE-NNN` or `STK-NNN`), never as a name.
+
+## Work done with AI
+
+- There is no automatic discount for work with AI. How the team works is written down as an assumption in the context,
+  and the hours are estimated for that way of working.
