@@ -2,11 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.21.1 (sygnały konsekwencji)
+## Status: 1.22.0 (pytania prawne dla prawnika)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) dodaje sygnały konsekwencji i `/zavisha:flags`; opis jest niżej w części „Sygnały konsekwencji”. `diagram` i `prototype` zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
+Wersja 1.22.0 (`diagram` 0.9.7, `prototype` 0.1.21) dodaje opcjonalną wtyczkę `legal` 0.1.0: `/legal:review`, `/legal:brief` i `/legal:answer`; opis jest niżej w części „Pytania prawne”. Wtyczka nie wydaje opinii prawnych. Pozostałe wtyczki zmieniają numer, bo zawierają kopię zmienionego rdzenia. Wersja 1.21.1 poprawia sprawdzanie kliknięcia po zadaniu w tle. Wersja 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) dodaje sygnały konsekwencji i `/zavisha:flags`; opis jest niżej w części „Sygnały konsekwencji”. `diagram` i `prototype` zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
 Wersja 1.20.0 (`diagram` 0.9.4, `prototype` 0.1.18) dodaje `/analyst:reference-review`: jeden wycinek istniejącego produktu w `knowledge/analysis/references/<slug>.md`, z każdą funkcją (`FEA-`) oznaczoną jako `seen`, `described` albo `guess` oraz zapisaną decyzją klienta (`pending`, `want`, `change`, `reject`, `unknown`); kolejne rundy to `<slug>-2.md`. Nowe kontrole B1 `analysis.feature-certainty`, `analysis.reference-decision` i `analysis.reference-as-source` pilnują, by wiersz powołujący się na źródło wzorca wskazywał `FEA-` z decyzją `want` lub `change`. Nowy skill oceniono w serii v1200-reference-review-r2 (6 przypadków, 17 z 18 prób zaliczonych, bez błędów krytycznych); w pierwszej serii zaliczył 11 z 18, po czym poprawiono cztery warunki oceny, a tekstu skilla nie zmieniono. Nigdy się nie loguje, nie rezerwuje i nie płaci oraz nie wyłapuje strony dostawcy, której nie ma w żadnym przeglądzie. `diagram` i `prototype` mają nowe numery tylko dlatego, że zawierają zmieniony rdzeń.
 
@@ -43,7 +43,7 @@ pwsh -File scripts/install.ps1
 
 Jeśli polityka wykonywania PowerShella blokuje skrypt, uruchom go tak jak wyżej (`pwsh -File`) albo użyj `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-Skrypt instaluje wszystkie siedem wtyczek, także `diagram` i `prototype`; uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
+Skrypt instaluje wszystkie osiem wtyczek, także `diagram`, `prototype` i `legal`; uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
 
 ### Zakresy instalacji
 
@@ -88,6 +88,9 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
 | Pokazać prototyp w demo na tym komputerze | `/prototype:share` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
+| Sprawdzić, co może być problemem prawnym, i ułożyć pytania do prawnika | `/legal:review` |
+| Przygotować pakiet dla prawnika (Word) i odnotować wysłanie | `/legal:brief` |
+| Zapisać odpowiedź prawnika, pisemną lub ustną | `/legal:answer` |
 | Zobaczyć sygnały konsekwencji i niesprawdzone obszary oraz zapisać swoje decyzje | `/zavisha:flags` |
 | Zobaczyć, czy każdy scenariusz ma zadanie i test | `/zavisha:trace` |
 | Zatwierdzić szkic (zatwierdzasz kliknięciem) | `/zavisha:approve` |
@@ -199,6 +202,24 @@ Statusy: `open` i `handed-over` są nierozstrzygnięte; `not-applicable`, `addre
 `flags.gate` decyduje, co dzieje się przy zatwierdzaniu: `warn` (domyślnie) pozwala zatwierdzić zmianę z pokazanymi otwartymi sygnałami; `block` odmawia zatwierdzenia zmiany z otwartymi sygnałami lub niesprawdzonymi obszarami.
 
 Kliknięcie wymusza strażnik pluginu `zavisha`; gdy zainstalowane są tylko `analyst` albo `architect`, nic go nie wymusza — tylko instrukcja skilla.
+
+## Pytania prawne
+
+Opcjonalna wtyczka `legal` przenosi pytanie z projektu do prawnika i odpowiedź z powrotem. **Nie wydaje opinii prawnych**: analityk sygnalizuje ryzyko, ocenia je prawnik. Potrzebuje `zavisha` (strażnik kliknięć i zatwierdzanie) i `analyst` (import opinii, reguły i wymagania). Instalacja: `claude plugin install legal@zavisha --scope local`.
+
+1. `/legal:review` czyta pomysł, zmianę albo materiał, zapisuje sygnały `law`, z każdego robi neutralne pytanie `LQ-NNN` w `knowledge/analysis/legal/<slug>.md` i cytuje jeden artykuł z oficjalnego źródła (serwis ELI Sejmu albo Urząd Publikacji UE) jako hipotezę. Bez pobrania nie podaje żadnego przepisu.
+2. `/legal:brief` pisze pakiet na 1-2 strony, pyta, które informacje poufne zostawić, a które zastąpić, i po Twoim zatwierdzeniu zapisuje plik Word w `exports/legal/` (pomijany przez git). Wysyłasz go sam; Zavisha niczego nie wysyła.
+3. `/legal:answer` zapisuje odpowiedź jako `LA-NNN` i regułę, która z niej wynika, a potem pyta Cię o decyzję w sprawie każdego sygnału.
+
+Co wychodzi na zewnątrz: tylko identyfikator aktu albo kilka słów tytułu, i tylko jeśli pozwala na to `privacy.mode` (`ask` pyta przed pierwszym pobraniem, `never` nic nie pobiera). Ustawienia: `legal.extra_areas` (`id`, `look_for`) dodaje obszary, `legal.provision_max_age_days` (domyślnie 90) oznacza przepis do ponownego sprawdzenia.
+
+Czego Zavisha nie wykrywa i nie robi:
+
+- Nie rozstrzyga, czy coś wolno, i nie wie, które akty Cię dotyczą. Obszar bez pytania to tylko tyle, że w podanym materiale nic nie zauważył; nieprzeczytany materiał i nieobejrzane obszary wymienia osobno.
+- Lista aktów dla obszarów to punkt startu, nie pełny wykaz. Orzeczeń, wytycznych urzędów i umów nie przeszukuje.
+- Zmianę aktu widzi dopiero wtedy, gdy `/legal:review` albo `/legal:brief` sprawdzi go ponownie.
+- Imion i nazwisk nie wykrywa niezawodnie, a zastąpione słowo może zostać w odmianie, której nie ma na liście. Przed wysłaniem przeczytaj cały plik Word.
+- Strażnik kliknięć i kontrole czytają tekst; nie powstrzymają kogoś przed ręcznym skopiowaniem treści.
 
 ## Praca lokalna (working locally)
 

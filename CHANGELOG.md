@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.22.0]
+
+Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.22.0, `diagram` to 0.9.7 and `prototype` to 0.1.21, because they vendor the changed core. The new skills have not been evaluated or attested yet.
+
+### Added
+
+- `/legal:review`: law flags of an idea, change or material become neutral questions `LQ-NNN` in `knowledge/analysis/legal/<slug>.md`, with one article quoted from an official source (Sejm ELI, EU Publications Office) as a hypothesis, or the note that none was found.
+- `/legal:brief`: a brief for a lawyer with the user's decision on each confidential term, exported to Word in `exports/legal/` after approval; sending stays with the user.
+- `/legal:answer`: the lawyer's answer `LA-NNN`, the rule that follows from it and then the decision on each flag.
+- Script `law.py` (`find`, `show`, `read`, `cite`, `recheck`) and sources of kind `law`.
+- Gate checks of the case and the brief, including no verdict words such as "compliant" and no quote that differs from its source.
+- Settings `legal.extra_areas` and `legal.provision_max_age_days`; `exports/legal/` in the ignore block of new and upgraded projects.
+
+### Changed
+
+- A lawyer's clear or conditional answer is a source of a rule; the text of an act alone is not a source of a requirement or a rule.
+- With an open `law` flag a skill may propose `/legal:review`, when the plugin is installed.
+
 ## [1.21.1]
 
 Click check fix. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.21.1, `diagram` to 0.9.6 and `prototype` to 0.1.20, because they vendor the changed core. No skill text changed.
