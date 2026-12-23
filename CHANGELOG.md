@@ -2,6 +2,21 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.23.0]
+
+Prototype at an address with a password (phase 3 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.23.0, `prototype` to 0.3.0 and `diagram` to 0.9.8; all but `prototype` move because they vendor the changed core. Publishing was tested with a stand-in for Cloudflare and with the worker under Node.js, not on a real Cloudflare account. The changed texts of `share` and `guide` were not evaluated with a model in this version, and their attestations wait for that evaluation.
+
+### Added
+
+- `/prototype:share` can publish the prototype on the user's own Cloudflare Pages account. Every file is served by a worker that asks for a password first, and it answers 503 when no password of at least 12 characters is set. The user signs in and types the password; the agent never sees either.
+- After publishing, a check opens every published file without the password and fails when one opens or cannot be checked. Each deployment is recorded in `prototype/deployments.yml`, and a take-down is recorded as done only when the address is confirmed gone; an interrupted or unclear step stays open in the record.
+- Publishing uses `wrangler` pinned to 4.171.1 and never downloads it without the user's consent.
+- `/zavisha:doctor` shows `doctor.prototype.publishing` and `doctor.prototype.published`, as information only.
+
+### Changed
+
+- `/prototype:guide` also names `/prototype:share` for a published address and its take-down.
+
 ## [1.22.0]
 
 Prototype debrief (phase 4 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.22.0, `prototype` to 0.2.0 and `diagram` to 0.9.7; all but `prototype` move because they vendor the changed core. The new skill `debrief` and the changed texts of `guide` and `share` were not evaluated with a model in this version, and their attestations wait for that evaluation.
