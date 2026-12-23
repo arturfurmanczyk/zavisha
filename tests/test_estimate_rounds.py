@@ -139,6 +139,18 @@ def test_failure_leaves_all_files(tmp_path):
 
 
 # AC-13
+@pytest.mark.parametrize("slug", ["missing", ""])
+def test_unknown_estimate_fails_and_writes_nothing(tmp_path, slug):
+    _project(tmp_path)
+    before = _files(tmp_path)
+    folder, results = next_round(tmp_path, slug, NOW, TEMPLATES, sent=True)
+    assert folder.is_relative_to(tmp_path / "knowledge" / "estimates")
+    assert [(r.check_id, r.status, r.message) for r in results] == [
+        ("estimate.revise", CheckStatus.FAILED, f"there is no estimate '{slug}'")]
+    assert _files(tmp_path) == before
+
+
+# AC-13
 def test_feedback_rows(tmp_path):
     path = _project(tmp_path)
     assert add_feedback(path, "too | high", "ROLE-001", "open")[0].status is CheckStatus.PASSED
