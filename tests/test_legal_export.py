@@ -309,6 +309,24 @@ def test_failure_leaves_no_file(tmp_path, monkeypatch):
     assert exported(tmp_path) == []
 
 
+@pytest.mark.parametrize("lost", ["brief", "case"])
+def test_brief_or_case_lost_after_the_checks_is_refused(tmp_path, monkeypatch, lost):
+    path = make(tmp_path)
+    check = legal_brief.blockers
+
+    def then_lost(root, brief):
+        results = check(root, brief)
+        if lost == "brief":
+            path.write_bytes(b"no frontmatter\n")
+        else:
+            legal_case.case_path(tmp_path, SLUG).unlink()
+        return results
+
+    monkeypatch.setattr(legal_brief, "blockers", then_lost)
+    assert "the brief or its case cannot be read" in refused(export(tmp_path, SLUG, 1))
+    assert exported(tmp_path) == []
+
+
 def test_personal_data_in_the_finished_file_leaves_no_file(tmp_path, monkeypatch):
     make(tmp_path)
     monkeypatch.setattr(legal_export, "_texts", lambda path: ["the number is 44051401359"])
