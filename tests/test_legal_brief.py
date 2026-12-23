@@ -141,6 +141,38 @@ def test_changed_or_repealed_provision_blocks(tmp_path):
         assert [r for r in failed(legal_brief.blockers(tmp_path, path)) if r.check_id == "legal.brief"]
 
 
+def test_possible_personal_data_blocks_too(tmp_path):
+    path = make(project(tmp_path))
+    write(path, "summary", "the number is 44051401358")  # wrong checksum
+    assert [r for r in failed(legal_brief.blockers(tmp_path, path)) if r.check_id == "legal.brief"]
+
+
+def test_brief_older_than_the_case_blocks(tmp_path):
+    project(tmp_path)
+    ask(tmp_path, "later", "how long?")
+    path = make(tmp_path)
+
+    def messages():
+        return " / ".join(r.message for r in failed(legal_brief.blockers(tmp_path, path)))
+
+    assert "does not record it" in messages()
+    ok(tmp_path, "provision", {"question": "LQ-002", "source": "S-001", "quote": QUOTE})
+    assert "has a current provision" in messages()
+    ask(tmp_path, "later", "who reads it?")
+    assert "LQ-003 of the case is not in the brief" in messages()
+
+
+def test_dropped_provision_row_blocks(tmp_path):
+    path = make(project(tmp_path))
+    lines = path.read_text(encoding="utf-8").split("\n")
+    row = next(line for line in lines if line.startswith("| LQ-001 |"))
+    cells = row.split("|")
+    cells[4:7] = [" no provision found ", " - ", " - "]
+    path.write_bytes("\n".join("|".join(cells) if line == row else line for line in lines).encode("utf-8"))
+    messages = [r.message for r in failed(legal_brief.blockers(tmp_path, path))]
+    assert any("is not in the brief" in m for m in messages)
+
+
 def test_artifact_checks_include_the_checks_of_a_brief(tmp_path):
     path = make(project(tmp_path))
     write(path, "summary", "the number is 44051401359")

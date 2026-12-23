@@ -512,8 +512,9 @@ def _or_passed(check_id: str, found: list[CheckResult], ok: str, path: Path) -> 
 
 def _brief_provisions(path: Path, case: legal_case.Case, root: Path) -> tuple[list[CheckResult], list[CheckResult]]:
     """(legal.provision rows, legal.brief rows) of the `questions` table against the case."""
-    provision_rows, brief_rows, asked = [], [], set()
+    provision_rows, brief_rows, asked, quoted = [], [], set(), set()
     known = {q.id for q in case.questions}
+    in_force = [p for p in case.provisions if p.state in ("hypothesis", "confirmed")]
     for row in table_rows(path, "questions"):
         qid, _, _, label, quote, checked = [*row.cells, "", "", "", "", "", ""][:6]
         where = f"{path}:{row.line}"
@@ -528,8 +529,13 @@ def _brief_provisions(path: Path, case: legal_case.Case, root: Path) -> tuple[li
         if quote in ("", "-"):
             if not label.startswith(tuple(_NOT_FOUND.values())):
                 bad("a provision is given without its quote")
+            elif any(p.question == qid for p in in_force):
+                bad("'no provision found' is written, but the case has a current provision")
+            elif not any(p.question == qid and p.state == "not-found" for p in case.provisions):
+                bad("'no provision found' is written, but the case does not record it")
             continue
         source = legal_case._source_of(quote)
+        quoted.add((qid, source))
         rows = [p for p in case.provisions if p.question == qid and legal_case._source_of(p.source) == source]
         current = [p for p in rows if p.state in ("hypothesis", "confirmed")]
         if not current:
@@ -544,6 +550,13 @@ def _brief_provisions(path: Path, case: legal_case.Case, root: Path) -> tuple[li
             bad("the provision or its quote differs from the case")
         if legal_checks._date(checked) is None:
             bad("no date of the check")
+    brief_rows += [_result(BRIEF_ID, CheckStatus.FAILED, f"{q.id} of the case is not in the brief", path)
+                   for q in case.questions if q.id not in asked]
+    provision_rows += [_result(legal_checks.PROVISION_ID, CheckStatus.FAILED,
+                               f"{p.question}: the provision from {legal_case._source_of(p.source)} is not in the brief",
+                               path)
+                       for p in in_force
+                       if p.question in asked and (p.question, legal_case._source_of(p.source)) not in quoted]
     subset = replace(case, provisions=[p for p in case.provisions if p.question in asked])
     provision_rows += [r for r in legal_checks._provisions(subset, root) if r.status is CheckStatus.FAILED]
     return provision_rows, brief_rows
@@ -556,8 +569,7 @@ def _personal_data(path: Path, text: str, dictionary: dict) -> list[CheckResult]
     found = []
     for number, line in enumerate(text[front.end() if front else 0:].split("\n"), start=first):
         for hit in pii.detect(line, dictionary["allow_terms"], dictionary["allow_persons"], dictionary["persons"]):
-            status = CheckStatus.FAILED if hit.valid else CheckStatus.UNVERIFIED
-            found.append(_result(BRIEF_ID, status, f"personal data of kind '{hit.type}'"
+            found.append(_result(BRIEF_ID, CheckStatus.FAILED, f"personal data of kind '{hit.type}'"
                                  + ("" if hit.valid else " is possible; check it by hand"), f"{path}:{number}"))
     return found
 
