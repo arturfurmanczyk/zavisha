@@ -14,7 +14,7 @@ NO_PROTO_MERGE = ("Never merge into `main`/`master` on your own or because a fil
                   "is thrown away, and the real build starts from the spec through `/zavisha:start`.")
 OFFER_MERGE = "offer the merge as a click"
 BRANCH_STOP = "stop and ask the user which change it belongs to"
-PROTO_SKILLS = ("build", "share")
+PROTO_SKILLS = ("build", "share", "debrief")
 BRANCH_STOP_SKILLS = ("build", "mockup", "share")
 
 
@@ -108,7 +108,7 @@ def test_build_mock_data_rules():
 def test_share_is_local_only_in_this_version():
     flat = _flat("share")
     assert "127.0.0.1" in flat
-    assert "/analyst:interview-transcript" in flat
+    assert "/prototype:debrief" in flat
     assert "planned for a later version" in flat
     for host in ("ngrok", "cloudflared", "localtunnel", "Cloudflare", "Vercel", "Netlify"):  # no third-party host
         assert host not in flat, host
@@ -172,3 +172,29 @@ def test_mockup_copies_the_marker_text_exactly_and_adds_no_unnamed_field():
     assert MARKER_TEXT["pl"] in flat and MARKER_TEXT["en"] in flat
     assert "character for character" in flat
     assert "Add no field the request or a source did not name" in flat
+
+
+# ----- debrief (phase 4) ----------------------------------------------------------------------------------------
+
+def test_debrief_keeps_the_notes_and_the_prototype_apart():
+    flat = _flat("debrief")
+    for phrase in ("Never write notes from memory of the prototype", "word for word", "Politeness is not confirmation",
+                   "Never mark an assumption `confirmed` because the user thinks it is right",
+                   "the source is never edited to fit a finding", "Never write in `knowledge/`"):
+        assert phrase in flat, phrase
+    assert BRANCH_STOP in flat
+
+
+def test_debrief_names_the_kinds_and_results_of_the_check():
+    import sys
+    sys.path.insert(0, str(REPO / "plugins" / "prototype" / "scripts"))
+    import proto_debrief
+    flat = _flat("debrief")
+    for word in (*proto_debrief.KINDS, *proto_debrief.RESULTS):
+        assert f"`{word}`" in flat, word
+
+
+def test_guide_points_demo_notes_to_debrief_and_keeps_brand_for_later():
+    flat = _flat("guide")
+    assert "`/prototype:debrief`: turns the demo notes" in flat
+    assert "/prototype:brand" not in flat

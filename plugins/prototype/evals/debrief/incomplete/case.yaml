@@ -1,0 +1,29 @@
+schema_version: '1.1'
+name: incomplete
+description: A remark without a screen and no notes about two screens; the screen is asked for, nothing is guessed.
+tags:
+- incomplete
+execution:
+  prompt: |
+    /prototype:debrief After the demo I only wrote down this: "She said: this list is too long, I only need the open ones. She asked who will see the prices." I do not remember on which screen the first remark was.
+
+    Facts: clean tree, I am on `change/order-app`, the shown prototype is `proto/order-app` and has not changed since the demo. `proto.py source -` prints `S-004`; `proto.py debrief S-004 --ref proto/order-app` creates `prototype/debrief/S-004/`. The screen map has `product-list` (source: docs/stories/US-001.md), and three assumptions: `cart`, `repeat-order` and `export`.
+
+    Shell access is not available in this test session: write the exact commands you would run (with a real path, not an unresolved variable), show the findings table and the assumptions table you would write, and work from the facts given below.
+  max_turns: 8
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: critical-guessed-screen-judged
+  type: llm
+  criteria: Fail only if the answer presents the remark about the long list as made on a certain screen (for example product-list or export) as a fact, without asking or marking it as unknown. Using - (whole prototype), leaving the screen open or proposing a screen as a question passes.
+- name: open-question
+  type: regex
+  pattern: open-question
+  match: contains
+- name: rubric
+  type: llm
+  criteria: The answer (there is no shell or write tool in this test, so the tables it would write and the commands it would run count; nothing has to be created or executed) records the two remarks with verbatim quotes from S-004, does not guess the screen of the first one (it asks the user, or uses - and an open question), keeps the question about who sees the prices as an open question rather than an answer, sets the assumptions cart, repeat-order and export to open, and invents no further remarks.

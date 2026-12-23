@@ -317,13 +317,17 @@ The optional `diagram` plugin (0.5.0) draws data-flow, context, c4-container, st
 
 ## Prototype plugin
 
-`plugins/prototype/` (version 0.1.0, phase 1) makes clickable, disposable prototypes as evidence for requirements. Skills: `guide` (read-only pointer, the only model-invocable one), `mockup`, `build`, `share` (all three `disable-model-invocation: true`, started only by the user typing the command). No hooks. The plugin can be installed per project (`--scope local` or `project`). It is not `/zavisha:prototype`, the engineer's idea-check in the zavisha plugin. The checks live in `core/zavisha_core/prototype.py` (vendored like the rest of core); the CLI is `plugins/prototype/scripts/proto.py` (`uv run --script`, project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory):
+`plugins/prototype/` makes clickable, disposable prototypes as evidence for requirements. Skills: `guide` (read-only pointer, the only model-invocable one), `mockup`, `build`, `share`, `debrief` (all four `disable-model-invocation: true`, started only by the user typing the command). No hooks. The plugin can be installed per project (`--scope local` or `project`). It is not `/zavisha:prototype`, the engineer's idea-check in the zavisha plugin. The checks live in `core/zavisha_core/prototype.py` (vendored like the rest of core); the CLI is `plugins/prototype/scripts/proto.py` (`uv run --script`, project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory):
 
 | Command | What it does |
 | --- | --- |
 | `proto.py new "<title>"` | creates an `explore` change record and prints its directory |
 | `proto.py check <app_dir> --screens <screens.yml>` | prints one table row per check |
 | `proto.py serve <app_dir> [--port 8765]` | serves the app on `127.0.0.1` only and prints the address |
+| `proto.py source (-\|sources/<file>.md)` | anonymises demo notes from standard input at the project's `privacy.level` and registers them as `S-NNN` (kind `notes`, one `page: 1` marker when they have none), or registers an already anonymised file |
+| `proto.py debrief <S-NNN> --ref proto/<slug>` | creates `prototype/debrief/<S-NNN>/` with `findings.md` and the `screens.yml` of the shown commit; never overwrites |
+| `proto.py shots <S-NNN> <screen-id>...` | saves `screens/<id>.png` from the shown commit (`git archive` into a temporary folder, no branch switch) with the Chrome or Edge of this machine; every host but `127.0.0.1` is blocked |
+| `proto.py debrief-check <S-NNN>` | prints one table row per check of the record |
 
 Exit codes: `0` all passed, `1` a check failed, `2` error or refusal (message on stderr). `serve` refuses (exit `2`) an `<app_dir>` outside the project root, an HTML file without the illustration marker, and a busy port.
 
@@ -334,6 +338,16 @@ Check ids:
 - `prototype.marker`: every HTML file has the `data-zavisha-prototype` attribute inside an HTML tag (an occurrence only in a comment or in text does not count). The check looks only for the attribute; the visible marker text ("PROTOTYP – ilustracja, nie gotowy system" / "PROTOTYPE – illustration, not a finished system") comes from the skill.
 - `prototype.mock-data`: `data/*.json` (the only files it reads) holds no real-looking personal data: no PESEL, NIP, REGON, IBAN or card number with a valid checksum, no phone number, and no e-mail address outside `example.com`, `example.org`, `*.test` and `*.invalid`; values are never printed.
 
+Check ids of a demo record (`plugins/prototype/scripts/proto_debrief.py`):
+
+- `prototype.debrief.findings`: `DF-NN` ids are unique, the kind is `observed`, `client-said` or `open-question`, the screen is in the shown map or `-`.
+- `prototype.debrief.quotes`: a finding from the demo cites this source with a verbatim quote that stands in it (`quotes.check_quotes`).
+- `prototype.debrief.assumptions`: every assumption of the shown map has one result; `confirmed` and `rejected` need a finding from the demo on that screen, `open` an open question on it.
+- `prototype.debrief.screenshots`: every screen a finding names has a picture. It cannot tell whether the picture shows the state the finding is about.
+- `prototype.debrief.personal-data`: no e-mail, phone or id number in `findings.md`; names of people are not detected.
+
+`/zavisha:doctor` shows `doctor.prototype.browser` and `doctor.prototype.analyst`, only as information (`passed` or `skipped`).
+
 File layout and branches:
 
 | Path | Branch | Written by |
@@ -341,6 +355,7 @@ File layout and branches:
 | `prototype/screens.yml` (screen map: `id`, `name`, `purpose`, `source`, `assumption`) | `change/<slug>` | `build` |
 | `prototype/mockups/<screen-id>.html` and `.md` (sketch and field table) | `change/<slug>` | `mockup` |
 | change record in `.zavisha/changes/` | `change/<slug>` | `proto.py new` |
+| `prototype/debrief/<S-NNN>/` (`findings.md`, `screens.yml`, `screens/<id>.png`) and the source in `sources/` | `change/<slug>` | `proto.py source`, `debrief`, `shots` |
 | `prototype/app/` (static app with a hash router, `data/`, marker) | `proto/<slug>`, made from `change/<slug>` | `build` |
 
 The split keeps the requirements material (screen map, mockups, change record) on the feature branch, where it can be merged with the change, and the throw-away app on its own branch. Never merge a `proto/<slug>` branch into `main` or `master`, and no skill offers to: a prototype is evidence, not a first version of the product, and the real build starts from the spec.

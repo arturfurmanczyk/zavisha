@@ -87,6 +87,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Sketch one screen for the client as a low-fidelity mockup | `/prototype:mockup` |
 | Build a clickable, disposable prototype for the client | `/prototype:build` |
 | Show the prototype in a demo on this machine | `/prototype:share` |
+| Turn the demo notes into findings with quotes for the analyst skills | `/prototype:debrief` |
 | Check an artifact before approval | `/zavisha:gate` |
 | See the consequence flags and the unchecked areas, and record your decisions | `/zavisha:flags` |
 | See whether every scenario has a task and a test | `/zavisha:trace` |
