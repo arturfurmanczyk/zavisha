@@ -1,0 +1,380 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pyyaml>=6", "jsonschema>=4", "openpyxl>=3.1.5", "python-docx>=1.2.0"]
+# ///
+"""Every command of the estimate skills: uv run --script estimate.py COMMAND [options] [--root PATH]
+
+Commands: new, status, confirm, totals, check, rates set, rates status, use-rates, feedback add, feedback set, revise,
+changes, cost-case, export. A command works on the newest round unless it takes --round.
+Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. No output holds a rate.
+Exit codes: 0 ok, 1 failed, 2 error or unverified.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+from datetime import date, datetime
+from pathlib import Path
+
+PLUGIN = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLUGIN / "lib"))
+
+from zavisha_core.artifact import parse_artifact  # noqa: E402
+from zavisha_core.config import project_language  # noqa: E402
+from zavisha_core.estimate_calc import write_totals  # noqa: E402
+from zavisha_core.estimate_changes import write_changes  # noqa: E402
+from zavisha_core.estimate_checks import check_estimate_artifact  # noqa: E402
+from zavisha_core.estimate_confirm import confirm  # noqa: E402
+from zavisha_core.estimate_cost_case import refresh  # noqa: E402
+from zavisha_core.estimate_digest import is_frozen  # noqa: E402
+from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
+from zavisha_core.estimate_rates import AMOUNTS, RATES_REL, load_rates, set_rates  # noqa: E402
+from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, store_covered  # noqa: E402
+from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, Estimate, load_estimate,  # noqa: E402
+                                        round_files)
+from zavisha_core.estimate_tables import edit_row, write_text  # noqa: E402
+from zavisha_core.knowledge_checks import table_rows  # noqa: E402
+from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
+from zavisha_core.spec_engine import slugify  # noqa: E402
+
+TEMPLATES = PLUGIN / "templates" / "estimate"
+EXPORT_KINDS = ("docx", "xlsx")
+_SET_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
+class _Problem(Exception):
+    """The command cannot run. The message must not repeat a value that may be a rate."""
+
+    def __init__(self, message: str, status: CheckStatus = CheckStatus.FAILED) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class _Parser(argparse.ArgumentParser):
+    """A wrong argument is reported without its value: it may be a rate typed in the wrong place."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        kwargs.setdefault("allow_abbrev", False)
+        super().__init__(*args, **kwargs)
+
+    def error(self, message: str) -> None:
+        if message.startswith("the following arguments are required") or message.endswith("expected one argument"):
+            safe = message
+        elif ": invalid " in message:
+            safe = f"{message.split(': invalid ')[0]}: invalid value"
+        else:
+            safe = "unknown or wrong arguments"
+        raise _Problem(f"{safe}; see `{self.prog} --help`", CheckStatus.ERROR)
+
+
+def _bare(cell: str) -> str:
+    return cell.strip().strip("*`").strip()
+
+
+def _info(check_id: str, message: str, location: Path | None = None,
+          status: CheckStatus = CheckStatus.PASSED) -> CheckResult:
+    return CheckResult(check_id, status, message, None if location is None else str(location))
+
+
+# --- files ---------------------------------------------------------------------------------------------
+
+def _folder(root: Path, slug: str) -> Path:
+    name = slugify(slug)
+    folder = root / "knowledge" / "estimates" / name
+    if not name or not round_files(folder):
+        raise _Problem(f"there is no estimate '{slug}'; create it with `new`")
+    return folder
+
+
+def _round_path(root: Path, slug: str, number: int | None = None) -> tuple[int, Path]:
+    """(round, estimate file) of round `number`, or of the newest one."""
+    rounds = round_files(_folder(root, slug))
+    wanted = max(rounds) if number is None else number
+    if wanted not in rounds:
+        raise _Problem(f"there is no round {wanted} of '{slug}'")
+    return wanted, rounds[wanted]
+
+
+def _loaded(path: Path) -> Estimate:
+    est = load_estimate(path)
+    if isinstance(est, CheckResult):
+        raise _Problem(est.message, est.status)
+    return est
+
+
+def _all_rounds(root: Path) -> list[Estimate]:
+    """Every round of every estimate. A round that cannot be read stops the command: it may be a frozen one."""
+    base = root / "knowledge" / "estimates"
+    folders = sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+    found = []
+    for folder in folders:
+        for path in round_files(folder).values():
+            est = load_estimate(path)
+            if isinstance(est, CheckResult):
+                raise _Problem(f"{folder.name}/{path.name} cannot be read: {est.message}", est.status)
+            found.append(est)
+    return found
+
+
+# --- commands ------------------------------------------------------------------------------------------
+
+def _new(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, results = create_estimate(root, args.slug, TEMPLATES, date.today(), estimated=args.estimated,
+                                 currency=args.currency, amounts=args.amounts, running_years=args.years,
+                                 hours_per_day=args.hours_per_day, way_of_working=args.way_of_working)
+    return results
+
+
+def _status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    number, path = _round_path(root, args.slug)
+    est = _loaded(path)
+    sent = est.art.meta.get("sent")
+    statuses = [_bare(row.status) for row in est.effort]
+    feedback = [_bare(f.id) for f in est.feedback if _bare(f.outcome) == "open"]
+    folder = root / "exports" / "estimates" / path.parent.name
+    exported = sorted(p.name for p in folder.iterdir()
+                      if p.is_file() and not p.name.startswith("~")) if folder.is_dir() else []
+    lines = (
+        f"newest round: {number}",
+        f"status: {est.art.meta.get('status', '')}",
+        f"sent: {f'yes, {sent}' if sent else 'no'}",
+        f"rows: {statuses.count('proposed')} proposed, {statuses.count('confirmed')} confirmed",
+        f"open feedback: {', '.join(feedback) or 'none'}",
+        f"exported files: {', '.join(exported) or 'none'}",
+    )
+    return [_info("estimate.status", line, path) for line in lines]
+
+
+def _confirm(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    rows = []
+    for position, entry in enumerate(args.rows.split(","), start=1):
+        role, colon, item = entry.strip().partition(":")
+        if not (colon and role.strip() and item.strip()):
+            raise _Problem(f"--rows: entry {position} must be ROLE-NNN:WI-NNN")
+        rows.append((role.strip(), item.strip()))
+    _, path = _round_path(root, args.slug)
+    return confirm(path, rows, args.by, args.hours)
+
+
+def _totals(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    results = write_totals(path)
+    if any(r.status is not CheckStatus.PASSED for r in results):
+        return results
+    return results + store_covered(path, root)
+
+
+def _check(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    number, path = _round_path(root, args.slug, args.round)
+    lang = project_language(root)
+    results: list[CheckResult] = []
+    case = path.parent / f"cost-case-r{number}.md"
+    for file in (path, case):
+        if file == case and not case.is_file():
+            continue
+        art = parse_artifact(file)
+        if isinstance(art, CheckResult):
+            results.append(art)
+            continue
+        found = check_estimate_artifact(art, root, lang)
+        if not found:
+            found = [_info("estimate.type", "the file is not an estimate or a cost case", file, CheckStatus.FAILED)]
+        results += found
+    return results
+
+
+def _rates_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    values: dict[str, str] = {}
+    for position, entry in enumerate(args.values, start=1):
+        role, equals, rate = entry.partition("=")
+        if not equals:
+            raise _Problem(f"entry {position} must be ROLE-NNN=rate")
+        if role in values:
+            raise _Problem(f"entry {position} repeats a role")
+        values[role] = rate
+    used = frozenset(_bare(est.rate_set) for est in _all_rounds(root) if is_frozen(est.art))
+    return set_rates(root, args.set_name, values, date.today(), args.currency, args.amounts, used_sets=used)
+
+
+def _rates_status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    sets = load_rates(root)
+    if isinstance(sets, CheckResult):
+        return [sets]
+    roles = {_bare(row.role) for est in _all_rounds(root) for row in est.effort}
+    roles |= {role for rates in sets.values() for role in rates.rates}
+    roles = {role for role in roles if re.fullmatch(r"(?:ROLE|STK)-[0-9]+", role)}
+
+    def line(label: str, known: set[str]) -> CheckResult:
+        return _info("estimate.rates", f"{label}: with a rate: {', '.join(sorted(roles & known)) or 'none'}; "
+                                       f"without a rate: {', '.join(sorted(roles - known)) or 'none'}",
+                     root / RATES_REL)
+
+    if not sets:
+        return [line("no rate set", set())]
+    return [line(f"set '{name}'", {role for role, rate in rates.rates.items() if rate is not None})
+            for name, rates in sets.items()]
+
+
+def _use_rates(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    name = args.set_name
+    if not _SET_RE.fullmatch(name):
+        raise _Problem("a set name has 1 to 40 small letters, digits and '-', and does not start with '-'")
+    sets = load_rates(root)
+    if isinstance(sets, CheckResult):
+        return [sets]
+    if (root / RATES_REL).exists() and name not in sets:
+        raise _Problem(f"there is no rate set '{name}'; add it with `rates set`")
+    _, path = _round_path(root, args.slug)
+    if is_frozen(_loaded(path).art):
+        raise _Problem("the estimate is approved or sent and is not changed")
+    row = next((r for r in table_rows(path, "context") if _bare(r.cells[0]).lower() == "rate set"), None)
+    if row is None:
+        raise _Problem("the context table has no 'Rate set' row")
+    try:
+        content = edit_row(path.read_bytes().decode("utf-8"), "context", row.line, {"Value": name})
+    except ValueError as exc:
+        raise _Problem(str(exc)) from None
+    write_text(path, content)
+    return [_info("estimate.use-rates", f"the context names the rate set '{name}'", path)]
+
+
+def _feedback_add(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return add_feedback(path, args.text, args.role, args.outcome, args.reason)
+
+
+def _feedback_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return set_outcome(path, args.id, args.outcome, args.reason)
+
+
+def _revise(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _folder(root, args.slug)
+    path, results = next_round(root, args.slug, datetime.now(), TEMPLATES, sent=args.sent == "yes")
+    return results + [_info("estimate.status", f"the newest round is {path.name}", path)]
+
+
+def _changes(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    causes: dict[str, str] = {}
+    for position, entry in enumerate(args.cause, start=1):
+        key, equals, cause = entry.partition("=")
+        if not (equals and key.strip() and cause.strip()):
+            raise _Problem(f"--cause: entry {position} must be ID=cause")
+        causes[key.strip()] = cause.strip()
+    _, path = _round_path(root, args.slug)
+    return write_changes(path, causes)
+
+
+def _cost_case(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    number, path = _round_path(root, args.slug)
+    case = path.parent / f"cost-case-r{number}.md"
+    results: list[CheckResult] = []
+    if not case.exists():
+        _, results = create_cost_case(root, path.parent.name, number, TEMPLATES, date.today())
+        if any(r.status is CheckStatus.FAILED for r in results):
+            return results
+    return results + refresh(case)
+
+
+def _export(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.estimate_export import export  # here: only this command writes Word and Excel
+
+    number, path = _round_path(root, args.slug, args.round)
+    kinds = (args.only,) if args.only else EXPORT_KINDS
+    return export(root, path.parent.name, number, kinds, args.overwrite)
+
+
+# --- arguments -----------------------------------------------------------------------------------------
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise ValueError("not above zero")
+    return value
+
+
+def _parser() -> _Parser:
+    parser = _Parser(prog="estimate.py", description="Effort estimates, cost cases and their rounds.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(group, name: str, run, slug: bool = True) -> argparse.ArgumentParser:
+        sub = group.add_parser(name)
+        sub.set_defaults(run=run)
+        sub.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
+        if slug:
+            sub.add_argument("--slug", required=True)
+        return sub
+
+    new = command(commands, "new", _new)
+    new.add_argument("--estimated", required=True)
+    new.add_argument("--currency", required=True)
+    new.add_argument("--amounts", choices=AMOUNTS, default="net")
+    new.add_argument("--years", type=_positive, default=DEFAULT_RUNNING_YEARS)
+    new.add_argument("--hours-per-day", type=_positive, default=8)
+    new.add_argument("--way-of-working", default="")
+
+    command(commands, "status", _status)
+    confirmed = command(commands, "confirm", _confirm)
+    confirmed.add_argument("--rows", required=True, help="ROLE-001:WI-001,ROLE-002:WI-001")
+    confirmed.add_argument("--by", required=True, help="ROLE- or STK- id")
+    confirmed.add_argument("--hours", default=None, help="own 'low / likely / high' for one row")
+    command(commands, "totals", _totals)
+    command(commands, "check", _check).add_argument("--round", type=_positive, default=None)
+
+    rates = commands.add_parser("rates").add_subparsers(dest="rates_command", required=True)
+    setting = command(rates, "set", _rates_set, slug=False)
+    setting.add_argument("--set", dest="set_name", required=True)
+    setting.add_argument("--currency", default=None)
+    setting.add_argument("--amounts", choices=AMOUNTS, default=None)
+    setting.add_argument("values", nargs="*", metavar="ROLE-NNN=rate")
+    command(rates, "status", _rates_status, slug=False)
+
+    command(commands, "use-rates", _use_rates).add_argument("--set", dest="set_name", required=True)
+
+    feedback = commands.add_parser("feedback").add_subparsers(dest="feedback_command", required=True)
+    added = command(feedback, "add", _feedback_add)
+    added.add_argument("--text", required=True)
+    added.add_argument("--role", required=True)
+    changed = command(feedback, "set", _feedback_set)
+    changed.add_argument("--id", required=True)
+    for sub in (added, changed):
+        sub.add_argument("--outcome", choices=OUTCOMES, required=True)
+        sub.add_argument("--reason", default="")
+
+    command(commands, "revise", _revise).add_argument("--sent", choices=("yes", "no"), required=True)
+    command(commands, "changes", _changes).add_argument("--cause", nargs="+", action="extend", default=[],
+                                                        metavar="ID=cause")
+    command(commands, "cost-case", _cost_case)
+    exported = command(commands, "export", _export)
+    exported.add_argument("--round", type=_positive, default=None)
+    exported.add_argument("--only", choices=EXPORT_KINDS, default=None)
+    exported.add_argument("--overwrite", action="store_true")
+    return parser
+
+
+def _run(argv: list[str] | None) -> list[CheckResult]:
+    try:
+        args = _parser().parse_args(argv)
+        root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()).resolve()
+        if not root.is_dir():
+            raise _Problem("the project root is not a folder", CheckStatus.ERROR)
+        return args.run(root, args)
+    except _Problem as exc:
+        return [CheckResult("estimate.command", exc.status, str(exc))]
+    except Exception as exc:  # never a traceback; the text of the exception may hold a rate, so only its type is named
+        return [CheckResult("estimate.command", CheckStatus.ERROR,
+                            f"the command could not finish ({type(exc).__name__})")]
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    results = _run(argv)
+    sys.stdout.write(format_results(results))
+    return exit_code(results)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
