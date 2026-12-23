@@ -152,9 +152,26 @@ def test_repealed_article_is_refused():
                   [b("Art. 5."), " (uchylony)"],
                   [b("Art. 6–8."), " (uchylone)"],
                   [b("Art. 9."), " Drugi przepis obowiązujący, także ze zwykłą treścią."]])
+    assert articles(source) == ["4", "5", "6", "7", "8", "9"]
     for number in ("5", "6", "7", "8"):
         assert "repealed" in refused(source, number)
     assert article(source, "4").text == "Art. 4. Przepis obowiązujący, który ma zwykłą treść."
+
+
+@pytest.mark.parametrize("heading, numbers", [
+    ("Art. 6 i 7.", ["6", "7"]),
+    ("Art. 6–8a.", ["6", "7", "8", "8a"]),
+    ("Art. 6a–8.", ["6a", "7", "8"]),
+    ("Art. 3a–3c.", ["3a", "3b", "3c"]),
+    ("Art. 22[1]–22[3].", ["22[1]", "22[2]", "22[3]"]),
+])
+def test_every_article_of_a_range_heading_is_listed(heading, numbers):
+    source = pdf([[b("Art. 1."), " Przepis obowiązujący, który ma zwykłą treść i zwykły stopień pisma."],
+                  [b(heading), " (uchylone)"],
+                  [b("Art. 90."), " Drugi przepis obowiązujący, także ze zwykłą treścią."]])
+    assert articles(source) == ["1", *numbers, "90"]
+    for number in numbers:
+        assert "repealed" in refused(source, number)
 
 
 def test_missing_article_and_unreadable_pdf_are_refused():

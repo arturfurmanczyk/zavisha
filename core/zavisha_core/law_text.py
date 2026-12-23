@@ -386,9 +386,25 @@ def _covers(place: _Place, number: str) -> bool:
     return _key(place.first) <= _key(number) <= _key(place.last)
 
 
+def _named(place: _Place) -> list[str]:
+    """The numbers a heading names: `6–8` is 6, 7, 8. An inserted number (6a in `6–8`) cannot be known from it."""
+    if place.first == place.last:
+        return [place.first]
+    start, end = _key(place.first), _key(place.last)
+    base, letters, index, index_letters = end
+    numbers = [place.first, *(str(n) for n in range(start[0] + 1, base + 1))]
+    before = start if start[0] == base else (base, "", 0, "")
+    if len(letters) == 1 and not index and len(before[1]) <= 1 and not before[2]:
+        after = ord(before[1]) + 1 if before[1] else ord("a")
+        numbers += [f"{base}{chr(code)}" for code in range(after, ord(letters) + 1)]
+    elif index and not index_letters and before[1] == letters:
+        numbers += [f"{base}{letters}[{n}]" for n in range(before[2] + 1, index + 1)]
+    return [*numbers, place.last]
+
+
 def articles(act: ActText) -> list[str]:
     """Numbers of the act's own articles and annexes in the order of the text, each once, repealed ones too."""
-    return list(dict.fromkeys(p.first for p in _places(act) if p.own and p.first == p.last))
+    return list(dict.fromkeys(number for place in _places(act) if place.own for number in _named(place)))
 
 
 def article(act: ActText, number: str) -> Article:
