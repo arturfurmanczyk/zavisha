@@ -169,7 +169,17 @@ def test_ac18_unknown_facts_and_markup_are_written_as_text(tmp_path):
 
 
 # AC-18
-@pytest.mark.parametrize("wrong", ["{{money.first.rate}}", "{{ other }}", "{{money.first.total", "{{a{b}}"])
+@pytest.mark.parametrize("marker, style", [("-", "List Bullet"), ("1.", "List Number")])
+def test_ac18_list_nested_deeper_than_word_styles_stays_on_the_third_level(tmp_path, marker, style):
+    words = ["one", "two", "three", "four", "five"]
+    body = "# T\n\n" + "".join(f"{'   ' * depth}{marker} {word}\n" for depth, word in enumerate(words))
+    document = _reopen(build_document(_case(tmp_path, body), _estimate(tmp_path), None, "en"), tmp_path)
+    styles = {p.text: p.style.name for p in document.paragraphs}
+    assert [styles[word] for word in words] == [style, f"{style} 2", f"{style} 3", f"{style} 3", f"{style} 3"]
+
+
+# AC-18
+@pytest.mark.parametrize("wrong",["{{money.first.rate}}", "{{ other }}", "{{money.first.total", "{{a{b}}"])
 def test_ac18_unknown_or_broken_placeholder_is_refused(tmp_path, wrong):
     with pytest.raises(ValueError):
         build_document(_case(tmp_path, f"# T\n\n{wrong}\n"), _estimate(tmp_path), _rates(), "en")
