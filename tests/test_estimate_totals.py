@@ -114,6 +114,24 @@ def test_widest_lists_no_data_first_then_by_share(tmp_path):
 
 
 # AC-7
+def test_widest_takes_the_reason_of_the_row_with_the_largest_spread(tmp_path):
+    # The second row has the larger hours (low + high) but the smaller spread.
+    large = "| ROLE-002 | WI-001 | 20 / 21 / 22 | depends on review depth |  | proposed |  |"
+    est = load_estimate(_file(tmp_path, _text([EFFORT[0], large, *EFFORT[2:]])))
+    assert dict(widest(est))["WI-001"] == "depends on form size"
+
+
+# AC-7
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_replace_rows_removes_every_old_body_row(newline):
+    head = "<!-- section: totals -->\n\n| Scope | Low |\n|---|---|\n".replace("\n", newline)
+    old = "| old-1 | 1 |\n| old-2 | 2 |\n".replace("\n", newline)
+    tail = "\nafter the table\n".replace("\n", newline)
+    changed = replace_rows(head + old + tail, "totals", [{"Scope": "new", "Low": "3"}])
+    assert changed == head + f"| new | 3 |{newline}" + tail
+
+
+# AC-7
 def test_edit_row_changes_only_the_named_cell(tmp_path):
     text = _text().replace("\n", "\r\n")
     line = text.splitlines().index(COSTS[0]) + 1
