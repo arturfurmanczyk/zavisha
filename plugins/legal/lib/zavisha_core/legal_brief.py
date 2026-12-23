@@ -32,6 +32,14 @@ MAX_WORDS = 900
 _WITHDRAWN = "; the approval no longer holds, the brief is a draft again"
 DISCLAIMER = ("Prepared by an analyst with the help of AI. These are questions, not a legal opinion. Every provision "
               "quoted here is a hypothesis.")
+# id and heading of every section of templates/analysis/legal-brief.md, as the localizer reads them
+_TITLE = "Brief for a lawyer"
+_HEADINGS = (
+    ("summary", "Summary"), ("what-we-build", "What we build"), ("data-and-parties", "Data and parties"),
+    ("facts", "Facts"), ("assumptions", "Assumptions"), ("questions", "Questions"), ("options", "Options"),
+    ("decision", "Decision"), ("attachments", "Attachments"), ("not-checked", "Not checked"),
+    ("confidential", "Confidential"),
+)
 _NOT_FOUND = {"pl": "nie znaleziono przepisu", "en": "no provision found"}
 _FORM_KINDS = ("system", "party", "name", "other")
 _KNOWN_COLUMNS = frozenset(("id", "needed by", "question", "provision", "quote", "checked", "flag", "fact", "source",
@@ -108,7 +116,8 @@ def _lines_of(text: str, headings: bool = False):
 
 
 def _template_headings() -> set[str]:
-    template = (_templates_dir() / "legal-brief.md").read_text(encoding="utf-8")
+    # not read from the template file: approval runs this from the zavisha plugin, which does not carry it
+    template = f"# {_TITLE}\n" + "".join(f"<!-- section: {sid} -->\n## {head}\n" for sid, head in _HEADINGS)
     return {line.strip() for lang in languages() for line in localize_template(template, lang).splitlines()
             if line.startswith("#")}
 

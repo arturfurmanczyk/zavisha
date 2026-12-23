@@ -1,5 +1,9 @@
 """Findings of the branch review and of the live test of the legal module."""
+import os
+import subprocess
+import sys
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 from test_legal_brief import QUOTE, SLUG, ask, failed, make, ok, project, write
@@ -9,6 +13,7 @@ from zavisha_core.artifact import parse_artifact
 from zavisha_core.results import CheckStatus
 
 NOW = date(2026, 3, 1)
+REPO = Path(__file__).resolve().parents[1]
 
 
 # --- wording that is outgoing or not yet in force (finding 1) ---
@@ -168,3 +173,29 @@ def test_live_shaped_brief_lists_only_names_and_amounts(tmp_path):
                            "a dane o sprzedaży zostają. Sklep sprzedaje w KasaPro.")
     found = {t.term for t in legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))}
     assert found == {"KasaPro"}
+
+
+def test_headings_are_those_of_the_template():
+    template = (REPO / "plugins" / "legal" / "templates" / "analysis" / "legal-brief.md").read_text(encoding="utf-8")
+    assert [f"# {legal_brief._TITLE}", *(f"## {head}" for _, head in legal_brief._HEADINGS)] == [
+        x.strip() for x in template.splitlines() if x.startswith("#")]
+
+
+@pytest.mark.parametrize("lang", ["pl", "en"])
+def test_no_heading_of_the_template_is_a_candidate(tmp_path, lang):
+    project(tmp_path)
+    (tmp_path / ".zavisha").mkdir(exist_ok=True)
+    (tmp_path / ".zavisha" / "config.yml").write_text(f"language: {lang}\n", encoding="utf-8")
+    path = make(tmp_path, "external")
+    assert legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8")) == []
+
+
+def test_the_approval_script_of_the_zavisha_plugin_approves_a_brief(tmp_path):
+    path = make(project(tmp_path))
+    path.write_bytes(path.read_bytes().replace(b"owner: TBD", b"owner: analyst"))
+    script = REPO / "plugins" / "zavisha" / "scripts" / "approve.py"
+    run = subprocess.run([sys.executable, str(script), str(path), "--by", "tester"], cwd=tmp_path,
+                         capture_output=True, text=True, encoding="utf-8", timeout=120,
+                         env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    assert "approval.legal-brief | passed" in run.stdout and "approved_body" in path.read_text(encoding="utf-8"), (
+        run.stdout + run.stderr)
