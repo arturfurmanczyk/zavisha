@@ -59,6 +59,7 @@ def _plugin_dirs(repo_root: Path) -> list[tuple[str, Path]]:
 
 KNOWLEDGE_TEMPLATES = ("index.md", "domain.md", "product.md")
 ARCHITECT_KNOWLEDGE_TEMPLATES = ("index.md", "domain.md", "architecture.md")  # domain.md: chain.py creates it with the register
+ESTIMATE_KNOWLEDGE_TEMPLATES = ("index.md", "domain.md")
 
 
 def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]]]]:
@@ -72,7 +73,7 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
     flags_src = root / "plugins" / "zavisha" / "templates" / "analysis" / "flags.md"
     groups = []
     for name, plugin in _plugin_dirs(root):
-        if name in ("analyst", "architect"):
+        if name in ("analyst", "architect", "estimate"):
             groups.append((f"sync.{name}.flags", f"plugins/{name}", "consequence flag files",
                            [(flags_src, plugin / "templates" / "analysis" / "flags.md"),
                             (root / "plugins" / "zavisha" / "scripts" / "flags.py",
@@ -100,6 +101,16 @@ def _groups(repo_root: Path) -> list[tuple[str, str, str, list[tuple[Path, Path]
             groups.append(("sync.prototype.change-template", "plugins/prototype/templates/change",
                            "change record template",
                            [(change_src, plugin / "templates" / "change" / "change.md")]))
+        elif name == "estimate":
+            groups.append(("sync.estimate.standing-rules", "plugins/estimate/references",
+                           "standing rules", [(rules_src, plugin / "references" / "standing-rules.md")]))
+            groups.append(("sync.estimate.chain", "plugins/estimate/scripts",
+                           "chain script and register template",
+                           [(chain_src, plugin / "scripts" / "chain.py"),
+                            (assumptions_src, plugin / "templates" / "analysis" / "assumptions.md")]))
+            groups.append(("sync.estimate.knowledge-templates", "plugins/estimate/templates/knowledge",
+                           "knowledge templates", [(k_src / f, plugin / "templates" / "knowledge" / f)
+                                                   for f in ESTIMATE_KNOWLEDGE_TEMPLATES]))
     return groups
 
 

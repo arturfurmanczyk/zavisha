@@ -46,6 +46,12 @@
       "source": "./plugins/prototype",
       "description": "Clickable, disposable prototypes as evidence for requirements: mockups, a static clickable app and a local demo.",
       "version": "0.1.19"
+    },
+    {
+      "name": "estimate",
+      "source": "./plugins/estimate",
+      "description": "Effort estimate, internal cost case and rounds after feedback, with Word and Excel files.",
+      "version": "0.1.0"
     }
   ]
 }
