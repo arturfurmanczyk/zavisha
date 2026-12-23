@@ -14,6 +14,7 @@ import os
 import re
 import tempfile
 import unicodedata
+import hashlib
 import zipfile
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -174,6 +175,62 @@ def leaks(path: Path, terms: list[Term]) -> list[str]:
                 found.append(f"{term.term} (inside '{inside.group(0)}')")
                 break
     return found
+
+
+# --- places that look like a hidden name -------------------------------------------------------------------------
+
+SIMILAR_ID = "legal.similar-names"
+_TOKEN_RE = re.compile(r"[^\W_]+(?:[-'’&.][^\W_]+)*")
+
+
+def _fold(word: str) -> str:
+    """Lower case without diacritics, so that "Łoś" meets "łosia"."""
+    decomposed = unicodedata.normalize("NFKD", word.casefold().replace("ł", "l"))
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def _looks_like(name: str, token: str) -> bool:
+    """A loose test on purpose: the user reads every hit, a miss is never seen."""
+    if len(name) >= 4 and name[:len(name) - 2 if len(name) >= 5 else 3] in token:
+        return True
+    parts = [token, *re.split(r"[-'’&.]", token)]
+    if len(name) == 3 and name in token:
+        return True
+    if len(name) >= 2:
+        stem = name[:max(2, len(name) - 1)]
+        return any(part.startswith(stem) and len(part) <= len(name) + 3 for part in parts)
+    return token == name or token.startswith(f"{name}-")
+
+
+def similar_places(texts: list[str], terms: list[Term]) -> list[tuple[str, str, str]]:
+    """(word, hidden term, its surroundings) of every word of the finished file that looks like a name the user
+    decided to hide: other forms, joined words, other letter case."""
+    names = [(_fold(word), term.term) for term in terms
+             if term.decision == "replace" and term.kind not in ("amount", "address")
+             for word in _TOKEN_RE.findall(legal_brief.plain(term.term))
+             if word.casefold() not in legal_brief._COMMON]
+    # the descriptions the user wrote are not asked about, unless a hidden name stands inside one
+    own = {_fold(word) for term in terms if term.decision == "replace"
+           for word in _TOKEN_RE.findall(legal_brief.plain(term.replace_with))}
+    own = {word for word in own if not any(name in word for name, _ in names)}
+    found: dict[tuple[str, str], tuple[str, str, str]] = {}
+    for text in texts:
+        text = " ".join(_normal(text).split())
+        for match in _TOKEN_RE.finditer(text):
+            word = match.group(0)
+            if word.casefold() in legal_brief._COMMON or _fold(word) in own:
+                continue
+            hit = next((term for name, term in names if _looks_like(name, _fold(word))), None)
+            if hit:
+                around = text[max(0, match.start() - 40):match.end() + 40]
+                found.setdefault((word, around), (word, hit, around))
+    return list(found.values())
+
+
+class _Similar(Exception):
+    def __init__(self, places: list[tuple[str, str, str]], code: str):
+        super().__init__("similar places wait for the user")
+        self.places, self.code = places, code
 
 
 # --- content ----------------------------------------------------------------------------------------------------
@@ -376,7 +433,8 @@ def _require_ignored(root: Path, target: Path, run: Callable) -> None:
                        f"{tail[-1] if tail else 'git check-ignore failed'}")
 
 
-def _write(document, target: Path, terms: list[Term], config: WorkshopConfig) -> list[str]:
+def _write(document, target: Path, terms: list[Term], config: WorkshopConfig, seen: str,
+           confirm: str) -> list[str]:
     """Save, read the saved file back and only then give it its name; returns its texts."""
     target.parent.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=target.parent, prefix=f"{target.stem}.", suffix=".docx")
@@ -394,6 +452,11 @@ def _write(document, target: Path, terms: list[Term], config: WorkshopConfig) ->
                         pii.detect(text, words["allow_terms"], words["allow_persons"], words["persons"])})
         if kinds:
             raise _Refused(f"the finished file held personal data of kind {', '.join(kinds)}")
+        places = similar_places(texts, terms)
+        if places:  # the code stands for this brief, this list and these places; any change asks again
+            code = hashlib.sha256(repr((seen, terms, places)).encode("utf-8")).hexdigest()[:12]
+            if confirm != code:
+                raise _Similar(places, code)
         try:
             os.replace(temporary, target)
         except PermissionError:
@@ -426,7 +489,8 @@ def _names_row(texts: list[str], config: WorkshopConfig, target: Path, run: Call
                    "file before it is sent", target)
 
 
-def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable) -> list[CheckResult]:
+def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable,
+            confirm: str) -> list[CheckResult]:
     case_file = legal_case.case_path(root, slug)
     path = case_file.parent / "briefs" / f"{case_file.stem}-{number}.md"
     if not path.is_file():
@@ -474,7 +538,8 @@ def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable) 
                         "already exists; ask the user, and use --overwrite only when they agree", target)]
 
     words, undescribed = _words(art, case, labels, terms)
-    texts = _write(_build(art, number, words, approved, root), target, terms, config)
+    texts = _write(_build(art, number, words, approved, root), target, terms, config, legal_brief.body_hash(art),
+                   confirm)
 
     rows.insert(0, _result(EXPORT_ID, CheckStatus.PASSED,
                            "written" if approved else "written and marked as a draft on every page", target))
@@ -491,11 +556,18 @@ def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable) 
 
 
 def export(root: Path, slug: str, number: int, overwrite: bool = False,
-           run: Callable = run_bounded) -> list[CheckResult]:
+           run: Callable = run_bounded, confirm: str = "") -> list[CheckResult]:
     """Write brief `number` of the case to Word. A brief that is not approved, or changed after its approval, gives a
-    file marked as a draft."""
+    file marked as a draft. Words that look like a hidden name stop the file until the user has seen them: `confirm`
+    is the code printed with them."""
     try:
-        return _export(Path(root), slug, number, overwrite, run)
+        return _export(Path(root), slug, number, overwrite, run, confirm)
+    except _Similar as exc:
+        return [_result(EXPORT_ID, CheckStatus.FAILED, f"{len(exc.places)} place(s) look like a hidden name; nothing "
+                        "was written. Show every one to the user; only after they say these may stay, run export again "
+                        f"with --confirm {exc.code}"),
+                *[_result(SIMILAR_ID, CheckStatus.UNVERIFIED, f"'{word}' (like '{term}'): {around}")
+                  for word, term, around in exc.places]]
     except _Refused as exc:
         return [_result(EXPORT_ID, CheckStatus.FAILED, f"{exc}; nothing was written")]
     except ConfigError as exc:

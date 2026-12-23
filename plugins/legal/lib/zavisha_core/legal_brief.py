@@ -764,7 +764,7 @@ def _confidential(art: Artifact, root: Path, text: str) -> list[CheckResult]:
         listed = {t.term.casefold() for t in rows}
         said = "\n".join(t.replace_with for t in rows if t.decision == "replace")  # they reach the reader too
         found += [f"'{c.term}' is not on the list, so it has no decision"
-                  for c in candidates(root, f"{text}\n<!-- section: summary -->\n{said}")
+                  for c in [*candidates(root, text), *candidates(root, f"<!-- section: summary -->\n{said}")]
                   if c.term.casefold() not in listed]
     return _or_passed(TERMS_ID, [_result(TERMS_ID, CheckStatus.FAILED, m, path) for m in found],
                       "no term waits for a decision", path)

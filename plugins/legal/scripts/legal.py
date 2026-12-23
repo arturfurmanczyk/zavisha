@@ -6,7 +6,7 @@
 uv run --script legal.py <op> --slug S --data FILE.json [--root PATH]
 uv run --script legal.py status --slug S [--root PATH]
 uv run --script legal.py check --slug S [--root PATH]
-uv run --script legal.py export --slug S [--number N] [--overwrite] [--root PATH]
+uv run --script legal.py export --slug S [--number N] [--overwrite] [--confirm CODE] [--root PATH]
 
 `export` writes brief N (default: the newest) to exports/legal/ as a Word file, without the terms the user decided to
 replace. --overwrite only after the user agreed to replace the existing file.
@@ -184,13 +184,13 @@ def check(slug: str, root: Path) -> list[CheckResult]:
     return legal_checks.check_case(art, root, lang) + legal_checks.legal_rows(_row_targets(root), root)
 
 
-def export(slug: str, number: int | None, overwrite: bool, root: Path) -> list[CheckResult]:
+def export(slug: str, number: int | None, overwrite: bool, root: Path, confirm: str = "") -> list[CheckResult]:
     if number is None:
         path = _brief_path(slug, None, root)
         if path is None:
             return [_refused("there is no brief yet")]
         number = int(path.stem.rsplit("-", 1)[1])
-    return legal_export.export(root, slug, number, overwrite=overwrite)
+    return legal_export.export(root, slug, number, overwrite=overwrite, confirm=confirm)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -206,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
             sub.add_argument("--data", required=True, help="JSON file outside the project with the values")
         if name == "export":
             sub.add_argument("--number", type=int, default=None, help="number of the brief (default: the newest)")
+            sub.add_argument("--confirm", default="", help="code printed with the similar places the user accepted")
             sub.add_argument("--overwrite", action="store_true", help="replace the existing file; ask the user first")
         sub.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
@@ -218,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "check":
             results = check(args.slug, root)
         elif args.command == "export":
-            results = export(args.slug, args.number, args.overwrite, root)
+            results = export(args.slug, args.number, args.overwrite, root, args.confirm)
         elif args.command in BRIEF_OPERATIONS:
             lines, results = brief(args.command, args.slug, Path(args.data), root)
         else:

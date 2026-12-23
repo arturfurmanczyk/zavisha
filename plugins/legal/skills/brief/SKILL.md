@@ -104,6 +104,12 @@ one. Only then:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/legal.py" export --slug <slug> --number <N>
 ```
 
+Words of the finished file that look like a hidden name stop the export (`legal.similar-names`): show the user every
+place as printed, none left out, and ask, directly and in every `question_mode`, with the question tool: "these may
+stay" or "no, change the brief". Only after "may stay" run the same command again with `--confirm <code>`. Never confirm
+for the user, and never reuse a code: after any change the export lists the places again. To change a word, edit the
+brief or record it with `brief-decide`.
+
 Show the output unchanged. When the file exists, ask the user, and add `--overwrite` only when they agree. A brief that
 is not approved, or changed afterwards, gives a file marked as a draft. Ask the user to read the whole file before
 sending it. Without the `zavisha` plugin there is no approval: say so.

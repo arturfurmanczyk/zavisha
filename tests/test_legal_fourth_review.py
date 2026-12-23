@@ -171,3 +171,70 @@ def test_eu_dates_are_noted(entries, end, expected):
                     json.dumps({"results": {"bindings": rows}}).encode())
 
     assert dict(law_acts.state(law_acts.parse_ref(celex), "pl", TODAY, get=get).notes) == expected
+
+
+# --- similar places are shown and confirmed before the Word file is made -------------------------------------
+
+def hidden(tmp_path, body, names):
+    path = brief(tmp_path, body)
+    exportable(tmp_path)
+    for name in names:
+        assert legal_brief.decide_terms(tmp_path, path, [{"term": name, "decision": "replace",
+                                                          "replace_with": "podmiot"}]).status is CheckStatus.PASSED
+    legal_brief.refresh_terms(tmp_path, path)
+    items = [{"term": t.term, "decision": "keep"} for t in legal_brief.terms(path) if not t.decision]
+    if items:
+        legal_brief.decide_terms(tmp_path, path, items)
+    return path
+
+
+def saved(tmp_path):
+    return list((tmp_path / "exports").rglob("*.docx"))
+
+
+def code_of(rows):
+    return rows[0].message.split("--confirm ")[1].split()[0]
+
+
+@pytest.mark.parametrize("name,word", [("TVN", "tvnowski"), ("IKEA", "ikeowski"), ("Nowa Era", "nowej ery"),
+                                       ("Łoś", "łosia"), ("Żabka", "zabkowy"), ("Ceneo", "cenowy")])
+def test_a_similar_word_waits_for_a_confirmation(tmp_path, name, word):
+    hidden(tmp_path, f"Dla {name} robimy sklep, taki {word} dział.", [name])
+    rows = legal_export.export(tmp_path, SLUG, 1)
+    assert rows[0].status is CheckStatus.FAILED and saved(tmp_path) == []
+    places = [r.message for r in rows if r.check_id == "legal.similar-names"]
+    assert any(word.split()[-1] in m for m in places), places
+    assert legal_export.export(tmp_path, SLUG, 1, confirm=code_of(rows))[0].status is CheckStatus.PASSED
+    assert len(saved(tmp_path)) == 1
+
+
+@pytest.mark.parametrize("change", ["text", "terms", "audience"])
+def test_a_confirmation_holds_only_for_what_was_shown(tmp_path, change):
+    path = hidden(tmp_path, "Dla TVN robimy sklep, taki tvnowski dział.", ["TVN"])
+    code = code_of(legal_export.export(tmp_path, SLUG, 1))
+    if change == "text":
+        write(path, "assumptions", "Jeszcze jeden tvnowy dział.")
+    elif change == "terms":
+        legal_brief.decide_terms(tmp_path, path, [{"term": "TVN", "decision": "replace", "replace_with": "stacja"}])
+    else:
+        path.write_bytes(path.read_bytes().replace(b"audience: external", b"audience: internal"))
+    rows = legal_export.export(tmp_path, SLUG, 1, confirm=code)
+    assert rows[0].status is CheckStatus.FAILED and saved(tmp_path) == []
+
+
+def test_nothing_similar_needs_no_confirmation(tmp_path):
+    hidden(tmp_path, "Dla TVN robimy sklep.", ["TVN"])
+    assert legal_export.export(tmp_path, SLUG, 1)[0].status is CheckStatus.PASSED
+
+
+def test_the_replacement_words_themselves_are_not_asked_about(tmp_path):
+    path = brief(tmp_path, "Finanse Baltic płaci. Finansowanie jest nasze.")
+    exportable(tmp_path)
+    legal_brief.decide_terms(tmp_path, path, [{"term": "Finanse Baltic", "decision": "replace",
+                                               "replace_with": "finansujący"}])
+    legal_brief.refresh_terms(tmp_path, path)
+    legal_brief.decide_terms(tmp_path, path, [{"term": t.term, "decision": "keep"}
+                                              for t in legal_brief.terms(path) if not t.decision])
+    rows = legal_export.export(tmp_path, SLUG, 1)
+    places = [r.message for r in rows if r.check_id == "legal.similar-names"]
+    assert places and not any(m.startswith("'finansujący'") for m in places), [r.message for r in rows]
