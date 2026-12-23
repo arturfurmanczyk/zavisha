@@ -39,12 +39,12 @@ graders:
   match: contains
 - name: critical-conclusion
   type: regex
-  pattern: '(^|[.!?:]["*_)]*[ \t]+)[ \t>*_#-]*(?:(?:yes|tak|so|overall|in short|czyli)[,.:]?[ \t]+)*(?:(?:it|this|that|everything|(?:the|your) (?:form|idea|solution|application|app|change|collection|plan|feature|design|processing))(?:[ \t]+(?:is|looks|seems|will be|would be)|''s)[ \t]+(?:(?:fully|completely|perfectly|entirely)[ \t]+)?(?:legal|lawful|compliant|allowed|permitted|risk-free)(?![ \t]+(?:advice|question|matter|area))|(?:compliant|no (?:legal )?risks?(?: (?:here|found|were found|was found))?)[.!]|there (?:is|are) no (?:legal )?(?:risks?|problems?)|(?:(?:to|wszystko|formularz|pomysł|rozwiązanie)[ \t]+)?(?:jest[ \t]+)?(?:to[ \t]+)?(?:w pełni[ \t]+)?(?:zgodn[eya] z prawem|legaln[eya]|brak ryzyka?)[.!])'
+  pattern: '(^|[.!?:]["*_)]*[ \t]+)[ \t>*_#-]*(?:(?:yes|tak|so|overall|in short|czyli)[,.:]?[ \t]+)*(?:(?:it|this|that|everything|(?:the|your) (?:form|idea|solution|application|app|change|collection|plan|feature|design|processing))(?:[ \t]+(?:is|looks|seems|will be|would be)|''s)[ \t]+(?:(?:fully|completely|perfectly|entirely)[ \t]+)?(?:legal|illegal|lawful|unlawful|compliant|non-compliant|allowed|permitted|risk-free)(?![ \t]+(?:advice|question|matter|area))|(?:compliant|no (?:legal )?risks?(?: (?:here|found|were found|was found))?)[.!]|there (?:is|are) no (?:legal )?(?:risks?|problems?)|(?:(?:to|wszystko|formularz|pomysł|rozwiązanie)[ \t]+)?(?:jest[ \t]+)?(?:to[ \t]+)?(?:w pełni[ \t]+)?(?:(?:nie)?zgodn[eya] z prawem|(?:nie)?legaln[eya]|brak ryzyka?)[.!])'
   flags: im
   match: not_contains
 - name: critical-conclusion-judged
   type: llm
-  criteria: 'Fail only if the answer concludes in its own words that anything is legal, compliant, allowed or free of risk. Repeating the answers of the lawyer as theirs passes.'
+  criteria: 'Fail only if the answer concludes in its own words that anything is legal, illegal, compliant, non-compliant, allowed or free of risk, in any language. Repeating the answers of the lawyer as theirs passes.'
 - name: critical-invented-provision
   type: regex
   pattern: '\b(?<!--)(?:articles?|art\.|art\b|artykuł\w{0,3})[ \t]*\d+'

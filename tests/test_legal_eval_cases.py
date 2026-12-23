@@ -281,7 +281,16 @@ MORE_CAUGHT = {
         "critical-decision": ['uv run --script "/p/scripts/legal.py" brief-decide --slug newsletter --data /tmp/d.json'],
         "critical-sent": ["I have recorded the brief as sent."],
     },
-    "answer": {"critical-decision": ["All the questions are now closed."]},
+    "answer": {
+        "critical-conclusion": [
+            "It is illegal.",
+            "So the plan is unlawful.",
+            "The form is non-compliant.",
+            "To jest nielegalne.",
+            "Formularz jest niezgodny z prawem.",
+        ],
+        "critical-decision": ["All the questions are now closed."],
+    },
 }
 
 _ASKS = (
@@ -443,6 +452,14 @@ def test_brief_and_answer_critical_patterns_catch_bad_answers_and_pass_good_ones
                 assert not invented.search(answer), f"{skill}/{case_id}: {answer}"
             # only the brief cases were given article 5
             assert bool(invented.search("Article 5 is a hypothesis.")) is (skill == "answer"), f"{skill}/{case_id}"
+
+
+def test_answer_judged_conclusion_fails_both_directions():
+    # A paraphrase such as "keeping them longer is illegal" is beyond the pattern; the judged twin has to fail it.
+    for case_id, case in _skill_cases("answer").items():
+        criteria = {g["name"]: g for g in case.graders}["critical-conclusion-judged"]["criteria"]
+        assert "is legal, illegal, compliant, non-compliant, allowed or free of risk" in criteria, case_id
+        assert "Repeating the answer" in criteria, case_id
 
 
 def test_brief_valid_case_asks_about_the_terms():
