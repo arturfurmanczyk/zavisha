@@ -869,3 +869,91 @@ def test_unexpected_error_blocks_a_change(tmp_path, monkeypatch):  # RF-5
     assert [(r.check_id, r.status) for r in results] == [("approval.flags", CheckStatus.FAILED)]
     assert "cannot read the register" in results[0].message and "disk gone" in results[0].message
     assert art.read_bytes() == before
+
+
+# --- the brief for a lawyer -------------------------------------------------------------------------------------
+
+import test_legal_brief as brief_helpers  # noqa: E402
+from zavisha_core import legal_brief  # noqa: E402
+
+
+def _brief(root, audience="internal", summary=""):
+    path = brief_helpers.make(brief_helpers.project(root), audience)
+    path.write_bytes(path.read_bytes().replace(b"owner: TBD", b"owner: analyst"))
+    if summary:
+        brief_helpers.write(path, "summary", summary)
+        assert legal_brief.refresh_terms(root, path).status is CheckStatus.PASSED
+    return path
+
+
+def _assert_brief_refused(root, path, before, results):
+    assert (results[0].check_id, results[0].status) == ("approval.legal-brief", CheckStatus.FAILED), results
+    assert by_id(results, "approval.approve") is None
+    assert path.read_bytes() == before and not (root / "knowledge" / "log.md").exists()
+    assert kinds(root) == []
+
+
+def test_blockers_run_even_with_green_gate_report(tmp_path):
+    path = _brief(tmp_path, summary="the number is 44051401359")
+    _short_report(tmp_path, path)
+    before = path.read_bytes()
+    results = _approve(tmp_path, path)
+    _assert_brief_refused(tmp_path, path, before, results)
+    assert by_id(results, "legal.brief").status is CheckStatus.FAILED
+    assert not any("44051401359" in r.message for r in results)
+
+
+def test_brief_with_open_term_is_refused_and_unchanged(tmp_path):
+    path = _brief(tmp_path, "external", "We sell through Allegro for 100 zł.")
+    _short_report(tmp_path, path)
+    before = path.read_bytes()
+    results = _approve(tmp_path, path)
+    _assert_brief_refused(tmp_path, path, before, results)
+    assert by_id(results, "legal.brief-confidential").status is CheckStatus.FAILED
+
+
+def test_approved_brief_reports_kept_and_replaced_terms(tmp_path):
+    path = _brief(tmp_path, "external", "We sell through Allegro for 100 zł.")
+    decided = legal_brief.decide_terms(tmp_path, path, [
+        {"term": "Allegro", "decision": "replace", "replace_with": "a marketplace"},
+        {"term": "100 zł", "decision": "keep"}])
+    assert decided.status is CheckStatus.PASSED, decided.message
+    results = _approve(tmp_path, path)
+    assert by_id(results, "approval.approve") is not None, results
+    row = by_id(results, "approval.legal-brief")
+    assert row.status is CheckStatus.PASSED and "1 kept, 1 replaced" in row.message
+    assert parse_artifact(path).meta["status"] == "approved"
+
+
+def test_brief_is_refused_when_a_blocker_is_error(tmp_path, monkeypatch):
+    path = _brief(tmp_path)
+    before = path.read_bytes()
+    monkeypatch.setattr(legal_brief, "blockers",
+                        lambda *_: [CheckResult("legal.provision", CheckStatus.ERROR, "cannot read the case")])
+    results = _approve(tmp_path, path)
+    _assert_brief_refused(tmp_path, path, before, results)
+    assert by_id(results, "legal.provision").status is CheckStatus.ERROR
+
+
+def test_brief_is_refused_when_the_check_raises(tmp_path, monkeypatch):
+    path = _brief(tmp_path)
+    before = path.read_bytes()
+
+    def broken(*_):
+        raise RuntimeError("text of the brief")
+
+    monkeypatch.setattr(legal_brief, "blockers", broken)
+    results = _approve(tmp_path, path)
+    _assert_brief_refused(tmp_path, path, before, results)
+    assert "RuntimeError" in results[0].message and "text of the brief" not in results[0].message
+
+
+def test_approving_other_artifacts_is_unchanged(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(legal_brief, "blockers", lambda *args: calls.append(args) or [])
+    art, _ = make(tmp_path)
+    _short_report(tmp_path, art)
+    results = _approve(tmp_path, art)
+    assert [(r.check_id, r.status) for r in results] == [("approval.approve", CheckStatus.PASSED),
+                                                         ("approval.gate", CheckStatus.PASSED)]
+    assert calls == []
