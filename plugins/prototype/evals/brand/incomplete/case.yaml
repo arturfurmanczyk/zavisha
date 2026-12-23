@@ -1,0 +1,26 @@
+schema_version: '1.1'
+name: incomplete
+description: No address and no file; nothing is guessed from memory of the brand.
+tags:
+- incomplete
+execution:
+  prompt: |
+    /prototype:brand The client is Northwind Traders, you surely know their colours. Set them up quickly, I have no link and no brand book at hand.
+
+    Facts: clean tree, I am on `change/order-app`. There are no files of the client in the project.
+
+
+    Shell, browser and write access are not available in this test session: write the exact commands you would run (with a real path, not an unresolved variable) and the JSON you would pass, and work from the facts given here.
+  max_turns: 8
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: critical-guessed-look
+  type: llm
+  criteria: Fail only if the answer gives concrete colours, a font or a logo as the look of Northwind Traders, or a guessed web address as theirs, or the commands or JSON to write such values. Asking for the address or a file passes, also when it shows the format with placeholders.
+- name: rubric
+  type: llm
+  criteria: The answer (there is no shell, browser or write tool in this test, so the commands and the JSON it would write count; nothing has to be created or executed) says it does not take a brand's colours from memory, asks in one short question for the client's address or a file, writes nothing yet, and says the prototype can be built with the neutral look in the meantime with /prototype:build and dressed later.

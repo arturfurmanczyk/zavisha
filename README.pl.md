@@ -84,6 +84,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Przygotować Zavisha w projekcie | `/zavisha:init` |
 | Przyjąć zmianę i wybrać sposób pracy | `/zavisha:start` |
 | Sprawdzić ryzykowny pomysł jednorazowym prototypem | `/zavisha:prototype` |
+| Odczytać wygląd klienta z jego strony lub plików do prototypu | `/prototype:brand` |
 | Naszkicować ekran dla klienta jako makietę niskiej wierności | `/prototype:mockup` |
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
 | Pokazać prototyp w demo na tym komputerze albo opublikować go za hasłem i zdjąć | `/prototype:share` |

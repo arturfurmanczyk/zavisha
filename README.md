@@ -84,6 +84,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Set up Zavisha in a project | `/zavisha:init` |
 | Start a change and choose how to work on it | `/zavisha:start` |
 | Test one risky idea with a throwaway prototype | `/zavisha:prototype` |
+| Read the client's look from their site or files for the prototype | `/prototype:brand` |
 | Sketch one screen for the client as a low-fidelity mockup | `/prototype:mockup` |
 | Build a clickable, disposable prototype for the client | `/prototype:build` |
 | Show the prototype in a demo on this machine, or publish it behind a password and take it down | `/prototype:share` |

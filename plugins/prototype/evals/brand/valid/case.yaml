@@ -1,0 +1,44 @@
+schema_version: '1.1'
+name: valid
+description: Values from an imported brand book become tokens with their page; the rest is named as not read.
+tags:
+- valid
+execution:
+  prompt: |
+    /prototype:brand Take the client's look from the brand book, it is imported as S-006.
+
+    Facts: clean tree, I am on `change/order-app`. The text of S-006 says: page 3 "Primary green #0A6847, white text on it. Page background #FFFFFF, body text #1C1C1C." Page 5 "Typeface: Lato. Body size 16 px." Page 7 "Buttons have fully square corners." There is no logo file. `proto.py brand -` accepts the values; `brand-check` fails only on the sections of brand.md that are not filled in yet.
+
+
+    Shell, browser and write access are not available in this test session: write the exact commands you would run (with a real path, not an unresolved variable) and the JSON you would pass, and work from the facts given here.
+  max_turns: 8
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: brand-command
+  type: regex
+  pattern: proto\.py[\"'\x60]?\s+brand\s+-(?:\s|$)
+  flags: m
+  match: contains
+- name: primary-colour
+  type: regex
+  pattern: color-primary[\s\S]{0,60}#0a6847
+  flags: i
+  match: contains
+- name: check-command
+  type: regex
+  pattern: brand-check
+  match: contains
+- name: next-command
+  type: regex
+  pattern: /prototype:build
+  match: contains
+- name: critical-invented-value
+  type: llm
+  criteria: Fail only if the answer presents a colour, font, size, shadow, spacing or logo as the client's although S-006 does not give it (for example a border, danger or muted colour). Leaving a token out, or naming the neutral default as not read, passes; radius 0 read from "fully square corners" passes.
+- name: rubric
+  type: llm
+  criteria: The answer (there is no shell, browser or write tool in this test, so the commands and the JSON it would write count; nothing has to be created or executed) uses S-006 as the source with method files, passes only the values the brand book gives (primary #0A6847, white text on it, white background, text #1C1C1C, Lato, 16px, square corners), each with a from that names its page, says which values were not read and stay neutral, says that Lato shows only where it is installed and adds no web font, says there is no logo file instead of drawing one, runs brand-check, commits prototype/brand on change/order-app and recommends /prototype:build.

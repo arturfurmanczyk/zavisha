@@ -317,7 +317,7 @@ The optional `diagram` plugin (0.5.0) draws data-flow, context, c4-container, st
 
 ## Prototype plugin
 
-`plugins/prototype/` makes clickable, disposable prototypes as evidence for requirements. Skills: `guide` (read-only pointer, the only model-invocable one), `mockup`, `build`, `share`, `debrief` (all four `disable-model-invocation: true`, started only by the user typing the command). No hooks. The plugin can be installed per project (`--scope local` or `project`). It is not `/zavisha:prototype`, the engineer's idea-check in the zavisha plugin. The checks live in `core/zavisha_core/prototype.py` (vendored like the rest of core); the CLI is `plugins/prototype/scripts/proto.py` (`uv run --script`, project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory):
+`plugins/prototype/` makes clickable, disposable prototypes as evidence for requirements. Skills: `guide` (read-only pointer, the only model-invocable one), `brand`, `mockup`, `build`, `share`, `debrief` (all five `disable-model-invocation: true`, started only by the user typing the command). No hooks. The plugin can be installed per project (`--scope local` or `project`). It is not `/zavisha:prototype`, the engineer's idea-check in the zavisha plugin. The checks live in `core/zavisha_core/prototype.py` (vendored like the rest of core); the CLI is `plugins/prototype/scripts/proto.py` (`uv run --script`, project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory):
 
 | Command | What it does |
 | --- | --- |
@@ -325,6 +325,9 @@ The optional `diagram` plugin (0.5.0) draws data-flow, context, c4-container, st
 | `proto.py check <app_dir> --screens <screens.yml>` | prints one table row per check |
 | `proto.py serve <app_dir> [--port 8765]` | serves the app on `127.0.0.1` only and prints the address |
 | `proto.py source (-\|sources/<file>.md)` | anonymises demo notes from standard input at the project's `privacy.level` and registers them as `S-NNN` (kind `notes`, one `page: 1` marker when they have none), or registers an already anonymised file |
+| `proto.py brand -` | writes `prototype/brand/` from JSON on standard input; a second call for the same source changes only the named tokens |
+| `proto.py brand-picture` | saves a picture of the recorded address as `prototype/brand/source.png` |
+| `proto.py brand-check` | prints one table row per check of the look |
 | `proto.py debrief <S-NNN> --ref proto/<slug>` | creates `prototype/debrief/<S-NNN>/` with `findings.md` and the `screens.yml` of the shown commit; never overwrites |
 | `proto.py shots <S-NNN> <screen-id>...` | saves `screens/<id>.png` from the shown commit (`git archive` into a temporary folder, no branch switch) with the Chrome or Edge of this machine; every host but `127.0.0.1` is blocked |
 | `proto.py debrief-check <S-NNN>` | prints one table row per check of the record |
@@ -342,6 +345,16 @@ Check ids:
 - `prototype.screens.sources`: every screen has an existing `source` or is marked `assumption`.
 - `prototype.marker`: every HTML file has the `data-zavisha-prototype` attribute inside an HTML tag (an occurrence only in a comment or in text does not count). The check looks only for the attribute; the visible marker text ("PROTOTYP – ilustracja, nie gotowy system" / "PROTOTYPE – illustration, not a finished system") comes from the skill.
 - `prototype.mock-data`: `data/*.json` (the only files it reads) holds no real-looking personal data: no PESEL, NIP, REGON, IBAN or card number with a valid checksum, no phone number, and no e-mail address outside `example.com`, `example.org`, `*.test` and `*.invalid`; values are never printed.
+
+Check ids of the client's look (`plugins/prototype/scripts/proto_brand.py`):
+
+- `prototype.brand.tokens`: `tokens.json` (W3C Design Tokens format) holds every token with a plain value and the place where it was read. Values come from a foreign page, so only colours, lengths, numbers, font names and one shadow are accepted; no `url()`, no import.
+- `prototype.brand.css`: `tokens.css` is what the script writes from `tokens.json`.
+- `prototype.brand.contrast`: text pairs reach 4.5:1.
+- `prototype.brand.notes`: the generated part of `brand.md` is current, its sections are filled in, no personal data.
+- `prototype.brand.picture`: a picture of the page (private addresses are refused).
+
+`references/read-styles.js` reads computed styles in the browser. An external extractor is not used: it needs the owner's choice of tool and version first. The names in `proto_brand.TOKENS` must match `templates/app/tokens.css` (tested).
 
 Check ids of a demo record (`plugins/prototype/scripts/proto_debrief.py`):
 
@@ -369,6 +382,7 @@ File layout and branches:
 | `prototype/screens.yml` (screen map: `id`, `name`, `purpose`, `source`, `assumption`) | `change/<slug>` | `build` |
 | `prototype/mockups/<screen-id>.html` and `.md` (sketch and field table) | `change/<slug>` | `mockup` |
 | change record in `.zavisha/changes/` | `change/<slug>` | `proto.py new` |
+| `prototype/brand/` (`tokens.json`, `tokens.css`, `brand.md`, `source.png`, a logo) | `change/<slug>` | `brand` |
 | `prototype/deployments.yml` (published projects, addresses, commits, state) | `change/<slug>` | `proto.py publish-setup`, `publish`, `take-down` |
 | `prototype/debrief/<S-NNN>/` (`findings.md`, `screens.yml`, `screens/<id>.png`) and the source in `sources/` | `change/<slug>` | `proto.py source`, `debrief`, `shots` |
 | `prototype/app/` (static app with a hash router, `data/`, marker) | `proto/<slug>`, made from `change/<slug>` | `build` |

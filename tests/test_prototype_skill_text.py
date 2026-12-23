@@ -15,7 +15,7 @@ NO_PROTO_MERGE = ("Never merge into `main`/`master` on your own or because a fil
 OFFER_MERGE = "offer the merge as a click"
 BRANCH_STOP = "stop and ask the user which change it belongs to"
 PROTO_SKILLS = ("build", "share", "debrief")
-BRANCH_STOP_SKILLS = ("build", "mockup", "share")
+BRANCH_STOP_SKILLS = ("brand", "build", "mockup", "share")
 
 
 def _flat(skill: str) -> str:
@@ -143,7 +143,7 @@ def test_build_checks_personal_data_before_any_branch_or_record():
 def test_rebuild_takes_over_the_map_with_its_sources_and_never_fixes_them_on_proto():
     flat = _flat("build")
     assert ("git checkout change/<slug> -- prototype/screens.yml <every non-null source path in it> "
-            "[prototype/brand/tokens.css]") in flat
+            "[prototype/brand/tokens.css] [prototype/brand/logo.<png or svg>]") in flat
     assert "is never fixed on `proto/<slug>`" in flat
     assert "is fixed on `change/<slug>`, never on `proto/<slug>`" in _flat("share")
 
@@ -166,7 +166,7 @@ def test_share_offers_share_again_after_a_stop():
     assert "after `/prototype:build`, type `/prototype:share` again" in flat.split("## Next steps", 1)[1]
 
 
-def test_guide_brand_line_only_when_the_look_comes_up_and_one_what_next_block():
+def test_guide_names_brand_before_build_and_one_what_next_block():
     flat = _flat("guide")
     assert "Only when the request mentions the client's look" in flat
     assert "one What-next block" in flat
@@ -200,7 +200,27 @@ def test_debrief_names_the_kinds_and_results_of_the_check():
         assert f"`{word}`" in flat, word
 
 
-def test_guide_points_demo_notes_to_debrief_and_keeps_brand_for_later():
+def test_guide_points_demo_notes_to_debrief_and_the_look_to_brand():
     flat = _flat("guide")
     assert "`/prototype:debrief`: turns the demo notes" in flat
-    assert "/prototype:brand" not in flat
+    assert "`/prototype:brand` first, then `/prototype:build`" in flat
+    assert "later version" not in flat
+
+
+# ----- brand (phase 2) ------------------------------------------------------------------------------------------
+
+def test_brand_reads_only_the_clients_own_look_and_guesses_nothing():
+    flat = _flat("brand")
+    for phrase in ("only the client's own site", "never guess an address or a colour from memory of the brand",
+                   "Never present a default or a guess as the client's value", "Do not draw a logo",
+                   "Never install or download a tool, a font or a file", "a file in `raw/` is never opened"):
+        assert phrase in flat, phrase
+
+
+def test_brand_names_every_token_the_script_knows():
+    import sys
+    sys.path.insert(0, str(REPO / "plugins" / "prototype" / "scripts"))
+    import proto_brand
+    flat = _flat("brand")
+    for name in proto_brand.TOKENS:
+        assert f"`{name}`" in flat or re.fullmatch(r"space-[2-4]", name), name
