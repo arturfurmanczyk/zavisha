@@ -174,6 +174,18 @@ def test_ac2_bad_files(tmp_path: Path, text: str, check_id: str) -> None:
 
 
 # AC-2
+def test_ac2_header_only_table_lacking_a_column(tmp_path: Path) -> None:
+    text = "---\nartifact: estimate\n---\n<!-- section: coverage -->\n| Kind | Items |\n|--|--|\n"
+    result = load_estimate(_write(tmp_path, text))
+    assert isinstance(result, CheckResult)
+    assert result.check_id == "estimate.format"
+    assert "coverage" in result.message and "Reason" in result.message
+    assert result.location is not None and result.location.endswith(":5")
+    complete = load_estimate(_write(tmp_path, text.replace("| Items |", "| Items | Reason |")))
+    assert isinstance(complete, Estimate) and complete.coverage == []
+
+
+# AC-2
 def test_ac2_rounds(tmp_path: Path) -> None:
     assert round_of(Path("estimate-r2.md")) == 2
     assert round_of(Path("cost-case-r2.md")) == 2

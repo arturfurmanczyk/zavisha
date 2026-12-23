@@ -7,8 +7,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from .analysis_spec import ArtifactType
-from .artifact import Artifact, parse_artifact
-from .knowledge_checks import TableRow, table_rows
+from .artifact import SECTION_RE, Artifact, parse_artifact
+from .knowledge_checks import _SEPARATOR_CELL_RE, _body_start, _split_row, table_rows
+from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
 
 ESTIMATE_ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
@@ -229,9 +230,12 @@ def _records(path: Path, section: str, columns: tuple[str, ...],
              ids: tuple[str, ...] = ()) -> list[tuple[list[str], int]]:
     """Data rows of one section as (cells in the order of `columns`, line). Template rows are left out; `ids` names
     the columns, besides the first cell, where an id ending in `-NNN` marks such a row."""
+    # A table with no body rows gives no `table_rows`, so every header is checked on its own.
+    for header, line in _headers(path, section):
+        _positions(header, line, section, columns)
     records = []
     for row in table_rows(path, section):
-        positions = _positions(row, section, columns)
+        positions = _positions(row.header or [], row.line, section, columns)
         cells = [row.cells[i] if i < len(row.cells) else "" for i in positions]
         first = _bare(row.cells[0])
         marks = [first] + [_bare(cells[columns.index(name)]) for name in ids]
@@ -241,11 +245,37 @@ def _records(path: Path, section: str, columns: tuple[str, ...],
     return records
 
 
-def _positions(row: TableRow, section: str, columns: tuple[str, ...]) -> list[int]:
-    header = [_bare(h).lower() for h in row.header or []]
+def _headers(path: Path, section: str) -> list[tuple[list[str], int]]:
+    """(cells, line) of the header row of every table in one section, found the way `table_rows` finds tables."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    fence = FenceTracker()
+    headers: list[tuple[list[str], int]] = []
+    current: str | None = None
+    in_table = False
+    for idx in range(_body_start(lines), len(lines)):
+        text = lines[idx]
+        if fence.skip(text):
+            continue
+        marker = SECTION_RE.search(text)
+        if marker:
+            current = marker.group(1)
+        if not text.lstrip().startswith("|"):
+            in_table = False
+            continue
+        cells = _split_row(text)
+        if in_table or (cells and all(_SEPARATOR_CELL_RE.match(c) for c in cells if c)):
+            continue
+        in_table = True
+        if current == section:
+            headers.append((cells, idx + 1))
+    return headers
+
+
+def _positions(cells: list[str], line: int, section: str, columns: tuple[str, ...]) -> list[int]:
+    header = [_bare(h).lower() for h in cells]
     for name in columns:
         if name.lower() not in header:
-            raise _MissingColumn(section, name, row.line)
+            raise _MissingColumn(section, name, line)
     return [header.index(name.lower()) for name in columns]
 
 
