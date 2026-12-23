@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 
 from .law_acts import ActText, LawError
-from .quotes import _INDEX_RE
+from .quotes import mask_non_marks
 from .web_text import neutralise
 
 CHECK_ID = "law.article"
@@ -258,7 +258,7 @@ def open_marks(rows: list[str]) -> list[str]:
     opened: list[tuple[str, int]] = []
     pairs: list[tuple[int, int, str]] = []
     for index, row in enumerate(rows):
-        for mark in re.findall(r"[\[\]<>]", _INDEX_RE.sub(" ", row)):
+        for mark in re.findall(r"[\[\]<>]", mask_non_marks(row)):
             if mark in "[<":
                 opened.append((mark, index))
                 continue
@@ -272,6 +272,11 @@ def open_marks(rows: list[str]) -> list[str]:
         for index in range(first + 1, last + 1):
             before[index] += mark
     return before
+
+
+def head_marks(before: str) -> str:
+    """The marks standing before `Art.` on a heading row; the article text is cut after them."""
+    return "".join(c for c in mask_non_marks(before) if c in "[<")
 
 
 def _pl_places(data: bytes) -> list[_Place]:
@@ -303,8 +308,9 @@ def _pl_places(data: bytes) -> list[_Place]:
         end = next(e for e in ends if e > index)
         text = " ".join(row.text for row in rows[index:end])[head.start("art"):]
         problem = _pl_problem(head, rows[index:end], text, depths[end])
-        if marks[index]:
-            text = f"{marks[index]} {text}"  # so that a reader and the quote check see the mark
+        opened = marks[index] + head_marks(rows[index].text[:head.start("art")])
+        if opened:
+            text = f"{opened} {text}"  # so that a reader and the quote check see the mark
         places.append(_Place(first, last, True, text, problem))
     return places
 

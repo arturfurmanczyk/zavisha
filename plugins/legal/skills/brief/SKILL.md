@@ -79,8 +79,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/legal.py" brief-terms --slug <slu
 ```
 
 Show the list to the user and ask, directly and in every `question_mode`, which terms to keep and which to replace
-with what description. Rows of kind `opener` are single words whose capital may only open a sentence: show them
-together, say that most are ordinary words, and let the user answer once which of them are names; record all of them. An external brief needs a decision in every row. Never decide for the user. Record with
+with what description. Rows of kind `opener` are words (or a run beginning with such a word) whose capital may only
+open a sentence: show them together, point out any that looks like a name, and let the user answer once which of them
+are names. "keep" covers only the term named, so give one item for every row the user keeps, other forms included. An external brief needs a decision in every row. Never decide for the user. Record with
 `{"terms": [{"term": "...", "decision": "replace", "replace_with": "..."}]}` (`decision` is `keep` or `replace`):
 
 ```

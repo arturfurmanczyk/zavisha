@@ -113,7 +113,7 @@ def test_refresh_keeps_decisions_and_adds_new_terms(tmp_path):
     write(path, "what-we-build", "The offers in Allegrze cost 100 zł.")
     legal_brief.refresh_terms(tmp_path, path)
     found = {t.term: t.decision for t in legal_brief.terms(path)}
-    assert found == {"Allegro": "keep", "Allegrze": "keep", "100 zł": ""}
+    assert found == {"Allegro": "keep", "Allegrze": "", "100 zł": ""}  # "keep" is never taken over
 
 
 def test_term_inside_a_law_quote_cannot_be_replaced(tmp_path):

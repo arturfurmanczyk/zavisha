@@ -44,11 +44,20 @@ _INDEX_RE = re.compile(r"\[[0-9]+[a-z]{0,3}\]")  # `22[1]`: an article number, n
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
+# `< 600 mm` is "less than", not a mark; a mark before a number is followed by `2)` or `2a.`
+_COMPARE_RE = re.compile(r"[<>](?=\s*\d+(?:[ ,]\d+)*(?![\d]|[a-z]{0,3}[.)]))")
+
+
+def mask_non_marks(text: str) -> str:
+    """`text` with index brackets and comparison signs blanked, the length unchanged."""
+    return _COMPARE_RE.sub(" ", _INDEX_RE.sub(lambda m: " " * len(m.group()), text))
+
+
 def unmarked_parts(text: str) -> list[str]:
     """The pieces of a Polish unified text outside `[...]` (outgoing wording) and `<...>` (wording not yet in
     force). A mark without its pair runs to the start or the end of `text`."""
     text = _COMMENT_RE.sub(" ", text)
-    masked = _INDEX_RE.sub(lambda m: " " * len(m.group()), text)
+    masked = mask_non_marks(text)
     spans, opened = [], []
     for match in re.finditer(r"[\[\]<>]", masked):
         if match.group() in "[<":

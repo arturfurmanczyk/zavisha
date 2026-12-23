@@ -293,3 +293,49 @@ def test_eu_base_act_stands_in_only_for_an_unamended_one(tmp_path, amending, cor
         return
     found = law_acts.text(tmp_path, ref, "pl", NOW, get=get)
     assert found.state.version == celex and found.state.uncorrected is corrections
+
+
+# --- third round of the review --------------------------------------------------------------------------------
+
+def test_comparison_signs_are_no_marks():
+    rows = ["<Chapter 2", "width < 600 mm and power > 50 kW", "Art. 7 >", "Art. 8."]
+    assert law_text.open_marks(rows) == ["", "<", "<", ""]
+    assert law_text.open_marks(["a < 600 mm", "Art. 6.", "> 50 kW"]) == ["", "", ""]
+    assert law_text.open_marks(["<2) point", "< 2a. unit", "text> >", "end"]) == ["", "<", "<<", ""]
+    assert "".join(quotes.unmarked_parts("width < 600 mm stays")) == "width < 600 mm stays"
+
+
+def test_mark_on_the_heading_row_reaches_the_first_article(tmp_path):
+    assert law_text.head_marks("[") == "[" and law_text.head_marks("22[1] < ") == "<"
+
+
+def test_keep_covers_only_the_term_named(tmp_path):
+    path = make(project(tmp_path), "external")
+    write(path, "summary", "Kasa jest w sklepie. Zamówienia przyjmuje KasaPro.")
+    legal_brief.refresh_terms(tmp_path, path)
+    legal_brief.decide_terms(tmp_path, path, [{"term": "KasaPro", "decision": "replace", "replace_with": "the till"}])
+    legal_brief.decide_terms(tmp_path, path, [{"term": "Kasa", "decision": "keep"},
+                                              {"term": "Zamówienia", "decision": "keep"}])
+    rows = {t.term: t.decision for t in legal_brief.terms(path)}
+    assert rows["KasaPro"] == "replace" and rows["Kasa"] == "keep"
+
+
+def test_new_term_does_not_inherit_a_keep(tmp_path):
+    path = make(project(tmp_path), "external")
+    write(path, "summary", "Kasa jest w sklepie.")
+    legal_brief.refresh_terms(tmp_path, path)
+    legal_brief.decide_terms(tmp_path, path, [{"term": "Kasa", "decision": "keep"}])
+    write(path, "what-we-build", "Obsługuje to KasaPro.")
+    legal_brief.refresh_terms(tmp_path, path)
+    assert {t.term: t.decision for t in legal_brief.terms(path)}["KasaPro"] == ""
+
+
+def test_plain_openers_only(tmp_path):
+    path = make(project(tmp_path), "external")
+    write(path, "summary", "KasaPro działa. PKO obsługuje.")
+    kinds = {t.term: t.kind for t in legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))}
+    assert kinds == {"KasaPro": "name", "PKO": "name"}
+
+
+def test_names_with_a_lower_case_prefix_are_listed(tmp_path):
+    assert {"e-Podróżnik", "x-Kom", "7-Eleven"} <= listed(tmp_path, "Sprzedaje e-Podróżnik, x-Kom i 7-Eleven.")

@@ -195,8 +195,9 @@ def similar_forms(term: str, text: str) -> list[str]:
     return list(found.values())
 
 
-# a capital or a digit inside a word: eMAG, mBank, 4F
-_ODD_RE = re.compile(r"(?<![\w-])(?:[a-ząćęłńóśźż]+[A-ZĄĆĘŁŃÓŚŹŻ]\w*|\d+[A-Z][A-Za-z]*)(?![\w-])")
+# a capital or a digit inside a word: eMAG, mBank, 4F, e-Podróżnik, 7-Eleven
+_ODD_RE = re.compile(r"(?<![\w-])(?:[a-ząćęłńóśźż]+[A-ZĄĆĘŁŃÓŚŹŻ]\w*|\d+[A-Z][A-Za-z]*"
+                     r"|(?:[a-ząćęłńóśźż]|\d)+-[A-ZĄĆĘŁŃÓŚŹŻ]\w*)(?![\w-])")
 
 
 def _capitalized(segment: str) -> list[tuple[str, str]]:
@@ -228,7 +229,9 @@ def _capitalized(segment: str) -> list[tuple[str, str]]:
                 add(run[1:], "name")
                 add(run, "opener")  # "May Consulting", "IT Solutions"
         else:
-            add(run, "opener" if opens and len(run) == 1 else "name")
+            word = run[0].group(0)
+            plain = word[1:] == word[1:].lower() and not any(c.isdigit() for c in word)
+            add(run, "opener" if opens and len(run) == 1 and plain else "name")
     found += [(m.group(0), "name") for m in _ODD_RE.finditer(segment)]
     return found
 
@@ -432,7 +435,8 @@ def refresh_terms(root: Path, brief: Path) -> CheckResult:
                 continue
             known.add(term.term.casefold())
             new = replace(term, decision=default)
-            decided = next((t for t in rows if t.decision and _same_group(t.term, term.term)), None)
+            # only a replacement is taken over: "keep" is a word of the user about one term
+            decided = next((t for t in rows if t.decision == "replace" and _same_group(t.term, term.term)), None)
             if decided:
                 new = replace(term, decision=decided.decision, replace_with=decided.replace_with)
                 if new.decision == "replace" and _replacement_problem(new, rows, quotes):
@@ -448,8 +452,9 @@ def refresh_terms(root: Path, brief: Path) -> CheckResult:
 
 
 def decide_terms(root: Path, brief: Path, rows: list[dict]) -> CheckResult:
-    """Record decisions: {term, decision, replace_with?, kind?}. A decision covers every form of the term unless a
-    form has its own item. A term that is not on the list is added."""
+    """Record decisions: {term, decision, replace_with?, kind?}. A replacement covers every form of the term unless a
+    form has its own item or its own other description; "keep" covers only the term named, so that it never
+    decides about another name. A term that is not on the list is added."""
     root, brief = Path(root), Path(brief)
 
     def work() -> str:
@@ -478,9 +483,11 @@ def decide_terms(root: Path, brief: Path, rows: list[dict]) -> CheckResult:
             if decision == "replace":  # word forms of a listed opener are not on the list yet
                 listed += [Term(f, "name", "", "") for f in similar_forms(name, "\n".join(_segments(text)))
                            if not any(t.term.casefold() == f.casefold() for t in listed)]
+            before = next((t.replace_with for t in listed if t.term.casefold() == name.casefold()), "")
             for i, t in enumerate(listed):
                 own = t.term.casefold() == name.casefold()
-                if own or (t.term.casefold() not in explicit and _same_group(name, t.term)):
+                if own or (decision == "replace" and t.term.casefold() not in explicit and _same_group(name, t.term)
+                           and (t.decision != "replace" or t.replace_with == before)):
                     listed[i] = replace(t, decision=decision, replace_with=replacement)
                     changed.append(t.term.casefold())
         for t in listed:
