@@ -98,7 +98,7 @@ def test_internal_defaults_to_keep(tmp_path):
     path = make(project(tmp_path))
     write(path, "summary", "We sell through Allegro.")
     legal_brief.refresh_terms(tmp_path, path)
-    assert [(t.term, t.decision) for t in legal_brief.terms(path)] == [("Allegro", "keep")]
+    assert [(t.term, t.decision) for t in legal_brief.terms(path)] == [("Allegro", "keep-internal")]
 
 
 def test_similar_forms_finds_polish_inflection():

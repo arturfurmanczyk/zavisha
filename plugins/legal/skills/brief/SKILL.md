@@ -78,6 +78,11 @@ With `{}`, or `{"brief": "<slug>-N"}`:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/legal.py" brief-terms --slug <slug> --data <file.json>
 ```
 
+The list cannot find a name written only in small letters. First ask the user which company and product names the
+brief holds, and record each one they name with `brief-decide` (it adds a term that is not on the list). "keep" given
+for an internal brief does not count for an outside one. Before the user sends the Word file, tell them to read all of
+it: the list is a help, not a guarantee.
+
 Show the list to the user and ask, directly and in every `question_mode`, which terms to keep and which to replace
 with what description. Rows of kind `opener` are words (or a run beginning with such a word) whose capital may only
 open a sentence: show them together, point out any that looks like a name, and let the user answer once which of them

@@ -7,9 +7,11 @@ brief must pass before it leaves the company. No network; no message here holds 
 from __future__ import annotations
 
 import hashlib
+import html
 import math
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -24,7 +26,8 @@ from .quotes import normalize_quote
 from .results import CheckResult, CheckStatus
 
 AUDIENCES = ("internal", "external")
-DECISIONS = ("", "keep", "replace")
+# keep-internal: kept for a reader inside the company only; it is no decision for an outside one
+DECISIONS = ("", "keep", "keep-internal", "replace")
 # opener: a single word whose capital may only open a sentence; the user settles these as one group
 KINDS = ("amount", "address", "system", "party", "name", "other", "opener")
 BRIEF_ID = "legal.brief"
@@ -62,7 +65,23 @@ _AREA_PL = {"personal-data": "dane osobowe", "ai": "sztuczna inteligencja", "con
             "cybersecurity": "cyberbezpieczeństwo"}
 _RESULT_PL = {"not-checked": "nie sprawdzono", "cannot-tell": "nie da się ocenić"}
 
-_WORD_RE = re.compile(r"[^\W\d_]+(?:[-'’&][^\W\d_]+)*")
+# one definition of a word, digits included, for the list, the forms and the checks
+_WORD_RE = re.compile(r"[^\W_]+(?:[-'’&][^\W_]+)*")
+_CODE_OR_COMMENT_RE = re.compile(r"(```.*?```|`[^`\n]*`)|<!--.*?-->", re.DOTALL)
+_DASH_RE = re.compile(r"(?<=\w)[\u2010\u2011\u2012\u2013](?=\w)")
+_SPLIT_WORD_RE = re.compile(r"\S*[^\W_]\*+[^\W_]\S*")  # `**Al**legro`: markup inside a word
+
+
+def plain(text: str) -> str:
+    """`text` as the reader of the Word file sees its words: composed characters, no invisible ones, entities of
+    letters resolved, no markup or odd dash inside a word."""
+    def entity(m: re.Match) -> str:
+        char = html.unescape(m.group(0))
+        return char if len(char) == 1 and (char.isalnum() or char.isspace() or char in pii.IGNORABLE) else m.group(0)
+
+    text = unicodedata.normalize("NFC", re.sub(r"&#?\w+;", entity, text))
+    text = "".join(c for c in text if c not in pii.IGNORABLE)
+    return _SPLIT_WORD_RE.sub(lambda m: m.group(0).replace("*", ""), _DASH_RE.sub("-", text))
 _NUMBER = r"\d+(?:[ \u00a0\u202f.,]\d{3})*(?:[.,]\d{1,2})?"
 _CURRENCY = r"(?:zł(?:otych|ote|oty)?|PLN|EUR|USD|GBP|CHF|euro|€|\$|£)"
 _AMOUNT_RE = re.compile(
@@ -71,7 +90,7 @@ _AMOUNT_RE = re.compile(
     rf"|(?:PLN|EUR|USD|GBP|CHF|€|\$|£)[ \u00a0]?{_NUMBER}(?!\w))")
 _ADDRESS_RES = (
     re.compile(r"https?://[^\s|\"„”<>()]+"),
-    re.compile(r"(?<![\w@./-])(?:[\w-]+\.)+(?:pl|com|eu|org|net|io|gov|info|biz|de|uk|ai|app|dev)(?![\w-])"
+    re.compile(r"(?<![\w@./-])(?:[\w-]+\.)+(?:pl|com|eu|org|net|io|gov|info|biz|de|uk|ai|app|dev|shop|store|cloud|online|tech|site|co)(?![\w-])"
                r"(?:/[^\s|\"„”<>()]*)?"),
     re.compile(r"(?<!\w)(?:ul|al|pl|os)\.[ \u00a0]*[^\W\d_]+(?:[ -][^\W\d_]+)*[ \u00a0]+\d+\w?(?:/\d+)?"),
 )
@@ -103,8 +122,8 @@ def _disclaimers() -> set[str]:
 def _lines_of(text: str, headings: bool = False):
     """(section, line) of the body: without frontmatter, comments, the `confidential` section and, unless
     `headings`, the headings."""
-    body = _COMMENT_RE.sub(lambda m: m.group(0) if SECTION_RE.fullmatch(m.group(0)) else " ",
-                           _FRONT_RE.sub("", text))
+    body = _CODE_OR_COMMENT_RE.sub(  # a comment inside code is text the reader gets
+        lambda m: m.group(0) if m.group(1) or SECTION_RE.fullmatch(m.group(0)) else " ", _FRONT_RE.sub("", text))
     section = None
     for line in body.split("\n"):
         line = line.rstrip("\r")
@@ -142,7 +161,7 @@ def _segments(text: str) -> list[str]:
     header: list[str] | None = None
     fixed = _disclaimers()
     own = _template_headings()
-    for _, line in _lines_of(text, headings=True):
+    for section, line in _lines_of(text, headings=True):
         if line.startswith("#"):
             header = None
             if line.strip() not in own:
@@ -154,7 +173,8 @@ def _segments(text: str) -> list[str]:
                 header = [c.lower() for c in cells]
                 out += [c for c in cells if c.lower() not in _KNOWN_COLUMNS]
             elif not all(re.fullmatch(r":?-+:?", c) for c in cells if c):
-                out += [c for i, c in enumerate(cells) if i >= len(header) or not _skipped(header[i], cells, header)]
+                out += [c for i, c in enumerate(cells)  # only the script's own table holds acts' words
+                        if i >= len(header) or section != "questions" or not _skipped(header[i], cells, header)]
             continue
         header = None
         if line.strip() and line.strip() not in fixed:
@@ -182,7 +202,12 @@ def similar_forms(term: str, text: str) -> list[str]:
     found: dict[str, str] = {}
 
     def like(word: str, other: str) -> bool:
-        return word == other or len(os.path.commonprefix([word, other])) >= max(4, math.ceil(len(word) * 2 / 3))
+        common = len(os.path.commonprefix([word, other]))
+        if word == other or common >= max(4, math.ceil(len(word) * 2 / 3)):
+            return True
+        # short Polish names change their end: Żabka/żabce, IKEA/Ikei
+        cut = 2 if word.endswith(("ka", "ki", "kę", "ką", "ko", "ga", "gi", "ek")) else 1 if word[-1] in "aeiouyąę" else 0
+        return bool(cut) and len(word) >= 4 and common >= max(3, len(word) - cut) and len(other) <= len(word) + 2
 
     for i in range(len(tokens) - len(words) + 1):
         window = tokens[i:i + len(words)]
@@ -195,18 +220,19 @@ def similar_forms(term: str, text: str) -> list[str]:
     return list(found.values())
 
 
-# a capital or a digit inside a word: eMAG, mBank, 4F, e-Podróżnik, 7-Eleven
-_ODD_RE = re.compile(r"(?<![\w-])(?:[a-ząćęłńóśźż]+[A-ZĄĆĘŁŃÓŚŹŻ]\w*|\d+[A-Z][A-Za-z]*"
-                     r"|(?:[a-ząćęłńóśźż]|\d)+-[A-ZĄĆĘŁŃÓŚŹŻ]\w*)(?![\w-])")
+def _name_like(word: str) -> bool:
+    """A capital anywhere (Allegro, eMAG, x-Kom, P4) or digits after letters (allegro24, web2print)."""
+    return any(c.isalpha() for c in word) and (any(c.isupper() for c in word)
+                                              or re.search(r"[^\W\d_]\d", word) is not None)
 
 
 def _capitalized(segment: str) -> list[tuple[str, str]]:
-    """(term, kind) of words and runs of words with a capital letter. A sentence, cell or bullet opener is left out
-    only when it is a common word; otherwise it is listed, as `opener` when it stands alone."""
+    """(term, kind) of words and runs of words that look like names, and of each word of a run. A common word that
+    opens a sentence, cell or bullet is left out; another single opener is listed as `opener`."""
     runs: list[list[re.Match]] = []
     previous = None
     for m in _WORD_RE.finditer(segment):
-        if not m.group(0)[0].isupper():
+        if not _name_like(m.group(0)):
             previous = None
             continue
         if previous is not None and not segment[previous.end():m.start()].strip(" \u00a0&"):
@@ -216,23 +242,29 @@ def _capitalized(segment: str) -> list[tuple[str, str]]:
         previous = m
     found = []
 
+    def common(m: re.Match) -> bool:
+        return m.group(0).casefold() in _COMMON
+
     def add(run: list[re.Match], kind: str) -> None:
         term = segment[run[0].start():run[-1].end()]
-        if len(term) > 1:
+        if len(term) > 1 or term == "X":  # a lone letter is a variant or a list mark, except the company X
             found.append((term, kind))
 
     for run in runs:
         before = segment[:run[0].start()].rstrip(" \t\u00a0*_`\"'„“”«(")
         opens = not before or before[-1] in ".!?…"
-        if opens and run[0].group(0).casefold() in _COMMON:
+        if opens and common(run[0]):
             if len(run) > 1:
                 add(run[1:], "name")
                 add(run, "opener")  # "May Consulting", "IT Solutions"
         else:
             word = run[0].group(0)
-            plain = word[1:] == word[1:].lower() and not any(c.isdigit() for c in word)
-            add(run, "opener" if opens and len(run) == 1 and plain else "name")
-    found += [(m.group(0), "name") for m in _ODD_RE.finditer(segment)]
+            plain_word = word[1:] == word[1:].lower() and not any(c.isdigit() for c in word)
+            add(run, "opener" if opens and len(run) == 1 and plain_word else "name")
+        if len(run) > 1:  # the name may be one word of the run: "Klient Allegro"
+            for m in run:
+                if not common(m):
+                    add([m], "name")
     return found
 
 
@@ -267,7 +299,7 @@ def candidates(root: Path, text: str) -> list[Term]:
     root = Path(root)
     dictionary = load_config(root).privacy_dictionary
     allowed = {normalize_term(t) for t in dictionary["allow_terms"]}
-    segments = _segments(text)
+    segments = _segments(plain(text))
     for act in _acts(root):
         segments = [s.replace(act, " , ") for s in segments]
     joined = "\n".join(segments)
@@ -424,7 +456,7 @@ def refresh_terms(root: Path, brief: Path) -> CheckResult:
         known = {t.term.casefold() for t in rows}
         joined = "\n".join(_segments(text))
         quotes = _quotes(text)
-        default = "keep" if _audience(art) == "internal" else ""
+        default = "keep-internal" if _audience(art) == "internal" else ""
         found = candidates(root, text)
         for base in [*rows, *found]:
             if base.kind in _FORM_KINDS:
@@ -470,7 +502,9 @@ def decide_terms(root: Path, brief: Path, rows: list[dict]) -> CheckResult:
         for item in rows:
             name = legal_case._clean(item["term"])
             decision = item.get("decision", "") or ("keep" if _audience(art) == "internal" else "")
-            if decision not in ("keep", "replace"):
+            if decision in ("keep", "keep-internal"):
+                decision = "keep-internal" if _audience(art) == "internal" else "keep"
+            elif decision != "replace":
                 raise _Refused(f"'{name}': decision must be keep or replace")
             replacement = legal_case._clean(item.get("replace_with", "")) if decision == "replace" else ""
             if not any(t.term.casefold() == name.casefold() for t in listed):
@@ -604,12 +638,6 @@ def create(root: Path, slug: str, audience: str, now: date,
             if rebuild:
                 if last not in files or files[last].stem in sent:
                     return refused("there is no brief that can be rebuilt")
-                old = parse_artifact(files[last])
-                if audience == "external" and (isinstance(old, CheckResult) or _audience(old) != "external"):
-                    # "keep" was the default for a reader inside the company, not a decision of the user
-                    lines = chain._lines(files[last])
-                    _write_terms(files[last], lines, [t if t.decision == "replace" else replace(t, decision="")
-                                                      for t in _term_rows(lines, files[last])])
                 chain._atomic_write(files[last], _set_meta(chain._read(files[last]), {"audience": audience}))
                 _fill(files[last], case, root, [*legal_case.AREAS, *(a["id"] for a in config.legal_extra_areas)],
                       config.language, rebuild=True)
@@ -726,7 +754,7 @@ def _confidential(art: Artifact, root: Path, text: str) -> list[CheckResult]:
     for t in rows:
         if t.decision not in DECISIONS:
             found.append(f"'{t.term}': decision must be keep or replace")
-        elif external and not t.decision:
+        elif external and t.decision in ("", "keep-internal"):
             found.append(f"'{t.term}' has no decision")
         elif t.decision == "replace":
             problem = _replacement_problem(t, rows, quotes)
@@ -734,7 +762,9 @@ def _confidential(art: Artifact, root: Path, text: str) -> list[CheckResult]:
                 found.append(problem)
     if external:
         listed = {t.term.casefold() for t in rows}
-        found += [f"'{c.term}' is not on the list, so it has no decision" for c in candidates(root, text)
+        said = "\n".join(t.replace_with for t in rows if t.decision == "replace")  # they reach the reader too
+        found += [f"'{c.term}' is not on the list, so it has no decision"
+                  for c in candidates(root, f"{text}\n<!-- section: summary -->\n{said}")
                   if c.term.casefold() not in listed]
     return _or_passed(TERMS_ID, [_result(TERMS_ID, CheckStatus.FAILED, m, path) for m in found],
                       "no term waits for a decision", path)

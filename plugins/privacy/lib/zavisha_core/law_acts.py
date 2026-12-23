@@ -74,6 +74,8 @@ class ActState:
     text_url: str
     upcoming: tuple[Upcoming, ...]
     uncorrected: bool = False  # the base act stands in and has corrections this text lacks
+    notes: tuple[tuple[str, str], ...] = ()  # (kind, detail): why the text may not be the law of today
+    amended: tuple[Upcoming, ...] = ()  # amendments already in force
 
 
 @dataclass(frozen=True)
@@ -193,24 +195,50 @@ def _pl_text_url(ref: ActRef, data: dict, amendments: list) -> str:
     return ""
 
 
+_PL_MONTHS = ("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września",
+              "października", "listopada", "grudnia")
+_PL_DAY_RE = re.compile(rf"(\d{{1,2}})\s+({'|'.join(_PL_MONTHS)})\s+(\d{{4}})")
+_BASE_ACT, _LATER = "Tekst jednolity dla aktu", "Nowelizacje po tekście jednolitym"
+
+
+def _staged(comments, today: date) -> bool:
+    """The record says in words that a part enters into force after `today`."""
+    return any(_later(f"{y}-{_PL_MONTHS.index(m) + 1:02}-{int(d):02}", today)
+               for d, m, y in _PL_DAY_RE.findall(str(comments or "")))
+
+
 def _pl_state(ref: ActRef, today: date, get) -> ActState:
     data = _pl_data(ref, get)
     version = data.get("changeDate")
     references = data.get("references") or {}
     if not isinstance(version, str) or not version or not isinstance(references, dict):
         raise _unreadable()
-    amendments = [a for a in references.get(_AMENDING) or [] if isinstance(a, dict)]
-    upcoming = []
+    lists = [references.get(_AMENDING), references.get(_LATER)]
+    for base in references.get(_BASE_ACT) or []:  # an announcement of a consolidated text: its act is amended on
+        value = base.get("id") if isinstance(base, dict) else None
+        if isinstance(value, str) and _PL_RE.fullmatch(value):
+            lists.append((_pl_data(ActRef("pl", value), get).get("references") or {}).get(_AMENDING))
+    amendments = [a for entries in lists for a in entries or [] if isinstance(a, dict)]
+    found = set()
     for entry in amendments:
-        if _later(entry.get("date"), today):
-            act = entry.get("id") or (entry.get("act") or {}).get("ELI") or ""
-            upcoming.append(Upcoming(str(act), str(entry["date"])[:10]))
+        act = entry.get("id") or (entry.get("act") or {}).get("ELI") or ""
+        day = str(entry.get("date") or "")[:10]
+        if day:
+            found.add(Upcoming(str(act), day))
+    upcoming = [u for u in found if _later(u.date, today)]
+    amended = [u for u in found if not _later(u.date, today)]
+    notes = []
+    if _later(data.get("entryIntoForce"), today):
+        notes.append(("applies-from", str(data["entryIntoForce"])[:10]))
+    if _staged(data.get("comments"), today):
+        notes.append(("staged", " ".join(str(data["comments"]).split())[:600]))
     in_force = data.get("inForce") == "IN_FORCE"
     text_url = _pl_text_url(ref, data, amendments)
     if in_force and not text_url:
         raise _no_current_text()
+    order = lambda u: (u.date, u.act)  # noqa: E731
     return ActState(ref, str(data.get("title") or ""), in_force, version, text_url,
-                    tuple(sorted(upcoming, key=lambda u: (u.date, u.act))))
+                    tuple(sorted(upcoming, key=order)), notes=tuple(notes), amended=tuple(sorted(amended, key=order)))
 
 
 def _no_current_text() -> LawError:
@@ -227,12 +255,13 @@ def _eu_query(celex: str, language: str) -> str:
     number = f'"{celex}"^^<{_XSD_STRING}>'
     return (
         "PREFIX cdm:<http://publications.europa.eu/ontology/cdm#> "
-        "SELECT ?celex ?force ?end ?title WHERE{"
+        "SELECT ?celex ?force ?end ?start ?title WHERE{"
         f"{{?w cdm:resource_legal_id_celex {number}}}UNION"
         f"{{?b cdm:resource_legal_id_celex {number}.?w cdm:act_consolidated_consolidates_resource_legal ?b}}"
         "?w cdm:resource_legal_id_celex ?celex."
         "OPTIONAL{?w cdm:resource_legal_in-force ?force}"
         "OPTIONAL{?w cdm:resource_legal_date_end-of-validity ?end}"
+        "OPTIONAL{?w cdm:resource_legal_date_entry-into-force ?start}"
         "OPTIONAL{?e cdm:expression_belongs_to_work ?w;cdm:expression_uses_language "
         f"<http://publications.europa.eu/resource/authority/language/{language.upper()}>;"
         "cdm:expression_title ?title}}"
@@ -274,7 +303,15 @@ def _eu_state(ref: ActRef, lang: str, today: date, get) -> ActState:
     version = max(past)[1] if past else ref.value
     upcoming = tuple(Upcoming(act, day) for act, day in sorted(future.items(), key=lambda item: item[1]))
     title = next((r["title"] for r in base if r.get("title")), "")
-    return ActState(ref, title, in_force, version, EU_RESOURCE + version, upcoming)
+    # parts of an act often apply later than the act: every date still ahead is told, not guessed per article
+    notes = []
+    starts = sorted({r["start"][:10] for r in base if "start" in r and _later(r["start"], today)})
+    if starts:
+        notes.append(("applies-from", ", ".join(starts)))
+    closing = sorted({end for end in ends if _later(end, today) and not end.startswith("9999")})
+    if closing and not ended:
+        notes.append(("ends", ", ".join(closing)))
+    return ActState(ref, title, in_force, version, EU_RESOURCE + version, upcoming, notes=tuple(notes))
 
 
 def _eu_linked(ref: ActRef, relation: str, get) -> bool:
@@ -309,6 +346,22 @@ def _write_atomic(path: Path, data: bytes) -> None:
             os.unlink(temp)
 
 
+def _with_missing(current: ActState, body: bytes) -> ActText:
+    """A unified PDF carries the date of its text; an amendment that entered into force later is not in it."""
+    if current.ref.kind == "pl" and current.amended and "/text/U/" in current.text_url:
+        import pymupdf  # only the law scripts carry it
+        try:
+            with pymupdf.open(stream=body, filetype="pdf") as document:
+                stamp = re.search(r"\b20\d\d-\d\d-\d\d\b", document[0].get_text())
+        except Exception:  # an unreadable file is refused by the reader of articles
+            stamp = None
+        missing = [u for u in current.amended if not stamp or u.date > stamp.group(0)]
+        if missing:
+            detail = ", ".join(f"{u.act} ({u.date})" for u in missing)
+            current = replace(current, notes=(*current.notes, ("missing-amendments", detail)))
+    return ActText(current, "application/pdf" if current.ref.kind == "pl" else "", body)
+
+
 def text(root: Path, ref: ActRef, lang: str, today: date, *, get=fetch) -> ActText:
     """The current text of the act. The state is always asked; the text comes from the cache when the
     version (and, for EU acts, the language) is the one already stored."""
@@ -324,7 +377,8 @@ def text(root: Path, ref: ActRef, lang: str, today: date, *, get=fetch) -> ActTe
     if marker.is_file() and marker.read_bytes() == language.encode("ascii"):
         for mime, path in paths.items():
             if path.is_file():
-                return ActText(current, mime, path.read_bytes())
+                body = path.read_bytes()
+                return ActText(_with_missing(current, body).state, mime, body)
 
     accept = _EU_ACCEPT if ref.kind == "eu" else _PL_ACCEPT
     try:
@@ -347,4 +401,4 @@ def text(root: Path, ref: ActRef, lang: str, today: date, *, get=fetch) -> ActTe
         path.unlink(missing_ok=True)
     _write_atomic(paths[page.content_type], page.body)
     _write_atomic(marker, language.encode("ascii"))
-    return ActText(current, page.content_type, page.body)
+    return ActText(_with_missing(current, page.body).state, page.content_type, page.body)

@@ -16,6 +16,7 @@ from typing import Sequence
 import yaml
 
 from . import chain, flags, law_cite
+from .artifact import parse_artifact
 from .analysis_spec import ARTIFACTS, DEFAULT_SLUG, _result, create_artifact, next_id
 from .chain import _atomic_write, _cell, _lines, _table_span
 from .config import LEGAL_BASE_AREAS, ConfigError, load_config
@@ -72,6 +73,12 @@ class CaseError(Exception):
     def __init__(self, message: str, location: Path | str | None = None) -> None:
         super().__init__(message)
         self.result = _result(CHECK_ID, CheckStatus.ERROR, message, location)
+
+
+def _same_reader(case_path: Path, brief: str, audience: str) -> None:
+    art = parse_artifact(case_path.parent / "briefs" / f"{brief}.md")
+    if not isinstance(art, CheckResult) and art.meta.get("audience") not in (None, audience):
+        raise _Refused(f"the brief was written for the audience '{art.meta.get('audience')}', not '{audience}'")
 
 
 class _Refused(Exception):
@@ -484,6 +491,7 @@ def _change(root: Path, path: Path, op: str, data: dict, now: date, areas: Seque
         if not re.fullmatch(rf"{re.escape(path.stem)}-\d+", name) or not (path.parent / "briefs" / f"{name}.md").is_file():
             raise _Refused(f"there is no brief '{name}' of this case")
         sent = _iso(data["sent"], "sent") if data.get("sent") else now.isoformat()
+        _same_reader(path, data["brief"], data["audience"])
         _append(lines, "briefs", [data["brief"], data["audience"], sent, data["recipient_role"]], path)
         message = f"{data['brief'].strip()} recorded as sent"
     _save(path, lines)

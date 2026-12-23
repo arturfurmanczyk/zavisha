@@ -94,6 +94,13 @@ def _write_atomic(path: Path, content: str) -> None:
 UNCORRECTED = "Note: published corrections of this act may be missing from this text"
 
 
+# what a note of an act's state means, for the person who cites it
+NOTES = {"applies-from": "the act, or a part of it, applies only from {}",
+         "staged": "parts of the act are not in force yet: {}",
+         "ends": "the act stops applying on {}",
+         "missing-amendments": "the text read lacks amendments already in force: {}"}
+
+
 def cite(root: Path, ref: ActRef, number: str, now: datetime, *,
          get=fetch) -> tuple[str | None, list[CheckResult]]:
     """Save article `number` of the act as a source `S-NNN` of kind `law`; (None, rows) when nothing was saved."""
@@ -117,6 +124,8 @@ def cite(root: Path, ref: ActRef, number: str, now: datetime, *,
                 f"Address: {current.text_url}", f"Read at: {read_at}", WARNING]
         if current.uncorrected:
             head.insert(-1, UNCORRECTED)
+        for kind, detail in current.notes:
+            head.insert(-1, f"Note {kind}: {' '.join(neutralise(detail).split())}")
         document = "\n".join([*head, "", _MARKER]) + f"\n\n{found.text}\n"
 
         planned = unique_destination(root / "sources", source_id)
@@ -143,6 +152,8 @@ def cite(root: Path, ref: ActRef, number: str, now: datetime, *,
     if current.uncorrected:
         two.append(CheckResult(CHECK_ID, CheckStatus.UNVERIFIED, f"{source_id}: corrections of {ref.value} were "
                                "published that this text may lack; tell the lawyer", f"sources/{target.name}/{out.name}"))
+    two += [CheckResult(CHECK_ID, CheckStatus.UNVERIFIED, f"{source_id}: {NOTES[kind].format(detail)}; say so to the "
+                        "user and the lawyer", f"sources/{target.name}/{out.name}") for kind, detail in current.notes]
     return source_id, [done, *two, *upcoming_rows(current, cfg.language)]
 
 

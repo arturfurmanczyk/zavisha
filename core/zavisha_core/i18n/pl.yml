@@ -191,6 +191,10 @@ terms:
 legal_export:
   draft-prefix: 'ROBOCZE-'
   uncorrected: W odczytanym tekście może brakować opublikowanych sprostowań tego aktu.
+  act-applies-from: 'Akt albo jego część stosuje się dopiero od: {}.'
+  act-staged: 'Części aktu jeszcze nie obowiązują: {}'
+  act-ends: 'Akt przestaje obowiązywać: {}.'
+  act-missing-amendments: 'W odczytanym tekście brakuje zmian, które już obowiązują: {}.'
   two-wordings: W odczytanym tekście ten artykuł zawiera brzmienie tracące moc albo jeszcze nieobowiązujące.
   draft-header: 'WERSJA ROBOCZA, niezatwierdzona'
   brief: Pakiet pytań

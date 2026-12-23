@@ -59,6 +59,10 @@ LABELS = {
     "provision": "Provision (hypothesis)",
     "checked": "Text checked on",
     "uncorrected": "The text read may lack published corrections of this act.",
+    "act-applies-from": "The act, or a part of it, applies only from: {}.",
+    "act-staged": "Parts of the act are not in force yet: {}",
+    "act-ends": "The act stops applying on: {}.",
+    "act-missing-amendments": "The text read lacks amendments already in force: {}.",
     "two-wordings": "In the text read, this article holds wording that is outgoing or not yet in force.",
     "answer": "Answer",
     "reply": "About the answer",
@@ -122,7 +126,7 @@ def replace_terms(text: str, terms: list[Term]) -> str:
     if not pairs:
         return text
     regex = re.compile("|".join(f"({pattern})" for pattern, _ in pairs), re.IGNORECASE)
-    return regex.sub(lambda m: pairs[m.lastindex - 1][1], _normal(text))
+    return regex.sub(lambda m: pairs[m.lastindex - 1][1], _normal(legal_brief.plain(text)))
 
 
 def _paragraph_text(paragraph: ElementTree.Element) -> str:
@@ -147,13 +151,28 @@ def _texts(path: Path) -> list[str]:
 
 
 def leaks(path: Path, terms: list[Term]) -> list[str]:
-    """The terms decided `replace` that still stand in the saved file."""
-    texts = [_normal(text) for text in _texts(Path(path))]
+    """The terms decided `replace` that still stand in the saved file, also inside a longer word ("superallegro",
+    "Allegro24"), unless the user kept exactly that word."""
+    texts = [_normal(legal_brief.plain(text)) for text in _texts(Path(path))]
+    kept = [_normal(t.term).casefold() for t in terms if t.decision in ("keep", "keep-internal")]
     found = []
     for term in terms:
         pattern = _pattern(term, _ANY_GAP) if term.decision == "replace" else None
         if pattern and any(re.search(pattern, text, re.IGNORECASE) for text in texts):
             found.append(term.term)
+            continue
+        name = _normal(term.term).casefold().strip()
+        if not pattern or len(name) < 4 or term.kind in ("amount", "address"):
+            continue
+        for text in texts:
+            rest = text.casefold()
+            for word in kept:
+                if name in word and word != name:
+                    rest = rest.replace(word, " ")
+            inside = re.search(rf"[\w.-]*{re.escape(name)}[\w-]*", rest)
+            if inside:
+                found.append(f"{term.term} (inside '{inside.group(0)}')")
+                break
     return found
 
 
@@ -230,8 +249,8 @@ def _add_table(document, header: list[str], rows: list[list[str]]) -> None:
                                           *map(legal_case._row, rows)]))
 
 
-def _act_notes(root: Path, quote: str) -> tuple[str, list[str]]:
-    """(title of the act, label keys of the warnings) from the law source a quote cell names."""
+def _act_notes(root: Path, quote: str) -> tuple[str, list[tuple[str, str]]]:
+    """(title of the act, (label key, detail) of each warning) from the law source a quote cell names."""
     source = legal_case._source_of(quote)
     body, _ = source_text(source, root) if re.fullmatch(r"S-\d+", source) else (None, "")
     if body is None:
@@ -239,7 +258,10 @@ def _act_notes(root: Path, quote: str) -> tuple[str, list[str]]:
     head, _, text = body.partition(legal_case._SOURCE_MARKER)
     line = re.search(r"(?m)^Act: \S+ (.+)$", head)
     two = bool(re.search(r"<(?!!--)[^<>]*[a-ząćęłńóśźż]{3}", text))
-    notes = [key for key, holds in (("two-wordings", two), ("uncorrected", law_cite.UNCORRECTED in head)) if holds]
+    notes = [(key, "") for key, holds in (("two-wordings", two), ("uncorrected", law_cite.UNCORRECTED in head))
+             if holds]
+    notes += [(f"act-{kind}", detail) for kind, detail in re.findall(r"(?m)^Note ([a-z-]+): (.*)$", head)
+              if kind in law_cite.NOTES]
     return (line.group(1).strip() if line else ""), notes
 
 
@@ -269,8 +291,8 @@ def _add_questions(document, rows: list[list[str]], words: _Words, root: Path) -
                 title, notes = _act_notes(root, quote)
                 named = f"{provision} ({title})" if title else provision
                 document.add_paragraph(f"{labels['provision']}: {named}")
-                for key in notes:
-                    document.add_paragraph(labels[key])
+                for key, detail in notes:
+                    document.add_paragraph(labels[key].replace("{}", detail))
                 document.add_paragraph(_SOURCE_PREFIX_RE.sub("", quote), style="Quote")
             if checked not in ("", "-"):
                 document.add_paragraph(f"{labels['checked']}: {words.clean(checked)}")

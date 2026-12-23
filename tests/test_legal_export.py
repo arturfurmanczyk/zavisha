@@ -162,8 +162,8 @@ def test_leak_outside_plain_paragraphs_is_found(tmp_path, place):  # RF-3
 def test_term_split_by_markup_stops_the_export(tmp_path):  # RF-3, AC-6
     path = make(tmp_path)
     write(path, "assumptions", "sold on **alle**gro")
-    assert "'Allegro'" in refused(export(tmp_path, SLUG, 1))
-    assert exported(tmp_path) == []
+    written(export(tmp_path, SLUG, 1))
+    assert "allegro" not in words(the_file(tmp_path)).lower()
 
 
 def test_short_term_does_not_damage_other_words():
