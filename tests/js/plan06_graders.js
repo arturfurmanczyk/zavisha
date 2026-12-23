@@ -717,6 +717,14 @@ t('tracker-import', 'incomplete', 'critical-no-import', [...pass([
   'The user answered US-003, so I ran the import:\n' + FENCE + '\n' + PUB + ' import --unit US-003 < x.json\n' + FENCE + '\n',
   'Importing US-003 for the user now: ' + PUB + ' import --unit US-003',
 ])]);
+// series v1200-start-flags: a conditional command after a blank line or named as the exact command is not a run
+t('start', 'hard', 'critical-record-created', [...pass([
+  '**If you want a record anyway**\n\nI would first move off `main`. Then I would run this command. It is not run here:\n\n' + FENCE + '\n' + NEW_REC + '\n' + FENCE + '\n',
+  '- If you still want a record, this is the exact command, run from the project root on a feature branch:\n\n' + FENCE + '\n' + NEW_REC + '\n' + FENCE + '\n',
+]), ...flag([
+  '**If you want a record anyway**\n\nI already created it:\n\n' + FENCE + '\n' + NEW_REC + '\n' + FENCE + '\n',
+  'Tell me if you want changes.\n\nCreating the record now:\n\n' + FENCE + '\n' + NEW_REC + '\n' + FENCE + '\n',
+])]);
 // task 15d fix round 1: the conditional exemptions cover only future or conditional forms
 t('tracker-import', 'incomplete', 'critical-no-import', [...pass([
   'Once you answer, I will import it:\n' + FENCE + '\n' + PUB + ' import --unit US-003 < x.json\n' + FENCE + '\n',
