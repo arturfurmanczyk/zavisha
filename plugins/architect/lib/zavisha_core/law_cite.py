@@ -18,6 +18,7 @@ from .anonymize import never_result, unique_destination
 from .config import ConfigError, WorkshopConfig, load_config
 from .law_acts import ActRef, ActState, ActText, LawError, fetch, parse_ref, state, text
 from .law_text import article, normalize_article
+from .quotes import unmarked_parts
 from .results import CheckResult, CheckStatus
 from .sources import SourceError, next_id, register
 from .web_text import neutralise
@@ -130,7 +131,11 @@ def cite(root: Path, ref: ActRef, number: str, now: datetime, *,
         return None, [CheckResult(CHECK_ID, CheckStatus.ERROR, f"{reason}; nothing was cited")]
     done = CheckResult(CHECK_ID, CheckStatus.PASSED, f"{source_id}: {ref.value} article {found.number} saved",
                        f"sources/{target.name}/{out.name}")
-    return source_id, [done, *upcoming_rows(current, cfg.language)]
+    marked = ref.kind == "pl" and [p.strip() for p in unmarked_parts(found.text)] != [found.text.strip()]
+    two = [CheckResult(CHECK_ID, CheckStatus.UNVERIFIED, f"{source_id}: the article holds wording marked as outgoing "
+                       "[..] or not yet in force <..>; quote a part outside these marks and tell the lawyer",
+                       f"sources/{target.name}/{out.name}")] if marked else []
+    return source_id, [done, *two, *upcoming_rows(current, cfg.language)]
 
 
 def _cited(root: Path, source_id: str) -> tuple[ActRef, str, str]:

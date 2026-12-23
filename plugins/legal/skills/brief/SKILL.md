@@ -65,6 +65,11 @@ role), `attachments`, and the `Described as` column of `facts` (for example "a c
 department, 12 January"), which the Word file shows instead of the internal ids. Keep the opening disclaimer, do not
 change the `Provision` and `Quote` columns, and stay within 900 words. A sent brief is not changed.
 
+When a draft exists and the case changed since (a new question, a provision changed or rejected), rebuild it with
+`{"audience": "...", "rebuild": "yes"}`: facts, questions, options and unchecked areas are written again, your text and
+the confidential list stay, and an approved brief becomes a draft. Then check your text against the new tables. A
+change of the confidential list after approval also makes the brief a draft again.
+
 ## 4. Confidential terms
 
 With `{}`, or `{"brief": "<slug>-N"}`:

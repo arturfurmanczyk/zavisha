@@ -20,7 +20,7 @@ from .analysis_spec import ARTIFACTS, DEFAULT_SLUG, _result, create_artifact, ne
 from .chain import _atomic_write, _cell, _lines, _table_span
 from .config import LEGAL_BASE_AREAS, ConfigError, load_config
 from .knowledge_checks import _split_row, normalize_term
-from .quotes import normalize_quote, source_kind, source_text
+from .quotes import normalize_quote, source_kind, source_text, unmarked_parts
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
 
@@ -334,8 +334,13 @@ def _quoted(root: Path, source_id: str, quote: str) -> str:
     if body is None:
         raise _Refused(f"{source_id}: {problem}")
     quote = _clean(quote)
-    if normalize_quote(quote) not in normalize_quote(body.split(_SOURCE_MARKER, 1)[-1]):
+    text = body.split(_SOURCE_MARKER, 1)[-1]
+    if normalize_quote(quote) not in normalize_quote(text):
         raise _Refused(f"the quote was not found in {source_id}")
+    if source_kind(source_id, root) == "law" and _law_entry(root, source_id)[0].startswith(("DU/", "MP/")):
+        if not any(normalize_quote(quote) in normalize_quote(part) for part in unmarked_parts(text)):
+            raise _Refused(f"the quote stands in wording of {source_id} that is outgoing [..] or not yet in force "
+                           "<..>; quote a part outside these marks")
     if '"' not in quote:
         return f'{source_id} "{quote}"'
     return f"{source_id} „{quote}”"
@@ -470,6 +475,10 @@ def _change(root: Path, path: Path, op: str, data: dict, now: date, areas: Seque
         _append(lines, "answers", [aid, qid, form, data["by"], when, reference, data["answer"], outcome, origin], path)
         message = f"{aid} recorded"
     else:  # sent
+        _one_of(data["audience"], ("internal", "external"), "audience")
+        name = data["brief"].strip()
+        if not re.fullmatch(rf"{re.escape(path.stem)}-\d+", name) or not (path.parent / "briefs" / f"{name}.md").is_file():
+            raise _Refused(f"there is no brief '{name}' of this case")
         sent = _iso(data["sent"], "sent") if data.get("sent") else now.isoformat()
         _append(lines, "briefs", [data["brief"], data["audience"], sent, data["recipient_role"]], path)
         message = f"{data['brief'].strip()} recorded as sent"

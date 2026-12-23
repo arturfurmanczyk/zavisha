@@ -381,6 +381,14 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
     if edited is None:
         return [CheckResult("approval.write", CheckStatus.ERROR, "cannot locate frontmatter to edit", path.as_posix())]
 
+    if parsed.meta.get("artifact") == "legal-brief":
+        from . import legal_brief  # imported late, as above
+        stamped = parse_text(edited, path)
+        if isinstance(stamped, Artifact):
+            line = f"approved_body: {legal_brief.body_hash(stamped)}"
+            edited = (re.sub(r"(?m)^approved_body:[^\r\n]*", line, edited, count=1) if "approved_body" in stamped.meta
+                      else edited.replace(f"status: approved{nl}", f"status: approved{nl}{line}{nl}", 1))
+
     check = parse_text(edited, path)
     if (not isinstance(check, Artifact) or check.meta.get("status") != "approved"
             or str(check.meta.get("version")) != new_version

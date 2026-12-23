@@ -32,6 +32,7 @@ from .legal_brief import Term
 from .md_docx import _add_inline, add_markdown
 from .paths import DEFAULT_I18N_DIR
 from .results import CheckResult, CheckStatus
+from .quotes import source_text
 from .spec_engine import run_bounded, slugify
 
 EXPORT_ID = "legal.export"
@@ -57,6 +58,7 @@ LABELS = {
     "later": "later",
     "provision": "Provision (hypothesis)",
     "checked": "Text checked on",
+    "two-wordings": "In the text read, this article holds wording that is outgoing or not yet in force.",
     "answer": "Answer",
     "reply": "About the answer",
     "role": "Role",
@@ -227,7 +229,26 @@ def _add_table(document, header: list[str], rows: list[list[str]]) -> None:
                                           *map(legal_case._row, rows)]))
 
 
-def _add_questions(document, rows: list[list[str]], words: _Words) -> None:
+def _act_notes(root: Path, quote: str) -> tuple[str, bool]:
+    """(title of the act, whether the article holds two wordings) from the law source a quote cell names."""
+    source = legal_case._source_of(quote)
+    body, _ = source_text(source, root) if re.fullmatch(r"S-\d+", source) else (None, "")
+    if body is None:
+        return "", False
+    head, _, text = body.partition(legal_case._SOURCE_MARKER)
+    line = re.search(r"(?m)^Act: \S+ (.+)$", head)
+    two = bool(re.search(r"<(?!!--)[^<>]*[a-ząćęłńóśźż]{3}", text))
+    return (line.group(1).strip() if line else ""), two
+
+
+def _has_content(lines: list[str]) -> bool:
+    """A section with more than its heading and an empty table."""
+    table = [line for line in lines if line.lstrip().startswith("|")]
+    prose = [line for line in lines if line.strip() and not line.lstrip().startswith(("|", "#"))]
+    return bool(prose) or len(_rows(table)[1]) > 0
+
+
+def _add_questions(document, rows: list[list[str]], words: _Words, root: Path) -> None:
     """Every question with its provisions and an empty box for the answer. Quotes and provisions stay as they are; a
     term in them is found by `leaks`."""
     labels = words.labels
@@ -237,16 +258,20 @@ def _add_questions(document, rows: list[list[str]], words: _Words) -> None:
     for qid, items in grouped.items():
         _, needed, question, *_ = items[0]
         _add_inline(document.add_heading(level=3), f"{qid}: {words.clean(question)}")
-        needed = labels[needed] if needed in legal_case.NEEDED_BY else needed
+        needed = labels[needed] if needed in legal_case.NEEDED_BY else words.clean(needed)
         document.add_paragraph(f"{labels['needed-by']}: {needed}")
         for *_, provision, quote, checked in items:
             if quote in ("", "-"):  # "no provision found" and its reason
                 _add_inline(document.add_paragraph(), words.clean(provision))
             else:
-                document.add_paragraph(f"{labels['provision']}: {provision}")
+                title, two = _act_notes(root, quote)
+                named = f"{provision} ({title})" if title else provision
+                document.add_paragraph(f"{labels['provision']}: {named}")
+                if two:
+                    document.add_paragraph(labels["two-wordings"])
                 document.add_paragraph(_SOURCE_PREFIX_RE.sub("", quote), style="Quote")
             if checked not in ("", "-"):
-                document.add_paragraph(f"{labels['checked']}: {checked}")
+                document.add_paragraph(f"{labels['checked']}: {words.clean(checked)}")
         box = document.add_table(rows=1, cols=1)
         box.style = "Table Grid"
         cell = box.cell(0, 0)
@@ -268,7 +293,7 @@ def _clear_properties(document) -> None:
         del relations[key]
 
 
-def _build(art: Artifact, number: int, words: _Words, approved: bool):
+def _build(art: Artifact, number: int, words: _Words, approved: bool, root: Path):
     """The document in memory."""
     import docx
 
@@ -277,7 +302,7 @@ def _build(art: Artifact, number: int, words: _Words, approved: bool):
     # the leading newline keeps a `---` line from being read as frontmatter
     add_markdown(document, "\n" + words.clean(art.body[:SECTION_RE.search(art.body).start()]))
     for name, text in art.sections.items():
-        if name == "confidential":
+        if name == "confidential" or (name == "options" and not _has_content(_COMMENT_RE.sub(" ", text).split("\n"))):
             continue
         if name not in ("facts", "questions", "options"):
             add_markdown(document, "\n" + words.clean(text))
@@ -285,7 +310,7 @@ def _build(art: Artifact, number: int, words: _Words, approved: bool):
         for is_table, lines in _blocks(text):
             header, rows = _rows(lines) if is_table else ([], [])
             if is_table and name == "questions":
-                _add_questions(document, rows, words)
+                _add_questions(document, rows, words, root)
             elif name == "facts" and len(header) == 4:
                 _add_table(document, [labels["questions"], labels["fact"], labels["source"]],
                            [[words.flags.get(_plain(flag), "-"), words.clean(fact), words.clean(described)]
@@ -400,6 +425,12 @@ def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable) 
     # unlike `terms`, this raises when the table cannot be read: an empty list would replace nothing
     terms = legal_brief._term_rows(chain._lines(path), path)
     approved = art.meta.get("status") == "approved"
+    if approved and art.meta.get("approved_body") != legal_brief.body_hash(art):
+        approved = False
+        rows.append(_result(EXPORT_ID, CheckStatus.UNVERIFIED,
+                            "exported as a draft, because the brief changed after its approval (the text is not the "
+                            "approved one); approve it again",
+                            path))
     if approved:
         version = gates.check_version_bump(root, path, run=run)
         if version.status in (CheckStatus.FAILED, CheckStatus.ERROR):
@@ -419,7 +450,7 @@ def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable) 
                         "already exists; ask the user, and use --overwrite only when they agree", target)]
 
     words, undescribed = _words(art, case, labels, terms)
-    texts = _write(_build(art, number, words, approved), target, terms, config)
+    texts = _write(_build(art, number, words, approved, root), target, terms, config)
 
     rows.insert(0, _result(EXPORT_ID, CheckStatus.PASSED,
                            "written" if approved else "written and marked as a draft on every page", target))

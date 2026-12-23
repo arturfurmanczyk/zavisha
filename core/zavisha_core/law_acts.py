@@ -11,7 +11,7 @@ import os
 import re
 import tempfile
 import urllib.parse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -276,6 +276,18 @@ def _eu_state(ref: ActRef, lang: str, today: date, get) -> ActState:
     return ActState(ref, title, in_force, version, EU_RESOURCE + version, upcoming)
 
 
+def _eu_amended(ref: ActRef, get) -> bool:
+    query = ("PREFIX cdm:<http://publications.europa.eu/ontology/cdm#> SELECT ?a WHERE{"
+             f'?b cdm:resource_legal_id_celex "{ref.value}"^^<{_XSD_STRING}>.'
+             "?a cdm:resource_legal_amends_resource_legal ?b}LIMIT 1")
+    address = urllib.parse.urlencode({"query": query, "format": _SPARQL_JSON}, quote_via=urllib.parse.quote)
+    data = _ask_json(get, f"{EU_SPARQL}?{address}", _SPARQL_JSON, "en")
+    try:
+        return bool(list(data["results"]["bindings"]))
+    except (KeyError, TypeError):
+        raise _unreadable() from None
+
+
 def state(ref: ActRef, lang: str, today: date, *, get=fetch) -> ActState:
     _checked(ref)
     if ref.kind == "pl":
@@ -313,7 +325,18 @@ def text(root: Path, ref: ActRef, lang: str, today: date, *, get=fetch) -> ActTe
                 return ActText(current, mime, path.read_bytes())
 
     accept = _EU_ACCEPT if ref.kind == "eu" else _PL_ACCEPT
-    page = _ask(get, current.text_url, accept, language if ref.kind == "eu" else "pl")
+    try:
+        page = _ask(get, current.text_url, accept, language if ref.kind == "eu" else "pl")
+    except LawError as exc:
+        # Some consolidations of the publication itself have no text. The base act is the same wording only when
+        # no act amends it.
+        if ref.kind != "eu" or current.version == ref.value or not exc.message.endswith("status 404") \
+                or _eu_amended(ref, get):
+            raise
+        current = replace(current, version=ref.value, text_url=EU_RESOURCE + ref.value)
+        stem, marker = ref.value, folder / f"{ref.value}.lang"
+        paths = {mime: folder / f"{stem}.{ext}" for mime, ext in _EXTENSIONS.items()}
+        page = _ask(get, current.text_url, accept, language)
     if page.content_type not in paths or not page.body:
         raise _unreadable()
     marker.unlink(missing_ok=True)

@@ -11,7 +11,7 @@ uv run --script legal.py export --slug S [--number N] [--overwrite] [--root PATH
 `export` writes brief N (default: the newest) to exports/legal/ as a Word file, without the terms the user decided to
 replace. --overwrite only after the user agreed to replace the existing file.
 
-The brief for a lawyer: brief-new ({"audience": "internal" | "external"}), brief-terms ({} or {"brief": name}) and
+The brief for a lawyer: brief-new ({"audience": "internal" | "external", "rebuild": "yes"?}), brief-terms ({} or {"brief": name}) and
 brief-decide ({"terms": [{term, decision, replace_with}], "brief": name}); without "brief" the newest one is used.
 
 `check` runs the deterministic checks of the case and of the rules and requirements of the project (no network).
@@ -40,7 +40,7 @@ from zavisha_core.web_address import WebError  # noqa: E402
 
 OPERATIONS = ("new", "material", "area", "question", "provision", "provision-missing", "provision-verdict", "answer",
               "sent")
-BRIEF_OPERATIONS = {"brief-new": {"audience"}, "brief-terms": {"brief"}, "brief-decide": {"brief", "terms"}}
+BRIEF_OPERATIONS = {"brief-new": {"audience", "rebuild"}, "brief-terms": {"brief"}, "brief-decide": {"brief", "terms"}}
 
 
 def _refused(message: str) -> CheckResult:
@@ -97,7 +97,8 @@ def brief(op: str, slug: str, data_file: Path, root: Path) -> tuple[list[str], l
         return [], [_refused(f"unknown key for '{op}'")]
     lines: list[str] = []
     if op == "brief-new":
-        path, results = legal_brief.create(root, slug, str(data.get("audience", "")), date.today())
+        path, results = legal_brief.create(root, slug, str(data.get("audience", "")), date.today(),
+                                           rebuild=str(data.get("rebuild", "")) == "yes")
         if path is not None:
             lines.append(str(path))
     else:

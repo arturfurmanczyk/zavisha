@@ -106,7 +106,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/law.py" read --act <act> --articl
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/law.py" cite --act <act> --article <article>
 ```
 
-`cite` saves the article as a source `S-NNN`. Record it with a short quote taken word for word,
+`cite` saves the article as a source `S-NNN`. A Polish article may hold wording that is outgoing `[..]` or not yet in
+force `<..>`: `cite` says so; quote only a part outside these marks and tell the user. Record it with a short quote taken word for word,
 `{"question": "LQ-NNN", "source": "S-NNN", "quote": "..."}`, or record that none was found,
 `{"question": "LQ-NNN", "reason": "..."}`:
 

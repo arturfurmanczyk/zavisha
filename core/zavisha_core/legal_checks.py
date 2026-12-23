@@ -44,8 +44,10 @@ _QUESTION_RE = re.compile(
     r"(?:(?i:(?<!\w)czy(?!\w))|(?:^[ \t]*(?:[-+] )?|(?<=[.!?|:] ))(?:Is|Are|Does|Do|Can|May|Would|Will)(?!\w))"
     r"(?:[^?!.|\n]|\.(?![ \t]+[A-ZĄĆĘŁŃÓŚŹŻ]))*\?", re.MULTILINE)
 _VERDICT_RE = re.compile(
-    r"(?<!\w)(?:zgodn[eya]\s+z\s+(?:prawem|RODO)|brak\s+ryzyka?|jest\s+(?:nie)?legalne|compliant"
-    r"|no\s+(?:legal\s+)?risks?|is\s+(?:il)?legal)(?!\w)", re.IGNORECASE)
+    r"(?<!\w)(?:(?:nie)?zgodn(?:e|y|a|ego|ej|ym)\s+z\s+(?:prawem|przepisami|RODO)|brak\s+ryzyka?|nie\s+ma\s+ryzyka"
+    r"|nie\s+narusza\w*|(?:jest|są|będzie)\s+(?:w\s+pełni\s+)?(?:nie)?legaln(?:y|a|e|i)|compliant"
+    r"|no\s+(?:legal\s+)?risks?|(?:is|are|be)\s+(?:(?:fully|completely|perfectly|entirely)\s+)?"
+    r"(?:il|un)?(?:legal|lawful))(?!\w)", re.IGNORECASE)
 
 
 def _r(check_id: str, status: CheckStatus, message: str, location: object = None) -> CheckResult:

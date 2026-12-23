@@ -40,6 +40,33 @@ _QUOTE_MAP = str.maketrans({c: '"' for c in "“”„‟«»"} | {c: "'" for c 
                            | {c: "-" for c in "‐‑‒–—―−"} | {"…": "..."})
 
 
+_INDEX_RE = re.compile(r"\[[0-9]+[a-z]{0,3}\]")  # `22[1]`: an article number, not a mark
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+def unmarked_parts(text: str) -> list[str]:
+    """The pieces of a Polish unified text outside `[...]` (outgoing wording) and `<...>` (wording not yet in
+    force). A mark without its pair runs to the start or the end of `text`."""
+    text = _COMMENT_RE.sub(" ", text)
+    masked = _INDEX_RE.sub(lambda m: " " * len(m.group()), text)
+    spans, opened = [], []
+    for match in re.finditer(r"[\[\]<>]", masked):
+        if match.group() in "[<":
+            opened.append(match.start())
+        else:
+            spans.append((opened.pop() if opened else 0, match.end()))
+    if opened:
+        spans.append((opened[0], len(text)))
+    parts, done = [], 0
+    for start, end in sorted(spans):
+        if start > done:
+            parts.append(text[done:start])
+        done = max(done, end)
+    if done < len(text):
+        parts.append(text[done:])
+    return parts
+
+
 def normalize_quote(text: str) -> str:
     """Lower case, unified quotes and dashes, collapsed white space."""
     return " ".join(text.translate(_QUOTE_MAP).lower().split())

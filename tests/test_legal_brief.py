@@ -110,7 +110,7 @@ def test_refresh_keeps_decisions_and_adds_new_terms(tmp_path):
     write(path, "summary", "We sell through Allegro.")
     legal_brief.refresh_terms(tmp_path, path)
     legal_brief.decide_terms(tmp_path, path, [{"term": "Allegro", "decision": "keep"}])
-    write(path, "what-we-build", "Offers in Allegrze cost 100 zł.")
+    write(path, "what-we-build", "The offers in Allegrze cost 100 zł.")
     legal_brief.refresh_terms(tmp_path, path)
     found = {t.term: t.decision for t in legal_brief.terms(path)}
     assert found == {"Allegro": "keep", "Allegrze": "keep", "100 zł": ""}

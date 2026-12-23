@@ -1,0 +1,170 @@
+"""Findings of the branch review and of the live test of the legal module."""
+from datetime import date, datetime
+
+import pytest
+from test_legal_brief import QUOTE, SLUG, ask, failed, make, ok, project, write
+
+from zavisha_core import approval, legal_brief, legal_case, legal_checks, quotes
+from zavisha_core.artifact import parse_artifact
+from zavisha_core.results import CheckStatus
+
+NOW = date(2026, 3, 1)
+
+
+# --- wording that is outgoing or not yet in force (finding 1) ---
+
+ARTICLE = ("Art. 12. Trader informs: 8) price; [9) old duty of delivery;] <9) new duty of delivery;\n"
+           "<!-- page: 2 -->\n8a) eco options of delivery;> 10) the art. 22[1] rule applies.")
+
+
+@pytest.mark.parametrize("part", ["old duty of delivery", "new duty of delivery", "eco options of delivery",
+                                  "price; [9) old"])
+def test_marked_wording_is_not_in_the_unchanged_parts(part):
+    assert not any(part in p for p in quotes.unmarked_parts(ARTICLE))
+
+
+@pytest.mark.parametrize("part", ["Trader informs: 8) price;", "the art. 22[1] rule applies."])
+def test_unchanged_wording_and_index_brackets_stay(part):
+    assert any(part in p for p in quotes.unmarked_parts(ARTICLE))
+
+
+def test_marks_cut_by_the_end_of_the_article():
+    assert quotes.unmarked_parts("old end;] kept <new start") == [" kept "]
+
+
+def law_project(root, body):
+    project(root)
+    (root / "sources" / "S-001" / "S-001.md").write_text(f"<!-- page: 1 -->\n\n{body}\n", encoding="utf-8")
+
+
+def test_quote_of_a_future_wording_is_refused(tmp_path):
+    law_project(tmp_path, f"Art. 5. {QUOTE} <Zgoda musi byc pisemna.>")
+    ask(tmp_path, "later", "how?")
+    result = legal_case.apply(tmp_path, SLUG, "provision",
+                              {"question": "LQ-002", "source": "S-001", "quote": "Zgoda musi byc pisemna."}, NOW)
+    assert result.status is CheckStatus.FAILED and "not yet in force" in result.message
+    ok(tmp_path, "provision", {"question": "LQ-002", "source": "S-001", "quote": QUOTE})
+
+
+# --- terms of an external brief (finding 2) ---
+
+def listed(root, body, section="data-and-parties"):
+    path = make(project(root), "external")
+    write(path, section, body)
+    return {t.term for t in legal_brief.candidates(root, path.read_text(encoding="utf-8"))}
+
+
+def test_names_in_headings_bullets_cells_and_table_headers_are_listed(tmp_path):
+    found = listed(tmp_path, "### Zalando integration\n\n- Fakturownia: issues invoices\n\n"
+                             "| Partner | Przelewy |\n|---|---|\n| InPost | Acme Logistics |\n\n"
+                             "Orlen collects the parcels.")
+    text = " ".join(found)
+    for name in ("Zalando", "Fakturownia", "InPost", "Acme Logistics", "Przelewy", "Orlen"):
+        assert name in text
+
+
+def test_amounts_in_words_and_ranges_are_listed(tmp_path):
+    found = listed(tmp_path, "We pay 50 tysięcy złotych and 10-20 zł.")
+    assert {"50 tysięcy złotych", "10-20 zł"} <= found
+
+
+def test_the_template_and_common_opening_words_are_not_listed(tmp_path):
+    path = make(project(tmp_path), "external")
+    write(path, "summary", "The shop collects data. Czy form is new? The data is kept, and a form too.")
+    found = {t.term for t in legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))}
+    assert not found & {"The", "Czy", "Questions", "Summary", "Facts", "Flag", "Fact", "Source", "Quote"}
+
+
+def test_name_in_the_reason_of_a_missing_provision_is_listed(tmp_path):
+    project(tmp_path)
+    ask(tmp_path, "later", "how?")
+    ok(tmp_path, "provision-missing", {"question": "LQ-002", "reason": "nothing about the Zalando contract"})
+    path = make(tmp_path, "external")
+    assert "Zalando" in {t.term for t in legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))}
+
+
+# --- approval covers one content (finding 3) ---
+
+def test_a_new_decision_withdraws_the_approval(tmp_path):
+    path = make(project(tmp_path), "external")
+    write(path, "summary", "We work with Allegro daily.")
+    assert legal_brief.decide_terms(tmp_path, path, [{"term": "Allegro", "decision": "replace",
+                                                      "replace_with": "a marketplace"}]).status is CheckStatus.PASSED
+    text = path.read_text(encoding="utf-8").replace("status: draft", "status: approved")
+    path.write_bytes(text.encode("utf-8"))
+    result = legal_brief.decide_terms(tmp_path, path, [{"term": "Allegro", "decision": "keep"}])
+    assert "approval" in result.message
+    assert "status: draft" in path.read_text(encoding="utf-8")
+
+
+# --- a draft follows the case (findings 5 and 6) ---
+
+def test_a_draft_is_rebuilt_and_keeps_what_was_written(tmp_path):
+    path = make(project(tmp_path))
+    write(path, "summary", "Written by hand.")
+    ask(tmp_path, "later", "how long?")
+    ok(tmp_path, "provision-missing", {"question": "LQ-002", "reason": "nothing"})
+    again, results = legal_brief.create(tmp_path, SLUG, "internal", NOW, rebuild=True)
+    assert again == path and not failed(results)
+    text = path.read_text(encoding="utf-8")
+    assert "Written by hand." in text and "| LQ-002 |" in text and text.count("| LQ-001 |") == 1
+    assert not failed(legal_brief.blockers(tmp_path, path))
+
+
+def test_a_rejected_provision_does_not_block_the_next_brief(tmp_path):
+    path = make(project(tmp_path))
+    ok(tmp_path, "answer", {"question": "LQ-001", "form": "oral", "by": "lawyer", "answer": "no",
+                            "outcome": "needs-more"})
+    ok(tmp_path, "provision-verdict", {"question": "LQ-001", "source": "S-001", "state": "rejected",
+                                       "answer": "LA-001"})
+    again, results = legal_brief.create(tmp_path, SLUG, "internal", NOW, rebuild=True)
+    assert again == path and not failed(results)
+    assert not failed(legal_brief.blockers(tmp_path, path))
+
+
+# --- verdicts, sent, the Polish file (findings 7, 8, 10) ---
+
+@pytest.mark.parametrize("phrase", [
+    "Formularz jest legalny.", "Zgoda jest nielegalna.", "Nie ma ryzyka prawnego.", "To nie narusza RODO.",
+    "Rozwiązanie jest zgodne z przepisami.", "The form is lawful.", "The form is fully legal.",
+    "The terms are compliant.", "It is unlawful."])
+def test_verdict_forms(phrase):
+    assert legal_checks.verdict_phrases(phrase)
+
+
+@pytest.mark.parametrize("phrase", ["Czy formularz jest legalny?", "Is this lawful?", "Zebrano zgodę na e-maile."])
+def test_questions_are_not_verdicts(phrase):
+    assert not legal_checks.verdict_phrases(phrase)
+
+
+@pytest.mark.parametrize("data", [{"brief": "nonexistent-99", "audience": "internal", "recipient_role": "r"},
+                                  {"brief": f"{SLUG}-1", "audience": "whatever", "recipient_role": "r"}])
+def test_sent_needs_an_existing_brief_and_a_known_audience(tmp_path, data):
+    make(project(tmp_path))
+    assert legal_case.apply(tmp_path, SLUG, "sent", data, NOW).status is CheckStatus.FAILED
+
+
+def test_polish_brief_names_areas_in_polish(tmp_path):
+    project(tmp_path)
+    (tmp_path / ".zavisha").mkdir(exist_ok=True)
+    (tmp_path / ".zavisha" / "config.yml").write_text("language: pl\n", encoding="utf-8")
+    text = make(tmp_path).read_text(encoding="utf-8")
+    section = text.split("<!-- section: not-checked -->")[1].split("<!-- section:")[0]
+    assert "- dane osobowe: nie sprawdzono" in section and "not-checked" not in section
+
+
+def test_approval_stamps_the_text_it_approves(tmp_path):
+    path = make(project(tmp_path))
+    path.write_bytes(path.read_bytes().replace(b"owner: TBD", b"owner: analyst"))
+    results = approval.approve(path, "tester", "", datetime(2026, 3, 1, 12, 0), tmp_path / "knowledge" / "log.md")
+    assert not failed(results), results
+    art = parse_artifact(path)
+    assert art.meta["status"] == "approved" and art.meta["approved_body"] == legal_brief.body_hash(art)
+
+
+def test_live_shaped_brief_lists_only_names_and_amounts(tmp_path):
+    path = make(project(tmp_path), "external")
+    write(path, "summary", "Strony są dwie. Dla strony klienta mamy formularz. Sprzedaż idzie przez sklep, "
+                           "a dane o sprzedaży zostają. Sklep sprzedaje w KasaPro.")
+    found = {t.term for t in legal_brief.candidates(tmp_path, path.read_text(encoding="utf-8"))}
+    assert found == {"KasaPro"}

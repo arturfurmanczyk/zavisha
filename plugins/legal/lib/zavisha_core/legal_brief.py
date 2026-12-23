@@ -6,6 +6,7 @@ brief must pass before it leaves the company. No network; no message here holds 
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -28,17 +29,36 @@ KINDS = ("amount", "address", "system", "party", "name", "other")
 BRIEF_ID = "legal.brief"
 TERMS_ID = "legal.brief-confidential"
 MAX_WORDS = 900
+_WITHDRAWN = "; the approval no longer holds, the brief is a draft again"
 DISCLAIMER = ("Prepared by an analyst with the help of AI. These are questions, not a legal opinion. Every provision "
               "quoted here is a hypothesis.")
 _NOT_FOUND = {"pl": "nie znaleziono przepisu", "en": "no provision found"}
 _FORM_KINDS = ("system", "party", "name", "other")
-_SKIPPED_COLUMNS = ("provision", "quote", "needed by", "checked")
+_KNOWN_COLUMNS = frozenset(("id", "needed by", "question", "provision", "quote", "checked", "flag", "fact", "source",
+                            "described as", "option", "effect", "term", "kind", "decision", "replace with"))
+# words that only open a sentence; a capital letter alone does not make them names
+_COMMON = frozenset((
+    "a aby albo ale bez bo być by co czy dla do dodatkowo gdy gdzie i ich ile im iż jak jaka jaki jakie jakich jako "
+    "je jego jej jest jeśli jeżeli już każda każde każdy kiedy która które który lub ma mają mamy może możemy na nad "
+    "nam nasz nie nich o od oraz po pod podczas poza przed przez przy się są ta tak także tam te tego tej ten to "
+    "tu twój w we wszystkie z za ze że żadna żadne żaden "
+    "a all an and any are as at be before both but by can do does each for from how if in is it its may must no not "
+    "of on or our should so some such that the their then there these they this those to we what when where which "
+    "who why will with without you your "
+    "prosimy poniższe poniższych poniższy rozwiązanie role rodzaje właściciel").split())
+_AREA_PL = {"personal-data": "dane osobowe", "ai": "sztuczna inteligencja", "consumers": "konsumenci",
+            "contracts-and-licences": "umowy i licencje", "copyright": "prawo autorskie",
+            "accessibility": "dostępność", "sector": "przepisy branżowe",
+            "electronic-messages": "wiadomości elektroniczne", "tax-and-invoicing": "podatki i faktury",
+            "cybersecurity": "cyberbezpieczeństwo"}
+_RESULT_PL = {"not-checked": "nie sprawdzono", "cannot-tell": "nie da się ocenić"}
 
 _WORD_RE = re.compile(r"[^\W\d_]+(?:[-'’&][^\W\d_]+)*")
 _NUMBER = r"\d+(?:[ \u00a0\u202f.,]\d{3})*(?:[.,]\d{1,2})?"
 _CURRENCY = r"(?:zł(?:otych|ote|oty)?|PLN|EUR|USD|GBP|CHF|euro|€|\$|£)"
 _AMOUNT_RE = re.compile(
-    rf"(?<![\w.,/-])(?:{_NUMBER}[ \u00a0]?(?:(?:tys|mln|mld)\.?[ \u00a0]?)?{_CURRENCY}(?!\w)"
+    rf"(?<![\w.,/-])(?:(?:\d+(?:[.,]\d+)?[ \u00a0]?[-–][ \u00a0]?)?{_NUMBER}[ \u00a0]?(?:(?:(?:tys|mln|mld)\.?|tysi(?:ąc|ęc)\w*|milion\w*|miliard\w*|thousand|million|billion)[ \u00a0]?)?"
+    rf"{_CURRENCY}(?!\w)"
     rf"|(?:PLN|EUR|USD|GBP|CHF|€|\$|£)[ \u00a0]?{_NUMBER}(?!\w))")
 _ADDRESS_RES = (
     re.compile(r"https?://[^\s|\"„”<>()]+"),
@@ -71,8 +91,9 @@ def _disclaimers() -> set[str]:
     return {localize_template(DISCLAIMER, lang).strip() for lang in languages()}
 
 
-def _lines_of(text: str):
-    """(section, line) of the body: without frontmatter, comments, headings and the `confidential` section."""
+def _lines_of(text: str, headings: bool = False):
+    """(section, line) of the body: without frontmatter, comments, the `confidential` section and, unless
+    `headings`, the headings."""
     body = _COMMENT_RE.sub(lambda m: m.group(0) if SECTION_RE.fullmatch(m.group(0)) else " ",
                            _FRONT_RE.sub("", text))
     section = None
@@ -82,23 +103,48 @@ def _lines_of(text: str):
         if marker:
             section = marker.group(1)
             continue
-        if section != "confidential" and not line.startswith("#"):
+        if section != "confidential" and (headings or not line.startswith("#")):
             yield section, line
 
 
+def _template_headings() -> set[str]:
+    template = (_templates_dir() / "legal-brief.md").read_text(encoding="utf-8")
+    return {line.strip() for lang in languages() for line in localize_template(template, lang).splitlines()
+            if line.startswith("#")}
+
+
+def _skipped(column: str, cells: list[str], header: list[str]) -> bool:
+    """Cells the script writes and a person cannot use to name anything."""
+    value = cells[header.index(column)]
+    if column == "quote":
+        return True  # the words of the act, checked against its source
+    if column == "provision":
+        return "quote" in header and header.index("quote") < len(cells) and cells[header.index("quote")] not in ("", "-")
+    if column == "needed by":
+        return value in legal_case.NEEDED_BY
+    return column == "checked" and (value in ("", "-") or legal_checks._date(value) is not None)
+
+
 def _segments(text: str) -> list[str]:
-    """The pieces of text to look for terms in: prose lines and table cells, without ids, provisions and quotes."""
+    """The pieces of text to look for terms in: headings the template does not give, prose lines and table cells,
+    without ids, the script's cells of provisions and quotes."""
     out: list[str] = []
     header: list[str] | None = None
     fixed = _disclaimers()
-    for _, line in _lines_of(text):
+    own = _template_headings()
+    for _, line in _lines_of(text, headings=True):
+        if line.startswith("#"):
+            header = None
+            if line.strip() not in own:
+                out.append(line.lstrip("#").strip())
+            continue
         if line.lstrip().startswith("|"):
             cells = _split_row(line)
             if header is None:
                 header = [c.lower() for c in cells]
+                out += [c for c in cells if c.lower() not in _KNOWN_COLUMNS]
             elif not all(re.fullmatch(r":?-+:?", c) for c in cells if c):
-                out += [c for i, c in enumerate(cells)
-                        if i >= len(header) or header[i] not in _SKIPPED_COLUMNS]
+                out += [c for i, c in enumerate(cells) if i >= len(header) or not _skipped(header[i], cells, header)]
             continue
         header = None
         if line.strip() and line.strip() not in fixed:
@@ -139,8 +185,16 @@ def similar_forms(term: str, text: str) -> list[str]:
     return list(found.values())
 
 
-def _capitalized(segment: str) -> list[str]:
-    """Words and runs of words with a capital letter that do not only open a sentence."""
+def _ordinary(word: str, lower: frozenset[str]) -> bool:
+    """The word, or a form of it that differs only in the ending, also stands in lower case."""
+    stem = max(4, len(word) - 2)
+    return word in lower or any(len(os.path.commonprefix([word, other])) >= stem and abs(len(word) - len(other)) <= 3
+                                for other in lower)
+
+
+def _capitalized(segment: str, lower: frozenset[str]) -> list[str]:
+    """Words and runs of words with a capital letter. The word that opens a sentence, a cell or a bullet is left out
+    only when it is a common word or also stands in lower case (`lower`)."""
     runs: list[list[re.Match]] = []
     previous = None
     for m in _WORD_RE.finditer(segment):
@@ -156,7 +210,9 @@ def _capitalized(segment: str) -> list[str]:
     for run in runs:
         before = segment[:run[0].start()].rstrip(" \t\u00a0*_`\"'„“”«(")
         if not before or before[-1] in ".!?…":
-            run = run[1:]
+            first = run[0].group(0).casefold()
+            if first in _COMMON or _ordinary(first, lower):
+                run = run[1:]
         if run:
             term = segment[run[0].start():run[-1].end()]
             if len(term) > 1:
@@ -204,7 +260,8 @@ def candidates(root: Path, text: str) -> list[Term]:
     found += [(m.group(0).rstrip(".,;:"), "address") for s in segments for rx in _ADDRESS_RES for m in rx.finditer(s)]
     found += [(name, kind) for name, kind in _knowledge_names(root)
               if _present(name, joined) or similar_forms(name, joined)]
-    found += [(term, "name") for s in segments for term in _capitalized(s)]
+    lower = frozenset(w.casefold() for w in _WORD_RE.findall(joined) if w[0].islower())
+    found += [(term, "name") for s in segments for term in _capitalized(s, lower)]
 
     out: dict[str, Term] = {}
 
@@ -241,12 +298,32 @@ def terms(brief: Path) -> list[Term]:
         return []
 
 
-def _write_terms(path: Path, lines: list[str], rows: list[Term]) -> None:
+def body_hash(art: Artifact) -> str:
+    """Of the text a person approved; the approval writes it into the frontmatter as `approved_body`."""
+    return hashlib.sha256(art.body.replace("\r\n", "\n").strip().encode("utf-8")).hexdigest()
+
+
+def _withdraw(lines: list[str]) -> bool:
+    """`status: approved` of the frontmatter back to draft; True when it was approved."""
+    for number, line in enumerate(lines[1:], start=1):
+        if line.strip() == "---":
+            break
+        if line.strip() == "status: approved":
+            lines[number] = "status: draft"
+            return True
+    return False
+
+
+def _write_terms(path: Path, lines: list[str], rows: list[Term]) -> bool:
+    """Write the table; True when that changed an approved brief, which makes it a draft again."""
+    before = list(lines)
     start, end = chain._table_span(lines, "confidential", path)
     lines[start + 2:end] = ["| " + " | ".join(chain._cell(legal_case._clean(c))
                                               for c in (t.term, t.kind, t.decision, t.replace_with)) + " |"
                             for t in rows]
+    withdrawn = lines != before and _withdraw(lines)
     chain._atomic_write(path, "\n".join(lines))
+    return withdrawn
 
 
 def _audience(art: Artifact) -> str:
@@ -350,8 +427,8 @@ def refresh_terms(root: Path, brief: Path) -> CheckResult:
             added += 1
         if default:
             rows = [t if t.decision else replace(t, decision=default) for t in rows]
-        _write_terms(brief, lines, rows)
-        return f"{added} term(s) added, {len(rows)} on the list"
+        note = _WITHDRAWN if _write_terms(brief, lines, rows) else ""
+        return f"{added} term(s) added, {len(rows)} on the list{note}"
 
     return _guarded(root, brief, work)
 
@@ -394,8 +471,8 @@ def decide_terms(root: Path, brief: Path, rows: list[dict]) -> CheckResult:
                 problem = _replacement_problem(t, listed, quotes)
                 if problem:
                     raise _Refused(problem)
-        _write_terms(brief, lines, listed)
-        return f"decisions recorded for {len(set(changed))} term(s)"
+        note = _WITHDRAWN if _write_terms(brief, lines, listed) else ""
+        return f"decisions recorded for {len(set(changed))} term(s){note}"
 
     return _guarded(root, brief, work)
 
@@ -423,14 +500,35 @@ def _add_bullets(lines: list[str], section: str, items: list[str]) -> None:
     lines[end:end] = [*(f"- {legal_case._clean(item)}" for item in items), ""]
 
 
-def _fill(path: Path, case: legal_case.Case, root: Path, areas: list[str], lang: str) -> None:
+def _emptied(lines: list[str], path: Path) -> dict[str, str]:
+    """Take out what the script writes, so that it can be written again; returns flag -> 'Described as'."""
+    start, end = chain._table_span(lines, "facts", path)
+    described = {}
+    for line in lines[start + 2:end]:
+        cells = [*_split_row(line), "", "", "", ""][:4]
+        if cells[0]:
+            described[cells[0]] = cells[3] or "-"
+    for section in ("facts", "questions", "options"):
+        start, end = chain._table_span(lines, section, path)
+        del lines[start + 2:end]
+    first = next(n for n, line in enumerate(lines) if line.strip() == "<!-- section: not-checked -->")
+    last = next((n for n in range(first + 1, len(lines)) if lines[n].startswith("<!-- section:")), len(lines))
+    lines[first:last] = [line for line in lines[first:last] if not line.startswith("- ")]
+    return described
+
+
+def _fill(path: Path, case: legal_case.Case, root: Path, areas: list[str], lang: str, rebuild: bool = False) -> None:
     register = flags.load(root)
     known = {f.id: f for f in (register.flags if register else [])}
     questions = sorted(case.questions, key=lambda q: (legal_case.NEEDED_BY.index(q.needed_by),
                                                       int(q.id.split("-")[1])))
     not_found = _NOT_FOUND.get(lang.split("-")[0].lower(), _NOT_FOUND["en"])
     lines = chain._lines(path)
-    _add_rows(lines, "facts", [[fid, known[fid].fact, known[fid].source, "-"]
+    described = _emptied(lines, path) if rebuild else {}
+    if rebuild:
+        _withdraw(lines)
+    polish = lang.split("-")[0].lower() == "pl"
+    _add_rows(lines, "facts", [[fid, known[fid].fact, known[fid].source, described.get(fid, "-")]
                                for fid in dict.fromkeys(q.flag for q in questions) if fid in known], path)
     rows = []
     for q in questions:
@@ -444,15 +542,18 @@ def _fill(path: Path, case: legal_case.Case, root: Path, areas: list[str], lang:
     _add_rows(lines, "questions", rows, path)
     _add_rows(lines, "options", [[o.option, o.effect, o.question] for o in case.options], path)
     results = {r.area: r.result for r in case.areas}
-    untouched = [f"{a}: {results.get(a, 'not-checked')}" for a in dict.fromkeys([*areas, *results])
-                 if results.get(a, "not-checked") in ("not-checked", "cannot-tell")]
+    open_areas = [(a, results.get(a, "not-checked")) for a in dict.fromkeys([*areas, *results])
+                  if results.get(a, "not-checked") in ("not-checked", "cannot-tell")]
+    untouched = [f"{_AREA_PL.get(a, a)}: {_RESULT_PL[r]}" if polish else f"{a}: {r}" for a, r in open_areas]
     if untouched:
         _add_bullets(lines, "not-checked", untouched)
     chain._atomic_write(path, "\n".join(lines))
 
 
-def create(root: Path, slug: str, audience: str, now: date) -> tuple[Path | None, list[CheckResult]]:
-    """The next brief of a case. A draft that was not sent is not duplicated."""
+def create(root: Path, slug: str, audience: str, now: date,
+           rebuild: bool = False) -> tuple[Path | None, list[CheckResult]]:
+    """The next brief of a case. A draft that was not sent is not duplicated; `rebuild` writes its facts, questions,
+    options and unchecked areas again from the case and keeps the rest."""
     root = Path(root)
 
     def refused(message: str, path: Path | None = None):
@@ -473,6 +574,14 @@ def create(root: Path, slug: str, audience: str, now: date) -> tuple[Path | None
             sent = _sent(case)
             numbers = [*files, *(int(m.group(1)) for s in sent if (m := pattern.fullmatch(s)))]
             last = max(numbers, default=0)
+            if rebuild:
+                if last not in files or files[last].stem in sent:
+                    return refused("there is no brief that can be rebuilt")
+                chain._atomic_write(files[last], _set_meta(chain._read(files[last]), {"audience": audience}))
+                _fill(files[last], case, root, [*legal_case.AREAS, *(a["id"] for a in config.legal_extra_areas)],
+                      config.language, rebuild=True)
+                return files[last], [_result(BRIEF_ID, CheckStatus.PASSED, "rebuilt from the case; check the text "
+                                             "written by hand against it", files[last])]
             if last in files and files[last].stem not in sent:
                 art = parse_artifact(files[last])
                 if isinstance(art, CheckResult) or art.meta.get("status") != "approved":
@@ -531,7 +640,8 @@ def _brief_provisions(path: Path, case: legal_case.Case, root: Path) -> tuple[li
                 bad("a provision is given without its quote")
             elif any(p.question == qid for p in in_force):
                 bad("'no provision found' is written, but the case has a current provision")
-            elif not any(p.question == qid and p.state == "not-found" for p in case.provisions):
+            elif not any(p.question == qid and p.state in ("not-found", "rejected", "changed", "repealed")
+                         for p in case.provisions):
                 bad("'no provision found' is written, but the case does not record it")
             continue
         source = legal_case._source_of(quote)

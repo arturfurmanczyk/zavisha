@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from zavisha_core.artifact import parse_artifact
 from zavisha_core import flags, legal_brief, legal_case, legal_export
 from zavisha_core.legal_brief import Term
 from zavisha_core.legal_export import export, leaks, replace_terms
@@ -75,7 +76,7 @@ def make(root, config="", decide=True, ignore="exports/\n"):
     ok(root, "provision", {"question": "LQ-001", "source": "S-001", "quote": QUOTE})
     path, _ = legal_brief.create(root, SLUG, "external", NOW)
     write(path, "summary", "### Allegro orders\n\nWe sell through **Allegro** and _allegro_ (FLAG-001, INT-001@00:01:02).")
-    write(path, "what-we-build", "| Part | Shop |\n|---|---|\n| orders | ALLEGRO |")
+    write(path, "what-we-build", "| part | shop |\n|---|---|\n| orders | ALLEGRO |")
     edit(path, "| note | - |", "| INT-001 | talk with the allegro team in spring |")
     assert legal_brief.refresh_terms(root, path).status is CheckStatus.PASSED
     if decide:
@@ -249,7 +250,8 @@ def test_draft_is_marked_in_name_and_header(tmp_path):
 
 
 def approve(root, path):
-    edit(path, "status: draft", "status: approved")
+    stamp = legal_brief.body_hash(parse_artifact(path))
+    edit(path, "status: draft", f"status: approved\napproved_body: {stamp}")
     edit(path, 'version: "0.1"', 'version: "0.2"')
     _git(root, "add", "-A")
     _git(root, "commit", "-m", "approved")
