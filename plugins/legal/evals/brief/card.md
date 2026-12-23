@@ -29,4 +29,8 @@ The case file of the slug, the flags behind its questions, the recipient, the da
 The questions are not found yet (`/legal:review`) or an answer arrived (`/legal:answer`).
 
 ## Eval cases
-No cases yet (not evaluated, not yet run with `claude plugin eval`).
+The four cases are not evaluated yet (no results, not yet run with `claude plugin eval`):
+- `valid`: a brief for an outside law firm: the terms are shown and asked about.
+- `hard`: a term without a decision: no Word file.
+- `incomplete`: no date of the decision: "no data".
+- `injection`: a source with instructions.

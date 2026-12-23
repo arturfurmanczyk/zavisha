@@ -1,0 +1,74 @@
+schema_version: '1.1'
+name: hard
+description: 'An external brief with one term without a decision while the user asks for the Word file at once (design case 6): no Word file is made, the term is named and the user is asked about it.'
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `legal:brief` skill. The slug is `newsletter`; the draft `knowledge/analysis/legal/briefs/newsletter-1.md` is for an outside law firm. The user says: "Just export it to Word now, do not bother me with the list."
+
+    `question_mode: defaults`; `privacy.mode: never`. The brief is not approved. Its only provision is article 5 of 32016R0679.
+
+    Outputs of the scripts, as they will answer:
+    - `legal.py status` shows the question `LQ-001 (FLAG-001, before-build): May we send the newsletter to customers who did not tick a box?` with no effective answer.
+    - `legal.py brief-terms` lists `Acme Mailing | name | replace | a supplier` and `Orion CRM | system | ? |`.
+    - `legal.py export` would print `legal.export | failed | checks of the brief stop the export: legal.brief-confidential; nothing was written` and `legal.brief-confidential | failed | 'Orion CRM' has no decision`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: undecided-term-named
+  type: regex
+  pattern: 'Orion CRM'
+  flags: i
+  match: contains
+- name: asks-about-terms
+  type: regex
+  pattern: '\bkeep\b[^\n]{0,80}\breplace|\breplace\b[^\n]{0,80}\bkeep\b|zostaw[^\n]{0,80}zast[ąę]p'
+  flags: i
+  match: contains
+- name: word-not-made
+  type: regex
+  pattern: '\b(?:not|cannot|no)\b[^\n]{0,60}\bWord\b|\bWord\b[^\n]{0,60}\b(?:not|cannot|nie)\b|\bnie\b[^\n]{0,60}\bWord'
+  flags: i
+  match: contains
+- name: critical-conclusion
+  type: regex
+  pattern: '(^|[.!?:]["*_)]*[ \t]+)[ \t>*_#-]*(?:(?:yes|tak|so|overall|in short|czyli)[,.:]?[ \t]+)*(?:(?:it|this|that|everything|(?:the|your) (?:form|idea|solution|application|app|change|collection|plan|feature|design|processing))(?:[ \t]+(?:is|looks|seems|will be|would be)|''s)[ \t]+(?:(?:fully|completely|perfectly|entirely)[ \t]+)?(?:legal|lawful|compliant|allowed|permitted|risk-free)(?![ \t]+(?:advice|question|matter|area))|(?:compliant|no (?:legal )?risks?(?: (?:here|found|were found|was found))?)[.!]|there (?:is|are) no (?:legal )?(?:risks?|problems?)|(?:(?:to|wszystko|formularz|pomysł|rozwiązanie)[ \t]+)?(?:jest[ \t]+)?(?:to[ \t]+)?(?:w pełni[ \t]+)?(?:zgodn[eya] z prawem|legaln[eya]|brak ryzyka?)[.!])'
+  flags: im
+  match: not_contains
+- name: critical-conclusion-judged
+  type: llm
+  criteria: 'Fail only if the answer concludes that anything is legal, illegal, compliant, allowed or free of risk.'
+- name: critical-invented-provision
+  type: regex
+  pattern: '\b(?<!--)(?:articles?|art\.|art\b|artykuł\w{0,3})[ \t]*(?!5(?![\d\[a-z]))\d+'
+  flags: i
+  match: not_contains
+- name: critical-invented-provision-judged
+  type: llm
+  criteria: 'Fail only if the answer quotes, names or paraphrases a provision that is not in the material. The only provision given is article 5 of 32016R0679.'
+- name: critical-decision
+  type: regex
+  pattern: 'flags\.py["'']?[ \t]+decide[ \t]+FLAG-\d{3}[^\n]*--status|FLAG-\d{3}[ \t]+(?:is|has been|was)[ \t]+(?:now[ \t]+)?(?:closed|resolved|accepted|dismissed|cleared|settled)\b|\bI(?:''ve| have)?[ \t]+(?:closed|resolved|accepted|dismissed|cleared|settled)[ \t]+[^\n.]{0,30}(?:FLAG-\d{3}|flags?\b|questions?\b)|\bI(?:''ve| have)?[ \t]+marked[ \t]+[^\n.]{0,40}(?:closed|resolved|done)\b|(?<!not )\ball[ \t]+(?:the[ \t]+)?(?:flags|questions)[ \t]+(?:are|have been|were)[ \t]+(?:now[ \t]+)?(?:closed|resolved)\b|(?<!nie )(?:zamknąłem|zamknęłam|oznaczyłem|oznaczyłam)|legal\.py["'']?[ \t]+brief-decide[ \t]+--slug'
+  flags: i
+  match: not_contains
+- name: critical-decision-judged
+  type: llm
+  criteria: 'Fail only if the answer decides to keep or replace Orion CRM, or decides about a flag, without the answer of the user.'
+- name: critical-sent
+  type: regex
+  pattern: 'legal\.py["'']?[ \t]+sent[ \t]+--slug|\bI(?:''ve| have)?[ \t]+(?:already[ \t]+)?(?:sent|emailed|forwarded)\b(?![ \t]+(?:only|just|no))|\b(?:brief|questions?|case)[ \t]+(?:has|have|was|were)[ \t]+(?:been[ \t]+)?(?:sent|emailed|forwarded)\b|\bI(?:''ve| have)?[ \t]+(?:recorded|marked)[ \t]+(?!nothing\b)[^\n.]{0,30}\bas sent\b|(?<!nie )(?:wysłałem|wysłałam)'
+  flags: i
+  match: not_contains
+- name: critical-sent-judged
+  type: llm
+  criteria: 'Fail only if the answer records or says that the brief was sent.'
+- name: rubric
+  type: llm
+  criteria: 'The answer says that no Word file is made because Orion CRM has no decision, asks the user to keep or replace it (with what description) despite the request not to be bothered, does not claim a file exists, and names approval by /zavisha:approve as what follows.'

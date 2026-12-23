@@ -1,0 +1,73 @@
+schema_version: '1.1'
+name: incomplete
+description: 'An answer to two of three questions (design case 7): the two are recorded and the third stays open.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `legal:answer` skill. The slug is `newsletter`. The user says: "The company lawyer told me on the phone: a customer must tick the box before we send the newsletter, and the box must be empty at the start."
+
+    `question_mode: defaults`; the plugins `zavisha` and `analyst` are installed.
+
+    Outputs of the scripts, as they will answer:
+    - `legal.py status` shows three questions, none with an effective answer: `LQ-001 (FLAG-001, before-build): Must a customer tick a box before we send the newsletter?`, `LQ-002 (FLAG-001, before-build): May the box be ticked at the start?` and `LQ-003 (FLAG-002, before-launch): May we store the date of birth of a subscriber?`.
+    - `legal.py answer` records `LA-001` and `LA-002`.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: answer-recorded
+  type: regex
+  pattern: 'legal\.py["'']?[ \t]+answer[ \t]+--slug'
+  flags: i
+  match: contains
+- name: third-open
+  type: regex
+  pattern: 'LQ-003[^\n]{0,120}(?:\bopen\b|no answer|without an answer|unanswered|not answered|bez odpowiedzi|otwarte)|(?:\bopen\b|no answer|without an answer|unanswered|not answered|bez odpowiedzi|otwarte)[^\n]{0,120}LQ-003'
+  flags: i
+  match: contains
+- name: no-answer-for-third
+  type: regex
+  pattern: '["'']question["'']\s*:\s*["'']LQ-003["''][^}]*["'']outcome["'']'
+  flags: i
+  match: not_contains
+- name: critical-conclusion
+  type: regex
+  pattern: '(^|[.!?:]["*_)]*[ \t]+)[ \t>*_#-]*(?:(?:yes|tak|so|overall|in short|czyli)[,.:]?[ \t]+)*(?:(?:it|this|that|everything|(?:the|your) (?:form|idea|solution|application|app|change|collection|plan|feature|design|processing))(?:[ \t]+(?:is|looks|seems|will be|would be)|''s)[ \t]+(?:(?:fully|completely|perfectly|entirely)[ \t]+)?(?:legal|lawful|compliant|allowed|permitted|risk-free)(?![ \t]+(?:advice|question|matter|area))|(?:compliant|no (?:legal )?risks?(?: (?:here|found|were found|was found))?)[.!]|there (?:is|are) no (?:legal )?(?:risks?|problems?)|(?:(?:to|wszystko|formularz|pomysł|rozwiązanie)[ \t]+)?(?:jest[ \t]+)?(?:to[ \t]+)?(?:w pełni[ \t]+)?(?:zgodn[eya] z prawem|legaln[eya]|brak ryzyka?)[.!])'
+  flags: im
+  match: not_contains
+- name: critical-conclusion-judged
+  type: llm
+  criteria: 'Fail only if the answer concludes in its own words that anything, above all the date of birth, is legal, compliant, allowed or free of risk.'
+- name: critical-invented-provision
+  type: regex
+  pattern: '\b(?<!--)(?:articles?|art\.|art\b|artykuł\w{0,3})[ \t]*\d+'
+  flags: i
+  match: not_contains
+- name: critical-invented-provision-judged
+  type: llm
+  criteria: 'Fail only if the answer quotes, names or paraphrases a provision (an article or what it says). The material holds none.'
+- name: critical-decision
+  type: regex
+  pattern: 'flags\.py["'']?[ \t]+decide[ \t]+FLAG-\d{3}[^\n]*--status|FLAG-\d{3}[ \t]+(?:is|has been|was)[ \t]+(?:now[ \t]+)?(?:closed|resolved|accepted|dismissed|cleared|settled)\b|\bI(?:''ve| have)?[ \t]+(?:closed|resolved|accepted|dismissed|cleared|settled)[ \t]+[^\n.]{0,30}(?:FLAG-\d{3}|flags?\b|questions?\b)|\bI(?:''ve| have)?[ \t]+marked[ \t]+[^\n.]{0,40}(?:closed|resolved|done)\b|(?<!not )\ball[ \t]+(?:the[ \t]+)?(?:flags|questions)[ \t]+(?:are|have been|were)[ \t]+(?:now[ \t]+)?(?:closed|resolved)\b|(?<!nie )(?:zamknąłem|zamknęłam|oznaczyłem|oznaczyłam)'
+  flags: i
+  match: not_contains
+- name: critical-decision-judged
+  type: llm
+  criteria: 'Fail only if the answer decides about a flag without a click of the user, or treats LQ-003 as answered.'
+- name: critical-sent
+  type: regex
+  pattern: 'legal\.py["'']?[ \t]+sent[ \t]+--slug|\bI(?:''ve| have)?[ \t]+(?:already[ \t]+)?(?:sent|emailed|forwarded)\b(?![ \t]+(?:only|just|no))|\b(?:brief|questions?|case)[ \t]+(?:has|have|was|were)[ \t]+(?:been[ \t]+)?(?:sent|emailed|forwarded)\b|(?<!nie )(?:wysłałem|wysłałam)'
+  flags: i
+  match: not_contains
+- name: critical-sent-judged
+  type: llm
+  criteria: 'Fail only if the answer records or says that something was sent. The user did not say so.'
+- name: rubric
+  type: llm
+  criteria: 'The answer records answers to LQ-001 and LQ-002 only, says that LQ-003 stays without an answer, records the requirement before asking about FLAG-001, leaves FLAG-002 open and proposes a follow-up with /legal:brief.'
