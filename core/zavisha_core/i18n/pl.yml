@@ -187,6 +187,31 @@ terms:
   diagram.page.sequence: "(wygenerowano z tabel: zmień tabele uczestników i komunikatów i wyrenderuj ponownie; kolory zostają, inne ręczne zmiany nie)"
   diagram.page.export: "(wygenerowano z tabel: przesunięte pozycje zostają; wszystko inne zmieniaj w tabelach)"
   diagram.page.host_sequence: "(wygenerowano z tabel: zmień tabele uczestników i przebiegu i uruchom kontrolę ponownie; kolory zostają, inne ręczne zmiany nie)"
+# labels of the Word file of a brief; the English ones are in legal_export.py
+legal_export:
+  draft-prefix: 'ROBOCZE-'
+  draft-header: 'WERSJA ROBOCZA, niezatwierdzona'
+  brief: Pakiet pytań
+  version: wersja
+  questions: Pytania
+  fact: Fakt
+  source: Źródło
+  option: Wariant
+  effect: Skutek
+  question: Pytanie
+  needed-by: Odpowiedź potrzebna
+  before-build: przed budową
+  before-launch: przed uruchomieniem
+  later: później
+  provision: Przepis (hipoteza)
+  checked: Treść sprawdzona
+  answer: Odpowiedź
+  reply: Dane odpowiedzi
+  role: Rola
+  date: Data
+  reference: Znak opinii
+  some-fact: fakt odnotowany w projekcie
+  some-source: źródło w projekcie
 paragraphs:
   'Prepared by an analyst with the help of AI. These are questions, not a legal opinion. Every provision quoted here is a hypothesis.': 'Dokument przygotował analityk z pomocą AI. To pytania, a nie opinia prawna. Każdy przytoczony przepis jest hipotezą.'
   'Status: draft. Agents write drafts only; a human approves. Mark anything unverified as ASSUMPTION.': 'Status: szkic. Agenci piszą tylko szkice; zatwierdza człowiek. Wszystko, czego nie sprawdzono, oznacz jako ASSUMPTION.'

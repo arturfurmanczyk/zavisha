@@ -1,11 +1,15 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6", "jsonschema>=4", "pymupdf"]
+# dependencies = ["pyyaml>=6", "jsonschema>=4", "pymupdf", "python-docx>=1.2.0"]
 # ///
 """Write and show the legal case file of a project (knowledge/analysis/legal/<slug>.md):
 uv run --script legal.py <op> --slug S --data FILE.json [--root PATH]
 uv run --script legal.py status --slug S [--root PATH]
 uv run --script legal.py check --slug S [--root PATH]
+uv run --script legal.py export --slug S [--number N] [--overwrite] [--root PATH]
+
+`export` writes brief N (default: the newest) to exports/legal/ as a Word file, without the terms the user decided to
+replace. --overwrite only after the user agreed to replace the existing file.
 
 The brief for a lawyer: brief-new ({"audience": "internal" | "external"}), brief-terms ({} or {"brief": name}) and
 brief-decide ({"terms": [{term, decision, replace_with}], "brief": name}); without "brief" the newest one is used.
@@ -28,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from zavisha_core import legal_brief, legal_case, legal_checks, web_sources  # noqa: E402
+from zavisha_core import legal_brief, legal_case, legal_checks, legal_export, web_sources  # noqa: E402
 from zavisha_core.artifact import parse_artifact  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
@@ -179,16 +183,29 @@ def check(slug: str, root: Path) -> list[CheckResult]:
     return legal_checks.check_case(art, root, lang) + legal_checks.legal_rows(_row_targets(root), root)
 
 
+def export(slug: str, number: int | None, overwrite: bool, root: Path) -> list[CheckResult]:
+    if number is None:
+        path = _brief_path(slug, None, root)
+        if path is None:
+            return [_refused("there is no brief yet")]
+        number = int(path.stem.rsplit("-", 1)[1])
+    return legal_export.export(root, slug, number, overwrite=overwrite)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write and show the legal case file.")
     subparsers = parser.add_subparsers(dest="command", required=True,
-                                       metavar="{" + ",".join((*OPERATIONS, *BRIEF_OPERATIONS)) + ",status,check}")
-    reading = {"status": "show the case", "check": "check the case and the rows that rest on it"}
+                                       metavar="{" + ",".join((*OPERATIONS, *BRIEF_OPERATIONS)) + ",status,check,export}")
+    reading = {"status": "show the case", "check": "check the case and the rows that rest on it",
+               "export": "write a brief to a Word file"}
     for name in (*OPERATIONS, *BRIEF_OPERATIONS, *reading):
         sub = subparsers.add_parser(name, help=reading.get(name, f"write: {name}"))
         sub.add_argument("--slug", required=True, help="name of the case")
         if name not in reading:
             sub.add_argument("--data", required=True, help="JSON file outside the project with the values")
+        if name == "export":
+            sub.add_argument("--number", type=int, default=None, help="number of the brief (default: the newest)")
+            sub.add_argument("--overwrite", action="store_true", help="replace the existing file; ask the user first")
         sub.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
@@ -199,6 +216,8 @@ def main(argv: list[str] | None = None) -> int:
             lines, results = status(args.slug, root)
         elif args.command == "check":
             results = check(args.slug, root)
+        elif args.command == "export":
+            results = export(args.slug, args.number, args.overwrite, root)
         elif args.command in BRIEF_OPERATIONS:
             lines, results = brief(args.command, args.slug, Path(args.data), root)
         else:
