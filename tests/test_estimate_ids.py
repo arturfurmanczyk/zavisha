@@ -44,6 +44,13 @@ def test_ac4_only_four_sections_of_an_estimate_define_ids(tmp_path: Path) -> Non
 
 
 # AC-4
+def test_ac4_only_an_id_in_the_first_cell_of_an_estimate_loses_its_markup(tmp_path: Path) -> None:
+    path = _write(tmp_path, "estimates/a/estimate-r1.md",
+                  _table("effort", "`ROLE-001`", "day_rate", "**Total**"))
+    assert [r.cells[0] for r in table_rows(path, "effort")] == ["ROLE-001", "day_rate", "**Total**"]
+
+
+# AC-4
 @pytest.mark.parametrize(("section", "id_"), [("work-items", "WI-001"), ("other-costs", "COST-001"),
                                               ("feedback", "FB-001"), ("open-questions", "Q-001")])
 def test_ac4_ids_repeat_across_rounds_of_one_estimate(tmp_path: Path, section: str, id_: str) -> None:
