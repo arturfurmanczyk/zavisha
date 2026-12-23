@@ -49,7 +49,10 @@ ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
                  ("scope", "functional", "non-functional", "constraints", "traceability", "open-questions"), None),
     ArtifactType("assumptions", "product", "analysis/assumptions.md", ("questions", "assumptions"), None),
     ArtifactType("flags", "product", "analysis/flags.md", ("flags", "decisions", "coverage"), None),
-    ArtifactType("reference-review", "product", "analysis/references/{slug}.md",
+    ArtifactType("legal-case", "product", "analysis/legal/{slug}.md",
+                 ("context", "material", "areas", "questions", "provisions", "options", "briefs", "answers",
+                  "open-questions"), None),
+    ArtifactType("reference-review","product", "analysis/references/{slug}.md",
                  ("context", "sources", "flow", "features", "decisions", "missing", "open-questions"), None),
 )}
 

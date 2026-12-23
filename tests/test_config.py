@@ -245,6 +245,21 @@ def test_sections_invalid_value_is_config_error(tmp_path):
     assert sections_mode(tmp_path) == "suggested"  # an invalid config never turns sections off or on
 
 
+def test_legal_keys_defaults_and_validation(tmp_path):
+    c = load_config(tmp_path)
+    assert (c.legal_extra_areas, c.legal_provision_max_age_days) == ([], 90)
+    write(tmp_path, "legal:\n  extra_areas:\n    - {id: pharmacy, look_for: leki}\n  provision_max_age_days: 30\n")
+    c = load_config(tmp_path)
+    assert c.legal_extra_areas == [{"id": "pharmacy", "look_for": "leki"}] and c.legal_provision_max_age_days == 30
+    for bad, key in (("legal: {provision_max_age_days: 0}\n", r"legal\.provision_max_age_days"),
+                     ("legal: {extra_areas: [{id: Bad_Id, look_for: x}]}\n", r"legal\.extra_areas\.0\.id"),
+                     ("legal: {extra_areas: [{id: ai, look_for: x}]}\n", r"legal\.extra_areas\.0\.id"),
+                     ("legal: {extra_areas: [{id: pharmacy}]}\n", "look_for")):
+        (tmp_path / ".zavisha" / "config.yml").write_text(bad, encoding="utf-8")
+        with pytest.raises(ConfigError, match=key):
+            load_config(tmp_path)
+
+
 def test_flags_gate_defaults_and_validation(tmp_path):
     assert load_config(tmp_path).flags_gate == "warn"
     write(tmp_path, "flags: {gate: block}\n")
