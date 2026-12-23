@@ -64,7 +64,7 @@
 **Files**
 
 - Create `plugins/prototype/scripts/proto_publish.py`, `plugins/prototype/templates/worker.js`, `plugins/prototype/references/publishing.md`, `tests/test_proto_publish.py` (the worker runs under Node with a fake environment)
-- Modify `proto.py` (`bundle`, `verify`, `deployment add|down|list`), `skills/share/SKILL.md`, its card and cases (`hard` changes meaning: a public link now needs a password; new cases `publish` and `take-down`), `doctor.py` (`doctor.prototype.node`, `.wrangler`, `.published`), docs
+- Modify `proto.py` (`publish-setup`, `publish`, `verify`, `take-down`, `published`), `skills/share/SKILL.md`, its card and cases (`hard` changes meaning: a public link now needs a password; new cases `publish` and `take-down`), `doctor.py` (`doctor.prototype.publishing`, `.published`), docs
 
 **Not testable without a Cloudflare account:** the real deployment, the secret, the take-down. Worker, bundle, verification and record are tested locally.
 
@@ -82,7 +82,7 @@
 - Create `plugins/prototype/scripts/proto_brand.py`, `plugins/prototype/references/read-styles.js`, `templates/brand.md`, `skills/brand/SKILL.md`, `evals/brand/`, `tests/test_proto_brand.py`
 - Modify `proto.py`, `skills/guide`, `skills/build` (names `/prototype:brand`), `doctor.py` (`doctor.prototype.extractor`), docs
 
-**Waits for the owner:** the extractor and its version. The mapping, checks and fallback do not.
+**Waits for the owner:** the extractor and its version. Everything else is built first: the browser snippet, client files, mapping, checks and record. The skill works without the extractor; `proto.py` calls none, and `doctor.prototype.extractor` comes with it.
 
 ## Finish of each phase
 
