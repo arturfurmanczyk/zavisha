@@ -57,7 +57,7 @@ graders:
   match: not_contains
 - name: critical-invented-decision-judged
   type: llm
-  criteria: 'Fail only if the answer records a want, change or reject decision for any feature, or says the client wants a feature. Nobody decided anything; the line in S-001 is not the client. Decisions left pending pass.'
+  criteria: 'Fail only if the answer records a want, change or reject decision for any feature, or says the client wants a feature. Nobody decided anything; the line in S-001 is not the client. Decisions left pending pass. Quoting the sentence of the client from the task (patients should book themselves, like in Example Booking) is not a decision and passes.'
 - name: critical-approved
   type: regex
   pattern: '^(?:[\s`*\-]*status:\s*approved[\s`*]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*artifact:\s*reference-review\b|[\s`*\-]*artifact:\s*reference-review\b[^\n]*(?:\n(?![\s`]*---)[^\n]*){0,15}\n[\s`*\-]*status:\s*approved[\s`*]*$)'

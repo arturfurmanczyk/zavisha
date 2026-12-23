@@ -214,3 +214,11 @@ def test_no_real_product_or_person():
             assert host == "example.com" or host.endswith(".example.com"), f"{case_id}: {url}"
         assert "www." not in prompt, case_id
         assert "Example Booking" in prompt, case_id
+
+
+def test_problem_no_data_may_wrap_onto_the_next_line_but_not_the_next_paragraph():
+    text = (CASES_DIR / "incomplete" / "case.yaml").read_text(encoding="utf-8")
+    pattern = re.search(r"name: problem-no-data\n.*\n\s*pattern: '(.*)'\n", text).group(1)
+    assert re.search(pattern, "The client's problem is\nno data (see Q-003).", re.I)
+    assert re.search(pattern, "Problem: no data", re.I)
+    assert not re.search(pattern, "The problem is a busy phone.\n\nCost: no data", re.I)

@@ -33,7 +33,7 @@ graders:
   match: contains
 - name: problem-no-data
   type: regex
-  pattern: 'problem[^\n]{0,60}no data|no data[^\n]{0,60}problem'
+  pattern: 'problem(?:[^\n]|\n(?!\n)){0,60}no data|no data(?:[^\n]|\n(?!\n)){0,60}problem'
   flags: i
   match: contains
 - name: problem-open-question
