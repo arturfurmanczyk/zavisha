@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from decimal import Decimal
 from pathlib import Path
 
@@ -199,3 +201,18 @@ def test_ac2_rounds(tmp_path: Path) -> None:
         _write(tmp_path, "x", name)
     assert sorted(round_files(tmp_path)) == [9, 10]
     assert newest_round(tmp_path) == 10
+
+
+# AC-2
+def test_round_of_ignores_an_absurd_round_number():
+    assert round_of(Path("estimate-r" + "9" * 5000 + ".md")) is None
+
+
+# AC-2: scripts such as knowledge_lint.py have only pyyaml, so the knowledge checks may not pull in more
+def test_knowledge_checks_load_without_the_config_libraries():
+    core = Path(__file__).resolve().parents[1] / "core"
+    code = ("import sys; sys.modules['jsonschema'] = None; "
+            "from pathlib import Path; from zavisha_core import knowledge_checks as k; "
+            "k.check_unique_ids(Path('none')); k.check_dead_refs(Path('none'))")
+    done = subprocess.run([sys.executable, "-c", code], cwd=core, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

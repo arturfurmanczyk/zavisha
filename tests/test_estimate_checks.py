@@ -227,3 +227,16 @@ def test_cost_case_and_other_types(tmp_path):
     assert [r for r in results if r.check_id.startswith("estimate.")] == []
     other = _write(tmp_path / "other.md", "---\nartifact: gaps\n---\n")
     assert check_estimate_artifact(parse_artifact(other), tmp_path, "en") == []
+
+
+# AC-5: a marked-up status is still `confirmed`, so an empty Confirmed cell may not fall back to Proposed
+def test_marked_up_status_needs_a_confirmed_range(tmp_path):
+    effort = [EFFORT[0].replace("| 4 / 8 / 12 | confirmed |", "|  | `confirmed` |"), EFFORT[1]]
+    assert _statuses(_estimate(tmp_path, "estimate.confirmed", effort=effort)) == [CheckStatus.FAILED]
+
+
+# AC-5
+def test_unreadable_proposed_range_is_not_counted_as_corrected(tmp_path):
+    effort = [EFFORT[0].replace("| 4 / 8 / 12 | depends", "| about 8 | depends"), EFFORT[1]]
+    message = _estimate(tmp_path, "estimate.confirmed", effort=effort)[0].message
+    assert "0 as proposed, 1 corrected" in message

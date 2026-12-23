@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .analysis_spec import ArtifactType
 from .artifact import SECTION_RE, Artifact, parse_artifact
+from .estimate_paths import is_estimate_path, newest_round, round_files, round_of  # noqa: F401 (read from here too)
 from .knowledge_checks import _SEPARATOR_CELL_RE, _body_start, _split_row, table_rows
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
@@ -37,7 +38,6 @@ DEFAULT_RUNNING_YEARS = 3
 # Spaces (plain, no-break, narrow no-break) are accepted only between digits of the whole part.
 _NUMBER_RE = re.compile(r"-?[0-9]+(?:[ \u00a0\u202f][0-9]+)*(?:[.,][0-9]+)?")
 _SPACES_RE = re.compile(r"[ \u00a0\u202f]")
-_ROUND_RE = re.compile(r"(estimate|cost-case)-r([1-9][0-9]*)\.md")
 
 
 def parse_number(text: str) -> Decimal:
@@ -106,7 +106,7 @@ class Effort:
     def hours(self) -> Range | None:
         """The confirmed range when the status is `confirmed`, else the proposed one."""
         try:
-            return parse_range(self.confirmed if self.status == "confirmed" else self.proposed)
+            return parse_range(self.confirmed if _bare(self.status) == "confirmed" else self.proposed)
         except ValueError:
             return None
 
@@ -342,32 +342,3 @@ def load_estimate(path: Path) -> Estimate | CheckResult:
         )
     except _MissingColumn as exc:
         return CheckResult("estimate.format", CheckStatus.ERROR, str(exc), f"{path}:{exc.line}")
-
-
-def round_of(path: Path) -> int | None:
-    """The round in an estimate or cost case file name, else None."""
-    match = _ROUND_RE.fullmatch(Path(path).name)
-    return int(match.group(2)) if match else None
-
-
-def is_estimate_path(path: Path) -> bool:
-    """True for a file in `knowledge/estimates/<slug>/`."""
-    parts = Path(path).parts
-    return len(parts) >= 4 and parts[-4] == "knowledge" and parts[-3] == "estimates"
-
-
-def round_files(folder: Path) -> dict[int, Path]:
-    """Estimate files of one folder by round number."""
-    folder = Path(folder)
-    if not folder.is_dir():
-        return {}
-    found: dict[int, Path] = {}
-    for path in folder.iterdir():
-        number = round_of(path)
-        if number is not None and path.name.startswith("estimate-") and path.is_file():
-            found[number] = path
-    return dict(sorted(found.items()))
-
-
-def newest_round(folder: Path) -> int:
-    return max(round_files(folder), default=0)

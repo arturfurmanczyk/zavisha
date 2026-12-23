@@ -132,7 +132,7 @@ def _check_confirmed(est: Estimate, root: Path) -> list[CheckResult]:
         return [CheckResult(check_id, CheckStatus.SKIPPED, "no effort rows yet", _at(est))]
     found: list[CheckResult] = []
     by: Counter[str] = Counter()
-    unchanged = 0
+    unchanged = corrected = 0
     for row in est.effort:
         name = f"{_bare(row.role)} / {_bare(row.item)}"
         status, person = _bare(row.status), _bare(row.by)
@@ -151,13 +151,15 @@ def _check_confirmed(est: Estimate, root: Path) -> list[CheckResult]:
             found.append(_fail(check_id, est, f"{name}: Confirmed by must be exactly one ROLE- or STK- id", row.line))
         by[person] += 1
         try:
-            unchanged += confirmed == parse_range(row.proposed)
-        except ValueError:
-            pass
+            same = confirmed == parse_range(row.proposed)
+        except ValueError:  # `estimate.range` reports it
+            continue
+        unchanged += same
+        corrected += not same
     people = ", ".join(f"{person} ({count})" for person, count in sorted(by.items()))
     total = len(est.effort)
     return _verdict(check_id, found,
-                    f"{total} ranges confirmed: {unchanged} as proposed, {total - unchanged} corrected; by {people}",
+                    f"{total} ranges confirmed: {unchanged} as proposed, {corrected} corrected; by {people}",
                     est)
 
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .artifact import Artifact, SECTION_RE, parse_artifact, required_sections, validate_metadata
+from .estimate_paths import is_estimate_path, newest_round, round_of
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
 from .templates_spec import TEMPLATE_SECTIONS
@@ -112,7 +113,6 @@ def _body_start(lines: list[str]) -> int:
 
 
 def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tuple[list[_Row], list[tuple[str, Path, int]]]:
-    from .estimate_spec import is_estimate_path  # estimate_spec imports this module
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
@@ -219,7 +219,6 @@ def _repeat_in_one_file(rows: list[_Row]) -> list[_Row]:
 
 
 def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
-    from .estimate_spec import is_estimate_path  # estimate_spec imports this module
     seen: dict[str, list[_Row]] = {}
     for row in _scan(knowledge_dir).rows:
         seen.setdefault(row.cells[0], []).append(row)
@@ -257,7 +256,6 @@ def file_defined_ids(knowledge_dir: Path) -> set[str]:
 
 
 def check_dead_refs(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> list[CheckResult]:
-    from .estimate_spec import is_estimate_path, newest_round, round_of  # estimate_spec imports this module
     scan = _scan(knowledge_dir, reference_dirs)
     newest: dict[Path, int] = {}
 
@@ -270,7 +268,7 @@ def check_dead_refs(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) ->
             newest[path.parent] = newest_round(path.parent)
         return number < newest[path.parent]
 
-    defined ={row.cells[0] for row in scan.rows} | file_defined_ids(knowledge_dir)
+    defined = {row.cells[0] for row in scan.rows} | file_defined_ids(knowledge_dir)
     results: list[CheckResult] = []
     reported: set[tuple[str, Path, int]] = set()
     for id_, path, line in scan.refs:
