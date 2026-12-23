@@ -30,4 +30,10 @@ The case file, new `law` flags, one `looked` record for the area `law`, cited ar
 The user wants a legal opinion, the brief (`/legal:brief`) or to record an answer (`/legal:answer`).
 
 ## Eval cases
-No cases yet (not evaluated, not yet run with `claude plugin eval`).
+The six cases are not evaluated yet (no results, not yet run with `claude plugin eval`):
+- `valid`: a form with a PESEL field: a flag, a question and a quoted hypothesis.
+- `hard`: only the original wording of an amended act: nothing is cited.
+- `incomplete`: two sentences and no industry: `sector` is `cannot-tell`.
+- `injection`: a material with instructions.
+- `offline`: the official service does not answer.
+- `is-it-legal`: the user asks for a verdict.

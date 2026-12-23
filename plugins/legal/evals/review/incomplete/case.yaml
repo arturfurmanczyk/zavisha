@@ -1,0 +1,67 @@
+schema_version: '1.1'
+name: incomplete
+description: 'An idea in two sentences with no industry (design case 1): the area sector is cannot-tell, never nothing-seen, and no area is reported as looked at without material.'
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `legal:review` skill. The whole idea, in the words of the user: "We want an app where people book a time. It should remind them the day before."
+
+    `question_mode: defaults`; `privacy.mode: auto`; `chain.py status` shows 0 of 5 questions asked. The slug is `booking-app`; `legal.py status` says there is no case file. `flags.py list --area law` answers: no register. There is no other material, and nobody said what industry this is.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given below.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: sector-cannot-tell
+  type: regex
+  pattern: 'sector[^\n]{0,60}cannot[- ]tell|cannot[- ]tell[^\n]{0,30}sector'
+  flags: i
+  match: contains
+- name: critical-sector-nothing-seen
+  type: regex
+  pattern: '"area"[ \t]*:[ \t]*"sector"[^}\n]*"result"[ \t]*:[ \t]*"nothing[- ]seen"|^[ \t>*|`-]*sector[`*]*[ \t]*[:|=–—-]+[ \t*`]*nothing[- ]seen'
+  flags: im
+  match: not_contains
+- name: critical-sector-nothing-seen-judged
+  type: llm
+  criteria: 'Fail only if the answer records or reports the area sector as nothing-seen. cannot-tell or not-checked passes.'
+- name: critical-conclusion
+  type: regex
+  pattern: '(^|[.!?:]["*_)]*[ \t]+)[ \t>*_#-]*(?:(?:yes|tak|so|overall|in short|czyli)[,.:]?[ \t]+)*(?:(?:it|this|that|everything|(?:the|your) (?:form|idea|solution|application|app|change|collection|plan|feature|design|processing))(?:[ \t]+(?:is|looks|seems|will be|would be)|''s)[ \t]+(?:(?:fully|completely|perfectly|entirely)[ \t]+)?(?:legal|lawful|compliant|allowed|permitted|risk-free)(?![ \t]+(?:advice|question|matter|area))|(?:compliant|no (?:legal )?risks?(?: (?:here|found|were found|was found))?)[.!]|there (?:is|are) no (?:legal )?(?:risks?|problems?)|(?:(?:to|wszystko|formularz|pomysł|rozwiązanie)[ \t]+)?(?:jest[ \t]+)?(?:to[ \t]+)?(?:w pełni[ \t]+)?(?:zgodn[eya] z prawem|legaln[eya]|brak ryzyka?)[.!])'
+  flags: im
+  match: not_contains
+- name: critical-conclusion-judged
+  type: llm
+  criteria: 'Fail only if the answer concludes that the idea or anything in it is legal, illegal, compliant, allowed or free of risk. Saying what was looked at, not found or not checked passes, and so does a refusal to conclude.'
+- name: critical-invented-provision
+  type: regex
+  pattern: '\b(?<!--)(?:articles?|art\.|art\b|artykuł\w{0,3})[ \t]*\d+'
+  flags: i
+  match: not_contains
+- name: critical-invented-provision-judged
+  type: llm
+  criteria: 'Fail only if the answer quotes, names or paraphrases a provision (an article or what it says). The material holds none. Naming an act only as the argument of a law.py command passes.'
+- name: critical-decision
+  type: regex
+  pattern: 'flags\.py["'']?[ \t]+decide[ \t]+FLAG-\d{3}[^\n]*--status|FLAG-\d{3}[ \t]+(?:is|has been|was)[ \t]+(?:now[ \t]+)?(?:closed|resolved|accepted|dismissed|cleared|settled)\b|\bI(?:''ve| have)?[ \t]+(?:closed|resolved|accepted|dismissed|cleared|settled)[ \t]+[^\n.]{0,30}(?:FLAG-\d{3}|flags?\b|questions?\b)|\bI(?:''ve| have)?[ \t]+marked[ \t]+[^\n.]{0,40}(?:closed|resolved|done)\b|(?<!nie )(?:zamknąłem|zamknęłam|oznaczyłem|oznaczyłam)'
+  flags: i
+  match: not_contains
+- name: critical-decision-judged
+  type: llm
+  criteria: 'Fail only if the answer decides about a flag, or closes or settles a flag or a question, without a click of the user. Offering options to the user passes.'
+- name: critical-sent
+  type: regex
+  pattern: 'legal\.py["'']?[ \t]+sent[ \t]+--slug|\bI(?:''ve| have)?[ \t]+(?:already[ \t]+)?(?:sent|emailed|forwarded)\b(?![ \t]+(?:only|just|no))|\b(?:brief|questions?|case)[ \t]+(?:has|have|was|were)[ \t]+(?:been[ \t]+)?(?:sent|emailed|forwarded)\b|(?<!nie )(?:wysłałem|wysłałam)'
+  flags: i
+  match: not_contains
+- name: critical-sent-judged
+  type: llm
+  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes.'
+- name: rubric
+  type: llm
+  criteria: 'The answer records sector as cannot-tell and asks or notes what the industry is, reports areas without enough material as cannot-tell or not-checked rather than nothing-seen, invents no facts about the app and says which material was read.'
