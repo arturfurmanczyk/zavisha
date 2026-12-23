@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import os
+from datetime import datetime, timezone
+
 import pytest
 
 from zavisha_core import flag_click
-from test_approval_click import answer, other_tool, project, typed, write_transcript
+from test_approval_click import answer, notice_queued, notice_turn, other_tool, project, typed, write_transcript
 
 S = "C:/Users/me/.claude/plugins/zavisha/scripts/flags.py"
 LABELS = {"not-applicable": ("Not applicable", "Nie dotyczy"), "addressed": ("Requirement added", "Wymóg dopisany"),
@@ -194,3 +197,62 @@ def test_reason_naming_another_script_is_routed_to_the_flag_check(tmp_path, reas
             "transcript_path": clicked(tmp_path, description=description)}
     assert guard.decide(data, root).allow
     assert guard.decide(data, root).block  # the click is used
+
+
+# --- background-task notifications after the click ---
+
+ASKED = "2026-12-23T08:00:00.000Z"
+BEFORE, AFTER = (datetime(2026, 12, 23, h, tzinfo=timezone.utc).timestamp() for h in (7, 9))
+
+
+def aged(tmp_path, **mtimes):
+    """A project with a register and a requirement; every file is older than the question unless named."""
+    root = project(tmp_path)
+    files = {"register": root / "knowledge/analysis/flags.md", "requirements": root / "knowledge/analysis/requirements.md",
+             "spec": root / "specs/x/spec.md"}
+    for name, path in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n", encoding="utf-8")
+    for path in [*root.rglob("*"), root]:
+        os.utime(path, (BEFORE, BEFORE))
+    for name, mtime in mtimes.items():
+        os.utime(files[name], (mtime, mtime))
+    return root
+
+
+def asked(tmp_path, *after, label="FLAG-003: Accept the risk", evidence=""):
+    question = ask(label, flag_click.option_texts("product owner", "low volume", evidence)[0])
+    question["timestamp"] = ASKED
+    return str(write_transcript(tmp_path, [typed("go"), question, answer("toolu_1", label, "FLAG?"), *after]))
+
+
+@pytest.mark.parametrize("notice", [notice_queued(), notice_turn()])
+def test_background_notification_after_the_click_keeps_the_decision(tmp_path, notice):
+    root = aged(tmp_path, requirements=AFTER)  # no evidence is cited, so only the register matters
+    t = asked(tmp_path, notice)
+    assert flag_click.check(decide(), t, root).allow
+    assert flag_click.check(decide(), t, root).block
+
+
+def test_notification_blocks_when_the_register_changed_after_the_question(tmp_path):
+    root = aged(tmp_path, register=AFTER)
+    d = flag_click.check(decide(), asked(tmp_path, notice_queued()), root)
+    assert d.block and "changed" in d.reason
+    assert flag_click.check(decide(), asked(tmp_path), root).allow  # the click was not used; no notification, no check
+
+
+@pytest.mark.parametrize("changed", ["requirements", "spec"])
+def test_notification_blocks_when_the_evidence_may_have_changed(tmp_path, changed):
+    command = decide(status="addressed", evidence="REQ-001")
+    t = asked(tmp_path, notice_queued(), label="FLAG-003: Requirement added", evidence="REQ-001")
+    assert flag_click.check(command, t, aged(tmp_path, **{changed: AFTER})).block
+    assert flag_click.check(command, t, aged(tmp_path)).allow
+
+
+def test_notification_blocks_without_a_register_to_check(tmp_path):
+    assert flag_click.check(decide(), asked(tmp_path, notice_queued()), project(tmp_path)).block
+
+
+@pytest.mark.parametrize("record", [typed(), notice_queued(commandMode="prompt"), notice_turn(origin={"kind": "human"})])
+def test_message_beside_a_notification_still_cancels_the_decision(tmp_path, record):
+    assert flag_click.check(decide(), asked(tmp_path, record, notice_queued()), aged(tmp_path)).block

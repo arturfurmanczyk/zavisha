@@ -18,6 +18,7 @@ from .approval_click import (
     ClickError,
     _tokens,
     _use_click,
+    changed_since,
     latest_click,
 )
 from .guard import GuardDecision
@@ -30,6 +31,8 @@ STATUS_LABELS = {
     "handed-over": ("To an expert", "Do eksperta"),
     "accepted": ("Accept the risk", "Przyjmuję ryzyko"),
 }
+# Where a requirement cited as evidence may be defined.
+EVIDENCE_FOLDERS = ("knowledge", "specs", "openspec", ".zavisha/changes")
 UNLINK_LABELS = ("Unlink from ", "Odepnij od ")
 # Scripts whose simple runs may name the register in a value (they write it themselves or only read it).
 OWN_SCRIPTS = ("flags.py", "gate.py", "approve.py")
@@ -65,6 +68,10 @@ REASON_DESCRIPTION = (
     "'{description}', character for character, so the user saw the reason, decider and evidence they decided. "
     "The click was not used. Ask the question again with that description, or give the user this line to run "
     "with the Run button: {line}"
+)
+REASON_CHANGED = (
+    "Blocked: a background task ended after the user's click, and {detail}, so the click was not used. Ask the flag "
+    "question again, or give the user this line to run with the Run button: {line}"
 )
 REASON_USED = (
     "Blocked: the user's click was already used for a flag decision; one click allows one command. Ask the "
@@ -340,7 +347,7 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     if not isinstance(transcript_path, str) or not transcript_path:
         return GuardDecision(True, REASON_UNCHECKED.format(detail="no session record in the hook input", line=line))
     try:
-        click = latest_click(Path(transcript_path))
+        click = latest_click(Path(transcript_path), skip_notifications=True)
     except ClickError as exc:
         return GuardDecision(True, REASON_UNCHECKED.format(detail=exc, line=line))
     label = next((a for a in (click.answers if click else []) if a in (en, pl)), None)
@@ -350,6 +357,14 @@ def check(command: str, transcript_path: str | None, root: Path) -> GuardDecisio
     expected = texts[0] if label == en else texts[1]
     if click.descriptions.get(label) != expected:
         return GuardDecision(True, REASON_DESCRIPTION.format(label=label, description=expected, line=line))
+    if click.notified:  # the background task may have changed the flag, or the requirement cited as evidence
+        project = Path(root)
+        paths = [project / "knowledge" / "analysis" / "flags.md"]
+        if call.status == "addressed":
+            paths += [p for name in EVIDENCE_FOLDERS if (p := project / name).exists()]
+        changed = changed_since(click.asked_at, paths)
+        if changed:
+            return GuardDecision(True, REASON_CHANGED.format(detail=changed, line=line))
     try:
         fresh = _use_click(Path(root), click.tool_use_id, label)
     except (OSError, ValueError) as exc:
