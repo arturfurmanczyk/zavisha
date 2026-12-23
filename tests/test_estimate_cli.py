@@ -217,6 +217,28 @@ def test_ac_20_refused_commands_fail_and_change_nothing(project, args):
 
 
 # AC-20
+@pytest.mark.parametrize("args", [
+    ("status", "--slug", RATES[0]),
+    ("totals", "--slug", RATES[0]),
+    ("revise", "--slug", RATES[0], "--sent", "no"),
+    ("new", "--slug", "other", "--estimated", "Other", "--currency", RATES[0]),
+    ("confirm", "--slug", "demo", "--rows", "ROLE-001:WI-001", "--by", RATES[0]),
+    ("confirm", "--slug", "demo", "--rows", f"{RATES[0]}:WI-001", "--by", "ROLE-003"),
+    ("confirm", "--slug", "demo", "--rows", f"ROLE-001:{RATES[0]}", "--by", "ROLE-003"),
+    ("confirm", "--slug", "demo", "--rows", "ROLE-001:WI-001", "--by", "ROLE-003", "--hours", RATES[0]),
+    ("confirm", "--slug", "demo", "--rows", "ROLE-001:WI-001", "--by", "ROLE-003", "--hours", f"{RATES[0]} / 1 / 2"),
+    ("feedback", "set", "--slug", "demo", "--id", RATES[0], "--outcome", "accepted"),
+    ("changes", "--slug", "demo", "--cause", f"{RATES[0]}=FB-001"),
+])
+def test_ac_20_a_value_in_the_wrong_place_is_not_repeated(project, args):
+    _new(project)
+    before = project.file("estimate-r1.md").read_bytes()
+    code, output = project.process(*args, "--root", str(project.root))  # `process` asserts that no rate is shown
+    assert code != 0 and "estimate." in output
+    assert project.file("estimate-r1.md").read_bytes() == before
+
+
+# AC-20
 def test_ac_20_root_comes_from_the_option_the_variable_or_the_current_folder(project, tmp_path):
     _new(project)
     status = ("status", "--slug", "demo")

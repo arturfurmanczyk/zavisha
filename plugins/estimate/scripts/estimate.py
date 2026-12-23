@@ -33,7 +33,7 @@ from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa:
 from zavisha_core.estimate_rates import AMOUNTS, RATES_REL, load_rates, set_rates  # noqa: E402
 from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, store_covered  # noqa: E402
 from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, Estimate, load_estimate,  # noqa: E402
-                                        round_files)
+                                        parse_range, round_files)
 from zavisha_core.estimate_tables import edit_row, write_text  # noqa: E402
 from zavisha_core.knowledge_checks import table_rows  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
@@ -42,6 +42,11 @@ from zavisha_core.spec_engine import slugify  # noqa: E402
 TEMPLATES = PLUGIN / "templates" / "estimate"
 EXPORT_KINDS = ("docx", "xlsx")
 _SET_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+_CURRENCY_RE = re.compile(r"[A-Z]{3}")
+_PERSON_RE = re.compile(r"(?:ROLE|STK)-[0-9]+")
+_ITEM_RE = re.compile(r"WI-[0-9]+")
+_CHANGED_RE = re.compile(r"(?:WI|COST)-[0-9]+")
+_FEEDBACK_RE = re.compile(r"FB-[0-9]+")
 
 
 class _Problem(Exception):
@@ -84,7 +89,7 @@ def _folder(root: Path, slug: str) -> Path:
     name = slugify(slug)
     folder = root / "knowledge" / "estimates" / name
     if not name or not round_files(folder):
-        raise _Problem(f"there is no estimate '{slug}'; create it with `new`")
+        raise _Problem("there is no estimate with this slug; create it with `new`")
     return folder
 
 
@@ -93,7 +98,7 @@ def _round_path(root: Path, slug: str, number: int | None = None) -> tuple[int, 
     rounds = round_files(_folder(root, slug))
     wanted = max(rounds) if number is None else number
     if wanted not in rounds:
-        raise _Problem(f"there is no round {wanted} of '{slug}'")
+        raise _Problem("the estimate has no such round")
     return wanted, rounds[wanted]
 
 
@@ -151,9 +156,16 @@ def _confirm(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     rows = []
     for position, entry in enumerate(args.rows.split(","), start=1):
         role, colon, item = entry.strip().partition(":")
-        if not (colon and role.strip() and item.strip()):
+        if not (colon and _PERSON_RE.fullmatch(role.strip()) and _ITEM_RE.fullmatch(item.strip())):
             raise _Problem(f"--rows: entry {position} must be ROLE-NNN:WI-NNN")
         rows.append((role.strip(), item.strip()))
+    if args.hours is not None:  # checked here: the core repeats a wrong range in its message
+        try:
+            ordered = parse_range(args.hours).ordered
+        except ValueError:
+            ordered = False
+        if not ordered:
+            raise _Problem("--hours must be 'low / likely / high' with 0 <= low <= likely <= high")
     _, path = _round_path(root, args.slug)
     return confirm(path, rows, args.by, args.hours)
 
@@ -225,7 +237,7 @@ def _use_rates(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     if isinstance(sets, CheckResult):
         return [sets]
     if (root / RATES_REL).exists() and name not in sets:
-        raise _Problem(f"there is no rate set '{name}'; add it with `rates set`")
+        raise _Problem("there is no rate set with this name; add it with `rates set`")
     _, path = _round_path(root, args.slug)
     if is_frozen(_loaded(path).art):
         raise _Problem("the estimate is approved or sent and is not changed")
@@ -260,7 +272,7 @@ def _changes(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     causes: dict[str, str] = {}
     for position, entry in enumerate(args.cause, start=1):
         key, equals, cause = entry.partition("=")
-        if not (equals and key.strip() and cause.strip()):
+        if not (equals and _CHANGED_RE.fullmatch(key.strip()) and cause.strip()):
             raise _Problem(f"--cause: entry {position} must be ID=cause")
         causes[key.strip()] = cause.strip()
     _, path = _round_path(root, args.slug)
@@ -295,6 +307,15 @@ def _positive(text: str) -> int:
     return value
 
 
+def _matching(pattern: re.Pattern[str]):
+    """An argument type: the core repeats a wrong value of these arguments, so it is refused before it gets there."""
+    def check(text: str) -> str:
+        if not pattern.fullmatch(text):
+            raise ValueError("wrong form")
+        return text
+    return check
+
+
 def _parser() -> _Parser:
     parser = _Parser(prog="estimate.py", description="Effort estimates, cost cases and their rounds.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -309,7 +330,7 @@ def _parser() -> _Parser:
 
     new = command(commands, "new", _new)
     new.add_argument("--estimated", required=True)
-    new.add_argument("--currency", required=True)
+    new.add_argument("--currency", type=_matching(_CURRENCY_RE), required=True)
     new.add_argument("--amounts", choices=AMOUNTS, default="net")
     new.add_argument("--years", type=_positive, default=DEFAULT_RUNNING_YEARS)
     new.add_argument("--hours-per-day", type=_positive, default=8)
@@ -318,7 +339,7 @@ def _parser() -> _Parser:
     command(commands, "status", _status)
     confirmed = command(commands, "confirm", _confirm)
     confirmed.add_argument("--rows", required=True, help="ROLE-001:WI-001,ROLE-002:WI-001")
-    confirmed.add_argument("--by", required=True, help="ROLE- or STK- id")
+    confirmed.add_argument("--by", type=_matching(_PERSON_RE), required=True, help="ROLE- or STK- id")
     confirmed.add_argument("--hours", default=None, help="own 'low / likely / high' for one row")
     command(commands, "totals", _totals)
     command(commands, "check", _check).add_argument("--round", type=_positive, default=None)
@@ -338,7 +359,7 @@ def _parser() -> _Parser:
     added.add_argument("--text", required=True)
     added.add_argument("--role", required=True)
     changed = command(feedback, "set", _feedback_set)
-    changed.add_argument("--id", required=True)
+    changed.add_argument("--id", type=_matching(_FEEDBACK_RE), required=True)
     for sub in (added, changed):
         sub.add_argument("--outcome", choices=OUTCOMES, required=True)
         sub.add_argument("--reason", default="")
