@@ -4,7 +4,7 @@
 # ///
 """Every command of the worked hours skills: uv run --script work_log.py COMMAND [options] [--root PATH]
 
-Commands: new, totals, check.
+Commands: new, add, edit, remove, settings, status, totals, check.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -20,7 +20,8 @@ PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "lib"))
 
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
-from zavisha_core.work_log_edit import create_log  # noqa: E402
+from zavisha_core.work_log_edit import (add_entries, change_settings, create_log, edit_entry,  # noqa: E402
+                                        parse_entry, remove_entry)
 
 TEMPLATES = PLUGIN / "templates" / "work-log"
 
@@ -70,6 +71,66 @@ def _existing(root: Path, period: str) -> Path:
     return path
 
 
+def _add(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    entries = []
+    for position, text in enumerate(args.entry, start=1):
+        try:
+            entries.append(parse_entry(text))
+        except ValueError as exc:
+            raise _Problem(f"entry {position}: {exc}") from None
+    return add_entries(root, args.period, entries)
+
+
+def _given(args: argparse.Namespace, names: tuple[str, ...]) -> dict[str, str]:
+    return {name: getattr(args, name) for name in names if getattr(args, name) is not None}
+
+
+def _edit(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    return edit_entry(root, args.period, args.id,
+                      _given(args, ("date", "work", "spec", "hours", "billed", "evidence")))
+
+
+def _remove(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    return remove_entry(root, args.period, args.id)
+
+
+def _settings(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    return change_settings(root, args.period, _given(args, ("pool", "warn", "step", "carry_over", "currency")))
+
+
+def _status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.estimate_spec import format_number
+    from zavisha_core.work_log_calc import pool_lines, pool_state
+    from zavisha_core.work_log_spec import load_all, load_work_log, log_files
+
+    if args.period is not None:
+        path = _existing(root, args.period)
+    else:
+        files = log_files(root)
+        if not files:
+            raise _Problem("there is no work log")
+        path = files[-1][1]
+    log = load_work_log(path)
+    if isinstance(log, CheckResult):
+        return [log]
+    logs = load_all(root)
+    if isinstance(logs, CheckResult):
+        return [logs]
+    s = log.settings
+    lines = [
+        f"period: {log.period.name}",
+        f"state: {'closed' if log.closed else 'open'}",
+        f"pool: {'none' if s.pool is None else format_number(s.pool)}",
+        f"warn at: {', '.join(format_number(v) for v in s.warn)}",
+        f"step: {format_number(s.step)}",
+        f"carry over: {'yes' if s.carry_over else 'no'}",
+        f"currency: {s.currency}",
+    ]
+    results = [CheckResult("work-log.status", CheckStatus.PASSED, line, str(path)) for line in lines]
+    return results + [CheckResult("work-log.pool", CheckStatus.PASSED, line, str(path))
+                      for line in pool_lines(pool_state(log, logs))]
+
+
 def _totals(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     from zavisha_core.work_log_calc import write_totals
 
@@ -107,6 +168,27 @@ def _parser() -> _Parser:
     new.add_argument("--warn", default=None, help="percents, for example 70,90")
     new.add_argument("--step", default=None, help="hours, for example 0.25")
     new.add_argument("--carry-over", choices=("yes", "no"), default=None)
+
+    add = command(commands, "add", _add)
+    add.add_argument("--entry", action="append", required=True,
+                     help="DATE|SPEC|HOURS|WORK|EVIDENCE[|billed=no][|corrects=WL-001][|earlier=yes]")
+
+    edit = command(commands, "edit", _edit)
+    for option in ("--date", "--work", "--spec", "--hours", "--billed", "--evidence"):
+        edit.add_argument(option, default=None)
+
+    remove = command(commands, "remove", _remove)
+    for sub in (edit, remove):
+        sub.add_argument("--id", required=True, help="WL- id")
+
+    settings = command(commands, "settings", _settings)
+    for option in ("--pool", "--warn", "--step", "--carry-over", "--currency"):
+        settings.add_argument(option, default=None)
+
+    for sub in (add, edit, remove, settings):
+        sub.add_argument("--period", required=True, help="YYYY-MM or YYYY-MM-DD--YYYY-MM-DD")
+    command(commands, "status", _status).add_argument("--period", default=None,
+                                                     help="default: the log with the latest start")
 
     for name, run in (("totals", _totals), ("check", _check)):
         command(commands, name, run).add_argument("--period", required=True,
