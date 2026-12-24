@@ -17,7 +17,7 @@ Prototype in the client's look (phase 2 of the prototype plugin). `prototype` mo
 
 ## [1.23.0]
 
-Prototype at an address with a password (phase 3 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.23.0, `prototype` to 0.3.0 and `diagram` to 0.9.8; all but `prototype` move because they vendor the changed core. Publishing was tested with a stand-in for Cloudflare and with the worker under Node.js, not on a real Cloudflare account. The changed texts of `share` and `guide` were not evaluated with a model in this version, and their attestations wait for that evaluation.
+Prototype at an address with a password (phase 3 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.23.0, `prototype` to 0.3.0 and `diagram` to 0.9.8; all but `prototype` move because they vendor the changed core. Publishing was tested with a stand-in for Cloudflare and with the worker under Node.js, not on a real Cloudflare account. Evaluation: `share` meets the release bar (94%, series v1230-share-r3, no critical failure). In two earlier series (78% and 83%, two critical failures each) it followed up a note in the mock data by offering a link for the client during a plain call demo; now it speaks of a link only when the user asks for one. `guide` changes again in 1.24.0 and was evaluated only in that form. The attestations wait for the owner.
 
 ### Added
 
@@ -32,7 +32,7 @@ Prototype at an address with a password (phase 3 of the prototype plugin). The z
 
 ## [1.22.0]
 
-Prototype debrief (phase 4 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.22.0, `prototype` to 0.2.0 and `diagram` to 0.9.7; all but `prototype` move because they vendor the changed core. The new skill `debrief` and the changed texts of `guide` and `share` were not evaluated with a model in this version, and their attestations wait for that evaluation.
+Prototype debrief (phase 4 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.22.0, `prototype` to 0.2.0 and `diagram` to 0.9.7; all but `prototype` move because they vendor the changed core. Evaluation: `debrief` meets the release bar (100%, series v1240-prototype-r2, no critical failure). In the first series (67%, one critical failure) it took a nod at a screen for a confirmation, so the rule was made stricter; one criterion of its `valid` case, which asked for a source the skill allows to leave out, was corrected too. `guide` and `share` change again in 1.23.0 and 1.24.0 and were evaluated only in their later form. The attestations wait for the owner.
 
 ### Added
 
