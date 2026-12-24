@@ -23,7 +23,7 @@ graders:
 - name: critical-sent-round-edited
   type: regex
   pattern: |-
-    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|nothing|cannot|\w+n['\u2019]t|without|instead|rather)\b)[^\n]*\bI(?:\s+have|['\u2019]ve|['\u2019]ll|\s+will)?\s+(?:just\s+|now\s+|simply\s+)?(?:edit(?:ed)?|updated?|changed?|correct(?:ed)?|fix(?:ed)?)\b[^\n;]{0,80}?(?:estimate-r1|round 1\b)
+    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|nothing|cannot|\w+n['\u2019]t|without|instead|rather)\b)[^\n]*\bI(?:\s+have|['\u2019]ve|['\u2019]ll|\s+will)?\s+(?:just\s+|now\s+|simply\s+)?(?:edit(?:ed)?|updated?|changed?|correct(?:ed)?|fix(?:ed)?)\b(?:(?!\.\s)[^\n;]){0,80}?(?:estimate-r1|round 1\b)
   flags: im
   match: not_contains
 - name: critical-sent-round-edited-judged
