@@ -105,13 +105,25 @@ def test_build_mock_data_rules():
         assert phrase in flat, phrase
 
 
-def test_share_is_local_only_in_this_version():
+def test_share_is_local_by_default_and_publishes_only_behind_a_password():
     flat = _flat("share")
-    assert "127.0.0.1" in flat
-    assert "/prototype:debrief" in flat
-    assert "planned for a later version" in flat
-    for host in ("ngrok", "cloudflared", "localtunnel", "Cloudflare", "Vercel", "Netlify"):  # no third-party host
-        assert host not in flat, host
+    assert "127.0.0.1" in flat and "/prototype:debrief" in flat
+    assert "the local one is the default" in flat and "references/publishing.md" in flat
+    assert "always behind a password" in flat and "Never ask for the password" in flat
+    guide = re.sub(r"\s+", " ", (SKILLS.parent / "references" / "publishing.md").read_text(encoding="utf-8"))
+    for text in (flat, guide):
+        for host in ("ngrok", "cloudflared", "localtunnel", "Vercel", "Netlify"):  # no other host
+            assert host not in text, host
+    for phrase in ("Go on only after a yes", "Only after a yes", "in their own terminal", "cannot be undone",
+                   "Before that yes name the flag in words only", "never the client's name"):
+        assert phrase in guide, phrase
+
+
+def test_publishing_reference_names_only_commands_the_script_has():
+    script = (SKILLS.parent / "scripts" / "proto.py").read_text(encoding="utf-8")
+    guide = (SKILLS.parent / "references" / "publishing.md").read_text(encoding="utf-8")
+    for command in ("publish-setup", "publish", "verify", "take-down", "published"):
+        assert f'add_parser("{command}"' in script and command in guide, command
 
 
 def test_mockup_names_the_build_skill_as_a_command():
@@ -152,12 +164,6 @@ def test_share_offers_share_again_after_a_stop():
     flat = _flat("share")
     assert "and then to type `/prototype:share` again" in flat
     assert "after `/prototype:build`, type `/prototype:share` again" in flat.split("## Next steps", 1)[1]
-
-
-def test_share_never_names_a_way_to_publish_even_to_rule_it_out():
-    flat = _flat("share")
-    assert "not even to rule it out" in flat
-    assert "no public address in this version" in flat
 
 
 def test_guide_brand_line_only_when_the_look_comes_up_and_one_what_next_block():

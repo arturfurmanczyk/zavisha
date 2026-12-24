@@ -10,6 +10,11 @@
   uv run --script proto.py debrief <S-NNN> --ref proto/<slug> [--root PATH]
   uv run --script proto.py shots <S-NNN> <screen-id>... [--root PATH]
   uv run --script proto.py debrief-check <S-NNN> [--root PATH]
+  uv run --script proto.py publish-setup <project> --ref proto/<slug> [--allow-wrangler-download] [--root PATH]
+  uv run --script proto.py publish <project> --ref proto/<slug> [--allow-wrangler-download] [--root PATH]
+  uv run --script proto.py verify <project> [--root PATH]
+  uv run --script proto.py take-down <project> --confirmed [--allow-wrangler-download] [--root PATH]
+  uv run --script proto.py published [--root PATH]
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. A relative <app_dir> or
 --screens path is resolved against the project root.
@@ -22,12 +27,20 @@ source reads demo notes from standard input (-), anonymises them at the project'
 debrief creates prototype/debrief/<S-NNN>/ (findings.md, screens.yml) for the prototype shown in the demo.
 shots  saves pictures of the shown screens with the Edge or Chrome of this machine, offline, without a branch switch.
 debrief-check  checks the record: findings, quotes, assumptions, pictures, personal data.
+publish-setup  checks the committed prototype, creates an empty Cloudflare Pages project, records it in
+       prototype/deployments.yml and prints the command with which the user sets the password.
+publish  deploys the committed prototype inside a script that asks for the password, records the address and checks
+       that no file answers without the password.
+verify  repeats that check for every recorded address of the project.
+take-down  deletes the recorded project at Cloudflare (--confirmed: the user agreed to this deletion).
+published  lists the recorded projects.
 Exit codes: 0 all passed, 1 a check failed, 2 error or refused to serve (message on stderr).
 """
 from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from functools import partial
@@ -41,6 +54,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 import yaml  # noqa: E402
 
 import proto_debrief  # noqa: E402
+import proto_publish  # noqa: E402
 from zavisha_core.changes import new_change  # noqa: E402
 from zavisha_core.config import ConfigError  # noqa: E402
 from zavisha_core.prototype import check_app, check_markers  # noqa: E402
@@ -122,6 +136,25 @@ def _debrief(args: argparse.Namespace, root: Path) -> int:
     return exit_code(results)
 
 
+def _publishing(args: argparse.Namespace, root: Path) -> int:
+    now, templates = datetime.now(timezone.utc), PLUGIN / "templates"
+    if args.cmd == "published":
+        results = proto_publish.list_recorded(root)
+    elif args.cmd == "verify":
+        results = proto_publish.verify_recorded(root, args.project)
+    elif args.cmd == "take-down" and not args.confirmed:
+        raise ValueError("deleting a project cannot be undone; ask the user first, then add --confirmed")
+    else:
+        wrangler = proto_publish.Wrangler(args.allow_wrangler_download)
+        if args.cmd == "take-down":
+            results = proto_publish.take_down(root, args.project, now, wrangler)
+        else:
+            step = proto_publish.setup if args.cmd == "publish-setup" else proto_publish.publish
+            results = step(root, args.ref, args.project, templates, now, wrangler)
+    sys.stdout.write(format_results(results))
+    return exit_code(results)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Clickable prototype helper.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -143,7 +176,21 @@ def main(argv: list[str] | None = None) -> int:
     shots.add_argument("screens", nargs="+", metavar="screen-id")
     debrief_check = sub.add_parser("debrief-check", help="check the record of one demo")
     debrief_check.add_argument("source")
-    for p in (new, check, serve, source, debrief, shots, debrief_check):
+    publish_setup = sub.add_parser("publish-setup", help="create the empty Cloudflare Pages project")
+    publish = sub.add_parser("publish", help="publish the prototype behind the password")
+    verify = sub.add_parser("verify", help="check that the published prototype asks for the password")
+    take_down = sub.add_parser("take-down", help="delete the published project")
+    published = sub.add_parser("published", help="list the recorded projects")
+    for p in (publish_setup, publish, verify, take_down):
+        p.add_argument("project", help="Cloudflare Pages project name")
+    for p in (publish_setup, publish):
+        p.add_argument("--ref", required=True, help="the prototype branch (proto/<slug>)")
+    for p in (publish_setup, publish, take_down):
+        p.add_argument("--allow-wrangler-download", action="store_true",
+                       help="the user agreed to download the pinned wrangler from npm")
+    take_down.add_argument("--confirmed", action="store_true", help="the user agreed to this deletion")
+    for p in (new, check, serve, source, debrief, shots, debrief_check, publish_setup, publish, verify, take_down,
+              published):
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -163,9 +210,12 @@ def main(argv: list[str] | None = None) -> int:
             return _serve(args, root)
         elif args.cmd == "source":
             return _source(args, root)
-        else:
+        elif args.cmd in ("debrief", "shots", "debrief-check"):
             return _debrief(args, root)
-    except (ValueError, OSError, yaml.YAMLError, ConfigError, SourceError) as exc:
+        else:
+            return _publishing(args, root)
+    except (ValueError, OSError, yaml.YAMLError, ConfigError, SourceError, proto_publish.PublishError,
+            subprocess.TimeoutExpired) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2
     return 0
