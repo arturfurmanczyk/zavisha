@@ -4,7 +4,7 @@
 # ///
 """Every command of the worked hours skills: uv run --script work_log.py COMMAND [options] [--root PATH]
 
-Commands: new.
+Commands: new, totals, check.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -57,6 +57,36 @@ def _new(root: Path, args: argparse.Namespace) -> list[CheckResult]:
                       pool=args.pool, warn=args.warn, step=args.step, carry_over=args.carry_over)
 
 
+def _existing(root: Path, period: str) -> Path:
+    from zavisha_core.work_log_spec import log_path, parse_period
+
+    try:
+        name = parse_period(period).name
+    except ValueError as exc:
+        raise _Problem(f"bad period: {exc}") from None
+    path = log_path(root, name)
+    if not path.is_file():
+        raise _Problem("there is no work log for this period")
+    return path
+
+
+def _totals(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.work_log_calc import write_totals
+
+    return write_totals(_existing(root, args.period))
+
+
+def _check(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.artifact import parse_artifact
+    from zavisha_core.config import project_language
+    from zavisha_core.work_log_checks import check_work_log
+
+    art = parse_artifact(_existing(root, args.period))
+    if isinstance(art, CheckResult):
+        return [art]
+    return check_work_log(art, root, project_language(root))
+
+
 # --- arguments -----------------------------------------------------------------------------------------
 
 def _parser() -> _Parser:
@@ -77,6 +107,10 @@ def _parser() -> _Parser:
     new.add_argument("--warn", default=None, help="percents, for example 70,90")
     new.add_argument("--step", default=None, help="hours, for example 0.25")
     new.add_argument("--carry-over", choices=("yes", "no"), default=None)
+
+    for name, run in (("totals", _totals), ("check", _check)):
+        command(commands, name, run).add_argument("--period", required=True,
+                                                  help="YYYY-MM or YYYY-MM-DD--YYYY-MM-DD")
     return parser
 
 
