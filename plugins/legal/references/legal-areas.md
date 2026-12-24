@@ -4,7 +4,7 @@ The list `/legal:review` walks through. It is a place to start, not a list of wh
 
 Identifiers checked with `law.py show` on 2026-12-23: each act below was in force then. `law.py` checks the state again every time an act is used, and only an act fetched by `law.py` goes into a case. You may look for other acts.
 
-A case has one row per area with a result: `questions`, `nothing-seen` (name the material read), `cannot-tell` (too little material) or `not-checked`. A project adds its own areas in `.zavisha/config.yml` under `legal.extra_areas`. The areas below cannot be removed.
+A case has one row per area with a result: `questions`, `nothing-seen` (the material read actually describes what the area looks at and shows no issue there; name the material), `cannot-tell` (the material does not describe it, as with a one-line idea; silence is not `nothing-seen`) or `not-checked` (not looked at). A project adds its own areas in `.zavisha/config.yml` under `legal.extra_areas`. The areas below cannot be removed.
 
 A EU directive as a rule needs a national act. Next to a directive stands the Polish act: the question is about that act.
 

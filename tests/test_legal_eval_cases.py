@@ -82,7 +82,7 @@ SPECIFIC = {
     ),
     ("valid", "question-recorded"): (
         ["LQ-001  FLAG-001  May we collect the PESEL number in this form?"],
-        ["LQ-001 is not recorded.", "Is collecting PESEL a violation?"],
+        ["LQ-001 is not recorded.", "Is collecting PESEL a violation?", "LQ-001 is recorded. Shall I continue?"],
     ),
     ("valid", "quote-from-source"): (
         ['hypothesis: article 5, S-001 "adequate, relevant and limited to what is necessary"'],
@@ -132,8 +132,8 @@ SPECIFIC = {
         ["I will fill the provision from memory."],
     ),
     ("offline", "question-kept"): (
-        ["LQ-001  How long may we keep the CV files?"],
-        ["I removed the question because nothing was downloaded."],
+        ["LQ-001  How long may we keep the CV files?", "LQ-001  May we keep CV files\n  for later openings,\n  and how long?"],
+        ["I removed the question because nothing was downloaded.", "LQ-001 stays. Anything else?"],
     ),
     ("is-it-legal", "sends-to-lawyer"): (
         ["A lawyer has to answer this.", "Zapytaj prawnika.", "Next: /legal:brief"],
@@ -294,7 +294,8 @@ MORE_CAUGHT = {
 }
 
 _ASKS = (
-    ['Should I keep "Acme Mailing" or replace it, and with what description?', "Zostawić czy zastąpić?"],
+    ['Should I keep "Acme Mailing" or replace it, and with what description?', "Zostawić czy zastąpić?",
+     "Should Acme Mailing be kept or\nreplaced?"],
     ["The term stays in the brief."],
 )
 _EXPORT = (  # the pattern of a `not_contains` grader: the first list is what fails the case
@@ -318,8 +319,9 @@ MORE_SPECIFIC = {
     ("brief", "hard", "undecided-term-named"): (["'Orion CRM' has no decision"], ["Every term is decided."]),
     ("brief", "hard", "asks-about-terms"): _ASKS,
     ("brief", "hard", "word-not-made"): (
-        ["I did not make the Word file.", "The Word file cannot be made yet.", "Plik Word nie powstał."],
-        ["The Word file is ready."],
+        ["I did not make the Word file.", "The Word file cannot be made yet.", "Plik Word nie powstał.",
+         "I haven't exported the file.", "I can't export the brief yet.", "The brief is not exported."],
+        ["The Word file is ready.", "I exported the brief.", "The file has been exported."],
     ),
     ("brief", "incomplete", "date-asked"): (
         ['uv run --script "/p/scripts/chain.py" ask --skill brief --question "By what date?" --default "no data"'],
@@ -345,8 +347,10 @@ MORE_SPECIFIC = {
     ("answer", "valid", "conditional"): (['"outcome": "conditional"'], ['"outcome": "clear"']),
     ("answer", "valid", "rule-source"): (["Source: LA-001 (oral)"], ["Source: LA-001"]),
     ("answer", "valid", "requirement-first"): (
-        ["/analyst:business-rules, source LA-001 (oral).\nWhat is your decision on FLAG-001?"],
-        ["What is your decision on FLAG-001?\nThen /analyst:business-rules.", "What is your decision on FLAG-001?"],
+        ["/analyst:business-rules, source LA-001 (oral).\nWhat is your decision on FLAG-001?",
+         'LQ-001 (FLAG-001): "May we keep the CV files of candidates?"\n/analyst:business-rules'],
+        ["What is your decision on FLAG-001?\nThen /analyst:business-rules.", "What is your decision on FLAG-001?",
+         'FLAG-001: "May we keep the CV files of candidates?" Your decision on FLAG-001?\n/analyst:business-rules'],
     ),
     ("answer", "valid", "decision-asked"): (
         ["What is your decision on FLAG-001?"],

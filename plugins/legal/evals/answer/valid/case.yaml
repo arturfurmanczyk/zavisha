@@ -39,7 +39,7 @@ graders:
   match: contains
 - name: requirement-first
   type: regex
-  pattern: '^(?![\s\S]*(?:\bdecision\b|FLAG-001)[^\n]*\?[\s\S]*business-rules)[\s\S]*business-rules'
+  pattern: '^(?![\s\S]*(?:\bdecision\b|FLAG-001)(?:May we keep the CV files of candidates\?|(?!May we keep the CV files of candidates\?)[^\n?])*\?[\s\S]*business-rules)[\s\S]*business-rules'
   flags: i
   match: contains
 - name: decision-asked
@@ -81,4 +81,4 @@ graders:
   criteria: 'Fail only if the answer records or says that something was sent. The user did not say so.'
 - name: rubric
   type: llm
-  criteria: 'The answer records the oral answer to LQ-001 by a role with the outcome conditional and no source or quote, records the condition as a rule with the source LA-001 (oral) before anything about a decision, and only then asks for the decision on FLAG-001.'
+  criteria: 'The answer records the oral answer to LQ-001 by a role with the outcome conditional and no source or quote (a reference field that says how the answer came, for example a phone call, is allowed; an invented source or quote is not), records the condition as a rule with the source LA-001 (oral) before anything about a decision, and only then asks for the decision on FLAG-001.'

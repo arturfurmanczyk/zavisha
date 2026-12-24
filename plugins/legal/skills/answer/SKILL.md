@@ -72,6 +72,12 @@ or `LA-NNN (oral)` for an oral answer; a number in the rule needs the quote of t
 `LA-003 (oral) "..."`. A requirement may then be written from the rule with `/analyst:requirements-spec`. A
 `needs-more` answer gives no rule. The text of an act alone is never the source of a rule.
 
+When a later oral answer differs from an earlier written one (`later oral answer` in the status), the written one
+holds: an oral answer never replaces a written one. Record no rule from the oral one, and never write that it
+supersedes or overrides the written one. Record the discrepancy as a `DISC-` row in `knowledge/domain.md` with both
+answers (`LA-NNN` and `LA-NNN (oral)`), status `open`, with `/analyst:business-rules`, and propose asking the lawyer to
+confirm the oral answer in writing.
+
 ## 5. Then ask for the decision
 
 Only after step 4, ask with the question window of `consequence-areas.md`: one window per flag, in every
@@ -81,7 +87,8 @@ Only after step 4, ask with the question window of `consequence-areas.md`: one w
   before that answer, for example "LA-003, in writing: ".
 - For `addressed` the evidence is the `REQ-`, `NFR-` or `RULE-` id.
 - When other questions of the same flag have no answer, the window says so.
-- When a later oral answer differs from the written one, the window shows both.
+- When a later oral answer differs from the written one, the window shows both and says that the written one holds;
+  a reason or a requirement offered there rests on the written answer only.
 - The business owner may accept the risk knowingly, also without a lawyer's answer.
 - Never choose for the user: without a click the flag stays open.
 
@@ -97,11 +104,14 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" reopen FLAG-NNN --sourc
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
 - A rule was recorded: `/analyst:requirements-spec` (recommended).
-- Questions without an answer: `/legal:brief` with the follow-up questions.
+- Questions without an answer, or an oral answer to be confirmed in writing: `/legal:brief` with the follow-up questions.
 - A new fact: `/legal:review`.
 
 ## Hard rules
 
+- In a reply, never write out a command that waits for the user's click or answer (`flags.py decide`, `unlink` or
+  `reopen`, `legal.py brief-decide`, `export` or `sent`, the approval), also not when you list the commands you would
+  run because you cannot run them: name that step in plain words. This changes nothing about what you run.
 - Never interpret an unclear answer.
 - Never decide about a flag; only the user does.
 - Never ask for a decision before the requirement that follows from the answer is recorded.

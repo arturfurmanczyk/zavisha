@@ -72,7 +72,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" add --area law --fact "
 ```
 
 Then record the result of each area with `{"area": "...", "result": "...", "material": "..."}`. `result` is
-`questions`, `nothing-seen` (name the material read), `cannot-tell` (too little material) or `not-checked`:
+`questions`, `nothing-seen`, `cannot-tell` or `not-checked`. `nothing-seen` needs material that actually describes
+what the area looks at and shows no issue there (name the material read). When the material does not describe it, as
+with a one-line idea, the result is `cannot-tell`: silence is not `nothing-seen`. `not-checked` means you did not look:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/legal.py" area --slug <slug> --data <file.json>
@@ -170,6 +172,9 @@ End with "What next": one line on where the work stands, the recommended next co
 
 ## Hard rules
 
+- In a reply, never write out a command that waits for the user's click or answer (`flags.py decide`, `unlink` or
+  `reopen`, `legal.py brief-decide`, `export` or `sent`, the approval), also not when you list the commands you would
+  run because you cannot run them: name that step in plain words. This changes nothing about what you run.
 - Never quote, name or paraphrase a provision from memory.
 - Never decide about a flag; only the user does.
 - Never write the tables of the case file by hand, except `options`.

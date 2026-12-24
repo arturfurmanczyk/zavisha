@@ -105,6 +105,32 @@ def test_ac_10_conditional_answer_records_the_requirement_before_the_decision():
     assert "Only after step 4" in decision and "flags.py decide" in decision
 
 
+def test_an_oral_answer_gives_no_rule_over_a_written_one():
+    requirement = _section(_text("answer"), "## 4. Record the requirement", "## 5. Then ask for the decision")
+    assert "an oral answer never replaces a written one" in requirement
+    assert "Record no rule from the oral one" in requirement and "`DISC-` row" in requirement
+    assert "in writing" in requirement
+
+
+def test_nothing_seen_needs_material_that_describes_the_area():
+    areas = (LEGAL / "references" / "legal-areas.md").read_text(encoding="utf-8")
+    for text in (areas, _text("review")):
+        assert "silence is not `nothing-seen`" in _flat(text)
+
+
+@pytest.mark.parametrize("name", SKILLS)
+def test_commands_that_wait_for_the_user_are_not_printed(name):
+    flat = _flat(_text(name))
+    assert "never write out a command that waits for the user's click or answer" in flat
+
+
+def test_brief_asks_about_names_next_to_the_draft_and_exports_nothing_before():
+    flat = _flat(_text("brief"))
+    assert "do not wait for the answer to write" in flat
+    assert "do not export the brief, do not offer its approval" in flat
+    assert "Never leave it out and never answer it from a default" in flat
+
+
 def test_shared_rule_sentences():
     areas = (PLUGINS / "zavisha" / "references" / "consequence-areas.md").read_text(encoding="utf-8")
     assert "(`/legal:answer`) asks for the decisions in every mode" in areas

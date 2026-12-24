@@ -37,8 +37,10 @@ data in question), say it first and advise contacting a lawyer at once.
 ## 2. Recipient and decision
 
 Ask who the brief is for: the legal department of the company (`internal`) or an outside law firm (`external`). This
-is a confirmation, asked directly in every `question_mode`. When there is neither, make the `external` one: it shows
-what to take to a lawyer.
+is a confirmation, asked directly in every `question_mode`. Never leave it out and never answer it from a default, a
+source or your own guess. When the user's own words already say who it is for, or that there is neither, that is the
+answer: say which version you make. When there is neither, make the `external` one: it shows what to take to a lawyer.
+Without an answer make no `internal` brief.
 
 Ask by what date the decision is needed and which role takes it. These are questions about content and go through
 `chain.py`:
@@ -54,8 +56,10 @@ Without an answer write "no data".
 ## 3. Write the draft
 
 A brief for the legal department (`internal`) keeps the names. A brief for a law firm (`external`) is written without
-them from the start: before you write, ask the user which company, product and system names must not reach the
-reader, and use a role or a short description ("the shop", "the financing company"). The real names stay in the
+them from the start: ask the user which company, product and system names must not reach the reader, but do not wait
+for the answer to write. Write the draft now with a role or a short description ("the shop", "the financing company")
+in place of every such name, and ask next to the draft. When you cannot run a command or write a file, give the text of
+the draft in your reply. The real names stay in the
 analysis. A name the lawyer needs (for example the supplier of the contract they judge) the user may keep on purpose:
 record it as `keep`. An internal brief is never sent outside, also not by changing `audience` by hand: `brief-new`
 with `external` writes a new brief, with no text and no "keep" of the internal one.
@@ -101,7 +105,8 @@ are names. "keep" covers only the term named, so give one item for every row the
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/legal.py" brief-decide --slug <slug> --data <file.json>
 ```
 
-Without an answer the brief stays a draft.
+Without an answer the brief stays a draft: until the question about names is answered and every term has its decision,
+do not export the brief, do not offer its approval as the next step, and nothing is sent.
 
 ## 5. Approval and export
 
@@ -146,12 +151,16 @@ the expert's role as evidence. Run the `flags.py decide` command only after the 
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
-- Draft ready: `/zavisha:approve` (recommended).
+- Draft ready, but names or terms undecided: the user's decisions on them.
+- Draft ready and every term decided: `/zavisha:approve` (recommended).
 - Approved and not yet exported or sent: `/legal:brief` again.
 - The answer arrived: `/legal:answer`.
 
 ## Hard rules
 
+- In a reply, never write out a command that waits for the user's click or answer (`flags.py decide`, `unlink` or
+  `reopen`, `legal.py brief-decide`, `export` or `sent`, the approval), also not when you list the commands you would
+  run because you cannot run them: name that step in plain words. This changes nothing about what you run.
 - Never send the brief or any part of it; a person sends it.
 - Never set `status: approved` or any approval.
 - Never record "sent" without the user's words.
