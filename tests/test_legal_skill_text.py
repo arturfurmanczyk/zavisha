@@ -131,6 +131,19 @@ def test_brief_asks_about_names_next_to_the_draft_and_exports_nothing_before():
     assert "Never leave it out and never answer it from a default" in flat
 
 
+def test_brief_writes_no_fact_nobody_gave():
+    flat = _flat(_text("brief"))
+    assert "Write only facts that come from the case and the user" in flat
+    assert "Never report the output of a command that did not run" in flat
+
+
+def test_review_names_no_act_before_it_is_fetched():
+    flat = _flat(_text("review"))
+    assert "only inside a `law.py` command or once `law.py` has fetched it" in flat
+    assert "Do not say which act or article a question turns on" in flat
+    assert "Reply in the user's language" in flat
+
+
 def test_shared_rule_sentences():
     areas = (PLUGINS / "zavisha" / "references" / "consequence-areas.md").read_text(encoding="utf-8")
     assert "(`/legal:answer`) asks for the decisions in every mode" in areas
