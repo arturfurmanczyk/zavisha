@@ -260,6 +260,29 @@ def test_limits_cut_the_lists_and_say_so(tmp_path, monkeypatch):
 
 
 # AC-30
+def test_at_most_5000_commits_are_read(tmp_path):
+    root = repo(tmp_path / "p")
+    commit(root, "one", "src/a")
+
+    # git's answer to `log` is made up, so that no thousands of real commits are needed
+    def read(count: int) -> Traces:
+        output = "".join(f"\x01{'a' * 40}\0abc{n}\x002026-03-10\0s\0\0\nM\0src/a\0" for n in range(count))
+
+        def run(cmd, **kwargs):
+            if "log" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, output, "")
+            return work_traces.run_bounded(cmd, **kwargs)
+
+        return traces(root, run=run)
+
+    full = read(5000)
+    assert full.groups[0].total_commits == 5000 and full.notes == ()
+    cut = read(5001)
+    assert cut.groups[0].total_commits == 5000
+    assert cut.notes == ("only the newest 5000 commits were read",)
+
+
+# AC-30
 def test_project_in_a_subfolder(tmp_path):
     top = repo(tmp_path / "p")
     commit(top, "outside", "other/a")
