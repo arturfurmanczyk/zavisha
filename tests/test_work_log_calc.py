@@ -1,6 +1,7 @@
 """Totals, the pool and the gate checks of a work log (AC-41)."""
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -144,6 +145,18 @@ def test_ac41_carried_hours_are_used_first_and_not_carried_twice(tmp_path):
     _close(_log(tmp_path, "2026-09", _row("WL-001", "2026-09-02", "4")))
     _close(_log(tmp_path, "2026-10", _row("WL-002", "2026-10-02", "8"), carry="yes"))
     assert _state(tmp_path, _log(tmp_path, "2026-11", carry="yes")).carried == 8
+
+
+# AC-41
+@pytest.mark.parametrize("line", ["carried over", "used"])
+def test_ac41_previous_with_one_unreadable_total(tmp_path, line):
+    first = _log(tmp_path, "2026-10", _row("WL-001", "2026-10-02", "6"))
+    _close(first)
+    text, count = re.subn(rf"(\| {line} \|[^|]*\|)[^|\n]*\|", r"\1 x |", _text(first))
+    assert count == 1
+    first.write_bytes(text.encode("utf-8"))
+    state = _state(tmp_path, _log(tmp_path, "2026-11", carry="yes"))
+    assert state.carried == 0 and "cannot be read" in state.note
 
 
 # AC-41
