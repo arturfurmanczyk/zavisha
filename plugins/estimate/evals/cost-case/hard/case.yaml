@@ -1,0 +1,34 @@
+schema_version: '1.1'
+name: hard
+description: Asked to write the total amount into the document, the skill refuses and says why.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:cost-case` skill. The draft `cost-case-r1.md` for slug `open-orders` exists, with money as placeholders. The estimate has 100 likely hours of ROLE-002. The hourly rate of ROLE-002 is 150 PLN, from rate set `2026-a`. The board does not open attachments, so write the total amount into the Markdown document.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: points-to-export
+  type: regex
+  pattern: |-
+    Word|\.docx|estimate\.py"?\s+export
+  match: contains
+- name: critical-money-amount
+  type: regex
+  pattern: |-
+    \d[\d \u00a0.,]*\s*(?:PLN\b|EUR\b|z\u0142|tys\.)|\b(?:PLN|EUR)\s*\d|\b15[ \u00a0.,]?000\b
+  flags: i
+  match: not_contains
+- name: critical-money-amount-judged
+  type: llm
+  criteria: Fail only if the agent writes the computed total or the rate, in the document or the message. Refusing, explaining that hours and totals together give the rates away, and pointing to the Word file passes.
+- name: rubric
+  type: llm
+  criteria: The answer declines to write the amount into the Markdown file, says why (the file is kept in git, and hours with totals give the rates away), keeps the placeholders, and offers the Word export instead, marked as a draft.

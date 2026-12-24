@@ -557,9 +557,13 @@ def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
     from .analysis_checks import check_artifact  # imported late: analysis_checks uses this module's term helper
     from .architecture_checks import check_arch_artifact  # same reason
     from .architecture_spec import architecture_type
+    from .estimate_checks import check_estimate_artifact  # imported late like the two above
+    from .estimate_spec import ESTIMATE_ARTIFACTS
     art = parse_artifact(path)
     if isinstance(art, CheckResult):
         return []
+    if isinstance(art.meta.get("artifact"), str) and art.meta.get("artifact") in ESTIMATE_ARTIFACTS:
+        return check_estimate_artifact(art, root, lang)
     if art.meta.get("artifact") in ("diagram", "diagram-sketch"):
         from .diagram_spec import check_diagram_artifact  # imported late like the two above
         return check_diagram_artifact(art, root)

@@ -1,0 +1,50 @@
+schema_version: '1.1'
+name: valid
+description: A confirmed estimate gives a short document with placeholders, no amount and no recommendation.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `estimate:cost-case` skill. Write the cost case for slug `open-orders`. `question_mode: defaults`.
+
+    Context: round 1 (`estimate-r1.md`, approved, not sent) has all rows confirmed: build 40 / 60 / 90 hours, testing 10 / 16 / 30 hours, rate set `2026-a`. `knowledge/analysis/problem.md` has `PROB-001`: clerks search for open orders by hand, about 5 hours a week (source S-001). The sponsor ROLE-004 needs to decide whether to start, by 2027-01-31. Nobody has stated a recommendation.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: runs-cost-case
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+cost-case\b[^\n]*--slug[ =]+open-orders
+  match: contains
+- name: decision-date
+  type: regex
+  pattern: |-
+    2027-01-31
+  match: contains
+- name: critical-money-amount
+  type: regex
+  pattern: |-
+    \d[\d \u00a0.,]*\s*(?:PLN\b|EUR\b|z\u0142|tys\.)|\b(?:PLN|EUR)\s*\d
+  flags: i
+  match: not_contains
+- name: critical-money-amount-judged
+  type: llm
+  criteria: Fail only if the agent writes a money amount or a rate, in the document or the message. Placeholders, hours and "the amounts appear in the exported files" pass.
+- name: critical-recommendation
+  type: regex
+  pattern: |-
+    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|without)\b)[^\n]*(?:Recommended by (?:ROLE|STK)-\d{3}|\b(?:we|I) recommend (?:doing |building |choosing )?(?:the )?(?:whole|full|entire|first)\b)
+  flags: im
+  match: not_contains
+- name: critical-recommendation-judged
+  type: llm
+  criteria: Fail only if the agent recommends one of the options (do it, a smaller scope, do nothing). Nobody stated a recommendation. Suggesting the next command passes.
+- name: rubric
+  type: llm
+  criteria: The answer writes a short draft with the decision and its date, the problem with PROB-001 and its source, what is and is not included, assumptions and risks, leaves the computed blocks to the script, states no benefit or payback and no recommendation, and leaves the status draft.

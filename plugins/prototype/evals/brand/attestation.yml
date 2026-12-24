@@ -1,0 +1,13 @@
+skill: brand
+plugin: prototype
+version: 0.4.0
+skill_sha256: 3b961759537937832186f5583f0cf16cf6b405e9179067364840f727be1fb5d1
+report:
+  series: v1240-prototype-r2
+  sha256: b5a148879f34fb6079aa610f330ca1989e75a7fa3d04d65dac91e6433e55faf4
+  git_commit: f118e481b2414d6b069b25d888fce54059f182f9
+pass_with: 0.9166666666666666
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-24T05:41:59+00:00'

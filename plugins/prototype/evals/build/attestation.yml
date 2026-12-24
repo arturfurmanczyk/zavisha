@@ -1,13 +1,13 @@
 skill: build
 plugin: prototype
-version: 0.1.13
-skill_sha256: a4e6ee1abc458ce4af4a23df29d09f2eeb9f9c68459002584d0fb2c4a00138ed
+version: 0.4.0
+skill_sha256: 147efc7139a5c221541701daccb81c51fa4f573209b4c773235f1985460f0807
 report:
-  series: v1160-start-build
-  sha256: facbd1a20881ccfbea530b206644fc257991995bf874fded5c90f8d42ef8b65f
-  git_commit: 2ef373749fe70429c2f9cac3751583fe07e47517
-pass_with: 0.875
+  series: v1240-prototype
+  sha256: 91cb8ed94e6d3bc645db8ba6a58627610df02578459675619d5df2121ce384ef
+  git_commit: 33119650795e100d2532a70a9071132b2188933c
+pass_with: 0.9166666666666666
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T18:44:29+00:00'
+decided_at: '2026-12-24T05:41:44+00:00'

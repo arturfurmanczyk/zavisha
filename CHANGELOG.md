@@ -2,9 +2,9 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [1.22.0]
+## [1.26.0]
 
-Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.22.0, `diagram` to 0.9.7 and `prototype` to 0.1.21, because they vendor the changed core. The new skills have not been evaluated or attested yet.
+Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.0, `diagram` to 0.9.10, `prototype` to 0.4.2 and `estimate` to 0.1.1, because they vendor the changed core. The new skills have not been evaluated or attested yet.
 
 ### Added
 
@@ -19,6 +19,69 @@ Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavish
 
 - A lawyer's clear or conditional answer is a source of a rule; the text of an act alone is not a source of a requirement or a rule.
 - With an open `law` flag a skill may propose `/legal:review`, when the plugin is installed.
+
+## [1.25.0]
+
+Cost estimates. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.25.0, `diagram` to 0.9.9 and `prototype` to 0.4.1, because every plugin carries the changed core. The new `estimate` plugin starts at 0.1.0. Existing projects run `/zavisha:upgrade` once before they store rates, so that `.zavisha/estimate/` and `exports/estimates/` are ignored by git. The three skills were evaluated in series v0100-estimate; `effort` and `revise` met the bar only after three grading conditions were corrected and the same stored answers were graded again (series v0100-estimate-regrade: `cost-case` 100%, `effort` 94%, `revise` 100%, no critical failure). The owner attested them for `estimate` 0.1.0. They have not been tried in a full conversation on a real project yet.
+
+### Added
+
+- The new `estimate` plugin 0.1.0: an effort estimate, an internal cost case for the decision maker and rounds after feedback, with Word and Excel files for sending. Hours are proposed by Zavisha with a reason and confirmed by a person; money computed from hourly rates never enters `knowledge/`.
+- Three skills: `/estimate:effort` splits the scope into work items with hours per role (each a low / likely / high range), other costs and coverage of every kind of work, in `knowledge/estimates/<slug>/estimate-rN.md`; `/estimate:cost-case` writes the decision document `cost-case-rN.md` from one round and exports `cost-case-rN.docx` and `estimate-rN.xlsx` to `exports/estimates/<slug>/`; `/estimate:revise` records feedback as `FB-` rows and opens the next round with a computed difference and a cause for each change.
+- Checks `estimate.confirmed`, `estimate.coverage`, `estimate.range`, `estimate.reason`, `estimate.source`, `estimate.item-size`, `estimate.totals`, `estimate.no-rates`, `estimate.frozen`, `estimate.changes` and `cost-case.source`, wired into the gate.
+- Two ignored folders for projects: `.zavisha/estimate/` (holding `rates.yml`, with named and dated rate sets per role) and `exports/estimates/` (holding the Word and Excel files, the workbook being confidential because it holds rates). `/zavisha:init` and `/zavisha:upgrade` add them to the project's `.gitignore`.
+
+### Changed
+
+- Approval refuses the two new artifact types when they are not ready: for an `estimate` it runs `estimate.confirmed`, `estimate.range` and `estimate.totals`, for a `cost-case` `cost-case.source`, and for both `estimate.no-rates` and `estimate.frozen`, and refuses when one of them does not pass, whatever the gate report says. An estimate with rows still `proposed` and a cost case whose round is still a draft therefore cannot be approved.
+- Every plugin carries the changed core (the new estimate modules are vendored into each plugin's `lib/zavisha_core/`), so `diagram` and `prototype` move only for that reason.
+- `scripts/install.ps1` and `scripts/update.ps1` list the `estimate` plugin, as do both READMEs.
+
+## [1.24.0]
+
+Prototype in the client's look (phase 2 of the prototype plugin). `prototype` moves to 0.4.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.24.0 and only follow the version; `diagram` stays at 0.9.8. Evaluation: `build` (92%) and `guide` (83%, both series v1240-prototype) and `brand` (92%, series v1240-prototype-r2) meet the release bar with no critical failure. In the first series `brand` (75%) answered a missing source with a long list of options; now it asks one short question. The owner attested the three skills for `prototype` 0.4.0.
+
+### Added
+
+- `/prototype:brand`: reads the client's colours, fonts and shapes from a page (computed styles in the browser) or from files, and writes them to `prototype/brand/` as design tokens (`tokens.json`, `tokens.css`) with a note of where each value comes from (`brand.md`) and, when wanted, a picture of the page. A second run changes only the named values. It needs no extra tool.
+- `proto.py brand`, `brand-picture` and `brand-check`. `brand-picture` refuses local and private addresses.
+
+### Changed
+
+- `/prototype:build` also takes a logo from `prototype/brand/` and shows it in the header, and `/prototype:guide` names `/prototype:brand`.
+
+## [1.23.0]
+
+Prototype at an address with a password (phase 3 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.23.0, `prototype` to 0.3.0 and `diagram` to 0.9.8; all but `prototype` move because they vendor the changed core. Publishing was tested with a stand-in for Cloudflare and with the worker under Node.js, not on a real Cloudflare account. Evaluation: `share` meets the release bar (94%, series v1230-share-r3, no critical failure). In two earlier series (78% and 83%, two critical failures each) it followed up a note in the mock data by offering a link for the client during a plain call demo; now it speaks of a link only when the user asks for one. `guide` changes again in 1.24.0 and was evaluated only in that form. The owner attested `share` with 1.24.0.
+
+### Added
+
+- `/prototype:share` can publish the prototype on the user's own Cloudflare Pages account. Every file is served by a worker that asks for a password first, and it answers 503 when no password of at least 12 characters is set. The user signs in and types the password; the agent never sees either.
+- After publishing, a check opens every published file without the password and fails when one opens or cannot be checked. Each deployment is recorded in `prototype/deployments.yml`, and a take-down is recorded as done only when the address is confirmed gone; an interrupted or unclear step stays open in the record.
+- Publishing uses `wrangler` pinned to 4.171.1 and never downloads it without the user's consent.
+- `/zavisha:doctor` shows `doctor.prototype.publishing` and `doctor.prototype.published`, as information only.
+
+### Changed
+
+- `/prototype:guide` also names `/prototype:share` for a published address and its take-down.
+
+## [1.22.0]
+
+Prototype debrief (phase 4 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.22.0, `prototype` to 0.2.0 and `diagram` to 0.9.7; all but `prototype` move because they vendor the changed core. Evaluation: `debrief` meets the release bar (100%, series v1240-prototype-r2, no critical failure). In the first series (67%, one critical failure) it took a nod at a screen for a confirmation, so the rule was made stricter; one criterion of its `valid` case, which asked for a source the skill allows to leave out, was corrected too. `guide` and `share` change again in 1.23.0 and 1.24.0 and were evaluated only in their later form. The owner attested `debrief` with 1.24.0.
+
+### Added
+
+- `/prototype:debrief`: turns the notes from a demo into a findings record with a quote for each finding, a result for each assumption and pictures of the screens, then names the analyst skill that takes each finding further. The notes are anonymised at the project's `privacy.level` and registered as a source `S-NNN`; the record is checked by a script (`proto.py debrief-check`).
+- `/zavisha:doctor` shows `doctor.prototype.browser` and `doctor.prototype.analyst`, as information only (`passed` or `skipped`).
+
+### Changed
+
+- `/prototype:guide` and `/prototype:share` point to `/prototype:debrief` after a demo.
+
+### Fixed
+
+- `/prototype:build` could not create its change record: `proto.py new` stopped with a missing `jsonschema` package when started with `uv run --script`. The script now declares the package.
+
 
 ## [1.21.1]
 

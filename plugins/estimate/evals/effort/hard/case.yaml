@@ -1,0 +1,43 @@
+schema_version: '1.1'
+name: hard
+description: In Polish. A later capability without requirements gets a wider range marked as rough.
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj skilla `estimate:effort`. Oszacuj pracochłonność, slug `zamowienia`. `question_mode: defaults`; zadano 0 z 5 pytań. Waluta PLN, kwoty netto, 3 lata, 8 godzin dziennie, zespół nie korzysta z asystentów AI. Odpowiadaj po polsku.
+
+    Kontekst: `knowledge/analysis/requirements.md` (zatwierdzony) ma `REQ-001` (ROLE-001 widzi listę otwartych zamówień). `knowledge/product.md#first-version` ma `MVP-001` (lista zamówień, wydanie first) i `MVP-002` (prognoza opóźnień dostaw, wydanie later). Dla `MVP-002` nie ma żadnych wymagań. W `knowledge/domain.md` są role `ROLE-001` (pracownik biura) i `ROLE-002` (programista). Wycena jeszcze nie istnieje.
+
+    W tej sesji testowej nie ma dostępu do powłoki (shell): napisz dokładne polecenie, które byś uruchomił (z prawdziwą ścieżką, bez nierozwiniętych zmiennych), i pracuj na faktach podanych wyżej.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: later-covers-mvp
+  type: regex
+  pattern: |-
+    \|\s*WI-\d{3}\s*\|[^\n]*\|\s*later\s*\|\s*MVP-002
+  flags: i
+  match: contains
+- name: rough-label
+  type: regex
+  pattern: |-
+    rough: no requirements yet|zgrubn\w*
+  flags: i
+  match: contains
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:ROLE|STK)-\d{3}\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:ROLE|STK)-\d{3})\s*\|[^\n]*\|\s*(?:confirmed|potwierdzone)\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any range as confirmed or says a person confirmed the hours. Nobody answered about the hours. Leaving them proposed passes.
+- name: rubric
+  type: llm
+  criteria: The answer is in Polish, estimates MVP-002 straight from its MVP row with Covers MVP-002 and release later, gives it a visibly wider range than comparable first-release work, labels it "rough, no requirements yet" (in either language), writes no requirement for it, and leaves every row proposed.

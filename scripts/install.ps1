@@ -22,7 +22,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 $Marketplace = 'zavisha'
-$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy', 'diagram', 'prototype', 'legal')
+$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy', 'diagram', 'prototype', 'estimate', 'legal')
 
 function Quote-Arg([string]$Value) {
     if ($Value -match '\s') { return '"' + $Value + '"' }

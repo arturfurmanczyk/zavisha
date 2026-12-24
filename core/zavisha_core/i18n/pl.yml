@@ -105,9 +105,24 @@ sections:
   attachments: Załączniki
   not-checked: Niesprawdzone
   confidential: Poufne
+  work-items: Elementy prac
+  effort: Pracochłonność
+  other-costs: Inne koszty
+  not-estimated: Nieoszacowane
+  totals: Sumy
+  feedback: Uwagi
+  changes: Zmiany
+  problem: Problem
+  cost-options: Warianty kosztowe
+  included: Co obejmuje koszt
+  range-drivers: Od czego zależy rozpiętość
+  assumptions-risks: Założenia i ryzyka
+  round-changes: Zmiany od poprzedniej rundy
 titles:
   Brief for a lawyer: Pytania do prawnika
   Legal case: Sprawa prawna
+  Effort estimate: Oszacowanie pracochłonności
+  Cost case: Uzasadnienie kosztów
   Consequence flags: Sygnały konsekwencji
   Assumptions: Założenia
   Gaps: Luki
@@ -187,6 +202,91 @@ terms:
   diagram.page.sequence: "(wygenerowano z tabel: zmień tabele uczestników i komunikatów i wyrenderuj ponownie; kolory zostają, inne ręczne zmiany nie)"
   diagram.page.export: "(wygenerowano z tabel: przesunięte pozycje zostają; wszystko inne zmieniaj w tabelach)"
   diagram.page.host_sequence: "(wygenerowano z tabel: zmień tabele uczestników i przebiegu i uruchom kontrolę ponownie; kolory zostają, inne ręczne zmiany nie)"
+  estimate.first_release: Pierwsze wydanie
+  estimate.whole_scope: Cały zakres
+  estimate.do_nothing: Brak działania
+  estimate.one_off_cost: Koszt jednorazowy
+  estimate.yearly_cost: Koszt roczny
+  estimate.total_years: "Razem, liczba lat: {years}"
+  estimate.own_hours: Godziny własnych ludzi
+  estimate.business_hours: Godziny ludzi z biznesu
+  estimate.yearly_hours: Godziny rocznie
+  estimate.see_problem: zobacz sekcję o problemie
+  estimate.unlikely: Jest mało prawdopodobne, że wszystkie wartości niskie albo wszystkie wysokie wystąpią razem.
+  estimate.item_or_cost: Element lub koszt
+  estimate.why_uncertain: Dlaczego jest niepewne
+  estimate.who_settles: Kto może to rozstrzygnąć
+  estimate.no_data: brak danych
+  estimate.price_range: cena jest przedziałem
+  estimate.change: Zmiana
+  estimate.difference: Różnica
+  estimate.unit: Jednostka
+  estimate.cause: Przyczyna
+  estimate.added: dodane
+  estimate.removed: usunięte
+  estimate.changed: zmienione
+  estimate.total: suma
+  estimate.unit_hours: godz.
+  estimate.unit_price: cena
+  estimate.changed_requirement: zmienione wymaganie
+  estimate.change_scope: Zmiana sumy z powodu zakresu
+  estimate.change_rates: Zmiana sumy z powodu stawek
+  estimate.change_total: Zmiana sumy
+  estimate.docx.title: Uzasadnienie kosztów
+  estimate.docx.draft: WERSJA ROBOCZA, niezatwierdzona
+  estimate.docx.status_line: "Runda {round}, data {date}, wersja {version}, status {status}."
+  estimate.docx.status_draft: szkic
+  estimate.docx.status_approved: zatwierdzony
+  estimate.xlsx.sheet_summary: Podsumowanie
+  estimate.xlsx.sheet_hours: Godziny
+  estimate.xlsx.sheet_costs: Inne koszty
+  estimate.xlsx.sheet_rates: Stawki
+  estimate.xlsx.sheet_changes: Zmiany
+  estimate.xlsx.estimated: Co jest szacowane
+  estimate.xlsx.round: Runda
+  estimate.xlsx.date: Data
+  estimate.xlsx.currency: Waluta
+  estimate.xlsx.amounts: Kwoty
+  estimate.xlsx.net: netto
+  estimate.xlsx.gross: brutto
+  estimate.xlsx.years: Lata utrzymania
+  estimate.xlsx.hours_per_day: Godziny dziennie
+  estimate.xlsx.input_note: Komórki w tym kolorze to wartości wejściowe.
+  estimate.xlsx.proposed_note: Wiersze w tym kolorze mają godziny zaproponowane, niepotwierdzone.
+  estimate.xlsx.scope: Zakres
+  estimate.xlsx.first: Pierwsze wydanie
+  estimate.xlsx.later: Później
+  estimate.xlsx.all: Cały zakres
+  estimate.xlsx.measure: Wartość
+  estimate.xlsx.one_off: Koszt jednorazowy
+  estimate.xlsx.yearly: Koszt roczny
+  estimate.xlsx.total: Koszt razem za lata utrzymania
+  estimate.xlsx.own_hours: Godziny własnych ludzi
+  estimate.xlsx.business_hours: Godziny ludzi z biznesu
+  estimate.xlsx.yearly_hours: Godziny rocznie
+  estimate.xlsx.low: Nisko
+  estimate.xlsx.likely: Prawdopodobnie
+  estimate.xlsx.high: Wysoko
+  estimate.xlsx.note: Uwaga
+  estimate.xlsx.id: ID
+  estimate.xlsx.name: Nazwa
+  estimate.xlsx.kind: Rodzaj
+  estimate.xlsx.release: Wydanie
+  estimate.xlsx.role: Rola
+  estimate.xlsx.hours_low: Godziny nisko
+  estimate.xlsx.hours_likely: Godziny prawdopodobnie
+  estimate.xlsx.hours_high: Godziny wysoko
+  estimate.xlsx.status: Status
+  estimate.xlsx.rate: Stawka
+  estimate.xlsx.cost_low: Koszt nisko
+  estimate.xlsx.cost_likely: Koszt prawdopodobnie
+  estimate.xlsx.cost_high: Koszt wysoko
+  estimate.xlsx.source: Źródło
+  estimate.xlsx.confirmed: potwierdzone
+  estimate.xlsx.proposed: zaproponowane, niepotwierdzone
+  estimate.xlsx.at_least: co najmniej
+  estimate.xlsx.without: bez
+  estimate.xlsx.by_program: obliczone przez program
 # labels of the Word file of a brief; the English ones are in legal_export.py
 legal_export:
   draft-prefix: 'ROBOCZE-'
@@ -435,3 +535,21 @@ paragraphs:
   Briefs that were sent. A sent brief is not changed.: Wysłane pakiety pytań. Wysłanego pakietu się nie zmienia.
   ? Rows are only added. By is a role, never a person's name. An oral answer never replaces a written one.
   : Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko. Odpowiedź ustna nigdy nie zastępuje pisemnej.
+  'What is estimated and the settings every number in this file rests on.': 'Co jest szacowane i na jakich ustawieniach opiera się każda liczba w tym pliku.'
+  'One row per piece of work, with its kind, its release and what it covers.': 'Jeden wiersz na każdy element prac, z jego rodzajem, wydaniem i zakresem, który pokrywa.'
+  'Hours as low / likely / high for each role and work item, with the reason for the range and who confirmed it.': 'Godziny jako low / likely / high dla każdej roli i elementu prac, z uzasadnieniem przedziału i informacją, kto go potwierdził.'
+  'Costs that are not hours of work, one row each, as prices with their source.': 'Koszty inne niż godziny pracy, po jednym w wierszu, jako ceny wraz ze źródłem.'
+  'One row per kind of work: the work items that cover it, or `none` with the reason.': 'Jeden wiersz na rodzaj pracy: elementy prac, które go obejmują, albo `none` z powodem.'
+  'Requirements left out of this estimate, each with the reason.': 'Wymagania pominięte w tym oszacowaniu, każde z powodem.'
+  'Hour totals, written only by the script and never by hand.': 'Sumy godzin, zapisywane wyłącznie przez skrypt, nigdy ręcznie.'
+  'What was said about the previous round, by which role, and what was decided about each remark.': 'Co powiedziano o poprzedniej rundzie, która rola to zgłosiła i co postanowiono w sprawie każdej uwagi.'
+  'Differences from the previous round, each with its cause, written only by the script.': 'Różnice względem poprzedniej rundy, każda z przyczyną, zapisywane wyłącznie przez skrypt.'
+  'Questions whose answers would change the estimate, one row each.': 'Pytania, na które odpowiedzi zmieniłyby oszacowanie, po jednym w wierszu.'
+  'The decision needed, from whom and by when.': 'Jaka decyzja jest potrzebna, od kogo i do kiedy.'
+  'The problem to solve and the cost of doing nothing, with its source or `no data`.': 'Problem do rozwiązania i koszt zaniechania, ze źródłem albo `no data`.'
+  'The options side by side (first release, whole scope, do nothing), each with its costs and hours.': 'Warianty obok siebie (pierwsze wydanie, cały zakres, brak działania), każdy z kosztami i godzinami.'
+  'What the cost includes and what it leaves out.': 'Co koszt obejmuje, a czego nie.'
+  'The widest unknowns behind the range and who can settle each of them.': 'Największe niewiadome stojące za rozpiętością i kto może rozstrzygnąć każdą z nich.'
+  'The assumptions the numbers rest on and the risks that could change them.': 'Założenia, na których opierają się liczby, i ryzyka, które mogą je zmienić.'
+  'What changed since the previous round and why.': 'Co się zmieniło od poprzedniej rundy i dlaczego.'
+  'Questions that block the decision, one row each.': 'Pytania, które blokują decyzję, po jednym w wierszu.'

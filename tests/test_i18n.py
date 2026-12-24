@@ -18,6 +18,7 @@ ALL_TEMPLATES = [TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES,
                  REPO / "plugins" / "diagram" / "templates" / "diagram",
                  REPO / "plugins" / "zavisha" / "templates" / "change",
                  REPO / "plugins" / "zavisha" / "templates" / "analysis",
+                 REPO / "plugins" / "estimate" / "templates" / "estimate",
                  REPO / "plugins" / "legal" / "templates" / "analysis"]
 
 

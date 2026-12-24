@@ -2,11 +2,22 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.22.0 (legal questions for a lawyer)
+## Status: 1.26.0 (legal questions for a lawyer)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Version 1.22.0 (`diagram` 0.9.7, `prototype` 0.1.21) adds the optional `legal` plugin 0.1.0: `/legal:review`, `/legal:brief` and `/legal:answer`; see "Legal questions" below. It gives no legal opinion. The other plugins change because they vendor the changed core. Version 1.21.1 fixes the click check after a background task. Version 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) adds consequence flags and `/zavisha:flags`; see "Consequence flags" below. `diagram` and `prototype` move only because they vendor the changed core.
+Version 1.26.0 (`diagram` 0.9.10, `prototype` 0.4.2, `estimate` 0.1.1) adds the optional `legal` plugin 0.1.0: `/legal:review`, `/legal:brief` and `/legal:answer`; see "Legal questions" below. It gives no legal opinion. The other plugins change because they vendor the changed core.
+
+Version 1.25.0 adds the `estimate` plugin 0.1.0: `/estimate:effort` estimates hours per role, `/estimate:cost-case` writes the internal decision document and exports Word and Excel files, and `/estimate:revise` opens a new round after feedback. Existing projects run `/zavisha:upgrade` once before they store rates. The skills were evaluated (`cost-case` 100%, `effort` 94%, `revise` 100%, series v0100-estimate-regrade; for `effort` and `revise` after three grading conditions were corrected, on the same answers) but not yet tried on a real project. `diagram` (0.9.9) and `prototype` (0.4.1) move only because they vendor the changed core.
+
+Version 1.24.0 (`prototype` 0.4.0) adds `/prototype:brand`: it reads colours, fonts and shapes from the client's page or files into `prototype/brand/`, and `/prototype:build` uses them. Evaluated: `brand` and `build` 92%, `guide` 83% (series v1240-prototype and v1240-prototype-r2).
+
+Version 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) lets `/prototype:share` publish a prototype behind a password on the user's own Cloudflare Pages account, check that nothing opens without the password, record the deployment and take it down. It was tested with a stand-in for Cloudflare, not with a real account; `share` was evaluated in series v1230-share-r3 (94%). `diagram` moves only because it vendors the changed core.
+
+Version 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) adds `/prototype:debrief`: notes from a prototype demo become findings with quotes and screen pictures, checked by a script and handed over to the analyst skills. `debrief` was evaluated in series v1240-prototype-r2 (100%). `diagram` moves only because it vendors the changed core.
+
+Version 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) adds consequence flags and `/zavisha:flags`; see "Consequence flags" below. `diagram` and `prototype` move only because they vendor the changed core.
+
 
 Version 1.20.0 (`diagram` 0.9.4, `prototype` 0.1.18) adds `/analyst:reference-review`: one slice of an existing product in `knowledge/analysis/references/<slug>.md`, with each feature (`FEA-`) marked `seen`, `described` or `guess` and the client's decision (`pending`, `want`, `change`, `reject`, `unknown`) recorded; later rounds are `<slug>-2.md`. New B1 checks `analysis.feature-certainty`, `analysis.reference-decision` and `analysis.reference-as-source` ensure a row citing a reference source cites a `FEA-` decided `want` or `change`. The new skill was evaluated in the series v1200-reference-review-r2 (6 cases, 17 of 18 runs passed, no critical failure); the first series had passed 11 of 18, after which four grading conditions were corrected and the skill text was left unchanged. It never logs in, books or pays, and it does not catch a vendor page that is in no review. `diagram` and `prototype` move only because they vendor the changed core.
 
@@ -17,16 +28,16 @@ Version 1.19.0 (`diagram` 0.9.3, `prototype` 0.1.17) lets `/analyst:source-impor
 You need Claude Code, git, Python 3.11+ as `python` on PATH (the hooks run on it; on Windows take the signed installer from python.org) and [uv](https://docs.astral.sh/uv/) (Zavisha's scripts run on it). On Windows: `winget install astral-sh.uv`. On Windows, also turn off the python "App execution alias", which only opens the Microsoft Store. If uv or Python is missing, the plugins still install, but Zavisha's scripts or guards cannot start. `/zavisha:init` and `/zavisha:doctor` check both before their first command, say what is missing and why, and install uv only after your click (Python is a link: its installer runs outside the chat). The session-start warning itself runs on `python`, so without Python it cannot appear: on a new machine, start with `/zavisha:doctor`. Problems: see [Troubleshooting](#troubleshooting).
 
 1. **Add the plugins.** Open a Claude Code session in your project's folder and type:
-   > Add the marketplace `arturfurmanczyk/zavisha` and install the plugins zavisha, analyst, architect, privacy, publish and prototype in this project (scope local). Add `diagram` to the list if you want diagrams, and `legal` if you want legal questions for a lawyer.
+   > Add the marketplace `arturfurmanczyk/zavisha` and install the plugins zavisha, analyst, architect, privacy, publish, prototype, estimate and legal in this project (scope local). Add `diagram` to the list if you want diagrams.
 
    Or in a terminal, in the project's folder:
    ```powershell
    claude plugin marketplace add arturfurmanczyk/zavisha
    ```
    ```powershell
-   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype') { claude plugin install "$p@zavisha" --scope local }
+   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate','legal') { claude plugin install "$p@zavisha" --scope local }
    ```
-   Diagrams are optional: add `claude plugin install diagram@zavisha --scope local` (then `/diagram:setup` turns on PNG and SVG pictures). The install script below installs `diagram` with the other plugins. Legal questions are optional too: `claude plugin install legal@zavisha --scope local`.
+   Diagrams are optional: add `claude plugin install diagram@zavisha --scope local` (then `/diagram:setup` turns on PNG and SVG pictures). The install script below installs `diagram` with the other plugins.
    Without `--scope local` the plugins are installed for all your projects; they still act only in projects initialised with `/zavisha:init`. The `prototype` plugin is meant to be installed per project (`--scope local` or `--scope project`) so that its commands appear only where you show prototypes to clients.
 2. **Start a new session** in the same folder, so Claude Code loads the plugins (if `/zavisha:…` does not show up after typing `/`, restart the app).
 3. **Run `/zavisha:doctor`** to see what is missing, then **`/zavisha:init`** to set up the project. In a shared repository `/zavisha:init` asks whether the whole team should get Zavisha; on yes, Claude Code offers the plugins to everyone who opens the repository, so they skip step 1.
@@ -43,11 +54,11 @@ pwsh -File scripts/install.ps1
 
 If PowerShell's execution policy blocks the script, run it this way (as above with `pwsh -File`) or use `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-The script installs all eight plugins, `diagram`, `prototype` and `legal` included; run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
+The script installs all nine plugins, `diagram`, `prototype`, `estimate` and `legal` included; run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
 
 ### Install scopes
 
-The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`, `legal`) can be installed in one of three scopes; run the command in the project directory:
+The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`, `estimate`, `legal`) can be installed in one of three scopes; run the command in the project directory:
 
 | Scope | Command | Who gets it |
 | --- | --- | --- |
@@ -84,9 +95,14 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Set up Zavisha in a project | `/zavisha:init` |
 | Start a change and choose how to work on it | `/zavisha:start` |
 | Test one risky idea with a throwaway prototype | `/zavisha:prototype` |
+| Read the client's look from their site or files for the prototype | `/prototype:brand` |
 | Sketch one screen for the client as a low-fidelity mockup | `/prototype:mockup` |
 | Build a clickable, disposable prototype for the client | `/prototype:build` |
-| Show the prototype in a demo on this machine | `/prototype:share` |
+| Show the prototype in a demo on this machine, or publish it behind a password and take it down | `/prototype:share` |
+| Turn the demo notes into findings with quotes for the analyst skills | `/prototype:debrief` |
+| Estimate the effort as work items with hours per role, confirmed by a person | `/estimate:effort` |
+| Write the internal cost case (the decision document) and export it to Word and Excel | `/estimate:cost-case` |
+| Record feedback on an estimate and open the next round with the difference | `/estimate:revise` |
 | Find what may be a legal problem and turn it into questions for a lawyer | `/legal:review` |
 | Write the brief for a lawyer (Word) and record that you sent it | `/legal:brief` |
 | Record the lawyer's answer, written or oral | `/legal:answer` |

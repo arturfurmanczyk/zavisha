@@ -3,6 +3,9 @@
 The frontmatter is edited textually (status, version, verified_by lines only) so
 other keys, their order and comments survive. Line endings (LF or CRLF) are
 preserved: the file is read and written as bytes and the dominant ending reused.
+
+An estimate or a cost case is also checked here, whatever its gate report says (see
+`estimate_approval`), and gets a `digest` line, so that every later change is noticed.
 """
 from __future__ import annotations
 
@@ -26,8 +29,10 @@ NOT_B1_PREFIXES = ("b2.", "gate.")  # every other row of a gate report comes fro
 # B1 rows whose `unverified` is advice, not a missing verdict: `diagram.section-current` warns under
 # `diagrams.sections: suggested` (under `required` it is `failed` and counts as any failed row)
 # and the consequence flag rows `flags.open`, `flags.coverage`, `flags.way`, `flags.unassigned` (approval reads the
-# live register itself and reports them as `approval.flags`); `flags.register` is not advisory
-ADVISORY_B1_IDS = ("diagram.section-current", "flags.open", "flags.coverage", "flags.way", "flags.unassigned")
+# live register itself and reports them as `approval.flags`); `flags.register` is not advisory;
+# `estimate.item-size` only suggests a split
+ADVISORY_B1_IDS = ("diagram.section-current", "flags.open", "flags.coverage", "flags.way", "flags.unassigned",
+                  "estimate.item-size")
 
 LOG_TITLE = "# Knowledge log"
 LOG_HEADER = "| Date | Action | File | By | Commit | Note |"
@@ -330,6 +335,22 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
     rel, outside = _rel(path, root)
     where = {"path": rel, **({"outside_root": True} if outside else {})}
 
+    def changed_since_read() -> bool:
+        try:
+            return hashlib.sha256(path.read_bytes()).hexdigest() != read_sha
+        except OSError:
+            return True
+
+    from .estimate_approval import approval_refusals, is_estimate_type  # imported late, like gates.py
+    is_estimate = is_estimate_type(parsed)
+    refusals = approval_refusals(parsed, root, outside)
+    if is_estimate and changed_since_read():  # the checks read the file again: they may have judged other bytes
+        return [CheckResult("approval.changed", CheckStatus.ERROR,
+                            "file changed during approval; nothing written, run the approval again",
+                            path.as_posix())]
+    if refusals:
+        return refusals
+
     flags_row = None if outside else _flags_row(root, path)
     if flags_row is not None:
         if flags_row.status is CheckStatus.FAILED:
@@ -380,6 +401,16 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
                                f"verified_by: {_quote(verified_by)}", nl)
     if edited is None:
         return [CheckResult("approval.write", CheckStatus.ERROR, "cannot locate frontmatter to edit", path.as_posix())]
+    digest = None
+    if is_estimate:
+        from .estimate_digest import content_digest, set_meta
+        try:
+            digest = content_digest(parsed)
+            edited = set_meta(edited, "digest", _quote(digest))
+        except (ValueError, RecursionError) as exc:  # text that is not valid Unicode, or YAML that contains itself
+            return [CheckResult("approval.edit", CheckStatus.ERROR,
+                                f"cannot compute the digest ({type(exc).__name__}); file left untouched",
+                                path.as_posix())]
 
     if parsed.meta.get("artifact") == "legal-brief":
         from . import legal_brief  # imported late, as above
@@ -392,19 +423,14 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
     check = parse_text(edited, path)
     if (not isinstance(check, Artifact) or check.meta.get("status") != "approved"
             or str(check.meta.get("version")) != new_version
-            or check.meta.get("verified_by") != verified_by):
+            or check.meta.get("verified_by") != verified_by
+            or (digest is not None and (check.meta.get("digest") != digest or content_digest(check) != digest))):
         return [CheckResult("approval.edit", CheckStatus.ERROR,
                             "textual frontmatter edit did not produce the expected metadata "
                             "(multi-line values or duplicate keys?); file left untouched", path.as_posix())]
 
     project_root = root
     legacy_columns = False
-
-    def changed_since_read() -> bool:
-        try:
-            return hashlib.sha256(path.read_bytes()).hexdigest() != read_sha
-        except OSError:
-            return True
 
     if changed_since_read():
         return [CheckResult("approval.changed", CheckStatus.ERROR,

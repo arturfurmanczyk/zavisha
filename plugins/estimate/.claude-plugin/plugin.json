@@ -1,0 +1,10 @@
+{
+  "name": "estimate",
+  "version": "0.1.1",
+  "description": "Effort estimate, internal cost case and rounds after feedback, with Word and Excel files.",
+  "author": {
+    "name": "Artur Furmańczyk",
+    "url": "https://furmanczyk.net/en"
+  },
+  "license": "MIT"
+}

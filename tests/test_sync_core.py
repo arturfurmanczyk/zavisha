@@ -303,3 +303,47 @@ def test_prototype_change_template_vendoring(tmp_path):
     assert failed == {"sync.prototype.change-template"}
     sync_core.sync(repo)
     assert copy.read_bytes() == b"# change v2\n"
+
+
+# AC-1
+def test_estimate_vendoring(tmp_path):
+    repo = make_repo(tmp_path, plugins=("estimate",))
+    _flag_sources(repo)
+    rules = repo / "plugins" / "analyst" / "references" / "standing-rules.md"
+    rules.parent.mkdir(parents=True)
+    rules.write_bytes(b"# rules\n")
+    chain_src = repo / "plugins" / "analyst" / "scripts" / "chain.py"
+    chain_src.parent.mkdir(parents=True)
+    chain_src.write_bytes(b"# chain\n")
+    assumptions = repo / "plugins" / "analyst" / "templates" / "analysis" / "assumptions.md"
+    assumptions.parent.mkdir(parents=True)
+    assumptions.write_bytes(b"# assumptions\n")
+    knowledge = repo / "plugins" / "zavisha" / "templates" / "knowledge"
+    knowledge.mkdir(parents=True)
+    for n in ("index", "domain"):
+        (knowledge / f"{n}.md").write_bytes(f"# {n}\n".encode())
+    sync_core.sync(repo)
+    estimate = repo / "plugins" / "estimate"
+    for rel in FLAG_SOURCES:
+        assert (estimate / rel).read_bytes() == b"# flags\n"
+    assert (estimate / "references" / "standing-rules.md").read_bytes() == b"# rules\n"
+    assert (estimate / "scripts" / "chain.py").read_bytes() == b"# chain\n"
+    assert (estimate / "templates" / "analysis" / "assumptions.md").read_bytes() == b"# assumptions\n"
+    for n in ("index", "domain"):
+        assert (estimate / "templates" / "knowledge" / f"{n}.md").read_bytes() == f"# {n}\n".encode()
+    assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
+    cases = [
+        ("sync.estimate.flags", estimate / "templates" / "analysis" / "flags.md"),
+        ("sync.estimate.standing-rules", estimate / "references" / "standing-rules.md"),
+        ("sync.estimate.chain", estimate / "scripts" / "chain.py"),
+        ("sync.estimate.chain", estimate / "templates" / "analysis" / "assumptions.md"),
+        ("sync.estimate.knowledge-templates", estimate / "templates" / "knowledge" / "index.md"),
+        ("sync.estimate.knowledge-templates", estimate / "templates" / "knowledge" / "domain.md"),
+    ]
+    for check_id, copy in cases:
+        original = copy.read_bytes()
+        copy.write_bytes(b"# changed\n")
+        failed = {r.check_id for r in sync_core.check(repo) if r.status is CheckStatus.FAILED}
+        assert failed == {check_id}
+        copy.write_bytes(original)
+    assert all(r.status is CheckStatus.PASSED for r in sync_core.check(repo))
