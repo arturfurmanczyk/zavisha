@@ -298,7 +298,8 @@ def test_the_confirmation_covers_header_and_footer(tmp_path):
 
 # --- the three findings of the last reviews --------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", ["x\u2011kom", "x\u2013kom", "e*trade", "Zab\u00adka"])
+@pytest.mark.parametrize("name", ["x\u2011kom", "x\u2013kom", "x\u2014kom", "x\u2015kom", "x\u2212kom", "x\uff0dkom", "x\ufe63kom",
+                                  "e*trade", "Zab\u00adka"])
 def test_a_name_written_with_an_odd_character_is_found(tmp_path, name):
     path = brief(tmp_path, f"Sklep {name} działa.")
     exportable(tmp_path)
@@ -358,6 +359,7 @@ def test_a_blocked_export_names_the_word_the_place_and_the_way_out(tmp_path):
     keep_pending(tmp_path, path)
     message = legal_export.export(tmp_path, SLUG, 1)[0].message
     assert "'TVN'" in message and "Stacja TVN nadaje" in message and "keep" in message and "podmiot" in message
+    assert "whole file" in message
 
 
 def test_a_word_around_a_hidden_name_can_be_kept(tmp_path):

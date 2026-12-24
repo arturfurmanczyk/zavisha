@@ -170,9 +170,10 @@ def _way_out(found: str, texts: list[str], terms: list[Term]) -> str:
             break
     if word:
         return (f"'{name}' stands inside '{word}'{around}. Reword it, or, when '{word}' is an ordinary word or part of "
-                f"the law's own text, record '{word}' as keep with brief-decide.")
+                f"the law's own text, record '{word}' as keep with brief-decide; that word is then let through everywhere in the file.")
     return (f"'{name}' stands{around}. Reword that sentence with '{said}'. When it is the title of an act or its "
-            f"quoted words, which cannot be reworded, the only way is to record '{name}' as keep with brief-decide.")
+            f"quoted words, which cannot be reworded, the only way is to record '{name}' as keep with brief-decide. Keep lets the name into the whole file, "
+            "not only into that place: read the file for it before you send it.")
 
 
 # --- places that look like a hidden name -------------------------------------------------------------------------

@@ -68,7 +68,7 @@ _RESULT_PL = {"not-checked": "nie sprawdzono", "cannot-tell": "nie da się oceni
 # one definition of a word, digits included, for the list, the forms and the checks
 _WORD_RE = re.compile(r"[^\W_]+(?:[-'’&][^\W_]+)*")
 _CODE_OR_COMMENT_RE = re.compile(r"(```.*?```|`[^`\n]*`)|<!--.*?-->", re.DOTALL)
-_DASH_RE = re.compile(r"(?<=\w)[\u2010\u2011\u2012\u2013](?=\w)")
+_DASH_RE = re.compile(r"(?<=\w)[\u2010-\u2015\u2212\ufe58\ufe63\uff0d](?=\w)")
 _SPLIT_WORD_RE = re.compile(r"\S*[^\W_]\*+[^\W_]\S*")  # `**Al**legro`: markup inside a word
 
 
