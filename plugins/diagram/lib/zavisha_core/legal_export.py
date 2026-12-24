@@ -155,9 +155,30 @@ def leaks(path: Path, terms: list[Term]) -> list[str]:
     return found
 
 
+def _way_out(found: str, texts: list[str], terms: list[Term]) -> str:
+    """Which word stopped the export, where it stands and what the user can do about it."""
+    name, _, rest = found.partition(" (inside '")
+    word = rest[:-2] if rest else ""
+    said = next((t.replace_with for t in terms if t.term == name), "")
+    sought = _normal(word or legal_brief.plain(name)).casefold()
+    around = ""
+    for text in texts:
+        line = " ".join(_normal(legal_brief.plain(text)).split())
+        at = line.casefold().find(sought)
+        if at >= 0:
+            around = f" in: '{line[max(0, at - 40):at + len(sought) + 40]}'"
+            break
+    if word:
+        return (f"'{name}' stands inside '{word}'{around}. Reword it, or, when '{word}' is an ordinary word or part of "
+                f"the law's own text, record '{word}' as keep with brief-decide.")
+    return (f"'{name}' stands{around}. Reword that sentence with '{said}'. When it is the title of an act or its "
+            f"quoted words, which cannot be reworded, the only way is to record '{name}' as keep with brief-decide.")
+
+
 # --- places that look like a hidden name -------------------------------------------------------------------------
 
 SIMILAR_ID = "legal.similar-names"
+LIMITS_ID = "legal.limits"
 _TOKEN_RE = re.compile(r"[^\W_]+(?:[-'’&.][^\W_]+)*")
 
 
@@ -428,16 +449,16 @@ def _write(document, target: Path, terms: list[Term], config: WorkshopConfig, co
         document.save(str(temporary))
         left = leaks(temporary, terms)
         if left:
-            said = {t.term: t.replace_with for t in terms}
-            raise _Refused("the brief still holds " + ", ".join(
-                f"'{t}'" + (f" (write '{said[t]}')" if said.get(t) else "") for t in left)
-                + "; the export changes no words: reword the brief, then run it again")
+            texts = _texts(temporary)
+            raise _Refused("the brief still holds a hidden name, and the export changes no words. "
+                           + " ".join(_way_out(found, texts, terms) for found in left))
         texts = _texts(temporary)
         words = config.privacy_dictionary
         kinds = sorted({hit.type for text in texts for hit in
                         pii.detect(text, words["allow_terms"], words["allow_persons"], words["persons"])})
         if kinds:
-            raise _Refused(f"the finished file held personal data of kind {', '.join(kinds)}")
+            raise _Refused(f"the finished file held personal data of kind {', '.join(kinds)} (the value is not "
+                           "repeated here); remove it from the brief and run the export again")
         places = similar_places(texts, terms)
         if places:  # the code stands for this brief, this list and these places; any change asks again
             with zipfile.ZipFile(temporary) as archive:  # every page part: text, headers, footers, notes
@@ -540,6 +561,11 @@ def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable,
     if in_name:
         rows.append(_result(EXPORT_ID, CheckStatus.UNVERIFIED, "the name of the file holds "
                             + ", ".join(f"'{t}'" for t in in_name) + "; rename the file before it is sent", target))
+    rows.append(_result(LIMITS_ID, CheckStatus.UNVERIFIED,
+                        f"before you send: check the provisions again (law.py recheck --case {case_file.stem}); the "
+                        "law may have changed since it was quoted. Zavisha also does not show provisions whose start "
+                        "depends on a decision or an announcement, may miss an EU amendment that is not yet in the "
+                        "consolidated text, and does not warn when a directive has to be transposed only later", target))
     return [*rows, _names_row(texts, config, target, run)]
 
 

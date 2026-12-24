@@ -341,3 +341,35 @@ def test_an_act_another_act_repeals_is_noted(tmp_path):
 def test_an_old_end_date_without_a_repealing_act_is_not_noted(tmp_path):
     get = eu_get("32005L0029", [])
     assert law_acts.state(law_acts.parse_ref("32005L0029"), "pl", TODAY, get=get).notes == ()
+
+
+def keep_pending(tmp_path, path):
+    legal_brief.refresh_terms(tmp_path, path)
+    items = [{"term": t.term, "decision": "keep"} for t in legal_brief.terms(path) if not t.decision]
+    if items:
+        legal_brief.decide_terms(tmp_path, path, items)
+
+
+# --- a blocked export says which word and what to do; the limits are said when the file is written ------------
+
+def test_a_blocked_export_names_the_word_the_place_and_the_way_out(tmp_path):
+    path = hidden(tmp_path, "Dla TVN robimy sklep.", ["TVN"])
+    write(path, "assumptions", "Stacja TVN nadaje, a superTVN też.")
+    keep_pending(tmp_path, path)
+    message = legal_export.export(tmp_path, SLUG, 1)[0].message
+    assert "'TVN'" in message and "Stacja TVN nadaje" in message and "keep" in message and "podmiot" in message
+
+
+def test_a_word_around_a_hidden_name_can_be_kept(tmp_path):
+    path = hidden(tmp_path, "Dla Uprze robimy sklep.", ["Uprze"])
+    write(path, "assumptions", "Wymaga uprzedniej zgody.")
+    keep_pending(tmp_path, path)
+    message = legal_export.export(tmp_path, SLUG, 1)[0].message
+    assert "inside 'uprzedniej'" in message and "record 'uprzedniej' as keep" in message
+
+
+def test_the_limits_are_said_when_the_file_is_written(tmp_path):
+    hidden(tmp_path, "Dla TVN robimy sklep.", ["TVN"])
+    rows = legal_export.export(tmp_path, SLUG, 1)
+    said = " ".join(r.message for r in rows if r.check_id == "legal.limits")
+    assert "recheck" in said and "decision or an announcement" in said and rows[-1].check_id == "legal.names"

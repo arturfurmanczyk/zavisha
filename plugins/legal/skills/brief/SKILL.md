@@ -118,6 +118,12 @@ stay" or "no, change the brief". Only after "may stay" run the same command agai
 for the user, and never reuse a code: after any change the export lists the places again. To change a word, edit the
 brief or record it with `brief-decide`.
 
+When the export refuses, tell the user which word stopped it, where it stands and the ways out as printed, and ask
+which one; never choose "keep" yourself. After writing the file, tell the user the `legal.limits` line in plain words:
+check the provisions again right before sending; provisions whose start depends on a decision or an announcement are
+not shown; an EU amendment missing from the consolidated text may go unmentioned, and so does a directive that has to
+be transposed only later.
+
 Show the output unchanged. When the file exists, ask the user, and add `--overwrite` only when they agree. A brief that
 is not approved, or changed afterwards, gives a file marked as a draft. Ask the user to read the whole file before
 sending it. Without the `zavisha` plugin there is no approval: say so.

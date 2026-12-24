@@ -132,7 +132,7 @@ def test_a_name_left_in_the_brief_is_not_changed_for_the_user(tmp_path):
     path = make(tmp_path)
     write(path, "assumptions", "Allegro stays.")
     message = refused(export(tmp_path, SLUG, 1))
-    assert "'Allegro' (write 'a marketplace')" in message and "changes no words" in message
+    assert "'Allegro' stands" in message and "'a marketplace'" in message and "changes no words" in message
     assert exported(tmp_path) == []
 
 

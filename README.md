@@ -219,6 +219,9 @@ What Zavisha does not detect or do:
 - It does not decide whether anything is allowed, and it does not know which acts apply to you. An area with no question was looked at in the material given, nothing more; unread material and unchecked areas are listed as such.
 - The list of acts per area is a starting point, not a complete one. Judgments, guidance of authorities and contracts are not searched.
 - A change of an act is seen only when `/legal:review` or `/legal:brief` checks it again.
+- Check the provisions again right before you send a brief: the Word file shows what was true when they were quoted. A provision whose start depends on a decision or an announcement is not flagged; a warning about an EU amendment may be needless (the date of entry into force counts, not the date of application).
+- An EU amendment already in force but missing from the consolidated text is not always warned about, and a directive whose transposition date is still ahead is quoted without a warning.
+- The export may refuse because a hidden name stands in the title or quoted words of an act (then only "keep" helps), a name of two characters inside another word is not found, and a short ordinary word as a name ("Play") gives many false alarms.
 - It does not anonymise. The export changes no words: it refuses while a name you listed stands in the brief and shows words that look like one, but it can miss split, respelled or inflected forms, and names of people are not detected reliably. Read the whole Word file before you send it; it is a help, not a guarantee.
 - The click guard and the checks read text; they do not stop someone from copying the content by hand.
 

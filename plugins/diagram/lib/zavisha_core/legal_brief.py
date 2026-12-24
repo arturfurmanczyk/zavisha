@@ -766,7 +766,7 @@ def _confidential(art: Artifact, root: Path, text: str) -> list[CheckResult]:
         if t.decision not in DECISIONS:
             found.append(f"'{t.term}': decision must be keep or replace")
         elif external and t.decision in ("", "keep-internal"):
-            found.append(f"'{t.term}' has no decision")
+            found.append(f"'{t.term}' has no decision; record keep or replace with brief-decide")
         elif t.decision == "replace":
             problem = _replacement_problem(t, rows, quotes)
             if problem:
@@ -776,7 +776,7 @@ def _confidential(art: Artifact, root: Path, text: str) -> list[CheckResult]:
     if external:
         listed = {t.term.casefold() for t in rows}
         said = "\n".join(t.replace_with for t in rows if t.decision == "replace")  # they reach the reader too
-        found += [f"'{c.term}' is not on the list, so it has no decision"
+        found += [f"'{c.term}' is not on the list, so it has no decision; record keep or replace with brief-decide"
                   for c in [*candidates(root, text), *candidates(root, f"<!-- section: summary -->\n{said}")]
                   if c.term.casefold() not in listed]
     return _or_passed(TERMS_ID, [_result(TERMS_ID, CheckStatus.FAILED, m, path) for m in found],
