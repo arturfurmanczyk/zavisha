@@ -44,6 +44,9 @@ SKILLS = [
     "prototype:share",
     "prototype:debrief",
     "prototype:guide",
+    "estimate:effort",
+    "estimate:cost-case",
+    "estimate:revise",
 ]
 
 

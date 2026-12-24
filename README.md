@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.24.0 (prototype in the client's look)
+## Status: 1.25.0 (cost estimates)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.25.0 adds the `estimate` plugin 0.1.0: `/estimate:effort` estimates hours per role, `/estimate:cost-case` writes the internal decision document and exports Word and Excel files, and `/estimate:revise` opens a new round after feedback. Existing projects run `/zavisha:upgrade` once before they store rates. The skills were evaluated (`cost-case` 100%, `effort` 94%, `revise` 100%, series v0100-estimate-regrade; for `effort` and `revise` after three grading conditions were corrected, on the same answers) but not yet tried on a real project. `diagram` (0.9.9) and `prototype` (0.4.1) move only because they vendor the changed core.
 
 Version 1.24.0 (`prototype` 0.4.0) adds `/prototype:brand`: it reads colours, fonts and shapes from the client's page or files into `prototype/brand/`, and `/prototype:build` uses them. Evaluated: `brand` and `build` 92%, `guide` 83% (series v1240-prototype and v1240-prototype-r2).
 
@@ -23,14 +25,14 @@ Version 1.19.0 (`diagram` 0.9.3, `prototype` 0.1.17) lets `/analyst:source-impor
 You need Claude Code, git, Python 3.11+ as `python` on PATH (the hooks run on it; on Windows take the signed installer from python.org) and [uv](https://docs.astral.sh/uv/) (Zavisha's scripts run on it). On Windows: `winget install astral-sh.uv`. On Windows, also turn off the python "App execution alias", which only opens the Microsoft Store. If uv or Python is missing, the plugins still install, but Zavisha's scripts or guards cannot start. `/zavisha:init` and `/zavisha:doctor` check both before their first command, say what is missing and why, and install uv only after your click (Python is a link: its installer runs outside the chat). The session-start warning itself runs on `python`, so without Python it cannot appear: on a new machine, start with `/zavisha:doctor`. Problems: see [Troubleshooting](#troubleshooting).
 
 1. **Add the plugins.** Open a Claude Code session in your project's folder and type:
-   > Add the marketplace `arturfurmanczyk/zavisha` and install the plugins zavisha, analyst, architect, privacy, publish and prototype in this project (scope local). Add `diagram` to the list if you want diagrams.
+   > Add the marketplace `arturfurmanczyk/zavisha` and install the plugins zavisha, analyst, architect, privacy, publish, prototype and estimate in this project (scope local). Add `diagram` to the list if you want diagrams.
 
    Or in a terminal, in the project's folder:
    ```powershell
    claude plugin marketplace add arturfurmanczyk/zavisha
    ```
    ```powershell
-   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype') { claude plugin install "$p@zavisha" --scope local }
+   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate') { claude plugin install "$p@zavisha" --scope local }
    ```
    Diagrams are optional: add `claude plugin install diagram@zavisha --scope local` (then `/diagram:setup` turns on PNG and SVG pictures). The install script below installs `diagram` with the other plugins.
    Without `--scope local` the plugins are installed for all your projects; they still act only in projects initialised with `/zavisha:init`. The `prototype` plugin is meant to be installed per project (`--scope local` or `--scope project`) so that its commands appear only where you show prototypes to clients.
@@ -49,11 +51,11 @@ pwsh -File scripts/install.ps1
 
 If PowerShell's execution policy blocks the script, run it this way (as above with `pwsh -File`) or use `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-The script installs all seven plugins, `diagram` and `prototype` included; run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
+The script installs all eight plugins, `diagram`, `prototype` and `estimate` included; run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
 
 ### Install scopes
 
-The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`) can be installed in one of three scopes; run the command in the project directory:
+The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`, `estimate`) can be installed in one of three scopes; run the command in the project directory:
 
 | Scope | Command | Who gets it |
 | --- | --- | --- |
@@ -95,6 +97,9 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Build a clickable, disposable prototype for the client | `/prototype:build` |
 | Show the prototype in a demo on this machine, or publish it behind a password and take it down | `/prototype:share` |
 | Turn the demo notes into findings with quotes for the analyst skills | `/prototype:debrief` |
+| Estimate the effort as work items with hours per role, confirmed by a person | `/estimate:effort` |
+| Write the internal cost case (the decision document) and export it to Word and Excel | `/estimate:cost-case` |
+| Record feedback on an estimate and open the next round with the difference | `/estimate:revise` |
 | Check an artifact before approval | `/zavisha:gate` |
 | See the consequence flags and the unchecked areas, and record your decisions | `/zavisha:flags` |
 | See whether every scenario has a task and a test | `/zavisha:trace` |

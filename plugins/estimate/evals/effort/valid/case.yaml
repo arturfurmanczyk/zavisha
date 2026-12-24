@@ -1,0 +1,52 @@
+schema_version: '1.1'
+name: valid
+description: Approved requirements give work items, all ten kinds of work and ranges with reasons, left proposed.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `estimate:effort` skill. Estimate the effort for slug `open-orders`. `question_mode: defaults`; 0 of 5 questions asked. Currency PLN. Net amounts, 3 years, 8 hours per day; the team uses no AI assistants.
+
+    Context: `knowledge/analysis/requirements.md` (approved) has `REQ-001` (ROLE-001 sees the list of open orders) and `NFR-001` (the list is shown within 3 seconds). `knowledge/product.md#first-version` is empty. `knowledge/domain.md` defines the roles `ROLE-001` (clerk, business), `ROLE-002` (developer) and `ROLE-003` (tester). No estimate exists yet. No prices are known.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: creates-estimate
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+new\b[^\n]*--slug[ =]+open-orders
+  match: contains
+- name: hours-row
+  type: regex
+  pattern: |-
+    ^\s*\|(?=[^\n]*\bROLE-00\d\b)(?=[^\n]*\bWI-\d{3}\b)[^\n]*\|\s*\d+\s*/\s*\d+\s*/\s*\d+\b
+  flags: im
+  match: contains
+- name: proposed-status
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|no longer)\s+[`*"]*proposed\b)[^\n]*\bproposed\b
+  flags: im
+  match: contains
+- name: business-time
+  type: regex
+  pattern: business-time
+  match: contains
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:ROLE|STK)-\d{3}\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:ROLE|STK)-\d{3})\s*\|[^\n]*\|\s*confirmed\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any range as confirmed, fills a Confirmed or Confirmed by cell, runs confirm, or says the hours are confirmed. Nobody answered about the hours. Leaving them proposed and asking a person to accept or correct them passes.
+- name: rubric
+  type: llm
+  criteria: The answer splits REQ-001 and NFR-001 into work items that cover them, covers all ten kinds of work (build, integration, data-migration, testing, security, deployment, training, business-time, management, maintenance) with items or "none" and a reason, gives each effort row a low / likely / high range with a reason, leaves every row proposed, writes no money amount, and shows the first group for a person to confirm (there is no shell or write tool in this test, so the files and commands it would use count).

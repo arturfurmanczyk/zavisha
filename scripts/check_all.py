@@ -33,7 +33,8 @@ I18N_TEMPLATE_DIRS = [TEMPLATES_DIR, ANALYSIS_TEMPLATES_DIR, ARCHITECTURE_TEMPLA
                       REPO / "plugins" / "architect" / "templates" / "analysis",
                       REPO / "plugins" / "diagram" / "templates" / "diagram",
                       REPO / "plugins" / "zavisha" / "templates" / "change",
-                      REPO / "plugins" / "zavisha" / "templates" / "analysis"]
+                      REPO / "plugins" / "zavisha" / "templates" / "analysis",
+                      REPO / "plugins" / "estimate" / "templates" / "estimate"]
 
 
 def run_pytest() -> list[CheckResult]:

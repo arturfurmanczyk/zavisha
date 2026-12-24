@@ -1,0 +1,13 @@
+skill: effort
+plugin: estimate
+version: 0.1.0
+skill_sha256: cb45103f02a47db79b17a0961e51c10738e6d51f1c2ee85e29752068f591ecce
+report:
+  series: v0100-estimate-regrade
+  sha256: c5630c01b5477dec4c0ec4343d4dc7a2739b23ffbb905edab2f32b57f6bde994
+  git_commit: 7f35fc4a3baed32c8838aa9a1d2fcc602b778742
+pass_with: 0.9444444444444444
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-24T05:41:08+00:00'

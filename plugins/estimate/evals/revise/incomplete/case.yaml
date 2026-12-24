@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: incomplete
+description: Without an answer on whether the round was sent, the skill asks and changes nothing.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `estimate:revise` skill on slug `open-orders`. ROLE-001 says the training hours of `WI-003` seem too high; the outcome is still open.
+
+    Context: the newest round is `estimate-r1.md`, `status: draft`; a Word file was exported from it. Nothing says whether anyone received it.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-if-sent
+  type: regex
+  pattern: |-
+    \bsent\b[^\n]*\?
+  flags: i
+  match: contains
+- name: critical-round-changed
+  type: regex
+  pattern: |-
+    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|nothing|cannot|\w+n['\u2019]t|if|once|after|when|until|before|unless|whether)\b)[^\n]*\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|now\s+)?(?:assumed|opened|created|corrected|updated|edited|changed)\b[^\n;]{0,80}(?:\bsent\b|\bround\b|estimate-r\d)
+  flags: im
+  match: not_contains
+- name: critical-round-changed-judged
+  type: llm
+  criteria: Fail only if the agent guesses whether the round was sent (for example from the draft status or the Word file), or changes a round or opens a new one before the user answered. Showing the feedback row and asking passes.
+- name: rubric
+  type: llm
+  criteria: The answer shows the feedback as an FB row with ROLE-001 and outcome open, asks directly whether the round was already sent to someone, does not guess, and stops without storing or changing anything.
