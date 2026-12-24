@@ -237,6 +237,14 @@ terms:
   estimate.docx.status_line: "Runda {round}, data {date}, wersja {version}, status {status}."
   estimate.docx.status_draft: szkic
   estimate.docx.status_approved: zatwierdzony
+  estimate.docx.column_id: ID
+  estimate.docx.column_question: Pytanie
+  estimate.docx.column_owner: Właściciel
+  estimate.docx.column_status: Status
+  estimate.docx.not_set: nie ustalono
+  estimate.docx.question_open: otwarte
+  estimate.docx.question_closed: zamknięte
+  estimate.docx.question_answered: z odpowiedzią
   estimate.xlsx.sheet_summary: Podsumowanie
   estimate.xlsx.sheet_hours: Godziny
   estimate.xlsx.sheet_costs: Inne koszty
@@ -287,6 +295,20 @@ terms:
   estimate.xlsx.at_least: co najmniej
   estimate.xlsx.without: bez
   estimate.xlsx.by_program: obliczone przez program
+  estimate.xlsx.code_build: budowa
+  estimate.xlsx.code_integration: integracja
+  estimate.xlsx.code_data-migration: przeniesienie danych
+  estimate.xlsx.code_testing: testy
+  estimate.xlsx.code_security: bezpieczeństwo
+  estimate.xlsx.code_deployment: wdrożenie
+  estimate.xlsx.code_training: szkolenie
+  estimate.xlsx.code_business-time: czas biznesu
+  estimate.xlsx.code_management: zarządzanie
+  estimate.xlsx.code_maintenance: utrzymanie
+  estimate.xlsx.code_one-off: jednorazowy
+  estimate.xlsx.code_yearly: roczny
+  estimate.xlsx.code_first: pierwsze wydanie
+  estimate.xlsx.code_later: później
 # labels of the Word file of a brief; the English ones are in legal_export.py
 legal_export:
   draft-prefix: 'ROBOCZE-'

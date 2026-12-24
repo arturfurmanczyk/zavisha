@@ -2,13 +2,17 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.26.1 (pytania prawne dla prawnika)
+## Status: 1.26.2 (pytania prawne dla prawnika)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 1.26.1 poprawia `/legal:brief`: kolumnę „Described as” wypełnia skrypt z zapisanych źródeł, przy zapisie Worda pojawia się ostrzeżenie o tym, co trzeba sprawdzić, a `legal` instaluje się na życzenie (`legal` 0.1.1). `brief` nadal nie spełnia progu ewaluacji (42%). Wersja 1.26.0 (`diagram` 0.9.10, `prototype` 0.4.2, `estimate` 0.1.1) dodaje opcjonalną wtyczkę `legal` 0.1.0: `/legal:review`, `/legal:brief` i `/legal:answer`; opis jest niżej w części „Pytania prawne”. Wtyczka nie wydaje opinii prawnych. Pozostałe wtyczki zmieniają numer, bo zawierają kopię zmienionego rdzenia.
+Wersja 1.26.2 poprawia `/legal:brief`: kolumnę „Described as” wypełnia skrypt z zapisanych źródeł, przy zapisie Worda pojawia się ostrzeżenie o tym, co trzeba sprawdzić, a `legal` instaluje się na życzenie (`legal` 0.1.2). `brief` nadal nie spełnia progu ewaluacji (42%).
 
-Wersja 1.25.0 dodaje plugin `estimate` 0.1.0: `/estimate:effort` szacuje godziny według ról, `/estimate:cost-case` pisze wewnętrzny dokument decyzyjny i eksportuje pliki Word i Excel, a `/estimate:revise` otwiera nową rundę po uwagach. Istniejące projekty uruchamiają `/zavisha:upgrade` raz, zanim zapiszą stawki. Skille oceniono (`cost-case` 100%, `effort` 94%, `revise` 100%, seria v0100-estimate-regrade; `effort` i `revise` po poprawieniu trzech warunków oceny, na tych samych odpowiedziach), ale nie wypróbowano ich jeszcze na prawdziwym projekcie. `diagram` (0.9.9) i `prototype` (0.4.1) zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
+Wersja 1.26.1 poprawia plugin `estimate` (0.1.2) po pierwszej próbie na prawdziwym projekcie, od godzin do plików Word i Excel trzeciej rundy: godziny są pokazane w rozmowie, zanim je potwierdzisz, pytanie o kwoty pada przed zatwierdzeniem, a eksportowane pliki są w całości w języku treści. Zmienione skille oceniono ponownie (`cost-case` 92%, `effort` 92%, `revise` 100%, serie v0101-cost-case, v0101-estimate i v0101-revise-regrade). `diagram` (0.9.11), `prototype` (0.4.3) i `legal` (0.1.1) zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
+
+Wersja 1.26.0 (`diagram` 0.9.10, `prototype` 0.4.2, `estimate` 0.1.1) dodaje opcjonalną wtyczkę `legal` 0.1.0: `/legal:review`, `/legal:brief` i `/legal:answer`; opis jest niżej w części „Pytania prawne”. Wtyczka nie wydaje opinii prawnych. Pozostałe wtyczki zmieniają numer, bo zawierają kopię zmienionego rdzenia.
+
+Wersja 1.25.0 dodaje plugin `estimate` 0.1.0: `/estimate:effort` szacuje godziny według ról, `/estimate:cost-case` pisze wewnętrzny dokument decyzyjny i eksportuje pliki Word i Excel, a `/estimate:revise` otwiera nową rundę po uwagach. Istniejące projekty uruchamiają `/zavisha:upgrade` raz, zanim zapiszą stawki. Skille oceniono (`cost-case` 100%, `effort` 94%, `revise` 100%, seria v0100-estimate-regrade; `effort` i `revise` po poprawieniu trzech warunków oceny, na tych samych odpowiedziach). `diagram` (0.9.9) i `prototype` (0.4.1) zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
 Wersja 1.24.0 (`prototype` 0.4.0) dodaje `/prototype:brand`: odczytuje kolory, czcionki i kształty ze strony lub plików klienta do `prototype/brand/`, a `/prototype:build` ich używa. Ocenione: `brand` i `build` 92%, `guide` 83% (serie v1240-prototype i v1240-prototype-r2).
 

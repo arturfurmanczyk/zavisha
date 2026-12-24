@@ -8,15 +8,16 @@ from __future__ import annotations
 from decimal import Decimal
 
 from .estimate_changes import TOTAL, compute_changes
-from .estimate_money import Amount, labour, other_costs, round_change
+from .estimate_money import Amount, cost_names, labour, other_costs, round_change, shown_missing
 from .estimate_rates import RateSet
-from .estimate_spec import RELEASES, Estimate, Range, parse_number
+from .estimate_spec import COST_KINDS, KINDS, RELEASES, Estimate, Range, parse_number
 from .i18n import text
 
 _FIRST_ROLE_ROW = 5  # Rates: years, hours per day, an empty row and the header stand above
 _SUMMARY_HEADER_ROW = 10
 _HEADER_HEIGHT = 32  # two lines
 _SCOPES = (*RELEASES, "all")
+_CODES = frozenset((*KINDS, *COST_KINDS, *RELEASES))
 _MEASURES = ("one_off", "yearly", "total", "own_hours", "business_hours", "yearly_hours")
 _INPUT_COLOUR = "FFF2CC"
 _PROPOSED_COLOUR = "F8CBAD"
@@ -123,7 +124,8 @@ def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str,
         item = items.get(item_id)
         kind, release = (_bare(item.kind), _bare(item.release)) if item else ("", "")
         confirmed = _bare(effort.status) == "confirmed"
-        for column, value in ((1, item_id), (2, item.name if item else ""), (3, kind), (4, release), (5, role),
+        for column, value in ((1, item_id), (2, item.name if item else ""), (3, t.code(kind)),
+                              (4, t.code(release)), (5, role),
                               (9, t("confirmed" if confirmed else "proposed"))):
             _put_text(ws, row, column, value)
         for column, value in zip((6, 7, 8), (hours.low, hours.likely, hours.high)):
@@ -146,7 +148,8 @@ def _costs_sheet(ws, est: Estimate, t) -> dict[tuple[str, bool], list[str]]:
     unknown: dict[tuple[str, bool], list[str]] = {}
     for row, cost in enumerate(est.costs, start=2):
         kind, release = _bare(cost.kind), _bare(cost.release)
-        for column, value in ((1, _bare(cost.id)), (2, cost.name), (3, kind), (4, release), (8, cost.source)):
+        for column, value in ((1, _bare(cost.id)), (2, cost.name), (3, t.code(kind)), (4, t.code(release)),
+                              (8, cost.source)):
             _put_text(ws, row, column, value)
         amount = cost.amount()
         for column, name in zip((5, 6, 7), ("low", "likely", "high")):
@@ -164,15 +167,21 @@ def _costs_sheet(ws, est: Estimate, t) -> dict[tuple[str, bool], list[str]]:
 class _Terms:
     """The terms of the workbook in the content language."""
 
-    def __init__(self, lang: str) -> None:
+    def __init__(self, lang: str, names: dict[str, str]) -> None:
         self.lang = lang
+        self.names = names
         self.no_data = text("estimate.no_data", lang)
 
     def __call__(self, key: str) -> str:
         return text(f"estimate.xlsx.{key}", self.lang)
 
-    def missing(self, ids: tuple[str, ...]) -> str:
-        return f"{self('at_least')}, {self('without')}: {', '.join(ids)}"
+    def code(self, value: str) -> str:
+        """A kind or release as the sheets show it; SUMIFS criteria must use the same word."""
+        return self(f"code_{value}") if value in _CODES else value
+
+    def missing(self, ids: tuple[str, ...], difference: bool = False) -> str:
+        bound = "" if difference else f"{self('at_least')}, "
+        return f"{bound}{self('without')}: {shown_missing(ids, self.names)}"
 
 
 def _summary_sheet(ws, est: Estimate, rates: RateSet | None, titles: dict[str, str],
@@ -206,7 +215,7 @@ def _summary_sheet(ws, est: Estimate, rates: RateSet | None, titles: dict[str, s
         return f"SUMIFS({', '.join(parts)})"
 
     def hours(column: str, release: str, kind: str | None = None) -> str:
-        criteria = [("D", release)] + ([("C", kind)] if kind else [])
+        criteria = [("D", t.code(release))] + ([("C", t.code(kind))] if kind else [])
         return sumifs(hours_title, column, len(est.effort), criteria)
 
     def formula(scope: str, measure: str, index: int) -> str:
@@ -220,7 +229,7 @@ def _summary_sheet(ws, est: Estimate, rates: RateSet | None, titles: dict[str, s
         cost, hour, price = "KLM"[index], "FGH"[index], "EFG"[index]
         if measure in ("one_off", "yearly"):
             other = sumifs(costs_title, price, len(est.costs),
-                           [("D", scope), ("C", "yearly" if measure == "yearly" else "one-off")])
+                           [("D", t.code(scope)), ("C", t.code("yearly" if measure == "yearly" else "one-off"))])
             if measure == "yearly":
                 return f"{hours(cost, scope, 'maintenance')} + {other}"
             return f"{hours(cost, scope)} - {hours(cost, scope, 'maintenance')} + {other}"
@@ -296,7 +305,7 @@ def _changes_sheet(ws, est: Estimate, rates: RateSet | None, previous: tuple[Est
                 _put(ws, line, column, value, _MONEY_FORMAT)
         note = t("by_program")
         if amount.missing:
-            note = f"{note}; {t.missing(amount.missing)}"
+            note = f"{note}; {t.missing(amount.missing, difference=True)}"
         _put_text(ws, line, 5, note)
     _layout(ws, (40, 18, 22, 16, 60), "A2")
 
@@ -308,7 +317,8 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
     Raises ValueError when hours cannot be read or a rate set does not fit the estimate."""
     import openpyxl
 
-    t = _Terms(lang)
+    estimates = [est] + ([previous[0]] if previous else [])
+    t = _Terms(lang, cost_names(*estimates))
     keys = ["summary", "hours", "costs", "rates"] + (["changes"] if previous else [])
     titles = {key: t(f"sheet_{key}") for key in keys}
     wb = openpyxl.Workbook()

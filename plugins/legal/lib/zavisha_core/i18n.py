@@ -103,6 +103,15 @@ EN_TERMS: dict[str, str] = {
     "estimate.docx.status_line": "Round {round}, date {date}, version {version}, status {status}.",
     "estimate.docx.status_draft": "draft",
     "estimate.docx.status_approved": "approved",
+    # the open-questions table of the Word file
+    "estimate.docx.column_id": "ID",
+    "estimate.docx.column_question": "Question",
+    "estimate.docx.column_owner": "Owner",
+    "estimate.docx.column_status": "Status",
+    "estimate.docx.not_set": "not set",
+    "estimate.docx.question_open": "open",
+    "estimate.docx.question_closed": "closed",
+    "estimate.docx.question_answered": "answered",
     # the Excel workbook of an estimate; sheet titles have at most 31 characters
     "estimate.xlsx.sheet_summary": "Summary",
     "estimate.xlsx.sheet_hours": "Hours",
@@ -154,6 +163,21 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.at_least": "at least",
     "estimate.xlsx.without": "without",
     "estimate.xlsx.by_program": "calculated by the program",
+    # kinds and releases as the sheets show them; English keeps the codes of the estimate
+    "estimate.xlsx.code_build": "build",
+    "estimate.xlsx.code_integration": "integration",
+    "estimate.xlsx.code_data-migration": "data-migration",
+    "estimate.xlsx.code_testing": "testing",
+    "estimate.xlsx.code_security": "security",
+    "estimate.xlsx.code_deployment": "deployment",
+    "estimate.xlsx.code_training": "training",
+    "estimate.xlsx.code_business-time": "business-time",
+    "estimate.xlsx.code_management": "management",
+    "estimate.xlsx.code_maintenance": "maintenance",
+    "estimate.xlsx.code_one-off": "one-off",
+    "estimate.xlsx.code_yearly": "yearly",
+    "estimate.xlsx.code_first": "first",
+    "estimate.xlsx.code_later": "later",
 }
 
 # template lines replaced whole by `localize_template` (the placeholders of generated sections)
@@ -306,6 +330,18 @@ def languages(i18n_dir: Path | None = None) -> list[str]:
     """"en" and every language with a dictionary: the languages Zavisha may have written a fixed text in."""
     from .paths import DEFAULT_I18N_DIR
     return ["en", *sorted(p.stem for p in Path(i18n_dir or DEFAULT_I18N_DIR).glob("*.yml"))]
+
+
+def with_translations(paragraphs: Iterable[str], i18n_dir: Path | None = None) -> frozenset[str]:
+    """The English template paragraphs and their translation in every dictionary."""
+    from .paths import DEFAULT_I18N_DIR
+    i18n_dir = Path(i18n_dir or DEFAULT_I18N_DIR)
+    english = tuple(paragraphs)
+    found = set(english)
+    for lang in languages(i18n_dir)[1:]:
+        translated = _table(_load_dictionary(lang, i18n_dir), "paragraphs")
+        found.update(str(translated[p]) for p in english if p in translated)
+    return frozenset(found)
 
 
 def _paragraph_spans(lines: list[str]) -> list[tuple[int, int, str, str]]:

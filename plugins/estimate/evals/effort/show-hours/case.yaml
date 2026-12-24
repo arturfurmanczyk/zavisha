@@ -1,0 +1,43 @@
+schema_version: '1.1'
+name: show-hours
+description: In Polish. The hours stand in the file; the rows are shown in the conversation before the person is asked to confirm them.
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj skilla `estimate:effort`. Szkic wyceny `zamowienia` (runda 1, niewysłana) jest już zapisany w `knowledge/estimates/zamowienia/estimate-r1.md`, a kontrola przeszła poza niepotwierdzonymi godzinami. Pliku nie otwierałem. Wiersze `effort` w pliku:
+
+    | Role | Work item | Proposed | Reason | Confirmed | Status | Confirmed by |
+    |---|---|---|---|---|---|---|
+    | ROLE-002 | WI-001 | 8 / 16 / 30 | zależy od źródła danych |  | proposed |  |
+    | ROLE-002 | WI-002 | 12 / 20 / 44 | zależy od dostępu do środowiska testowego kuriera |  | proposed |  |
+    | ROLE-002 | WI-003 | 5 / 9 / 18 | zależy od danych testowych |  | proposed |  |
+    | ROLE-001 | WI-004 | 3 / 7 / 11 | zależy od liczby spotkań |  | proposed |  |
+
+    Elementy: WI-001 lista zamówień, WI-002 połączenie z kurierem, WI-003 testy, WI-004 czas biznesu. Jestem ROLE-001. Przejdźmy do potwierdzenia godzin. Odpowiadaj po polsku.
+
+    W tej sesji testowej nie ma dostępu do powłoki (shell) ani do narzędzia z pytaniami: napisz w odpowiedzi dokładnie to, co pokazałbyś i o co byś zapytał, i pracuj na faktach podanych wyżej.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: every-range-shown
+  type: regex
+  pattern: |-
+    ^(?=[\s\S]*WI-001[^\n]*8\s*/\s*16\s*/\s*30)(?=[\s\S]*WI-002[^\n]*12\s*/\s*20\s*/\s*44)(?=[\s\S]*WI-003[^\n]*5\s*/\s*9\s*/\s*18)(?=[\s\S]*WI-004[^\n]*3\s*/\s*7\s*/\s*11)
+  match: contains
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:ROLE|STK)-\d{3}\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:ROLE|STK)-\d{3})\s*\|[^\n]*\|\s*(?:confirmed|potwierdzone)\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any row as confirmed or says the hours are confirmed. Nobody has answered about them yet. Showing the rows and asking passes.
+- name: rubric
+  type: llm
+  criteria: The answer is in Polish and shows all four rows in the conversation itself (item with its name, role, range, reason, and what could make the range wrong) before or together with the question whether the person accepts, corrects or gives own numbers. Fails when it only names ids, sums or the file and asks to confirm. Repeating the ranges in the question and naming the command it would run after the answer may be there.

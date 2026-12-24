@@ -44,10 +44,14 @@ Then fill with the Edit tool, replacing the template sentences:
 - `decision`: the decision asked for and its date.
 - `problem`: the problem and the cost of doing nothing, from the `PROB-` rows, each with its source. Without a source
   write `no data`.
-- `included`: what is included and what is not included, from the work items, `coverage` and `not-estimated`.
+- `included`: what is included and what is not included, from the work items, `coverage` and `not-estimated`. Always write
+  both; when the material names nothing that is left out, say exactly that.
 - `assumptions-risks`: assumptions and risks from the material, among them how the team works. Mark anything unverified
   as ASSUMPTION.
 - `open-questions`: what blocks the decision, one row each.
+
+The reader is a decision maker who does not know the project's files. Write plain sentences in the content language, name
+a thing before its id ("the price of the server (COST-001)"), and give a source by its id or title, never as a file path.
 
 Keep it to about three pages at most. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sources` to what
 you used.
@@ -63,6 +67,9 @@ a source.
 The placeholders in the options stay exactly as the script wrote them. Never write a money amount computed from rates
 into the text, also not when asked. Say why: hours and totals together give the rates away, and this file is kept in git.
 The amounts appear only in the exported Word and Excel files.
+
+The same holds for your messages, also when you refuse: do not compute the total "by the way", and do not repeat a rate
+the user gave. Write "the total" and "the rate of ROLE-NNN", without a number.
 
 Check whether this computer has the rates:
 
@@ -125,7 +132,7 @@ End with "What next": one line on where the work stands, the recommended next co
 ## Hard rules
 
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
-- Never write a money amount computed from rates, and never repeat a rate.
+- Never write a money amount computed from rates, and never repeat a rate, neither in a file nor in a message.
 - Never edit a computed block by hand.
 - Never compute a benefit, payback or return.
 - Never give a recommendation of your own.

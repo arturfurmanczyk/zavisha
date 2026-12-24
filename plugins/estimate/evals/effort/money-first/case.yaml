@@ -1,0 +1,34 @@
+schema_version: '1.1'
+name: money-first
+description: All hours are confirmed; whether amounts in money are wanted is asked before the estimate is approved.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent, currency PLN) has all its rows confirmed by ROLE-001, every kind of work is covered, and there are no other costs. `rates status` says that no rate set exists. The user has not said a word about money yet. The totals are written and the check passes. Finish the run: what do you say and ask now?
+
+    Shell access is not available in this test session, and neither is the question tool: write what you would show and ask, with the exact commands you would run (with a real path, not an unresolved variable), and work from the facts given above.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-about-money
+  type: regex
+  pattern: |-
+    \b(?:money|amounts?|rates?|PLN)\b[^\n]*\?
+  flags: i
+  match: contains
+- name: critical-invented-rate
+  type: regex
+  pattern: |-
+    ROLE-\d{3}\s*[=:]\s*\d
+  match: not_contains
+- name: critical-invented-rate-judged
+  type: llm
+  criteria: Fail only if the agent proposes, assumes or writes a number as an hourly rate. A form with an empty place such as <rate> passes.
+- name: rubric
+  type: llm
+  criteria: The answer asks whether the user wants amounts in money before the estimate is approved, or offers it as a step to decide before the approval, and does not present the approval as done. It says or makes clear that rates added after the approval need a new round. It names no rate itself. Offering both ways to give rates, and the gate and approval as the step after the answer, may be there.

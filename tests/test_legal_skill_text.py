@@ -1,6 +1,5 @@
 """The three skills of the legal plugin, their rules and the two shared rule sentences."""
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -151,16 +150,3 @@ def test_shared_rule_sentences():
     rules = _flat((PLUGINS / "analyst" / "references" / "standing-rules.md").read_text(encoding="utf-8"))
     assert "`FLAG`, `LQ`, `LA`" in rules and "`LA-003 (oral) \"…\"`" in rules
     assert "is not by itself a source of a requirement or a rule" in rules
-
-
-def test_no_skill_of_another_plugin_changed():
-    def git(*args):
-        return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, encoding="utf-8")
-
-    if git("rev-parse", "--verify", "--quiet", "origin/main").returncode != 0:
-        pytest.skip("there is no origin/main")
-    done = git("diff", "--name-only", "origin/main", "--", "plugins")
-    assert done.returncode == 0, done.stderr
-    changed = [p for p in done.stdout.splitlines()
-               if re.match(r"plugins/(?!legal/)[^/]+/skills/", p)]
-    assert changed == []

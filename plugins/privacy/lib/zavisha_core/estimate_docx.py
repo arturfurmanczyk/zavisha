@@ -9,12 +9,14 @@ from typing import TYPE_CHECKING
 
 from .artifact import Artifact
 from .estimate_cost_case import PLACEHOLDERS
+from .estimate_docx_words import (CODE_FONT, TEMPLATE_INSTRUCTIONS, in_content_language, translate_words,
+                                  with_open_questions)
 from .estimate_leaks import _CENT, _ONE, _money, _patterns, _prepare, _prices, _rounded
-from .estimate_money import amount_text, options, round_change
+from .estimate_money import amount_text, cost_names, options, round_change, shown_missing
 from .estimate_paths import round_of
 from .estimate_rates import RateSet
 from .estimate_spec import Estimate
-from .i18n import text
+from .i18n import text, with_translations
 from .knowledge_checks import _SEPARATOR_CELL_RE, _split_row
 from .markdown_scan import FenceTracker
 
@@ -36,9 +38,9 @@ _INLINE_RE = re.compile(
     r"|(?<!\w)__(?=\S)(?P<bold2>.+?)(?<=\S)__(?!\w)"
     r"|(?<!\*)\*(?=[^\s*])(?P<italic>.+?)(?<=[^\s*])\*(?!\*)"
     r"|(?<!\w)_(?=[^\s_])(?P<italic2>.+?)(?<=[^\s_])_(?!\w)")
-_CODE_FONT = "Consolas"
 _MAX_LIST_LEVEL = 3  # the built-in template has three levels of each list style
 _MAX_TITLE = 255  # the limit of a core property
+_MARKDOWN_RE = re.compile(r"[\\`*_{}\[\]()#+\-.!|<>~]")
 
 
 def _bare(cell: str) -> str:
@@ -81,22 +83,33 @@ def _without_comments(body: str) -> list[str]:
 
 
 def _amounts(est: Estimate, rates: RateSet | None, previous: tuple[Estimate, RateSet | None] | None,
-             lang: str) -> dict[str, str]:
-    """Placeholder name -> the text that replaces it."""
+             lang: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Placeholder name -> the text that replaces it, and the same with `x` for the amounts.
+
+    The second keeps the cost names, which a person wrote, so that they are searched for rates too."""
     found = dict.fromkeys(PLACEHOLDERS, text("estimate.no_data", lang))
+    by_hand = dict.fromkeys(PLACEHOLDERS, "x")
     if rates is None:
-        return found
+        return found, by_hand
     currency = _bare(est.currency)
     words = (text("estimate.xlsx.at_least", lang), text("estimate.xlsx.without", lang))
     by_scope = options(est, rates)
     by_scope.setdefault("all", by_scope["first"])  # nothing is left for later
     values = {f"money.{scope}.{kind}": amount for scope, kinds in by_scope.items() for kind, amount in kinds.items()}
+    estimates = [est]
     if previous is not None:
         old, old_rates = previous
+        estimates.append(old)
         values |= {f"money.change.{part}": amount
                    for part, amount in round_change(old, old_rates, est, rates).items()}
-    found.update({name: amount_text(amount, currency, lang, *words) for name, amount in values.items()})
-    return found
+    # A name goes into Markdown: without the escapes a `|` in it would add a cell to a table.
+    names = {key: _MARKDOWN_RE.sub(r"\\\g<0>", name) for key, name in cost_names(*estimates).items()}
+    for name, amount in values.items():
+        difference = name.startswith("money.change.")
+        found[name] = amount_text(amount, currency, lang, *words, names=names, difference=difference)
+        if amount.missing:
+            by_hand[name] = f"x, {words[1]}: {shown_missing(amount.missing, names)}"
+    return found, by_hand
 
 
 def _filled(line: str, amounts: dict[str, str]) -> str:
@@ -157,7 +170,7 @@ def _inline(paragraph, source: str, bold: bool = False, italic: bool = False) ->
         added.bold = bold or None
         added.italic = italic or None
         if code:
-            added.font.name = _CODE_FONT
+            added.font.name = CODE_FONT
 
     at = 0
     for match in _INLINE_RE.finditer(source):
@@ -177,7 +190,7 @@ def _inline(paragraph, source: str, bold: bool = False, italic: bool = False) ->
 
 def _code_block(document, lines: list[str]) -> None:
     run = document.add_paragraph().add_run(_clean("\n".join(lines)))
-    run.font.name = _CODE_FONT
+    run.font.name = CODE_FONT
 
 
 def _table(document, rows: list[list[str]]) -> None:
@@ -245,8 +258,10 @@ def _space_after_tables(document) -> None:
             paragraph.paragraph_format.space_before = Pt(6)
 
 
-def _write_blocks(document, lines: list[str]) -> str:
-    """Add the Markdown blocks to the document; returns the text of the title, "" without one."""
+def _write_blocks(document, lines: list[str], skip: frozenset[str] = frozenset()) -> str:
+    """Add the Markdown blocks to the document; returns the text of the title, "" without one.
+
+    A paragraph that is one of `skip` as a whole is left out."""
     title = ""
     indents: list[int] = []
     numbers: dict[int, int] = {}
@@ -301,7 +316,9 @@ def _write_blocks(document, lines: list[str]) -> str:
             while at < len(lines) and not _starts_block(lines, at):
                 parts.append(lines[at].strip())
                 at += 1
-            _inline(document.add_paragraph(), " ".join(parts))
+            content = " ".join(parts)
+            if content not in skip:
+                _inline(document.add_paragraph(), content)
     _space_after_tables(document)
     return title
 
@@ -355,12 +372,17 @@ def build_document(cost_case: Artifact, est: Estimate, rates: RateSet | None, la
     source = _without_comments(cost_case.body)
     status = _status_line(cost_case, est, lang)
 
-    def written(amounts: dict[str, str]) -> tuple[docx.document.Document, str]:
+    def written(body: list[str], amounts: dict[str, str],
+                skip: frozenset[str] = frozenset()) -> tuple[docx.document.Document, str]:
         document = docx.Document()
-        lines = _with_status([_filled(line, amounts) for line in source], status)
-        return document, _write_blocks(document, lines) or text("estimate.docx.title", lang)
+        lines = _with_status([_filled(line, amounts) for line in body], status)
+        return document, _write_blocks(document, lines, skip) or text("estimate.docx.title", lang)
 
-    document, title = written(_amounts(est, rates, previous, lang))
+    amounts, hidden = _amounts(est, rates, previous, lang)
+    shown = with_open_questions(source, cost_case.body, lang)
+    document, title = written(shown, amounts, with_translations(TEMPLATE_INSTRUCTIONS))
+    translate_words(document, lang)
+    title = in_content_language(title, lang)
     if draft:
         _mark_draft(document, text("estimate.docx.draft", lang))
 
@@ -373,6 +395,7 @@ def build_document(cost_case: Artifact, est: Estimate, rates: RateSet | None, la
         raise ValueError("the cost case has a '{{' that is not a placeholder")
     old_rates = previous[1] if previous is not None else None
     # Searched without the amounts of the program: a licence of 150 a year is no rate, even when a rate is 150 too.
-    by_hand, _ = written(dict.fromkeys(PLACEHOLDERS, "x"))
-    _check_no_rates(f"{title}\n{_document_text(by_hand)}", [s for s in (rates, old_rates) if s is not None])
+    # Also of the whole source: nothing is left out or translated there.
+    by_hand, written_title = written(source, hidden)
+    _check_no_rates(f"{written_title}\n{_document_text(by_hand)}", [s for s in (rates, old_rates) if s is not None])
     return document
