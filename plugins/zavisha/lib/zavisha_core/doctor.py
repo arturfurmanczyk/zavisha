@@ -27,6 +27,7 @@ from .judge import unavailable_reason
 from .media import whisper_engine_status
 from .ner import NerUnavailable, SubprocessNer
 from .ollama import OllamaClient, OllamaError, is_unencrypted_remote, parse_local_model
+from .prototype import find_browsers
 from .publish_config import SETUP_COMMAND as _PUBLISH_SETUP
 from .publish_config import destination as _publish_destination
 from .publish_ledger import load_ledger as _load_ledger
@@ -401,6 +402,29 @@ def check_diagram_sections(ctx: _Context) -> list[CheckResult]:
     return [_r(check_id, CheckStatus.PASSED, f"diagrams.sections is {value}")]
 
 
+PROTOTYPE_PLUGIN = "prototype@zavisha"
+
+
+def check_prototype(ctx: _Context) -> list[CheckResult]:
+    """What the prototype plugin uses, as information only: never `failed`, so a project that builds a real
+    application is never told that something is wrong (nothing is started or installed)."""
+    ids = ("doctor.prototype.browser", "doctor.prototype.analyst")
+    listing = ctx.plugins()
+    if isinstance(listing, CheckResult) or not plugin_installed(listing, PROTOTYPE_PLUGIN):
+        why = listing.message if isinstance(listing, CheckResult) else "the prototype plugin is not installed"
+        return [_r(i, CheckStatus.SKIPPED, why) for i in ids]
+    browsers = find_browsers(which=ctx.which)
+    analyst = plugin_installed(listing, "analyst@zavisha")
+    return [
+        _r(ids[0], CheckStatus.PASSED, f"screen pictures for /prototype:debrief: {browsers[0]}") if browsers else
+        _r(ids[0], CheckStatus.SKIPPED, "no Chrome or Edge found (optional); /prototype:debrief then asks for "
+           "pictures saved by hand"),
+        _r(ids[1], CheckStatus.PASSED, "/prototype:debrief hands over to the analyst skills") if analyst else
+        _r(ids[1], CheckStatus.SKIPPED, "the analyst plugin is not installed (optional); /prototype:debrief stops at "
+           "the findings"),
+    ]
+
+
 def check_code_review(ctx: _Context) -> list[CheckResult]:
     found = ctx.cc_review()
     if isinstance(found, str):
@@ -507,6 +531,7 @@ CHECKS: tuple[tuple[str, Callable[[_Context], list[CheckResult]]], ...] = (
     ("doctor.media.whisper", check_whisper),
     ("doctor.diagram.pictures", check_diagram_pictures),
     ("doctor.diagram.sections", check_diagram_sections),
+    ("doctor.prototype", check_prototype),
     ("doctor.code-review", check_code_review),
     ("doctor.drift", check_drift),
     ("doctor.publish.config", check_publish_config),

@@ -1,11 +1,15 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6"]
+# dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
 """Clickable prototype helper:
   uv run --script proto.py new "<title>" [--root PATH]
   uv run --script proto.py check <app_dir> --screens <screens.yml> [--root PATH]
   uv run --script proto.py serve <app_dir> [--port 8765] [--root PATH]
+  uv run --script proto.py source (- | sources/<file>.md) [--root PATH]
+  uv run --script proto.py debrief <S-NNN> --ref proto/<slug> [--root PATH]
+  uv run --script proto.py shots <S-NNN> <screen-id>... [--root PATH]
+  uv run --script proto.py debrief-check <S-NNN> [--root PATH]
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. A relative <app_dir> or
 --screens path is resolved against the project root.
@@ -13,6 +17,11 @@ new    creates an `explore` change record and prints its directory.
 check  prints one table row per check (screen map, illustration marker, mock data).
 serve  serves <app_dir> on 127.0.0.1 only and prints the address. It refuses (exit 2) an <app_dir> outside
        the project root, an <app_dir> with an HTML file lacking the illustration marker, and a busy port.
+source reads demo notes from standard input (-), anonymises them at the project's privacy level and registers them
+       as S-NNN, or registers an already anonymised file of sources/. Prints check rows and, last, the id.
+debrief creates prototype/debrief/<S-NNN>/ (findings.md, screens.yml) for the prototype shown in the demo.
+shots  saves pictures of the shown screens with the Edge or Chrome of this machine, offline, without a branch switch.
+debrief-check  checks the record: findings, quotes, assumptions, pictures, personal data.
 Exit codes: 0 all passed, 1 a check failed, 2 error or refused to serve (message on stderr).
 """
 from __future__ import annotations
@@ -25,13 +34,18 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+PLUGIN = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLUGIN / "scripts"))
+sys.path.insert(0, str(PLUGIN / "lib"))
 
 import yaml  # noqa: E402
 
+import proto_debrief  # noqa: E402
 from zavisha_core.changes import new_change  # noqa: E402
+from zavisha_core.config import ConfigError  # noqa: E402
 from zavisha_core.prototype import check_app, check_markers  # noqa: E402
 from zavisha_core.results import CheckStatus, exit_code, format_results  # noqa: E402
+from zavisha_core.sources import SourceError  # noqa: E402
 
 HOST = "127.0.0.1"
 
@@ -82,6 +96,32 @@ def _serve(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _source(args: argparse.Namespace, root: Path) -> int:
+    now = datetime.now(timezone.utc)
+    if args.notes != "-":
+        source_id, results = proto_debrief.register_file(_under(root, args.notes), root, now), []
+    else:
+        source_id, results = proto_debrief.import_notes(sys.stdin.buffer.read().decode("utf-8-sig"), root, now)
+    if results:
+        sys.stdout.write(format_results(results))
+    if source_id is None:
+        return exit_code(results) or 2
+    sys.stdout.write(f"{source_id}\n")
+    return 0
+
+
+def _debrief(args: argparse.Namespace, root: Path) -> int:
+    if args.cmd == "debrief":
+        directory = proto_debrief.new_record(root, args.source, args.ref, PLUGIN / "templates" / "findings.md",
+                                             datetime.now(timezone.utc))
+        sys.stdout.write(f"{directory}\n")
+        return 0
+    results = (proto_debrief.take_shots(root, args.source, args.screens) if args.cmd == "shots"
+               else proto_debrief.check_record(root, args.source))
+    sys.stdout.write(format_results(results))
+    return exit_code(results)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Clickable prototype helper.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -93,7 +133,17 @@ def main(argv: list[str] | None = None) -> int:
     serve = sub.add_parser("serve", help="serve the prototype on 127.0.0.1")
     serve.add_argument("app_dir")
     serve.add_argument("--port", type=int, default=8765)
-    for p in (new, check, serve):
+    source = sub.add_parser("source", help="register the demo notes as a source")
+    source.add_argument("notes", help="- for standard input, or an anonymised .md file in sources/")
+    debrief = sub.add_parser("debrief", help="create the record of one demo")
+    debrief.add_argument("source", help="source id of the demo notes (S-NNN)")
+    debrief.add_argument("--ref", required=True, help="the shown prototype branch (proto/<slug>)")
+    shots = sub.add_parser("shots", help="save pictures of the shown screens")
+    shots.add_argument("source")
+    shots.add_argument("screens", nargs="+", metavar="screen-id")
+    debrief_check = sub.add_parser("debrief-check", help="check the record of one demo")
+    debrief_check.add_argument("source")
+    for p in (new, check, serve, source, debrief, shots, debrief_check):
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -109,9 +159,13 @@ def main(argv: list[str] | None = None) -> int:
             results = check_app(app_dir, _under(root, args.screens), root)
             sys.stdout.write(format_results(results))
             return exit_code(results)
-        else:
+        elif args.cmd == "serve":
             return _serve(args, root)
-    except (ValueError, OSError, yaml.YAMLError) as exc:
+        elif args.cmd == "source":
+            return _source(args, root)
+        else:
+            return _debrief(args, root)
+    except (ValueError, OSError, yaml.YAMLError, ConfigError, SourceError) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2
     return 0

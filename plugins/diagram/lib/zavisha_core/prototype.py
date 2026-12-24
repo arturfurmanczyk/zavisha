@@ -1,11 +1,14 @@
 """Checks for a clickable prototype: screen map, illustration marker, and mock data free of real personal data."""
 from __future__ import annotations
 
+import os
 import re
+import shutil
 from collections import Counter
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Callable, Mapping
 
 import yaml
 
@@ -22,6 +25,18 @@ _ID_RE = re.compile(r"^[a-z0-9-]+$")
 _CHECKSUM_TYPES = frozenset({"pesel", "nip", "regon", "iban", "card"})
 _SAFE_DOMAINS = ("example.com", "example.org")
 _SAFE_SUFFIXES = (".test", ".invalid")
+BROWSERS = (  # Chrome first: some Edge versions exit at once with code 0 and write no picture
+    r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+    r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+    r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "google-chrome", "chromium", "chromium-browser", "chrome",
+    r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+    r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "msedge", "microsoft-edge",
+)
+_VAR_RE = re.compile(r"%([^%]+)%")
 _KEYS = ("id", "name", "purpose", "source", "assumption")
 
 
@@ -163,3 +178,23 @@ def check_mock_data(app_dir: Path) -> list[CheckResult]:
 def check_app(app_dir: Path, screens_path: Path, root: Path) -> list[CheckResult]:
     return (check_screen_map(load_screen_map(screens_path), root)
             + check_markers(app_dir) + check_mock_data(app_dir))
+
+
+def find_browsers(which: Callable = shutil.which, exists: Callable = Path.is_file,
+                  env: Mapping[str, str] = os.environ) -> list[Path]:
+    """Every Chrome, Chromium or Edge already on this machine, best first; nothing is downloaded."""
+    out: list[Path] = []
+    folded = {k.upper(): v for k, v in env.items()}
+    for candidate in BROWSERS:
+        if "/" not in candidate and "\\" not in candidate:
+            found = which(candidate)
+            if found:
+                out.append(Path(found))
+            continue
+        names = _VAR_RE.findall(candidate)
+        if any(not folded.get(n.upper()) for n in names):
+            continue
+        path = Path(_VAR_RE.sub(lambda m: folded[m.group(1).upper()], candidate))
+        if exists(path):
+            out.append(path)
+    return list(dict.fromkeys(out))

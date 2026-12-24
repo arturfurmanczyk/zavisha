@@ -74,7 +74,7 @@ End with "What next": one line on where the work stands, the recommended next co
 
 The `/prototype:` commands are command-only: a click on one of them does not start it. When the user picks one, reply with the exact command to type, in a code span (for example `/prototype:build`), and stop.
 
-- After the demo: take the notes or the call transcript into `/analyst:interview-transcript` (recommended); what the client said and did becomes the source for the requirements, the prototype itself does not.
+- After the demo: write down what the client did and said on each screen, then `/prototype:debrief` (recommended) turns the notes or the call transcript into findings; they become the source for the requirements, the prototype itself does not.
 - The prototype needs a change or a check failed: `/prototype:build`; after `/prototype:build`, type `/prototype:share` again.
 - A screen needs its fields worked out first: `/prototype:mockup`.
 

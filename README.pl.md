@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.21.1 (sygnały konsekwencji)
+## Status: 1.22.0 (omówienie prototypu)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) dodaje `/prototype:debrief`: notatki z pokazu prototypu zamieniają się w ustalenia z cytatami i zdjęciami ekranów, sprawdzone skryptem i przekazane skillom analityka. `debrief` oceniono w serii v1240-prototype-r2 (100%). `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
 
 Wersja 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) dodaje sygnały konsekwencji i `/zavisha:flags`; opis jest niżej w części „Sygnały konsekwencji”. `diagram` i `prototype` zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
@@ -87,6 +89,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Naszkicować ekran dla klienta jako makietę niskiej wierności | `/prototype:mockup` |
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
 | Pokazać prototyp w demo na tym komputerze | `/prototype:share` |
+| Zamienić notatki z demo w ustalenia z cytatami dla skilli analityka | `/prototype:debrief` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Zobaczyć sygnały konsekwencji i niesprawdzone obszary oraz zapisać swoje decyzje | `/zavisha:flags` |
 | Zobaczyć, czy każdy scenariusz ma zadanie i test | `/zavisha:trace` |
