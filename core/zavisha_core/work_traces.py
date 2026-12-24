@@ -285,7 +285,7 @@ def _collect(root: Path, since_commit: str | None, start: str | None, end: str |
     else:
         if _out(root, run, "rev-parse", "--is-shallow-repository").strip() == "true":
             notes.append("shallow clone: older commits are missing")
-        output = _out(root, run, "log", "--no-merges", "--full-history", "--no-ext-diff", "--no-textconv",
+        output = _out(root, run, "log", "--root", "--no-merges", "--full-history", "--no-ext-diff", "--no-textconv",
                       "--no-show-signature", "--encoding=UTF-8", "--name-status", "-M", "-z", "--relative",
                       "--format=%x01%H%x00%h%x00%cs%x00%s%x00", f"--max-count={MAX_SCAN + 1}",
                       f"{since}..{head}" if since else head, "--", spec)

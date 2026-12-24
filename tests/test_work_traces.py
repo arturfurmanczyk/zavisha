@@ -295,3 +295,11 @@ def test_project_in_a_subfolder(tmp_path):
     assert found.uncommitted == ("new.txt",)
     assert found.excluded == 1
     assert found.gone == ()
+
+
+# AC-30
+def test_a_git_setting_cannot_hide_the_first_commit(tmp_path):
+    root = repo(tmp_path / "p")
+    git(root, "config", "log.showroot", "false")
+    commit(root, "first", "src/a.py")
+    assert files(traces(root)) == {"src/a.py"}
