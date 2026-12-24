@@ -13,6 +13,7 @@ from .config import project_language
 from .diagram_table_write import _ending, _locate, _row_text
 from .estimate_digest import is_frozen, mark_sent, set_meta
 from .estimate_new import _prepare, _save
+from .estimate_people import is_known
 from .estimate_spec import (ESTIMATE_ARTIFACTS, OUTCOMES, WHOLE_SCOPE, Estimate, load_estimate, round_files)
 from .estimate_tables import edit_row, replace_rows, write_text
 from .i18n import section_title
@@ -22,7 +23,6 @@ from .spec_engine import slugify
 
 _REVISE_ID = "estimate.revise"
 _FEEDBACK_ID = "estimate.feedback"
-_PERSON_RE = re.compile(r"(?:ROLE|STK)-\d+")
 _FB_RE = re.compile(r"FB-(\d+)")
 # (file below knowledge/, section, id prefix, text columns)
 _SOURCES = (("analysis/requirements.md", "functional", "REQ", ("requirement",)),
@@ -343,8 +343,8 @@ def add_feedback(path: Path, text: str, role: str, outcome: str, reason: str = "
     problem = _outcome_problem(outcome, reason)
     if not text.strip():
         problem = "the feedback is empty"
-    elif not _PERSON_RE.fullmatch(role):
-        problem = "the role must be a ROLE- or STK- id"
+    elif not is_known(role, path.resolve().parents[3]):
+        problem = "the role must be a ROLE- or STK- id or a specialisation code"
     if problem:
         return _result(_FEEDBACK_ID, CheckStatus.FAILED, problem, path)
     est = _editable(path, _FEEDBACK_ID)
