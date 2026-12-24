@@ -5,7 +5,8 @@
 """Every command of the estimate skills: uv run --script estimate.py COMMAND [options] [--root PATH]
 
 Commands: new, status, confirm, totals, check, rates set, rates status, use-rates, feedback add, feedback set, revise,
-changes, cost-case, export. A command works on the newest round unless it takes --round.
+changes, cost-case, export, specialisations list, specialisations add. A command works on the newest round unless it
+takes --round. Who does the work is a ROLE-, STK- or SPEC- id.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. No output holds a rate.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -30,6 +31,8 @@ from zavisha_core.estimate_confirm import confirm  # noqa: E402
 from zavisha_core.estimate_cost_case import refresh  # noqa: E402
 from zavisha_core.estimate_digest import is_frozen  # noqa: E402
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
+from zavisha_core.estimate_people import (CATALOG, PERSON_ID_RE, add_specialisation,  # noqa: E402
+                                          specialisations)
 from zavisha_core.estimate_rates import AMOUNTS, RATES_REL, load_rates, set_rates  # noqa: E402
 from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, store_covered  # noqa: E402
 from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, Estimate, load_estimate,  # noqa: E402
@@ -43,7 +46,7 @@ TEMPLATES = PLUGIN / "templates" / "estimate"
 EXPORT_KINDS = ("docx", "xlsx")
 _SET_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
-_PERSON_RE = re.compile(r"(?:ROLE|STK)-[0-9]+")
+_LANG_RE = re.compile(r"[a-z]{2}")
 _ITEM_RE = re.compile(r"WI-[0-9]+")
 _CHANGED_RE = re.compile(r"(?:WI|COST)-[0-9]+")
 _FEEDBACK_RE = re.compile(r"FB-[0-9]+")
@@ -156,8 +159,8 @@ def _confirm(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     rows = []
     for position, entry in enumerate(args.rows.split(","), start=1):
         role, colon, item = entry.strip().partition(":")
-        if not (colon and _PERSON_RE.fullmatch(role.strip()) and _ITEM_RE.fullmatch(item.strip())):
-            raise _Problem(f"--rows: entry {position} must be ROLE-NNN:WI-NNN")
+        if not (colon and PERSON_ID_RE.fullmatch(role.strip()) and _ITEM_RE.fullmatch(item.strip())):
+            raise _Problem(f"--rows: entry {position} must be ID:WI-NNN, where ID is a ROLE-, STK- or SPEC- id")
         rows.append((role.strip(), item.strip()))
     if args.hours is not None:  # checked here: the core repeats a wrong range in its message
         try:
@@ -202,7 +205,7 @@ def _rates_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     for position, entry in enumerate(args.values, start=1):
         role, equals, rate = entry.partition("=")
         if not equals:
-            raise _Problem(f"entry {position} must be ROLE-NNN=rate")
+            raise _Problem(f"entry {position} must be ID=rate, where ID is a ROLE-, STK- or SPEC- id")
         if role in values:
             raise _Problem(f"entry {position} repeats a role")
         values[role] = rate
@@ -216,7 +219,7 @@ def _rates_status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
         return [sets]
     roles = {_bare(row.role) for est in _all_rounds(root) for row in est.effort}
     roles |= {role for rates in sets.values() for role in rates.rates}
-    roles = {role for role in roles if re.fullmatch(r"(?:ROLE|STK)-[0-9]+", role)}
+    roles = {role for role in roles if PERSON_ID_RE.fullmatch(role)}
 
     def line(label: str, known: set[str]) -> CheckResult:
         return _info("estimate.rates", f"{label}: with a rate: {', '.join(sorted(roles & known)) or 'none'}; "
@@ -300,6 +303,17 @@ def _export(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return export(root, path.parent.name, number, kinds, args.overwrite)
 
 
+def _specialisations_list(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    built_in = {entry[0] for entry in CATALOG}
+    names = specialisations(root, args.lang or project_language(root))
+    return [_info("estimate.specialisations", f"{code}: {name} ({'built-in' if code in built_in else 'project'})")
+            for code, name in names.items()]
+
+
+def _specialisations_add(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    return add_specialisation(root, args.code, args.name)
+
+
 # --- arguments -----------------------------------------------------------------------------------------
 
 def _positive(text: str) -> int:
@@ -340,8 +354,9 @@ def _parser() -> _Parser:
 
     command(commands, "status", _status)
     confirmed = command(commands, "confirm", _confirm)
-    confirmed.add_argument("--rows", required=True, help="ROLE-001:WI-001,ROLE-002:WI-001")
-    confirmed.add_argument("--by", type=_matching(_PERSON_RE), required=True, help="ROLE- or STK- id")
+    confirmed.add_argument("--rows", required=True,
+                           help="ROLE-001:WI-001,SPEC-developer:WI-001 (ROLE-, STK- or SPEC- ids)")
+    confirmed.add_argument("--by", type=_matching(PERSON_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
     confirmed.add_argument("--hours", default=None, help="own 'low / likely / high' for one row")
     command(commands, "totals", _totals)
     command(commands, "check", _check).add_argument("--round", type=_positive, default=None)
@@ -351,15 +366,22 @@ def _parser() -> _Parser:
     setting.add_argument("--set", dest="set_name", required=True)
     setting.add_argument("--currency", default=None)
     setting.add_argument("--amounts", choices=AMOUNTS, default=None)
-    setting.add_argument("values", nargs="*", metavar="ROLE-NNN=rate")
+    setting.add_argument("values", nargs="*", metavar="ID=rate", help="ID is a ROLE-, STK- or SPEC- id")
     command(rates, "status", _rates_status, slug=False)
+
+    special = commands.add_parser("specialisations").add_subparsers(dest="specialisations_command", required=True)
+    command(special, "list", _specialisations_list, slug=False).add_argument("--lang", type=_matching(_LANG_RE),
+                                                                             default=None)
+    own = command(special, "add", _specialisations_add, slug=False)
+    own.add_argument("--code", required=True, help="SPEC- id")
+    own.add_argument("--name", required=True)
 
     command(commands, "use-rates", _use_rates).add_argument("--set", dest="set_name", required=True)
 
     feedback = commands.add_parser("feedback").add_subparsers(dest="feedback_command", required=True)
     added = command(feedback, "add", _feedback_add)
     added.add_argument("--text", required=True)
-    added.add_argument("--role", required=True)
+    added.add_argument("--role", required=True, help="ROLE-, STK- or SPEC- id")
     changed = command(feedback, "set", _feedback_set)
     changed.add_argument("--id", type=_matching(_FEEDBACK_RE), required=True)
     for sub in (added, changed):
