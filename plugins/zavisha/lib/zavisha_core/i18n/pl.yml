@@ -194,6 +194,7 @@ legal_export:
   act-applies-from: 'Akt albo jego część stosuje się dopiero od: {}.'
   act-staged: 'Części aktu jeszcze nie obowiązują: {}'
   act-ends: 'Akt przestaje obowiązywać: {}.'
+  act-repealed: 'Inny akt uchyla ten akt albo jego część: {}. Sprawdź, czy artykuł nadal obowiązuje.'
   act-missing-amendments: 'W odczytanym tekście brakuje zmian, które już obowiązują: {}.'
   two-wordings: W odczytanym tekście ten artykuł zawiera brzmienie tracące moc albo jeszcze nieobowiązujące.
   draft-header: 'WERSJA ROBOCZA, niezatwierdzona'

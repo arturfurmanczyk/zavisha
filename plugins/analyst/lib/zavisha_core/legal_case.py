@@ -78,7 +78,7 @@ class CaseError(Exception):
 def _same_reader(case_path: Path, brief: str, audience: str) -> None:
     art = parse_artifact(case_path.parent / "briefs" / f"{brief}.md")
     if isinstance(art, CheckResult):
-        return
+        raise _Refused(f"the brief '{brief}' cannot be read, so who it was written for is not known")
     meant = art.meta.get("audience")
     if audience == "external" and art.meta.get("written_for") == "internal":
         meant = "internal"
@@ -496,9 +496,9 @@ def _change(root: Path, path: Path, op: str, data: dict, now: date, areas: Seque
         if not re.fullmatch(rf"{re.escape(path.stem)}-\d+", name) or not (path.parent / "briefs" / f"{name}.md").is_file():
             raise _Refused(f"there is no brief '{name}' of this case")
         sent = _iso(data["sent"], "sent") if data.get("sent") else now.isoformat()
-        _same_reader(path, data["brief"], data["audience"])
-        _append(lines, "briefs", [data["brief"], data["audience"], sent, data["recipient_role"]], path)
-        message = f"{data['brief'].strip()} recorded as sent"
+        _same_reader(path, name, data["audience"])
+        _append(lines, "briefs", [name, data["audience"], sent, data["recipient_role"]], path)
+        message = f"{name} recorded as sent"
     _save(path, lines)
     return message
 

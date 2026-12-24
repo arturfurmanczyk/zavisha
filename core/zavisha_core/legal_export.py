@@ -63,6 +63,7 @@ LABELS = {
     "act-applies-from": "The act, or a part of it, applies only from: {}.",
     "act-staged": "Parts of the act are not in force yet: {}",
     "act-ends": "The act stops applying on: {}.",
+    "act-repealed": "Another act repeals this act or a part of it: {}. Check that the article still applies.",
     "act-missing-amendments": "The text read lacks amendments already in force: {}.",
     "two-wordings": "In the text read, this article holds wording that is outgoing or not yet in force.",
     "answer": "Answer",
@@ -131,14 +132,15 @@ def leaks(path: Path, terms: list[Term]) -> list[str]:
     """The terms decided `replace` that still stand in the saved file, also inside a longer word ("superallegro",
     "Allegro24"), unless the user kept exactly that word."""
     texts = [_normal(legal_brief.plain(text)) for text in _texts(Path(path))]
+    plain = {term.term: replace(term, term=legal_brief.plain(term.term)) for term in terms}
     kept = [_normal(t.term).casefold() for t in terms if t.decision in ("keep", "keep-internal")]
     found = []
     for term in terms:
-        pattern = _pattern(term, _ANY_GAP) if term.decision == "replace" else None
+        pattern = _pattern(plain[term.term], _ANY_GAP) if term.decision == "replace" else None
         if pattern and any(re.search(pattern, text, re.IGNORECASE) for text in texts):
             found.append(term.term)
             continue
-        name = _normal(term.term).casefold().strip()
+        name = _normal(plain[term.term].term).casefold().strip()
         if not pattern or len(name) < 4 or term.kind in ("amount", "address"):
             continue
         for text in texts:
@@ -195,7 +197,7 @@ def similar_places(texts: list[str], terms: list[Term]) -> list[tuple[str, str, 
            for term in hidden}
     found: dict[tuple[str, str], tuple[str, str, str]] = {}
     for text in texts:
-        text = " ".join(_normal(text).split())
+        text = " ".join(_normal(legal_brief.plain(text)).split())
         for match in _TOKEN_RE.finditer(text):
             word = match.group(0)
             if word.casefold() in legal_brief._COMMON:

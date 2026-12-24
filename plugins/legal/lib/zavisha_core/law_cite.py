@@ -99,6 +99,7 @@ UNCORRECTED = "Note: published corrections of this act may be missing from this 
 NOTES = {"applies-from": "the act, or a part of it, applies only from {}",
          "staged": "parts of the act are not in force yet: {}",
          "ends": "the act stops applying on {}",
+         "repealed": "another act repeals this act or a part of it: {}; check that the article still applies",
          "missing-amendments": "the text read lacks amendments already in force: {}"}
 
 

@@ -1,5 +1,6 @@
 """The findings of the fourth independent review, each as a group."""
 import json
+import urllib.parse
 import subprocess
 import unicodedata
 from datetime import date
@@ -293,3 +294,50 @@ def test_the_confirmation_covers_header_and_footer(tmp_path):
     path.write_bytes(path.read_bytes().replace(b'version: "0.1"', b'version: "0.7"'))
     rows = legal_export.export(tmp_path, SLUG, 1, confirm=code)
     assert rows[0].status is CheckStatus.FAILED and saved(tmp_path) == []
+
+
+# --- the three findings of the last reviews --------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["x\u2011kom", "x\u2013kom", "e*trade", "Zab\u00adka"])
+def test_a_name_written_with_an_odd_character_is_found(tmp_path, name):
+    path = brief(tmp_path, f"Sklep {name} działa.")
+    exportable(tmp_path)
+    legal_brief.decide_terms(tmp_path, path, [{"term": name, "decision": "replace", "replace_with": "podmiot"}])
+    legal_brief.refresh_terms(tmp_path, path)
+    items = [{"term": t.term, "decision": "keep"} for t in legal_brief.terms(path) if not t.decision]
+    if items:
+        legal_brief.decide_terms(tmp_path, path, items)
+    assert legal_export.export(tmp_path, SLUG, 1)[0].status is CheckStatus.FAILED and saved(tmp_path) == []
+
+
+@pytest.mark.parametrize("name", [" newsletter-1", "newsletter-1 "])
+def test_spaces_do_not_let_an_internal_brief_be_recorded_as_sent_outside(tmp_path, name):
+    brief(tmp_path, "Dla Orlen robimy sklep.", audience="internal")
+    result = legal_case.apply(tmp_path, SLUG, "sent",
+                              {"brief": name, "audience": "external", "recipient_role": "law firm"}, NOW)
+    assert result.status is CheckStatus.FAILED and "audience" in result.message
+
+
+def eu_get(celex, repealers):
+    def get(url, accept, language):
+        query = urllib.parse.unquote(url)
+        if "resource_legal_repeals_resource_legal" in query:
+            rows = [{"amender": {"value": act}, "day": {"value": day}} for act, day in repealers]
+        elif "resource_legal_amends_resource_legal" in query:
+            rows = []
+        else:
+            rows = [{"celex": {"value": celex}, "force": {"value": "1"}, "end": {"value": end}}
+                    for end in ("2026-11-19", "9999-12-31")]
+        return Page(url, "application/sparql-results+json", None, json.dumps({"results": {"bindings": rows}}).encode())
+    return get
+
+
+def test_an_act_another_act_repeals_is_noted(tmp_path):
+    get = eu_get("32008L0048", [("32023L2225", "2023-11-19")])
+    notes = dict(law_acts.state(law_acts.parse_ref("32008L0048"), "pl", TODAY, get=get).notes)
+    assert "32023L2225" in notes["repealed"] and "2026-11-19" in notes["repealed"]
+
+
+def test_an_old_end_date_without_a_repealing_act_is_not_noted(tmp_path):
+    get = eu_get("32005L0029", [])
+    assert law_acts.state(law_acts.parse_ref("32005L0029"), "pl", TODAY, get=get).notes == ()

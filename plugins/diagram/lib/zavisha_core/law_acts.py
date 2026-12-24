@@ -324,17 +324,24 @@ def _eu_state(ref: ActRef, lang: str, today: date, get) -> ActState:
                if day.replace("-", "") > read and not _later(day, today)]
     if missing:
         notes.append(("missing-amendments", ", ".join(f"{act} ({day})" for act, day in missing)))
+    # an old end date beside 9999-12-31 says nothing by itself; another act that repeals this one does. A repeal of
+    # a part only looks the same, so it is a warning for the user, never a refusal
+    repealers = _eu_amendments(ref, get, "repeals")
+    if repealers and not ended:
+        said = ", ".join(sorted({act for act, _ in repealers}))
+        passed = sorted({end for end in ends if not _later(end, today)})
+        notes.append(("repealed", said + (f"; end of validity {', '.join(passed)}" if passed else "")))
     known = {u.date for u in upcoming}
     upcoming = tuple(sorted((*upcoming, *(Upcoming(act, day) for act, day in amending
                                           if _later(day, today) and day not in known)), key=lambda u: (u.date, u.act)))
     return ActState(ref, title, in_force, version, EU_RESOURCE + version, upcoming, notes=tuple(notes))
 
 
-def _eu_amendments(ref: ActRef, get) -> list[tuple[str, str]]:
-    """(amending act, day it entered into force) of every act that amends this one."""
+def _eu_amendments(ref: ActRef, get, relation: str = "amends") -> list[tuple[str, str]]:
+    """(other act, day it entered into force) of every act that `amends` or `repeals` this one."""
     query = ("PREFIX cdm:<http://publications.europa.eu/ontology/cdm#> SELECT DISTINCT ?amender ?day WHERE{"
              f'?b cdm:resource_legal_id_celex "{ref.value}"^^<{_XSD_STRING}>.'
-             "?a cdm:resource_legal_amends_resource_legal ?b."
+             f"?a cdm:resource_legal_{relation}_resource_legal ?b."
              "?a cdm:resource_legal_id_celex ?amender."
              "?a cdm:resource_legal_date_entry-into-force ?day}")
     address = urllib.parse.urlencode({"query": query, "format": _SPARQL_JSON}, quote_via=urllib.parse.quote)
