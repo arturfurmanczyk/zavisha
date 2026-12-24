@@ -21,6 +21,8 @@ _MONTH_RE = re.compile(r"([0-9]{4})-([0-9]{2})")
 _RANGE_RE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})--([0-9]{4}-[0-9]{2}-[0-9]{2})")
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
 _FORMAT_ID = "work-log.format"
+# A longer number cannot be summed or divided exactly, and no hours, pool or step needs one.
+_MAX_DIGITS = 12
 
 
 @dataclass(frozen=True)
@@ -77,9 +79,17 @@ def log_files(root: Path) -> list[tuple[Period, Path]]:
 # --- values of the settings ----------------------------------------------------------------------------
 # Each raises ValueError with a message that does not repeat the value.
 
+def _exact(text: str) -> Decimal:
+    """`parse_number` with at most `_MAX_DIGITS` digits. ValueError otherwise."""
+    value = parse_number(text)
+    if sum(c.isdigit() for c in text) > _MAX_DIGITS:
+        raise ValueError("the number has too many digits")
+    return value
+
+
 def _number(text: str, message: str) -> Decimal:
     try:
-        return parse_number(text)
+        return _exact(text)
     except ValueError:
         raise ValueError(message) from None
 
@@ -162,7 +172,7 @@ class Entry:
 
     def value(self) -> Decimal | None:
         try:
-            return parse_number(_bare(self.hours))
+            return _exact(_bare(self.hours))
         except ValueError:
             return None
 

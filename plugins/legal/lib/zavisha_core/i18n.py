@@ -393,33 +393,13 @@ def _localize_paragraphs(lines: list[str], paragraphs: dict) -> list[str]:
     return lines
 
 
-def _with_siblings(dirs: list[Path]) -> list[Path]:
-    """`dirs` and, for a folder inside a `templates` folder, every other template folder beside it."""
-    found: list[Path] = []
-    for d in dirs:
-        found.append(d)
-        if d.parent.name == "templates" and d.parent.is_dir():
-            found.extend(sorted(p for p in d.parent.iterdir() if p.is_dir()))
-    return list(dict.fromkeys(found))
-
-
-def _paragraph_texts(dirs: list[Path]) -> list[str]:
-    return list(dict.fromkeys(
+def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[CheckResult]:
+    section_ids = list(_template_headings(templates_dir))
+    title_texts = _template_titles(templates_dir)
+    dirs = [Path(templates_dir)] if isinstance(templates_dir, (str, Path)) else [Path(d) for d in templates_dir]
+    paragraph_texts = list(dict.fromkeys(
         p for d in dirs for path in sorted(d.glob("*.md"))
         for p in template_paragraphs(path.read_text(encoding="utf-8")) if p not in _term_lines()))
-
-
-def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[CheckResult]:
-    """Every template of `templates_dir` is translated; a key is stale only when no template uses it, those of the
-    sibling template folders of the same plugin included."""
-    dirs = [Path(templates_dir)] if isinstance(templates_dir, (str, Path)) else [Path(d) for d in templates_dir]
-    section_ids = list(_template_headings(dirs))
-    title_texts = _template_titles(dirs)
-    paragraph_texts = _paragraph_texts(dirs)
-    shipped = _with_siblings(dirs)
-    used_sections = set(_template_headings(shipped))
-    used_titles = set(_template_titles(shipped))
-    used_paragraphs = set(_paragraph_texts(shipped))
     results: list[CheckResult] = []
 
     def add(check_id: str, ok: bool, ok_msg: str, fail_msg: str, loc: str) -> None:
@@ -438,7 +418,7 @@ def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[Chec
             add(f"i18n.{lang}.title.{title}", title in titles, f"title '{title}' translated",
                 f"missing '{lang}' translation for title '{title}'", loc)
         for title in titles:
-            if title not in used_titles:
+            if title not in title_texts:
                 add(f"i18n.{lang}.title.{title}.stale", False, "", f"stale title key '{title}': no template uses it",
                     loc)
         paragraphs = _table(data, "paragraphs")
@@ -448,13 +428,13 @@ def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[Chec
         if not missing:
             add(f"i18n.{lang}.paragraph", True, f"{len(paragraph_texts)} paragraphs translated", "", loc)
         for p in paragraphs:
-            if p not in used_paragraphs:
+            if p not in paragraph_texts:
                 add(f"i18n.{lang}.paragraph.stale", False, "", f"stale paragraph key: no template has it: {p}", loc)
         for tid in EN_TERMS:
             add(f"i18n.{lang}.term.{tid}", tid in terms, f"term '{tid}' translated",
                 f"missing '{lang}' translation for term '{tid}'", loc)
         for sid in sections:
-            if sid not in used_sections:
+            if sid not in section_ids:
                 add(f"i18n.{lang}.{sid}.stale", False, "", f"stale section key '{sid}': no template uses it", loc)
         for tid in terms:
             if tid not in EN_TERMS:

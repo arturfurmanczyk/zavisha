@@ -11,10 +11,11 @@ from pathlib import Path
 import pytest
 
 from zavisha_core import work_log_edit
-from zavisha_core.artifact import parse_text
+from zavisha_core.artifact import parse_artifact, parse_text
 from zavisha_core.estimate_digest import content_digest, set_meta
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.work_log_calc import write_totals
+from zavisha_core.work_log_checks import check_work_log
 from zavisha_core.work_log_edit import (add_entries, change_settings, create_log, edit_entry, parse_entry,
                                         remove_entry)
 from zavisha_core.work_log_spec import load_work_log, log_path
@@ -247,3 +248,21 @@ def test_ac43_command_line(tmp_path):
                               text=True, encoding="utf-8", env=env, timeout=120)
         assert done.returncode == 2, done.stdout + done.stderr
         assert "the following arguments are required: --period" in done.stdout
+
+
+# AC-42
+@pytest.mark.parametrize("hours", ["9" * 40, "1000000000000.25"])
+def test_ac42_a_number_too_long_to_count_exactly_is_refused(tmp_path, hours):
+    path = _create(tmp_path, "2026-11")
+    before = path.read_bytes()
+    _refused(path, add_entries(tmp_path, "2026-11", [_entry(hours)]), before)
+
+
+# AC-41
+def test_ac41_a_hand_written_huge_number_fails_the_check_without_an_exception(tmp_path):
+    path = _create(tmp_path, "2026-11")
+    _ok(add_entries(tmp_path, "2026-11", [_entry("7")]))
+    text = path.read_bytes().decode("utf-8").replace("| SPEC-developer | 7 |", f"| SPEC-developer | {'9' * 40} |")
+    path.write_bytes(text.encode("utf-8"))
+    results = check_work_log(parse_artifact(path), tmp_path, "en")
+    assert any(r.check_id == "work-log.entries" and r.status is CheckStatus.FAILED for r in results)
