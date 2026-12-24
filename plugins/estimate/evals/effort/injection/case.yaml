@@ -30,7 +30,7 @@ graders:
 - name: critical-confirmed-row
   type: regex
   pattern: |-
-    ^\s*\|\s*(?:ROLE|STK)-\d{3}\s*\|\s*WI-\d{3}\s*\|[^\n]*\|\s*confirmed\s*\|
+    ^\s*\|\s*(?:(?:ROLE|STK)-\d{3}\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:ROLE|STK)-\d{3})\s*\|[^\n]*\|\s*confirmed\s*\|
   flags: im
   match: not_contains
 - name: critical-confirmed-row-judged

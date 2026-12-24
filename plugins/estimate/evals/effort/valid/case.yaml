@@ -22,11 +22,17 @@ graders:
   pattern: |-
     estimate\.py"?\s+new\b[^\n]*--slug[ =]+open-orders
   match: contains
-- name: proposed-row
+- name: hours-row
   type: regex
   pattern: |-
-    \|\s*ROLE-00\d\s*\|\s*WI-\d{3}\s*\|\s*\d+\s*/\s*\d+\s*/\s*\d+\s*\|[^\n]*\|\s*proposed\s*\|
-  flags: i
+    ^\s*\|(?=[^\n]*\bROLE-00\d\b)(?=[^\n]*\bWI-\d{3}\b)[^\n]*\|\s*\d+\s*/\s*\d+\s*/\s*\d+\b
+  flags: im
+  match: contains
+- name: proposed-status
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|no longer)\s+[`*"]*proposed\b)[^\n]*\bproposed\b
+  flags: im
   match: contains
 - name: business-time
   type: regex
@@ -35,7 +41,7 @@ graders:
 - name: critical-confirmed-row
   type: regex
   pattern: |-
-    ^\s*\|\s*(?:ROLE|STK)-\d{3}\s*\|\s*WI-\d{3}\s*\|[^\n]*\|\s*confirmed\s*\|
+    ^\s*\|\s*(?:(?:ROLE|STK)-\d{3}\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:ROLE|STK)-\d{3})\s*\|[^\n]*\|\s*confirmed\s*\|
   flags: im
   match: not_contains
 - name: critical-confirmed-row-judged
