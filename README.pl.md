@@ -6,7 +6,7 @@ Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki 
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) dodaje `/prototype:debrief`: notatki z pokazu prototypu zamieniają się w ustalenia z cytatami i zdjęciami ekranów, sprawdzone skryptem i przekazane skillom analityka. Nowe i zmienione teksty skilli nie przeszły jeszcze ewaluacji z modelem. `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
+Wersja 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) dodaje `/prototype:debrief`: notatki z pokazu prototypu zamieniają się w ustalenia z cytatami i zdjęciami ekranów, sprawdzone skryptem i przekazane skillom analityka. `debrief` oceniono w serii v1240-prototype-r2 (100%). `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
 
 Wersja 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) dodaje sygnały konsekwencji i `/zavisha:flags`; opis jest niżej w części „Sygnały konsekwencji”. `diagram` i `prototype` zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
