@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.23.0]
 
-Prototype at an address with a password (phase 3 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.23.0, `prototype` to 0.3.0 and `diagram` to 0.9.8; all but `prototype` move because they vendor the changed core. Publishing was tested with a stand-in for Cloudflare and with the worker under Node.js, not on a real Cloudflare account. The changed texts of `share` and `guide` were not evaluated with a model in this version, and their attestations wait for that evaluation.
+Prototype at an address with a password (phase 3 of the prototype plugin). The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.23.0, `prototype` to 0.3.0 and `diagram` to 0.9.8; all but `prototype` move because they vendor the changed core. Publishing was tested with a stand-in for Cloudflare and with the worker under Node.js, not on a real Cloudflare account. Evaluation: `share` meets the release bar (94%, series v1230-share-r3, no critical failure). In two earlier series (78% and 83%, two critical failures each) it followed up a note in the mock data by offering a link for the client during a plain call demo; now it speaks of a link only when the user asks for one. `guide` changes again in 1.24.0 and was evaluated only in that form. The attestations wait for the owner.
 
 ### Added
 

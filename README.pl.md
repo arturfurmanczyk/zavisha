@@ -6,7 +6,7 @@ Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki 
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) pozwala `/prototype:share` opublikować prototyp za hasłem na własnym koncie Cloudflare Pages użytkownika, sprawdzić, że nic nie otwiera się bez hasła, zapisać wdrożenie i je zdjąć. Sprawdzono to z atrapą Cloudflare, a nie na prawdziwym koncie, a zmienione teksty skilli nie przeszły jeszcze ewaluacji z modelem. `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
+Wersja 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) pozwala `/prototype:share` opublikować prototyp za hasłem na własnym koncie Cloudflare Pages użytkownika, sprawdzić, że nic nie otwiera się bez hasła, zapisać wdrożenie i je zdjąć. Sprawdzono to z atrapą Cloudflare, a nie na prawdziwym koncie; `share` oceniono w serii v1230-share-r3 (94%). `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
 
 Wersja 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) dodaje `/prototype:debrief`: notatki z pokazu prototypu zamieniają się w ustalenia z cytatami i zdjęciami ekranów, sprawdzone skryptem i przekazane skillom analityka. `debrief` oceniono w serii v1240-prototype-r2 (100%). `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
 
