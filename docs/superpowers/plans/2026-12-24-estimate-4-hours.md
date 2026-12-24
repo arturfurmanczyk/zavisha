@@ -19,7 +19,7 @@ title: Add the work-log file type, its periods, settings, ids and creation
 level: hard
 files: [core/zavisha_core/work_log_spec.py, core/zavisha_core/work_log_edit.py, core/zavisha_core/knowledge_checks.py, plugins/estimate/templates/work-log/work-log.md, core/zavisha_core/i18n.py, core/zavisha_core/i18n/pl.yml, scripts/check_all.py, plugins/estimate/scripts/work_log.py, tests/test_work_log_file.py]
 protected: [tests/test_estimate_ids.py, tests/test_knowledge_checks.py, tests/test_i18n.py, tests/test_i18n_localize.py, tests/test_i18n_paragraphs.py, tests/test_check_all.py]
-check: ["uv run python -m pytest -q tests/test_work_log_file.py tests/test_estimate_ids.py tests/test_knowledge_checks.py tests/test_i18n.py tests/test_i18n_localize.py tests/test_i18n_paragraphs.py tests/test_check_all.py"]
+check: ["uv run python scripts/sync_core.py", "uv run python -m pytest -q tests/test_work_log_file.py tests/test_estimate_ids.py tests/test_knowledge_checks.py tests/test_i18n.py tests/test_i18n_localize.py tests/test_i18n_paragraphs.py tests/test_check_all.py"]
 criteria: [AC-40]
 ```
 
@@ -95,7 +95,7 @@ level: hard
 depends_on: [WH1]
 files: [core/zavisha_core/work_log_calc.py, core/zavisha_core/work_log_checks.py, core/zavisha_core/gates.py, plugins/estimate/scripts/work_log.py, tests/test_work_log_calc.py]
 protected: [tests/test_work_log_file.py, tests/test_gates.py, tests/test_estimate_gate.py, tests/test_gate_mutations.py]
-check: ["uv run python -m pytest -q tests/test_work_log_calc.py tests/test_work_log_file.py tests/test_gates.py tests/test_estimate_gate.py tests/test_gate_mutations.py"]
+check: ["uv run python scripts/sync_core.py", "uv run python -m pytest -q tests/test_work_log_calc.py tests/test_work_log_file.py tests/test_gates.py tests/test_estimate_gate.py tests/test_gate_mutations.py"]
 criteria: [AC-41]
 ```
 
@@ -162,7 +162,7 @@ level: hard
 depends_on: [WH2]
 files: [core/zavisha_core/work_log_edit.py, plugins/estimate/scripts/work_log.py, tests/test_work_log_entries.py]
 protected: [tests/test_work_log_file.py, tests/test_work_log_calc.py]
-check: ["uv run python -m pytest -q tests/test_work_log_entries.py tests/test_work_log_file.py tests/test_work_log_calc.py"]
+check: ["uv run python scripts/sync_core.py", "uv run python -m pytest -q tests/test_work_log_entries.py tests/test_work_log_file.py tests/test_work_log_calc.py"]
 criteria: [AC-42, AC-43]
 ```
 
@@ -210,7 +210,7 @@ level: hard
 depends_on: [WH3]
 files: [core/zavisha_core/work_log_fit.py, plugins/estimate/scripts/work_log.py, tests/test_work_log_fit.py]
 protected: [tests/test_work_log_entries.py]
-check: ["uv run python -m pytest -q tests/test_work_log_fit.py tests/test_work_log_entries.py"]
+check: ["uv run python scripts/sync_core.py", "uv run python -m pytest -q tests/test_work_log_fit.py tests/test_work_log_entries.py"]
 criteria: [AC-45]
 ```
 
