@@ -1,0 +1,406 @@
+"""Headings and terms. English comes from the templates; other languages from one dictionary each.
+
+A language without a dictionary (basic support) gets the English headings and terms.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Iterable
+
+import yaml
+
+from .artifact import SECTION_RE
+from .results import CheckResult, CheckStatus
+
+EN_TERMS: dict[str, str] = {
+    "assumption": "ASSUMPTION",
+    "open_question": "OPEN QUESTION",
+    "source": "Source",
+    "when_data_is_missing": "When data is missing",
+    "as_a": "As a",
+    "i_want": "I want",
+    "so_that": "So that",
+    "given": "Given",
+    "when": "When",
+    "then": "Then",
+    "epic": "Epic",
+    "no_epic": "No epic",
+    "outcome": "Outcome",
+    "confirm_title": "Confirmation sheet",
+    "confirm_intro": "Please read the points below and correct anything we got wrong.",
+    "confirm_noted": "What we noted",
+    "confirm_check": "Please confirm",
+    "confirm_open": "Still open",
+    "confirm_none": "none",
+    "publish.priority": "Priority",
+    "publish.epic": "Epic",
+    "publish.acceptance_criteria": "Acceptance criteria",
+    "publish.linked_stories": "Linked stories",
+    "publish.verification": "Verification",
+    "publish.category": "Category",
+    "publish.measure": "Measure",
+    "publish.applies_to": "Applies to",
+    # generated diagram sections; `{files}`, `{rebuilt}` are filled in by the writers
+    "diagram.generated_host": ("Generated from the tables by the check script{files}; do not edit by hand: change the "
+                               "tables and run the check again."),
+    "diagram.generated_render": "Generated from the tables by `diagram.py render` ({files}); do not edit by hand: {rebuilt}.",
+    "diagram.render_placeholder": "Generated from the tables by `diagram.py render`; do not edit by hand.",
+    "diagram.rebuilt": ("render rebuilds these files from the tables; positions moved in draw.io are kept, "
+                        "other hand changes come back through /diagram:import"),
+    "diagram.rebuilt_kept_nothing": ("render rebuilds these files from the tables; nothing changed in draw.io is kept, "
+                                     "change the tables instead"),
+    "diagram.no_data": "No data yet.",
+    "diagram.not_rendered": "_Not rendered yet._",
+    "diagram.not_drawn": "Not drawn: the tables do not make a valid diagram yet; see the check results.",
+    "diagram.view.business": "Business view",
+    "diagram.view.tech": "Technical view",
+    # the visible name of a generated draw.io page: `<audience> <note>` in English, `<view title> <note>` otherwise
+    "diagram.page.business": "business",
+    "diagram.page.tech": "tech",
+    "diagram.page.render": ("(generated from the tables: positions you move are kept; bring other edits back with "
+                            "/diagram:import)"),
+    "diagram.page.sequence": ("(generated from the tables: change the participants and messages tables and render "
+                              "again; colours are kept, other hand edits are not)"),
+    "diagram.page.export": ("(generated from the tables: positions you move are kept; change the tables for anything "
+                            "else)"),
+    "diagram.page.host_sequence": ("(generated from the tables: change the participants and flow tables and run the "
+                                   "check again; colours are kept, other hand edits are not)"),
+    # computed parts of a cost case; `{years}` is filled in
+    "estimate.first_release": "First release",
+    "estimate.whole_scope": "Whole scope",
+    "estimate.do_nothing": "Do nothing",
+    "estimate.one_off_cost": "One-off cost",
+    "estimate.yearly_cost": "Yearly cost",
+    "estimate.total_years": "Total for {years} years",
+    "estimate.own_hours": "Hours of own people",
+    "estimate.business_hours": "Hours of business people",
+    "estimate.yearly_hours": "Yearly hours",
+    "estimate.see_problem": "see the problem section",
+    "estimate.unlikely": "All low or all high values together are unlikely.",
+    "estimate.item_or_cost": "Item or cost",
+    "estimate.why_uncertain": "Why it is uncertain",
+    "estimate.who_settles": "Who can settle it",
+    "estimate.no_data": "no data",
+    "estimate.price_range": "the price is a range",
+    "estimate.change": "Change",
+    "estimate.difference": "Difference",
+    "estimate.unit": "Unit",
+    "estimate.cause": "Cause",
+    "estimate.added": "added",
+    "estimate.removed": "removed",
+    "estimate.changed": "changed",
+    "estimate.total": "total",
+    "estimate.unit_hours": "h",
+    "estimate.unit_price": "price",
+    "estimate.changed_requirement": "changed requirement",
+    "estimate.change_scope": "Change of the total from scope",
+    "estimate.change_rates": "Change of the total from rates",
+    "estimate.change_total": "Change of the total",
+    # the Word file of a cost case; `{round}`, `{date}`, `{version}`, `{status}` are filled in
+    "estimate.docx.title": "Cost case",
+    "estimate.docx.draft": "DRAFT, not approved",
+    "estimate.docx.status_line": "Round {round}, date {date}, version {version}, status {status}.",
+    "estimate.docx.status_draft": "draft",
+    "estimate.docx.status_approved": "approved",
+    # the Excel workbook of an estimate; sheet titles have at most 31 characters
+    "estimate.xlsx.sheet_summary": "Summary",
+    "estimate.xlsx.sheet_hours": "Hours",
+    "estimate.xlsx.sheet_costs": "Other costs",
+    "estimate.xlsx.sheet_rates": "Rates",
+    "estimate.xlsx.sheet_changes": "Changes",
+    "estimate.xlsx.estimated": "What is estimated",
+    "estimate.xlsx.round": "Round",
+    "estimate.xlsx.date": "Date",
+    "estimate.xlsx.currency": "Currency",
+    "estimate.xlsx.amounts": "Amounts",
+    "estimate.xlsx.net": "net",
+    "estimate.xlsx.gross": "gross",
+    "estimate.xlsx.years": "Running years",
+    "estimate.xlsx.hours_per_day": "Hours per day",
+    "estimate.xlsx.input_note": "Cells in this colour are input values.",
+    "estimate.xlsx.proposed_note": "Rows in this colour hold hours that are proposed, not confirmed.",
+    "estimate.xlsx.scope": "Scope",
+    "estimate.xlsx.first": "First release",
+    "estimate.xlsx.later": "Later",
+    "estimate.xlsx.all": "Whole scope",
+    "estimate.xlsx.measure": "Value",
+    "estimate.xlsx.one_off": "One-off cost",
+    "estimate.xlsx.yearly": "Yearly cost",
+    "estimate.xlsx.total": "Total cost for the running years",
+    "estimate.xlsx.own_hours": "Hours of own people",
+    "estimate.xlsx.business_hours": "Hours of business people",
+    "estimate.xlsx.yearly_hours": "Yearly hours",
+    "estimate.xlsx.low": "Low",
+    "estimate.xlsx.likely": "Likely",
+    "estimate.xlsx.high": "High",
+    "estimate.xlsx.note": "Note",
+    "estimate.xlsx.id": "ID",
+    "estimate.xlsx.name": "Name",
+    "estimate.xlsx.kind": "Kind",
+    "estimate.xlsx.release": "Release",
+    "estimate.xlsx.role": "Role",
+    "estimate.xlsx.hours_low": "Hours low",
+    "estimate.xlsx.hours_likely": "Hours likely",
+    "estimate.xlsx.hours_high": "Hours high",
+    "estimate.xlsx.status": "Status",
+    "estimate.xlsx.rate": "Rate",
+    "estimate.xlsx.cost_low": "Cost low",
+    "estimate.xlsx.cost_likely": "Cost likely",
+    "estimate.xlsx.cost_high": "Cost high",
+    "estimate.xlsx.source": "Source",
+    "estimate.xlsx.confirmed": "confirmed",
+    "estimate.xlsx.proposed": "proposed, not confirmed",
+    "estimate.xlsx.at_least": "at least",
+    "estimate.xlsx.without": "without",
+    "estimate.xlsx.by_program": "calculated by the program",
+}
+
+# template lines replaced whole by `localize_template` (the placeholders of generated sections)
+_TEMPLATE_LINES = ("diagram.no_data", "diagram.not_rendered", "diagram.render_placeholder")
+
+_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
+_TITLE_RE = re.compile(r"^#\s+(.+?)\s*$")
+_LIST_RE = re.compile(r"^(\s*(?:[-*]|\d+\.)\s+(?:\[[ xX]\]\s+)?)(\S.*)$")  # a list marker, then the item text
+_NOT_PROSE = ("#", "|", "<!--", "```")
+_FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
+
+
+def _template_headings(templates_dir: Path | Iterable[Path]) -> dict[str, str]:
+    """Map section id -> English heading (first one found across templates, in directory order)."""
+    dirs = [Path(templates_dir)] if isinstance(templates_dir, (str, Path)) else [Path(d) for d in templates_dir]
+    found: dict[str, str] = {}
+    for path in (p for d in dirs for p in sorted(d.glob("*.md"))):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            m = SECTION_RE.search(line)
+            if not m or m.group(1) in found:
+                continue
+            for nxt in lines[i + 1:]:
+                if not nxt.strip():
+                    continue
+                h = _HEADING_RE.match(nxt)
+                if h:
+                    found[m.group(1)] = h.group(1)
+                break
+    return found
+
+
+def _template_titles(templates_dir: Path | Iterable[Path]) -> list[str]:
+    """The `# ` title of every template (the first line starting with `# ` after the frontmatter), in order."""
+    dirs = [Path(templates_dir)] if isinstance(templates_dir, (str, Path)) else [Path(d) for d in templates_dir]
+    found: list[str] = []
+    for path in (p for d in dirs for p in sorted(d.glob("*.md"))):
+        text = _FRONTMATTER_RE.sub("", path.read_text(encoding="utf-8"), count=1)
+        title = next((m.group(1) for m in map(_TITLE_RE.match, text.splitlines()) if m), None)
+        if title and title not in found:
+            found.append(title)
+    return found
+
+
+def _load_dictionary(lang: str, i18n_dir: Path) -> dict:
+    path = Path(i18n_dir) / f"{lang}.yml"
+    if not path.is_file():
+        raise KeyError(f"no dictionary for language '{lang}'")
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _english(lang: str, i18n_dir: Path) -> bool:
+    return lang == "en" or not (Path(i18n_dir) / f"{lang}.yml").is_file()
+
+
+def _table(data: dict, name: str) -> dict:
+    value = data.get(name)
+    return value if isinstance(value, dict) else {}
+
+
+def heading(section_id: str, lang: str, i18n_dir: Path, templates_dir: Path | Iterable[Path]) -> str:
+    if _english(lang, i18n_dir):
+        headings = _template_headings(templates_dir)
+        if section_id not in headings:
+            raise KeyError(f"section '{section_id}' not found in templates")
+        return headings[section_id]
+    sections = _table(_load_dictionary(lang, i18n_dir), "sections")
+    if section_id not in sections:
+        raise KeyError(f"no '{lang}' translation for section '{section_id}'")
+    return str(sections[section_id])
+
+
+def term(term_id: str, lang: str, i18n_dir: Path) -> str:
+    if _english(lang, i18n_dir):
+        if term_id not in EN_TERMS:
+            raise KeyError(f"unknown term '{term_id}'")
+        return EN_TERMS[term_id]
+    terms = _table(_load_dictionary(lang, i18n_dir), "terms")
+    if term_id not in terms:
+        raise KeyError(f"no '{lang}' translation for term '{term_id}'")
+    return str(terms[term_id])
+
+
+def localize_template(text: str, lang: str, i18n_dir: Path | None = None) -> str:
+    """A template's text in the content language `lang`: the `# ` title (from the dictionary's `titles`), every `## `
+    heading right after a `<!-- section: id -->` marker (from `sections`) and the placeholder lines of generated
+    sections (from `terms`) and every hint paragraph (from `paragraphs`, keyed by the English paragraph, see
+    `template_paragraphs`). Everything else stays: frontmatter, ids, column names, tables, fenced blocks, comments,
+    other headings. English and a language without a dictionary give the text unchanged; a title, section or
+    paragraph the dictionary lacks stays English."""
+    from .paths import DEFAULT_I18N_DIR
+    i18n_dir = Path(i18n_dir or DEFAULT_I18N_DIR)
+    if _english(lang, i18n_dir):
+        return text
+    data = _load_dictionary(lang, i18n_dir)
+    titles, sections, terms = _table(data, "titles"), _table(data, "sections"), _table(data, "terms")
+    lines_map = {EN_TERMS[k]: str(terms[k]) for k in _TEMPLATE_LINES if k in terms}
+    host = EN_TERMS["diagram.generated_host"].format(files="")
+    if "diagram.generated_host" in terms:
+        lines_map[host] = str(terms["diagram.generated_host"]).format(files="")
+    front = _FRONTMATTER_RE.match(text)
+    head, body = (text[:front.end()], text[front.end():]) if front else ("", text)
+    lines = body.splitlines(keepends=True)
+    section: str | None = None
+    title_done = False
+    for i, line in enumerate(lines):
+        content = line.rstrip("\r\n")
+        ending = line[len(content):]
+        marker = SECTION_RE.search(content)
+        if marker:
+            section = marker.group(1)
+            continue
+        if not content.strip():
+            continue
+        heading_m = _HEADING_RE.match(content)
+        if section is not None and heading_m and section in sections:
+            lines[i] = f"## {sections[section]}{ending}"
+        elif not title_done and (t := _TITLE_RE.match(content)) and t.group(1) in titles:
+            lines[i] = f"# {titles[t.group(1)]}{ending}"
+        elif content in lines_map:
+            lines[i] = lines_map[content] + ending
+        if _TITLE_RE.match(content):
+            title_done = True
+        section = None
+    return head + "".join(_localize_paragraphs(lines, _table(data, "paragraphs")))
+
+
+def text(term_id: str, lang: str, i18n_dir: Path | None = None) -> str:
+    """`term` with the shipped dictionaries by default and English for a language without one or without the key:
+    for the fixed texts writers put into project files, which must never fail on a missing translation."""
+    from .paths import DEFAULT_I18N_DIR
+    try:
+        return term(term_id, lang, Path(i18n_dir or DEFAULT_I18N_DIR))
+    except KeyError:
+        return EN_TERMS[term_id]
+
+
+def section_title(section_id: str, lang: str, default: str, i18n_dir: Path | None = None) -> str:
+    """The heading of `section_id` in `lang` from its dictionary; `default` for English, a language without a
+    dictionary or a section the dictionary lacks."""
+    from .paths import DEFAULT_I18N_DIR
+    i18n_dir = Path(i18n_dir or DEFAULT_I18N_DIR)
+    if _english(lang, i18n_dir):
+        return default
+    return str(_table(_load_dictionary(lang, i18n_dir), "sections").get(section_id, default))
+
+
+def languages(i18n_dir: Path | None = None) -> list[str]:
+    """"en" and every language with a dictionary: the languages Zavisha may have written a fixed text in."""
+    from .paths import DEFAULT_I18N_DIR
+    return ["en", *sorted(p.stem for p in Path(i18n_dir or DEFAULT_I18N_DIR).glob("*.yml"))]
+
+
+def _paragraph_spans(lines: list[str]) -> list[tuple[int, int, str, str]]:
+    """(first line, last line + 1, list marker or "", English text) of every hint paragraph: consecutive prose lines
+    (not a heading, table row, HTML comment or fenced block), joined by single spaces; a list item starts a new
+    paragraph and its marker is kept apart. `lines` are without their line endings."""
+    spans: list[tuple[int, int, str, str]] = []
+    fenced = False
+    current: list | None = None
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            fenced = not fenced
+        prose = bool(stripped) and not fenced and not stripped.startswith(_NOT_PROSE)
+        item = _LIST_RE.match(line) if prose else None
+        if not prose or item or current is None:
+            if current is not None:
+                spans.append((current[0], i, current[1], " ".join(current[2])))
+                current = None
+            if prose:
+                current = [i, item.group(1) if item else "", [item.group(2).strip() if item else stripped]]
+            continue
+        current[2].append(stripped)
+    if current is not None:
+        spans.append((current[0], len(lines), current[1], " ".join(current[2])))
+    return spans
+
+
+def template_paragraphs(text: str) -> list[str]:
+    """The English hint paragraphs of a template (frontmatter left out), in order: what `paragraphs` translates."""
+    front = _FRONTMATTER_RE.match(text)
+    body = text[front.end():] if front else text
+    return [span[3] for span in _paragraph_spans(body.splitlines())]
+
+
+def _term_lines() -> set[str]:
+    """Template lines that are terms (placeholders of generated sections), never paragraphs to translate."""
+    return {EN_TERMS[k] for k in _TEMPLATE_LINES} | {EN_TERMS["diagram.generated_host"].format(files="")}
+
+
+def _localize_paragraphs(lines: list[str], paragraphs: dict) -> list[str]:
+    """`lines` (with their endings) with every hint paragraph the dictionary has replaced by its translation, kept on
+    one line with the paragraph's list marker and the line ending of its last line."""
+    bare = [line.rstrip("\r\n") for line in lines]
+    for start, end, marker, english in reversed(_paragraph_spans(bare)):
+        if english in paragraphs:
+            ending = lines[end - 1][len(bare[end - 1]):]
+            lines[start:end] = [f"{marker}{paragraphs[english]}{ending}"]
+    return lines
+
+
+def lint_i18n(templates_dir: Path | Iterable[Path], i18n_dir: Path) -> list[CheckResult]:
+    section_ids = list(_template_headings(templates_dir))
+    title_texts = _template_titles(templates_dir)
+    dirs = [Path(templates_dir)] if isinstance(templates_dir, (str, Path)) else [Path(d) for d in templates_dir]
+    paragraph_texts = list(dict.fromkeys(
+        p for d in dirs for path in sorted(d.glob("*.md"))
+        for p in template_paragraphs(path.read_text(encoding="utf-8")) if p not in _term_lines()))
+    results: list[CheckResult] = []
+
+    def add(check_id: str, ok: bool, ok_msg: str, fail_msg: str, loc: str) -> None:
+        results.append(CheckResult(check_id, CheckStatus.PASSED if ok else CheckStatus.FAILED,
+                                   ok_msg if ok else fail_msg, loc))
+
+    for dict_path in sorted(Path(i18n_dir).glob("*.yml")):
+        lang = dict_path.stem
+        loc = str(dict_path)
+        data = _load_dictionary(lang, i18n_dir)
+        sections, terms, titles = _table(data, "sections"), _table(data, "terms"), _table(data, "titles")
+        for sid in section_ids:
+            add(f"i18n.{lang}.{sid}", sid in sections, f"section '{sid}' translated",
+                f"missing '{lang}' translation for section '{sid}'", loc)
+        for title in title_texts:
+            add(f"i18n.{lang}.title.{title}", title in titles, f"title '{title}' translated",
+                f"missing '{lang}' translation for title '{title}'", loc)
+        for title in titles:
+            if title not in title_texts:
+                add(f"i18n.{lang}.title.{title}.stale", False, "", f"stale title key '{title}': no template uses it",
+                    loc)
+        paragraphs = _table(data, "paragraphs")
+        missing = [p for p in paragraph_texts if p not in paragraphs]
+        for p in missing:
+            add(f"i18n.{lang}.paragraph", False, "", f"missing '{lang}' translation for paragraph: {p}", loc)
+        if not missing:
+            add(f"i18n.{lang}.paragraph", True, f"{len(paragraph_texts)} paragraphs translated", "", loc)
+        for p in paragraphs:
+            if p not in paragraph_texts:
+                add(f"i18n.{lang}.paragraph.stale", False, "", f"stale paragraph key: no template has it: {p}", loc)
+        for tid in EN_TERMS:
+            add(f"i18n.{lang}.term.{tid}", tid in terms, f"term '{tid}' translated",
+                f"missing '{lang}' translation for term '{tid}'", loc)
+        for sid in sections:
+            if sid not in section_ids:
+                add(f"i18n.{lang}.{sid}.stale", False, "", f"stale section key '{sid}': no template uses it", loc)
+        for tid in terms:
+            if tid not in EN_TERMS:
+                add(f"i18n.{lang}.term.{tid}.stale", False, "", f"stale term key '{tid}': not a known term", loc)
+    return results

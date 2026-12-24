@@ -436,6 +436,27 @@ def test_messages_hold_no_query(responses):
     assert net.all_closed()
 
 
+def test_download_defaults_unchanged():
+    net = FakeNet(html_page("ok"))
+    run(net)
+    assert net.sockets[0].sent == (
+        b"GET /start HTTP/1.1\r\nHost: example.com\r\n"
+        b"User-Agent: Mozilla/5.0 (compatible; web-page-reader)\r\n"
+        b"Accept: text/html,application/xhtml+xml,text/plain\r\n"
+        b"Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
+    )
+
+
+def test_download_extra_parameters():
+    net = FakeNet(redirect(302, "http://other.example/x"), respond(200, [("Content-Type", "application/pdf")], b"%PDF"))
+    page = download("https://example.com/start", resolver=net.resolver, connect=net.connect, clock=net.clock,
+                    accept="application/pdf", language="pol", types=frozenset({"application/pdf"}),
+                    rewrite=lambda url: url.replace("http://", "https://"))
+    assert page.body == b"%PDF" and page.final_url == "https://other.example/x"
+    for sock in net.sockets:
+        assert b"Accept: application/pdf\r\n" in sock.sent and b"Accept-Language: pol\r\n" in sock.sent
+
+
 def test_query_kept_in_final_url():
     net = FakeNet(html_page("<title>fine</title>"))
     assert run(net, SECRET_URL + "#frag").final_url == SECRET_URL

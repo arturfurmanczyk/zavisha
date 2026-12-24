@@ -1,0 +1,13 @@
+skill: answer
+plugin: legal
+version: 0.1.0
+skill_sha256: d06b649976f06ee248124cd66b328cb4f5059253006474ea254b4a5470c39623
+report:
+  series: legal-0.1.0-2026-12-24d
+  sha256: e9e76cda65db57160b678bcdddcbd4ac954d6f4befda8082dd151902fa09b33a
+  git_commit: ee5d55348898f47db54e27e41a9d1101be1564f5
+pass_with: 0.9166666666666666
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-24T14:23:19+00:00'

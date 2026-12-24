@@ -19,10 +19,12 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from .. import flags
 from ..analysis_checks import check_artifact
 from ..analysis_spec import create_artifact
 from ..artifact import parse_artifact
-from ..knowledge_checks import check_exclusions, check_first_version, check_goal_problem
+from ..knowledge_checks import (check_exclusions, check_first_version, check_goal_problem,
+                                knowledge_legal_rows)
 from ..reference_checks import knowledge_reference_rows
 from ..results import CheckResult, CheckStatus
 from ..states import check_states
@@ -126,6 +128,40 @@ DEC_1 = "| FEA-001 | Czy klienci mają sami wybierać termin? | want | organizat
 DEC_2 = "| FEA-002 | Czy chcecie przypomnienia SMS? | reject | koszt wiadomości | user 2026-02-10 |"
 REF_SOURCES = ["| S-003 | product | jeden ekran wyboru terminu |", "| S-004 | description | jedna strona dostawcy |"]
 
+# The legal case: one law source, one question answered orally, and a business rule built on that answer. The dates
+# are today's, as the age of a provision is measured from today.
+LEGAL_REL = "knowledge/analysis/legal/booking.md"
+LAW_QUOTE = "Zgoda musi być uprzednia."
+LAW_SOURCE = f"Article: 5\n\n<!-- page: 1 -->\n\nArt. 5. {LAW_QUOTE}\n"
+PROVISION_SOURCE = f'S-005 "{LAW_QUOTE}"'
+TEMPLATE_RULE_PREFIX = "| RULE-001 | Example:"
+RULE = "| RULE-001 | Dane organizatora zapisuje się dopiero po jego zgodzie | TERM-001 | LA-001 (oral) |"
+
+
+def _legal_case(today: str) -> str:
+    from ..legal_case import AREAS  # imported late: only the reference project needs it
+    areas = "".join(f"| {area} | nothing-seen | S-001 |\n" for area in AREAS)
+    return (
+        '---\nlayer: product\nversion: "0.1"\ndate: 2026-03-01\nowner: TBD\nreview_by: 2026-09-01\n'
+        "status: draft\nai_generated: true\nsources: []\nartifact: legal-case\ninputs: []\n---\n\n"
+        "# Legal case\n\n"
+        "<!-- section: context -->\n## Context\n\nChange: -\nStage: idea\n\nRezerwacja sal dla zespołu.\n\n"
+        "<!-- section: material -->\n## Material\n\n| Material | Date |\n|---|---|\n\n"
+        "<!-- section: areas -->\n## Areas\n\n| Area | Result | Material |\n|---|---|---|\n" + areas + "\n"
+        "<!-- section: questions -->\n## Questions\n\n| ID | Flag | Question | Needed by | Asks about |\n"
+        "|---|---|---|---|---|\n"
+        "| LQ-001 | FLAG-001 | Czy potrzebna jest zgoda organizatora? | before-build | podstawa zapisu |\n\n"
+        "<!-- section: provisions -->\n## Provisions\n\n"
+        "| Question | Act | Provision | Source | Checked | State | Answer |\n|---|---|---|---|---|---|---|\n"
+        f"| LQ-001 | DU/2000/1 | 5 | {PROVISION_SOURCE} | {today} | hypothesis | - |\n\n"
+        "<!-- section: options -->\n## Options\n\n| Question | Option | Effect | Source |\n|---|---|---|---|\n\n"
+        "<!-- section: briefs -->\n## Briefs\n\n| Brief | Audience | Sent | Recipient role |\n|---|---|---|---|\n\n"
+        "<!-- section: answers -->\n## Answers\n\n"
+        "| ID | Question | Form | By | Date | Reference | Answer | Outcome | Source |\n"
+        "|---|---|---|---|---|---|---|---|---|\n"
+        f"| LA-001 | LQ-001 | oral | external counsel | {today} | - | Tak, po zgodzie | clear | user {today} |\n\n"
+        "<!-- section: open-questions -->\n## Open questions\n")
+
 
 @dataclass(frozen=True)
 class Mutation:
@@ -188,6 +224,12 @@ MUTATIONS: tuple[Mutation, ...] = (
              _sub(DEC_1, "| user 2026-02-10 |", "|  |")),
     Mutation("M30", "a story backed only by the reference product", STORIES_REL, STORY,
              _sub(STORY, "| S-001#page-1 |", "| S-003#page-1 |")),
+    Mutation("M31", "a legal hypothesis backed by a source that is not law", LEGAL_REL, PROVISION_SOURCE,
+             'S-001 "konflikty rezerwacji sal"'),
+    Mutation("M32", "a requirement resting on the text of an act alone", REQS_REL, REQ,
+             _sub(REQ, "| S-001#page-1 |", "| S-005 |")),
+    Mutation("M33", "a rule from an oral answer without (oral)", DOMAIN_REL, RULE,
+             _sub(RULE, "LA-001 (oral)", "LA-001")),
 )
 
 
@@ -251,7 +293,18 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
     ref_source_4.mkdir(parents=True, exist_ok=True)
     (ref_source_4 / "S-004.md").write_text("<!-- page: 1 -->\nKlientom wyślemy przypomnienie SMS.\n",
                                            encoding="utf-8")
-    (root / "sources" / "manifest.yml").write_text(MANIFEST, encoding="utf-8")
+    law_source = root / "sources" / "S-005"
+    law_source.mkdir(parents=True, exist_ok=True)
+    (law_source / "S-005.md").write_text(LAW_SOURCE, encoding="utf-8")
+    today = date.today().isoformat()
+    law_entry = ("  - id: S-005\n    kind: law\n    files: [S-005/S-005.md]\n"
+                 f"    act: DU/2000/1\n    article: '5'\n    read_at: '{today}'\n")
+    (root / "sources" / "manifest.yml").write_text(MANIFEST + law_entry, encoding="utf-8")
+    flags.add(root, "law", "Rezerwacja zapisuje dane organizatora", "S-001#page-1", "gate mutations", [], NOW)
+    case = root / LEGAL_REL
+    case.parent.mkdir(parents=True, exist_ok=True)
+    case.write_text(_legal_case(today), encoding="utf-8")
+    _replace_line(domain, TEMPLATE_RULE_PREFIX, [RULE])
     text = transcript.read_text(encoding="utf-8").replace("sources: []", "sources: [S-002]", 1)
     transcript.write_text(text, encoding="utf-8")
     _replace_line(transcript, "<summary>", [f"Organizator często trafia na zajętą salę (INT-001@{REL_TIME})."])
@@ -285,9 +338,10 @@ def build_reference(root: Path, templates: Path) -> list[Path]:
 def _check(paths: list[Path], root: Path) -> list[CheckResult]:
     """Analysis checks of the artifacts plus the knowledge checks of the lifecycle, the exclusions and the
     goal-problem link (knowledge.goal-problem). The research synthesis is checked with its transcript and the
-    manifest at `root`."""
+    manifest at `root`. The legal case is checked too, and the business rules for what they rest on."""
     results: list[CheckResult] = []
-    for path in paths:
+    case = root / LEGAL_REL
+    for path in [*paths, *([case] if case.is_file() else [])]:
         art = parse_artifact(path)
         results += check_artifact(art, root, LANG)
     results += check_states(root / DOMAIN_REL)
@@ -295,6 +349,7 @@ def _check(paths: list[Path], root: Path) -> list[CheckResult]:
     results += check_first_version(root / "knowledge")
     results += check_goal_problem(root / "knowledge")
     results += knowledge_reference_rows(root)
+    results += knowledge_legal_rows(root)
     return results
 
 

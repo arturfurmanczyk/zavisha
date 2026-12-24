@@ -7,3 +7,5 @@ raw/
 .zavisha/state/
 .zavisha/estimate/
 exports/estimates/
+.zavisha/cache/
+exports/legal/

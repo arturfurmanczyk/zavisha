@@ -1,0 +1,555 @@
+sections:
+  purpose: Cel
+  priorities: Priorytety
+  not-the-product: Czym produkt nie jest
+  open-questions: Otwarte pytania
+  agent-rules: Zasady dla agenta
+  glossary: Słownik pojęć
+  business-rules: Reguły biznesowe
+  processes: Procesy
+  roles: Role
+  discrepancies: Rozbieżności
+  standards: Standardy
+  systems: Systemy
+  data-sources: Źródła danych
+  agent-access: Dostęp agenta
+  decisions: Decyzje
+  goals: Cele
+  states: Stany
+  relations: Relacje
+  state-diagrams: Diagramy stanów
+  domain-model-diagram: Diagram modelu dziedziny
+  participants: Uczestnicy
+  questions: Pytania
+  logistics: Logistyka
+  summary: Podsumowanie
+  transcript: Transkrypcja
+  findings: Ustalenia
+  stakeholders: Interesariusze
+  raci: RACI
+  flow: Przebieg
+  diagram: Diagram
+  overview: Przegląd
+  trigger: Wyzwalacz
+  inputs-outputs: Wejścia i wyjścia
+  exceptions: Wyjątki
+  kpis: Wskaźniki
+  context: Kontekst
+  epics: Epiki
+  stories: Historyjki użytkownika
+  acceptance-criteria: Kryteria akceptacji
+  problems: Problemy
+  sources: Źródła
+  themes: Tematy
+  gaps: Luki
+  closed: Zamknięte
+  sessions: Spotkania
+  proposed-goals: Proponowane cele
+  first-version: Pierwsza wersja
+  proposed-first-version: Proponowana pierwsza wersja
+  scope: Zakres
+  functional: Wymagania funkcjonalne
+  non-functional: Wymagania pozafunkcjonalne
+  constraints: Ograniczenia
+  traceability: Śledzenie
+  assumptions: Założenia
+  containers: Kontenery
+  components: Komponenty
+  quality-attributes: Atrybuty jakości
+  risks: Ryzyka
+  options: Warianty
+  decision: Decyzja
+  consequences: Konsekwencje
+  contract: Kontrakt
+  errors: Błędy
+  security: Bezpieczeństwo
+  change: Zmiana
+  affected-systems: Dotknięte systemy
+  affected-interfaces: Dotknięte interfejsy
+  data: Dane
+  tests: Testy
+  modules: Moduły
+  integrations: Integracje
+  data-stores: Magazyny danych
+  data-flows: Przepływy danych
+  boundaries: Granice
+  actors: Aktorzy
+  register: Rejestr
+  nodes: Węzły
+  edges: Krawędzie
+  groups: Grupy
+  concepts: Pojęcia
+  messages: Komunikaty
+  transitions: Przejścia
+  problem-and-goal: Problem i cel
+  way-and-why: Sposób pracy i uzasadnienie
+  assumption: Założenie
+  evaluation-criterion: Kryterium oceny
+  budget: Budżet
+  decision-after-experiment: Decyzja po eksperymencie
+  impact-analysis: Analiza wpływu
+  adr: ADR
+  way-changes: Zmiany sposobu pracy
+  flags: Sygnały konsekwencji
+  coverage: Pokrycie
+  features: Funkcje
+  missing: Braki
+  material: Materiały
+  areas: Obszary
+  provisions: Przepisy
+  briefs: Pakiety pytań
+  answers: Odpowiedzi
+  what-we-build: Co budujemy
+  data-and-parties: Dane i strony
+  facts: Fakty
+  attachments: Załączniki
+  not-checked: Niesprawdzone
+  confidential: Poufne
+  work-items: Elementy prac
+  effort: Pracochłonność
+  other-costs: Inne koszty
+  not-estimated: Nieoszacowane
+  totals: Sumy
+  feedback: Uwagi
+  changes: Zmiany
+  problem: Problem
+  cost-options: Warianty kosztowe
+  included: Co obejmuje koszt
+  range-drivers: Od czego zależy rozpiętość
+  assumptions-risks: Założenia i ryzyka
+  round-changes: Zmiany od poprzedniej rundy
+titles:
+  Brief for a lawyer: Pytania do prawnika
+  Legal case: Sprawa prawna
+  Effort estimate: Oszacowanie pracochłonności
+  Cost case: Uzasadnienie kosztów
+  Consequence flags: Sygnały konsekwencji
+  Assumptions: Założenia
+  Gaps: Luki
+  Interview plan: Plan wywiadu
+  Interview transcript: Transkrypcja wywiadu
+  Problem frame: Rama problemu
+  Process card: Karta procesu
+  Process model: Model procesu
+  Requirements specification: Specyfikacja wymagań
+  Research synthesis: Synteza badań
+  Stakeholders: Interesariusze
+  User stories: Historyjki użytkownika
+  Domain knowledge: Wiedza dziedzinowa
+  Knowledge index: Indeks wiedzy
+  Knowledge log: Dziennik wiedzy
+  Product knowledge: Wiedza produktowa
+  Architecture knowledge: Wiedza architektoniczna
+  Architecture decision record: Rekord decyzji architektonicznej
+  As-is architecture: Architektura obecna
+  Impact analysis: Analiza wpływu
+  Interface specification: Specyfikacja interfejsu
+  Solution concept: Koncepcja rozwiązania
+  Technical debt register: Rejestr długu technicznego
+  Container diagram: Diagram kontenerów
+  Context diagram: Diagram kontekstu
+  Data-flow diagram: Diagram przepływu danych
+  Domain model: Model dziedziny
+  Diagram edits: Rejestr edycji diagramów
+  Sequence: Diagram sekwencji
+  Diagram sketch: Szkic diagramu
+  State machine: Maszyna stanów
+  Change record: Rekord zmiany
+  Definition of Done: Definition of Done (warunki zakończenia fazy)
+  Definition of Ready: Definition of Ready (warunki rozpoczęcia fazy)
+  Reference review: Przegląd wzorca
+terms:
+  assumption: ZAŁOŻENIE
+  open_question: OTWARTE PYTANIE
+  source: Źródło
+  when_data_is_missing: Gdy brakuje danych
+  as_a: Jako
+  i_want: chcę
+  so_that: aby
+  given: Zakładając, że
+  when: Gdy
+  then: Wtedy
+  epic: Epik
+  no_epic: Bez epiku
+  outcome: Rezultat
+  confirm_title: Arkusz do potwierdzenia
+  confirm_intro: Prosimy o przeczytanie poniższych punktów i poprawienie wszystkiego, co zrozumieliśmy źle.
+  confirm_noted: Co zanotowaliśmy
+  confirm_check: Prosimy o potwierdzenie
+  confirm_open: Do wyjaśnienia
+  confirm_none: brak
+  publish.priority: Priorytet
+  publish.epic: Epik
+  publish.acceptance_criteria: Kryteria akceptacji
+  publish.linked_stories: Powiązane historyjki
+  publish.verification: Weryfikacja
+  publish.category: Kategoria
+  publish.measure: Miara
+  publish.applies_to: Dotyczy
+  diagram.generated_host: "Wygenerowano z tabel przez skrypt kontroli{files}; nie edytuj ręcznie: zmień tabele i uruchom kontrolę ponownie."
+  diagram.generated_render: "Wygenerowano z tabel przez `diagram.py render` ({files}); nie edytuj ręcznie: {rebuilt}."
+  diagram.render_placeholder: "Wygenerowano z tabel przez `diagram.py render`; nie edytuj ręcznie."
+  diagram.rebuilt: "render odtwarza te pliki z tabel; pozycje przesunięte w draw.io zostają, inne ręczne zmiany wracają przez /diagram:import"
+  diagram.rebuilt_kept_nothing: "render odtwarza te pliki z tabel; zmiany zrobione w draw.io nie zostają, zmieniaj tabele"
+  diagram.no_data: Brak danych.
+  diagram.not_rendered: _Jeszcze nie wyrenderowano._
+  diagram.not_drawn: "Nie narysowano: tabele nie tworzą jeszcze poprawnego diagramu; zobacz wyniki kontroli."
+  diagram.view.business: Widok biznesowy
+  diagram.view.tech: Widok techniczny
+  diagram.page.business: Widok biznesowy
+  diagram.page.tech: Widok techniczny
+  diagram.page.render: "(wygenerowano z tabel: przesunięte pozycje zostają; inne zmiany wprowadź z powrotem przez /diagram:import)"
+  diagram.page.sequence: "(wygenerowano z tabel: zmień tabele uczestników i komunikatów i wyrenderuj ponownie; kolory zostają, inne ręczne zmiany nie)"
+  diagram.page.export: "(wygenerowano z tabel: przesunięte pozycje zostają; wszystko inne zmieniaj w tabelach)"
+  diagram.page.host_sequence: "(wygenerowano z tabel: zmień tabele uczestników i przebiegu i uruchom kontrolę ponownie; kolory zostają, inne ręczne zmiany nie)"
+  estimate.first_release: Pierwsze wydanie
+  estimate.whole_scope: Cały zakres
+  estimate.do_nothing: Brak działania
+  estimate.one_off_cost: Koszt jednorazowy
+  estimate.yearly_cost: Koszt roczny
+  estimate.total_years: "Razem, liczba lat: {years}"
+  estimate.own_hours: Godziny własnych ludzi
+  estimate.business_hours: Godziny ludzi z biznesu
+  estimate.yearly_hours: Godziny rocznie
+  estimate.see_problem: zobacz sekcję o problemie
+  estimate.unlikely: Jest mało prawdopodobne, że wszystkie wartości niskie albo wszystkie wysokie wystąpią razem.
+  estimate.item_or_cost: Element lub koszt
+  estimate.why_uncertain: Dlaczego jest niepewne
+  estimate.who_settles: Kto może to rozstrzygnąć
+  estimate.no_data: brak danych
+  estimate.price_range: cena jest przedziałem
+  estimate.change: Zmiana
+  estimate.difference: Różnica
+  estimate.unit: Jednostka
+  estimate.cause: Przyczyna
+  estimate.added: dodane
+  estimate.removed: usunięte
+  estimate.changed: zmienione
+  estimate.total: suma
+  estimate.unit_hours: godz.
+  estimate.unit_price: cena
+  estimate.changed_requirement: zmienione wymaganie
+  estimate.change_scope: Zmiana sumy z powodu zakresu
+  estimate.change_rates: Zmiana sumy z powodu stawek
+  estimate.change_total: Zmiana sumy
+  estimate.docx.title: Uzasadnienie kosztów
+  estimate.docx.draft: WERSJA ROBOCZA, niezatwierdzona
+  estimate.docx.status_line: "Runda {round}, data {date}, wersja {version}, status {status}."
+  estimate.docx.status_draft: szkic
+  estimate.docx.status_approved: zatwierdzony
+  estimate.xlsx.sheet_summary: Podsumowanie
+  estimate.xlsx.sheet_hours: Godziny
+  estimate.xlsx.sheet_costs: Inne koszty
+  estimate.xlsx.sheet_rates: Stawki
+  estimate.xlsx.sheet_changes: Zmiany
+  estimate.xlsx.estimated: Co jest szacowane
+  estimate.xlsx.round: Runda
+  estimate.xlsx.date: Data
+  estimate.xlsx.currency: Waluta
+  estimate.xlsx.amounts: Kwoty
+  estimate.xlsx.net: netto
+  estimate.xlsx.gross: brutto
+  estimate.xlsx.years: Lata utrzymania
+  estimate.xlsx.hours_per_day: Godziny dziennie
+  estimate.xlsx.input_note: Komórki w tym kolorze to wartości wejściowe.
+  estimate.xlsx.proposed_note: Wiersze w tym kolorze mają godziny zaproponowane, niepotwierdzone.
+  estimate.xlsx.scope: Zakres
+  estimate.xlsx.first: Pierwsze wydanie
+  estimate.xlsx.later: Później
+  estimate.xlsx.all: Cały zakres
+  estimate.xlsx.measure: Wartość
+  estimate.xlsx.one_off: Koszt jednorazowy
+  estimate.xlsx.yearly: Koszt roczny
+  estimate.xlsx.total: Koszt razem za lata utrzymania
+  estimate.xlsx.own_hours: Godziny własnych ludzi
+  estimate.xlsx.business_hours: Godziny ludzi z biznesu
+  estimate.xlsx.yearly_hours: Godziny rocznie
+  estimate.xlsx.low: Nisko
+  estimate.xlsx.likely: Prawdopodobnie
+  estimate.xlsx.high: Wysoko
+  estimate.xlsx.note: Uwaga
+  estimate.xlsx.id: ID
+  estimate.xlsx.name: Nazwa
+  estimate.xlsx.kind: Rodzaj
+  estimate.xlsx.release: Wydanie
+  estimate.xlsx.role: Rola
+  estimate.xlsx.hours_low: Godziny nisko
+  estimate.xlsx.hours_likely: Godziny prawdopodobnie
+  estimate.xlsx.hours_high: Godziny wysoko
+  estimate.xlsx.status: Status
+  estimate.xlsx.rate: Stawka
+  estimate.xlsx.cost_low: Koszt nisko
+  estimate.xlsx.cost_likely: Koszt prawdopodobnie
+  estimate.xlsx.cost_high: Koszt wysoko
+  estimate.xlsx.source: Źródło
+  estimate.xlsx.confirmed: potwierdzone
+  estimate.xlsx.proposed: zaproponowane, niepotwierdzone
+  estimate.xlsx.at_least: co najmniej
+  estimate.xlsx.without: bez
+  estimate.xlsx.by_program: obliczone przez program
+# labels of the Word file of a brief; the English ones are in legal_export.py
+legal_export:
+  draft-prefix: 'ROBOCZE-'
+  uncorrected: W odczytanym tekście może brakować opublikowanych sprostowań tego aktu.
+  act-applies-from: 'Akt albo jego część stosuje się dopiero od: {}.'
+  act-staged: 'Części aktu jeszcze nie obowiązują: {}'
+  act-ends: 'Akt przestaje obowiązywać: {}.'
+  act-repealed: 'Inny akt uchyla ten akt albo jego część: {}. Sprawdź, czy artykuł nadal obowiązuje.'
+  act-missing-amendments: 'W odczytanym tekście brakuje zmian, które już obowiązują: {}.'
+  two-wordings: W odczytanym tekście ten artykuł zawiera brzmienie tracące moc albo jeszcze nieobowiązujące.
+  draft-header: 'WERSJA ROBOCZA, niezatwierdzona'
+  brief: Pakiet pytań
+  version: wersja
+  questions: Pytania
+  fact: Fakt
+  source: Źródło
+  option: Wariant
+  effect: Skutek
+  question: Pytanie
+  needed-by: Odpowiedź potrzebna
+  before-build: przed budową
+  before-launch: przed uruchomieniem
+  later: później
+  provision: Przepis (hipoteza)
+  checked: Treść sprawdzona
+  answer: Odpowiedź
+  reply: Dane odpowiedzi
+  role: Rola
+  date: Data
+  reference: Znak opinii
+  some-fact: fakt odnotowany w projekcie
+  some-source: źródło w projekcie
+paragraphs:
+  'Prepared by an analyst with the help of AI. These are questions, not a legal opinion. Every provision quoted here is a hypothesis.': 'Dokument przygotował analityk z pomocą AI. To pytania, a nie opinia prawna. Każdy przytoczony przepis jest hipotezą.'
+  'Status: draft. Agents write drafts only; a human approves. Mark anything unverified as ASSUMPTION.': 'Status: szkic. Agenci piszą tylko szkice; zatwierdza człowiek. Wszystko, czego nie sprawdzono, oznacz jako ASSUMPTION.'
+  ? 'Conventions every change must follow: naming, testing, security, review. `Quality` names the quality characteristic of ISO/IEC 25010 a standard serves (performance efficiency, compatibility, interaction capability, reliability, security, maintainability, flexibility, safety, or `other: <name>`); leave it empty for a convention that is not about quality. Requirements cite these rows instead of repeating them.'
+  : 'Konwencje, których musi przestrzegać każda zmiana: nazewnictwo, testy, bezpieczeństwo, przegląd. `Quality` wskazuje charakterystykę jakości z ISO/IEC 25010, której służy standard (performance efficiency, compatibility, interaction capability, reliability, security, maintainability, flexibility, safety albo `other: <name>`); zostaw puste dla konwencji, która nie dotyczy jakości. Wymagania powołują się na te wiersze zamiast je powtarzać.'
+  The systems that exist, what each is responsible for, and who owns it.: Istniejące systemy, za co każdy odpowiada i kto jest jego właścicielem.
+  Where facts come from. Say what an agent should do when a source is unavailable or incomplete.: Skąd pochodzą fakty. Napisz, co agent ma zrobić, gdy źródło jest niedostępne lub niepełne.
+  What agents may read and write, and what needs a human.: Co agenci mogą czytać i zapisywać, a co wymaga człowieka.
+  Architecture decision records, one row each. Link to a longer note when needed.: Zapisy decyzji architektonicznych, po jednym wierszu. W razie potrzeby podlinkuj dłuższą notatkę.
+  Questions that block a confident answer. Resolve them or turn them into decisions.: Pytania, które nie pozwalają odpowiedzieć z pewnością. Rozstrzygnij je albo zamień w decyzje.
+  'Write drafts only; never set `status: approved`.': 'Pisz tylko szkice; nigdy nie ustawiaj `status: approved`.'
+  Cite a source for every claim, or label it ASSUMPTION.: Każde twierdzenie poprzyj źródłem albo oznacz jako ASSUMPTION.
+  Respect the access table above; ask when a resource is not listed.: Przestrzegaj powyższej tabeli dostępu; zapytaj, gdy zasobu w niej nie ma.
+  One row per term. Use the ID in specs instead of redefining the word.: Jeden wiersz na pojęcie. W specyfikacjach używaj ID zamiast definiować słowo od nowa.
+  ? 'How glossary terms relate, one row per relation. `From` and `To` are TERM- ids of the glossary; Multiplicity is `<from> : <to>` (for example `1 : 0..*`) or empty. A relation inferred from the definitions, not stated by a source, is ASSUMPTION. The domain model diagram draws only the terms named here.'
+  : 'Jak pojęcia słownika są ze sobą powiązane, jeden wiersz na relację. `From` i `To` to identyfikatory TERM- ze słownika; Multiplicity to `<from> : <to>` (na przykład `1 : 0..*`) albo puste. Relacja wywnioskowana z definicji, a niepodana przez źródło, to ASSUMPTION. Diagram modelu dziedziny rysuje tylko wymienione tu pojęcia.'
+  Rules that hold regardless of implementation. State each as a testable sentence.: Reguły, które obowiązują niezależnie od implementacji. Zapisz każdą jako zdanie, które da się sprawdzić testem.
+  Describe how work flows, step by step, with the role responsible for each step.: Opisz krok po kroku przebieg pracy i rolę odpowiedzialną za każdy krok.
+  ? 'Lifecycle of a key object: one row per transition. The first transition has From `-`; a state that ends the lifecycle carries `(final)` in To. Add only transitions a source describes; a state with no known exit gets an open question that names it.'
+  : 'Cykl życia kluczowego obiektu: jeden wiersz na przejście. Pierwsze przejście ma From `-`; stan kończący cykl życia ma w To dopisek `(final)`. Dodawaj tylko przejścia opisane w źródle; stan bez znanego wyjścia dostaje otwarte pytanie, które go nazywa.'
+  People or teams who act in the domain. Roles are not job titles.: Osoby lub zespoły działające w dziedzinie. Role to nie nazwy stanowisk.
+  Places where sources disagree with each other or with reality. Record both versions; do not pick one silently.: Miejsca, w których źródła przeczą sobie nawzajem albo rzeczywistości. Zapisz obie wersje; nie wybieraj po cichu jednej.
+  Cite a source for every rule, or label it ASSUMPTION.: Każdą regułę poprzyj źródłem albo oznacz jako ASSUMPTION.
+  Reuse existing IDs; add new ones in sequence.: Używaj istniejących ID; nowe dodawaj po kolei.
+  'One line per knowledge file: what it holds and who owns it. Agents may propose entries; a human approves them.': 'Jeden wiersz na plik wiedzy: co zawiera i kto jest jego właścicielem. Agenci mogą proponować wpisy; zatwierdza człowiek.'
+  ? Append-only record of changes to the knowledge base. One row per change; never edit past rows. `Commit` is the short git SHA of the project when the change was recorded (`-` if none).
+  : Rejestr zmian bazy wiedzy, tylko do dopisywania. Jeden wiersz na zmianę; nigdy nie poprawiaj dawnych wierszy. `Commit` to krótki SHA gita projektu w chwili zapisania zmiany (`-`, jeśli go nie ma).
+  ? Say in a few sentences what the product is for, who uses it, and what problem it solves. Link evidence in `sources`; do not state guesses as facts.
+  : Napisz w kilku zdaniach, do czego służy produkt, kto go używa i jaki problem rozwiązuje. Dowody podlinkuj w `sources`; nie podawaj domysłów jako faktów.
+  List what matters most, in order. Give each a stable ID so specs can reference it.: Wypisz to, co najważniejsze, w kolejności. Nadaj każdej pozycji stałe ID, żeby specyfikacje mogły się do niej odwoływać.
+  ? Business goals the change must reach, each with a stable ID that stories and requirements cite. State the change, not the solution. Cite in `Problem` the `PROB-` this goal answers (from `knowledge/analysis/problems/`). Write `no data` where a value is unknown and add an open question.
+  : Cele biznesowe, które zmiana musi osiągnąć, każdy ze stałym ID, na które powołują się historyjki i wymagania. Opisz zmianę, nie rozwiązanie. W `Problem` wskaż `PROB-`, na który odpowiada cel (z `knowledge/analysis/problems/`). Wpisz `no data`, gdy wartość jest nieznana, i dodaj otwarte pytanie.
+  ? 'The first version is a business decision: what the user can do in the first release and what waits for a later one. Give each capability an ID, the role that decided it and a source. `later` means "not now"; an `OUT-` exclusion means "not this product".'
+  : 'Pierwsza wersja to decyzja biznesowa: co użytkownik może zrobić w pierwszym wydaniu, a co czeka na późniejsze. Nadaj każdej możliwości ID, rolę, która o niej zdecydowała, i źródło. `later` znaczy „nie teraz”; wykluczenie `OUT-` znaczy „nie ten produkt”.'
+  ? State explicitly what is out of scope, so agents do not invent features in these areas. Give each exclusion an ID, the role that decided it and a source, so specs and reviews can cite it.
+  : Wprost wypisz, co jest poza zakresem, żeby agenci nie wymyślali funkcji w tych obszarach. Nadaj każdemu wyłączeniu ID, rolę, która o nim zdecydowała, i źródło, żeby specyfikacje i przeglądy mogły się na nie powołać.
+  'Assumptions you act on but have not verified (use the `A-` prefix, keep each until confirmed or dropped):': 'Założenia, na których działasz, choć ich nie sprawdzono (użyj prefiksu `A-` i trzymaj każde, dopóki nie zostanie potwierdzone lub odrzucone):'
+  Ask instead of guessing when a question above is open.: Gdy pytanie powyżej jest otwarte, zapytaj zamiast zgadywać.
+  At most five questions per chain, each with a default answer. Only `chain.py` writes and counts them.: Najwyżej pięć pytań na łańcuch, każde z odpowiedzią domyślną. Zapisuje je i liczy tylko `chain.py`.
+  Every accepted default becomes an assumption with its origin and impact.: Każda przyjęta odpowiedź domyślna staje się założeniem z podanym pochodzeniem i wpływem.
+  '<context: the scope of this pass, the earlier pass it continues (slug) or "first pass", the inputs read>': '<kontekst: zakres tego przeglądu, wcześniejszy przegląd, który kontynuuje (slug) albo „pierwszy przegląd”, przeczytane wejścia>'
+  One row per thing the analysis does not know yet. A gap keeps its ID, Kind and From in every later pass.: Jeden wiersz na każdą rzecz, której analiza jeszcze nie wie. Luka zachowuje swoje ID, Kind i From w każdym kolejnym przeglądzie.
+  Gaps of the earlier pass that now have evidence.: Luki wcześniejszego przeglądu, które mają już dowody.
+  Proposed sessions in the proposed order, with the reason in the Session cell.: Proponowane spotkania w proponowanej kolejności, z uzasadnieniem w komórce Session.
+  Questions that block a confident answer. Record each in `assumptions.md` through the question budget.: Pytania, które nie pozwalają odpowiedzieć z pewnością. Zapisz każde w `assumptions.md` w ramach budżetu pytań.
+  What the interview must establish. One goal per line; link each to a gap in `knowledge/`.: Co wywiad ma ustalić. Jeden cel na wiersz; każdy powiąż z luką w `knowledge/`.
+  <goal>: <cel>
+  Who is interviewed. Use stakeholder IDs from `stakeholders.md`.: Kto jest przepytywany. Użyj ID interesariuszy z `stakeholders.md`.
+  '<STK-NNN>: <role>': '<STK-NNN>: <rola>'
+  Open questions first; closed questions only to confirm a fact.: Najpierw pytania otwarte; pytania zamknięte tylko do potwierdzenia faktu.
+  Date, place or channel, duration, recording consent.: Data, miejsce lub kanał, czas trwania, zgoda na nagrywanie.
+  'Date: TBD': 'Data: TBD'
+  'Channel: TBD': 'Kanał: TBD'
+  'Recording: only with consent; the recording stays in `raw/`': 'Nagranie: tylko za zgodą; nagranie zostaje w `raw/`'
+  Three to five sentences. Facts carry a source reference `INT-NNN@hh:mm:ss`.: Trzy do pięciu zdań. Fakty mają odwołanie do źródła `INT-NNN@hh:mm:ss`.
+  <summary>: <podsumowanie>
+  Anonymised text with timestamps. Quote verbatim only after a reference.: Zanonimizowany tekst ze znacznikami czasu. Cytuj dosłownie tylko po odwołaniu.
+  '[00:00:00] <speaker>: <text>': '[00:00:00] <mówca>: <tekst>'
+  'Kind is one of: relation, observation, conclusion, proposal.': 'Kind to jedno z: relation, observation, conclusion, proposal.'
+  Which part of the business this frame covers and why it was started.: Którą część biznesu obejmuje ta rama i dlaczego ją zaczęto.
+  <context>: <kontekst>
+  State each problem, not its solution. Write `no data` where a value is unknown and add an open question.: Opisz każdy problem, nie jego rozwiązanie. Wpisz `no data`, gdy wartość jest nieznana, i dodaj otwarte pytanie.
+  Used only when knowledge/product.md is approved; moved there on a later run.: Używane tylko wtedy, gdy knowledge/product.md jest zatwierdzony; przy kolejnym uruchomieniu przeniesione tam.
+  Purpose, owner and scope of the process in a few sentences.: Cel, właściciel i zakres procesu w kilku zdaniach.
+  <overview>: <przegląd>
+  What starts the process.: Co uruchamia proces.
+  <trigger>: <wyzwalacz>
+  What happens when the normal flow breaks.: Co się dzieje, gdy normalny przebieg się załamuje.
+  <exception>: <wyjątek>
+  Measures of this process. No number without a source; otherwise write no data.: Miary tego procesu. Żadnej liczby bez źródła; w przeciwnym razie wpisz no data.
+  ? 'Steps in order. Step: a unique id (S1, S2, ...). Type: start, task, user-task, gateway-xor, gateway-and, end. Lane: the role (ROLE id). Next: the ids of the following steps, comma-separated; each exit of a gateway-xor carries its condition, for example `S4 (approved), S2 (rework)`. Replace the sample row.'
+  : 'Kroki po kolei. Step: unikalne id (S1, S2, ...). Type: start, task, user-task, gateway-xor, gateway-and, end. Lane: rola (ID ROLE). Next: id kolejnych kroków, rozdzielone przecinkami; każde wyjście gateway-xor ma swój warunek, na przykład `S4 (approved), S2 (rework)`. Zastąp przykładowy wiersz.'
+  Generated from the flow table (BPMN file next to this one).: Wygenerowane z tabeli przebiegu (plik BPMN obok tego pliku).
+  _Not generated yet._: _Jeszcze nie wygenerowano._
+  What is in and out of scope.: Co jest w zakresie, a co poza nim.
+  'In: <item>': 'W zakresie: <pozycja>'
+  'Out: <item>': 'Poza zakresem: <pozycja>'
+  'Fixed conditions: law, budget, systems, dates.': 'Stałe warunki: prawo, budżet, systemy, terminy.'
+  <constraint>: <ograniczenie>
+  Every requirement traces to a story or a goal, and to a source.: Każde wymaganie prowadzi do historyjki lub celu oraz do źródła.
+  Every source of this round, one row each; the denominator of every breadth.: Każde źródło tej rundy, po jednym wierszu; to mianownik każdej szerokości.
+  ? State what the sources show, never a problem or a solution. Quote text sources verbatim; describe pictures without quotation marks.
+  : Opisz, co pokazują źródła, nigdy problem ani rozwiązanie. Źródła tekstowe cytuj dosłownie; obrazy opisuj bez cudzysłowów.
+  One row per person or group affected by or influencing the change.: Jeden wiersz na osobę lub grupę, na którą zmiana wpływa albo która na nią wpływa.
+  R responsible, A accountable, C consulted, I informed. One column per stakeholder.: R odpowiedzialny, A rozliczany, C konsultowany, I informowany. Jedna kolumna na interesariusza.
+  Which part of the product these stories cover and why.: Którą część produktu obejmują te historyjki i dlaczego.
+  ? Optional. Group stories that together deliver one business capability. Delete this section and the Epic column if you do not use epics.
+  : Opcjonalne. Pogrupuj historyjki, które razem dostarczają jedną zdolność biznesową. Usuń tę sekcję i kolumnę Epic, jeśli nie używasz epików.
+  The forces and constraints behind the decision, with sources.: Siły i ograniczenia stojące za decyzją, ze źródłami.
+  At least two options. Offer them; a human chooses.: Co najmniej dwa warianty. Przedstaw je; wybiera człowiek.
+  ? Not decided yet. Record the option a human chose, who chose it and when. `decision_status` in the frontmatter follows the lifecycle proposed, accepted, superseded, deprecated; it is separate from `status`, which only a human sets to approved.
+  : Jeszcze nie zdecydowano. Zapisz wariant wybrany przez człowieka, kto go wybrał i kiedy. `decision_status` we frontmatterze przechodzi cykl proposed, accepted, superseded, deprecated; jest niezależny od `status`, który tylko człowiek ustawia na approved.
+  <decision>: <decyzja>
+  What becomes easier, harder or riskier once the decision is taken.: Co stanie się łatwiejsze, trudniejsze lub bardziej ryzykowne po podjęciu decyzji.
+  <consequences>: <konsekwencje>
+  The current architecture in a few sentences, with sources.: Obecna architektura w kilku zdaniach, ze źródłami.
+  Inventory of code modules. Secret files are listed as excluded, without content.: Spis modułów kodu. Pliki z sekretami są wymienione jako wykluczone, bez treści.
+  ? 'In the diagram a store is linked to a system only by a fact of this file: an integration whose `From` or `To` is its `SRC-` id, or else its `Owner` when that is a `SYS-` id (an arrow from the owner to the store, carrying `Holds`). Keep a store in its owner''s boundary; a store reached across a boundary is an integration with a data-flows row.'
+  : 'Na diagramie magazyn jest połączony z systemem tylko faktem z tego pliku: integracją, której `From` lub `To` jest jego id `SRC-`, a w przeciwnym razie jego `Owner`, gdy jest to id `SYS-` (strzałka od właściciela do magazynu, niosąca `Holds`). Trzymaj magazyn w granicy jego właściciela; magazyn osiągany przez granicę to integracja z wierszem w data-flows.'
+  ? What data each integration carries, one row per `IF-NNN` of the integrations table (the `Integration` cell cites it, it does not define it). `Personal` is `personal`, `pseudonymised` or `none`. An integration that crosses a boundary needs its row here. An integration whose `From` or `To` is not a `SYS-` or `SRC-` id (for example `no data`) is not drawn.
+  : Jakie dane niesie każda integracja, jeden wiersz na każde `IF-NNN` z tabeli integracji (komórka `Integration` na nie wskazuje, nie definiuje go). `Personal` to `personal`, `pseudonymised` albo `none`. Integracja przekraczająca granicę musi mieć tu swój wiersz. Integracja, której `From` lub `To` nie jest id `SYS-` ani `SRC-` (na przykład `no data`), nie jest rysowana.
+  ? Trust boundaries (a network zone, an organisation, a vendor). `Members` lists the `SYS-` and `SRC-` ids of this file inside the boundary; each is in at most one boundary.
+  : Granice zaufania (strefa sieci, organizacja, dostawca). `Members` wymienia id `SYS-` i `SRC-` tego pliku, które są wewnątrz granicy; każde jest w najwyżej jednej granicy.
+  The change under analysis, in one paragraph, with a source.: Analizowana zmiana w jednym akapicie, ze źródłem.
+  <change>: <zmiana>
+  'Kind: change, read or none-verified.': 'Kind: change, read albo none-verified.'
+  Data that is created, changed, migrated or read by the change.: Dane tworzone, zmieniane, migrowane lub czytane przez zmianę.
+  <data>: <dane>
+  What must be tested or re-tested.: Co trzeba przetestować lub przetestować ponownie.
+  <tests>: <testy>
+  What the interface does, who calls whom, and the owner of each side.: Co robi interfejs, kto kogo wywołuje i kto jest właścicielem każdej strony.
+  ? 'Who takes part in the flow, for the diagram. `Kind` is `actor` (a person: a `ROLE-` id of `knowledge/domain.md` or an `ACT-` id of a solution concept), `system` or `provider` (a `SYS-` id of `knowledge/`). Exactly one `provider`: the system that offers this interface. The ids are cited here, not defined.'
+  : 'Kto bierze udział w przepływie, na potrzeby diagramu. `Kind` to `actor` (osoba: id `ROLE-` z `knowledge/domain.md` albo id `ACT-` z koncepcji rozwiązania), `system` albo `provider` (id `SYS-` z `knowledge/`). Dokładnie jeden `provider`: system, który udostępnia ten interfejs. Id są tu przywołane, nie definiowane.'
+  ? 'The messages in order, one row per arrow of the diagram. `#` numbers them 1, 2, 3 ... `From` and `To` cite an `Id` of the participants table. A message to the provider names an operation of the contract as written there: its `operationId` or `METHOD /path` with the contract''s own path (for example `/orders/{id}`; a concrete path such as `/orders/123` matches no operation). AsyncAPI: an operation or channel name.'
+  : 'Komunikaty po kolei, jeden wiersz na strzałkę diagramu. `#` numeruje je 1, 2, 3 ... `From` i `To` wskazują `Id` z tabeli uczestników. Komunikat do dostawcy nazywa operację kontraktu tak, jak jest w nim zapisana: jej `operationId` albo `METHOD /path` z własną ścieżką kontraktu (na przykład `/orders/{id}`; konkretna ścieżka, taka jak `/orders/123`, nie pasuje do żadnej operacji). AsyncAPI: nazwa operacji lub kanału.'
+  One YAML block with an OpenAPI 3.0 or 3.1 document, or an AsyncAPI 2.x or 3.0 document.: Jeden blok YAML z dokumentem OpenAPI 3.0 lub 3.1 albo AsyncAPI 2.x lub 3.0.
+  Authentication, authorisation and data protection. Never record secret values; name the variable that holds them.: Uwierzytelnianie, autoryzacja i ochrona danych. Nigdy nie zapisuj wartości sekretów; podaj nazwę zmiennej, która je przechowuje.
+  <security>: <bezpieczeństwo>
+  ? What problem this solution addresses, for whom, and the constraints that shape it. Cite sources; say "no data" instead of inventing numbers.
+  : Jaki problem rozwiązuje to rozwiązanie, dla kogo i jakie ograniczenia je kształtują. Podawaj źródła; zamiast wymyślać liczby, pisz "no data".
+  ? 'C4 containers (deployable units). Source: a code reference `path/to/file.ext:LINE` or `path/to/dir/`, a document reference, or `ASSUMPTION` plus `A-NNN`.'
+  : 'Kontenery C4 (jednostki wdrożeniowe). Source: odwołanie do kodu `path/to/file.ext:LINE` lub `path/to/dir/`, odwołanie do dokumentu albo `ASSUMPTION` z `A-NNN`.'
+  ? 'In the diagram a container is drawn as a database (a cylinder) only when its `Technology` names nothing but database technology: every part of the cell (split at `,` `;` `+` `/` and "and") names a database product (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, Oracle Database, MongoDB, Cassandra, DynamoDB, CouchDB, Neo4j) or the word `database`/`DB`. Anything else, caches and brokers too (Redis, Kafka, Elasticsearch), is a container.'
+  : 'Na diagramie kontener jest rysowany jako baza danych (walec) tylko wtedy, gdy jego `Technology` nazywa wyłącznie technologię bazodanową: każda część komórki (podzielonej przy `,` `;` `+` `/` i "and") nazywa produkt bazodanowy (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, Oracle Database, MongoDB, Cassandra, DynamoDB, CouchDB, Neo4j) albo słowo `database`/`DB`. Wszystko inne, także pamięci podręczne i brokery (Redis, Kafka, Elasticsearch), jest kontenerem.'
+  C4 components inside the containers.: Komponenty C4 wewnątrz kontenerów.
+  ? The people and external systems the concept names, for the diagram. `Kind` is `person` or `external`. An `ACT-` id is unique across `knowledge/`, like a `CNT-` id.
+  : Osoby i systemy zewnętrzne, które nazywa koncepcja, na potrzeby diagramu. `Kind` to `person` albo `external`. Id `ACT-` jest unikalne w całym `knowledge/`, tak jak id `CNT-`.
+  ? Who talks to whom, one row per arrow of the diagram. `From` and `To` cite a `CNT-` id of the containers table or an `ACT-` id of the actors table (they do not define it). `Personal` is `personal`, `pseudonymised` or `none`. Components are not drawn. While this table has no rows, a hand-written diagram section is kept as it is; from the first row on, the check script draws the diagram section from the tables.
+  : Kto z kim rozmawia, jeden wiersz na strzałkę diagramu. `From` i `To` wskazują id `CNT-` z tabeli kontenerów albo id `ACT-` z tabeli aktorów (nie definiują go). `Personal` to `personal`, `pseudonymised` albo `none`. Komponenty nie są rysowane. Dopóki ta tabela nie ma wierszy, ręcznie napisana sekcja diagramu zostaje bez zmian; od pierwszego wiersza skrypt kontroli rysuje sekcję diagramu z tabel.
+  Numbers (performance, cost, SLA) only from a source, otherwise "no data" and an open question.: Liczby (wydajność, koszt, SLA) tylko ze źródła, w przeciwnym razie "no data" i otwarte pytanie.
+  ? 'Impact and Effort: S, M or L. Priority: MoSCoW (must, should, could, won''t). Evidence is a code reference `path/to/file.ext:LINE`.'
+  : 'Impact i Effort: S, M albo L. Priority: MoSCoW (must, should, could, won''t). Evidence to odwołanie do kodu `path/to/file.ext:LINE`.'
+  ? 'One row per box. Id: unique, starts with a letter (letters, digits, `_`, `-`). Kind: person, container, database or external. Group: a group id, or empty. Technology: what the container is built with (language, framework, product); it shows only in the technical view. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. Name roles and systems, never people. Replace the sample row.'
+  : 'Jeden wiersz na pole. Id: unikalne, zaczyna się literą (litery, cyfry, `_`, `-`). Kind: person, container, database albo external. Group: id grupy albo puste. Technology: z czego zbudowano kontener (język, framework, produkt); widać ją tylko w widoku technicznym. Audience: puste albo `all` dla wszystkich, `tech` tylko dla widoku technicznego. Source: skąd pochodzi fakt, albo ASSUMPTION. Nazywaj role i systemy, nigdy ludzi. Zastąp przykładowy wiersz.'
+  ? 'One row per arrow. From and To: node ids. Data: what flows. Personal: personal, pseudonymised or none. Technology: the protocol or channel (for example HTTPS, SQL, a queue); it shows only in the technical view. An edge that crosses a boundary needs Data and Personal. Replace the sample row.'
+  : 'Jeden wiersz na strzałkę. From i To: id węzłów. Data: co przepływa. Personal: personal, pseudonymised albo none. Technology: protokół lub kanał (na przykład HTTPS, SQL, kolejka); widać go tylko w widoku technicznym. Krawędź przekraczająca granicę potrzebuje Data i Personal. Zastąp przykładowy wiersz.'
+  ? 'Optional. Kind: boundary (the system boundary, drawn dashed) or group. Parent: the id of the enclosing group, or empty. Replace or delete the sample row.'
+  : 'Opcjonalne. Kind: boundary (granica systemu, rysowana przerywaną linią) albo group. Parent: id grupy nadrzędnej albo puste. Zastąp albo usuń przykładowy wiersz.'
+  ? 'One row per box. Id: unique, starts with a letter (letters, digits, `_`, `-`). Kind: person, system or external. Group: a group id, or empty. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. Name roles and systems, never people. Replace the sample row.'
+  : 'Jeden wiersz na pole. Id: unikalne, zaczyna się literą (litery, cyfry, `_`, `-`). Kind: person, system albo external. Group: id grupy albo puste. Audience: puste albo `all` dla wszystkich, `tech` tylko dla widoku technicznego. Source: skąd pochodzi fakt, albo ASSUMPTION. Nazywaj role i systemy, nigdy ludzi. Zastąp przykładowy wiersz.'
+  ? 'One row per arrow. From and To: node ids. Data: what flows. Personal: personal, pseudonymised or none. An edge that crosses a boundary needs Data and Personal. Replace the sample row.'
+  : 'Jeden wiersz na strzałkę. From i To: id węzłów. Data: co przepływa. Personal: personal, pseudonymised albo none. Krawędź przekraczająca granicę potrzebuje Data i Personal. Zastąp przykładowy wiersz.'
+  ? 'Optional. Kind: boundary (a trust or system boundary, drawn dashed) or group. Parent: the id of the enclosing group, or empty. Replace or delete the sample row.'
+  : 'Opcjonalne. Kind: boundary (granica zaufania lub systemu, rysowana przerywaną linią) albo group. Parent: id grupy nadrzędnej albo puste. Zastąp albo usuń przykładowy wiersz.'
+  ? 'One row per box. Id: unique, starts with a letter (letters, digits, `_`, `-`). Kind: actor, process, store or external. Group: a group id, or empty. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. Name roles and systems, never people. Replace the sample row.'
+  : 'Jeden wiersz na pole. Id: unikalne, zaczyna się literą (litery, cyfry, `_`, `-`). Kind: actor, process, store albo external. Group: id grupy albo puste. Audience: puste albo `all` dla wszystkich, `tech` tylko dla widoku technicznego. Source: skąd pochodzi fakt, albo ASSUMPTION. Nazywaj role i systemy, nigdy ludzi. Zastąp przykładowy wiersz.'
+  ? 'One row per concept (box). Id: unique, starts with a letter (letters, digits and `_` only, no `-`). Term: the `TERM-` id of the concept in the glossary (`knowledge/domain.md#glossary`); a concept that is not in the glossary yet gets a glossary entry first, or an open question. Name: what the box shows. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. Name roles and systems, never people. Replace the sample rows.'
+  : 'Jeden wiersz na pojęcie (pole). Id: unikalne, zaczyna się literą (tylko litery, cyfry i `_`, bez `-`). Term: id `TERM-` pojęcia w słowniku (`knowledge/domain.md#glossary`); pojęcie, którego jeszcze nie ma w słowniku, najpierw dostaje wpis w słowniku albo otwarte pytanie. Name: co pokazuje pole. Audience: puste albo `all` dla wszystkich, `tech` tylko dla widoku technicznego. Source: skąd pochodzi fakt, albo ASSUMPTION. Nazywaj role i systemy, nigdy ludzi. Zastąp przykładowe wiersze.'
+  ? 'One row per line between two concepts. From and To: concept ids. Verb: what the From concept does to or has of the To concept (`places`, `contains`). Multiplicity: empty, or `<from side> : <to side>`, for example `1 : 0..*`; it shows only in the technical view. A relation the sources do not state but you infer is an ASSUMPTION. Replace the sample row.'
+  : 'Jeden wiersz na linię między dwoma pojęciami. From i To: id pojęć. Verb: co pojęcie From robi z pojęciem To lub co go ma (`places`, `contains`). Multiplicity: puste albo `<from side> : <to side>`, na przykład `1 : 0..*`; widać ją tylko w widoku technicznym. Relacja, której źródła nie podają, a którą wywnioskowano, to ASSUMPTION. Zastąp przykładowy wiersz.'
+  Changes made by hand in diagram files and applied with /diagram:import; By is a role, never a person's name.: Zmiany zrobione ręcznie w plikach diagramów i zastosowane przez /diagram:import; By to rola, nigdy imię i nazwisko.
+  ? 'One row per lifeline, left to right in the order the rows are written. Id: unique, starts with a letter (letters, digits, `_` and `-`). Kind: actor (a role) or system. Name: what the lifeline shows. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. Name roles and systems, never people. Replace the sample rows.'
+  : 'Jeden wiersz na linię życia, od lewej do prawej w kolejności wierszy. Id: unikalne, zaczyna się literą (litery, cyfry, `_` i `-`). Kind: actor (rola) albo system. Name: co pokazuje linia życia. Audience: puste albo `all` dla wszystkich, `tech` tylko dla widoku technicznego. Source: skąd pochodzi fakt, albo ASSUMPTION. Nazywaj role i systemy, nigdy ludzi. Zastąp przykładowe wiersze.'
+  ? 'One row per message, top to bottom in the order they happen. #: the order, 1, 2, 3 … in table order, without gaps or repeats (to move a message, move its row and renumber). From and To: participant ids. Message: what is asked or told. Data: what the message carries, or empty; it shows only in the technical view, as `message (data)`. A message to a `tech` participant is left out of the business view. The order is what the diagram says: change it here, not by dragging arrows in draw.io. Replace the sample row.'
+  : 'Jeden wiersz na komunikat, od góry do dołu w kolejności zdarzeń. #: kolejność, 1, 2, 3 … zgodnie z tabelą, bez luk i powtórzeń (aby przesunąć komunikat, przesuń jego wiersz i ponumeruj od nowa). From i To: id uczestników. Message: o co się pyta lub co się przekazuje. Data: co niesie komunikat, albo puste; widać to tylko w widoku technicznym, jako `message (data)`. Komunikat do uczestnika `tech` jest pominięty w widoku biznesowym. Kolejność jest tym, co mówi diagram: zmieniaj ją tutaj, nie przeciągając strzałek w draw.io. Zastąp przykładowy wiersz.'
+  ? 'Status: draft, always. A sketch is a picture to talk over, not a sourced fact: it cannot be approved. Turn it into a diagram with tables and sources first.'
+  : 'Status: zawsze szkic. Szkic to obraz do rozmowy, nie fakt ze źródłem: nie można go zatwierdzić. Najpierw zamień go w diagram z tabelami i źródłami.'
+  Write the Mermaid flowchart inside the block. Name roles and systems, never people.: Wpisz schemat blokowy Mermaid wewnątrz bloku. Nazywaj role i systemy, nigdy ludzi.
+  ? 'One row per state of the object. Id: unique, starts with a letter (letters, digits and `_` only, no `-`). Kind: initial (the one state the lifecycle starts in; exactly one), state, or final (a state the lifecycle ends in). Name: what the box shows. Audience: empty or `all` for everyone, `tech` for the technical view only. Source: where the fact comes from, or ASSUMPTION. A state whose way out the sources do not give: keep the state and name it in an open question; render passes with a warning. Name roles and systems, never people. Replace the sample rows.'
+  : 'Jeden wiersz na stan obiektu. Id: unikalne, zaczyna się literą (tylko litery, cyfry i `_`, bez `-`). Kind: initial (jedyny stan, w którym zaczyna się cykl życia; dokładnie jeden), state albo final (stan, w którym cykl życia się kończy). Name: co pokazuje pole. Audience: puste albo `all` dla wszystkich, `tech` tylko dla widoku technicznego. Source: skąd pochodzi fakt, albo ASSUMPTION. Stan, którego wyjścia źródła nie podają: zachowaj stan i nazwij go w otwartym pytaniu; render przechodzi z ostrzeżeniem. Nazywaj role i systemy, nigdy ludzi. Zastąp przykładowe wiersze.'
+  ? 'One row per arrow. From and To: state ids. Event: what makes the object move. Guard: the condition that must hold, or empty. Every state that is not final needs a transition out; a final state has none. Do not make the only way into or out of a state `tech`: the business view would show a dead end. Replace the sample row.'
+  : 'Jeden wiersz na strzałkę. From i To: id stanów. Event: co sprawia, że obiekt przechodzi dalej. Guard: warunek, który musi być spełniony, albo puste. Każdy stan, który nie jest końcowy, potrzebuje przejścia wychodzącego; stan końcowy nie ma żadnego. Nie oznaczaj jedynej drogi do stanu lub ze stanu jako `tech`: widok biznesowy pokazałby ślepy zaułek. Zastąp przykładowy wiersz.'
+  ? 'State the way chosen (`team`, `explore` or `full`) and the answers to the two questions that led to it: is the solution proven, and what is already known about law, security, money, integrations or steps that cannot be undone ("nothing yet" closes nothing)? Why this way: <one or two sentences>.'
+  : 'Podaj wybrany sposób pracy (`team`, `explore` albo `full`) i odpowiedzi na dwa pytania, które do niego doprowadziły: czy rozwiązanie jest sprawdzone i co już wiadomo o prawie, bezpieczeństwie, pieniądzach, integracjach albo krokach nie do cofnięcia („jeszcze nic” niczego nie zamyka)? Dlaczego ten sposób: <jedno lub dwa zdania>.'
+  'Before any solution: whose problem this change solves, what it costs, and the goal it serves. Cite a `PROB-` or `GOAL-` id from `knowledge/`, a source, or mark the line `ASSUMPTION`. The goal is a change in the world with its measure, never the solution itself. Keep the labels as they are.': 'Zanim padnie rozwiązanie: czyj problem rozwiązuje ta zmiana, ile kosztuje i jakiemu celowi służy. Powołaj się na id `PROB-` lub `GOAL-` z `knowledge/`, na źródło albo oznacz linię jako `ASSUMPTION`. Cel to zmiana w świecie wraz z miarą, nigdy samo rozwiązanie. Etykiety linii zostaw bez zmian.'
+  'Problem: <whose pain and what it costs; cite a PROB- id, a source or ASSUMPTION>': 'Problem: <czyj ból i ile kosztuje; podaj id PROB-, źródło albo ASSUMPTION>'
+  'Goal: <the change in the world and its measure; cite a GOAL- id, a source or ASSUMPTION>': 'Goal: <zmiana w świecie i jej miara; podaj id GOAL-, źródło albo ASSUMPTION>'
+  'Stated solution: <what the client asked for, or none>': 'Stated solution: <o co prosił klient albo none>'
+  'What we believe is true and want to test: <one sentence>.': 'W co wierzymy i co chcemy sprawdzić: <jedno zdanie>.'
+  'How we will tell the assumption held or not (observable, measurable): <criterion>.': 'Jak poznamy, czy założenie się potwierdziło (obserwowalnie, mierzalnie): <kryterium>.'
+  'The most time or effort we will spend before deciding: <budget>.': 'Najwięcej czasu lub pracy, jakie poświęcimy przed decyzją: <budżet>.'
+  'Continue, change direction or stop (the human decides): <decision and reason>.': 'Kontynuować, zmienić kierunek czy zatrzymać (decyduje człowiek): <decyzja i powód>.'
+  ? 'What the change touches and what could break: contracts, regulation, security, finance, data, rollback. Cite sources; mark anything not in the sources as an open question.'
+  : 'Czego dotyka zmiana i co może się zepsuć: kontrakty, regulacje, bezpieczeństwo, finanse, dane, wycofanie. Podawaj źródła; wszystko, czego nie ma w źródłach, oznacz jako otwarte pytanie.'
+  Decision, alternatives considered, consequences. Link the ADR file once it is written.: Decyzja, rozważone alternatywy, konsekwencje. Podlinkuj plik ADR, gdy zostanie napisany.
+  ? 'Consequences found while working are `FLAG-` rows in `knowledge/analysis/flags.md`, listed there under this change. Do not copy them here.'
+  : 'Konsekwencje zauważone w trakcie pracy to wiersze `FLAG-` w `knowledge/analysis/flags.md`, przypisane tam do tej zmiany. Nie przepisuj ich tutaj.'
+  ? 'Record any switch of way here (for example `team` to `full` when significant consequences appear): date, what was found, who decided. A decision to keep a lighter way is one line: `Way kept: <way> (FLAG-NNN): <reason>, <role>, <date>`.'
+  : 'Zapisz tu każdą zmianę sposobu pracy (na przykład z `team` na `full`, gdy pojawią się istotne konsekwencje): datę, co znaleziono, kto zdecydował. Decyzja o pozostaniu na lżejszej ścieżce to jedna linia: `Way kept: <way> (FLAG-NNN): <reason>, <role>, <date>`.'
+  A phase is closed only when every item is true. Mark each with the evidence (file, link, test output).: Faza jest zamknięta tylko wtedy, gdy każdy punkt jest spełniony. Oznacz każdy dowodem (plik, link, wynik testu).
+  Every acceptance criterion is met and verified (tests or a recorded manual check).: Każde kryterium akceptacji jest spełnione i sprawdzone (testy albo zapisane sprawdzenie ręczne).
+  Artifacts are written as drafts; none was approved by an agent.: Artefakty są zapisane jako szkice; żaden nie został zatwierdzony przez agenta.
+  The gate was run for the phase artifacts and open critical findings are resolved.: Bramka została uruchomiona dla artefaktów fazy, a otwarte krytyczne ustalenia są rozwiązane.
+  '`progress.md` has a line for every task of the phase.': '`progress.md` ma wiersz dla każdego zadania fazy.'
+  Open questions and deviations from the plan are recorded.: Otwarte pytania i odstępstwa od planu są zapisane.
+  The human reviewed the result and decided to move on (initiation, scope or architecture gate).: Człowiek przejrzał wynik i zdecydował o przejściu dalej (bramka inicjacji, zakresu lub architektury).
+  A phase may start only when every item is true. Mark each with the evidence (file, link or a short note).: Faza może się zacząć tylko wtedy, gdy każdy punkt jest spełniony. Oznacz każdy dowodem (plik, link albo krótka notatka).
+  Goal and scope of the phase are written down and agreed.: Cel i zakres fazy są zapisane i uzgodnione.
+  'Inputs are available and have `status: approved` where they are knowledge or specs.': 'Wejścia są dostępne i mają `status: approved`, jeśli są wiedzą lub specyfikacjami.'
+  Open questions that block the phase are answered or explicitly deferred with an owner.: Otwarte pytania blokujące fazę mają odpowiedź albo są wprost odłożone, z właścicielem.
+  Acceptance criteria are testable.: Kryteria akceptacji da się przetestować.
+  Risks and dependencies are listed.: Ryzyka i zależności są wypisane.
+  The human who approves the phase is named.: Wskazano człowieka, który zatwierdza fazę.
+  ? 'Only `flags.py` writes this register. A flag is a fact seen in the material, never a legal assessment. The register is not approved: the decisions in it are the human''s word.'
+  : 'Tylko `flags.py` zapisuje ten rejestr. Sygnał to fakt zauważony w materiale, nigdy ocena prawna. Rejestr nie podlega zatwierdzaniu: decyzje w nim są słowem człowieka.'
+  ? 'One fact per row. Area is `law`, `security`, `money`, `integration` or `irreversible`.'
+  : 'Jeden fakt w wierszu. Area to `law`, `security`, `money`, `integration` albo `irreversible`.'
+  ? 'Rows are only added. By is a role, never a person''s name.'
+  : 'Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko.'
+  ? 'What was looked at and with what result: `flags: FLAG-...`, `nothing seen` or `cannot tell`.'
+  : 'Co przejrzano i z jakim wynikiem: `flags: FLAG-...`, `nothing seen` albo `cannot tell`.'
+  Only the pages, screens and files of the reference product. A document that belongs to the client is not listed here.: Tylko strony, ekrany i pliki produktu wzorcowego. Dokumentu należącego do klienta nie wpisuje się tutaj.
+  '<step, its source, and where the review stopped and why>': '<krok, jego źródło oraz gdzie przegląd się zatrzymał i dlaczego>'
+  '`seen` cites a source that shows the product, `described` cites the vendor''s text, `guess` has no source and an open question.': '`seen` cytuje źródło pokazujące produkt, `described` cytuje tekst dostawcy, `guess` nie ma źródła i ma otwarte pytanie.'
+  'What the client decided. Only `want` and `change` features may become requirements.': 'Co postanowił klient. Wymaganiami mogą zostać tylko funkcje `want` i `change`.'
+  What the client needs and the reference does not have.: Czego klient potrzebuje, a wzorzec nie ma.
+  ? A working file of one idea or change, from the first look to the answer of a lawyer. It is not approved. Provisions are hypotheses until a lawyer answers.
+  : Plik roboczy jednego pomysłu lub zmiany, od pierwszego przeglądu do odpowiedzi prawnika. Nie podlega zatwierdzaniu. Przepisy są hipotezami, dopóki prawnik nie odpowie.
+  What was read.: Co przeczytano.
+  'One row per area. Result is `questions`, `nothing-seen`, `cannot-tell` or `not-checked`.': 'Jeden wiersz na obszar. Result to `questions`, `nothing-seen`, `cannot-tell` albo `not-checked`.'
+  'The fact stays in the flag. Needed by is `before-build`, `before-launch` or `later`: a date to have the answer, not a weight.': 'Fakt zostaje w sygnale. Needed by to `before-build`, `before-launch` albo `later`: termin na odpowiedź, a nie waga.'
+  State is `hypothesis`, `not-found`, `changed`, `repealed`, `confirmed` or `rejected`.: State to `hypothesis`, `not-found`, `changed`, `repealed`, `confirmed` albo `rejected`.
+  Solution variants named by the user or a source; may be empty.: Warianty rozwiązania podane przez użytkownika lub źródło; mogą być puste.
+  Briefs that were sent. A sent brief is not changed.: Wysłane pakiety pytań. Wysłanego pakietu się nie zmienia.
+  ? Rows are only added. By is a role, never a person's name. An oral answer never replaces a written one.
+  : Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko. Odpowiedź ustna nigdy nie zastępuje pisemnej.
+  'What is estimated and the settings every number in this file rests on.': 'Co jest szacowane i na jakich ustawieniach opiera się każda liczba w tym pliku.'
+  'One row per piece of work, with its kind, its release and what it covers.': 'Jeden wiersz na każdy element prac, z jego rodzajem, wydaniem i zakresem, który pokrywa.'
+  'Hours as low / likely / high for each role and work item, with the reason for the range and who confirmed it.': 'Godziny jako low / likely / high dla każdej roli i elementu prac, z uzasadnieniem przedziału i informacją, kto go potwierdził.'
+  'Costs that are not hours of work, one row each, as prices with their source.': 'Koszty inne niż godziny pracy, po jednym w wierszu, jako ceny wraz ze źródłem.'
+  'One row per kind of work: the work items that cover it, or `none` with the reason.': 'Jeden wiersz na rodzaj pracy: elementy prac, które go obejmują, albo `none` z powodem.'
+  'Requirements left out of this estimate, each with the reason.': 'Wymagania pominięte w tym oszacowaniu, każde z powodem.'
+  'Hour totals, written only by the script and never by hand.': 'Sumy godzin, zapisywane wyłącznie przez skrypt, nigdy ręcznie.'
+  'What was said about the previous round, by which role, and what was decided about each remark.': 'Co powiedziano o poprzedniej rundzie, która rola to zgłosiła i co postanowiono w sprawie każdej uwagi.'
+  'Differences from the previous round, each with its cause, written only by the script.': 'Różnice względem poprzedniej rundy, każda z przyczyną, zapisywane wyłącznie przez skrypt.'
+  'Questions whose answers would change the estimate, one row each.': 'Pytania, na które odpowiedzi zmieniłyby oszacowanie, po jednym w wierszu.'
+  'The decision needed, from whom and by when.': 'Jaka decyzja jest potrzebna, od kogo i do kiedy.'
+  'The problem to solve and the cost of doing nothing, with its source or `no data`.': 'Problem do rozwiązania i koszt zaniechania, ze źródłem albo `no data`.'
+  'The options side by side (first release, whole scope, do nothing), each with its costs and hours.': 'Warianty obok siebie (pierwsze wydanie, cały zakres, brak działania), każdy z kosztami i godzinami.'
+  'What the cost includes and what it leaves out.': 'Co koszt obejmuje, a czego nie.'
+  'The widest unknowns behind the range and who can settle each of them.': 'Największe niewiadome stojące za rozpiętością i kto może rozstrzygnąć każdą z nich.'
+  'The assumptions the numbers rest on and the risks that could change them.': 'Założenia, na których opierają się liczby, i ryzyka, które mogą je zmienić.'
+  'What changed since the previous round and why.': 'Co się zmieniło od poprzedniej rundy i dlaczego.'
+  'Questions that block the decision, one row each.': 'Pytania, które blokują decyzję, po jednym w wierszu.'

@@ -13,7 +13,7 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 - A default answer never replaces an unknown business fact or number. Write "no data" and add an open question.
 - Reuse existing IDs. New IDs continue the highest number found anywhere in `knowledge/` (three digits).
   Prefixes: `TERM`, `RULE`, `PROC`, `ROLE`, `ADR`, `PRI`, `SYS`, `SRC`, `DISC`, `Q`, `A`, `INT`, `STK`, `US`,
-  `AC`, `REQ`, `NFR`, `PROB`, `GOAL`, `OUT`, `THM`, `GAP`, `SES`, `FEA`, `FLAG`.
+  `AC`, `REQ`, `NFR`, `PROB`, `GOAL`, `OUT`, `THM`, `GAP`, `SES`, `FEA`, `FLAG`, `LQ`, `LA`.
 - Create artifacts only with `scripts/analysis_new.py`; it never overwrites a file and lists the new file in
   `knowledge/index.md`.
 - Record a disagreement between sources as a `DISC-` row in `knowledge/domain.md`; do not pick a side.
@@ -27,6 +27,11 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 - A reference review (`knowledge/analysis/references/`) describes somebody else's product. Take from it only
   the features whose decision is `want` or `change`, cite the `FEA-` as the source of the row, and never use
   the review's reference sources directly.
+- A lawyer's answer `LA-NNN` (`knowledge/analysis/legal/`) with the outcome `clear` or `conditional` is a source of
+  a rule; an oral one is cited as `LA-NNN (oral)`. A number in such a rule needs the quote of the answer row:
+  `LA-003 "…"`, oral `LA-003 (oral) "…"`.
+- The text of an act (an `S-` source of kind `law`) is not by itself a source of a requirement or a rule: a provision
+  is a hypothesis until a lawyer or the owner has spoken.
 
 ## Source references
 

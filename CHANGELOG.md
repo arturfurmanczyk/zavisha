@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.26.0]
+
+Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.0, `diagram` to 0.9.10, `prototype` to 0.4.2 and `estimate` to 0.1.1, because they vendor the changed core. `review` (100%) and `answer` (92%) were evaluated in series legal-0.1.0-2026-12-24d and attested. **`brief` did not meet the bar (25%, 3 critical failures) and is not attested:** it may add to a brief a source or a role nobody gave, mostly in the "Described as" column. Read the whole brief before you send it.
+
+### Added
+
+- `/legal:review`: law flags of an idea, change or material become neutral questions `LQ-NNN` in `knowledge/analysis/legal/<slug>.md`, with one article quoted from an official source (Sejm ELI, EU Publications Office) as a hypothesis, or the note that none was found.
+- `/legal:brief`: a brief for a lawyer written without the names the user lists, checked for them and for similar words, exported to Word in `exports/legal/` after approval; sending stays with the user.
+- `/legal:answer`: the lawyer's answer `LA-NNN`, the rule that follows from it and then the decision on each flag.
+- Script `law.py` (`find`, `show`, `read`, `cite`, `recheck`) and sources of kind `law`.
+- Gate checks of the case and the brief, including no verdict words such as "compliant" and no quote that differs from its source.
+- Settings `legal.extra_areas` and `legal.provision_max_age_days`; `exports/legal/` in the ignore block of new and upgraded projects.
+
+### Changed
+
+- A lawyer's clear or conditional answer is a source of a rule; the text of an act alone is not a source of a requirement or a rule.
+- With an open `law` flag a skill may propose `/legal:review`, when the plugin is installed.
+
 ## [1.25.0]
 
 Cost estimates. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.25.0, `diagram` to 0.9.9 and `prototype` to 0.4.1, because every plugin carries the changed core. The new `estimate` plugin starts at 0.1.0. Existing projects run `/zavisha:upgrade` once before they store rates, so that `.zavisha/estimate/` and `exports/estimates/` are ignored by git. The three skills were evaluated in series v0100-estimate; `effort` and `revise` met the bar only after three grading conditions were corrected and the same stored answers were graded again (series v0100-estimate-regrade: `cost-case` 100%, `effort` 94%, `revise` 100%, no critical failure). The owner attested them for `estimate` 0.1.0. They have not been tried in a full conversation on a real project yet.
@@ -63,6 +81,7 @@ Prototype debrief (phase 4 of the prototype plugin). The zavisha, analyst, archi
 ### Fixed
 
 - `/prototype:build` could not create its change record: `proto.py new` stopped with a missing `jsonschema` package when started with `uv run --script`. The script now declares the package.
+
 
 ## [1.21.1]
 

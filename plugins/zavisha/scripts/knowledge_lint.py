@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6"]
+# dependencies = ["pyyaml>=6", "jsonschema>=4"]
 # ///
 """Lint the knowledge base: uv run --script knowledge_lint.py [--root PATH]
 
