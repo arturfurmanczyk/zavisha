@@ -70,16 +70,19 @@ With `{"audience": "internal"}` or `{"audience": "external"}`:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/legal.py" brief-new --slug <slug> --data <file.json>
 ```
 
-The script fills the facts, questions, options and unchecked areas. Write the rest: `summary`, `what-we-build`,
+The script fills the facts, questions, options and unchecked areas. In `facts` it also writes `Described as`, which the
+Word file shows instead of the internal ids, from the recorded source of the fact: its kind and the day it was added to
+the project. Do not write, change or propose a value for that column, in the file or in your reply; never add a role, a
+page or a document name to it. A `-` means the project records no source for the fact: leave it, or, when the user says
+in their own words where the fact comes from, write exactly those words. Write the rest: `summary`, `what-we-build`,
 `data-and-parties` (kinds of data, never values; roles), `assumptions`, `decision` (the date as YYYY-MM-DD and the
-role), `attachments`, and the `Described as` column of `facts` (for example "a conversation with the sales
-department, 12 January"), which the Word file shows instead of the internal ids. Keep the opening disclaimer, do not
+role) and `attachments`. Keep the opening disclaimer, do not
 change the `Provision` and `Quote` columns, and stay within 900 words. A sent brief is not changed.
 
 Write only facts that come from the case and the user. A purpose, a feature, a data field, an obligation or a
 consequence that nobody gave is "no data" or left out, never a typical one, also not as an assumption. Writing the draft
 at once does not allow filling its gaps. Add no channel or contact field nobody gave (sending a newsletter does not say
-email), and in `Described as` name no role or source the user did not give.
+email).
 
 When a draft exists and the case changed since (a new question, a provision changed or rejected), rebuild it with
 `{"audience": "...", "rebuild": "yes"}`: facts, questions, options and unchecked areas are written again, your text and
@@ -129,8 +132,10 @@ for the user, and never reuse a code: after any change the export lists the plac
 brief or record it with `brief-decide`.
 
 When the export refuses, tell the user which word stopped it, where it stands and the ways out as printed, and ask
-which one; never choose "keep" yourself. After writing the file, tell the user the `legal.limits` line in plain words:
-check the provisions again right before sending; provisions whose start depends on a decision or an announcement are
+which one; never choose "keep" yourself. After writing the file, tell the user the `legal.limits` lines in plain words:
+read the whole file, because the sections you wrote may hold a role, a source or a fact nobody gave (name the sections),
+and check every `Described as` cell that does not come from a recorded source; check the provisions again right before
+sending; provisions whose start depends on a decision or an announcement are
 not shown; an EU amendment missing from the consolidated text may go unmentioned, and so does a directive that has to
 be transposed only later.
 

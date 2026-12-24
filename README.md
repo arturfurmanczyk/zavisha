@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.26.1 (fixes of cost estimates)
+## Status: 1.26.2 (legal questions for a lawyer)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.26.2 fixes the "Described as" column of `/legal:brief`, which the script now fills from the recorded sources. It also warns at the Word export about what to check, and `legal` is now installed on request (`legal` 0.1.2). `brief` still does not meet the evaluation bar (42%).
 
 Version 1.26.1 fixes the `estimate` plugin (0.1.2) after its first trial on a real project, from the hours to the Word and Excel files of a third round: the hours are shown in the conversation before you confirm them, amounts are asked about before the approval, and the exported files use the content language throughout. The changed skills were evaluated again (`cost-case` 92%, `effort` 92%, `revise` 100%, series v0101-cost-case, v0101-estimate and v0101-revise-regrade). `diagram` (0.9.11), `prototype` (0.4.3) and `legal` (0.1.1) move only because they vendor the changed core.
 
@@ -30,16 +32,17 @@ Version 1.19.0 (`diagram` 0.9.3, `prototype` 0.1.17) lets `/analyst:source-impor
 You need Claude Code, git, Python 3.11+ as `python` on PATH (the hooks run on it; on Windows take the signed installer from python.org) and [uv](https://docs.astral.sh/uv/) (Zavisha's scripts run on it). On Windows: `winget install astral-sh.uv`. On Windows, also turn off the python "App execution alias", which only opens the Microsoft Store. If uv or Python is missing, the plugins still install, but Zavisha's scripts or guards cannot start. `/zavisha:init` and `/zavisha:doctor` check both before their first command, say what is missing and why, and install uv only after your click (Python is a link: its installer runs outside the chat). The session-start warning itself runs on `python`, so without Python it cannot appear: on a new machine, start with `/zavisha:doctor`. Problems: see [Troubleshooting](#troubleshooting).
 
 1. **Add the plugins.** Open a Claude Code session in your project's folder and type:
-   > Add the marketplace `arturfurmanczyk/zavisha` and install the plugins zavisha, analyst, architect, privacy, publish, prototype, estimate and legal in this project (scope local). Add `diagram` to the list if you want diagrams.
+   > Add the marketplace `arturfurmanczyk/zavisha` and install the plugins zavisha, analyst, architect, privacy, publish, prototype and estimate in this project (scope local). Add `diagram` to the list if you want diagrams.
 
    Or in a terminal, in the project's folder:
    ```powershell
    claude plugin marketplace add arturfurmanczyk/zavisha
    ```
    ```powershell
-   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate','legal') { claude plugin install "$p@zavisha" --scope local }
+   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate') { claude plugin install "$p@zavisha" --scope local }
    ```
    Diagrams are optional: add `claude plugin install diagram@zavisha --scope local` (then `/diagram:setup` turns on PNG and SVG pictures). The install script below installs `diagram` with the other plugins.
+   The `legal` plugin (questions for a lawyer) is not part of the quick install; add it when you need it: `claude plugin install legal@zavisha --scope local`.
    Without `--scope local` the plugins are installed for all your projects; they still act only in projects initialised with `/zavisha:init`. The `prototype` plugin is meant to be installed per project (`--scope local` or `--scope project`) so that its commands appear only where you show prototypes to clients.
 2. **Start a new session** in the same folder, so Claude Code loads the plugins (if `/zavisha:…` does not show up after typing `/`, restart the app).
 3. **Run `/zavisha:doctor`** to see what is missing, then **`/zavisha:init`** to set up the project. In a shared repository `/zavisha:init` asks whether the whole team should get Zavisha; on yes, Claude Code offers the plugins to everyone who opens the repository, so they skip step 1.
@@ -56,7 +59,7 @@ pwsh -File scripts/install.ps1
 
 If PowerShell's execution policy blocks the script, run it this way (as above with `pwsh -File`) or use `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-The script installs all nine plugins, `diagram`, `prototype`, `estimate` and `legal` included; run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
+The script installs eight plugins, `diagram`, `prototype` and `estimate` included, but not `legal` (add it with `claude plugin install legal@zavisha`); run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
 
 ### Install scopes
 
@@ -224,7 +227,7 @@ The click is enforced by the guard of the `zavisha` plugin; with only `analyst` 
 
 ## Legal questions
 
-The optional `legal` plugin carries a question from the project to a lawyer and the answer back. **It gives no legal opinion** ("nie wydaje opinii prawnych"): the analyst flags a risk and a lawyer judges it. It needs `zavisha` (click guard and approval) and `analyst` (import of an opinion, rules and requirements).
+The optional `legal` plugin carries a question from the project to a lawyer and the answer back. **It gives no legal opinion** ("nie wydaje opinii prawnych"): the analyst flags a risk and a lawyer judges it. It needs `zavisha` (click guard and approval) and `analyst` (import of an opinion, rules and requirements). It is installed on request: `claude plugin install legal@zavisha --scope local`.
 
 1. `/legal:review` reads the idea, change or material, records `law` flags, turns each into a neutral question `LQ-NNN` in `knowledge/analysis/legal/<slug>.md` and quotes one article from an official source (the Polish ELI service of the Sejm, or the EU Publications Office) as a hypothesis. Without a download no provision is named.
 2. `/legal:brief` writes a brief of 1-2 pages, asks you which names must not reach the reader, writes without them, and after your approval exports it to Word in `exports/legal/` (ignored by git). You send it; Zavisha never sends anything.
@@ -236,7 +239,7 @@ What Zavisha does not detect or do:
 
 - It does not decide whether anything is allowed, and it does not know which acts apply to you. An area with no question was looked at in the material given, nothing more; unread material and unchecked areas are listed as such.
 - The list of acts per area is a starting point, not a complete one. Judgments, guidance of authorities and contracts are not searched.
-- `/legal:brief` has not passed evaluation: it may add a source or a role nobody gave. Read the whole brief before you send it.
+- `/legal:brief` has not passed evaluation: the text it writes may hold a source or a role nobody gave ("Described as" of the facts table comes from the recorded sources). Read the whole brief before you send it.
 - A change of an act is seen only when `/legal:review` or `/legal:brief` checks it again.
 - Check the provisions again right before you send a brief: the Word file shows what was true when they were quoted. A provision whose start depends on a decision or an announcement is not flagged; a warning about an EU amendment may be needless (the date of entry into force counts, not the date of application).
 - An EU amendment already in force but missing from the consolidated text is not always warned about, and a directive whose transposition date is still ahead is quoted without a warning.

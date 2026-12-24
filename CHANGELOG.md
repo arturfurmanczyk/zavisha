@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.26.2]
+
+A fix of `/legal:brief`. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.2, `diagram` to 0.9.12, `prototype` to 0.4.4, `estimate` to 0.1.3 and `legal` to 0.1.2, because they vendor the changed core. `brief` was evaluated again (series legal-0.1.1-2026-12-24): 42% against a bar of 80% (25% before), 2 critical failures in one run, so it is **still not attested**. It no longer invented the source of a fact in any graded run, but the text it writes itself may still hold a role or a data field nobody gave: read the whole brief before you send it.
+
+### Fixed
+
+- `/legal:brief` wrote the "Described as" column of the facts table itself and could add a role, a source or a page nobody gave. The script now fills it from the recorded source of the fact (its kind and the day it was added to the project) and writes `-` when no source is recorded; the skill writes there only the user's own words.
+
+### Changed
+
+- The Word export of a brief now says that the text Zavisha wrote itself may hold a role or a source nobody gave, and where to check it.
+- `legal` is no longer part of the quick install (`scripts/install.ps1` and the README commands). Add it with `claude plugin install legal@zavisha`. `scripts/update.ps1` still updates it for whoever has it and does not install it.
+
 ## [1.26.1]
 
 Fixes of the `estimate` plugin after its first trial on a real project. `estimate` moves to 0.1.2. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.1, `diagram` to 0.9.11, `prototype` to 0.4.3 and `legal` to 0.1.1, because they vendor the changed core. The texts of `/estimate:effort`, `/estimate:cost-case` and `/estimate:revise` changed. Evaluation: `effort` 92% (series v0101-estimate), `cost-case` 92% (v0101-cost-case), `revise` 100% (v0101-revise-regrade), no critical failure; two grading conditions of `revise` were narrowed after false alarms.

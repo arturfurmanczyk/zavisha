@@ -215,3 +215,47 @@ def test_long_brief_and_missing_deadline_only_warn(tmp_path):
     assert warnings() == []
     write(path, "assumptions", "more")
     assert len(warnings()) == 1
+
+
+def facts(path):
+    section = path.read_text(encoding="utf-8").split("<!-- section: facts -->")[1].split("<!-- section:")[0]
+    return [line.strip().strip("|").split("|")[-1].strip() for line in section.splitlines()
+            if line.startswith("| FLAG-")]
+
+
+def flag_question(root, source):
+    fid, _ = flags.add(root, "law", f"fact from {source}", source, "test", [], NOW)
+    ok(root, "question", {"flag": fid, "question": "may we?", "needed_by": "later", "asks_about": "collection"})
+
+
+def test_described_as_comes_from_the_recorded_sources(tmp_path):
+    project(tmp_path)
+    manifest = tmp_path / "sources" / "manifest.yml"
+    manifest.write_text(manifest.read_text(encoding="utf-8")
+                        + "- id: S-002\n  kind: docx\n  date: '2026-01-12'\n  original_name: Jan Kowalski.docx\n"
+                        + "- id: S-003\n  kind: audio\n", encoding="utf-8")
+    flag_question(tmp_path, 'S-002#page-1 "we send it"')
+    flag_question(tmp_path, "INT-001@00:01:02 and S-003")
+    flag_question(tmp_path, "S-099")  # not in the manifest: nothing is known about it
+    path = make(tmp_path)
+    assert facts(path) == ["-",  # "note" is free text
+                           "a document added to the project on 2026-01-12", "an interview; a recording", "-"]
+
+
+def test_described_as_is_in_the_content_language(tmp_path):
+    project(tmp_path)
+    (tmp_path / ".zavisha").mkdir(exist_ok=True)
+    (tmp_path / ".zavisha" / "config.yml").write_text("language: pl\n", encoding="utf-8")
+    flag_question(tmp_path, "INT-001")
+    assert facts(make(tmp_path))[-1] == "wywiad"
+
+
+def test_rebuild_rewrites_described_as_and_keeps_words_only_where_no_source_is_recorded(tmp_path):
+    project(tmp_path)
+    flag_question(tmp_path, "INT-001")
+    path = make(tmp_path)
+    text = path.read_text(encoding="utf-8").replace("| an interview |", "| a call with the sales department |")
+    text = text.replace("| note | - |", "| note | the user's own words |")
+    path.write_bytes(text.encode("utf-8"))
+    legal_brief.create(tmp_path, SLUG, "internal", NOW, rebuild=True)
+    assert facts(path) == ["the user's own words", "an interview"]
