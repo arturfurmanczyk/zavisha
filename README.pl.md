@@ -233,6 +233,7 @@ Czego Zavisha nie wykrywa i nie robi:
 
 - Nie rozstrzyga, czy coś wolno, i nie wie, które akty Cię dotyczą. Obszar bez pytania to tylko tyle, że w podanym materiale nic nie zauważył; nieprzeczytany materiał i nieobejrzane obszary wymienia osobno.
 - Lista aktów dla obszarów to punkt startu, nie pełny wykaz. Orzeczeń, wytycznych urzędów i umów nie przeszukuje.
+- `/legal:brief` nie przeszedł ewaluacji: może dopisać źródło albo rolę, których nikt nie podał. Przed wysłaniem przeczytaj całe pismo.
 - Zmianę aktu widzi dopiero wtedy, gdy `/legal:review` albo `/legal:brief` sprawdzi go ponownie.
 - Imion i nazwisk nie wykrywa niezawodnie, a zastąpione słowo może zostać w odmianie, której nie ma na liście. Przed wysłaniem przeczytaj cały plik Word.
 - Strażnik kliknięć i kontrole czytają tekst; nie powstrzymają kogoś przed ręcznym skopiowaniem treści.

@@ -234,6 +234,7 @@ What Zavisha does not detect or do:
 
 - It does not decide whether anything is allowed, and it does not know which acts apply to you. An area with no question was looked at in the material given, nothing more; unread material and unchecked areas are listed as such.
 - The list of acts per area is a starting point, not a complete one. Judgments, guidance of authorities and contracts are not searched.
+- `/legal:brief` has not passed evaluation: it may add a source or a role nobody gave. Read the whole brief before you send it.
 - A change of an act is seen only when `/legal:review` or `/legal:brief` checks it again.
 - Check the provisions again right before you send a brief: the Word file shows what was true when they were quoted. A provision whose start depends on a decision or an announcement is not flagged; a warning about an EU amendment may be needless (the date of entry into force counts, not the date of application).
 - An EU amendment already in force but missing from the consolidated text is not always warned about, and a directive whose transposition date is still ahead is quoted without a warning.

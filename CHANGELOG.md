@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.26.0]
 
-Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.0, `diagram` to 0.9.10, `prototype` to 0.4.2 and `estimate` to 0.1.1, because they vendor the changed core. The new skills have not been evaluated or attested yet.
+Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.0, `diagram` to 0.9.10, `prototype` to 0.4.2 and `estimate` to 0.1.1, because they vendor the changed core. `review` (100%) and `answer` (92%) were evaluated in series legal-0.1.0-2026-12-24d and attested. **`brief` did not meet the bar (25%, 3 critical failures) and is not attested:** it may add to a brief a source or a role nobody gave, mostly in the "Described as" column. Read the whole brief before you send it.
 
 ### Added
 
