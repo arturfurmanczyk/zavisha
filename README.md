@@ -6,7 +6,7 @@ A spec-driven development workshop for Claude Code: analysis, specification, gat
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Version 1.24.0 (`prototype` 0.4.0) adds `/prototype:brand`: it reads colours, fonts and shapes from the client's page or files into `prototype/brand/`, and `/prototype:build` uses them. The new and changed skill texts were not evaluated with a model yet.
+Version 1.24.0 (`prototype` 0.4.0) adds `/prototype:brand`: it reads colours, fonts and shapes from the client's page or files into `prototype/brand/`, and `/prototype:build` uses them. Evaluated: `brand` and `build` 92%, `guide` 83% (series v1240-prototype and v1240-prototype-r2).
 
 Version 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) lets `/prototype:share` publish a prototype behind a password on the user's own Cloudflare Pages account, check that nothing opens without the password, record the deployment and take it down. It was tested with a stand-in for Cloudflare, not with a real account; `share` was evaluated in series v1230-share-r3 (94%). `diagram` moves only because it vendors the changed core.
 

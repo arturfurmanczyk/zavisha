@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.24.0]
 
-Prototype in the client's look (phase 2 of the prototype plugin). `prototype` moves to 0.4.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.24.0 and only follow the version; `diagram` stays at 0.9.8. The new skill `brand` and the changed texts of `build` and `guide` were not evaluated with a model in this version, and their attestations wait for that evaluation.
+Prototype in the client's look (phase 2 of the prototype plugin). `prototype` moves to 0.4.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.24.0 and only follow the version; `diagram` stays at 0.9.8. Evaluation: `build` (92%) and `guide` (83%, both series v1240-prototype) and `brand` (92%, series v1240-prototype-r2) meet the release bar with no critical failure. In the first series `brand` (75%) answered a missing source with a long list of options; now it asks one short question. The attestations wait for the owner.
 
 ### Added
 
