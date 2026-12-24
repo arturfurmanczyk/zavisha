@@ -2,11 +2,17 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.22.0 (kosztorys / wycena)
+## Status: 1.25.0 (kosztorys / wycena)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 1.22.0 dodaje plugin `estimate` 0.1.0: `/estimate:effort` szacuje godziny według ról, `/estimate:cost-case` pisze wewnętrzny dokument decyzyjny i eksportuje pliki Word i Excel, a `/estimate:revise` otwiera nową rundę po uwagach. Istniejące projekty uruchamiają `/zavisha:upgrade` raz, zanim zapiszą stawki. Trzy nowe skille nie są jeszcze poświadczone. `diagram` (0.9.7) i `prototype` (0.1.21) zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
+Wersja 1.25.0 dodaje plugin `estimate` 0.1.0: `/estimate:effort` szacuje godziny według ról, `/estimate:cost-case` pisze wewnętrzny dokument decyzyjny i eksportuje pliki Word i Excel, a `/estimate:revise` otwiera nową rundę po uwagach. Istniejące projekty uruchamiają `/zavisha:upgrade` raz, zanim zapiszą stawki. Skille oceniono (`cost-case` 100%, `effort` 94%, `revise` 100%, seria v0100-estimate-regrade; `effort` i `revise` po poprawieniu trzech warunków oceny, na tych samych odpowiedziach), ale nie wypróbowano ich jeszcze na prawdziwym projekcie. `diagram` (0.9.9) i `prototype` (0.4.1) zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
+
+Wersja 1.24.0 (`prototype` 0.4.0) dodaje `/prototype:brand`: odczytuje kolory, czcionki i kształty ze strony lub plików klienta do `prototype/brand/`, a `/prototype:build` ich używa. Ocenione: `brand` i `build` 92%, `guide` 83% (serie v1240-prototype i v1240-prototype-r2).
+
+Wersja 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) pozwala `/prototype:share` opublikować prototyp za hasłem na własnym koncie Cloudflare Pages użytkownika, sprawdzić, że nic nie otwiera się bez hasła, zapisać wdrożenie i je zdjąć. Sprawdzono to z atrapą Cloudflare, a nie na prawdziwym koncie; `share` oceniono w serii v1230-share-r3 (94%). `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
+
+Wersja 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) dodaje `/prototype:debrief`: notatki z pokazu prototypu zamieniają się w ustalenia z cytatami i zdjęciami ekranów, sprawdzone skryptem i przekazane skillom analityka. `debrief` oceniono w serii v1240-prototype-r2 (100%). `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
 
 Wersja 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) dodaje sygnały konsekwencji i `/zavisha:flags`; opis jest niżej w części „Sygnały konsekwencji”. `diagram` i `prototype` zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
@@ -86,9 +92,11 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Przygotować Zavisha w projekcie | `/zavisha:init` |
 | Przyjąć zmianę i wybrać sposób pracy | `/zavisha:start` |
 | Sprawdzić ryzykowny pomysł jednorazowym prototypem | `/zavisha:prototype` |
+| Odczytać wygląd klienta z jego strony lub plików do prototypu | `/prototype:brand` |
 | Naszkicować ekran dla klienta jako makietę niskiej wierności | `/prototype:mockup` |
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
-| Pokazać prototyp w demo na tym komputerze | `/prototype:share` |
+| Pokazać prototyp w demo na tym komputerze albo opublikować go za hasłem i zdjąć | `/prototype:share` |
+| Zamienić notatki z demo w ustalenia z cytatami dla skilli analityka | `/prototype:debrief` |
 | Oszacować pracochłonność jako pozycje prac z godzinami według ról, potwierdzonymi przez osobę | `/estimate:effort` |
 | Napisać wewnętrzny dokument decyzyjny (uzasadnienie kosztów) i wyeksportować go do Worda i Excela | `/estimate:cost-case` |
 | Zapisać uwagi do wyceny i otworzyć nową rundę z wyliczoną różnicą | `/estimate:revise` |

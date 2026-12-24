@@ -101,6 +101,7 @@ def no_real_effects(monkeypatch):
     monkeypatch.setattr(doctor, "whisper_engine_status", lambda: "ok")
     monkeypatch.setattr(doctor, "SubprocessNer", NerOk)
     monkeypatch.setattr(doctor, "find_renderer", lambda pictures, **kw: None)  # never probe the real machine
+    monkeypatch.setattr(doctor, "find_browsers", lambda **kw: [])
 
 
 def write_config(root: Path, data: dict) -> None:
@@ -367,6 +368,28 @@ def test_doctor_pictures_states(tmp_path, monkeypatch):
     assert row.status is CheckStatus.UNVERIFIED and "run /diagram:setup" in row.message
     ids = [i for i, _ in doctor.CHECKS]
     assert ids.index("doctor.diagram.pictures") == ids.index("doctor.media.whisper") + 1
+
+
+def test_doctor_prototype_rows_are_information_only(tmp_path, monkeypatch):
+    ids = ("doctor.prototype.browser", "doctor.prototype.analyst", "doctor.prototype.publishing",
+           "doctor.prototype.published")
+    monkeypatch.setattr(doctor, "find_browsers", lambda **kw: [])
+    for run in (FakeRun(), FakeRun(plugins="  prototype@zavisha\n    Version: 0.2.0")):
+        results = go(tmp_path, run=run, present=ALL - {"npx"})
+        assert [by_id(results, i).status for i in ids] == [CheckStatus.SKIPPED] * 4
+    monkeypatch.setattr(doctor, "find_browsers", lambda **kw: [Path("/x/chrome")])
+    both = FakeRun(plugins="  prototype@zavisha\n    Version: 0.2.0\n  analyst@zavisha\n    Version: 1.0.0")
+    record = tmp_path / "prototype" / "deployments.yml"
+    record.parent.mkdir()
+    record.write_text(yaml.safe_dump({"projects": [
+        {"project": "a", "state": "live", "url": "https://a.pages.dev"}, {"project": "b", "state": "taken-down"}]}),
+        encoding="utf-8")
+    results = go(tmp_path, run=both)
+    assert [by_id(results, i).status for i in ids] == [CheckStatus.PASSED] * 4
+    message = by_id(results, ids[3]).message
+    assert "https://a.pages.dev" in message and "b (" not in message
+    record.write_text("projects: [", encoding="utf-8")
+    assert by_id(go(tmp_path, run=both), ids[3]).status is CheckStatus.SKIPPED
 
 
 def test_doctor_reports_sections(tmp_path, monkeypatch):

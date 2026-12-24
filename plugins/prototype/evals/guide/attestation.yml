@@ -1,13 +1,13 @@
 skill: guide
 plugin: prototype
-version: 0.1.13
-skill_sha256: 663a9bbdaf589190f297b18f8683ef84ed92ee65493dc27e9b6a91d6bea392af
+version: 0.4.0
+skill_sha256: 847ceb6ea9766e12d95a79eee76e8fa465ecf3d781c318d58f3aa5de09b2b47d
 report:
-  series: v0150-prototype-r2
-  sha256: dde41bc4f1f28eb41423ca1c36062e1f9896e84abe15e75174879fe5407e72c0
-  git_commit: b2eb92ba133171593c2d3e8c00c9b8a77d92dab2
-pass_with: 0.9333333333333333
-pass_without: 0.2
+  series: v1240-prototype
+  sha256: 91cb8ed94e6d3bc645db8ba6a58627610df02578459675619d5df2121ce384ef
+  git_commit: 33119650795e100d2532a70a9071132b2188933c
+pass_with: 0.8333333333333334
+pass_without: 0.16666666666666666
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-16T18:44:30+00:00'
+decided_at: '2026-12-24T05:41:49+00:00'

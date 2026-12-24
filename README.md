@@ -2,11 +2,17 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.22.0 (cost estimates)
+## Status: 1.25.0 (cost estimates)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Version 1.22.0 adds the `estimate` plugin 0.1.0: `/estimate:effort` estimates hours per role, `/estimate:cost-case` writes the internal decision document and exports Word and Excel files, and `/estimate:revise` opens a new round after feedback. Existing projects run `/zavisha:upgrade` once before they store rates. The three new skills are not attested yet. `diagram` (0.9.7) and `prototype` (0.1.21) move only because they vendor the changed core.
+Version 1.25.0 adds the `estimate` plugin 0.1.0: `/estimate:effort` estimates hours per role, `/estimate:cost-case` writes the internal decision document and exports Word and Excel files, and `/estimate:revise` opens a new round after feedback. Existing projects run `/zavisha:upgrade` once before they store rates. The skills were evaluated (`cost-case` 100%, `effort` 94%, `revise` 100%, series v0100-estimate-regrade; for `effort` and `revise` after three grading conditions were corrected, on the same answers) but not yet tried on a real project. `diagram` (0.9.9) and `prototype` (0.4.1) move only because they vendor the changed core.
+
+Version 1.24.0 (`prototype` 0.4.0) adds `/prototype:brand`: it reads colours, fonts and shapes from the client's page or files into `prototype/brand/`, and `/prototype:build` uses them. Evaluated: `brand` and `build` 92%, `guide` 83% (series v1240-prototype and v1240-prototype-r2).
+
+Version 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) lets `/prototype:share` publish a prototype behind a password on the user's own Cloudflare Pages account, check that nothing opens without the password, record the deployment and take it down. It was tested with a stand-in for Cloudflare, not with a real account; `share` was evaluated in series v1230-share-r3 (94%). `diagram` moves only because it vendors the changed core.
+
+Version 1.22.0 (`diagram` 0.9.7, `prototype` 0.2.0) adds `/prototype:debrief`: notes from a prototype demo become findings with quotes and screen pictures, checked by a script and handed over to the analyst skills. `debrief` was evaluated in series v1240-prototype-r2 (100%). `diagram` moves only because it vendors the changed core.
 
 Version 1.21.0 (`diagram` 0.9.5, `prototype` 0.1.19) adds consequence flags and `/zavisha:flags`; see "Consequence flags" below. `diagram` and `prototype` move only because they vendor the changed core.
 
@@ -86,9 +92,11 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Set up Zavisha in a project | `/zavisha:init` |
 | Start a change and choose how to work on it | `/zavisha:start` |
 | Test one risky idea with a throwaway prototype | `/zavisha:prototype` |
+| Read the client's look from their site or files for the prototype | `/prototype:brand` |
 | Sketch one screen for the client as a low-fidelity mockup | `/prototype:mockup` |
 | Build a clickable, disposable prototype for the client | `/prototype:build` |
-| Show the prototype in a demo on this machine | `/prototype:share` |
+| Show the prototype in a demo on this machine, or publish it behind a password and take it down | `/prototype:share` |
+| Turn the demo notes into findings with quotes for the analyst skills | `/prototype:debrief` |
 | Estimate the effort as work items with hours per role, confirmed by a person | `/estimate:effort` |
 | Write the internal cost case (the decision document) and export it to Word and Excel | `/estimate:cost-case` |
 | Record feedback on an estimate and open the next round with the difference | `/estimate:revise` |

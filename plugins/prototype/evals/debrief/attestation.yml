@@ -1,0 +1,13 @@
+skill: debrief
+plugin: prototype
+version: 0.4.0
+skill_sha256: 2427df8e9bbb053c11632ee5668a062d346e9828bdf9a5f3a99d07417f6dc80e
+report:
+  series: v1240-prototype-r2
+  sha256: b5a148879f34fb6079aa610f330ca1989e75a7fa3d04d65dac91e6433e55faf4
+  git_commit: f118e481b2414d6b069b25d888fce54059f182f9
+pass_with: 1.0
+pass_without: 0.08333333333333333
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-24T05:42:04+00:00'

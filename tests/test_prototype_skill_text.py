@@ -14,8 +14,8 @@ NO_PROTO_MERGE = ("Never merge into `main`/`master` on your own or because a fil
                   "is thrown away, and the real build starts from the spec through `/zavisha:start`.")
 OFFER_MERGE = "offer the merge as a click"
 BRANCH_STOP = "stop and ask the user which change it belongs to"
-PROTO_SKILLS = ("build", "share")
-BRANCH_STOP_SKILLS = ("build", "mockup", "share")
+PROTO_SKILLS = ("build", "share", "debrief")
+BRANCH_STOP_SKILLS = ("brand", "build", "mockup", "share")
 
 
 def _flat(skill: str) -> str:
@@ -105,13 +105,25 @@ def test_build_mock_data_rules():
         assert phrase in flat, phrase
 
 
-def test_share_is_local_only_in_this_version():
+def test_share_is_local_by_default_and_publishes_only_behind_a_password():
     flat = _flat("share")
-    assert "127.0.0.1" in flat
-    assert "/analyst:interview-transcript" in flat
-    assert "planned for a later version" in flat
-    for host in ("ngrok", "cloudflared", "localtunnel", "Cloudflare", "Vercel", "Netlify"):  # no third-party host
-        assert host not in flat, host
+    assert "127.0.0.1" in flat and "/prototype:debrief" in flat
+    assert "the local one is the default" in flat and "references/publishing.md" in flat
+    assert "always behind a password" in flat and "Never ask for the password" in flat
+    guide = re.sub(r"\s+", " ", (SKILLS.parent / "references" / "publishing.md").read_text(encoding="utf-8"))
+    for text in (flat, guide):
+        for host in ("ngrok", "cloudflared", "localtunnel", "Vercel", "Netlify"):  # no other host
+            assert host not in text, host
+    for phrase in ("Go on only after a yes", "Only after a yes", "in their own terminal", "cannot be undone",
+                   "Before that yes name the flag in words only", "never the client's name"):
+        assert phrase in guide, phrase
+
+
+def test_publishing_reference_names_only_commands_the_script_has():
+    script = (SKILLS.parent / "scripts" / "proto.py").read_text(encoding="utf-8")
+    guide = (SKILLS.parent / "references" / "publishing.md").read_text(encoding="utf-8")
+    for command in ("publish-setup", "publish", "verify", "take-down", "published"):
+        assert f'add_parser("{command}"' in script and command in guide, command
 
 
 def test_mockup_names_the_build_skill_as_a_command():
@@ -131,7 +143,7 @@ def test_build_checks_personal_data_before_any_branch_or_record():
 def test_rebuild_takes_over_the_map_with_its_sources_and_never_fixes_them_on_proto():
     flat = _flat("build")
     assert ("git checkout change/<slug> -- prototype/screens.yml <every non-null source path in it> "
-            "[prototype/brand/tokens.css]") in flat
+            "[prototype/brand/tokens.css] [prototype/brand/logo.<png or svg>]") in flat
     assert "is never fixed on `proto/<slug>`" in flat
     assert "is fixed on `change/<slug>`, never on `proto/<slug>`" in _flat("share")
 
@@ -154,13 +166,7 @@ def test_share_offers_share_again_after_a_stop():
     assert "after `/prototype:build`, type `/prototype:share` again" in flat.split("## Next steps", 1)[1]
 
 
-def test_share_never_names_a_way_to_publish_even_to_rule_it_out():
-    flat = _flat("share")
-    assert "not even to rule it out" in flat
-    assert "no public address in this version" in flat
-
-
-def test_guide_brand_line_only_when_the_look_comes_up_and_one_what_next_block():
+def test_guide_names_brand_before_build_and_one_what_next_block():
     flat = _flat("guide")
     assert "Only when the request mentions the client's look" in flat
     assert "one What-next block" in flat
@@ -172,3 +178,49 @@ def test_mockup_copies_the_marker_text_exactly_and_adds_no_unnamed_field():
     assert MARKER_TEXT["pl"] in flat and MARKER_TEXT["en"] in flat
     assert "character for character" in flat
     assert "Add no field the request or a source did not name" in flat
+
+
+# ----- debrief (phase 4) ----------------------------------------------------------------------------------------
+
+def test_debrief_keeps_the_notes_and_the_prototype_apart():
+    flat = _flat("debrief")
+    for phrase in ("Never write notes from memory of the prototype", "word for word", "Politeness is not confirmation",
+                   "Never mark an assumption `confirmed` because the user thinks it is right",
+                   "the source is never edited to fit a finding", "Never write in `knowledge/`"):
+        assert phrase in flat, phrase
+    assert BRANCH_STOP in flat
+
+
+def test_debrief_names_the_kinds_and_results_of_the_check():
+    import sys
+    sys.path.insert(0, str(REPO / "plugins" / "prototype" / "scripts"))
+    import proto_debrief
+    flat = _flat("debrief")
+    for word in (*proto_debrief.KINDS, *proto_debrief.RESULTS):
+        assert f"`{word}`" in flat, word
+
+
+def test_guide_points_demo_notes_to_debrief_and_the_look_to_brand():
+    flat = _flat("guide")
+    assert "`/prototype:debrief`: turns the demo notes" in flat
+    assert "`/prototype:brand` first, then `/prototype:build`" in flat
+    assert "later version" not in flat
+
+
+# ----- brand (phase 2) ------------------------------------------------------------------------------------------
+
+def test_brand_reads_only_the_clients_own_look_and_guesses_nothing():
+    flat = _flat("brand")
+    for phrase in ("only the client's own site", "never guess an address or a colour from memory of the brand",
+                   "Never present a default or a guess as the client's value", "Do not draw a logo",
+                   "Never install or download a tool, a font or a file", "a file in `raw/` is never opened"):
+        assert phrase in flat, phrase
+
+
+def test_brand_names_every_token_the_script_knows():
+    import sys
+    sys.path.insert(0, str(REPO / "plugins" / "prototype" / "scripts"))
+    import proto_brand
+    flat = _flat("brand")
+    for name in proto_brand.TOKENS:
+        assert f"`{name}`" in flat or re.fullmatch(r"space-[2-4]", name), name
