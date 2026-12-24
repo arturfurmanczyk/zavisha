@@ -567,6 +567,11 @@ def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable,
                         "law may have changed since it was quoted. Zavisha also does not show provisions whose start "
                         "depends on a decision or an announcement, may miss an EU amendment that is not yet in the "
                         "consolidated text, and does not warn when a directive has to be transposed only later", target))
+    rows.append(_result(LIMITS_ID, CheckStatus.UNVERIFIED,
+                        "read the whole file before you send it: the text Zavisha wrote itself may hold a role or a "
+                        "source nobody gave, also a fact. Check the sections Summary, What we build, Data and parties, "
+                        "Assumptions, Decision and Attachments, and in Facts every 'Described as' cell that does not "
+                        "come from a recorded source", target))
     return [*rows, _names_row(texts, config, target, run)]
 
 

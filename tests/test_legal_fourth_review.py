@@ -375,3 +375,7 @@ def test_the_limits_are_said_when_the_file_is_written(tmp_path):
     rows = legal_export.export(tmp_path, SLUG, 1)
     said = " ".join(r.message for r in rows if r.check_id == "legal.limits")
     assert "recheck" in said and "decision or an announcement" in said and rows[-1].check_id == "legal.names"
+    # what the model writes itself may hold something nobody gave: said at the moment of the export, with the places
+    assert "role or a source nobody gave" in said and "'Described as'" in said
+    for place in ("Summary", "What we build", "Data and parties", "Assumptions", "Decision", "Attachments"):
+        assert place in said
