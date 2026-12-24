@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 from zavisha_core import analysis_checks, flags, legal_brief, legal_case
@@ -44,6 +45,14 @@ def write(path, section, text):
     head, _, tail = path.read_text(encoding="utf-8").partition(marker)
     title, _, rest = tail.partition("\n")
     path.write_bytes(f"{head}{marker}{title}\n\n{text}\n{rest}".encode("utf-8"))
+
+
+def reword(path, name, described):
+    """What Zavisha does before an export: the brief is written without the hidden name."""
+    head, marker, tail = path.read_text(encoding="utf-8").partition("<!-- section: confidential -->")
+    front, fence, body = head.rpartition("\n---\n")
+    body = re.sub(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", lambda _: described, body, flags=re.IGNORECASE)
+    path.write_bytes(f"{front}{fence}{body}{marker}{tail}".encode("utf-8"))
 
 
 def failed(results):

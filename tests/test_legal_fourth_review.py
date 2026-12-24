@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from test_legal_brief import NOW, SLUG, make, project, write
+from test_legal_brief import NOW, SLUG, make, project, reword, write
 from test_law_text import pdf
 from zavisha_core import law_acts, legal_brief, legal_case, legal_export
 from zavisha_core.artifact import parse_artifact
@@ -185,6 +185,8 @@ def hidden(tmp_path, body, names):
     items = [{"term": t.term, "decision": "keep"} for t in legal_brief.terms(path) if not t.decision]
     if items:
         legal_brief.decide_terms(tmp_path, path, items)
+    for name in names:
+        reword(path, name, "podmiot")
     return path
 
 
@@ -235,6 +237,26 @@ def test_the_replacement_words_themselves_are_not_asked_about(tmp_path):
     legal_brief.refresh_terms(tmp_path, path)
     legal_brief.decide_terms(tmp_path, path, [{"term": t.term, "decision": "keep"}
                                               for t in legal_brief.terms(path) if not t.decision])
+    reword(path, "Finanse Baltic", "finansujący")
     rows = legal_export.export(tmp_path, SLUG, 1)
     places = [r.message for r in rows if r.check_id == "legal.similar-names"]
     assert places and not any(m.startswith("'finansujący'") for m in places), [r.message for r in rows]
+
+
+@pytest.mark.parametrize("name,kind,text", [("allegro.pl", "address", "Klienci allegro kupują."),
+                                            ("Żabka", "name", "Obok stoi dostawca żabek.")])
+def test_a_hidden_name_left_elsewhere_is_shown(tmp_path, name, kind, text):
+    path = brief(tmp_path, f"Sklep rośnie. {text}")
+    exportable(tmp_path)
+    legal_brief.decide_terms(tmp_path, path, [{"term": name, "decision": "replace", "replace_with": "podmiot",
+                                               "kind": kind}])
+    legal_brief.decide_terms(tmp_path, path, [{"term": "Frisco", "decision": "replace",
+                                               "replace_with": "dostawca żabek"}])
+    legal_brief.refresh_terms(tmp_path, path)
+    items = [{"term": t.term, "decision": "keep"} for t in legal_brief.terms(path) if not t.decision]
+    if items:
+        legal_brief.decide_terms(tmp_path, path, items)
+    rows = legal_export.export(tmp_path, SLUG, 1)
+    assert rows[0].status is CheckStatus.FAILED and saved(tmp_path) == []
+    # listed as a place to look at, or refused because the word is a listed form of the name
+    assert any(r.check_id == "legal.similar-names" or "still holds" in r.message for r in rows)

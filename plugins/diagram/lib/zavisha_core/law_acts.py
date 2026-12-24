@@ -199,6 +199,7 @@ _PL_MONTHS = ("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lip
               "października", "listopada", "grudnia")
 _PL_DAY_RE = re.compile(rf"(\d{{1,2}})\s+({'|'.join(_PL_MONTHS)})\s+(\d{{4}})")
 _BASE_ACT, _LATER = "Tekst jednolity dla aktu", "Nowelizacje po tekście jednolitym"
+_REPEALING = "Akty uchylające"
 
 
 def _staged(comments, today: date) -> bool:
@@ -230,6 +231,11 @@ def _pl_state(ref: ActRef, today: date, get) -> ActState:
     notes = []
     if _later(data.get("entryIntoForce"), today):
         notes.append(("applies-from", str(data["entryIntoForce"])[:10]))
+    closing = [str(data[key])[:10] for key in ("repealDate", "expirationDate") if _later(data.get(key), today)]
+    closing += [str(e.get("date"))[:10] for e in references.get(_REPEALING) or []
+                if isinstance(e, dict) and _later(e.get("date"), today)]
+    if closing:
+        notes.append(("ends", ", ".join(sorted(set(closing)))))
     if _staged(data.get("comments"), today):
         notes.append(("staged", " ".join(str(data["comments"]).split())[:600]))
     in_force = data.get("inForce") == "IN_FORCE"
@@ -311,7 +317,34 @@ def _eu_state(ref: ActRef, lang: str, today: date, get) -> ActState:
     closing = sorted({end for end in ends if _later(end, today) and not end.startswith("9999")})
     if closing and not ended:
         notes.append(("ends", ", ".join(closing)))
+    # amending acts that entered into force after the day of the consolidated text read are not in it
+    read = max(past)[0] if past else "00000000"
+    amending = _eu_amendments(ref, get)
+    missing = [(act, day) for act, day in amending
+               if day.replace("-", "") > read and not _later(day, today)]
+    if missing:
+        notes.append(("missing-amendments", ", ".join(f"{act} ({day})" for act, day in missing)))
+    known = {u.date for u in upcoming}
+    upcoming = tuple(sorted((*upcoming, *(Upcoming(act, day) for act, day in amending
+                                          if _later(day, today) and day not in known)), key=lambda u: (u.date, u.act)))
     return ActState(ref, title, in_force, version, EU_RESOURCE + version, upcoming, notes=tuple(notes))
+
+
+def _eu_amendments(ref: ActRef, get) -> list[tuple[str, str]]:
+    """(amending act, day it entered into force) of every act that amends this one."""
+    query = ("PREFIX cdm:<http://publications.europa.eu/ontology/cdm#> SELECT DISTINCT ?amender ?day WHERE{"
+             f'?b cdm:resource_legal_id_celex "{ref.value}"^^<{_XSD_STRING}>.'
+             "?a cdm:resource_legal_amends_resource_legal ?b."
+             "?a cdm:resource_legal_id_celex ?amender."
+             "?a cdm:resource_legal_date_entry-into-force ?day}")
+    address = urllib.parse.urlencode({"query": query, "format": _SPARQL_JSON}, quote_via=urllib.parse.quote)
+    data = _ask_json(get, f"{EU_SPARQL}?{address}", _SPARQL_JSON, "en")
+    try:
+        rows = data["results"]["bindings"]
+        return sorted({(str(r["amender"]["value"]), str(r["day"]["value"])[:10]) for r in rows
+                       if "amender" in r and "day" in r}, key=lambda pair: (pair[1], pair[0]))
+    except (KeyError, TypeError, AttributeError):
+        raise _unreadable() from None
 
 
 def _eu_linked(ref: ActRef, relation: str, get) -> bool:

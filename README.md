@@ -209,7 +209,7 @@ The click is enforced by the guard of the `zavisha` plugin; with only `analyst` 
 The optional `legal` plugin carries a question from the project to a lawyer and the answer back. **It gives no legal opinion** ("nie wydaje opinii prawnych"): the analyst flags a risk and a lawyer judges it. It needs `zavisha` (click guard and approval) and `analyst` (import of an opinion, rules and requirements).
 
 1. `/legal:review` reads the idea, change or material, records `law` flags, turns each into a neutral question `LQ-NNN` in `knowledge/analysis/legal/<slug>.md` and quotes one article from an official source (the Polish ELI service of the Sejm, or the EU Publications Office) as a hypothesis. Without a download no provision is named.
-2. `/legal:brief` writes a brief of 1-2 pages, asks you which confidential terms to keep or replace, and after your approval exports it to Word in `exports/legal/` (ignored by git). You send it; Zavisha never sends anything.
+2. `/legal:brief` writes a brief of 1-2 pages, asks you which names must not reach the reader, writes without them, and after your approval exports it to Word in `exports/legal/` (ignored by git). You send it; Zavisha never sends anything.
 3. `/legal:answer` records the answer as `LA-NNN`, the rule that follows from it, and then asks you for the decision on each flag.
 
 What goes out: only the identifier of an act or a few words of a title, and only as `privacy.mode` allows (`ask` asks first, `never` downloads nothing). Settings: `legal.extra_areas` (`id`, `look_for`) adds areas to look at, `legal.provision_max_age_days` (default 90) marks a provision to be checked again.
@@ -219,7 +219,7 @@ What Zavisha does not detect or do:
 - It does not decide whether anything is allowed, and it does not know which acts apply to you. An area with no question was looked at in the material given, nothing more; unread material and unchecked areas are listed as such.
 - The list of acts per area is a starting point, not a complete one. Judgments, guidance of authorities and contracts are not searched.
 - A change of an act is seen only when `/legal:review` or `/legal:brief` checks it again.
-- Names of people are not detected reliably, and a replaced term may remain in a word form that is not on the list. Read the whole Word file before you send it.
+- It does not anonymise. The export changes no words: it refuses while a name you listed stands in the brief and shows words that look like one, but it can miss split, respelled or inflected forms, and names of people are not detected reliably. Read the whole Word file before you send it; it is a help, not a guarantee.
 - The click guard and the checks read text; they do not stop someone from copying the content by hand.
 
 ## Working locally

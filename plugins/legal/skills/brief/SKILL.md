@@ -53,6 +53,10 @@ Without an answer write "no data".
 
 ## 3. Write the draft
 
+Before you write, ask the user which company, product and system names must not reach the reader, and write your
+text without them from the start: a role or a short description ("the shop", "the financing company"). The real names
+stay in the analysis.
+
 With `{"audience": "internal"}` or `{"audience": "external"}`:
 
 ```
@@ -78,13 +82,14 @@ With `{}`, or `{"brief": "<slug>-N"}`:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/legal.py" brief-terms --slug <slug> --data <file.json>
 ```
 
-The list cannot find a name written only in small letters. First ask the user which company and product names the
-brief holds, and record each one they name with `brief-decide` (it adds a term that is not on the list). "keep" given
-for an internal brief does not count for an outside one. Before the user sends the Word file, tell them to read all of
-it: the list is a help, not a guarantee.
+Record each name the user named with `brief-decide` as `replace` with its description (it adds a term that is not on
+the list); the list cannot find a name written only in small letters. "replace" means "must not be in the file": the
+export changes no words and refuses while the name stands in the brief, so reword the brief yourself and show the user
+what you wrote. "keep" given for an internal brief does not count for an outside one. All of this is a help, not a
+guarantee: tell the user to read the whole Word file before sending it.
 
-Show the list to the user and ask, directly and in every `question_mode`, which terms to keep and which to replace
-with what description. Rows of kind `opener` are words (or a run beginning with such a word) whose capital may only
+Show the list to the user and ask, directly and in every `question_mode`, which terms to keep and which must not be in the
+file, with what description instead. Rows of kind `opener` are words (or a run beginning with such a word) whose capital may only
 open a sentence: show them together, point out any that looks like a name, and let the user answer once which of them
 are names. "keep" covers only the term named, so give one item for every row the user keeps, other forms included. An external brief needs a decision in every row. Never decide for the user. Record with
 `{"terms": [{"term": "...", "decision": "replace", "replace_with": "..."}]}` (`decision` is `keep` or `replace`):

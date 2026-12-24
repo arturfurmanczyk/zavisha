@@ -9,7 +9,7 @@ Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavish
 ### Added
 
 - `/legal:review`: law flags of an idea, change or material become neutral questions `LQ-NNN` in `knowledge/analysis/legal/<slug>.md`, with one article quoted from an official source (Sejm ELI, EU Publications Office) as a hypothesis, or the note that none was found.
-- `/legal:brief`: a brief for a lawyer with the user's decision on each confidential term, exported to Word in `exports/legal/` after approval; sending stays with the user.
+- `/legal:brief`: a brief for a lawyer written without the names the user lists, checked for them and for similar words, exported to Word in `exports/legal/` after approval; sending stays with the user.
 - `/legal:answer`: the lawyer's answer `LA-NNN`, the rule that follows from it and then the decision on each flag.
 - Script `law.py` (`find`, `show`, `read`, `cite`, `recheck`) and sources of kind `law`.
 - Gate checks of the case and the brief, including no verdict words such as "compliant" and no quote that differs from its source.

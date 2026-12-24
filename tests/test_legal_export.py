@@ -11,10 +11,11 @@ from pathlib import Path
 
 import pytest
 
+from test_legal_brief import reword
 from zavisha_core.artifact import parse_artifact
 from zavisha_core import flags, legal_brief, legal_case, legal_export
 from zavisha_core.legal_brief import Term
-from zavisha_core.legal_export import export, leaks, replace_terms
+from zavisha_core.legal_export import export, leaks
 from zavisha_core.results import CheckStatus
 from zavisha_core.spec_engine import run_bounded
 
@@ -83,6 +84,7 @@ def make(root, config="", decide=True, ignore="exports/\n"):
         result = legal_brief.decide_terms(root, path, [
             {"term": "Allegro", "decision": "replace", "replace_with": "a marketplace"}])
         assert result.status is CheckStatus.PASSED, result.message
+        reword(path, "Allegro", "a marketplace")
     return path
 
 
@@ -126,6 +128,14 @@ def test_replaced_term_is_nowhere_in_the_file(tmp_path):  # AC-6
     assert "talk with the a marketplace team in spring" in text
 
 
+def test_a_name_left_in_the_brief_is_not_changed_for_the_user(tmp_path):
+    path = make(tmp_path)
+    write(path, "assumptions", "Allegro stays.")
+    message = refused(export(tmp_path, SLUG, 1))
+    assert "'Allegro' (write 'a marketplace')" in message and "changes no words" in message
+    assert exported(tmp_path) == []
+
+
 def test_open_term_makes_no_file(tmp_path):  # AC-6
     make(tmp_path, decide=False)
     assert "legal.brief-confidential" in refused(export(tmp_path, SLUG, 1))
@@ -162,31 +172,8 @@ def test_leak_outside_plain_paragraphs_is_found(tmp_path, place):  # RF-3
 def test_term_split_by_markup_stops_the_export(tmp_path):  # RF-3, AC-6
     path = make(tmp_path)
     write(path, "assumptions", "sold on **alle**gro")
-    written(export(tmp_path, SLUG, 1))
-    assert "allegro" not in words(the_file(tmp_path)).lower()
-
-
-def test_short_term_does_not_damage_other_words():
-    assert replace_terms("PKO i PKOWIEC", [T("PKO")]) == "bank i PKOWIEC"
-
-
-def test_longest_term_wins_and_a_line_break_does_not_hide_it():
-    terms = [T("Allegro", "a shop"), T("Allegro Pay", "a payment")]
-    assert replace_terms("allegro\npay, Allegro", terms) == "a payment, a shop"
-
-
-def test_amount_is_not_replaced_inside_a_longer_number():
-    terms = [T("100 zł", "a small fee", kind="amount")]
-    assert replace_terms("100 zł, 2.100 zł", terms) == "a small fee, 2.100 zł"
-
-
-def test_replacement_is_shown_as_written(tmp_path):
-    path = make(tmp_path, decide=False)
-    legal_brief.decide_terms(tmp_path, path, [
-        {"term": "Allegro", "decision": "replace", "replace_with": "shop *A* | [B]"}])
-    written(export(tmp_path, SLUG, 1))
-    # heading, two in the sentence, the description in it, the table, the source of the fact
-    assert words(the_file(tmp_path)).count("shop *A* | [B]") == 6
+    assert "'Allegro'" in refused(export(tmp_path, SLUG, 1))
+    assert exported(tmp_path) == []
 
 
 # --- content ----------------------------------------------------------------------------------------------------

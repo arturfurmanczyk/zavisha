@@ -7,6 +7,7 @@ current wording was not found, is refused before anything is written.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import tempfile
 from datetime import date, datetime, timezone
@@ -18,7 +19,7 @@ from .anonymize import never_result, unique_destination
 from .config import ConfigError, WorkshopConfig, load_config
 from .law_acts import ActRef, ActState, ActText, LawError, fetch, parse_ref, state, text
 from .law_text import article, normalize_article
-from .quotes import unmarked_parts
+from .quotes import source_text, unmarked_parts
 from .results import CheckResult, CheckStatus
 from .sources import SourceError, next_id, register
 from .web_text import neutralise
@@ -172,6 +173,13 @@ def _cited(root: Path, source_id: str) -> tuple[ActRef, str, str]:
         raise LawError(CHECK_ID, f"{source_id} is not a readable law source") from None
 
 
+def _told(root: Path, source_id: str) -> set[tuple[str, str]]:
+    """The warnings saved with a cited article."""
+    body, _ = source_text(source_id, root)
+    head = (body or "").partition(_MARKER)[0]
+    return set(re.findall(r"(?m)^Note ([a-z-]+): (.*?)\r?$", head))
+
+
 def compare(root: Path, source_id: str, today: date, *, get=fetch) -> tuple[str, str]:
     """("same" | "changed" | "repealed" | "unavailable", description) for a cited article. Writes no source."""
     root = Path(root).resolve()
@@ -180,9 +188,11 @@ def compare(root: Path, source_id: str, today: date, *, get=fetch) -> tuple[str,
         return "unavailable", rows[0].message
     try:
         ref, number, cited = _cited(root, source_id)
+        told = _told(root, source_id)
         if not state(ref, cfg.language, today, get=get).in_force:
             return "repealed", f"{ref.value} is not in force"
-        now_text = article(text(root, ref, cfg.language, today, get=get), number).text
+        read = text(root, ref, cfg.language, today, get=get)
+        now_text = article(read, number).text
     except LawError as exc:
         # law_text says in words why an article cannot be cited
         if exc.check_id == "law.article" and "repealed" in exc.message:
@@ -194,5 +204,9 @@ def compare(root: Path, source_id: str, today: date, *, get=fetch) -> tuple[str,
         return "unavailable", f"a file operation failed ({type(exc).__name__})"
     name = f"{ref.value} article {number}"
     if " ".join(cited.split()) == " ".join(now_text.split()):
+        new = [NOTES[kind].format(detail) for kind, detail in read.state.notes
+               if (kind, " ".join(neutralise(detail).split())) not in told]
+        if new:  # the export shows the warnings saved with the citation: cite the article again to carry these
+            return "changed", f"{name} reads as cited, but {'; '.join(new)}; cite the article again"
         return "same", f"{name} reads as cited"
     return "changed", f"{name} reads differently now"

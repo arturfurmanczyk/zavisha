@@ -1,8 +1,8 @@
 """The brief for a lawyer as a Word file (exports/legal/<slug>-N.docx).
 
 The brief leaves the company in this file, so every doubt refuses: the checks of the brief run first, the folder must
-be ignored by git, the terms the user decided to replace are replaced in the Markdown before the document is built, and
-the saved file is read back before it gets its name. A refusal leaves neither a new nor a temporary file. The internal
+be ignored by git, and the saved file is read back before it gets its name: a name the user listed as hidden refuses it
+(no word is changed here), a word that looks like one waits for the user. This is a help, not a guarantee. A refusal leaves neither a new nor a temporary file. The internal
 ids FLAG-, S- and INT- become question numbers and descriptions of sources; LQ- numbers stay, as answers are matched by
 them. Quotes and names of provisions are never changed.
 
@@ -106,30 +106,6 @@ def _pattern(term: Term, gap: str) -> str | None:
     return before + gap.join(map(re.escape, words)) + after
 
 
-def _replaceable(term: Term) -> str | None:
-    """The pattern for replacing. An amount is not replaced inside a longer number ("100 zł" in "2.100 zł"), as that
-    would write a wrong number; `leaks` still finds it and the export is refused."""
-    pattern = _pattern(term, _LINE_GAP)
-    if pattern and term.kind == "amount":
-        name = _normal(term.term).strip()
-        if name[0].isdigit():
-            pattern = "(?<!\\d[.,\u00a0\u202f ])" + pattern
-        if name[-1].isdigit():
-            pattern += "(?![.,\u00a0\u202f ]\\d)"
-    return pattern
-
-
-def replace_terms(text: str, terms: list[Term]) -> str:
-    """`text` with every term decided `replace` replaced: the longest first, whole words, in any letter case. One
-    pass, so a replacement is not replaced again."""
-    chosen = sorted((t for t in terms if t.decision == "replace"), key=lambda t: len(_normal(t.term)), reverse=True)
-    pairs = [(pattern, t.replace_with) for t in chosen if (pattern := _replaceable(t))]
-    if not pairs:
-        return text
-    regex = re.compile("|".join(f"({pattern})" for pattern, _ in pairs), re.IGNORECASE)
-    return regex.sub(lambda m: pairs[m.lastindex - 1][1], _normal(legal_brief.plain(text)))
-
-
 def _paragraph_text(paragraph: ElementTree.Element) -> str:
     return "".join(node.text or "" if node.tag == f"{_W}t" else _BREAKS.get(node.tag, "")
                    for node in paragraph.iter())
@@ -205,22 +181,28 @@ def _looks_like(name: str, token: str) -> bool:
 def similar_places(texts: list[str], terms: list[Term]) -> list[tuple[str, str, str]]:
     """(word, hidden term, its surroundings) of every word of the finished file that looks like a name the user
     decided to hide: other forms, joined words, other letter case."""
-    names = [(_fold(word), term.term) for term in terms
-             if term.decision == "replace" and term.kind not in ("amount", "address")
+    hidden = [term for term in terms if term.decision == "replace" and term.kind != "amount"]
+    names = [(_fold(word), term.term) for term in hidden if term.kind != "address"
              for word in _TOKEN_RE.findall(legal_brief.plain(term.term))
              if word.casefold() not in legal_brief._COMMON]
-    # the descriptions the user wrote are not asked about, unless a hidden name stands inside one
-    own = {_fold(word) for term in terms if term.decision == "replace"
-           for word in _TOKEN_RE.findall(legal_brief.plain(term.replace_with))}
-    own = {word for word in own if not any(name in word for name, _ in names)}
+    for term in hidden:  # the name inside a hidden web address: "allegro" of "allegro.pl"
+        if term.kind == "address":
+            host = re.sub(r"^\w+://", "", term.term).split("/")[0].split("@")[-1].split(".")
+            if len(host) > 1:
+                names.append((_fold(host[-2]), term.term))
+    # the user's own description of a name is not asked about for that name, but it is for every other one
+    own = {term.term: {_fold(word) for word in _TOKEN_RE.findall(legal_brief.plain(term.replace_with))}
+           for term in hidden}
     found: dict[tuple[str, str], tuple[str, str, str]] = {}
     for text in texts:
         text = " ".join(_normal(text).split())
         for match in _TOKEN_RE.finditer(text):
             word = match.group(0)
-            if word.casefold() in legal_brief._COMMON or _fold(word) in own:
+            if word.casefold() in legal_brief._COMMON:
                 continue
-            hit = next((term for name, term in names if _looks_like(name, _fold(word))), None)
+            folded = _fold(word)
+            hit = next((term for name, term in names if _looks_like(name, folded)
+                        and not (folded in own[term] and name not in folded)), None)
             if hit:
                 around = text[max(0, match.start() - 40):match.end() + 40]
                 found.setdefault((word, around), (word, hit, around))
@@ -257,7 +239,7 @@ class _Words:
         return self.sources.get(key, self.labels["some-source"])
 
     def clean(self, markdown: str) -> str:
-        return replace_terms(_ID_RE.sub(self._name, markdown), self.terms)
+        return _ID_RE.sub(self._name, markdown)  # names are never changed here: the user rewords the brief
 
 
 def _blocks(section: str) -> Iterator[tuple[bool, list[str]]]:
@@ -444,8 +426,10 @@ def _write(document, target: Path, terms: list[Term], config: WorkshopConfig, se
         document.save(str(temporary))
         left = leaks(temporary, terms)
         if left:
-            raise _Refused("the finished file still held " + ", ".join(f"'{t}'" for t in left)
-                           + "; reword the brief there or decide about the longer term that holds it")
+            said = {t.term: t.replace_with for t in terms}
+            raise _Refused("the brief still holds " + ", ".join(
+                f"'{t}'" + (f" (write '{said[t]}')" if said.get(t) else "") for t in left)
+                + "; the export changes no words: reword the brief, then run it again")
         texts = _texts(temporary)
         words = config.privacy_dictionary
         kinds = sorted({hit.type for text in texts for hit in
@@ -485,7 +469,7 @@ def _names_row(texts: list[str], config: WorkshopConfig, target: Path, run: Call
             message = (f"the local model marked {count} possible name(s) of people; it can miss names and its quality "
                        "on Polish text is unverified")
     return _result(NAMES_ID, CheckStatus.UNVERIFIED,
-                   f"{message}. A replaced term may also remain in a word form that is not on the list. Read the whole "
+                   f"{message}. A hidden name may also stand in a form this check does not see. Read the whole "
                    "file before it is sent", target)
 
 
