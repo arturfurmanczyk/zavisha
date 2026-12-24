@@ -49,6 +49,9 @@ Then fill with the Edit tool, replacing the template sentences:
   as ASSUMPTION.
 - `open-questions`: what blocks the decision, one row each.
 
+The reader is a decision maker who does not know the project's files. Write plain sentences in the content language, name
+a thing before its id ("the price of the server (COST-001)"), and give a source by its id or title, never as a file path.
+
 Keep it to about three pages at most. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sources` to what
 you used.
 
