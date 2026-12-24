@@ -5,8 +5,8 @@
 """Every command of the estimate skills: uv run --script estimate.py COMMAND [options] [--root PATH]
 
 Commands: new, status, confirm, totals, check, rates set, rates status, use-rates, feedback add, feedback set, revise,
-changes, cost-case, export, specialisations list, specialisations add. A command works on the newest round unless it
-takes --round. Who does the work is a ROLE-, STK- or SPEC- id.
+changes, cost-case, export, specialisations list, specialisations add, effort set, effort replace, effort remove. A
+command works on the newest round unless it takes --round. Who does the work is a ROLE-, STK- or SPEC- id.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. No output holds a rate.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -30,6 +30,7 @@ from zavisha_core.estimate_checks import check_estimate_artifact  # noqa: E402
 from zavisha_core.estimate_confirm import confirm  # noqa: E402
 from zavisha_core.estimate_cost_case import refresh  # noqa: E402
 from zavisha_core.estimate_digest import is_frozen  # noqa: E402
+from zavisha_core.estimate_effort_edit import remove_role, replace_role, set_hours  # noqa: E402
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
 from zavisha_core.estimate_people import (CATALOG, PERSON_ID_RE, add_specialisation,  # noqa: E402
                                           specialisations)
@@ -314,6 +315,21 @@ def _specialisations_add(root: Path, args: argparse.Namespace) -> list[CheckResu
     return add_specialisation(root, args.code, args.name)
 
 
+def _effort_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return set_hours(path, args.item, args.role, args.proposed, args.reason)
+
+
+def _effort_replace(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return replace_role(path, args.items, args.source, args.target)
+
+
+def _effort_remove(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return remove_role(path, args.items, args.role)
+
+
 # --- arguments -----------------------------------------------------------------------------------------
 
 def _positive(text: str) -> int:
@@ -330,6 +346,12 @@ def _matching(pattern: re.Pattern[str]):
             raise ValueError("wrong form")
         return text
     return check
+
+
+def _items(text: str) -> list[str]:
+    """`WI-001,WI-002` as a list; the core refuses a repeated item."""
+    check = _matching(_ITEM_RE)
+    return [check(entry.strip()) for entry in text.split(",")]
 
 
 def _parser() -> _Parser:
@@ -375,6 +397,20 @@ def _parser() -> _Parser:
     own = command(special, "add", _specialisations_add, slug=False)
     own.add_argument("--code", required=True, help="SPEC- id")
     own.add_argument("--name", required=True)
+
+    effort = commands.add_parser("effort").add_subparsers(dest="effort_command", required=True)
+    proposing = command(effort, "set", _effort_set)
+    proposing.add_argument("--item", type=_matching(_ITEM_RE), required=True)
+    proposing.add_argument("--role", type=_matching(PERSON_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
+    proposing.add_argument("--proposed", required=True, help="'low / likely / high'")
+    proposing.add_argument("--reason", required=True)
+    replacing = command(effort, "replace", _effort_replace)
+    replacing.add_argument("--items", type=_items, required=True, help="WI-001,WI-002")
+    replacing.add_argument("--from", dest="source", type=_matching(PERSON_ID_RE), required=True)
+    replacing.add_argument("--to", dest="target", type=_matching(PERSON_ID_RE), required=True)
+    removing = command(effort, "remove", _effort_remove)
+    removing.add_argument("--items", type=_items, required=True, help="WI-001,WI-002")
+    removing.add_argument("--role", type=_matching(PERSON_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
 
     command(commands, "use-rates", _use_rates).add_argument("--set", dest="set_name", required=True)
 
