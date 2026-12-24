@@ -94,6 +94,17 @@ sections:
   coverage: Pokrycie
   features: Funkcje
   missing: Braki
+  material: Materiały
+  areas: Obszary
+  provisions: Przepisy
+  briefs: Pakiety pytań
+  answers: Odpowiedzi
+  what-we-build: Co budujemy
+  data-and-parties: Dane i strony
+  facts: Fakty
+  attachments: Załączniki
+  not-checked: Niesprawdzone
+  confidential: Poufne
   work-items: Elementy prac
   effort: Pracochłonność
   other-costs: Inne koszty
@@ -108,6 +119,8 @@ sections:
   assumptions-risks: Założenia i ryzyka
   round-changes: Zmiany od poprzedniej rundy
 titles:
+  Brief for a lawyer: Pytania do prawnika
+  Legal case: Sprawa prawna
   Effort estimate: Oszacowanie pracochłonności
   Cost case: Uzasadnienie kosztów
   Consequence flags: Sygnały konsekwencji
@@ -296,7 +309,40 @@ terms:
   estimate.xlsx.code_yearly: roczny
   estimate.xlsx.code_first: pierwsze wydanie
   estimate.xlsx.code_later: później
+# labels of the Word file of a brief; the English ones are in legal_export.py
+legal_export:
+  draft-prefix: 'ROBOCZE-'
+  uncorrected: W odczytanym tekście może brakować opublikowanych sprostowań tego aktu.
+  act-applies-from: 'Akt albo jego część stosuje się dopiero od: {}.'
+  act-staged: 'Części aktu jeszcze nie obowiązują: {}'
+  act-ends: 'Akt przestaje obowiązywać: {}.'
+  act-repealed: 'Inny akt uchyla ten akt albo jego część: {}. Sprawdź, czy artykuł nadal obowiązuje.'
+  act-missing-amendments: 'W odczytanym tekście brakuje zmian, które już obowiązują: {}.'
+  two-wordings: W odczytanym tekście ten artykuł zawiera brzmienie tracące moc albo jeszcze nieobowiązujące.
+  draft-header: 'WERSJA ROBOCZA, niezatwierdzona'
+  brief: Pakiet pytań
+  version: wersja
+  questions: Pytania
+  fact: Fakt
+  source: Źródło
+  option: Wariant
+  effect: Skutek
+  question: Pytanie
+  needed-by: Odpowiedź potrzebna
+  before-build: przed budową
+  before-launch: przed uruchomieniem
+  later: później
+  provision: Przepis (hipoteza)
+  checked: Treść sprawdzona
+  answer: Odpowiedź
+  reply: Dane odpowiedzi
+  role: Rola
+  date: Data
+  reference: Znak opinii
+  some-fact: fakt odnotowany w projekcie
+  some-source: źródło w projekcie
 paragraphs:
+  'Prepared by an analyst with the help of AI. These are questions, not a legal opinion. Every provision quoted here is a hypothesis.': 'Dokument przygotował analityk z pomocą AI. To pytania, a nie opinia prawna. Każdy przytoczony przepis jest hipotezą.'
   'Status: draft. Agents write drafts only; a human approves. Mark anything unverified as ASSUMPTION.': 'Status: szkic. Agenci piszą tylko szkice; zatwierdza człowiek. Wszystko, czego nie sprawdzono, oznacz jako ASSUMPTION.'
   ? 'Conventions every change must follow: naming, testing, security, review. `Quality` names the quality characteristic of ISO/IEC 25010 a standard serves (performance efficiency, compatibility, interaction capability, reliability, security, maintainability, flexibility, safety, or `other: <name>`); leave it empty for a convention that is not about quality. Requirements cite these rows instead of repeating them.'
   : 'Konwencje, których musi przestrzegać każda zmiana: nazewnictwo, testy, bezpieczeństwo, przegląd. `Quality` wskazuje charakterystykę jakości z ISO/IEC 25010, której służy standard (performance efficiency, compatibility, interaction capability, reliability, security, maintainability, flexibility, safety albo `other: <name>`); zostaw puste dla konwencji, która nie dotyczy jakości. Wymagania powołują się na te wiersze zamiast je powtarzać.'
@@ -501,6 +547,16 @@ paragraphs:
   '`seen` cites a source that shows the product, `described` cites the vendor''s text, `guess` has no source and an open question.': '`seen` cytuje źródło pokazujące produkt, `described` cytuje tekst dostawcy, `guess` nie ma źródła i ma otwarte pytanie.'
   'What the client decided. Only `want` and `change` features may become requirements.': 'Co postanowił klient. Wymaganiami mogą zostać tylko funkcje `want` i `change`.'
   What the client needs and the reference does not have.: Czego klient potrzebuje, a wzorzec nie ma.
+  ? A working file of one idea or change, from the first look to the answer of a lawyer. It is not approved. Provisions are hypotheses until a lawyer answers.
+  : Plik roboczy jednego pomysłu lub zmiany, od pierwszego przeglądu do odpowiedzi prawnika. Nie podlega zatwierdzaniu. Przepisy są hipotezami, dopóki prawnik nie odpowie.
+  What was read.: Co przeczytano.
+  'One row per area. Result is `questions`, `nothing-seen`, `cannot-tell` or `not-checked`.': 'Jeden wiersz na obszar. Result to `questions`, `nothing-seen`, `cannot-tell` albo `not-checked`.'
+  'The fact stays in the flag. Needed by is `before-build`, `before-launch` or `later`: a date to have the answer, not a weight.': 'Fakt zostaje w sygnale. Needed by to `before-build`, `before-launch` albo `later`: termin na odpowiedź, a nie waga.'
+  State is `hypothesis`, `not-found`, `changed`, `repealed`, `confirmed` or `rejected`.: State to `hypothesis`, `not-found`, `changed`, `repealed`, `confirmed` albo `rejected`.
+  Solution variants named by the user or a source; may be empty.: Warianty rozwiązania podane przez użytkownika lub źródło; mogą być puste.
+  Briefs that were sent. A sent brief is not changed.: Wysłane pakiety pytań. Wysłanego pakietu się nie zmienia.
+  ? Rows are only added. By is a role, never a person's name. An oral answer never replaces a written one.
+  : Wiersze są tylko dopisywane. By to rola, nigdy imię i nazwisko. Odpowiedź ustna nigdy nie zastępuje pisemnej.
   'What is estimated and the settings every number in this file rests on.': 'Co jest szacowane i na jakich ustawieniach opiera się każda liczba w tym pliku.'
   'One row per piece of work, with its kind, its release and what it covers.': 'Jeden wiersz na każdy element prac, z jego rodzajem, wydaniem i zakresem, który pokrywa.'
   'Hours as low / likely / high for each role and work item, with the reason for the range and who confirmed it.': 'Godziny jako low / likely / high dla każdej roli i elementu prac, z uzasadnieniem przedziału i informacją, kto go potwierdził.'

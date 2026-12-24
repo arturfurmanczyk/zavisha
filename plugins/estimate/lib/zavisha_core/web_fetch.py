@@ -147,7 +147,13 @@ def _encode_part(text: str) -> str:
     return "".join(out)
 
 
-def _request_bytes(address: Address) -> bytes:
+def _header_value(value: str) -> str:
+    if not value or any(not 0x20 <= ord(ch) <= 0x7E for ch in value):
+        raise ValueError("unusable header value")
+    return value
+
+
+def _request_bytes(address: Address, accept: str | None = None, language: str | None = None) -> bytes:
     if address.scheme not in ("http", "https"):
         raise ValueError("unsupported scheme")
     host = address.host
@@ -173,10 +179,12 @@ def _request_bytes(address: Address) -> bytes:
         f"GET {target} HTTP/1.1",
         f"Host: {host_header}",
         f"User-Agent: {USER_AGENT}",
-        f"Accept: {_ACCEPT}",
+        f"Accept: {_header_value(_ACCEPT if accept is None else accept)}",
         "Accept-Encoding: identity",
         "Connection: close",
     ]
+    if language is not None:
+        lines.insert(-2, f"Accept-Language: {_header_value(language)}")
     return ("\r\n".join(lines) + "\r\n\r\n").encode("ascii")
 
 
@@ -302,12 +310,13 @@ def _collect_headers(http_response: http.client.HTTPResponse) -> dict[str, str]:
 
 
 def open_response(address: Address, *, resolver=socket.getaddrinfo, connect=connect_ip,
-                  clock=time.monotonic, deadline: float | None = None) -> Response:
+                  clock=time.monotonic, deadline: float | None = None, accept: str | None = None,
+                  language: str | None = None) -> Response:
     """Resolve to public IPs, connect to the first that answers, send one GET and parse status and headers."""
     if deadline is None:
         deadline = clock() + TIMEOUT_S
     try:
-        request = _request_bytes(address)
+        request = _request_bytes(address, accept, language)
     except Exception as exc:
         raise _as_fetch_error(exc) from None
 
@@ -404,14 +413,21 @@ def _redirect_target(base: str, headers: dict[str, str]) -> str:
     return target
 
 
-def download(url: str, *, resolver=socket.getaddrinfo, connect=connect_ip, clock=time.monotonic) -> Page:
-    """Fetch one web page, following at most five checked redirects, all within one deadline."""
+def download(url: str, *, resolver=socket.getaddrinfo, connect=connect_ip, clock=time.monotonic,
+             accept: str | None = None, language: str | None = None, types: frozenset[str] | None = None,
+             rewrite=None) -> Page:
+    """Fetch one web page, following at most five checked redirects, all within one deadline.
+
+    `accept` and `language` set request headers, `types` replaces the accepted mime types, and `rewrite`
+    maps each redirect address before it is checked and connected to (it may refuse with a `WebError`)."""
+    allowed_types = _PAGE_TYPES if types is None else types
     deadline = clock() + TIMEOUT_S
     current = url
     redirects = 0
     while True:
         address = check_url(current)
-        response = open_response(address, resolver=resolver, connect=connect, clock=clock, deadline=deadline)
+        response = open_response(address, resolver=resolver, connect=connect, clock=clock, deadline=deadline,
+                                 accept=accept, language=language)
         try:
             status = response.status
             headers = response.headers
@@ -422,7 +438,7 @@ def download(url: str, *, resolver=socket.getaddrinfo, connect=connect_ip, clock
                 if redirects >= MAX_REDIRECTS:
                     raise _fetch_error(f"the page redirected more than {MAX_REDIRECTS} times")
                 redirects += 1
-                current = target
+                current = target if rewrite is None else rewrite(target)
                 continue
             if status not in (200, 503):
                 raise _fetch_error(f"the server answered with status {status}")
@@ -432,7 +448,7 @@ def download(url: str, *, resolver=socket.getaddrinfo, connect=connect_ip, clock
                 if mime in _HTML_TYPES and _is_challenge_page(response.read_body()):
                     raise _blocked_error()
                 raise _fetch_error(f"the server answered with status {status}")
-            if mime not in _PAGE_TYPES:
+            if mime not in allowed_types:
                 raise _fetch_error(_TYPE_MESSAGE)
             body = response.read_body()
             if mime in _HTML_TYPES and _is_challenge_page(body):

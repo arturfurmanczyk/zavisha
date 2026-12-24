@@ -61,3 +61,7 @@ After the click run exactly one command, with the script path resolved, values i
 When the user wants another reason, ask again with the new text in the description. Put no `; & | < > $`, no quotation marks and no personal names into a reason, role or evidence.
 
 In `question_mode: defaults` do not ask for decisions: leave flags `open`. Decisions never go through `chain.py` and do not count against its budget.
+
+A command the user ran to record an answer (`/legal:answer`) asks for the decisions in every mode.
+
+With an open `law` flag you may propose `/legal:review`, when the `legal` plugin is installed.

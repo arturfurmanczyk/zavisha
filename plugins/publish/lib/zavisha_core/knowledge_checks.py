@@ -23,7 +23,7 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB")
+               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB", "LQ", "LA")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -38,7 +38,10 @@ LAYER_FILES = ("product", "domain", "architecture")
 REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architecture/as-is.md", "data-flows"),
                               ("concepts/*", "relations"), ("interfaces/*", "participants"),
                               ("analysis/flags.md", "decisions"), ("analysis/flags.md", "coverage"),
-                              ("references/*", "decisions")})
+                              ("references/*", "decisions"),
+                              # a legal case and its briefs cite LQ- ids in the first column
+                              ("legal/*", "provisions"), ("legal/*", "options"),
+                              ("briefs/*", "questions"), ("briefs/*", "facts")})
 # In an estimate or cost case file only these sections define ids; every other first column is a reference.
 ESTIMATE_DEFINING_SECTIONS = frozenset({"work-items", "other-costs", "feedback", "open-questions"})
 # Outside knowledge/estimates/ text such as `WI-12` is often a ticket number of another system, not a reference.
@@ -571,6 +574,38 @@ def check_first_version(knowledge_dir: Path) -> list[CheckResult]:
     return bad or [_result(FIRST_VERSION_CHECK, CheckStatus.PASSED,
                            "every first-version decision names its release, decider and source", str(knowledge_dir))]
 
+
+def legal_rows_of(targets: list[tuple[Path, tuple[str, ...]]], root: Path) -> list[CheckResult]:
+    """`legal_checks.legal_rows` for the gate. A project without a legal case gets no row only because its flag
+    register cannot be read: `flags.register` reports that."""
+    from .legal_checks import legal_rows  # legal_checks imports this module
+    rows = legal_rows(targets, root)
+    if (Path(root) / "knowledge" / "analysis" / "legal").is_dir():
+        return rows
+    rest = [r for r in rows if not r.message.startswith("the reasons cannot be read")]
+    if len(rest) < len(rows) and all(r.status is CheckStatus.PASSED for r in rest):
+        return []
+    return rest
+
+
+def layer_legal_rows(path: Path, root: Path) -> list[CheckResult]:
+    """The legal rows of one layer file."""
+    from .legal_checks import LAYER_SECTIONS
+    path = Path(path)
+    sections = LAYER_SECTIONS.get(path.stem)
+    if not sections or not path.is_file():
+        return []
+    return legal_rows_of([(path, sections)], root)
+
+
+def knowledge_legal_rows(root: Path) -> list[CheckResult]:
+    """The legal rows of the layer files and of the reasons in the flag register."""
+    from .legal_checks import LAYER_SECTIONS
+    targets = [(p, sections) for name, sections in LAYER_SECTIONS.items()
+               if (p := Path(root) / "knowledge" / f"{name}.md").is_file()]
+    return legal_rows_of(targets, root)
+
+
 def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     root = Path(root)
     kdir = root / "knowledge"
@@ -604,4 +639,5 @@ def lint_knowledge(root: Path, today: date) -> list[CheckResult]:
     results += check_standards_coverage(kdir / "architecture.md")
     from .reference_checks import knowledge_reference_rows  # reference_checks imports this module
     results += knowledge_reference_rows(root)
+    results += knowledge_legal_rows(root)
     return results

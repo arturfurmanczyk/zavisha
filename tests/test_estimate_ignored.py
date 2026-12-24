@@ -20,7 +20,8 @@ OLD_BLOCK_LINES = [
     ".zavisha/publish/runs/",
     ".zavisha/state/",
 ]
-NEW_LINES = [".zavisha/estimate/", "exports/estimates/"]
+# the lines a block from before 1.25.0 lacks: those of estimates, then those of legal briefs
+NEW_LINES = [".zavisha/estimate/", "exports/estimates/", ".zavisha/cache/", "exports/legal/"]
 
 
 def _by_path(changes):
@@ -35,11 +36,11 @@ def test_ac9_plan_init_puts_estimate_paths_in_new_gitignore(tmp_path):
     for line in NEW_LINES:
         assert line in lines
     end = lines.index("# zavisha:end")
-    assert lines[end - 2:end] == NEW_LINES
+    assert lines[end - len(NEW_LINES):end] == NEW_LINES
 
 
 # AC-9
-def test_ac9_upgrade_of_old_block_adds_only_estimate_paths_and_keeps_user_lines(tmp_path):
+def test_ac9_upgrade_of_old_block_adds_only_the_new_paths_and_keeps_user_lines(tmp_path):
     results = apply_changes(tmp_path, plan_init(tmp_path, profile_defaults("ai-native"), TEMPLATES))
     assert all(r.status is CheckStatus.PASSED for r in results), results
     prefix = "# Mine\nnode_modules/\n"

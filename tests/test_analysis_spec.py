@@ -15,6 +15,11 @@ TEMPLATES = REPO / "plugins" / "analyst" / "templates" / "analysis"
 NOW = date(2026, 3, 1)
 
 
+def _template(name):
+    folder = REPO / "plugins" / "legal" / "templates" / "analysis" if name.startswith("legal-") else TEMPLATES
+    return folder / f"{name}.md"
+
+
 def _failed(results):
     return [r for r in results if r.status is CheckStatus.FAILED]
 
@@ -25,7 +30,7 @@ def _make(tmp_path, type_name, **kw):
 
 @pytest.mark.parametrize("name", sorted(ARTIFACTS))
 def test_every_template_has_required_sections(name):
-    art = parse_artifact(TEMPLATES / f"{name}.md")
+    art = parse_artifact(_template(name))
     assert not isinstance(art, type(None)) and hasattr(art, "meta"), art
     assert not _failed(required_sections(art, list(ARTIFACTS[name].sections)))
     assert artifact_type(art) is ARTIFACTS[name]
@@ -33,7 +38,7 @@ def test_every_template_has_required_sections(name):
 
 @pytest.mark.parametrize("name", sorted(ARTIFACTS))
 def test_every_template_metadata_valid(name):
-    art = parse_artifact(TEMPLATES / f"{name}.md")
+    art = parse_artifact(_template(name))
     assert art.meta["status"] == "draft"
     assert not _failed(validate_metadata(art))
 
@@ -42,12 +47,12 @@ def test_registry_types():
     assert set(ARTIFACTS) == {"interview-plan", "interview-transcript", "stakeholders", "process-model",
                               "process-card", "user-stories", "requirements-spec", "assumptions",
                               "problem-frame", "research-synthesis", "gaps", "reference-review",
-                              "flags"}
+                              "flags", "legal-case", "legal-brief"}
 
 
 def test_templates_define_no_ids():
     for name in ARTIFACTS:
-        text = (TEMPLATES / f"{name}.md").read_text(encoding="utf-8")
+        text = _template(name).read_text(encoding="utf-8")
         assert not ID_RE.search(text.split("---", 2)[2]), name
 
 

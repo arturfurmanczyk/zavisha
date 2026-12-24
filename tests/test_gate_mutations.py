@@ -72,7 +72,10 @@ def test_every_mutation_applies_and_known_classes_are_caught():
     assert caught["M28"] == ["analysis.feature-certainty"]
     assert caught["M29"] == ["analysis.reference-decision"]
     assert caught["M30"] == ["analysis.reference-as-source"]
-    assert len(outcomes) == 30 and all(o.detected for o in outcomes)
+    assert caught["M31"] == ["legal.provision"]
+    assert caught["M32"] == ["legal.law-as-source"]
+    assert caught["M33"] == ["legal.decision"]
+    assert len(outcomes) == 33 and all(o.detected for o in outcomes)
     assert all(r.status is not CheckStatus.FAILED for r in clean_alarms)
 
 

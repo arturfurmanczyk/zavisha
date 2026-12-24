@@ -12,6 +12,9 @@ from .profiles import DEFAULT_TIERS, PHASED_PROFILES
 
 _SCHEMA_PATH = Path(__file__).parent / "config_schema.json"
 PRIVACY_DICTIONARY_KEYS = ("allow_terms", "allow_persons", "persons")
+# the legal areas every project has; `legal.extra_areas` only adds to them
+LEGAL_BASE_AREAS = ("personal-data", "ai", "consumers", "contracts-and-licences", "copyright", "accessibility",
+                    "sector", "electronic-messages", "tax-and-invoicing", "cybersecurity")
 
 
 class ConfigError(ValueError):
@@ -48,6 +51,8 @@ class WorkshopConfig:
     diagram_pictures: str | None = None  # None: no key, behaves as auto
     diagram_sections: str | None = None  # None: no key, behaves as suggested
     flags_gate: str = "warn"
+    legal_extra_areas: list[dict] = field(default_factory=list)
+    legal_provision_max_age_days: int = 90
 
 
 def _dotted(path) -> str:
@@ -60,6 +65,11 @@ def _validate(data: dict) -> None:
         Draft202012Validator(schema).iter_errors(data), key=lambda e: [str(p) for p in e.absolute_path]
     )
     if not errors:
+        seen = set(LEGAL_BASE_AREAS)
+        for n, area in enumerate((data.get("legal") or {}).get("extra_areas") or []):
+            if area["id"] in seen:
+                raise ConfigError(f"invalid config key 'legal.extra_areas.{n}.id': '{area['id']}' is already an area")
+            seen.add(area["id"])
         return
     err = errors[0]
     key = _dotted(err.absolute_path)
@@ -141,6 +151,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
     diagrams = data.get("diagrams") or {}
     flags = data.get("flags") or {}
     dictionary = privacy.get("dictionary") or {}
+    legal = data.get("legal") or {}
     d = WorkshopConfig()
     return WorkshopConfig(
         language=language,
@@ -170,4 +181,6 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         diagram_pictures=diagrams.get("pictures", d.diagram_pictures),
         diagram_sections=diagrams.get("sections", d.diagram_sections),
         flags_gate=flags.get("gate", d.flags_gate),
+        legal_extra_areas=[dict(a) for a in legal.get("extra_areas") or []],
+        legal_provision_max_age_days=legal.get("provision_max_age_days", d.legal_provision_max_age_days),
     )

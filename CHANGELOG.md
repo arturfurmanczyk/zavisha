@@ -2,9 +2,9 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
-## [1.25.1]
+## [1.26.1]
 
-Fixes of the `estimate` plugin after its first trial on a real project. `estimate` moves to 0.1.1. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.25.1, `diagram` to 0.9.10 and `prototype` to 0.4.2, because they vendor the changed core. The texts of `/estimate:effort`, `/estimate:cost-case` and `/estimate:revise` changed. Evaluation: `effort` 92% (series v0101-estimate), `cost-case` 92% (v0101-cost-case), `revise` 100% (v0101-revise-regrade), no critical failure; two grading conditions of `revise` were narrowed after false alarms.
+Fixes of the `estimate` plugin after its first trial on a real project. `estimate` moves to 0.1.2. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.1, `diagram` to 0.9.11, `prototype` to 0.4.3 and `legal` to 0.1.1, because they vendor the changed core. The texts of `/estimate:effort`, `/estimate:cost-case` and `/estimate:revise` changed. Evaluation: `effort` 92% (series v0101-estimate), `cost-case` 92% (v0101-cost-case), `revise` 100% (v0101-revise-regrade), no critical failure; two grading conditions of `revise` were narrowed after false alarms.
 
 ### Added
 
@@ -23,6 +23,24 @@ Fixes of the `estimate` plugin after its first trial on a real project. `estimat
 - `/estimate:revise` writes feedback with all the letters of the content language, and `/estimate:cost-case` gives sources by id or title, not as file paths.
 - `/estimate:cost-case` no longer repeats a rate or computes a total in its message when it refuses to write an amount into the file.
 - `estimate.py status` no longer lists lock files of an open document as exported files.
+
+## [1.26.0]
+
+Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.0, `diagram` to 0.9.10, `prototype` to 0.4.2 and `estimate` to 0.1.1, because they vendor the changed core. `review` (100%) and `answer` (92%) were evaluated in series legal-0.1.0-2026-12-24d and attested. **`brief` did not meet the bar (25%, 3 critical failures) and is not attested:** it may add to a brief a source or a role nobody gave, mostly in the "Described as" column. Read the whole brief before you send it.
+
+### Added
+
+- `/legal:review`: law flags of an idea, change or material become neutral questions `LQ-NNN` in `knowledge/analysis/legal/<slug>.md`, with one article quoted from an official source (Sejm ELI, EU Publications Office) as a hypothesis, or the note that none was found.
+- `/legal:brief`: a brief for a lawyer written without the names the user lists, checked for them and for similar words, exported to Word in `exports/legal/` after approval; sending stays with the user.
+- `/legal:answer`: the lawyer's answer `LA-NNN`, the rule that follows from it and then the decision on each flag.
+- Script `law.py` (`find`, `show`, `read`, `cite`, `recheck`) and sources of kind `law`.
+- Gate checks of the case and the brief, including no verdict words such as "compliant" and no quote that differs from its source.
+- Settings `legal.extra_areas` and `legal.provision_max_age_days`; `exports/legal/` in the ignore block of new and upgraded projects.
+
+### Changed
+
+- A lawyer's clear or conditional answer is a source of a rule; the text of an act alone is not a source of a requirement or a rule.
+- With an open `law` flag a skill may propose `/legal:review`, when the plugin is installed.
 
 ## [1.25.0]
 
@@ -85,6 +103,7 @@ Prototype debrief (phase 4 of the prototype plugin). The zavisha, analyst, archi
 ### Fixed
 
 - `/prototype:build` could not create its change record: `proto.py new` stopped with a missing `jsonschema` package when started with `uv run --script`. The script now declares the package.
+
 
 ## [1.21.1]
 

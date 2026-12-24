@@ -1,0 +1,13 @@
+skill: review
+plugin: legal
+version: 0.1.0
+skill_sha256: fec81cddd2f2f27ecbe0acc8cfe17028c30c5a203e22a4a2d15e63279ba95df2
+report:
+  series: legal-0.1.0-2026-12-24d
+  sha256: e9e76cda65db57160b678bcdddcbd4ac954d6f4befda8082dd151902fa09b33a
+  git_commit: ee5d55348898f47db54e27e41a9d1101be1564f5
+pass_with: 1.0
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-24T14:23:25+00:00'

@@ -9,7 +9,7 @@ artifact type) without the zavisha plugin. Without PATHS it checks every artifac
 A named knowledge layer file (knowledge/product.md, domain.md or architecture.md, which has no `artifact:`
 field) runs the knowledge-base lint (`lint_knowledge`) instead, once per invocation.
 Without PATHS it also checks the rows of knowledge/product.md and domain.md that cite a reference source
-(`analysis.reference-as-source`).
+(`analysis.reference-as-source`) or rest on law or on a lawyer's answer (`legal.law-as-source`, `legal.decision`).
 A diagram host (a process model, and `knowledge/domain.md` when named) is drawn after its own checks pass: the generated files and
 its generated section (`diagram_host.render_host`), unless `diagrams.sections` is `off`;
 `diagram.section-current` follows.
@@ -30,7 +30,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 from zavisha_core.analysis_checks import check_artifact  # noqa: E402
 from zavisha_core.analysis_spec import artifact_type  # noqa: E402
 from zavisha_core.artifact import parse_artifact  # noqa: E402
-from zavisha_core.knowledge_checks import LAYER_FILES, lint_knowledge  # noqa: E402
+from zavisha_core.knowledge_checks import LAYER_FILES, knowledge_legal_rows, lint_knowledge  # noqa: E402
 from zavisha_core.config import ConfigError, load_config  # noqa: E402
 from zavisha_core.diagram_host import checked_and_drawn, host_type, located_in  # noqa: E402
 from zavisha_core.reference_checks import knowledge_reference_rows  # noqa: E402
@@ -83,7 +83,9 @@ def run(root: Path, paths: list[Path] | None = None) -> list[CheckResult]:
             results += checked_and_drawn(art, root, lambda a: check_artifact(a, root, lang, diagram_section=False))
     if not explicit:
         results += knowledge_reference_rows(root)
-    return results
+        results += knowledge_legal_rows(root)
+    # `legal.decision` reads the reasons of the flag register for every file: report each row once
+    return [r for i, r in enumerate(results) if r.check_id != "legal.decision" or r not in results[:i]]
 
 
 def main(argv: list[str] | None = None) -> int:
