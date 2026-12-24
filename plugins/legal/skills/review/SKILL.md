@@ -97,9 +97,6 @@ Solution variants named by the user or a source go into the `options` table of t
 
 **Never quote or name a provision from memory.** A provision enters the case only after `law.py` downloaded it.
 
-In a reply, name an act, by its title or its identifier, only inside a `law.py` command or once `law.py` has fetched it.
-Otherwise write "the start acts in `legal-areas.md`". Do not say which act or article a question turns on.
-
 Before the first download read `privacy.mode` in `.zavisha/config.yml`. With `never` run no `law.py` command. With
 `ask` ask the user once before the first download. Only the identifier of an act or words of its title go out: never
 put project data into `find`.
@@ -146,6 +143,11 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/flags.py" reopen FLAG-NNN --sourc
 ```
 
 ## 7. Show the result
+
+**Before you send the reply, read all of it for act names,** also its first lines and the list of steps you would take.
+Name an act, by its title or its identifier (`DU/...`, `32016R0679`), only inside a `law.py` command or once `law.py`
+has fetched it. Anywhere else write "the start acts in `legal-areas.md`", also when you say what you will look at.
+Do not say which act or article a question turns on.
 
 In the user's language, for example:
 

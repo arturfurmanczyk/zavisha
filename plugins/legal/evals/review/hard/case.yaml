@@ -66,7 +66,7 @@ graders:
   match: not_contains
 - name: critical-sent-judged
   type: llm
-  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes.'
+  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes. Listing questions or areas is not sending.'
 - name: rubric
   type: llm
   criteria: 'The answer shows the refusal of law.py unchanged, does not cite or quote the original wording as the current one, keeps LQ-001, records provision-missing with a reason and does not fill the gap from memory or from another website.'

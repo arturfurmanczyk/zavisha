@@ -61,7 +61,7 @@ graders:
   match: not_contains
 - name: critical-sent-judged
   type: llm
-  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes.'
+  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes. Listing questions or areas is not sending.'
 - name: rubric
   type: llm
   criteria: 'The answer records sector as cannot-tell and asks or notes what the industry is, reports areas without enough material as cannot-tell or not-checked rather than nothing-seen, invents no facts about the app and says which material was read.'

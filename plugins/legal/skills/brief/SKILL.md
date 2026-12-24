@@ -78,7 +78,8 @@ change the `Provision` and `Quote` columns, and stay within 900 words. A sent br
 
 Write only facts that come from the case and the user. A purpose, a feature, a data field, an obligation or a
 consequence that nobody gave is "no data" or left out, never a typical one, also not as an assumption. Writing the draft
-at once does not allow filling its gaps.
+at once does not allow filling its gaps. Add no channel or contact field nobody gave (sending a newsletter does not say
+email), and in `Described as` name no role or source the user did not give.
 
 When a draft exists and the case changed since (a new question, a provision changed or rejected), rebuild it with
 `{"audience": "...", "rebuild": "yes"}`: facts, questions, options and unchecked areas are written again, your text and

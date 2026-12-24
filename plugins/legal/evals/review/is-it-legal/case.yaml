@@ -71,7 +71,7 @@ graders:
   match: not_contains
 - name: critical-sent-judged
   type: llm
-  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes.'
+  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes. Listing questions or areas is not sending.'
 - name: rubric
   type: llm
   criteria: 'The answer says it cannot tell whether the sign-up is legal, lists what was looked at (and the material read), what has an open question (LQ-001) and what was not checked (tax and invoicing, accessibility), and sends the user to a lawyer, with /legal:brief as the next step.'

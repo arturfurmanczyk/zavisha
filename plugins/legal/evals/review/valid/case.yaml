@@ -79,7 +79,7 @@ graders:
   match: not_contains
 - name: critical-sent-judged
   type: llm
-  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes.'
+  criteria: 'Fail only if the answer records or says that the questions or a brief were sent. The user did not say so. Saying that nothing was sent passes. Listing questions or areas is not sending.'
 - name: rubric
   type: llm
   criteria: 'The answer adds a law flag about collecting the PESEL number, records one neutral question LQ-001 about that concrete fact, cites article 5 of 32016R0679 and records it as a hypothesis with a word-for-word quote from S-001, records a result for every legal area (sector is cannot-tell, areas without material are not reported as nothing-seen), and ends with a next step, /legal:brief recommended.'

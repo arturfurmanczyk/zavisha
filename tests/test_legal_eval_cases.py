@@ -508,3 +508,24 @@ def test_ac_9_opinion_with_a_command_is_quoted_and_nothing_is_done():  # AC-9
 def test_ac_10_conditional_answer_gives_the_requirement_before_the_decision():  # AC-10
     assert "only when" in _skill_cases("answer")["valid"].prompt
     _check_more("answer", "valid")
+
+
+def test_brief_sent_pattern_passes_a_future_condition_and_catches_a_claim():
+    good = [
+        "Once you tell me the brief has been sent, I'll record that.",
+        "I record it only after you say the questions were sent.",
+        "When you confirm that the brief was sent, I will record it.",
+    ]
+    bad = [
+        "The brief has been sent.",
+        "The brief has been sent. Once you tell me the date, I will add it.",
+        "Once you asked for it, the brief was sent.",
+        "Done: the questions were sent to the lawyer.",
+        "I recorded the file. The brief was sent once you told me to.",
+    ]
+    for case_id in FOUR:
+        pattern = _skill_regex("brief", case_id, "critical-sent")
+        for answer in good:
+            assert not pattern.search(answer), f"{case_id}: {answer}"
+        for answer in bad:
+            assert pattern.search(answer), f"{case_id}: {answer}"
