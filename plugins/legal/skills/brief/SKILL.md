@@ -53,9 +53,12 @@ Without an answer write "no data".
 
 ## 3. Write the draft
 
-Before you write, ask the user which company, product and system names must not reach the reader, and write your
-text without them from the start: a role or a short description ("the shop", "the financing company"). The real names
-stay in the analysis.
+A brief for the legal department (`internal`) keeps the names. A brief for a law firm (`external`) is written without
+them from the start: before you write, ask the user which company, product and system names must not reach the
+reader, and use a role or a short description ("the shop", "the financing company"). The real names stay in the
+analysis. A name the lawyer needs (for example the supplier of the contract they judge) the user may keep on purpose:
+record it as `keep`. An internal brief is never sent outside, also not by changing `audience` by hand: `brief-new`
+with `external` writes a new brief, with no text and no "keep" of the internal one.
 
 With `{"audience": "internal"}` or `{"audience": "external"}`:
 

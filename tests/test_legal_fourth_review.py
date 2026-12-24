@@ -260,3 +260,36 @@ def test_a_hidden_name_left_elsewhere_is_shown(tmp_path, name, kind, text):
     assert rows[0].status is CheckStatus.FAILED and saved(tmp_path) == []
     # listed as a place to look at, or refused because the word is a listed form of the name
     assert any(r.check_id == "legal.similar-names" or "still holds" in r.message for r in rows)
+
+
+# --- a brief written for the legal department never goes outside ----------------------------------------------
+
+def flip(path):
+    path.write_bytes(path.read_bytes().replace(b"audience: internal", b"audience: external"))
+
+
+def test_an_internal_brief_flipped_by_hand_is_not_exported(tmp_path):
+    path = brief(tmp_path, "Dla Orlen robimy sklep.", audience="internal")
+    exportable(tmp_path)
+    assert legal_export.export(tmp_path, SLUG, 1)[0].status is CheckStatus.PASSED
+    flip(path)
+    rows = legal_export.export(tmp_path, SLUG, 1, overwrite=True)
+    assert rows[0].status is CheckStatus.FAILED
+    assert any("new one" in r.message for r in rows), [r.message for r in rows]
+
+
+@pytest.mark.parametrize("rebuild", [False, True])
+def test_a_brief_for_a_law_firm_is_written_anew(tmp_path, rebuild):
+    old = brief(tmp_path, "Dla Orlen robimy sklep.", audience="internal")
+    new, results = legal_brief.create(tmp_path, SLUG, "external", NOW, rebuild=rebuild)
+    assert new != old and results[0].status is not CheckStatus.FAILED, results
+    assert "Orlen" not in new.read_text(encoding="utf-8")
+    assert legal_brief.terms(new) == []
+
+
+def test_the_confirmation_covers_header_and_footer(tmp_path):
+    path = hidden(tmp_path, "Dla TVN robimy sklep, taki tvnowski dział.", ["TVN"])
+    code = code_of(legal_export.export(tmp_path, SLUG, 1))
+    path.write_bytes(path.read_bytes().replace(b'version: "0.1"', b'version: "0.7"'))
+    rows = legal_export.export(tmp_path, SLUG, 1, confirm=code)
+    assert rows[0].status is CheckStatus.FAILED and saved(tmp_path) == []

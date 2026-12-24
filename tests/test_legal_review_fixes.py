@@ -225,9 +225,9 @@ def test_rebuild_for_an_outside_reader_asks_again(tmp_path):
     write(path, "summary", "We sell through Allegro for 15 000 zł.")
     legal_brief.refresh_terms(tmp_path, path)
     assert {t.decision for t in legal_brief.terms(path)} == {"keep-internal"}
-    legal_brief.create(tmp_path, SLUG, "external", NOW, rebuild=True)
-    result = [r for r in legal_brief.blockers(tmp_path, path) if r.check_id == "legal.brief-confidential"]
-    assert any("has no decision" in r.message for r in result)
+    new, _ = legal_brief.create(tmp_path, SLUG, "external", NOW, rebuild=True)
+    assert new != path and legal_brief.terms(new) == []  # written anew: no text and no "keep" comes along
+    assert "Allegro" not in new.read_text(encoding="utf-8")
 
 
 def test_the_audience_is_part_of_what_was_approved(tmp_path):

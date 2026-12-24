@@ -611,6 +611,11 @@ def _fill(path: Path, case: legal_case.Case, root: Path, areas: list[str], lang:
     chain._atomic_write(path, "\n".join(lines))
 
 
+def outside_anew(art) -> bool:
+    """A brief that was written for the legal department, with its names, is never one for a law firm."""
+    return art.meta.get("written_for") != "external"
+
+
 def create(root: Path, slug: str, audience: str, now: date,
            rebuild: bool = False) -> tuple[Path | None, list[CheckResult]]:
     """The next brief of a case. A draft that was not sent is not duplicated; `rebuild` writes its facts, questions,
@@ -635,15 +640,20 @@ def create(root: Path, slug: str, audience: str, now: date,
             sent = _sent(case)
             numbers = [*files, *(int(m.group(1)) for s in sent if (m := pattern.fullmatch(s)))]
             last = max(numbers, default=0)
-            if rebuild:
+            anew = False  # a law firm after the legal department: a new brief, so no text or "keep" comes along
+            if audience == "external" and last in files:
+                before = parse_artifact(files[last])
+                anew = not isinstance(before, CheckResult) and outside_anew(before)
+            if rebuild and not anew:
                 if last not in files or files[last].stem in sent:
                     return refused("there is no brief that can be rebuilt")
-                chain._atomic_write(files[last], _set_meta(chain._read(files[last]), {"audience": audience}))
+                meta = {"audience": audience, **({"written_for": "internal"} if audience == "internal" else {})}
+                chain._atomic_write(files[last], _set_meta(chain._read(files[last]), meta))
                 _fill(files[last], case, root, [*legal_case.AREAS, *(a["id"] for a in config.legal_extra_areas)],
                       config.language, rebuild=True)
                 return files[last], [_result(BRIEF_ID, CheckStatus.PASSED, "rebuilt from the case; check the text "
                                              "written by hand against it", files[last])]
-            if last in files and files[last].stem not in sent:
+            if last in files and files[last].stem not in sent and not anew:
                 art = parse_artifact(files[last])
                 if isinstance(art, CheckResult) or art.meta.get("status") != "approved":
                     return refused(f"{files[last].name} is not approved and not sent yet; work on it", files[last])
@@ -659,7 +669,8 @@ def create(root: Path, slug: str, audience: str, now: date,
             try:
                 source = case.path.relative_to(root).as_posix()
                 text = chain._read(path)
-                chain._atomic_write(path, _set_meta(text, {"audience": audience, "sources": f"[{source}]"}))
+                chain._atomic_write(path, _set_meta(text, {"audience": audience, "written_for": audience,
+                                                       "sources": f"[{source}]"}))
                 _fill(path, case, root, [*legal_case.AREAS, *(a["id"] for a in config.legal_extra_areas)],
                       config.language)
             except BaseException:
@@ -760,6 +771,8 @@ def _confidential(art: Artifact, root: Path, text: str) -> list[CheckResult]:
             problem = _replacement_problem(t, rows, quotes)
             if problem:
                 found.append(problem)
+    if external and outside_anew(art):
+        found.append("this brief was not written for a law firm; create a new one for audience external")
     if external:
         listed = {t.term.casefold() for t in rows}
         said = "\n".join(t.replace_with for t in rows if t.decision == "replace")  # they reach the reader too

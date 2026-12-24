@@ -77,8 +77,13 @@ class CaseError(Exception):
 
 def _same_reader(case_path: Path, brief: str, audience: str) -> None:
     art = parse_artifact(case_path.parent / "briefs" / f"{brief}.md")
-    if not isinstance(art, CheckResult) and art.meta.get("audience") not in (None, audience):
-        raise _Refused(f"the brief was written for the audience '{art.meta.get('audience')}', not '{audience}'")
+    if isinstance(art, CheckResult):
+        return
+    meant = art.meta.get("audience")
+    if audience == "external" and art.meta.get("written_for") == "internal":
+        meant = "internal"
+    if meant not in (None, audience):
+        raise _Refused(f"the brief was written for the audience '{meant}', not '{audience}'")
 
 
 class _Refused(Exception):

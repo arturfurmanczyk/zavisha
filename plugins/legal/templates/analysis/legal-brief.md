@@ -9,6 +9,7 @@ ai_generated: true
 sources: []
 artifact: legal-brief
 audience: internal
+written_for:
 inputs: []
 ---
 

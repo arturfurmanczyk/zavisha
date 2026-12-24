@@ -415,8 +415,8 @@ def _require_ignored(root: Path, target: Path, run: Callable) -> None:
                        f"{tail[-1] if tail else 'git check-ignore failed'}")
 
 
-def _write(document, target: Path, terms: list[Term], config: WorkshopConfig, seen: str,
-           confirm: str) -> list[str]:
+def _write(document, target: Path, terms: list[Term], config: WorkshopConfig, confirm: str,
+           reader: str) -> list[str]:
     """Save, read the saved file back and only then give it its name; returns its texts."""
     target.parent.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=target.parent, prefix=f"{target.stem}.", suffix=".docx")
@@ -438,7 +438,9 @@ def _write(document, target: Path, terms: list[Term], config: WorkshopConfig, se
             raise _Refused(f"the finished file held personal data of kind {', '.join(kinds)}")
         places = similar_places(texts, terms)
         if places:  # the code stands for this brief, this list and these places; any change asks again
-            code = hashlib.sha256(repr((seen, terms, places)).encode("utf-8")).hexdigest()[:12]
+            with zipfile.ZipFile(temporary) as archive:  # every page part: text, headers, footers, notes
+                pages = [(n, archive.read(n)) for n in sorted(archive.namelist()) if n.startswith("word/")]
+            code = hashlib.sha256(repr((target.name, reader, terms, places, pages)).encode("utf-8")).hexdigest()[:12]
             if confirm != code:
                 raise _Similar(places, code)
         try:
@@ -522,8 +524,8 @@ def _export(root: Path, slug: str, number: int, overwrite: bool, run: Callable,
                         "already exists; ask the user, and use --overwrite only when they agree", target)]
 
     words, undescribed = _words(art, case, labels, terms)
-    texts = _write(_build(art, number, words, approved, root), target, terms, config, legal_brief.body_hash(art),
-                   confirm)
+    texts = _write(_build(art, number, words, approved, root), target, terms, config, confirm,
+                   str(art.meta.get("audience")))
 
     rows.insert(0, _result(EXPORT_ID, CheckStatus.PASSED,
                            "written" if approved else "written and marked as a draft on every page", target))
