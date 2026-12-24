@@ -59,7 +59,7 @@ one plugin with a shared estimate, delivered in stages. **This document designs 
 2. Zavisha **proposes hour ranges** with a reason; a person confirms them. Until then they are marked, and they
    cannot be in an approved version (2026-12-22).
 3. Every document can come back for correction: a loop, not a one-off.
-4. Code is built by Giermek from an approved plan; the owner approves the plan, the merge and the attestations.
+4. Code is built from an approved plan; the owner approves the plan, the merge and the attestations.
 
 ## Approaches considered
 
