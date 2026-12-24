@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.26.1]
 
-A fix of `/legal:brief`. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.1, `diagram` to 0.9.11, `prototype` to 0.4.3, `estimate` to 0.1.2 and `legal` to 0.1.1, because they vendor the changed core. `brief` has not been evaluated again and is still not attested: read the whole brief before you send it.
+A fix of `/legal:brief`. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.1, `diagram` to 0.9.11, `prototype` to 0.4.3, `estimate` to 0.1.2 and `legal` to 0.1.1, because they vendor the changed core. `brief` was evaluated again (series legal-0.1.1-2026-12-24): 42% against a bar of 80% (25% before), 2 critical failures in one run, so it is **still not attested**. It no longer invented the source of a fact in any graded run, but the text it writes itself may still hold a role or a data field nobody gave: read the whole brief before you send it.
 
 ### Fixed
 
