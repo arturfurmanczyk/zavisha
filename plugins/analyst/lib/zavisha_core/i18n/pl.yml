@@ -118,7 +118,10 @@ sections:
   range-drivers: Od czego zależy rozpiętość
   assumptions-risks: Założenia i ryzyka
   round-changes: Zmiany od poprzedniej rundy
+  settings: Ustawienia
+  entries: Wpisy
 titles:
+  Work log: Ewidencja pracy
   Brief for a lawyer: Pytania do prawnika
   Legal case: Sprawa prawna
   Effort estimate: Oszacowanie pracochłonności
@@ -575,3 +578,6 @@ paragraphs:
   'The assumptions the numbers rest on and the risks that could change them.': 'Założenia, na których opierają się liczby, i ryzyka, które mogą je zmienić.'
   'What changed since the previous round and why.': 'Co się zmieniło od poprzedniej rundy i dlaczego.'
   'Questions that block the decision, one row each.': 'Pytania, które blokują decyzję, po jednym w wierszu.'
+  'The period, the pool and the other settings of this work log.': 'Okres, pula i pozostałe ustawienia tej ewidencji pracy.'
+  'One row per piece of work, with the hours the user stated.': 'Jeden wiersz na każdą pracę, z godzinami podanymi przez użytkownika.'
+  'Sums of the billed hours, written only by the script and never by hand.': 'Sumy rozliczanych godzin, zapisywane wyłącznie przez skrypt, nigdy ręcznie.'

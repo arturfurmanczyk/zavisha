@@ -23,7 +23,7 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB", "LQ", "LA")
+               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB", "LQ", "LA", "WL")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -122,6 +122,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
         return [], []
     estimate = is_estimate_path(path)
     in_estimates = ("knowledge", "estimates") in zip(path.parts, path.parts[1:])
+    # In a work log only the entries define ids, and `WL-` outside that folder is not a reference.
+    work_log = ("knowledge", "work-log") in zip(path.parts, path.parts[1:])
     rows: list[_Row] = []
     refs: list[tuple[str, Path, int]] = []
     fence = FenceTracker()
@@ -152,6 +154,7 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                   and not (section == "sources" and path.parent.name == "research")
                   and not (section == "closed" and path.parent.name == "gaps")
                   and not (estimate and section not in ESTIMATE_DEFINING_SECTIONS)
+                  and not (work_log and section != "entries")
                   and not {(f"{path.parent.name}/{path.name}", section),
                            (f"{path.parent.name}/*", section)} & REFERENCE_TABLES):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
@@ -168,7 +171,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                 texts = cells
         for chunk in texts:
             for m in ID_RE.finditer(chunk):
-                if in_estimates or not m.group(0).startswith(_ESTIMATE_REF_PREFIXES):
+                if ((in_estimates or not m.group(0).startswith(_ESTIMATE_REF_PREFIXES))
+                        and (work_log or not m.group(0).startswith("WL-"))):
                     refs.append((m.group(0), path, number))
     return rows, refs
 
