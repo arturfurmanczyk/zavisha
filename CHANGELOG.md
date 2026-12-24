@@ -2,6 +2,27 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.25.1]
+
+Fixes of the `estimate` plugin after its first trial on a real project. `estimate` moves to 0.1.1. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.25.1, `diagram` to 0.9.10 and `prototype` to 0.4.2, because they vendor the changed core. The texts of `/estimate:effort`, `/estimate:cost-case` and `/estimate:revise` changed.
+
+### Added
+
+- Two evaluation cases of `effort`: `show-hours` (the rows are shown before the person is asked) and `money-first` (amounts are asked about before the approval).
+
+### Changed
+
+- `/estimate:effort` asks whether amounts in money are wanted before the check and the approval, so that rates do not force a second round.
+- The Word and Excel files name a cost beside its id where a price is missing, and the Excel file shows the kinds of work, kinds of cost and releases in the content language.
+
+### Fixed
+
+- `/estimate:effort` and `/estimate:revise` could ask to confirm hours that were only in the file. The rows with their ranges are now shown in the conversation and repeated in the question; an answer to a question without them confirms nothing.
+- A Polish Word file no longer holds `no data`, `ASSUMPTION`, `TBD` or English headers of the open questions, nor instruction sentences and empty rows left from the template.
+- The change of a total between two rounds no longer reads "at least", and a cost without a price in both rounds is no longer named there.
+- `/estimate:revise` writes feedback with all the letters of the content language, and `/estimate:cost-case` gives sources by id or title, not as file paths.
+- `estimate.py status` no longer lists lock files of an open document as exported files.
+
 ## [1.25.0]
 
 Cost estimates. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.25.0, `diagram` to 0.9.9 and `prototype` to 0.4.1, because every plugin carries the changed core. The new `estimate` plugin starts at 0.1.0. Existing projects run `/zavisha:upgrade` once before they store rates, so that `.zavisha/estimate/` and `exports/estimates/` are ignored by git. The three skills were evaluated in series v0100-estimate; `effort` and `revise` met the bar only after three grading conditions were corrected and the same stored answers were graded again (series v0100-estimate-regrade: `cost-case` 100%, `effort` 94%, `revise` 100%, no critical failure). The owner attested them for `estimate` 0.1.0. They have not been tried in a full conversation on a real project yet.

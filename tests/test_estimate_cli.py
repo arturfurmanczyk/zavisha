@@ -153,7 +153,11 @@ def test_ac_20_full_pass_through_two_rounds(project):
     assert project.exports() == ["cost-case-r1.docx", "estimate-r1.xlsx"]
     project.run("export", "--slug", "demo", code=2)  # nothing is replaced without being asked
     project.run("export", "--slug", "demo", "--only", "xlsx", "--overwrite")
+    lock = project.root / "exports" / "estimates" / "demo" / ".~lock.estimate-r1.xlsx#"
+    lock.write_text("", encoding="utf-8")
     status = project.run("status", "--slug", "demo")
+    assert ".~lock" not in status
+    lock.unlink()
     assert "status: approved" in status and "0 proposed, 2 confirmed" in status and "estimate-r1.xlsx" in status
     # The set is used by an approved round, so a rate in it cannot change.
     project.run("rates", "set", "--set", "base", f"ROLE-001={RATES[1]}", code=1)

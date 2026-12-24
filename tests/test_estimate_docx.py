@@ -11,9 +11,10 @@ import pytest
 from zavisha_core.artifact import parse_text
 from zavisha_core.estimate_cost_case import PLACEHOLDERS
 from zavisha_core.estimate_docx import build_document
+from zavisha_core.estimate_docx_words import TEMPLATE_INSTRUCTIONS
 from zavisha_core.estimate_rates import RateSet
 from zavisha_core.estimate_spec import Cost, Effort, Estimate, WorkItem
-from zavisha_core.i18n import localize_template
+from zavisha_core.i18n import localize_template, template_paragraphs, with_translations
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "plugins" / "estimate" / "templates" / "estimate" / "cost-case.md"
 NBSP = "\u00a0"
@@ -154,7 +155,8 @@ def test_ac18_template_of_the_plugin(tmp_path, lang):
     assert "<!--" not in everything and "estimate_digest" not in everything
     assert "Status: " not in everything
     assert {"en": "Round 1,", "pl": "Runda 1,"}[lang] in everything
-    assert _cells(document)[1][:2] == ["Q-NNN", "<question>"]
+    assert not any("Q-NNN" in cell for row in _cells(document) for cell in row)
+    assert {"en": "none", "pl": "brak"}[lang] in _texts(document)
 
 
 # AC-18
@@ -224,3 +226,93 @@ def test_ac18_table_header_is_bold_and_text_after_a_table_keeps_a_distance(tmp_p
     assert header.cells[0].paragraphs[0].runs[0].bold and not row.cells[0].paragraphs[0].runs[0].bold
     after = next(p for p in document.paragraphs if p.text == "After.")
     assert after.paragraph_format.space_before.pt == 6
+
+
+QUESTIONS = """# T
+
+<!-- section: open-questions -->
+## Open questions
+
+| ID | Question | Owner | Status |
+|----|----------|-------|--------|
+| Q-001 | Is there no data yet? | TBD | open |
+| Q-002 | Who pays? | ROLE-001 | closed |
+| Q-003 | When? | TBD | answered |
+| Q-NNN | <question> | TBD | open |
+"""
+
+
+def test_polish_shows_internal_words_and_the_question_table_in_polish(tmp_path):
+    body = QUESTIONS + ("\nASSUMPTION: the price has no data. **no data** [no data](https://x.invalid/ASSUMPTION)\n\n"
+                        "Kept: `no data ASSUMPTION`, ASSUMPTIONS, casino database, no dataset.\n\n"
+                        "| A | Owner |\n|---|---|\n| no data | TBD |\n")
+    document = _reopen(build_document(_case(tmp_path, body), _estimate(tmp_path), None, "pl"), tmp_path)
+    assert _cells(document) == [
+        ["ID", "Pytanie", "Właściciel", "Status"],
+        ["Q-001", "Is there brak danych yet?", "nie ustalono", "otwarte"],
+        ["Q-002", "Who pays?", "ROLE-001", "zamknięte"],
+        ["Q-003", "When?", "nie ustalono", "z odpowiedzią"],
+        ["A", "Owner"], ["brak danych", "TBD"]]
+    assert "ZAŁOŻENIE: the price has brak danych. brak danych brak danych" in _texts(document)
+    assert "Kept: no data ASSUMPTION, ASSUMPTIONS, casino database, no dataset." in _texts(document)
+
+
+def test_english_question_table_only_names_an_owner_that_is_not_set(tmp_path):
+    document = build_document(_case(tmp_path, QUESTIONS), _estimate(tmp_path), None, "en")
+    assert _cells(document) == [["ID", "Question", "Owner", "Status"],
+                                ["Q-001", "Is there no data yet?", "not set", "open"],
+                                ["Q-002", "Who pays?", "ROLE-001", "closed"],
+                                ["Q-003", "When?", "not set", "answered"]]
+
+
+def test_a_written_question_with_a_template_id_is_kept(tmp_path):
+    body = QUESTIONS.replace("<question>", "Real question?")
+    document = build_document(_case(tmp_path, body), _estimate(tmp_path), None, "en")
+    assert _cells(document)[-1][:2] == ["Q-NNN", "Real question?"]
+
+
+def test_the_instructions_are_those_of_the_template():
+    assert list(TEMPLATE_INSTRUCTIONS) == template_paragraphs(TEMPLATE.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("lang", ["en", "pl"])
+def test_unchanged_instructions_are_left_out_and_changed_ones_kept(tmp_path, lang):
+    content = localize_template(TEMPLATE.read_text(encoding="utf-8"), lang)
+    content = content.replace("<!-- section: included -->", "Our own words.\n\n<!-- section: included -->")
+    art = parse_text(content, tmp_path / "cost-case-r1.md")
+    texts = _texts(build_document(art, _estimate(tmp_path, number=1), None, lang))
+    for sentence in with_translations(TEMPLATE_INSTRUCTIONS):
+        assert sentence.replace("`", "") not in texts
+    assert "Our own words." in texts
+    changed = build_document(_case(tmp_path, "# T\n\nWhat the cost includes and what it leaves out. More.\n"),
+                             _estimate(tmp_path), None, lang)
+    assert "What the cost includes and what it leaves out. More." in _texts(changed)
+
+
+@pytest.mark.parametrize("lang, word", [("en", "without"), ("pl", "bez")])
+def test_missing_costs_are_named_and_a_name_cannot_break_a_table(tmp_path, lang, word):
+    est = _estimate(tmp_path)
+    name = "Host | **x** [a](b) _c_ `d`"
+    est.costs.append(Cost("COST-002", name, "one-off", "first", "no data", "no data", "no data", "offer", 1))
+    old = _estimate(tmp_path, "5 / 10 / 15", 1)
+    body = "# T\n\n| A | B |\n|---|---|\n| {{money.first.total}} | {{money.change.total}} |\n"
+    document = _reopen(build_document(_case(tmp_path, body), est, _rates(), lang, previous=(old, _rates())), tmp_path)
+    total, change = _cells(document)[1]
+    at_least = {"en": "at least", "pl": "co najmniej"}[lang]
+    named = f"{word}: COST-002 ({name})"
+    assert total == f"{at_least} {_money('2 500', '4 000', '5 500')}, {named}"
+    assert change == f"{_money('750', '1 500', '2 250')}, {named}"
+
+
+def test_a_rate_in_a_cost_name_is_refused(tmp_path):
+    est = _estimate(tmp_path)
+    est.costs.append(Cost("COST-002", "Help at 150 PLN/h", "one-off", "first", "?", "?", "?", "offer", 1))
+    with pytest.raises(ValueError) as error:
+        build_document(_case(tmp_path, "# T\n\n{{money.first.total}}\n"), est, _rates(), "en")
+    assert "150" not in str(error.value)
+
+
+def test_a_rate_in_a_left_out_row_is_still_refused(tmp_path):
+    body = QUESTIONS.replace("<question> | TBD", "<question> | 150 PLN/h")
+    with pytest.raises(ValueError):
+        build_document(_case(tmp_path, body), _estimate(tmp_path), _rates(), "en")

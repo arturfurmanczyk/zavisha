@@ -4,6 +4,7 @@ No rate or amount goes into an exception message.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -106,6 +107,26 @@ def options(est: Estimate, rates: RateSet | None) -> dict[str, dict[str, Amount]
     return {scope: _option(est, rates, scope) for scope in (("first", "all") if later else ("first",))}
 
 
+def _unknown_costs(est: Estimate) -> dict[str, list[tuple]]:
+    """id -> what decides how a cost without a price enters the total, for ids with no price at all."""
+    found: dict[str, list[tuple]] = {}
+    priced: set[str] = set()
+    for cost in est.costs:
+        key, kind = _bare(cost.id), _bare(cost.kind)
+        if cost.amount() is None:
+            years = est.running_years if kind == "yearly" else None
+            found.setdefault(key, []).append((kind, _bare(cost.release), years))
+        else:
+            priced.add(key)
+    return {key: sorted(rows, key=str) for key, rows in found.items() if key not in priced}
+
+
+def _steady_costs(old: Estimate, new: Estimate) -> set[str]:
+    """Costs without a price in both rounds that enter the total the same way: they cannot change a difference."""
+    before, after = _unknown_costs(old), _unknown_costs(new)
+    return {key for key, rows in before.items() if after.get(key) == rows}
+
+
 def round_change(old: Estimate, old_rates: RateSet | None, new: Estimate,
                  new_rates: RateSet | None) -> dict[str, Amount]:
     """The change of the `total` of scope `all`: `scope` at the old rates, `rates` on the new estimate."""
@@ -114,7 +135,9 @@ def round_change(old: Estimate, old_rates: RateSet | None, new: Estimate,
     at_new = _option(new, new_rates, "all")["total"]
     # Roles of the old estimate without an old rate; those of the new one are already in `at_old.missing`.
     old_roles = _ids(labour(old, old_rates, "all", False).missing, labour(old, old_rates, "all", True).missing)
-    scope = Amount(_minus(at_old.value, before.value), _ids(before.missing, at_old.missing))
+    steady = _steady_costs(old, new)
+    unsettled = tuple(key for key in _ids(before.missing, at_old.missing) if key not in steady)
+    scope = Amount(_minus(at_old.value, before.value), unsettled)
     # An unknown price of a vendor cannot change with the rates: only roles without a rate matter here.
     new_roles = [labour(new, r, "all", yearly).missing for r in (old_rates, new_rates) for yearly in (False, True)]
     rates = Amount(_minus(at_new.value, at_old.value), _ids(old_roles, *new_roles))
@@ -126,12 +149,29 @@ def _whole(value: Decimal) -> str:
     return f"{int(value.to_integral_value(rounding=ROUND_HALF_UP)):,}".replace(",", _NBSP)
 
 
-def amount_text(amount: Amount, currency: str, lang: str, at_least: str, without: str) -> str:
-    """`low / likely / high CUR`; with missing values it is marked as a lower bound and names them."""
+def cost_names(*estimates: Estimate) -> dict[str, str]:
+    """id -> name of every cost; the first estimate that has the id names it."""
+    found: dict[str, str] = {}
+    for est in estimates:
+        for cost in est.costs:
+            found.setdefault(_bare(cost.id), " ".join(cost.name.split()))
+    return found
+
+
+def shown_missing(ids: tuple[str, ...], names: Mapping[str, str]) -> str:
+    return ", ".join(f"{key} ({names[key]})" if names.get(key) else key for key in ids)
+
+
+def amount_text(amount: Amount, currency: str, lang: str, at_least: str, without: str,
+                names: Mapping[str, str] | None = None, difference: bool = False) -> str:
+    """`low / likely / high CUR`; with missing values it is marked as a lower bound and names them.
+
+    A `difference` of two totals has no lower bound, so it only names what is missing."""
     if amount.missing and amount.value == _NOTHING:
         return "brak danych" if lang == "pl" else "no data"
     value = amount.value
     text = f"{' / '.join(_whole(v) for v in (value.low, value.likely, value.high))} {currency}"
     if amount.complete:
         return text
-    return f"{at_least} {text}, {without}: {', '.join(amount.missing)}"
+    bound = "" if difference else f"{at_least} "
+    return f"{bound}{text}, {without}: {shown_missing(amount.missing, names or {})}"

@@ -224,6 +224,14 @@ terms:
   estimate.docx.status_line: "Runda {round}, data {date}, wersja {version}, status {status}."
   estimate.docx.status_draft: szkic
   estimate.docx.status_approved: zatwierdzony
+  estimate.docx.column_id: ID
+  estimate.docx.column_question: Pytanie
+  estimate.docx.column_owner: Właściciel
+  estimate.docx.column_status: Status
+  estimate.docx.not_set: nie ustalono
+  estimate.docx.question_open: otwarte
+  estimate.docx.question_closed: zamknięte
+  estimate.docx.question_answered: z odpowiedzią
   estimate.xlsx.sheet_summary: Podsumowanie
   estimate.xlsx.sheet_hours: Godziny
   estimate.xlsx.sheet_costs: Inne koszty
@@ -274,6 +282,20 @@ terms:
   estimate.xlsx.at_least: co najmniej
   estimate.xlsx.without: bez
   estimate.xlsx.by_program: obliczone przez program
+  estimate.xlsx.code_build: budowa
+  estimate.xlsx.code_integration: integracja
+  estimate.xlsx.code_data-migration: przeniesienie danych
+  estimate.xlsx.code_testing: testy
+  estimate.xlsx.code_security: bezpieczeństwo
+  estimate.xlsx.code_deployment: wdrożenie
+  estimate.xlsx.code_training: szkolenie
+  estimate.xlsx.code_business-time: czas biznesu
+  estimate.xlsx.code_management: zarządzanie
+  estimate.xlsx.code_maintenance: utrzymanie
+  estimate.xlsx.code_one-off: jednorazowy
+  estimate.xlsx.code_yearly: roczny
+  estimate.xlsx.code_first: pierwsze wydanie
+  estimate.xlsx.code_later: później
 paragraphs:
   'Status: draft. Agents write drafts only; a human approves. Mark anything unverified as ASSUMPTION.': 'Status: szkic. Agenci piszą tylko szkice; zatwierdza człowiek. Wszystko, czego nie sprawdzono, oznacz jako ASSUMPTION.'
   ? 'Conventions every change must follow: naming, testing, security, review. `Quality` names the quality characteristic of ISO/IEC 25010 a standard serves (performance efficiency, compatibility, interaction capability, reliability, security, maintainability, flexibility, safety, or `other: <name>`); leave it empty for a convention that is not about quality. Requirements cite these rows instead of repeating them.'
