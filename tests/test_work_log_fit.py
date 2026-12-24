@@ -157,4 +157,19 @@ def test_ac45_command_line_writes_nothing(tmp_path):
     run(1, *period, "--estimate", "shop", "--items", "WI-009")
     run(2, *period)
     run(2, *period, "--work", "Search|1|2|3", "--items", "WI-001")
+    # AC-45: without a period the user is told which argument is missing
+    missing = run(2, "--work", "Search|1|2|3")
+    assert "the following arguments are required: --period" in missing
     assert snapshot() == before
+
+
+# AC-45
+@pytest.mark.parametrize("text, check_id", [
+    (ESTIMATE.replace("artifact: estimate", "artifact: cost-case"), "estimate.type"),
+    (ESTIMATE.replace("| Role | Work item |", "| Role | Item |"), "estimate.format"),
+])
+def test_ac45_unreadable_estimate_is_reported(tmp_path, text, check_id):
+    _estimate(tmp_path, text)
+    result = from_estimate(tmp_path, "shop", None)
+    assert isinstance(result, CheckResult)
+    assert result.check_id == check_id and result.status is CheckStatus.ERROR
