@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 from jsonschema import Draft202012Validator
 
+from .estimate_people import CATALOG, NAME_RE, SPEC_ID
 from .paths import DEFAULT_I18N_DIR
 from .profiles import DEFAULT_TIERS, PHASED_PROFILES
 
@@ -53,6 +55,7 @@ class WorkshopConfig:
     flags_gate: str = "warn"
     legal_extra_areas: list[dict] = field(default_factory=list)
     legal_provision_max_age_days: int = 90
+    estimate_extra_specialisations: list[dict] = field(default_factory=list)
 
 
 def _dotted(path) -> str:
@@ -70,6 +73,17 @@ def _validate(data: dict) -> None:
             if area["id"] in seen:
                 raise ConfigError(f"invalid config key 'legal.extra_areas.{n}.id': '{area['id']}' is already an area")
             seen.add(area["id"])
+        codes = {code for code, _, _ in CATALOG}
+        for n, item in enumerate((data.get("estimate") or {}).get("extra_specialisations") or []):
+            key = f"estimate.extra_specialisations.{n}"
+            # the schema's `$` also matches before a final line break
+            if not re.fullmatch(SPEC_ID, item["id"]):
+                raise ConfigError(f"invalid config key '{key}.id': not a specialisation code")
+            if not NAME_RE.fullmatch(item["name"]):
+                raise ConfigError(f"invalid config key '{key}.name': control characters are not allowed")
+            if item["id"] in codes:
+                raise ConfigError(f"invalid config key '{key}.id': '{item['id']}' is already a specialisation")
+            codes.add(item["id"])
         return
     err = errors[0]
     key = _dotted(err.absolute_path)
@@ -152,6 +166,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
     flags = data.get("flags") or {}
     dictionary = privacy.get("dictionary") or {}
     legal = data.get("legal") or {}
+    estimate = data.get("estimate") or {}
     d = WorkshopConfig()
     return WorkshopConfig(
         language=language,
@@ -183,4 +198,5 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         flags_gate=flags.get("gate", d.flags_gate),
         legal_extra_areas=[dict(a) for a in legal.get("extra_areas") or []],
         legal_provision_max_age_days=legal.get("provision_max_age_days", d.legal_provision_max_age_days),
+        estimate_extra_specialisations=[dict(s) for s in estimate.get("extra_specialisations") or []],
     )

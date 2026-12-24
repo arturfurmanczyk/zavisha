@@ -153,6 +153,9 @@ def test_ac_27_set_refuses_an_unknown_code_and_does_not_repeat_it(tmp_path, key)
     "rate SPEC-developer: 150", "rate SPEC-developer-ai: 150", "stawka SPEC-analyst 150",
     "| SPEC-developer-ai | 150 PLN |", "SPEC-tester: 150/h", f"rate {OWN}: 150",
     "rate SPEC-developer-150",  # the number after the code is not hidden with it
+    # a number typed against the code without a space stays visible
+    "SPEC-developer150 PLN", "SPEC-developer-x150 PLN", "SPEC-tester150/h", "SPEC-developer1,50 PLN",
+    "rate SPEC-web3: 150", "rate SPEC-k8s: 150",  # a single digit inside a code does not hide the rate after it
 ])
 def test_ac_27_rate_beside_a_code_fails_without_a_rates_file(tmp_path, line):
     path = _estimate(tmp_path, line)
@@ -177,6 +180,8 @@ def test_ac_27_row_of_hours_passes(tmp_path, who):
 @pytest.mark.parametrize("text, expected", [
     ("SPEC-developer-ai: 150", "#" * len("SPEC-developer-ai") + ": 150"),
     ("SPEC-developer-150", "#" * len("SPEC-developer") + "-150"),
+    ("SPEC-developer150", "#" * len("SPEC-developer") + "150"),
+    ("SPEC-web3", "#" * len("SPEC-web3")),
     ("SPEC-150", "SPEC-150"),
     ("spec-tester 150", "spec-tester 150"),
     ("XSPEC-tester 150", "XSPEC-tester 150"),

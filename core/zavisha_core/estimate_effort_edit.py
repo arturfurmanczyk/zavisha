@@ -161,12 +161,13 @@ def replace_role(path, items: list[str], source: str, target: str) -> list[Check
     updates: dict[int, dict[str, str]] = {}
     dropped: set[int] = set()
     for item in items:
+        before = len(found)
         old = file.row(source, item, found)
         new = file.row(target, item, found)
         if old is None:
             found.append(_fail(f"{item}: there is no effort row of {source}", str(path)))
             continue
-        if found:
+        if len(found) > before:  # a problem of another item does not hide the ones of this item
             continue
         if new is None:
             updates[old.line - 1] = {"Role": target, **_PROPOSED}

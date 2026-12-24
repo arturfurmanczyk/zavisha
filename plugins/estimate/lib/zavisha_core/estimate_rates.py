@@ -18,6 +18,7 @@ from typing import Callable
 
 import yaml
 
+from .estimate_people import is_known
 from .estimate_spec import format_number, parse_number
 from .gates import _git
 from .results import CheckResult, CheckStatus
@@ -33,11 +34,11 @@ _NO_DATA_WORDS = (NO_DATA, "brak danych")
 _PROBE = "zavisha-ignore-probe"
 
 _SET_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
-_ROLE_RE = re.compile(r"(?:ROLE|STK)-[0-9]+")
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _SET_KEYS = ("date", "currency", "amounts", "rates")
 _SET_RULE = "a set name has 1 to 40 small letters, digits and '-', and does not start with '-'"
+_KEY_RULE = "must be a ROLE- or STK- id or a known specialisation code"
 _RATE_RULE = f"must be a number above zero without an exponent, or '{NO_DATA}'"
 
 
@@ -149,7 +150,7 @@ def _parse_date(text: str) -> dt.date | None:
         return None
 
 
-def _rate_set(name: str, node: yaml.Node) -> RateSet:
+def _rate_set(name: str, node: yaml.Node, root: Path) -> RateSet:
     where = f"set '{name}'"
     fields = _mapping(node, where, _SET_KEYS.__contains__, f"the keys are {', '.join(_SET_KEYS)}")
     for key in _SET_KEYS:
@@ -164,15 +165,15 @@ def _rate_set(name: str, node: yaml.Node) -> RateSet:
     if amounts not in AMOUNTS:
         raise _Malformed(f"{where}: amounts must be {' or '.join(AMOUNTS)}", fields["amounts"])
     rates: dict[str, Decimal | None] = {}
-    for role, value in _mapping(fields["rates"], f"{where}, rates", _ROLE_RE.fullmatch,
-                                "a key must be a ROLE- or STK- id").items():
+    for role, value in _mapping(fields["rates"], f"{where}, rates", lambda key: is_known(key, root),
+                                f"a key {_KEY_RULE}").items():
         valid, rates[role] = _parse_rate(value.value if isinstance(value, yaml.ScalarNode) else None)
         if not valid:
             raise _Malformed(f"{where}: the rate of {role} {_RATE_RULE}", value)
     return RateSet(name, date, currency, amounts, rates)
 
 
-def _parse(data: bytes) -> dict[str, RateSet]:
+def _parse(data: bytes, root: Path) -> dict[str, RateSet]:
     try:
         node = yaml.compose(data.decode("utf-8-sig"), Loader=yaml.SafeLoader)
     except UnicodeDecodeError:
@@ -184,7 +185,7 @@ def _parse(data: bytes) -> dict[str, RateSet]:
     top = _mapping(node, "the file", "sets".__eq__, "the only key is 'sets'")
     if "sets" not in top:
         raise _Malformed("the file has no 'sets'", node)
-    return {name: _rate_set(name, value)
+    return {name: _rate_set(name, value, root)
             for name, value in _mapping(top["sets"], "'sets'", _SET_RE.fullmatch, _SET_RULE).items()}
 
 
@@ -192,7 +193,7 @@ def load_rates(root: Path) -> dict[str, RateSet] | CheckResult:
     """Every rate set by name; an empty dict without a file; an `estimate.rates` error for a malformed file."""
     path = Path(root) / RATES_REL
     try:
-        return _parse(path.read_bytes())
+        return _parse(path.read_bytes(), Path(root))
     except FileNotFoundError:
         return {}
     except OSError:
@@ -264,8 +265,8 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
         found.append(failed(f"{where}: no role was given"))
     new: dict[str, Decimal | None] = {}
     for position, (role, text) in enumerate(values.items(), start=1):
-        if not _ROLE_RE.fullmatch(role):
-            found.append(failed(f"{where}: the key of entry {position} must be a ROLE- or STK- id"))
+        if not is_known(role, root):
+            found.append(failed(f"{where}: the key of entry {position} {_KEY_RULE}"))
             continue
         valid, new[role] = _parse_rate(text)
         if not valid:

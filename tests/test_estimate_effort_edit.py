@@ -218,3 +218,16 @@ def test_ac_29_command_line(tmp_path):
     assert "987.65" not in run("remove", "--items", "987.65", "--role", "SPEC-tester", code=2)
     assert "987.65" not in run("replace", "--items", "WI-001", "--from", "987.65", "--to", "SPEC-tester", code=2)
     assert path.read_bytes() == before
+
+
+# AC-29
+def test_ac_29_replace_reports_the_problems_of_every_item(tmp_path):
+    broken = "| SPEC-tester | WI-002 | some hours | depends on test data |  | proposed |  |"
+    path = _estimate(tmp_path, FILE.replace(TEST_1 + "\n", "").replace(DEV_1 + "\n", "").replace(
+        DEV_2, f"{TEST_1}\n{DEV_2}\n{broken}"))
+    before = path.read_bytes()
+    results = replace_role(path, ["WI-001", "WI-002"], "SPEC-developer", "SPEC-tester")
+    assert [r.message for r in results] == [
+        "WI-001: there is no effort row of SPEC-developer",
+        "WI-002: the hours of the two rows cannot be read"]
+    assert path.read_bytes() == before

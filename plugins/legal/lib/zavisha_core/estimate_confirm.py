@@ -1,11 +1,11 @@
 """Writing a person's answer about proposed hours into an estimate: unchanged or corrected, all rows or none."""
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from .estimate_calc import write_totals
 from .estimate_digest import is_frozen
+from .estimate_people import PERSON_ID_RE, is_known
 from .estimate_spec import Effort, Estimate, load_estimate, parse_range
 from .estimate_tables import edit_row, write_text
 from .knowledge_checks import collect_ids, is_estimate_path
@@ -13,7 +13,6 @@ from .results import CheckResult, CheckStatus
 
 MAX_ROWS = 12
 _CHECK_ID = "estimate.confirm"
-_PERSON_RE = re.compile(r"(?:ROLE|STK)-\d+")
 
 
 def _bare(cell: str) -> str:
@@ -68,10 +67,16 @@ def confirm(path: Path, rows: list[tuple[str, str]], by: str, hours: str | None 
                                  where))
 
     resolved = path.resolve()
+    root: Path | None = None
     if not is_estimate_path(resolved):
         found.append(_fail("the file is not in knowledge/estimates/<slug>/", where))
-    elif not _PERSON_RE.fullmatch(by) or by not in collect_ids(resolved.parents[2]):
-        found.append(_fail(f"'{by}' is not one ROLE- or STK- id defined in knowledge/", where))
+    else:
+        root = resolved.parents[3]
+        valid = bool(PERSON_ID_RE.fullmatch(by)) and (
+            is_known(by, root) if by.startswith("SPEC-") else by in collect_ids(resolved.parents[2]))
+        if not valid:
+            found.append(_fail(f"'{by}' is not a specialisation code, or a ROLE- or STK- id defined in knowledge/",
+                               where))
 
     if not rows:
         found.append(_fail("no rows are named", where))
@@ -97,6 +102,9 @@ def confirm(path: Path, rows: list[tuple[str, str]], by: str, hours: str | None 
             found.append(_fail(f"{name}: named more than once", where))
             continue
         named.add(key)
+        if root is not None and not is_known(key[0], root):
+            found.append(_fail(f"{name}: the role is not a ROLE- or STK- id or a known specialisation code", where))
+            continue
         same = effort.get(key, [])
         if len(same) != 1:
             message = "is in more than one effort row" if same else "is not an effort row of this file"

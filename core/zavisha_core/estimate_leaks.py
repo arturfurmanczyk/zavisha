@@ -56,9 +56,11 @@ _PERIOD = (rf"(?:{_UNIT}|(?<!{_LETTER})(?:hourly|daily|(?:godzinow|dzienn)(?:a|y
 _QUANTITY_RE = re.compile(rf"(?P<num>{_NUM})(?:{_GAP}(?P<mult>{_MULT})(?!{_LETTER}))?", re.IGNORECASE)
 _PERCENT_RE = re.compile(rf"{_GAP}%")
 _PLACEHOLDER_RE = re.compile(r"\{\{[ \t]*[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*[ \t]*\}\}")
+_CODE_PART = r"[a-z](?:[a-z]|[0-9](?![.,]?[0-9]))*"
 _ID_OR_DATE_RE = re.compile(rf"(?<!{_LETTER})(?:{'|'.join((*ID_PREFIXES, 'S'))})-[0-9]+(?![0-9])"
-                            # A part that starts with a digit stays: it may be a rate typed after the code.
-                            rf"|(?<!{_LETTER})SPEC-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*"
+                            # Only a single digit is part of a code (`web3`, `k8s`). A longer number, or a part that
+                            # starts with a digit, stays: it may be a rate typed against the code.
+                            rf"|(?<!{_LETTER})SPEC-{_CODE_PART}(?:-{_CODE_PART})*"
                             r"|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])")
 _ROW_PREFIX_RE = re.compile(r"^(?:\s|>|<!--)+")
 _SEPARATOR_ROW_RE = re.compile(r"\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?)?\s*")
