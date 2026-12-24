@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.23.0 (prototype behind a password)
+## Status: 1.24.0 (prototype in the client's look)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.24.0 (`prototype` 0.4.0) adds `/prototype:brand`: it reads colours, fonts and shapes from the client's page or files into `prototype/brand/`, and `/prototype:build` uses them. Evaluated: `brand` and `build` 92%, `guide` 83% (series v1240-prototype and v1240-prototype-r2).
 
 Version 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) lets `/prototype:share` publish a prototype behind a password on the user's own Cloudflare Pages account, check that nothing opens without the password, record the deployment and take it down. It was tested with a stand-in for Cloudflare, not with a real account; `share` was evaluated in series v1230-share-r3 (94%). `diagram` moves only because it vendors the changed core.
 
@@ -88,6 +90,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Set up Zavisha in a project | `/zavisha:init` |
 | Start a change and choose how to work on it | `/zavisha:start` |
 | Test one risky idea with a throwaway prototype | `/zavisha:prototype` |
+| Read the client's look from their site or files for the prototype | `/prototype:brand` |
 | Sketch one screen for the client as a low-fidelity mockup | `/prototype:mockup` |
 | Build a clickable, disposable prototype for the client | `/prototype:build` |
 | Show the prototype in a demo on this machine, or publish it behind a password and take it down | `/prototype:share` |

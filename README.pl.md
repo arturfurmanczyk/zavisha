@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.23.0 (prototyp za hasłem)
+## Status: 1.24.0 (prototyp w wyglądzie klienta)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.24.0 (`prototype` 0.4.0) dodaje `/prototype:brand`: odczytuje kolory, czcionki i kształty ze strony lub plików klienta do `prototype/brand/`, a `/prototype:build` ich używa. Ocenione: `brand` i `build` 92%, `guide` 83% (serie v1240-prototype i v1240-prototype-r2).
 
 Wersja 1.23.0 (`diagram` 0.9.8, `prototype` 0.3.0) pozwala `/prototype:share` opublikować prototyp za hasłem na własnym koncie Cloudflare Pages użytkownika, sprawdzić, że nic nie otwiera się bez hasła, zapisać wdrożenie i je zdjąć. Sprawdzono to z atrapą Cloudflare, a nie na prawdziwym koncie; `share` oceniono w serii v1230-share-r3 (94%). `diagram` zmienia wersję tylko dlatego, że zawiera zmieniony rdzeń.
 
@@ -88,6 +90,7 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Przygotować Zavisha w projekcie | `/zavisha:init` |
 | Przyjąć zmianę i wybrać sposób pracy | `/zavisha:start` |
 | Sprawdzić ryzykowny pomysł jednorazowym prototypem | `/zavisha:prototype` |
+| Odczytać wygląd klienta z jego strony lub plików do prototypu | `/prototype:brand` |
 | Naszkicować ekran dla klienta jako makietę niskiej wierności | `/prototype:mockup` |
 | Zbudować klikalny, jednorazowy prototyp dla klienta | `/prototype:build` |
 | Pokazać prototyp w demo na tym komputerze albo opublikować go za hasłem i zdjąć | `/prototype:share` |

@@ -6,6 +6,9 @@
   uv run --script proto.py new "<title>" [--root PATH]
   uv run --script proto.py check <app_dir> --screens <screens.yml> [--root PATH]
   uv run --script proto.py serve <app_dir> [--port 8765] [--root PATH]
+  uv run --script proto.py brand - [--root PATH]
+  uv run --script proto.py brand-picture [--root PATH]
+  uv run --script proto.py brand-check [--root PATH]
   uv run --script proto.py source (- | sources/<file>.md) [--root PATH]
   uv run --script proto.py debrief <S-NNN> --ref proto/<slug> [--root PATH]
   uv run --script proto.py shots <S-NNN> <screen-id>... [--root PATH]
@@ -22,6 +25,11 @@ new    creates an `explore` change record and prints its directory.
 check  prints one table row per check (screen map, illustration marker, mock data).
 serve  serves <app_dir> on 127.0.0.1 only and prints the address. It refuses (exit 2) an <app_dir> outside
        the project root, an <app_dir> with an HTML file lacking the illustration marker, and a busy port.
+brand  reads the client's look as JSON from standard input ({source, method, tokens: {name: {value, from}}}) and writes
+       prototype/brand/ (tokens.json, tokens.css, brand.md); a second call for the same source changes only the
+       tokens it names.
+brand-picture  saves a picture of the client's page as prototype/brand/source.png.
+brand-check  checks prototype/brand/: plain values, readable contrast, notes filled in.
 source reads demo notes from standard input (-), anonymises them at the project's privacy level and registers them
        as S-NNN, or registers an already anonymised file of sources/. Prints check rows and, last, the id.
 debrief creates prototype/debrief/<S-NNN>/ (findings.md, screens.yml) for the prototype shown in the demo.
@@ -53,6 +61,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 
 import yaml  # noqa: E402
 
+import proto_brand  # noqa: E402
 import proto_debrief  # noqa: E402
 import proto_publish  # noqa: E402
 from zavisha_core.changes import new_change  # noqa: E402
@@ -60,6 +69,7 @@ from zavisha_core.config import ConfigError  # noqa: E402
 from zavisha_core.prototype import check_app, check_markers  # noqa: E402
 from zavisha_core.results import CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.sources import SourceError  # noqa: E402
+from zavisha_core.web_address import WebError  # noqa: E402
 
 HOST = "127.0.0.1"
 
@@ -108,6 +118,16 @@ def _serve(args: argparse.Namespace, root: Path) -> int:
         except KeyboardInterrupt:
             pass
     return 0
+
+
+def _brand(args: argparse.Namespace, root: Path) -> int:
+    if args.cmd == "brand":
+        text = sys.stdin.buffer.read().decode("utf-8-sig")
+        results = proto_brand.write_brand(root, text, PLUGIN / "templates" / "brand.md", datetime.now(timezone.utc))
+    else:
+        results = proto_brand.take_picture(root) if args.cmd == "brand-picture" else proto_brand.check_brand(root)
+    sys.stdout.write(format_results(results))
+    return exit_code(results)
 
 
 def _source(args: argparse.Namespace, root: Path) -> int:
@@ -166,6 +186,10 @@ def main(argv: list[str] | None = None) -> int:
     serve = sub.add_parser("serve", help="serve the prototype on 127.0.0.1")
     serve.add_argument("app_dir")
     serve.add_argument("--port", type=int, default=8765)
+    brand = sub.add_parser("brand", help="write the client's look as design tokens")
+    brand.add_argument("values", choices=["-"], help="- for JSON on standard input")
+    brand_picture = sub.add_parser("brand-picture", help="save a picture of the client's page")
+    brand_check = sub.add_parser("brand-check", help="check the client's look")
     source = sub.add_parser("source", help="register the demo notes as a source")
     source.add_argument("notes", help="- for standard input, or an anonymised .md file in sources/")
     debrief = sub.add_parser("debrief", help="create the record of one demo")
@@ -189,8 +213,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--allow-wrangler-download", action="store_true",
                        help="the user agreed to download the pinned wrangler from npm")
     take_down.add_argument("--confirmed", action="store_true", help="the user agreed to this deletion")
-    for p in (new, check, serve, source, debrief, shots, debrief_check, publish_setup, publish, verify, take_down,
-              published):
+    for p in (new, check, serve, brand, brand_picture, brand_check, source, debrief, shots, debrief_check,
+              publish_setup, publish, verify, take_down, published):
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -208,13 +232,15 @@ def main(argv: list[str] | None = None) -> int:
             return exit_code(results)
         elif args.cmd == "serve":
             return _serve(args, root)
+        elif args.cmd in ("brand", "brand-picture", "brand-check"):
+            return _brand(args, root)
         elif args.cmd == "source":
             return _source(args, root)
         elif args.cmd in ("debrief", "shots", "debrief-check"):
             return _debrief(args, root)
         else:
             return _publishing(args, root)
-    except (ValueError, OSError, yaml.YAMLError, ConfigError, SourceError, proto_publish.PublishError,
+    except (ValueError, OSError, yaml.YAMLError, ConfigError, SourceError, WebError, proto_publish.PublishError,
             subprocess.TimeoutExpired) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2

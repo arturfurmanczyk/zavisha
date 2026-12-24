@@ -74,13 +74,14 @@ git commit -m "docs(prototype): screen map <slug>"
    in the working tree, so a source added later, such as a new mockup, must come along):
 
    ```
-   git checkout change/<slug> -- prototype/screens.yml <every non-null source path in it> [prototype/brand/tokens.css]
+   git checkout change/<slug> -- prototype/screens.yml <every non-null source path in it> [prototype/brand/tokens.css] [prototype/brand/logo.<png or svg>]
    ```
 
    Never build on `main`/`master` or on `change/<slug>`.
 2. **Starter.** If `prototype/app/` does not exist, copy `${CLAUDE_PLUGIN_ROOT}/templates/app/` there
    (`index.html` with the hash router, `app.css`, `tokens.css`, `marker.html`, `data/README.md`). If
-   `prototype/brand/tokens.css` exists, copy it over `prototype/app/tokens.css` on every run.
+   `prototype/brand/tokens.css` exists, copy it over `prototype/app/tokens.css` on every run,
+   and copy a logo from `prototype/brand/` into `prototype/app/` and show it with an `<img>` in the header.
 3. **Screens.** One `<template data-screen="<id>">` in `index.html` per screen of the map, with the same id;
    behaviour in `SCREENS["<id>"]`; links and buttons follow the click paths. Style only through the tokens in
    `tokens.css`. No backend, real sign-in, real integrations, external scripts, web fonts from a CDN or
@@ -139,6 +140,7 @@ End with "What next": one line on where the work stands, the recommended next co
 The `/prototype:` commands are command-only: a click on one of them does not start it. When the user picks one, reply with the exact command to type, in a code span (for example `/prototype:build`), and stop.
 
 - Prototype built and checked: `/prototype:share` (recommended) runs it on this machine for the demo with the client.
+- The prototype should look like the client's own applications: `/prototype:brand`, then `/prototype:build` again.
 - A screen needs its fields worked out first: `/prototype:mockup`, then `/prototype:build` again.
 - Real personal data found in the material: `/privacy:anonymize`, then `/prototype:build` again.
 
