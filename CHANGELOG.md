@@ -2,6 +2,28 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.26.1]
+
+Fixes of the `estimate` plugin after its first trial on a real project. `estimate` moves to 0.1.2. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.1, `diagram` to 0.9.11, `prototype` to 0.4.3 and `legal` to 0.1.1, because they vendor the changed core. The texts of `/estimate:effort`, `/estimate:cost-case` and `/estimate:revise` changed. Evaluation: `effort` 92% (series v0101-estimate), `cost-case` 92% (v0101-cost-case), `revise` 100% (v0101-revise-regrade), no critical failure; two grading conditions of `revise` were narrowed after false alarms.
+
+### Added
+
+- Two evaluation cases of `effort`: `show-hours` (the rows are shown before the person is asked) and `money-first` (amounts are asked about before the approval).
+
+### Changed
+
+- `/estimate:effort` asks whether amounts in money are wanted before the check and the approval, so that rates do not force a second round.
+- The Word and Excel files name a cost beside its id where a price is missing, and the Excel file shows the kinds of work, kinds of cost and releases in the content language.
+
+### Fixed
+
+- `/estimate:effort` and `/estimate:revise` could ask to confirm hours that were only in the file. The rows with their ranges are now shown in the conversation and repeated in the question; an answer to a question without them confirms nothing.
+- A Polish Word file no longer holds `no data`, `ASSUMPTION`, `TBD` or English headers of the open questions, nor instruction sentences and empty rows left from the template.
+- The change of a total between two rounds no longer reads "at least", and a cost without a price in both rounds is no longer named there.
+- `/estimate:revise` writes feedback with all the letters of the content language, and `/estimate:cost-case` gives sources by id or title, not as file paths.
+- `/estimate:cost-case` no longer repeats a rate or computes a total in its message when it refuses to write an amount into the file.
+- `estimate.py status` no longer lists lock files of an open document as exported files.
+
 ## [1.26.0]
 
 Legal questions for a lawyer. Adds the optional `legal` plugin 0.1.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.0, `diagram` to 0.9.10, `prototype` to 0.4.2 and `estimate` to 0.1.1, because they vendor the changed core. `review` (100%) and `answer` (92%) were evaluated in series legal-0.1.0-2026-12-24d and attested. **`brief` did not meet the bar (25%, 3 critical failures) and is not attested:** it may add to a brief a source or a role nobody gave, mostly in the "Described as" column. Read the whole brief before you send it.

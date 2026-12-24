@@ -86,9 +86,12 @@ there is no spread.
 
 ## 5. Confirm with a person
 
-Show groups of at most 12 related rows: item, role, range, reason, and what could make it wrong. Ask directly. The user
-accepts the group, corrects single rows or gives own numbers. Then run `confirm` with exactly the rows of that answer,
-and in `--by` the role of the person who answered (ask which role it is; never a name):
+Show groups of at most 12 related rows. First write the group as a table in your message: item id and name, role, range,
+reason, and what could make it wrong. Only then ask directly, and repeat in the question each row it covers with its
+item and range (for example "WI-001 Order list: 8 / 16 / 30 h"), because a question window can hide the message above it.
+A question that names only ids, sums or the file does not count: the person has not seen the hours, so do not run
+`confirm` on its answer. The user accepts the group, corrects single rows or gives own numbers. Then run `confirm` with
+exactly the rows of that answer, and in `--by` the role of the person who answered (ask which role it is; never a name):
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows ROLE-001:WI-001,ROLE-002:WI-001 --by <ROLE-NNN>
@@ -113,8 +116,11 @@ once it is imported with `/analyst:source-import`; say on which day it was read.
 
 ## 7. Rates, only if the user wants money
 
-Skip this step unless the user wants amounts. A rate is the average full hourly cost per role, never per person. A
-source with a named person's salary: do not use or repeat it; ask for an average per role.
+Ask now, before the check and any approval, whether the user also wants amounts in money. Skip the rest of this step on a
+no, and in `question_mode: defaults` without asking; say then that rates added after the approval open a new round.
+
+A rate is the average full hourly cost per role, never per person. A source with a named person's salary: do not use or
+repeat it; ask for an average per role.
 
 Offer both ways and let the user choose:
 
@@ -176,7 +182,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/consequence-areas.md`. Go through the mat
 
 End with "What next": one line on where the work stands, the recommended next command and at most two alternatives, asked with the question tool (options to click). Ask it directly in every `question_mode`, not through `chain.py`; it does not count toward any question limit. When another Zavisha skill called this one, skip it and return to the caller. Approval is a click too: offer `/zavisha:approve` as an option, and inside it the user approves each file by clicking "Approve <file>", after which you run the approval; the guard lets it through only after that click. Call a commit "commit" (in Polish "zapisz w git", never "zatwierdź"), never "approve": approving is only `/zavisha:approve`.
 
-- All rows confirmed and the check passes: `/zavisha:gate`, then `/zavisha:approve`. A human approves with a click; the agent never approves on its own.
+- All rows confirmed, the question about money answered and the check passes: `/zavisha:gate`, then `/zavisha:approve`. A human approves with a click; the agent never approves on its own.
 - The sponsor or board needs a decision document: `/estimate:cost-case`.
 - Rows are still proposed or a check failed: run `/estimate:effort` again with the person who can confirm.
 
@@ -184,7 +190,8 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never edit `Confirmed`, `Status`, `Confirmed by`, `totals` or `changes` by hand; only the script writes them.
-- Never confirm a range without a person's answer about exactly that row.
+- Never confirm a range without a person's answer about exactly that row, given after the row and its hours were shown in
+  the conversation.
 - Never fill a rate, price, licence fee, volume or benefit that no person or source gave.
 - Never repeat a rate or a salary, and never put money computed from rates into a file under `knowledge/`.
 - Never leave out a kind of work or a cost silently.

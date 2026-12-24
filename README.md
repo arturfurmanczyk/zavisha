@@ -2,13 +2,15 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.26.0 (legal questions for a lawyer)
+## Status: 1.26.1 (fixes of cost estimates)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
+Version 1.26.1 fixes the `estimate` plugin (0.1.2) after its first trial on a real project, from the hours to the Word and Excel files of a third round: the hours are shown in the conversation before you confirm them, amounts are asked about before the approval, and the exported files use the content language throughout. The changed skills were evaluated again (`cost-case` 92%, `effort` 92%, `revise` 100%, series v0101-cost-case, v0101-estimate and v0101-revise-regrade). `diagram` (0.9.11), `prototype` (0.4.3) and `legal` (0.1.1) move only because they vendor the changed core.
+
 Version 1.26.0 (`diagram` 0.9.10, `prototype` 0.4.2, `estimate` 0.1.1) adds the optional `legal` plugin 0.1.0: `/legal:review`, `/legal:brief` and `/legal:answer`; see "Legal questions" below. It gives no legal opinion. The other plugins change because they vendor the changed core.
 
-Version 1.25.0 adds the `estimate` plugin 0.1.0: `/estimate:effort` estimates hours per role, `/estimate:cost-case` writes the internal decision document and exports Word and Excel files, and `/estimate:revise` opens a new round after feedback. Existing projects run `/zavisha:upgrade` once before they store rates. The skills were evaluated (`cost-case` 100%, `effort` 94%, `revise` 100%, series v0100-estimate-regrade; for `effort` and `revise` after three grading conditions were corrected, on the same answers) but not yet tried on a real project. `diagram` (0.9.9) and `prototype` (0.4.1) move only because they vendor the changed core.
+Version 1.25.0 adds the `estimate` plugin 0.1.0: `/estimate:effort` estimates hours per role, `/estimate:cost-case` writes the internal decision document and exports Word and Excel files, and `/estimate:revise` opens a new round after feedback. Existing projects run `/zavisha:upgrade` once before they store rates. The skills were evaluated (`cost-case` 100%, `effort` 94%, `revise` 100%, series v0100-estimate-regrade; for `effort` and `revise` after three grading conditions were corrected, on the same answers). `diagram` (0.9.9) and `prototype` (0.4.1) move only because they vendor the changed core.
 
 Version 1.24.0 (`prototype` 0.4.0) adds `/prototype:brand`: it reads colours, fonts and shapes from the client's page or files into `prototype/brand/`, and `/prototype:build` uses them. Evaluated: `brand` and `build` 92%, `guide` 83% (series v1240-prototype and v1240-prototype-r2).
 

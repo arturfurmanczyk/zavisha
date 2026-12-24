@@ -178,3 +178,25 @@ def test_ac21_rules_for_numbers(words: str) -> None:
 ])
 def test_ac21_effort_states_the_rules(words: str) -> None:
     assert words in _flat(EFFORT)
+
+
+# AC-21
+def test_ac21_hours_are_shown_before_they_are_confirmed() -> None:
+    for name in ("effort", "revise"):
+        flat = _flat(PLUGIN / "skills" / name / "SKILL.md")
+        assert "as a table in your message" in flat, name
+        assert "only then ask" in flat, name
+        assert "given after the row and its hours were shown in the conversation" in flat, name
+    assert "in the content language with all its letters" in _flat(PLUGIN / "skills" / "revise" / "SKILL.md")
+
+
+# AC-21
+def test_ac21_no_amount_or_rate_in_a_message_about_the_cost_case() -> None:
+    flat = _flat(PLUGIN / "skills" / "cost-case" / "SKILL.md")
+    assert "the same holds for your messages, also when you refuse" in flat
+    assert "neither in a file nor in a message" in flat
+
+
+# AC-21
+def test_ac21_money_is_asked_about_before_the_check_and_the_approval() -> None:
+    assert "ask now, before the check and any approval, whether the user also wants amounts in money" in _flat(EFFORT)

@@ -107,7 +107,7 @@ def test_ac_10_round_change() -> None:
     new = estimate()
     new.effort[0] = effort("ROLE-001", "WI-001", "2.5 / 3.5 / 5")
     change = round_change(estimate(), rate_set(), new, rate_set("110.50"))
-    missing = ("COST-003", "STK-001")
+    missing = ("STK-001",)  # COST-003 has no price in both rounds, so it cannot change the difference
     assert change == {
         "scope": Amount(rng("100.5", "100.5", "100.5"), missing),
         "rates": Amount(rng("35", "55", "80"), ("STK-001",)),
@@ -131,7 +131,7 @@ def test_ac_10_unknown_vendor_price_does_not_hide_that_the_rates_are_the_same() 
     old.effort = old.effort[:4]  # every role has a rate; the price of COST-003 is unknown
     change = round_change(old, rate_set(), old, rate_set())
     assert change["rates"] == Amount(rng("0", "0", "0"), ())
-    assert change["scope"].missing == ("COST-003",)
+    assert change["scope"].missing == ()
 
 
 # AC-10
@@ -155,3 +155,46 @@ def test_ac_10_rate_set_of_another_context(rates: RateSet) -> None:
     with pytest.raises(ValueError):
         round_change(estimate(), rate_set(), replace(estimate(), context={"Currency": "USD", "Amounts": "net"}),
                      rate_set())
+
+
+def _with_unknown(kind: str = "one-off", release: str = "first", years: str = "2", price: str = "no data",
+                  present: bool = True) -> Estimate:
+    est = estimate()
+    est.context = {**est.context, "Running years": years}
+    est.effort = est.effort[:4]  # every role has a rate
+    est.costs = est.costs[:2]
+    if present:
+        est.costs.append(cost("COST-003", kind, release, price, price, price))
+    return est
+
+
+@pytest.mark.parametrize("old, new, listed", [
+    ({}, {}, False),
+    ({"kind": "yearly"}, {"kind": "yearly"}, False),
+    ({}, {"years": "3"}, False),
+    ({"kind": "yearly"}, {"kind": "yearly", "years": "3"}, True),
+    ({}, {"kind": "yearly"}, True),
+    ({}, {"release": "later"}, True),
+    ({"present": False}, {}, True),
+    ({}, {"present": False}, True),
+    ({}, {"price": "5"}, True),
+    ({"price": "5"}, {}, True),
+])
+def test_round_change_lists_only_costs_that_can_change_the_difference(old, new, listed) -> None:
+    change = round_change(_with_unknown(**old), rate_set(), _with_unknown(**new), rate_set())
+    expected = ("COST-003",) if listed else ()
+    assert change["scope"].missing == change["total"].missing == expected
+    assert change["rates"].missing == ()
+
+
+def test_round_change_keeps_a_role_without_a_rate_beside_a_steady_cost() -> None:
+    change = round_change(estimate(), rate_set(), estimate(), rate_set())
+    assert change["total"].missing == ("STK-001",)
+
+
+def test_difference_is_never_a_lower_bound_and_names_costs() -> None:
+    partial = Amount(rng("-200", "-600", "-1200"), ("COST-003", "ROLE-002"))
+    assert amount_text(partial, "PLN", "pl", "co najmniej", "bez", names={"COST-003": "Hosting"}, difference=True) == (
+        "-200 / -600 / -1\u00a0200 PLN, bez: COST-003 (Hosting), ROLE-002")
+    unknown = Amount(rng("0", "0", "0"), ("COST-003",))
+    assert amount_text(unknown, "PLN", "pl", "co najmniej", "bez", difference=True) == "brak danych"

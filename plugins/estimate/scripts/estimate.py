@@ -140,7 +140,7 @@ def _status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     feedback = [_bare(f.id) for f in est.feedback if _bare(f.outcome) == "open"]
     folder = root / "exports" / "estimates" / path.parent.name
     exported = sorted(p.name for p in folder.iterdir()
-                      if p.is_file() and not p.name.startswith("~")) if folder.is_dir() else []
+                      if p.is_file() and not p.name.startswith(("~", "."))) if folder.is_dir() else []
     lines = (
         f"newest round: {number}",
         f"status: {est.art.meta.get('status', '')}",

@@ -12,7 +12,7 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 from zavisha_core.artifact import Artifact
 from zavisha_core.estimate_money import options
 from zavisha_core.estimate_rates import RateSet
-from zavisha_core.estimate_spec import Cost, Effort, Estimate, WorkItem
+from zavisha_core.estimate_spec import COST_KINDS, KINDS, RELEASES, Cost, Effort, Estimate, WorkItem
 from zavisha_core.estimate_xlsx import build_workbook
 from zavisha_core.i18n import EN_TERMS, text
 
@@ -173,7 +173,7 @@ def test_ac_17_one_missing_cost(tmp_path: Path) -> None:
     wb = reload(tmp_path, build_workbook(estimate(unknown_cost=True), rate_set(), "en"))
 
     assert [wb["Other costs"][f"{c}4"].value for c in "EFG"] == ["no data"] * 3
-    assert summary(wb, "first", "one_off") == ([310, 420, 830], "at least, without: COST-003")
+    assert summary(wb, "first", "one_off") == ([310, 420, 830], "at least, without: COST-003 (licence)")
     assert summary(wb, "first", "yearly")[1] is None
 
 
@@ -215,3 +215,38 @@ def test_ac_17_sheet_titles_fit() -> None:
     titles = [key for key in EN_TERMS if key.startswith("estimate.xlsx.sheet_")]
     assert len(titles) == 5
     assert all(len(text(key, lang)) <= 31 for key in titles for lang in ("en", "pl"))
+
+
+def test_polish_workbook_shows_words_and_gives_the_english_totals(tmp_path: Path) -> None:
+    est = estimate()
+    est.items.append(item("WI-005", "unknown-kind", "first"))
+    books = {lang: reload(tmp_path, build_workbook(est, rate_set(), lang)) for lang in ("en", "pl")}
+    for scope in ("first", "later", "all"):
+        for measure in ("one_off", "yearly", "total", "own_hours", "business_hours", "yearly_hours"):
+            assert summary(books["pl"], scope, measure, "pl")[0] == summary(books["en"], scope, measure)[0]
+    hours, costs = books["pl"]["Godziny"], books["pl"]["Inne koszty"]
+    assert [hours[f"C{r}"].value for r in (2, 3, 4)] == ["budowa", "czas biznesu", "utrzymanie"]
+    assert [hours[f"D{r}"].value for r in (2, 5)] == ["pierwsze wydanie", "później"]
+    assert [costs[f"C{r}"].value for r in (2, 3)] == ["jednorazowy", "roczny"]
+    assert books["en"]["Hours"]["C2"].value == "build" and books["en"]["Other costs"]["D2"].value == "first"
+
+
+def test_every_code_has_its_own_word_and_unknown_codes_stay() -> None:
+    codes = [k.removeprefix("estimate.xlsx.code_") for k in EN_TERMS if k.startswith("estimate.xlsx.code_")]
+    assert sorted(codes) == sorted((*KINDS, *COST_KINDS, *RELEASES))
+    for column in (KINDS, COST_KINDS, RELEASES):
+        words = [text(f"estimate.xlsx.code_{code}", "pl").casefold() for code in column]
+        assert len(set(words)) == len(column) and not any(set("*?~<>=") & set(word) for word in words)
+    est = estimate()
+    est.items[0] = item("WI-001", "odd", "first")
+    assert build_workbook(est, rate_set(), "pl")["Godziny"]["C2"].value == "odd"
+
+
+@pytest.mark.parametrize("lang, note", [("en", "calculated by the program; without: "),
+                                        ("pl", "obliczone przez program; bez: ")])
+def test_changes_note_names_costs_and_has_no_lower_bound(tmp_path: Path, lang: str, note: str) -> None:
+    new = estimate(unknown_cost=True)
+    new.effort[0] = effort("ROLE-001", "WI-001", "2 / 3 / 5", "confirmed")
+    wb = reload(tmp_path, build_workbook(new, rate_set(), lang, (estimate(), rate_set())))
+    notes = [c.value for c in wb.worksheets[-1]["E"] if c.value and "COST-003" in c.value]
+    assert notes == [note + "COST-003 (licence)"]

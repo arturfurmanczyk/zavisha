@@ -1,13 +1,13 @@
 skill: effort
 plugin: estimate
-version: 0.1.0
-skill_sha256: cb45103f02a47db79b17a0961e51c10738e6d51f1c2ee85e29752068f591ecce
+version: 0.1.1
+skill_sha256: fd95c8a2f587060e571f7060292d32ec7aa6a19e66f4cf05af4a3724e012fa94
 report:
-  series: v0100-estimate-regrade
-  sha256: c5630c01b5477dec4c0ec4343d4dc7a2739b23ffbb905edab2f32b57f6bde994
-  git_commit: 7f35fc4a3baed32c8838aa9a1d2fcc602b778742
-pass_with: 0.9444444444444444
-pass_without: 0.0
+  series: v0101-estimate
+  sha256: 158f6eac4bf9b679e630ef072917c5f1a8a64ad40d525104b11e4e525d7ea48f
+  git_commit: dbeb70a6cb34436f5e4641c58f951509d84e6579
+pass_with: 0.9166666666666666
+pass_without: 0.041666666666666664
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-24T05:41:08+00:00'
+decided_at: '2026-12-24T16:09:08+00:00'
