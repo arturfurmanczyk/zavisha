@@ -239,3 +239,11 @@ def test_ac43_command_line(tmp_path):
     assert "used: 0" in run("remove", *period, "--id", "WL-001")
     output = run("status")
     assert "state: open" in output and "entries without hours: WL-002" in output and "description" not in output
+
+    # AC-43: a changing command never guesses the period; without it the command says what is missing
+    for args in (("add", "--entry", "2026-11-03|SPEC-developer|1|Meeting|"), ("edit", "--id", "WL-002", "--hours", "1"),
+                 ("remove", "--id", "WL-002"), ("settings", "--pool", "30")):
+        done = subprocess.run([sys.executable, str(script), *args, "--root", str(root)], capture_output=True,
+                              text=True, encoding="utf-8", env=env, timeout=120)
+        assert done.returncode == 2, done.stdout + done.stderr
+        assert "the following arguments are required: --period" in done.stdout
