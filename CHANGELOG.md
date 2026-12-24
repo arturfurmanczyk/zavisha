@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.25.1]
 
-Fixes of the `estimate` plugin after its first trial on a real project. `estimate` moves to 0.1.1. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.25.1, `diagram` to 0.9.10 and `prototype` to 0.4.2, because they vendor the changed core. The texts of `/estimate:effort`, `/estimate:cost-case` and `/estimate:revise` changed.
+Fixes of the `estimate` plugin after its first trial on a real project. `estimate` moves to 0.1.1. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.25.1, `diagram` to 0.9.10 and `prototype` to 0.4.2, because they vendor the changed core. The texts of `/estimate:effort`, `/estimate:cost-case` and `/estimate:revise` changed. Evaluation: `effort` 92% (series v0101-estimate), `cost-case` 92% (v0101-cost-case), `revise` 100% (v0101-revise-regrade), no critical failure; two grading conditions of `revise` were narrowed after false alarms.
 
 ### Added
 
@@ -21,6 +21,7 @@ Fixes of the `estimate` plugin after its first trial on a real project. `estimat
 - A Polish Word file no longer holds `no data`, `ASSUMPTION`, `TBD` or English headers of the open questions, nor instruction sentences and empty rows left from the template.
 - The change of a total between two rounds no longer reads "at least", and a cost without a price in both rounds is no longer named there.
 - `/estimate:revise` writes feedback with all the letters of the content language, and `/estimate:cost-case` gives sources by id or title, not as file paths.
+- `/estimate:cost-case` no longer repeats a rate or computes a total in its message when it refuses to write an amount into the file.
 - `estimate.py status` no longer lists lock files of an open document as exported files.
 
 ## [1.25.0]
