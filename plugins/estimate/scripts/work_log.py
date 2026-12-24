@@ -4,7 +4,7 @@
 # ///
 """Every command of the worked hours skills: uv run --script work_log.py COMMAND [options] [--root PATH]
 
-Commands: new, add, edit, remove, settings, status, totals, check.
+Commands: new, add, edit, remove, settings, status, totals, check, fit.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -148,6 +148,49 @@ def _check(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return check_work_log(art, root, project_language(root))
 
 
+def _fit(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.estimate_spec import format_number
+    from zavisha_core.work_log_calc import pool_state
+    from zavisha_core.work_log_fit import fit, from_estimate, parse_planned
+    from zavisha_core.work_log_spec import load_all, load_work_log
+
+    if args.items is not None and args.estimate is None:
+        raise _Problem("--items goes only with --estimate", CheckStatus.ERROR)
+    path = _existing(root, args.period)
+    log = load_work_log(path)
+    if isinstance(log, CheckResult):
+        return [log]
+    logs = load_all(root)
+    if isinstance(logs, CheckResult):
+        return [logs]
+    state = pool_state(log, logs)
+    if state.left is None:
+        raise _Problem("this period has no pool, so there are no hours left to compare with")
+
+    if args.estimate is None:
+        works = []
+        for position, text in enumerate(args.work, start=1):
+            try:
+                works.append(parse_planned(text))
+            except ValueError as exc:
+                raise _Problem(f"work {position}: {exc}") from None
+    else:
+        items = None if args.items is None else [part.strip() for part in args.items.split(",")]
+        works = from_estimate(root, args.estimate, items)
+        if isinstance(works, CheckResult):
+            return [works]
+
+    def line(check_id: str, message: str) -> CheckResult:
+        return CheckResult(check_id, CheckStatus.PASSED, message, str(path))
+
+    results = [line("work-log.fit", f"{verdict}: {work.name}: {work.hours.text()} ({work.mark})")
+               for work, verdict in fit(state.left, works)]
+    return results + [
+        line("work-log.pool", f"left: {format_number(state.left)}"),
+        line("work-log.pool", f"entries without hours: {', '.join(state.without_hours) or 'none'}"),
+    ]
+
+
 # --- arguments -----------------------------------------------------------------------------------------
 
 def _parser() -> _Parser:
@@ -190,9 +233,15 @@ def _parser() -> _Parser:
     command(commands, "status", _status).add_argument("--period", default=None,
                                                      help="default: the log with the latest start")
 
-    for name, run in (("totals", _totals), ("check", _check)):
-        command(commands, name, run).add_argument("--period", required=True,
-                                                  help="YYYY-MM or YYYY-MM-DD--YYYY-MM-DD")
+    fit = command(commands, "fit", _fit)
+    source = fit.add_mutually_exclusive_group(required=True)
+    source.add_argument("--work", action="append", help="NAME|LOW|LIKELY|HIGH[|proposed]")
+    source.add_argument("--estimate", help="folder name of an estimate")
+    fit.add_argument("--items", default=None, help="with --estimate: WI-001,WI-002")
+
+    totals, check = (command(commands, name, run) for name, run in (("totals", _totals), ("check", _check)))
+    for sub in (totals, check, fit):
+        sub.add_argument("--period", required=True, help="YYYY-MM or YYYY-MM-DD--YYYY-MM-DD")
     return parser
 
 
