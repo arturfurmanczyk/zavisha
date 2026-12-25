@@ -9,6 +9,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 MARKETPLACE = REPO / ".claude-plugin" / "marketplace.json"
 SCRIPTS = [REPO / "scripts" / "install.ps1", REPO / "scripts" / "update.ps1"]
+ON_REQUEST = {"legal"}  # named everywhere, but not part of the quick install
 READMES = [REPO / "README.md", REPO / "README.pl.md"]
 
 
@@ -30,10 +31,12 @@ def _install_list(path: Path) -> set[str]:
 # AC-24
 def test_ac_24_install_lists_hold_every_marketplace_plugin():
     names = set(_plugin_names())
-    for path in SCRIPTS:
-        assert _install_list(path) == names, path.name
+    install, update = SCRIPTS
+    assert _install_list(install) == names - ON_REQUEST
+    assert _install_list(update) == names
     for path in READMES:  # diagrams are optional there and have a line of their own
-        assert _install_list(path) == names - {"diagram"}, path.name
+        assert _install_list(path) == names - {"diagram"} - ON_REQUEST, path.name
+        assert "claude plugin install legal@zavisha" in path.read_text(encoding="utf-8"), path.name
 
 
 def _names_every_plugin(text: str, names: list[str]) -> bool:

@@ -63,7 +63,8 @@ try {
     Invoke-Claude @('plugin', 'marketplace', 'update', $Marketplace)
     foreach ($p in $Plugins) {
         if ($null -ne $installedIds -and $installedIds -notcontains "$p@$Marketplace") {
-            Write-Host "NOTE $p@$Marketplace is not installed; skipping (run install.ps1)"
+            $how = if ($p -eq 'legal') { "optional: claude plugin install legal@$Marketplace" } else { 'run install.ps1' }
+            Write-Host "NOTE $p@$Marketplace is not installed; skipping ($how)"
         } else {
             Invoke-Claude @('plugin', 'update', "$p@$Marketplace")
         }

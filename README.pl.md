@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.26.1 (poprawki kosztorysu)
+## Status: 1.26.2 (pytania prawne dla prawnika)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.26.2 poprawia `/legal:brief`: kolumnę „Described as” wypełnia skrypt z zapisanych źródeł, przy zapisie Worda pojawia się ostrzeżenie o tym, co trzeba sprawdzić, a `legal` instaluje się na życzenie (`legal` 0.1.2). `brief` nadal nie spełnia progu ewaluacji (42%).
 
 Wersja 1.26.1 poprawia plugin `estimate` (0.1.2) po pierwszej próbie na prawdziwym projekcie, od godzin do plików Word i Excel trzeciej rundy: godziny są pokazane w rozmowie, zanim je potwierdzisz, pytanie o kwoty pada przed zatwierdzeniem, a eksportowane pliki są w całości w języku treści. Zmienione skille oceniono ponownie (`cost-case` 92%, `effort` 92%, `revise` 100%, serie v0101-cost-case, v0101-estimate i v0101-revise-regrade). `diagram` (0.9.11), `prototype` (0.4.3) i `legal` (0.1.1) zmieniają numer tylko dlatego, że zawierają kopię zmienionego rdzenia.
 
@@ -30,16 +32,17 @@ Wersja 1.19.0 (`diagram` 0.9.3, `prototype` 0.1.17) pozwala `/analyst:source-imp
 Potrzebujesz Claude Code, gita, Pythona 3.11+ jako `python` w PATH (na nim działają hooki; na Windows weź podpisany instalator z python.org) i [uv](https://docs.astral.sh/uv/) (na nim działają skrypty Zavishy). Na Windows: `winget install astral-sh.uv`. Na Windows wyłącz też „alias wykonywania aplikacji” dla python, który tylko otwiera Microsoft Store. Jeśli brakuje uv albo Pythona, wtyczki i tak się zainstalują, ale skrypty albo strażnicy Zavishy nie wystartują. `/zavisha:init` i `/zavisha:doctor` sprawdzają oba narzędzia przed pierwszym poleceniem, mówią, czego brakuje i po co to jest, a uv instalują dopiero po Twoim kliknięciu (Python to link: jego instalator działa poza czatem). Samo ostrzeżenie na starcie sesji działa na `python`, więc bez Pythona nie może się pojawić: na nowym komputerze zacznij od `/zavisha:doctor`. Problemy: zobacz [Rozwiązywanie problemów](#rozwiązywanie-problemów).
 
 1. **Dodaj wtyczki.** Otwórz sesję Claude Code w folderze swojego projektu i wpisz:
-   > Dodaj marketplace `arturfurmanczyk/zavisha` i zainstaluj w tym projekcie wtyczki zavisha, analyst, architect, privacy, publish, prototype, estimate i legal (scope local). Dopisz `diagram`, jeśli chcesz mieć diagramy.
+   > Dodaj marketplace `arturfurmanczyk/zavisha` i zainstaluj w tym projekcie wtyczki zavisha, analyst, architect, privacy, publish, prototype i estimate (scope local). Dopisz `diagram`, jeśli chcesz mieć diagramy.
 
    Albo w terminalu, w folderze projektu:
    ```powershell
    claude plugin marketplace add arturfurmanczyk/zavisha
    ```
    ```powershell
-   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate','legal') { claude plugin install "$p@zavisha" --scope local }
+   foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate') { claude plugin install "$p@zavisha" --scope local }
    ```
    Diagramy są opcjonalne: dodaj `claude plugin install diagram@zavisha --scope local` (potem `/diagram:setup` włącza obrazy PNG i SVG). Skrypt instalacyjny opisany niżej instaluje `diagram` razem z pozostałymi wtyczkami.
+   Wtyczka `legal` (pytania dla prawnika) nie należy do szybkiej instalacji; dodaj ją, gdy jest potrzebna: `claude plugin install legal@zavisha --scope local`.
    Bez `--scope local` wtyczki instalują się dla wszystkich Twoich projektów; i tak działają tylko w projektach zainicjowanych przez `/zavisha:init`. Plugin `prototype` warto instalować dla projektu (`--scope local` albo `--scope project`), żeby jego polecenia pojawiały się tylko tam, gdzie pokazujesz klientom prototypy.
 2. **Otwórz nową sesję** w tym samym folderze, żeby Claude Code wczytał wtyczki (jeśli po wpisaniu `/` nie widać `/zavisha:…`, uruchom aplikację ponownie).
 3. **Uruchom `/zavisha:doctor`**, żeby zobaczyć, czego brakuje, a potem **`/zavisha:init`**, żeby przygotować projekt. We wspólnym repozytorium `/zavisha:init` pyta, czy cały zespół ma dostać Zavishę; po „tak” Claude Code zaproponuje wtyczki każdemu, kto otworzy repozytorium, więc pozostali pomijają krok 1.
@@ -56,7 +59,7 @@ pwsh -File scripts/install.ps1
 
 Jeśli polityka wykonywania PowerShella blokuje skrypt, uruchom go tak jak wyżej (`pwsh -File`) albo użyj `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-Skrypt instaluje wszystkie dziewięć wtyczek, także `diagram`, `prototype`, `estimate` i `legal`; uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
+Skrypt instaluje osiem wtyczek, także `diagram`, `prototype` i `estimate`, ale nie `legal` (dodasz ją poleceniem `claude plugin install legal@zavisha`); uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
 
 ### Zakresy instalacji
 
@@ -235,7 +238,7 @@ Czego Zavisha nie wykrywa i nie robi:
 
 - Nie rozstrzyga, czy coś wolno, i nie wie, które akty Cię dotyczą. Obszar bez pytania to tylko tyle, że w podanym materiale nic nie zauważył; nieprzeczytany materiał i nieobejrzane obszary wymienia osobno.
 - Lista aktów dla obszarów to punkt startu, nie pełny wykaz. Orzeczeń, wytycznych urzędów i umów nie przeszukuje.
-- `/legal:brief` nie przeszedł ewaluacji: może dopisać źródło albo rolę, których nikt nie podał. Przed wysłaniem przeczytaj całe pismo.
+- `/legal:brief` nie przeszedł ewaluacji: w tekście, który sam pisze, może być źródło albo rola, których nikt nie podał (kolumnę „Described as” w tabeli faktów wypełnia skrypt z zapisanych źródeł). Przed wysłaniem przeczytaj całe pismo.
 - Zmianę aktu widzi dopiero wtedy, gdy `/legal:review` albo `/legal:brief` sprawdzi go ponownie.
 - Imion i nazwisk nie wykrywa niezawodnie, a zastąpione słowo może zostać w odmianie, której nie ma na liście. Przed wysłaniem przeczytaj cały plik Word.
 - Strażnik kliknięć i kontrole czytają tekst; nie powstrzymają kogoś przed ręcznym skopiowaniem treści.

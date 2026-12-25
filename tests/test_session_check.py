@@ -100,7 +100,8 @@ def test_guard_self_test_ok_on_repo(zavisha_project):
 
 PS = shutil.which("pwsh") or shutil.which("powershell")
 pytestmark_ps = pytest.mark.skipif(PS is None, reason="no PowerShell available")
-PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy", "diagram", "prototype", "estimate", "legal"]
+PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy", "diagram", "prototype", "estimate"]
+ALL_PLUGINS = [*PLUGINS, "legal"]  # legal is installed on request only; update.ps1 still updates it
 
 
 def _run(script, *args, env=None, check=True):
@@ -120,7 +121,9 @@ def test_install_dry_run_prints_commands():
     assert str(REPO) in out
     for p in PLUGINS:
         assert f"claude plugin install {p}@zavisha" in out
-    assert out.count("claude plugin install") == len(PLUGINS)
+    commands = [line for line in out.splitlines() if line.startswith("claude plugin install")]
+    assert len(commands) == len(PLUGINS) and not any("legal@" in line for line in commands)
+    assert "claude plugin install legal@zavisha" in out  # said, not run
 
 
 @pytestmark_ps
@@ -138,7 +141,7 @@ def test_update_dry_run_prints_commands(tmp_path):
     cfg.mkdir()
     out = _run("update.ps1", "-DryRun", "-ConfigDir", str(cfg)).stdout
     assert "claude plugin marketplace update zavisha" in out
-    for p in PLUGINS:
+    for p in ALL_PLUGINS:
         assert f"claude plugin update {p}@zavisha" in out
     assert "CLAUDE_CONFIG_DIR" in out
 
@@ -250,13 +253,13 @@ def test_main_appends_conversation_hint(tmp_path, monkeypatch, capsys):
 
 # --- install.ps1 -Scope (stub claude that logs its arguments and working directory) ---
 
-def _stub_claude(tmp_path, installed_user_scope=False):
+def _stub_claude(tmp_path, installed_user_scope=False, installed=PLUGINS):
     log = tmp_path / "calls.log"
     stub = tmp_path / "bin"
     stub.mkdir()
     lines = ["@echo off", f'echo %CD%^|%*>>"{log}"']
     if installed_user_scope:
-        listing = json.dumps([{"id": f"{p}@zavisha", "scope": "user"} for p in PLUGINS])
+        listing = json.dumps([{"id": f"{p}@zavisha", "scope": "user"} for p in installed])
         (stub / "list.json").write_text(listing, encoding="utf-8")
         lines.append('echo %* | findstr /c:"plugin list" >nul && (type "%~dp0list.json" & exit /b 0)')
     lines += ['echo %* | findstr /c:"--json" >nul && echo []', "exit /b 0"]
@@ -404,3 +407,15 @@ def test_main_survives_a_failing_smart_app_control_probe(tmp_path, monkeypatch, 
     monkeypatch.setattr(session_check, "smart_app_control_on", boom)
     assert session_check.main() == 0
     assert capsys.readouterr().out == ""
+
+
+@pytestmark_ps
+@pytest.mark.parametrize("installed", [ALL_PLUGINS, PLUGINS])
+def test_update_updates_legal_only_for_who_has_it(tmp_path, installed):
+    log, env = _stub_claude(tmp_path, installed_user_scope=True, installed=installed)
+    out = _run("update.ps1", env=env).stdout
+    calls = log.read_text(encoding="utf-8")
+    assert ("plugin update legal@zavisha" in calls) == ("legal" in installed)
+    assert "plugin install" not in calls
+    if "legal" not in installed:
+        assert "claude plugin install legal@zavisha" in out  # install.ps1 does not add it

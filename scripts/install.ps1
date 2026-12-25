@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
   Installs the Zavisha marketplace and its plugins into Claude Code (idempotent).
+  The `legal` plugin is not part of it: add it with `claude plugin install legal@zavisha`.
 .PARAMETER ConfigDir
   Existing Claude config dir of another account (sets CLAUDE_CONFIG_DIR for this process only; restored on exit).
 .PARAMETER Scope
@@ -22,7 +23,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 $Marketplace = 'zavisha'
-$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy', 'diagram', 'prototype', 'estimate', 'legal')
+$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy', 'diagram', 'prototype', 'estimate')
 
 function Quote-Arg([string]$Value) {
     if ($Value -match '\s') { return '"' + $Value + '"' }
@@ -109,6 +110,7 @@ try {
     finally {
         if ($Scope -ne 'user' -and -not $DryRun) { Pop-Location }
     }
+    Write-Host 'The legal plugin is installed on request only: claude plugin install legal@zavisha'
     Write-Host 'Done. Restart Claude Code and check /plugin.'
 }
 finally {

@@ -16,13 +16,15 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
+import yaml
+
 from . import chain, flags, legal_case, legal_checks, pii
 from .analysis_spec import ARTIFACTS, _result, _set_meta, create_artifact
 from .artifact import SECTION_RE, Artifact, parse_artifact, required_sections
 from .config import ConfigError, load_config
 from .i18n import languages, localize_template
 from .knowledge_checks import ID_RE, _scan_file, _split_row, is_placeholder, normalize_term, table_rows
-from .quotes import normalize_quote
+from .quotes import SOURCE_REF_RE, normalize_quote, source_kind
 from .results import CheckResult, CheckStatus
 
 AUDIENCES = ("internal", "external")
@@ -64,6 +66,14 @@ _AREA_PL = {"personal-data": "dane osobowe", "ai": "sztuczna inteligencja", "con
             "electronic-messages": "wiadomości elektroniczne", "tax-and-invoicing": "podatki i faktury",
             "cybersecurity": "cyberbezpieczeństwo"}
 _RESULT_PL = {"not-checked": "nie sprawdzono", "cannot-tell": "nie da się ocenić"}
+# 'Described as' of a fact, from the kind of its source: (words, words with the day it was added)
+_SOURCE_WORDS = {
+    "en": {"interview": "an interview", "document": "a document", "recording": "a recording", "data": "a data file",
+           "picture": "a picture", "law": "a text of law", None: "a source"},
+    "pl": {"interview": "wywiad", "document": "dokument", "recording": "nagranie", "data": "plik z danymi",
+           "picture": "obraz", "law": "tekst przepisów", None: "źródło"},
+}
+_ADDED = {"en": "{} added to the project on {}", "pl": "{} w projekcie od {}"}
 
 # one definition of a word, digits included, for the list, the forms and the checks
 _WORD_RE = re.compile(r"[^\W_]+(?:[-'’&][^\W_]+)*")
@@ -547,6 +557,32 @@ def _provision_label(p: legal_case.Provision) -> str:
     return f"{p.act}, {p.provision}" if p.provision.startswith("anx") else f"{p.act}, art. {p.provision}"
 
 
+def _manifest_dates(root: Path) -> dict[str, str]:
+    """S- id -> the day it was added ("" when not recorded); empty for a missing or broken manifest."""
+    try:
+        data = yaml.safe_load((root / "sources" / "manifest.yml").read_text(encoding="utf-8"))
+        return {str(e["id"]): str(e.get("date") or "") for e in data["sources"]}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def _described_as(root: Path, source: str, lang: str) -> str:
+    """What the reader learns about where a fact comes from: only what the recorded sources say, never a role, a
+    page or a file name. "-" when `source` names no source the project knows."""
+    words = _SOURCE_WORDS.get(lang, _SOURCE_WORDS["en"])
+    added = _ADDED.get(lang, _ADDED["en"])
+    dates = _manifest_dates(root)
+    found = []
+    for match in SOURCE_REF_RE.finditer(source):
+        ref = match.group("id")
+        if ref.startswith("INT-"):
+            found.append(words["interview"])
+        elif ref in dates:
+            word = words[source_kind(ref, root)]
+            found.append(added.format(word, dates[ref]) if dates[ref] else word)
+    return "; ".join(dict.fromkeys(found)) or "-"
+
+
 def _add_rows(lines: list[str], section: str, rows: list[list[str]], path: Path) -> None:
     end = chain._table_span(lines, section, path)[1]
     lines[end:end] = [legal_case._row(cells) for cells in rows]
@@ -585,12 +621,20 @@ def _fill(path: Path, case: legal_case.Case, root: Path, areas: list[str], lang:
                                                       int(q.id.split("-")[1])))
     not_found = _NOT_FOUND.get(lang.split("-")[0].lower(), _NOT_FOUND["en"])
     lines = chain._lines(path)
-    described = _emptied(lines, path) if rebuild else {}
+    earlier = _emptied(lines, path) if rebuild else {}  # words the user gave for a source the script cannot name
     if rebuild:
         _withdraw(lines)
-    polish = lang.split("-")[0].lower() == "pl"
-    _add_rows(lines, "facts", [[fid, known[fid].fact, known[fid].source, described.get(fid, "-")]
-                               for fid in dict.fromkeys(q.flag for q in questions) if fid in known], path)
+    code = lang.split("-")[0].lower()
+    polish = code == "pl"
+    facts = []
+    for fid in dict.fromkeys(q.flag for q in questions):
+        if fid not in known:
+            continue
+        described = _described_as(root, known[fid].source, code)
+        if described == "-":
+            described = earlier.get(fid, "-")
+        facts.append([fid, known[fid].fact, known[fid].source, described])
+    _add_rows(lines, "facts", facts, path)
     rows = []
     for q in questions:
         head = [q.id, q.needed_by, q.question]
