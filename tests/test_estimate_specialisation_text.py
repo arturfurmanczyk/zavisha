@@ -1,0 +1,110 @@
+"""Text of the shared rules for choosing specialisations and their use in the effort skill (AC-36)."""
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+_SPEC = importlib.util.spec_from_file_location("estimate_specialisation_text_helpers",
+                                               Path(__file__).with_name("test_estimate_skill_text.py"))
+_HELPERS = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_HELPERS)
+
+REFERENCE = _HELPERS.PLUGIN / "references" / "specialisations.md"
+CARD = _HELPERS.PLUGIN / "evals" / "effort" / "card.md"
+
+
+# AC-36
+@pytest.mark.parametrize("words", [
+    "`effort` and `past-work`",
+    "specialisations list",
+    "specialisations add --code spec-x --name",
+    "never edit the config by hand",
+    "never write a specialisation into `knowledge/domain.md`",
+    "**suggested** (default",
+    "accepts it with one click or corrects it",
+    "**automatic** (only when the user asks",
+    "without a question and shown in the summary",
+    "**manual**",
+    "i will choose myself",
+    "full list",
+    "zavisha proposes nothing",
+    "asked directly, not through `chain.py`",
+    "in `question_mode: defaults` do not ask it",
+    "nobody has confirmed it yet",
+    "item by item",
+    "by what was done",
+    "requirements and process descriptions, architecture decisions, code, tests, screens, deployment",
+    "who or what did the work does not count",
+    "work done entirely with claude code is still split",
+    "`spec-developer` or `spec-developer-ai` follows the way of working; both may be used",
+    "| specialisation | work items it is needed for | why |",
+    "considered but not marked, each with a one-line reason",
+    "suggest a new specialisation by name",
+    "only after the user agrees",
+    "in automatic mode use the closest one",
+    "say so in the summary",
+    "effort set --slug",
+    "effort replace --slug",
+    "--from",
+    "--to",
+    "effort remove --slug",
+    "only the affected rows become `proposed` again",
+    "only specialisations are chosen automatically",
+    "hours are never confirmed automatically",
+    "never fills in, proposes or looks up a rate",
+])
+def test_ac36_reference_states_the_rules(words: str) -> None:
+    assert words in _HELPERS._flat(REFERENCE)
+
+
+# AC-36
+def test_ac36_reference_commands_exist_with_their_options() -> None:
+    text = REFERENCE.read_text(encoding="utf-8")
+    assert _HELPERS._problems(text, _HELPERS._parser()) == []
+    calls = _HELPERS._CALL_RE.findall(text)
+    needed = {
+        "specialisations list": (),
+        "specialisations add": ("--code", "--name"),
+        "effort set": ("--slug", "--item", "--role", "--proposed", "--reason"),
+        "effort replace": ("--slug", "--items", "--from", "--to"),
+        "effort remove": ("--slug", "--items", "--role"),
+    }
+    for command, options in needed.items():
+        found = [call for call in calls if call.startswith(command)]
+        assert found, command
+        assert all(option in found[0].split() for option in options), command
+    assert "\u2014" not in text
+
+
+# AC-36
+@pytest.mark.parametrize("words", [
+    "references/specialisations.md",
+    "choose the specialisations from the requirements",
+    "beside the roles the project already defines",
+    "a `role` is a `role-` or `stk-` id of `knowledge/` or a specialisation code",
+    "never invent an id",
+    "the role or specialisation of the person who answered",
+    "rates may be keyed by specialisation codes",
+    '"basis: past work", stop and point to `/estimate:past-work`',
+])
+def test_ac36_effort_uses_the_rules(words: str) -> None:
+    assert words in _HELPERS._flat(_HELPERS.EFFORT)
+
+
+# AC-36
+@pytest.mark.parametrize("words", [
+    "per role only",
+    "a specialisation code `spec-` counts as a role",
+    "or a specialisation (`spec-...`), never as a name",
+])
+def test_ac36_rules_for_numbers_know_specialisations(words: str) -> None:
+    assert words in _HELPERS._flat(_HELPERS.RULES)
+
+
+# AC-36
+def test_ac36_card_lists_the_hard_case() -> None:
+    text = CARD.read_text(encoding="utf-8")
+    assert "(case: specialisations)" in text
+    assert "- `specialisations`:" in text.split("## Eval cases")[1]
