@@ -64,7 +64,7 @@ def approval_problems(art: Artifact, root: Path) -> list[CheckResult]:
     from .estimate_cost_case import check_source
     from .estimate_digest import check_frozen
     from .estimate_leaks import check_no_rates
-    from .estimate_spec import load_estimate
+    from .estimate_spec import PRIVATE_CALCULATION, load_estimate
 
     root = Path(root)
     if art.meta["artifact"] == "estimate":
@@ -72,6 +72,8 @@ def approval_problems(art: Artifact, root: Path) -> list[CheckResult]:
         outcomes = [est] if isinstance(est, CheckResult) else [
             _guarded(art, check, est, root)
             for check in (checks._check_confirmed, checks._check_range, checks._check_totals)]
+        if not isinstance(est, CheckResult) and est.past_work:
+            outcomes.append(CheckResult(APPROVAL_ID, CheckStatus.FAILED, PRIVATE_CALCULATION, str(art.path)))
     else:
         outcomes = [_guarded(art, check_source, art)]
     outcomes += [_guarded(art, check_no_rates, art, root), _guarded(art, check_frozen, art)]

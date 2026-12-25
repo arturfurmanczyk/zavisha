@@ -5,8 +5,9 @@
 """Every command of the estimate skills: uv run --script estimate.py COMMAND [options] [--root PATH]
 
 Commands: new, status, confirm, totals, check, rates set, rates status, use-rates, feedback add, feedback set, revise,
-changes, cost-case, export, specialisations list, specialisations add, effort set, effort replace, effort remove. A
-command works on the newest round unless it takes --round. Who does the work is a ROLE-, STK- or SPEC- id.
+changes, cost-case, export, specialisations list, specialisations add, effort set, effort replace, effort remove,
+traces, cover, drop. A command works on the newest round unless it takes --round. Who does the work is a ROLE-, STK-
+or SPEC- id.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. No output holds a rate.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -30,18 +31,21 @@ from zavisha_core.estimate_checks import check_estimate_artifact  # noqa: E402
 from zavisha_core.estimate_confirm import confirm  # noqa: E402
 from zavisha_core.estimate_cost_case import refresh  # noqa: E402
 from zavisha_core.estimate_digest import is_frozen  # noqa: E402
-from zavisha_core.estimate_effort_edit import remove_role, replace_role, set_hours  # noqa: E402
+from zavisha_core.estimate_effort_edit import (drop_item, remove_role, replace_role,  # noqa: E402
+                                               set_hours, set_last_commit)
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
 from zavisha_core.estimate_people import (CATALOG, PERSON_ID_RE, add_specialisation,  # noqa: E402
                                           specialisations)
-from zavisha_core.estimate_rates import AMOUNTS, RATES_REL, load_rates, set_rates  # noqa: E402
+from zavisha_core.estimate_rates import (AMOUNTS, RATES_REL, load_rates, protected_path,  # noqa: E402
+                                         set_rates)
 from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, store_covered  # noqa: E402
-from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, Estimate, load_estimate,  # noqa: E402
-                                        parse_range, round_files)
+from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, PAST_WORK, Estimate,  # noqa: E402
+                                        load_estimate, parse_range, round_files)
 from zavisha_core.estimate_tables import edit_row, write_text  # noqa: E402
 from zavisha_core.knowledge_checks import table_rows  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.spec_engine import slugify  # noqa: E402
+from zavisha_core.work_traces import collect, format_traces, resolve_commit  # noqa: E402
 
 TEMPLATES = PLUGIN / "templates" / "estimate"
 EXPORT_KINDS = ("docx", "xlsx")
@@ -51,6 +55,7 @@ _LANG_RE = re.compile(r"[a-z]{2}")
 _ITEM_RE = re.compile(r"WI-[0-9]+")
 _CHANGED_RE = re.compile(r"(?:WI|COST)-[0-9]+")
 _FEEDBACK_RE = re.compile(r"FB-[0-9]+")
+_COMMIT_RE = re.compile(r"none|[0-9a-f]{4,40}")
 
 
 class _Problem(Exception):
@@ -132,7 +137,9 @@ def _all_rounds(root: Path) -> list[Estimate]:
 def _new(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     _, results = create_estimate(root, args.slug, TEMPLATES, date.today(), estimated=args.estimated,
                                  currency=args.currency, amounts=args.amounts, running_years=args.years,
-                                 hours_per_day=args.hours_per_day, way_of_working=args.way_of_working)
+                                 hours_per_day=args.hours_per_day, way_of_working=args.way_of_working,
+                                 basis=PAST_WORK if args.basis else "", covered=args.covered,
+                                 last_commit=args.last_commit or "")
     return results
 
 
@@ -153,6 +160,12 @@ def _status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
         f"open feedback: {', '.join(feedback) or 'none'}",
         f"exported files: {', '.join(exported) or 'none'}",
     )
+    if est.past_work:
+        lines += (
+            f"basis: {PAST_WORK}",
+            f"covered: {est.context.get('Covered', '')}",
+            f"last commit: {est.context.get('Last commit', '')}",
+        )
     return [_info("estimate.status", line, path) for line in lines]
 
 
@@ -177,7 +190,7 @@ def _confirm(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 def _totals(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     _, path = _round_path(root, args.slug)
     results = write_totals(path)
-    if any(r.status is not CheckStatus.PASSED for r in results):
+    if any(r.status is not CheckStatus.PASSED for r in results) or _loaded(path).past_work:
         return results
     return results + store_covered(path, root)
 
@@ -300,7 +313,11 @@ def _export(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     from zavisha_core.estimate_export import export  # here: only this command writes Word and Excel
 
     number, path = _round_path(root, args.slug, args.round)
-    kinds = (args.only,) if args.only else EXPORT_KINDS
+    if args.only:
+        kinds = (args.only,)
+    else:
+        est = load_estimate(path)  # a file that cannot be read is reported by `export`
+        kinds = ("xlsx",) if isinstance(est, Estimate) and est.past_work else EXPORT_KINDS
     return export(root, path.parent.name, number, kinds, args.overwrite)
 
 
@@ -328,6 +345,40 @@ def _effort_replace(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 def _effort_remove(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     _, path = _round_path(root, args.slug)
     return remove_role(path, args.items, args.role)
+
+
+def _not_set_up(root: Path) -> str | None:
+    """Why the project is not ready for past work; git history is read only after this gives None."""
+    if not (root / ".zavisha" / "config.yml").is_file():
+        return "the project is not set up; run `/zavisha:init`"
+    for rel in (RATES_REL, "exports/estimates/"):
+        found = protected_path(root, rel)
+        if found.status is not CheckStatus.PASSED:
+            return f"{rel}: {found.message}"
+    return None
+
+
+def _traces(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    problem = _not_set_up(root)
+    if problem:
+        return [_info("estimate.traces", problem, status=CheckStatus.FAILED)]
+    found = collect(root, since_commit=args.since_commit, start=args.start, end=args.end, path=args.path)
+    if isinstance(found, CheckResult):
+        return [found]
+    return [_info("estimate.traces", line) for line in format_traces(found)]
+
+
+def _cover(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    commit = resolve_commit(root, args.last_commit)
+    if commit is None:
+        raise _Problem("this commit is not in the history")
+    return set_last_commit(path, commit)
+
+
+def _drop(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return drop_item(path, args.item, args.reason)
 
 
 # --- arguments -----------------------------------------------------------------------------------------
@@ -373,6 +424,19 @@ def _parser() -> _Parser:
     new.add_argument("--years", type=_positive, default=DEFAULT_RUNNING_YEARS)
     new.add_argument("--hours-per-day", type=_positive, default=8)
     new.add_argument("--way-of-working", default="")
+    new.add_argument("--basis", choices=("past-work",), default=None)
+    new.add_argument("--covered", default="")
+    new.add_argument("--last-commit", type=_matching(_COMMIT_RE), default=None)  # argparse would check a "" default
+
+    traced = command(commands, "traces", _traces, slug=False)
+    traced.add_argument("--since-commit", default=None)
+    traced.add_argument("--from", dest="start", default=None, help="YYYY-MM-DD")
+    traced.add_argument("--to", dest="end", default=None, help="YYYY-MM-DD")
+    traced.add_argument("--path", default=None)
+    command(commands, "cover", _cover).add_argument("--last-commit", required=True)
+    dropping = command(commands, "drop", _drop)
+    dropping.add_argument("--item", type=_matching(_ITEM_RE), required=True)
+    dropping.add_argument("--reason", required=True)
 
     command(commands, "status", _status)
     confirmed = command(commands, "confirm", _confirm)

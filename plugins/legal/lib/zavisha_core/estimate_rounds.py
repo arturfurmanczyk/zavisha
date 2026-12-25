@@ -14,7 +14,8 @@ from .diagram_table_write import _ending, _locate, _row_text
 from .estimate_digest import is_frozen, mark_sent, set_meta
 from .estimate_new import _prepare, _save
 from .estimate_people import is_known
-from .estimate_spec import (ESTIMATE_ARTIFACTS, OUTCOMES, WHOLE_SCOPE, Estimate, load_estimate, round_files)
+from .estimate_spec import (ESTIMATE_ARTIFACTS, OUTCOMES, PRIVATE_CALCULATION, WHOLE_SCOPE, Estimate, load_estimate,
+                            round_files)
 from .estimate_tables import edit_row, replace_rows, write_text
 from .i18n import section_title
 from .knowledge_checks import is_placeholder, table_rows
@@ -269,6 +270,8 @@ def next_round(root: Path, slug: str, now: datetime | date, templates_dir: Path,
     est = load_estimate(source)
     if isinstance(est, CheckResult):
         return failed(est.message)
+    if est.past_work:
+        return failed(PRIVATE_CALCULATION)
     changed = changed_requirements(est, root)
     if any(ref.startswith(("REQ-", "NFR-")) for ref in changed) and not _requirements_approved(root):
         return failed("approve the changed requirements first")

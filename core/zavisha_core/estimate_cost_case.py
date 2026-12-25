@@ -13,7 +13,7 @@ from .estimate_calc import hour_totals, widest
 from .estimate_changes import TOTAL, previous_round
 from .estimate_digest import content_digest, is_frozen, set_meta
 from .estimate_paths import is_estimate_path, round_of
-from .estimate_spec import Estimate, load_estimate
+from .estimate_spec import PRIVATE_CALCULATION, Estimate, load_estimate
 from .estimate_tables import write_text
 from .i18n import languages, text
 from .markdown_scan import FenceTracker
@@ -212,6 +212,8 @@ def refresh(path: Path) -> list[CheckResult]:
     est = load_estimate(source)
     if isinstance(est, CheckResult):
         return [est]
+    if est.past_work:
+        return result(CheckStatus.FAILED, PRIVATE_CALCULATION)
     try:
         content = path.read_bytes().decode("utf-8")
         for section, body in computed_sections(est, project_language(path.parents[3])).items():

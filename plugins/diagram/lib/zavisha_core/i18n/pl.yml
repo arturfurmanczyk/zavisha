@@ -298,6 +298,18 @@ terms:
   estimate.xlsx.at_least: co najmniej
   estimate.xlsx.without: bez
   estimate.xlsx.by_program: obliczone przez program
+  estimate.xlsx.group: Pozycja
+  estimate.xlsx.amount_low: Kwota niska
+  estimate.xlsx.amount_likely: Kwota prawdopodobna
+  estimate.xlsx.amount_high: Kwota wysoka
+  estimate.xlsx.without_rate: Godziny bez stawki
+  estimate.xlsx.without_price: Koszty bez ceny
+  estimate.xlsx.total_row: Razem
+  estimate.xlsx.covered: Zakres
+  estimate.xlsx.last_commit: Ostatni ujęty commit
+  estimate.xlsx.code: Kod
+  estimate.xlsx.with_rate: Godziny ze stawką
+  estimate.xlsx.past_draft: "ROBOCZE, godziny niepotwierdzone"
   estimate.xlsx.code_build: budowa
   estimate.xlsx.code_integration: integracja
   estimate.xlsx.code_data-migration: przeniesienie danych

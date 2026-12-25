@@ -16,9 +16,9 @@ from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
 from .estimate_people import is_known
 from .estimate_rounds import changed_requirements
-from .estimate_spec import (COST_KINDS, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES, ROUND_SECTIONS, WHOLE_SCOPE,
-                            WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number, load_estimate, newest_round,
-                            parse_number, parse_range, round_of)
+from .estimate_spec import (BASIS_VALUES, COST_KINDS, DONE, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES,
+                            ROUND_SECTIONS, WHOLE_SCOPE, WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number,
+                            load_estimate, newest_round, parse_number, parse_range, round_of)
 from .knowledge_checks import collect_ids, is_no_data, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 
@@ -68,11 +68,20 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
         if _bare(value) not in allowed:
             fail(line, f"{label} '{value}' must be one of {' | '.join(allowed)}")
 
+    if est.basis not in BASIS_VALUES:
+        line = next((r.line for r in table_rows(est.path, "context") if _bare(r.cells[0]).lower() == "basis"), None)
+        found.append(_fail(check_id, est, f"Basis '{est.context['Basis']}' must be one of {' | '.join(BASIS_VALUES)}",
+                           line))
     defined: set[str] | None = None
     items = {_bare(i.id) for i in est.items}
     for item in est.items:
         listed(item.line, f"{item.id}: Kind", item.kind, KINDS)
         listed(item.line, f"{item.id}: Release", item.release, RELEASES)
+        if est.past_work:
+            if _bare(item.release) in RELEASES and _bare(item.release) != "first":
+                fail(item.line, f"{item.id}: Release must be 'first' in past work")
+            if _bare(item.kind) == "maintenance":
+                fail(item.line, f"{item.id}: yearly work is not part of past work")
     pairs: set[tuple[str, str]] = set()
     for row in est.effort:
         role, item_id = _bare(row.role), _bare(row.item)
@@ -97,6 +106,8 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
     for cost in est.costs:
         listed(cost.line, f"{cost.id}: Kind", cost.kind, COST_KINDS)
         listed(cost.line, f"{cost.id}: Release", cost.release, RELEASES)
+        if est.past_work and _bare(cost.kind) == "yearly":
+            fail(cost.line, f"{cost.id}: a yearly cost is not part of past work")
         cells = (cost.low, cost.likely, cost.high)
         if all(is_no_data(_bare(c)) for c in cells):
             cited = _QUESTION_RE.findall(" ".join((*cells, cost.name, cost.source)))
@@ -207,16 +218,20 @@ def _check_coverage(est: Estimate, root: Path) -> list[CheckResult]:
         found.append(_fail(check_id, est, message, line))
 
     requirements = root / "knowledge" / "analysis" / "requirements.md"
-    known = requirements.is_file()
-    if not known:
+    known = not est.past_work and requirements.is_file()
+    if not est.past_work and not known:
         fail("knowledge/analysis/requirements.md is missing; write it with /analyst:requirements-spec")
-    later = _later_capabilities(root / "knowledge" / "product.md")
+    later = set() if est.past_work else _later_capabilities(root / "knowledge" / "product.md")
     required = (_required_requirements(requirements) if known else set()) | later
 
     covered: set[str] = set()
     for item in est.items:
         covers = [_bare(c) for c in item.covers]
         covered.update(covers)
+        if est.past_work:
+            if covers != [DONE]:
+                fail(f"{item.id}: Covers must be '{DONE}' in past work", item.line)
+            continue
         if not covers:
             fail(f"{item.id}: Covers is empty", item.line)
         for ref in covers:
@@ -259,10 +274,11 @@ def _check_coverage(est: Estimate, root: Path) -> list[CheckResult]:
     for kind in KINDS:
         if kind not in seen:
             fail(f"{kind}: has no row in the coverage table")
-    if "covered" in est.art.meta:
+    if "covered" in est.art.meta and not est.past_work:
         for ref in sorted(changed_requirements(est, root)):
             fail(f"{ref}: changed since the hours were confirmed; run /estimate:revise")
-    return _verdict(check_id, found, "every requirement and kind of work is covered", est)
+    passed = "every kind of work is covered" if est.past_work else "every requirement and kind of work is covered"
+    return _verdict(check_id, found, passed, est)
 
 
 # --- item size ---------------------------------------------------------------------------------------

@@ -34,6 +34,12 @@ WHOLE_SCOPE_KINDS = tuple(k for k in KINDS if k not in ("build", "integration", 
 CONTEXT_FIELDS = ("Estimated", "Round", "Currency", "Amounts", "Running years", "Hours per day", "Way of working",
                   "Rate set")
 DEFAULT_RUNNING_YEARS = 3
+PAST_WORK = "past work"
+BASIS_VALUES = ("requirements", PAST_WORK)
+BASIS_FIELDS = ("Basis", "Covered", "Last commit")
+DONE = "done"
+PRIVATE_CALCULATION = ("this estimate of past work is a private calculation: it has no cost case, no further round "
+                       "and no approval")
 
 # Spaces (plain, no-break, narrow no-break) are accepted only between digits of the whole part.
 _NUMBER_RE = re.compile(r"-?[0-9]+(?:[ \u00a0\u202f][0-9]+)*(?:[.,][0-9]+)?")
@@ -211,6 +217,14 @@ class Estimate:
     def rate_set(self) -> str:
         return self.context.get("Rate set", "")
 
+    @property
+    def basis(self) -> str:
+        return _bare(self.context.get("Basis", "")).lower() or "requirements"
+
+    @property
+    def past_work(self) -> bool:
+        return self.basis == PAST_WORK
+
 
 class _MissingColumn(Exception):
     def __init__(self, section: str, column: str, line: int) -> None:
@@ -280,7 +294,7 @@ def _positions(cells: list[str], line: int, section: str, columns: tuple[str, ..
 
 
 def _context(path: Path) -> dict[str, str]:
-    names = {name.lower(): name for name in CONTEXT_FIELDS}
+    names = {name.lower(): name for name in CONTEXT_FIELDS + BASIS_FIELDS}
     context: dict[str, str] = {}
     for (field, value), _line in _records(path, "context", ("Field", "Value")):
         name = names.get(_bare(field).lower())
