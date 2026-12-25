@@ -22,7 +22,8 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 
 ## Rates
 
-- Rates are per role only: one full average hourly cost for each role, never per person.
+- Rates are per role only: one full average hourly cost for each role, never per person. A specialisation code `SPEC-`
+  counts as a role.
 - A salary, or a rate tied to a named person, is not used and not repeated. Ask for an average per role.
 - Rates live in `.zavisha/estimate/rates.yml`, which git ignores. Zavisha never repeats a rate in a message.
 - No money computed from rates goes into any file under `knowledge/`, because hours and totals together give the rates
@@ -38,7 +39,7 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 
 - `WI-NNN` is a work item, `COST-NNN` another cost, `FB-NNN` a piece of feedback. New ids continue the highest number in
   `knowledge/` (three digits). An id stays the same across the rounds of one estimate.
-- A person is written as a role (`ROLE-NNN` or `STK-NNN`), never as a name.
+- A person is written as a role (`ROLE-NNN` or `STK-NNN`) or a specialisation (`SPEC-...`), never as a name.
 
 ## Work done with AI
 

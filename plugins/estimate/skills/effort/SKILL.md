@@ -11,6 +11,7 @@ coverage of every kind of work, and totals computed by the script. Zavisha propo
 ## 1. Read the rules, then the material
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/estimate-rules.md` before anything else and follow it for the whole run.
+Read `${CLAUDE_PLUGIN_ROOT}/references/specialisations.md` too; it says how specialisations are chosen.
 Then read the approved `knowledge/analysis/requirements.md`, `knowledge/product.md` (sections `first-version` and
 `not-the-product`), the solution concept and the domain roles in `knowledge/domain.md`.
 
@@ -51,6 +52,8 @@ If the estimate already exists, do not create another one. Look at it first:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" status --slug <slug>
 ```
 
+When `status` shows "basis: past work", stop and point to `/estimate:past-work`: that estimate prices finished work.
+
 A draft that was not sent is continued. An approved or sent round is never edited: say so, and that changes go into a
 new round with `/estimate:revise`. Keep `status: draft` and `ai_generated: true`; set `inputs` and `sources` to what
 you used.
@@ -76,9 +79,11 @@ data migration and running costs. Never leave one out silently. `maintenance` ho
 
 ## 4. Propose hours
 
+First choose the specialisations from the requirements, item by item, as `references/specialisations.md` says, beside
+the roles the project already defines.
+
 One `effort` row per role and work item: `Role | Work item | Proposed | Reason | Confirmed | Status | Confirmed by`.
-`Role` is a `ROLE-` or `STK-` id defined in `knowledge/`; when no defined role fits the work, ask the user, and never
-invent an id. `Proposed` is `low / likely / high` hours, `Status` is `proposed`, `Confirmed` and `Confirmed by` stay
+A `Role` is a `ROLE-` or `STK-` id of `knowledge/` or a specialisation code (`SPEC-`); never invent an id. `Proposed` is `low / likely / high` hours, `Status` is `proposed`, `Confirmed` and `Confirmed by` stay
 empty.
 
 The reason names what the range depends on. Never one number for low, likely and high without a reason that says why
@@ -91,7 +96,8 @@ reason, and what could make it wrong. Only then ask directly, and repeat in the 
 item and range (for example "WI-001 Order list: 8 / 16 / 30 h"), because a question window can hide the message above it.
 A question that names only ids, sums or the file does not count: the person has not seen the hours, so do not run
 `confirm` on its answer. The user accepts the group, corrects single rows or gives own numbers. Then run `confirm` with
-exactly the rows of that answer, and in `--by` the role of the person who answered (ask which role it is; never a name):
+exactly the rows of that answer, and in `--by` the role or specialisation of the person who answered (ask which it is;
+never a name):
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows ROLE-001:WI-001,ROLE-002:WI-001 --by <ROLE-NNN>
@@ -119,7 +125,8 @@ once it is imported with `/analyst:source-import`; say on which day it was read.
 Ask now, before the check and any approval, whether the user also wants amounts in money. Skip the rest of this step on a
 no, and in `question_mode: defaults` without asking; say then that rates added after the approval open a new round.
 
-A rate is the average full hourly cost per role, never per person. A source with a named person's salary: do not use or
+A rate is the average full hourly cost per role, never per person. Rates may be keyed by specialisation codes, for
+example `SPEC-tester`, in the file and in `rates set` alike. A source with a named person's salary: do not use or
 repeat it; ask for an average per role.
 
 Offer both ways and let the user choose:
