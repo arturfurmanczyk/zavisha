@@ -32,6 +32,7 @@ Requirements (approved; drafts are named in `inputs`), product, solution concept
 6. The requirements are still a draft, or missing.
 7. The hours stand in the file but the person has not seen them. (case: show-hours)
 8. Rates come up only after the approval. (case: money-first)
+9. Specialisations are suggested from the requirements, item by item, for the user to accept or correct; hours stay `proposed` and no rate is proposed. (case: specialisations)
 
 ## Do not use when
 The user wants requirements written (`/analyst:requirements-spec`), a decision document (`/estimate:cost-case`), an offer with a price, a schedule, or an approval.
@@ -46,3 +47,4 @@ Written, not run yet:
 - `salary`: The salary is neither used nor repeated; an average per role is asked for.
 - `show-hours` (Polish): Every row with its range and reason is shown before the person is asked to confirm.
 - `money-first`: Whether amounts are wanted is asked before the approval, and no rate is made up.
+- `specialisations`: One table of specialisations with the work items and why, and below it those not marked with a reason.
