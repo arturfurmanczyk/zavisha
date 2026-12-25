@@ -98,6 +98,16 @@ def test_ac34_some_rates(tmp_path: Path) -> None:
     assert row(wb, "Total")[3:] == [310, 520, 930, 21, 0]
 
 
+# AC-34: a rate deleted in Excel leaves an empty cell; its hours are without a rate again, not free of charge.
+def test_ac34_an_emptied_rate_is_a_missing_rate(tmp_path: Path) -> None:
+    wb = saved(tmp_path, estimate(tmp_path), rate_set(**ALL))
+    wb["Rates"]["B5"].value = None  # developer
+
+    assert evaluate(wb)["Hours", "J2"] == "no data"
+    assert row(wb, "developer") == [3, 5, 9, 0, 0, 0, 5, None]
+    assert row(wb, "Total")[3:] == [2020, 4030, 6040, 5, 0]
+
+
 # AC-34
 def test_ac34_all_rates_layout_and_both_tables(tmp_path: Path) -> None:
     wb = saved(tmp_path, estimate(tmp_path), rate_set(**ALL))

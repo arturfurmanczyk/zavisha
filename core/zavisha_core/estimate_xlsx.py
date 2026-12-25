@@ -100,7 +100,7 @@ def _rates_sheet(ws, est: Estimate, rates: RateSet | None, t) -> dict[str, str]:
     cells: dict[str, str] = {}
     for row, role in enumerate(sorted({_bare(e.role) for e in est.effort}), start=_FIRST_ROLE_ROW):
         _put_text(ws, row, 1, t.names.get(role, role))  # the name of a specialisation
-        rate =None if rates is None else rates.rates.get(role)
+        rate = None if rates is None else rates.rates.get(role)
         if rate is None:
             cell = _put_text(ws, row, 2, t.no_data)
         else:
@@ -132,9 +132,11 @@ def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str,
             _put_text(ws, row, column, value)
         for column, value in zip((6, 7, 8), (hours.low, hours.likely, hours.high)):
             _fill(_put(ws, row, column, value, _HOURS_FORMAT), _INPUT_COLOUR)
-        _put(ws, row, 10, f"={rates_title}!{rate_cells[role]}", "#,##0.00")
-        for column, source in zip((11, 12, 13), ("F", "G", "H")):
-            _put(ws, row, column, f'=IF(ISNUMBER(J{row}), {source}{row}*J{row}, "{t.no_data}")', _MONEY_FORMAT)
+        source = f"{rates_title}!{rate_cells[role]}"
+        # The guard is needed: a plain reference to an emptied cell is 0 in Excel, as if the work were free.
+        _put(ws, row, 10, f'=IF(ISNUMBER({source}), {source}, "{t.no_data}")', "#,##0.00")
+        for column, hours_column in zip((11, 12, 13), ("F", "G", "H")):
+            _put(ws, row, column, f'=IF(ISNUMBER(J{row}), {hours_column}{row}*J{row}, "{t.no_data}")', _MONEY_FORMAT)
         if not confirmed:
             for column in (1, 2, 3, 4, 5, 9, 10, 11, 12, 13):
                 _fill(ws.cell(row=row, column=column), _PROPOSED_COLOUR)

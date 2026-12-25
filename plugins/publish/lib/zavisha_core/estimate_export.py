@@ -27,7 +27,7 @@ from .estimate_leaks import CHECK_ID as NO_RATES_ID
 from .estimate_leaks import check_no_rates
 from .estimate_money import _check_rates
 from .estimate_rates import RATES_REL, RateSet, load_rates, protected_path
-from .estimate_spec import Estimate, load_estimate
+from .estimate_spec import PRIVATE_CALCULATION, Estimate, load_estimate
 from .estimate_xlsx import build_workbook
 from .estimate_xlsx_check import check_workbook
 from .i18n import text
@@ -184,7 +184,7 @@ def _content(file: _File, est: Estimate, case: Artifact | None, rates: RateSet |
         else:
             built = build_workbook(est, rates, lang, previous=previous)
             if file.draft:
-                _mark_draft(built, text("estimate.docx.draft", lang))
+                _mark_draft(built, text("estimate.xlsx.past_draft" if est.past_work else "estimate.docx.draft", lang))
         buffer = io.BytesIO()
         built.save(buffer)
     except Exception as exc:
@@ -305,6 +305,8 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
     source = root / "knowledge" / "estimates" / slug
     sources: dict[Path, bytes] = {}
     est = _read(source / f"estimate-r{round_number}.md", load_estimate, sources)
+    if est.past_work and "docx" in kinds:
+        raise _refusal(PRIVATE_CALCULATION, est.path)
     case = None
     if "docx" in kinds:
         case = _read(source / f"cost-case-r{round_number}.md", parse_artifact, sources)
@@ -317,7 +319,10 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
     lang = project_language(root)
     files = []
     for kind in (k for k in KINDS if k in kinds):
-        draft = not _approved(est.art) or (kind == "docx" and not _approved(case))
+        if est.past_work:  # never approved: the hours decide, not the status of the file
+            draft = any(_bare(row.status) != "confirmed" for row in est.effort)
+        else:
+            draft = not _approved(est.art) or (kind == "docx" and not _approved(case))
         prefix = _DRAFT_PREFIX.get(lang, _DEFAULT_DRAFT_PREFIX) if draft else ""
         name = prefix + _NAMES[kind].format(round=round_number)
         files.append(_File(kind, root / EXPORTS_REL / slug / name, draft))
@@ -326,8 +331,9 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
     _write(contents, est, rates, overwrite, sources)
 
     written = []
+    why = "hours are not all confirmed" if est.past_work else "not approved"
     for file in files:
-        message = f"{file.target.name} is written" + (" as a draft, not approved" if file.draft else "")
+        message = f"{file.target.name} is written" + (f" as a draft, {why}" if file.draft else "")
         if file.kind == "xlsx":
             message += f"; {_CONFIDENTIAL}"
         written.append(_result(CheckStatus.PASSED, message, file.target))
@@ -339,7 +345,7 @@ def export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...] = KI
     """`estimate.export`: write the files of one round, all of them or none.
 
     The name of a file made from a source that is not approved starts with `DRAFT-` (Polish: `ROBOCZE-`). An existing
-    file is replaced only with `overwrite`."""
+    file is replaced only with `overwrite`. Past work gives the workbook only, a draft while hours are proposed."""
     try:
         return _export(Path(root), slug, round_number, tuple(kinds), overwrite, run)
     except _Refused as exc:

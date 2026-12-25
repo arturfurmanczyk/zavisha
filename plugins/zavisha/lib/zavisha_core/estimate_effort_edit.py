@@ -1,6 +1,10 @@
-"""Adding, replacing and removing a specialisation on named work items: all items or none, then the totals."""
+"""Adding, replacing and removing a specialisation on named work items: all items or none, then the totals.
+
+For an estimate of past work also: dropping a work item and writing the last commit covered.
+"""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -9,11 +13,12 @@ from .estimate_calc import write_totals
 from .estimate_digest import is_frozen
 from .estimate_people import is_known
 from .estimate_spec import Effort, Estimate, is_estimate_path, load_estimate, parse_range
-from .estimate_tables import write_text
-from .knowledge_checks import _split_row
+from .estimate_tables import edit_row, write_text
+from .knowledge_checks import _split_row, table_rows
 from .results import CheckResult, CheckStatus
 
 _CHECK_ID = "estimate.effort"
+_COMMIT_RE = re.compile(r"none|[0-9a-f]{4,40}")
 # What every affected row gets: the hours are to be confirmed again.
 _PROPOSED = {"Confirmed": "", "Status": "proposed", "Confirmed by": ""}
 
@@ -182,6 +187,110 @@ def replace_role(path, items: list[str], source: str, target: str) -> list[Check
     if found:
         return found
     return _save(file, updates, dropped, [])
+
+
+def _write_with_totals(path: Path, before: str, after: str, message: str) -> list[CheckResult]:
+    """Write `after`, then the totals; without totals, put `before` back."""
+    write_text(path, after)
+    failed = [r for r in write_totals(path) if r.status != CheckStatus.PASSED]
+    if failed:  # all or nothing
+        write_text(path, before)
+        return [_fail(r.message, r.location or str(path)) for r in failed]
+    return [CheckResult(_CHECK_ID, CheckStatus.PASSED, message, str(path))]
+
+
+def drop_item(path, item: str, reason: str) -> list[CheckResult]:
+    """Take a work item out of an estimate of past work and list it, by name, as not estimated."""
+    path = Path(path)
+    file = _open(path, [item], ())
+    if not isinstance(file, _File):
+        return file
+    where = str(path)
+    if not file.est.past_work:
+        return [_fail("only an estimate of past work drops a work item", where)]
+
+    tables = _locate(file.lines, ("work-items", "effort", "coverage", "not-estimated"))
+    missing = [name for name in ("work-items", "coverage", "not-estimated") if name not in tables]
+    if missing:
+        return [_fail(f"there is no {name} table", where) for name in missing]
+
+    found: list[CheckResult] = []
+    same = [i for i in file.est.items if _bare(i.id) == item]
+    if len(same) > 1:
+        found.append(_fail(f"{item}: is in more than one work-items row", where))
+    name = same[0].name
+    own_id = re.compile(rf"(?<![A-Za-z0-9]){re.escape(item)}(?![0-9])", re.IGNORECASE)
+    if not reason.strip():
+        found.append(_fail("the reason must not be empty", where))
+    if own_id.search(reason) or own_id.search(name):
+        found.append(_fail(f"{item}: neither the name nor the reason may hold the id of the removed item", where))
+
+    effort = [row for row in file.est.effort if _bare(row.item) == item]
+    for section, rows in (("work-items", same), ("effort", effort)):
+        found += [_fail(f"{item}: the row is not in the first {section} table", f"{path}:{row.line}")
+                  for row in rows if row.line - 1 not in tables[section].body]
+
+    kind = _bare(same[0].kind)
+    updates: dict[int, tuple[list[str], dict[str, str]]] = {}
+    for row in file.est.coverage:
+        ids = [_bare(i) for i in row.items]
+        if _bare(row.kind) != kind and item not in ids:
+            continue
+        if row.line - 1 not in tables["coverage"].body:
+            found.append(_fail(f"{item}: the row is not in the first coverage table", f"{path}:{row.line}"))
+            continue
+        left = [i for i in ids if i != item]
+        values = {"Items": ", ".join(left) or "none"}
+        if not left and not row.reason.strip():
+            values["Reason"] = "not done"
+        updates[row.line - 1] = (tables["coverage"].header, values)
+    if found:
+        return found
+
+    target = tables["not-estimated"]
+    dropped = {row.line - 1 for row in (*same, *effort)}
+    for index in target.body:
+        cells = _split_row(_ending(file.lines[index])[0])
+        if cells and (_bare(cells[0]).startswith("<") or _bare(cells[0]).endswith("-NNN")):
+            dropped.add(index)
+    newline = _ending(file.lines[target.first])[1] or "\n"
+    added = _row_text(target.header, {"Requirement": name, "Reason": " ".join(reason.split())})
+
+    out: list[str] = []
+    for index, line in enumerate(file.lines):
+        if index not in dropped:
+            out.append(_set_cells(line, *updates[index]) if index in updates else line)
+        if index == target.last:
+            if out and not _ending(out[-1])[1]:
+                out[-1] += newline
+            out.append(added + newline)
+    return _write_with_totals(path, file.text, "".join(out), f"{item} is removed and listed as not estimated")
+
+
+def set_last_commit(path, commit: str) -> list[CheckResult]:
+    """Write `commit` into the `Last commit` row of the context of an estimate of past work."""
+    path = Path(path)
+    where = str(path)
+    if not is_estimate_path(path.resolve()):
+        return [_fail("the file is not in knowledge/estimates/<slug>/", where)]
+    est = load_estimate(path)
+    if isinstance(est, CheckResult):
+        return [_fail(est.message, est.location or where)]
+    if is_frozen(est.art):
+        return [_fail("the estimate is approved or sent and is not changed", where)]
+    if not est.past_work:
+        return [_fail("only an estimate of past work has a last commit", where)]
+    if not _COMMIT_RE.fullmatch(commit):
+        return [_fail("the last commit must be 'none' or 4 to 40 of 0-9 and a-f", where)]
+    row = next((r for r in table_rows(path, "context") if _bare(r.cells[0]).lower() == "last commit"), None)
+    if row is None:
+        return [_fail("the context table has no 'Last commit' row", where)]
+    try:
+        before = path.read_bytes().decode("utf-8")
+        after = edit_row(before, "context", row.line, {"Value": commit})
+    except (OSError, ValueError) as exc:
+        return [_fail(str(exc), where)]
+    return _write_with_totals(path, before, after, "the last commit is written")
 
 
 def remove_role(path, items: list[str], role: str) -> list[CheckResult]:

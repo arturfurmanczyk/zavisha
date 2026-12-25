@@ -125,7 +125,8 @@ def test_ac_17_sheets_and_totals(tmp_path: Path, lang: str, titles: list[str]) -
     assert summary(wb, "first", "business_hours", lang)[0] == [1, 1, 2]
     assert summary(wb, "all", "yearly_hours", lang)[0] == [1, 1, 1]
     hours = wb[titles[1]]
-    assert hours["J2"].value == f"='{titles[3]}'!B5"
+    no_data = text("estimate.no_data", lang)
+    assert hours["J2"].value == f"=IF(ISNUMBER('{titles[3]}'!B5), '{titles[3]}'!B5, \"{no_data}\")"
     assert hours["K2"].value.startswith("=IF(ISNUMBER(J2), F2*J2, ")
     assert hours["I2"].value == text("estimate.xlsx.confirmed", lang)
     assert hours["I3"].value == text("estimate.xlsx.proposed", lang)
@@ -166,6 +167,16 @@ def test_ac_17_one_missing_rate(tmp_path: Path) -> None:
     assert wb["Stawki"]["B6"].value == "brak danych"
     assert summary(wb, "later", "one_off", "pl") == (["brak danych"] * 3, "co najmniej, bez: ROLE-002")
     assert summary(wb, "all", "total", "pl") == ([312, 424, 636], "co najmniej, bez: ROLE-002")
+
+
+# AC-17: Excel reads a plain reference to an empty cell as 0, so a deleted rate would look like a rate of 0.
+def test_ac_17_an_emptied_rate_is_no_data(tmp_path: Path) -> None:
+    wb = reload(tmp_path, build_workbook(estimate(), rate_set(), "en"))
+    wb["Rates"]["B6"].value = None
+
+    assert value_of(wb, "Hours", "J3") == "no data"
+    assert value_of(wb, "Hours", "K3") == "no data"
+    assert summary(wb, "later", "one_off")[0] == ["no data"] * 3
 
 
 # AC-17

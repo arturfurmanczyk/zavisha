@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .estimate_calc import hour_totals
 from .estimate_money import Amount, labour, options, other_costs
+from .estimate_past_xlsx import expected_cells, likely_total_cell
 from .estimate_rates import RateSet
 from .estimate_spec import RELEASES, Estimate, Range
 from .i18n import text
@@ -295,6 +296,38 @@ def _live(workbook, est: Estimate, rates: RateSet | None, values: dict, titles: 
     return problems
 
 
+def _past_problems(workbook, est: Estimate, rates: RateSet | None, titles: dict[str, str]) -> list[str]:
+    """The summary of past work: its values, then that it follows what is filled in later."""
+    expected = expected_cells(est, rates)
+    summary = workbook[titles["summary"]]
+    values = evaluate(workbook)
+    problems = [f"{summary.title}!{cell} holds no formula" for cell in expected
+                if (summary.title, cell) not in values or summary[cell].data_type != "f"]
+    problems += [f"{summary.title}!{cell} differs from the total of the program" for cell, wanted in expected.items()
+                 if not _same(values.get((summary.title, cell)), wanted)]
+    if problems:
+        return problems
+
+    # Every missing rate and price is filled in, in memory only: nothing may be left without one.
+    rates_ws, costs_ws = workbook[titles["rates"]], workbook[titles["costs"]]
+    inputs = [rates_ws.cell(row=r, column=2) for r in range(_FIRST_ROLE_ROW, rates_ws.max_row + 1)]
+    inputs += [costs_ws.cell(row=r, column=c) for r in range(2, len(est.costs) + 2) for c in (5, 6, 7)]
+    filled = [(cell, cell.value) for cell in inputs if cell.data_type != "f" and isinstance(cell.value, str)]
+    for cell, _ in filled:
+        cell.value = 1
+    try:
+        after = evaluate(workbook)
+    finally:
+        for cell, old in filled:
+            cell.value = old
+    problems = [f"{summary.title}!{cell} is not 0 when everything has a rate and a price" for cell in expected
+                if cell[0] in "HI" and not _same(after.get((summary.title, cell)), _ZERO)]
+    if est.effort:
+        problems += _moves(workbook, values, titles["hours"], f"G{_FIRST_HOURS_ROW}",
+                           {likely_total_cell(est): Decimal(1)})
+    return problems
+
+
 def _problems(workbook, est: Estimate, rates: RateSet | None) -> list[str]:
     for lang in ("en", "pl"):
         titles = {key: text(f"estimate.xlsx.sheet_{key}", lang) for key in ("summary", "hours", "costs", "rates")}
@@ -305,6 +338,8 @@ def _problems(workbook, est: Estimate, rates: RateSet | None) -> list[str]:
     absent = [title for title in titles.values() if title not in workbook.sheetnames]
     if absent:
         return [f"sheet {title} is missing" for title in absent]
+    if est.past_work:
+        return _past_problems(workbook, est, rates, titles)
 
     expected = _expected(est, rates, text("estimate.no_data", lang))
     summary, hours = workbook[titles["summary"]], workbook[titles["hours"]]
