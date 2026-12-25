@@ -42,9 +42,10 @@ from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, 
 from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, PAST_WORK, Estimate,  # noqa: E402
                                         load_estimate, parse_range, round_files)
 from zavisha_core.estimate_tables import edit_row, write_text  # noqa: E402
-from zavisha_core.knowledge_checks import table_rows  # noqa: E402
+from zavisha_core.knowledge_checks import is_no_data, table_rows  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.spec_engine import slugify  # noqa: E402
+from zavisha_core.work_log_spec import closed_billed, closed_rate_sets  # noqa: E402
 from zavisha_core.work_traces import collect, format_traces, resolve_commit  # noqa: E402
 
 TEMPLATES = PLUGIN / "templates" / "estimate"
@@ -214,6 +215,22 @@ def _check(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return results
 
 
+def _filled_in_later(root: Path, set_name: str, values: dict[str, str]) -> list[CheckResult]:
+    """Refusals of new rates that a closed work log was reported without: `set_rates` would fill them in, and a later
+    export would differ from the report that was sent."""
+    billed = closed_billed(root, set_name)
+    if isinstance(billed, CheckResult):
+        return [billed]
+    sets = load_rates(root)
+    if isinstance(sets, CheckResult) or set_name not in sets:  # `set_rates` reports both
+        return []
+    known = sets[set_name].rates
+    return [_info("estimate.rates", f"set '{set_name}': the rate of {code} cannot be filled in: a closed period "
+                                    "already uses this set; use a new set", root / RATES_REL, CheckStatus.FAILED)
+            for code, rate in values.items()
+            if code in billed and known.get(code) is None and not is_no_data(rate)]
+
+
 def _rates_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     values: dict[str, str] = {}
     for position, entry in enumerate(args.values, start=1):
@@ -224,6 +241,13 @@ def _rates_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
             raise _Problem(f"entry {position} repeats a role")
         values[role] = rate
     used = frozenset(_bare(est.rate_set) for est in _all_rounds(root) if is_frozen(est.art))
+    closed = closed_rate_sets(root)
+    if isinstance(closed, CheckResult):
+        return [closed]
+    used |= closed
+    refused = _filled_in_later(root, args.set_name, values)
+    if refused:
+        return refused
     return set_rates(root, args.set_name, values, date.today(), args.currency, args.amounts, used_sets=used)
 
 

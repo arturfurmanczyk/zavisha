@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .artifact import Artifact, parse_artifact
 from .estimate_digest import is_frozen
-from .estimate_spec import _bare, _headers, _MissingColumn, _records, parse_number
+from .estimate_spec import _bare, _headers, _MissingColumn, _records, load_estimate, parse_number, round_files
 from .results import CheckResult, CheckStatus
 
 FOLDER = "knowledge/work-log"
@@ -294,3 +294,34 @@ def load_all(root: Path) -> list[WorkLog] | CheckResult:
             return log
         logs.append(log)
     return logs
+
+
+# --- rate sets -----------------------------------------------------------------------------------------
+
+def closed_rate_sets(root: Path) -> frozenset[str] | CheckResult:
+    """The rate set of every closed log. An unreadable log gives its result: it may be a closed one."""
+    logs = load_all(root)
+    if isinstance(logs, CheckResult):
+        return logs
+    return frozenset(log.settings.rate_set for log in logs if log.closed and log.settings.rate_set)
+
+
+def closed_billed(root: Path, set_name: str) -> frozenset[str] | CheckResult:
+    """The specialisations billed in the closed logs whose report shows amounts at the rates of this set."""
+    logs = load_all(root)
+    if isinstance(logs, CheckResult):
+        return logs
+    return frozenset(_bare(entry.spec) for log in logs
+                     if log.closed and log.settings.amounts and log.settings.rate_set == set_name
+                     for entry in log.entries if _bare(entry.billed) != "no")
+
+
+def named_by_estimate(root: Path, set_name: str) -> bool:
+    """True when any round of any estimate names this rate set. A round that cannot be read counts as naming it."""
+    base = Path(root) / "knowledge" / "estimates"
+    for folder in base.iterdir() if base.is_dir() else ():
+        for path in round_files(folder).values():
+            est = load_estimate(path)
+            if isinstance(est, CheckResult) or _bare(est.rate_set) == set_name:
+                return True
+    return False

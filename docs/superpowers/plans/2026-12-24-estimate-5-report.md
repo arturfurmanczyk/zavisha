@@ -18,8 +18,8 @@ id: RP1
 title: Extend approval, digest and frozen check to the work log
 level: expert
 why: this is the one path that freezes what a client was sent, shared by every plugin; a wrong change still looks like a passed approval
-files: [core/zavisha_core/estimate_approval.py, core/zavisha_core/estimate_digest.py, core/zavisha_core/approval.py, tests/test_work_log_approval.py]
-protected: [tests/test_estimate_approval.py, tests/test_estimate_digest.py, tests/test_approval.py, tests/test_approval_click.py, tests/test_work_log_calc.py, tests/test_work_log_entries.py]
+files: [core/zavisha_core/estimate_approval.py, core/zavisha_core/estimate_digest.py, core/zavisha_core/approval.py, tests/test_work_log_approval.py, tests/test_work_log_calc.py]
+protected: [tests/test_estimate_approval.py, tests/test_estimate_digest.py, tests/test_approval.py, tests/test_approval_click.py, tests/test_work_log_entries.py]
 check: ["uv run python -m pytest -q tests/test_work_log_approval.py tests/test_estimate_approval.py tests/test_estimate_digest.py tests/test_approval.py tests/test_approval_click.py tests/test_work_log_calc.py tests/test_work_log_entries.py"]
 criteria: [AC-46]
 ```
@@ -43,6 +43,8 @@ Given: a work log has `artifact: work-log` and lies at `knowledge/work-log/<peri
   change. Approval needs no `rates.yml`.
 - `estimate_digest.check_frozen`: for a work log the check id is `work-log.frozen` and the messages say "the period is
   closed but has no digest" / "the file differs from its recorded digest; a correction is an entry in the next period".
+  `tests/test_work_log_calc.py::test_ac41_other_failing_checks` still expects the old id: in its row `("status: draft",
+  "status: approved", "estimate.frozen")` change the id to `work-log.frozen`. Change nothing else in that file.
 
 Tests (AC-46), in the form of `test_estimate_approval.py`: approve a good log (status, `verified_by`, `digest`); each
 refusal leaves the file byte for byte and writes no log line; a changed closed log fails `work-log.frozen` in the gate and

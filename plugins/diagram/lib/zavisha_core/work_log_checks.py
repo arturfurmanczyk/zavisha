@@ -14,9 +14,11 @@ from .estimate_people import is_known
 from .estimate_spec import _bare, format_number
 from .results import CheckResult, CheckStatus
 from .work_log_calc import total_lines
-from .work_log_spec import Entry, WorkLog, load_work_log, log_files
+from .work_log_spec import Entry, WorkLog, load_work_log, log_files, named_by_estimate
 
 SECTIONS = ("settings", "entries", "totals")
+NAMED_SET = ("this set is named by an estimate and may hold costs, not prices; name another set, or confirm that it is "
+             "meant for the client")
 _ID_RE = re.compile(r"WL-[0-9]+")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -115,9 +117,16 @@ def _check_hours(log: WorkLog) -> list[CheckResult]:
 
 def _check_settings(log: WorkLog) -> list[CheckResult]:
     check_id = "work-log.settings"
+    settings = log.settings
     found = []
-    if log.settings.amounts and not log.settings.rate_set:
+    # An approved log is not judged by estimates made later. A digest alone does not count: a draft may carry one
+    # written by hand.
+    approved = str(log.art.meta.get("status", "")).strip() == "approved"
+    if settings.amounts and not settings.rate_set:
         found.append(_result(check_id, CheckStatus.FAILED, "'Amounts in report' is yes without a 'Rate set'", log))
+    elif (settings.amounts and not settings.client_confirmed and not approved
+          and named_by_estimate(log.path.resolve().parents[2], settings.rate_set)):
+        found.append(_result(check_id, CheckStatus.FAILED, NAMED_SET, log))
     return _verdict(check_id, found, "the settings agree with each other", log)
 
 
