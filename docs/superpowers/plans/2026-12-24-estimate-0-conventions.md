@@ -30,6 +30,23 @@ Design: `docs/superpowers/specs/2026-12-24-estimate-past-work-design.md`; it ext
   `plugins/estimate/scripts/work_log.py`. Every hour comes from the user; no code proposes, fills or rounds one. A closed
   (approved) work log is never changed. The work log holds no rate and no amount.
 
+## Modes and scenarios
+
+Design: `docs/superpowers/specs/2026-12-25-estimate-working-modes-design.md`; plans `2026-12-25-estimate-modes-*.md`.
+
+- An hour row and a rate key may carry a mode: `SPEC-developer+ai` (with AI's help) or `SPEC-developer+native`
+  (AI-Native); no ending means without AI. `estimate_people.split_code` gives (base, mode). A person (`Confirmed by`,
+  `--by`, `--owner`, feedback role, work log) is checked with `is_known` and never has an ending; an hour row or a rate
+  key with `is_hour_code`.
+- A scenario (section `scenarios` of an estimate, the first one is the main one) names the mode of each specialisation.
+  `estimate_scenarios.view(est, name=None)` is an ordinary `Estimate` with the rows and costs of one scenario (default
+  the main one); without the section it is `est` itself. Totals and money call `view`; writing, confirming and checking
+  single rows work on all rows; the search for leaks goes through every scenario.
+- `estimate_rates.rate_of(rate_set, code)` is the only way to find the rate of a code: its own rate, else the rate of
+  the base code.
+- A file without the section `scenarios` and without endings behaves exactly as before. Never derive hours of one mode
+  from another, and never write a figure "saved thanks to AI".
+
 ## Tracks that run at the same time (for the person who starts the runs)
 
 Two runs may go at the same time only when no file is in `files` of both. The coordinating session alone merges.
