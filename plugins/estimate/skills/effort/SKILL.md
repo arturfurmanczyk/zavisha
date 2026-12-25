@@ -83,8 +83,8 @@ First choose the specialisations from the requirements, item by item, as `refere
 the roles the project already defines.
 
 One `effort` row per role and work item: `Role | Work item | Proposed | Reason | Confirmed | Status | Confirmed by`.
-A `Role` is a `ROLE-` or `STK-` id of `knowledge/` or a specialisation code (`SPEC-`); never invent an id. `Proposed` is `low / likely / high` hours, `Status` is `proposed`, `Confirmed` and `Confirmed by` stay
-empty.
+A `Role` is a `ROLE-` or `STK-` id of `knowledge/` or a specialisation code (`SPEC-`); never invent an id. `Proposed` is
+`low / likely / high` hours, `Status` is `proposed`, `Confirmed` and `Confirmed by` stay empty.
 
 The reason names what the range depends on. Never one number for low, likely and high without a reason that says why
 there is no spread.

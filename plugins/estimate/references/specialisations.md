@@ -29,6 +29,10 @@ the roles of the client's business.
 - **Manual** (the user asks, or picks "I will choose myself"): show the full list and use what the user picks. Zavisha
   proposes nothing.
 
+This question is asked directly, not through `chain.py`, and does not count toward any question limit. In
+`question_mode: defaults` do not ask it: use the detected choice as in the automatic mode, and say in the summary that
+nobody has confirmed it yet and that it can still be changed.
+
 ## Detection
 
 Go item by item. For each work item name the specialisations it needs, judging by what was done: requirements and
