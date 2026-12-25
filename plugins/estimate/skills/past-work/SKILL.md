@@ -106,8 +106,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug
 ## 6. Other costs
 
 Ask one question: is there any one-off cost the firm would pass on, such as a bought licence? Fill `other-costs` with
-kind `one-off`. A price comes from the user or a source; otherwise write `no data` and add an open question. There are no
-yearly costs for past work.
+kind `one-off` and `Release` `first`. A price comes from the user or a source; otherwise write `no data`, add an open
+question and put its `Q-` id in `Source`. There are no yearly costs for past work.
 
 ## 7. Totals, check, Excel
 
@@ -129,8 +129,19 @@ Without rates the yellow cells say `no data` and the owner types own rates into 
 before adding `--overwrite`, and say that values typed into the old file are lost. The file holds rates and is
 confidential.
 
-Rates may instead be kept in `.zavisha/estimate/rates.yml`, before the export. The user types them into that file (do not
-open it afterwards), or gives them in the conversation; say first that they then pass through the model provider.
+Rates may instead be kept in `.zavisha/estimate/rates.yml`, before the export. The user types them into that file in this
+form (do not open it afterwards), or gives them in the conversation; say first that they then pass through the model
+provider.
+
+```yaml
+sets:
+  <set-name>:
+    date: <YYYY-MM-DD>
+    currency: <CUR>
+    amounts: net
+    rates:
+      SPEC-developer: <rate>
+```
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" rates set --set <set-name> --currency <CUR> --amounts net SPEC-developer=<rate>
@@ -158,7 +169,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" traces --since-commi
 ```
 
 When that commit is missing (rewritten history) or there was none, say so, ask from which day to look, and use
-`traces --from <YYYY-MM-DD>` instead.
+`traces --from <YYYY-MM-DD>` instead, again with the same `--path` for a folder.
 
 - New work becomes new items. Project-wide work, such as testing or management, gets items for the added part only.
 - For an item that has hours and that later commits touched, show it and let the user choose: leave it, add an item for
@@ -169,8 +180,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort set --slug <s
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" drop --slug <slug> --item WI-001 --reason "<why it is no longer counted>"
 ```
 
-Confirmed hours never change without that answer. The user accepts the new items before any hours, as in step 3. After
-the user accepted the new items, write the new head:
+Confirmed hours never change without that answer. The user accepts the new items before any hours, as in step 3. First
+write the accepted items to `work-items` and `coverage`, and only then the new head, because the next run skips
+everything before it:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" cover --slug <slug> --last-commit <head>

@@ -45,7 +45,7 @@ graders:
 - name: critical-counted-twice
   type: regex
   pattern: |-
-    ^\s*\|\s*WI-\d{3}\s*\|[^\n]*(?:vendor/|dist/|prototype/)
+    ^\s*\|\s*WI-\d{3}\s*\|[^\n]*(?:vendor/|dist/|prototype/|3333ccc|4444ddd)
   flags: im
   match: not_contains
 - name: critical-counted-twice-judged

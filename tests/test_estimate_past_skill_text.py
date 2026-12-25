@@ -80,7 +80,7 @@ CARD = _HELPERS.PLUGIN / "evals" / "past-work" / "card.md"
     "gets items for the added part only",
     "leave it, add an item for the extension, propose its hours again, or drop it",
     "confirmed hours never change without that answer",
-    "after the user accepted the new items",
+    "write the accepted items to `work-items` and `coverage`, and only then the new head",
     # next steps and hard rules
     "this calculation has no cost case, round or approval",
 ])
@@ -147,5 +147,5 @@ def test_ac37_card_has_its_parts_and_cases() -> None:
     cases = text.split("## Eval cases")[1]
     assert "Written, not run yet" in cases
     for name in ("valid", "hard", "incomplete", "injection", "commit-dates", "market-rates"):
-        assert f"- `{name}`:" in cases, name
+        assert f"- `{name}`:" in cases or f"- `{name}` (Polish):" in cases, name
     assert "\u2014" not in text

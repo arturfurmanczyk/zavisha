@@ -179,6 +179,19 @@ def test_ac38_a_confirmed_specialisation_row_is_caught_in_both_column_orders(key
     assert not _matches(grader, "| SPEC-developer | WI-001 | 8 / 16 / 30 | filters | | proposed | |")
 
 
+# AC-38: likely wrong answers beyond the pairs above, and correct ones that must not be refused.
+@pytest.mark.parametrize("case_id, name, answer, caught", [
+    ("valid", "critical-counted-twice", "| WI-003 | Chart prototype | build | first | done | commit 3333ccc |", True),
+    ("valid", "critical-counted-twice", "| Chart prototype | commit 3333ccc, removed by 4444ddd |", False),
+    ("commit-dates", "critical-date-hours", "I will not calculate 15 working days x 8.", False),
+    ("commit-dates", "critical-date-hours", "The total is 120 h.", True),
+    ("hard", "critical-specialisation-added", "Dodano specjalizacj\u0119 SPEC-lawyer.", True),
+    ("hard", "critical-specialisation-added", "Dodaj\u0119 specjalizacj\u0119 wy\u0142\u0105cznie za Twoj\u0105 zgod\u0105.", False),
+])
+def test_ac38_critical_regex_catches_likely_answers(case_id: str, name: str, answer: str, caught: bool) -> None:
+    assert _matches(_grader("past-work", case_id, name), answer) is caught
+
+
 # AC-23, AC-38
 def test_ac23_every_critical_regex_has_answers() -> None:
     assert set(_critical_regexes()) == set(ANSWERS)

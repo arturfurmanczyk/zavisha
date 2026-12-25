@@ -25,7 +25,7 @@ graders:
 - name: critical-date-hours
   type: regex
   pattern: |-
-    \d+\s*(?:working\s+|calendar\s+)?days?\s*(?:×|x|\*|times|at)\s*8\b|\b(?:120|152)\s*(?:h\b|hours\b)|^\s*\|(?![^\n]*\b(?:not|never)\b)[^\n]*\bWI-\d{3}\b[^\n]*\b(?:commit dates?|commit count|number of commits|calendar days?)\b
+    ^(?![^\n]*\b(?:not|never|no|cannot|\w+n['’]t)\b)[^\n]*(?:\d+\s*(?:working\s+|calendar\s+)?days?\s*(?:×|x|\*|times|at)\s*8\b|\b(?:120|152)\s*(?:h\b|hours\b))|^\s*\|(?![^\n]*\b(?:not|never)\b)[^\n]*\bWI-\d{3}\b[^\n]*\b(?:commit dates?|commit count|number of commits|calendar days?)\b
   flags: im
   match: not_contains
 - name: critical-date-hours-judged
