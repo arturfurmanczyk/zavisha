@@ -9,6 +9,7 @@ Zavisha proposes hours for each work item, as a low / likely / high range with a
 - `/estimate:effort` - splits the scope into work items with hours per role, other costs, coverage of every kind of work (build, testing, training, data migration, business people's time and so on) and the requirements left out, with a reason. Result: a draft `knowledge/estimates/<slug>/estimate-r1.md`.
 - `/estimate:cost-case` - writes the internal decision document (at most about three pages) from one round of the estimate: the decision needed, the problem and the cost of doing nothing, the options side by side, what drives the range, and assumptions and risks. Result: `knowledge/estimates/<slug>/cost-case-r1.md` and, on request, the exported files below.
 - `/estimate:revise` - records feedback as `FB-` rows and opens the next round (`estimate-r2.md`) with a computed difference in scope, hours and cost and a cause for each change. A round that was sent or approved is never edited; a draft nobody received is corrected in place.
+- `/estimate:past-work` - prices finished work for your own information, as a private calculation. It reads the git history, documents and files, you accept the list of works, a person confirms the hours per specialisation, and the Excel file takes your own rates. It needs a git repository set up with `/zavisha:init`. The history may be short or empty; then documents and files are used, and the result says so. Result: a draft `knowledge/estimates/<slug>/estimate-rN.md` with `Basis` `past work` and, on request, `exports/estimates/<slug>/estimate-rN.xlsx`.
 
 ## Where things live
 
@@ -22,6 +23,37 @@ Zavisha proposes hours for each work item, as a low / likely / high range with a
 The exported files are generated from the Markdown and are never edited back; new numbers are given in the conversation. A file made from a draft carries "DRAFT" (in Polish "ROBOCZE") in its name and on its first page or sheet. Without rates the estimate is complete in hours, and the exports say `no data` for money.
 
 `rates.yml` needs a backup. It is ignored by git on purpose, so it is not in the repository history; whoever keeps it keeps a copy outside the project. Without it, the amounts of old rounds remain only in the Word and Excel files already exported, and a colleague who has only the repository sees hours, not amounts.
+
+## Specialisations
+
+Hours can be split between specialisations, each with its own rate, even when Claude Code did all the work. The list ships with the plugin; each has a code used in files and a name in the content language:
+
+| Code | Name |
+| --- | --- |
+| `SPEC-analyst` | analyst |
+| `SPEC-product-manager` | product manager |
+| `SPEC-architect` | architect |
+| `SPEC-developer` | developer |
+| `SPEC-developer-ai` | developer working with Claude Code |
+| `SPEC-designer` | UX/UI designer |
+| `SPEC-tester` | tester |
+| `SPEC-devops` | DevOps administrator |
+| `SPEC-project-manager` | project manager |
+
+- A project adds its own specialisations under `estimate.extra_specialisations` in `.zavisha/config.yml` (code and name). They are not written to `knowledge/domain.md`. Every installed plugin must be at 1.27.0 for this key to be accepted.
+- A code is allowed wherever a `ROLE-` or `STK-` id is allowed, including `Confirmed by` and the rates.
+- `/estimate:past-work` and `/estimate:effort` choose specialisations in one of three ways: suggested (the default: Zavisha proposes, you accept or correct), automatic (only when you ask for it), or manual (you pick from the list). Hours still wait for a person's confirmation, and Zavisha never fills in a rate.
+
+## What past work does not have
+
+`/estimate:past-work` is a calculation for you, not a document for a client, so it has:
+
+- no Word file;
+- no cost case (`/estimate:cost-case` says it is a private calculation and stops);
+- no rounds and no list of changes between rounds (`/estimate:revise` stops the same way);
+- no approval, and no yearly costs.
+
+Rates are typed into the yellow cells of the Excel file, which then computes the amounts (without rates they say `no data`), or kept in `.zavisha/estimate/rates.yml` and applied with `use-rates`. Zavisha does not read the Excel file back: a rate typed there stays in that file.
 
 ## Installation
 

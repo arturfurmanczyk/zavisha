@@ -2,6 +2,22 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.27.0]
+
+Pricing of finished work. The new `/estimate:past-work` prices work already done, as a private calculation for the owner, and `estimate` moves to 0.2.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.27.0, `diagram` to 0.9.13, `prototype` to 0.4.5 and `legal` to 0.1.3, because every plugin carries the changed core. A project that adds its own specialisations needs all its installed plugins at this version, because older ones reject the new config key `estimate.extra_specialisations`. The estimate skills `effort` and `past-work` are not evaluated or attested yet; `effort` changed in this release.
+
+### Added
+
+- `/estimate:past-work` prices finished work from the git history, documents and files: a list of works the user accepts, hours per specialisation confirmed by a person, and an Excel file for the owner's own rates. It makes no Word file, cost case, round or approval.
+- A fixed list of specialisations (analyst, product manager, architect, developer, developer working with Claude Code, UX/UI designer, tester, DevOps, project manager), and a project's own ones under `estimate.extra_specialisations` in `.zavisha/config.yml`. The work is split between them even when Claude Code did all of it.
+- New commands of `estimate.py`: `traces` (a bounded summary of the git history), `specialisations list` and `specialisations add`, `effort set`, `effort replace` and `effort remove`, `cover` (the last commit covered) and `drop` (an item no longer counted).
+- A live Excel summary of a past-work estimate: hours and amounts per specialisation and per kind of work. With only some rates filled in it shows the partial sum and how many hours still have no rate.
+
+### Changed
+
+- `/estimate:effort` chooses specialisations in the same way as `past-work`, from the requirements and beside the roles the project already defines.
+- Rates (`rates set`, `rates.yml`) accept the specialisation codes, as they accept `ROLE-` and `STK-` ids, and `Confirmed by` accepts them too. Existing estimates and rate files stay valid.
+
 ## [1.26.2]
 
 A fix of `/legal:brief`. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.2, `diagram` to 0.9.12, `prototype` to 0.4.4, `estimate` to 0.1.3 and `legal` to 0.1.2, because they vendor the changed core. `brief` was evaluated again (series legal-0.1.1-2026-12-24): 42% against a bar of 80% (25% before), 2 critical failures in one run, so it is **still not attested**. It no longer invented the source of a fact in any graded run, but the text it writes itself may still hold a role or a data field nobody gave: read the whole brief before you send it.
