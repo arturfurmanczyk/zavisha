@@ -130,6 +130,21 @@ def test_ac44_recorded_are_not_offered_and_cover_leaves_new_commits(tmp_path, cl
     assert "newer work" in output and "open work" not in output
 
 
+# AC-44: the printed short hash is what the user records as evidence, so it must belong to its own subject
+def test_ac44_a_printed_hash_recorded_as_evidence_hides_only_its_commit(tmp_path, cli):
+    root = _repo(tmp_path / "p")
+    hashes = {name: _commit(root, f"{name} work", f"src/{name}.py") for name in ("one", "two", "three")}
+    _log(root)
+    printed = {line_words[i + 1]: line_words[i] for line in cli(root, "traces").splitlines()
+               for line_words in [line.replace("|", " ").split()] for i in range(len(line_words) - 1)
+               if line_words[i + 1] in hashes}
+    assert set(printed) == set(hashes)
+    assert all(hashes[name].startswith(short) for name, short in printed.items())
+    _record(root, printed["two"])
+    output = cli(root, "traces")
+    assert "two work" not in output and "one work" in output and "three work" in output
+
+
 # AC-44
 def test_ac44_lost_commit_then_from(tmp_path, cli):
     root = _repo(tmp_path / "p")
