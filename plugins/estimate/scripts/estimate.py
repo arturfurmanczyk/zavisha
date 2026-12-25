@@ -6,8 +6,8 @@
 
 Commands: new, status, confirm, totals, check, rates set, rates status, use-rates, feedback add, feedback set, revise,
 changes, cost-case, export, specialisations list, specialisations add, effort set, effort replace, effort remove,
-traces, cover, drop. A command works on the newest round unless it takes --round. Who does the work is a ROLE-, STK-
-or SPEC- id.
+scenario list, scenario set, scenario remove, scenario main, scenario cost, traces, cover, drop. A command works on
+the newest round unless it takes --round. Who does the work is a ROLE-, STK- or SPEC- id.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. No output holds a rate.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -34,11 +34,15 @@ from zavisha_core.estimate_digest import is_frozen  # noqa: E402
 from zavisha_core.estimate_effort_edit import (drop_item, remove_role, replace_role,  # noqa: E402
                                                set_hours, set_last_commit)
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
-from zavisha_core.estimate_people import (CATALOG, HOUR_ID_RE, PERSON_ID_RE, add_specialisation,  # noqa: E402
-                                          specialisations)
+from zavisha_core.estimate_people import (CATALOG, HOUR_ID_RE, PERSON_ID_RE, SPEC_ID,  # noqa: E402
+                                          add_specialisation, specialisations, split_code)
 from zavisha_core.estimate_rates import (AMOUNTS, RATES_REL, RateSet, load_rates, protected_path,  # noqa: E402
                                          rate_of, set_rates)
 from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, store_covered  # noqa: E402
+from zavisha_core.estimate_scenario_edit import (promote_scenario, remove_scenario,  # noqa: E402
+                                                 set_cost_scenarios, set_scenario)
+from zavisha_core.estimate_scenarios import (CELL_OF_MODE, MODE_OF_CELL, missing_rows, scenarios,  # noqa: E402
+                                             unused_rows)
 from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, PAST_WORK, Estimate,  # noqa: E402
                                         load_estimate, parse_range, round_files)
 from zavisha_core.estimate_tables import edit_row, write_text  # noqa: E402
@@ -54,7 +58,8 @@ _SET_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
 _LANG_RE = re.compile(r"[a-z]{2}")
 _ITEM_RE = re.compile(r"WI-[0-9]+")
-_CHANGED_RE = re.compile(r"(?:WI|COST)-[0-9]+")
+_CHANGED_RE = re.compile(r"(?:WI|COST)-[0-9]+|scenario:[^=|]{1,30}")
+_COST_RE = re.compile(r"COST-[0-9]+")
 _FEEDBACK_RE = re.compile(r"FB-[0-9]+")
 _COMMIT_RE = re.compile(r"none|[0-9a-f]{4,40}")
 
@@ -373,6 +378,59 @@ def _effort_remove(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return remove_role(path, args.items, args.role)
 
 
+def _modes(entries: list[str]) -> dict[str, str]:
+    """`SPEC-developer=ai` entries as {code: cell}. A wrong entry is reported by its place, never by its text."""
+    modes: dict[str, str] = {}
+    for position, entry in enumerate(entries, start=1):
+        code, equals, mode = entry.partition("=")
+        if not equals or not re.fullmatch(SPEC_ID, code) or code in modes:
+            raise _Problem(f"--mode: entry {position} must be SPEC-code=mode")
+        if mode not in MODE_OF_CELL:
+            raise _Problem(f"--mode: entry {position} must be SPEC-code=mode, where mode is without-ai, ai or native")
+        modes[code] = mode
+    return modes
+
+
+def _scenario_list(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    est = _loaded(path)
+    found = scenarios(est)
+    if not found:
+        return [_info("estimate.scenario", "no scenarios", path)]
+    results = []
+    for number, scenario in enumerate(found):
+        name = scenario.name + (" (main)" if number == 0 else "")
+        modes = ", ".join(f"{base} {CELL_OF_MODE[mode]}" for base, mode in scenario.modes.items())
+        missing = ", ".join(f"{code} / {item}" for item, code in missing_rows(est, scenario.name))
+        results.append(_info("estimate.scenario", f"{name}: {modes}; missing rows: {missing or 'none'}", path))
+    unused = ", ".join(f"{_bare(row.role)} / {_bare(row.item)}" for row in unused_rows(est))
+    if unused:
+        results.append(_info("estimate.scenario", f"rows no scenario uses: {unused}", path))
+    return results
+
+
+def _scenario_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    modes = _modes(args.mode)
+    _, path = _round_path(root, args.slug)
+    return set_scenario(path, args.name, modes, preview=args.preview, remove_confirmed=args.remove_confirmed)
+
+
+def _scenario_remove(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return remove_scenario(path, args.name, preview=args.preview, remove_confirmed=args.remove_confirmed)
+
+
+def _scenario_main(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    return promote_scenario(path, args.name)
+
+
+def _scenario_cost(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    _, path = _round_path(root, args.slug)
+    names = [] if args.names == "all" else [name.strip() for name in args.names.split(",")]
+    return set_cost_scenarios(path, args.cost, names)
+
+
 def _not_set_up(root: Path) -> str | None:
     """Why the project is not ready for past work; git history is read only after this gives None."""
     if not (root / ".zavisha" / "config.yml").is_file():
@@ -501,6 +559,24 @@ def _parser() -> _Parser:
     removing = command(effort, "remove", _effort_remove)
     removing.add_argument("--items", type=_items, required=True, help="WI-001,WI-002")
     removing.add_argument("--role", type=_matching(HOUR_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
+
+    scenario_group = commands.add_parser("scenario").add_subparsers(dest="scenario_command", required=True)
+    command(scenario_group, "list", _scenario_list)
+    setting_scenario = command(scenario_group, "set", _scenario_set)
+    setting_scenario.add_argument("--name", required=True)
+    setting_scenario.add_argument("--mode", nargs="+", action="extend", default=[], metavar="SPEC-code=mode",
+                                  help="SPEC- code without ending = without-ai, ai or native")
+    setting_scenario.add_argument("--preview", action="store_true")
+    setting_scenario.add_argument("--remove-confirmed", action="store_true")
+    removing_scenario = command(scenario_group, "remove", _scenario_remove)
+    removing_scenario.add_argument("--name", required=True)
+    removing_scenario.add_argument("--preview", action="store_true")
+    removing_scenario.add_argument("--remove-confirmed", action="store_true")
+    making_main = command(scenario_group, "main", _scenario_main)
+    making_main.add_argument("--name", required=True)
+    costed = command(scenario_group, "cost", _scenario_cost)
+    costed.add_argument("--cost", type=_matching(_COST_RE), required=True, help="COST-NNN")
+    costed.add_argument("--names", required=True, help="scenario names separated by commas, or all")
 
     command(commands, "use-rates", _use_rates).add_argument("--set", dest="set_name", required=True)
 
