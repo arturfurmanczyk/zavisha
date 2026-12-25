@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
@@ -128,6 +128,7 @@ class Cost:
     high: str
     source: str
     line: int
+    scenarios: tuple[str, ...] = ()  # empty: all scenarios
 
     def amount(self) -> Range | None:
         try:
@@ -181,6 +182,14 @@ class TotalsRow:
     line: int
 
 
+@dataclass(frozen=True)
+class ScenarioRow:
+    scenario: str
+    specialisation: str
+    mode: str
+    line: int
+
+
 @dataclass
 class Estimate:
     path: Path
@@ -194,6 +203,7 @@ class Estimate:
     feedback: list[Feedback]
     changes: list[ChangeRow]
     totals: list[TotalsRow]
+    scenario_rows: list[ScenarioRow] = field(default_factory=list)
 
     @property
     def round(self) -> int:
@@ -303,6 +313,25 @@ def _context(path: Path) -> dict[str, str]:
     return context
 
 
+def _cost_scenarios(path: Path) -> dict[int, tuple[str, ...]]:
+    """line -> scenario names of the rows of `other-costs`; the column `Scenarios` is optional."""
+    found: dict[int, tuple[str, ...]] = {}
+    for row in table_rows(path, "other-costs"):
+        header = [_bare(h).lower() for h in row.header or []]
+        if "scenarios" in header:
+            index = header.index("scenarios")
+            cell = row.cells[index] if index < len(row.cells) else ""
+            found[row.line] = tuple(_bare(name) for name in _split_list(cell) if _bare(name))
+    return found
+
+
+def _costs(path: Path) -> list[Cost]:
+    records = _records(path, "other-costs", ("ID", "Cost", "Kind", "Release", "Low", "Likely", "High", "Source"),
+                       ("ID",))
+    names = _cost_scenarios(path)
+    return [Cost(*c, line=line, scenarios=names.get(line, ())) for c, line in records]
+
+
 def load_estimate(path: Path) -> Estimate | CheckResult:
     """Read one estimate round. Bad content gives a CheckResult, never an exception."""
     path = Path(path)
@@ -327,11 +356,7 @@ def load_estimate(path: Path) -> Estimate | CheckResult:
                 for c, line in _records(path, "effort", ("Role", "Work item", "Proposed", "Reason", "Confirmed",
                                                          "Status", "Confirmed by"), ("Role", "Work item"))
             ],
-            costs=[
-                Cost(*c, line=line)
-                for c, line in _records(path, "other-costs", ("ID", "Cost", "Kind", "Release", "Low", "Likely",
-                                                              "High", "Source"), ("ID",))
-            ],
+            costs=_costs(path),
             coverage=[
                 Coverage(c[0], () if _bare(c[1]).lower() == "none" else _split_list(c[1]), c[2], line)
                 for c, line in _records(path, "coverage", ("Kind", "Items", "Reason"))
@@ -352,6 +377,10 @@ def load_estimate(path: Path) -> Estimate | CheckResult:
             totals=[
                 TotalsRow(*c, line=line)
                 for c, line in _records(path, "totals", ("Scope", "Hours", "Low", "Likely", "High"))
+            ],
+            scenario_rows=[
+                ScenarioRow(_bare(c[0]), _bare(c[1]), _bare(c[2]).lower(), line)
+                for c, line in _records(path, "scenarios", ("Scenario", "Specialisation", "Mode"))
             ],
         )
     except _MissingColumn as exc:

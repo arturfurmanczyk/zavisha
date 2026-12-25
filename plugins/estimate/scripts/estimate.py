@@ -34,10 +34,10 @@ from zavisha_core.estimate_digest import is_frozen  # noqa: E402
 from zavisha_core.estimate_effort_edit import (drop_item, remove_role, replace_role,  # noqa: E402
                                                set_hours, set_last_commit)
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
-from zavisha_core.estimate_people import (CATALOG, PERSON_ID_RE, add_specialisation,  # noqa: E402
+from zavisha_core.estimate_people import (CATALOG, HOUR_ID_RE, PERSON_ID_RE, add_specialisation,  # noqa: E402
                                           specialisations)
-from zavisha_core.estimate_rates import (AMOUNTS, RATES_REL, load_rates, protected_path,  # noqa: E402
-                                         set_rates)
+from zavisha_core.estimate_rates import (AMOUNTS, RATES_REL, RateSet, load_rates, protected_path,  # noqa: E402
+                                         rate_of, set_rates)
 from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, store_covered  # noqa: E402
 from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, PAST_WORK, Estimate,  # noqa: E402
                                         load_estimate, parse_range, round_files)
@@ -174,7 +174,7 @@ def _confirm(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     rows = []
     for position, entry in enumerate(args.rows.split(","), start=1):
         role, colon, item = entry.strip().partition(":")
-        if not (colon and PERSON_ID_RE.fullmatch(role.strip()) and _ITEM_RE.fullmatch(item.strip())):
+        if not (colon and HOUR_ID_RE.fullmatch(role.strip()) and _ITEM_RE.fullmatch(item.strip())):
             raise _Problem(f"--rows: entry {position} must be ID:WI-NNN, where ID is a ROLE-, STK- or SPEC- id")
         rows.append((role.strip(), item.strip()))
     if args.hours is not None:  # checked here: the core repeats a wrong range in its message
@@ -257,17 +257,19 @@ def _rates_status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
         return [sets]
     roles = {_bare(row.role) for est in _all_rounds(root) for row in est.effort}
     roles |= {role for rates in sets.values() for role in rates.rates}
-    roles = {role for role in roles if PERSON_ID_RE.fullmatch(role)}
+    roles = {role for role in roles if HOUR_ID_RE.fullmatch(role)}
 
-    def line(label: str, known: set[str]) -> CheckResult:
-        return _info("estimate.rates", f"{label}: with a rate: {', '.join(sorted(roles & known)) or 'none'}; "
-                                       f"without a rate: {', '.join(sorted(roles - known)) or 'none'}",
+    def line(label: str, rates: RateSet | None) -> CheckResult:
+        known = {role for role in roles if rate_of(rates, role) is not None}
+        general = sorted(role for role in known if rates.rates.get(role) is None)  # only a code with a mode
+        note = f"; general rate used for: {', '.join(general)}" if general else ""
+        return _info("estimate.rates", f"{label}: with a rate: {', '.join(sorted(known)) or 'none'}; "
+                                       f"without a rate: {', '.join(sorted(roles - known)) or 'none'}{note}",
                      root / RATES_REL)
 
     if not sets:
-        return [line("no rate set", set())]
-    return [line(f"set '{name}'", {role for role, rate in rates.rates.items() if rate is not None})
-            for name, rates in sets.items()]
+        return [line("no rate set", None)]
+    return [line(f"set '{name}'", rates) for name, rates in sets.items()]
 
 
 def _use_rates(root: Path, args: argparse.Namespace) -> list[CheckResult]:
@@ -489,16 +491,16 @@ def _parser() -> _Parser:
     effort = commands.add_parser("effort").add_subparsers(dest="effort_command", required=True)
     proposing = command(effort, "set", _effort_set)
     proposing.add_argument("--item", type=_matching(_ITEM_RE), required=True)
-    proposing.add_argument("--role", type=_matching(PERSON_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
+    proposing.add_argument("--role", type=_matching(HOUR_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
     proposing.add_argument("--proposed", required=True, help="'low / likely / high'")
     proposing.add_argument("--reason", required=True)
     replacing = command(effort, "replace", _effort_replace)
     replacing.add_argument("--items", type=_items, required=True, help="WI-001,WI-002")
-    replacing.add_argument("--from", dest="source", type=_matching(PERSON_ID_RE), required=True)
-    replacing.add_argument("--to", dest="target", type=_matching(PERSON_ID_RE), required=True)
+    replacing.add_argument("--from", dest="source", type=_matching(HOUR_ID_RE), required=True)
+    replacing.add_argument("--to", dest="target", type=_matching(HOUR_ID_RE), required=True)
     removing = command(effort, "remove", _effort_remove)
     removing.add_argument("--items", type=_items, required=True, help="WI-001,WI-002")
-    removing.add_argument("--role", type=_matching(PERSON_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
+    removing.add_argument("--role", type=_matching(HOUR_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
 
     command(commands, "use-rates", _use_rates).add_argument("--set", dest="set_name", required=True)
 

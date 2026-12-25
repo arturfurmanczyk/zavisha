@@ -19,7 +19,7 @@ from zavisha_core.estimate_xlsx_check import check_workbook, evaluate
 from zavisha_core.i18n import text
 from zavisha_core.results import CheckStatus
 
-DEV, AI, OWN = "SPEC-developer", "SPEC-developer-ai", "SPEC-own"
+DEV, AI, OWN = "SPEC-developer", "SPEC-devops", "SPEC-own"
 
 
 def estimate(tmp_path: Path, costs: tuple[str, ...] = ("10/20/30",), past: bool = True,
@@ -120,7 +120,7 @@ def test_ac34_all_rates_layout_and_both_tables(tmp_path: Path) -> None:
     assert ws["C1"].value is None
     assert [c.value for c in ws[10]] == [c.value for c in ws[17]]
     assert [ws[f"A{r}"].value for r in range(11, 22)] == [
-        "developer", "developer with Claude Code", "=1+1", "Other costs", "Total", None, "Group",
+        "developer", "administrator / DevOps", "=1+1", "Other costs", "Total", None, "Group",
         "build", "testing", "Other costs", "Total"]
     total = [14, 26, 40, 2320, 4530, 6940, 0, 0]
     assert row(wb, "Total") == total and row(wb, "Total", 1) == total
@@ -139,7 +139,7 @@ def test_ac34_codes_are_summed_separately(tmp_path: Path) -> None:
     wb = saved(tmp_path, estimate(tmp_path), rate_set(**ALL))
 
     assert row(wb, "developer")[:3] == [3, 5, 9]
-    assert row(wb, "developer with Claude Code")[:3] == [10, 20, 30]
+    assert row(wb, "administrator / DevOps")[:3] == [10, 20, 30]
 
 
 # AC-34
@@ -206,7 +206,7 @@ def test_ac34_rate_filled_in_later_is_followed(tmp_path: Path) -> None:
 
 # AC-34
 @pytest.mark.parametrize("sheet, address, value", [
-    ("Summary", "B11", '=SUMIFS(\'Hours\'!F2:F5, \'Hours\'!N2:N5, "SPEC-developer-ai")'),
+    ("Summary", "B11", '=SUMIFS(\'Hours\'!F2:F5, \'Hours\'!N2:N5, "SPEC-devops")'),
     ("Summary", "C15", 26),
     ("Summary", "H11", "=B11"),
     ("Hours", "P2", "=G2"),

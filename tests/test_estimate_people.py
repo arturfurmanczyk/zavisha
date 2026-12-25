@@ -15,7 +15,7 @@ from zavisha_core.estimate_people import (
 )
 from zavisha_core.results import CheckStatus
 
-CODES = ["SPEC-analyst", "SPEC-product-manager", "SPEC-architect", "SPEC-developer", "SPEC-developer-ai",
+CODES = ["SPEC-analyst", "SPEC-product-manager", "SPEC-architect", "SPEC-developer",
          "SPEC-designer", "SPEC-tester", "SPEC-devops", "SPEC-project-manager"]
 OWN = 'estimate:\n  extra_specialisations:\n    - id: SPEC-lawyer\n      name: "prawnik"\n'
 NAME = "prawnik ds. umów"
@@ -33,10 +33,10 @@ def _config(root: Path, text: str) -> Path:
 def test_catalog_in_both_languages() -> None:
     assert [c[0] for c in CATALOG] == CODES
     assert [c[1] for c in CATALOG] == [
-        "analyst", "product manager", "architect", "developer", "developer with Claude Code", "UX/UI designer",
+        "analyst", "product manager", "architect", "developer", "UX/UI designer",
         "tester", "administrator / DevOps", "project manager"]
     assert [c[2] for c in CATALOG] == [
-        "analityk", "product manager", "architekt", "programista", "programista z Claude Code", "projektant UX/UI",
+        "analityk", "product manager", "architekt", "programista", "projektant UX/UI",
         "tester", "administrator / DevOps", "kierownik projektu"]
     assert list(specialisations(None)) == CODES
     assert specialisations(None, "pl")["SPEC-analyst"] == "analityk"

@@ -101,11 +101,11 @@ def test_ac_29_set_hours_appends_a_row_and_removes_template_rows(tmp_path):
 # AC-29
 def test_ac_29_replace_without_a_target_row_changes_the_role_only(tmp_path):
     path = _estimate(tmp_path)
-    _passed(replace_role(path, ["WI-001", "WI-002"], "SPEC-developer", "SPEC-developer-ai"),
+    _passed(replace_role(path, ["WI-001", "WI-002"], "SPEC-developer", "SPEC-devops"),
             "2 rows are now proposed, 0 removed")
     assert _lines(path) == _expected({
-        DEV_1: ["| SPEC-developer-ai | WI-001 | 8 / 16 / 24 | depends on form size |  | proposed |  |"],
-        DEV_2: ["| SPEC-developer-ai | WI-002 | 2 / 4 / 6 | depends on the API |  | proposed |  |"]})
+        DEV_1: ["| SPEC-devops | WI-001 | 8 / 16 / 24 | depends on form size |  | proposed |  |"],
+        DEV_2: ["| SPEC-devops | WI-002 | 2 / 4 / 6 | depends on the API |  | proposed |  |"]})
 
 
 # AC-29
@@ -206,15 +206,15 @@ def test_ac_29_command_line(tmp_path):
 
     run("set", "--item", "WI-002", "--role", "SPEC-tester", "--proposed", "8 / 16 / 30", "--reason",
         "new test cases")
-    run("replace", "--items", "WI-001,WI-002", "--from", "SPEC-developer", "--to", "SPEC-developer-ai")
+    run("replace", "--items", "WI-001,WI-002", "--from", "SPEC-developer", "--to", "SPEC-devops")
     run("remove", "--items", "WI-001", "--role", "SPEC-tester")
     text = path.read_text(encoding="utf-8")
     assert "| SPEC-tester | WI-002 | 8 / 16 / 30 |" in text
-    assert "| SPEC-developer-ai | WI-001 |" in text and "| SPEC-developer-ai | WI-002 |" in text
+    assert "| SPEC-devops | WI-001 |" in text and "| SPEC-devops | WI-002 |" in text
     assert "| SPEC-tester | WI-001 |" not in text
 
     before = path.read_bytes()
-    run("remove", "--items", "WI-001", "--role", "SPEC-developer-ai", code=1)
+    run("remove", "--items", "WI-001", "--role", "SPEC-devops", code=1)
     assert "987.65" not in run("remove", "--items", "987.65", "--role", "SPEC-tester", code=2)
     assert "987.65" not in run("replace", "--items", "WI-001", "--from", "987.65", "--to", "SPEC-tester", code=2)
     assert path.read_bytes() == before
