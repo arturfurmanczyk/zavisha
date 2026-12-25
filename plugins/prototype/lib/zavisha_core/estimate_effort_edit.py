@@ -11,7 +11,7 @@ from pathlib import Path
 from .diagram_table_write import _ending, _locate, _row_text, _set_cells, _Table
 from .estimate_calc import write_totals
 from .estimate_digest import is_frozen
-from .estimate_people import is_hour_code
+from .estimate_people import is_hour_code, split_code
 from .estimate_spec import Effort, Estimate, is_estimate_path, load_estimate, parse_range
 from .estimate_tables import edit_row, write_text
 from .knowledge_checks import _split_row, table_rows
@@ -161,6 +161,10 @@ def replace_role(path, items: list[str], source: str, target: str) -> list[Check
         return file
     if source == target:
         return [_fail("the two roles are the same", str(path))]
+    base = split_code(source)[0]
+    if base.startswith("SPEC-") and base == split_code(target)[0]:
+        return [_fail("hours are not moved between modes of one specialisation; propose new rows with `effort set` "
+                      "and change the scenario with `scenario set`", str(path))]
 
     found: list[CheckResult] = []
     updates: dict[int, dict[str, str]] = {}
