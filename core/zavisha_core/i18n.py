@@ -220,6 +220,12 @@ EN_TERMS: dict[str, str] = {
     "work_report.used": "Used",
     "work_report.above_pool": "Above the pool",
     "work_report.no_data": "no data",
+    # the Excel workbook of the same report
+    "work_report.sheet_work": "Work",
+    "work_report.kind_work": "work",
+    "work_report.kind_correction": "correction of {date}",
+    "work_report.kind_code": "Kind code",
+    "work_report.left": "Left",
 }
 
 # template lines replaced whole by `localize_template` (the placeholders of generated sections)

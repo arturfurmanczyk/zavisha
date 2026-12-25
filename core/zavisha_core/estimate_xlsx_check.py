@@ -1,7 +1,7 @@
 """Recalculate the workbook of an estimate from its formulas and compare it with the totals of the program.
 
-Only the forms that `estimate_xlsx.py` writes are read: cell references, `+ - *`, `SUM`, `SUMIFS` and
-`IF(ISNUMBER(cell), expression, "text")`. Nothing is passed to `eval`. A message names a sheet and a cell, never an
+Only the forms that `estimate_xlsx.py` and `work_log_xlsx.py` write are read: cell references, `+ - *`, `SUM`,
+`SUMIFS`, `MAX(expression, expression)` and `IF(ISNUMBER(cell), expression, "text")`. Nothing is passed to `eval`. A message names a sheet and a cell, never an
 amount.
 """
 from __future__ import annotations
@@ -111,6 +111,11 @@ class _Evaluator:
         elif body.startswith("SUM(", at):
             values, at = self._range(title, where, body, at + len("SUM("))
             result = sum((v for v in values if isinstance(v, Decimal)), _ZERO)
+            at = _expect(body, at, ")", where)
+        elif body.startswith("MAX(", at):
+            first, at = self._sum_of_products(title, where, body, at + len("MAX("))
+            second, at = self._sum_of_products(title, where, body, _expect(body, at, ", ", where))
+            result = max(_number(first, where), _number(second, where))
             at = _expect(body, at, ")", where)
         else:
             match = _REF_RE.match(body, at)
