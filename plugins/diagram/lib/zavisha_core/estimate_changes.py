@@ -7,6 +7,7 @@ from pathlib import Path
 from .artifact import parse_artifact
 from .estimate_calc import hour_totals
 from .estimate_digest import is_frozen
+from .estimate_scenarios import view
 from .estimate_spec import (ChangeRow, Cost, Estimate, Range, WorkItem, format_number, load_estimate, round_files,
                             round_of)
 from .estimate_tables import replace_rows, write_text
@@ -115,6 +116,7 @@ def _one_off_hours(est: Estimate) -> dict[str, Range]:
 
 def compute_changes(old: Estimate, new: Estimate) -> list[ChangeRow]:
     """Items, then costs, then the two totals; causes are empty. Raises ValueError when hours cannot be read."""
+    old, new = view(old), view(new)
     rows = _item_changes(old, new) + _cost_changes(old, new)
     was, now = _one_off_hours(old), _one_off_hours(new)
     rows += [ChangeRow(TOTAL, scope, _difference(was[scope], now[scope]), "h", "", 0) for scope in _TOTAL_SCOPES]

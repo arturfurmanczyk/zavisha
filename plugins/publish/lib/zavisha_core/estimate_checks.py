@@ -14,7 +14,7 @@ from .estimate_changes import TOTAL, compute_changes, previous_round
 from .estimate_cost_case import check_source
 from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
-from .estimate_people import is_known
+from .estimate_people import is_hour_code, is_known
 from .estimate_rounds import changed_requirements
 from .estimate_spec import (BASIS_VALUES, COST_KINDS, DONE, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES,
                             ROUND_SECTIONS, WHOLE_SCOPE, WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number,
@@ -86,7 +86,7 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
     for row in est.effort:
         role, item_id = _bare(row.role), _bare(row.item)
         name = f"{role} / {item_id}"
-        if not is_known(role, root):
+        if not is_hour_code(role, root):
             fail(row.line, f"{name}: Role must be a ROLE- or STK- id or a known specialisation code")
         if item_id not in items:
             fail(row.line, f"{name}: '{item_id}' is not a work item of this file")

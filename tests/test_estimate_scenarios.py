@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 
 from zavisha_core.estimate_calc import hour_totals, widest
 from zavisha_core.estimate_changes import compute_changes
-from zavisha_core.estimate_money import labour, options, other_costs
+from zavisha_core.estimate_money import _unknown_costs, labour, options, other_costs
 from zavisha_core.estimate_rates import RateSet
 from zavisha_core.estimate_scenarios import (Scenario, missing_rows, scenarios, structure_problems, unused_rows,
                                              valid_name, view)
@@ -108,6 +109,27 @@ def test_ac_57_changes_compare_one_scenario(tmp_path):
     full = compute_changes(old, new)
     assert full == compute_changes(view(old, "main"), view(new, "main"))
     assert full != compute_changes(view(old, "by hand"), view(new, "by hand"))
+
+
+# AC-57
+def test_ac_57_changes_of_another_scenario_are_not_listed(tmp_path):
+    old = _load(tmp_path)
+    new = _load(tmp_path, 2, effort=(NATIVE, BY_HAND.replace("10 / 20 / 30", "40 / 50 / 60"), SHARED, ROLE),
+                costs=(*COSTS[:2], COSTS[2].replace("7 | 7 | 7", "9 | 9 | 9")))
+    assert compute_changes(old, new) == compute_changes(old, old)
+    listed = {row.item for row in compute_changes(view(old, "by hand"), view(new, "by hand"))}
+    assert {"WI-001", "COST-003"} <= {item.split()[0] for item in listed}
+
+
+# AC-57
+def test_ac_57_cost_of_another_scenario_decides_nothing_in_the_main_one(tmp_path):
+    later = "| COST-003 | Manual | one-off | later | no data | no data | no data | price | by hand |"
+    est = _load(tmp_path, costs=(*COSTS[:2], later))
+    est = replace(est, items=est.items[:1])
+    assert set(options(est, RATES)) == {"first"}
+    assert set(options(view(est, "by hand"), RATES)) == {"first", "all"}
+    assert _unknown_costs(est) == {}
+    assert set(_unknown_costs(view(est, "by hand"))) == {"COST-003"}
 
 
 # AC-57

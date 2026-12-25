@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .artifact import parse_artifact
 from .estimate_digest import is_frozen
+from .estimate_scenarios import view
 from .estimate_spec import Effort, Estimate, Range, format_number, load_estimate
 from .estimate_tables import replace_rows, write_text
 from .knowledge_checks import is_no_data
@@ -33,6 +34,7 @@ def _column(kind: str) -> str:
 
 def hour_totals(est: Estimate) -> list[tuple[str, str, Range]]:
     """Nine rows (scope, hours, range), always in the same order; `yearly` is hours per year."""
+    est = view(est)
     items = {_bare(i.id): i for i in est.items}
     totals = {(scope, hours): Range(_ZERO, _ZERO, _ZERO) for scope in _SCOPES for hours in _HOURS}
     for row in est.effort:
@@ -49,6 +51,7 @@ def hour_totals(est: Estimate) -> list[tuple[str, str, Range]]:
 
 def widest(est: Estimate, count: int = 5) -> list[tuple[str, str]]:
     """(id, reason) of what drives the range: costs with no data first, then items and costs by share of spread."""
+    est = view(est)
     unknown: list[tuple[str, str]] = []
     known: list[tuple[str, Range, str]] = []
     for cost in est.costs:

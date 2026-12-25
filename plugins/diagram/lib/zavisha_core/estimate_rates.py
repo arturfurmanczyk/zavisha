@@ -18,7 +18,7 @@ from typing import Callable
 
 import yaml
 
-from .estimate_people import is_known
+from .estimate_people import is_hour_code, split_code
 from .estimate_spec import format_number, parse_number
 from .gates import _git
 from .results import CheckResult, CheckStatus
@@ -49,6 +49,14 @@ class RateSet:
     currency: str
     amounts: str
     rates: dict[str, Decimal | None] = field(repr=False)  # None: no data
+
+
+def rate_of(rate_set: RateSet | None, code: str) -> Decimal | None:
+    """The own rate of `code`; for a code with a mode and no own rate, the rate of its base code; else None."""
+    if rate_set is None:
+        return None
+    own = rate_set.rates.get(code)
+    return own if own is not None else rate_set.rates.get(split_code(code)[0])
 
 
 # --- git ---------------------------------------------------------------------------------------------
@@ -165,7 +173,7 @@ def _rate_set(name: str, node: yaml.Node, root: Path) -> RateSet:
     if amounts not in AMOUNTS:
         raise _Malformed(f"{where}: amounts must be {' or '.join(AMOUNTS)}", fields["amounts"])
     rates: dict[str, Decimal | None] = {}
-    for role, value in _mapping(fields["rates"], f"{where}, rates", lambda key: is_known(key, root),
+    for role, value in _mapping(fields["rates"], f"{where}, rates", lambda key: is_hour_code(key, root),
                                 f"a key {_KEY_RULE}").items():
         valid, rates[role] = _parse_rate(value.value if isinstance(value, yaml.ScalarNode) else None)
         if not valid:
@@ -233,7 +241,8 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
     """Add rates to a set, or change them. All or nothing: with any problem the file stays as it was.
 
     A new set gets `net` amounts unless told otherwise. The date of a set is the day of its last change; a set in
-    `used_sets` (approved or sent rounds) keeps its date, and only missing or unknown rates can be filled in.
+    `used_sets` (approved or sent rounds) keeps its date, and only missing or unknown rates can be filled in. The own
+    rate of a code with a mode is not missing there when the base code has a rate: that one was used for it.
     """
     root = Path(root)
     path = root / RATES_REL
@@ -265,7 +274,7 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
         found.append(failed(f"{where}: no role was given"))
     new: dict[str, Decimal | None] = {}
     for position, (role, text) in enumerate(values.items(), start=1):
-        if not is_known(role, root):
+        if not is_hour_code(role, root):
             found.append(failed(f"{where}: the key of entry {position} {_KEY_RULE}"))
             continue
         valid, new[role] = _parse_rate(text)
@@ -283,7 +292,11 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
     if old is not None:
         fields = [n for n in ("currency", "amounts") if getattr(result, n) != getattr(old, n)]
         if set_name in used_sets:
-            frozen = [f"the rate of {r}" for r in changed if before[r] is not None] + fields
+            # The rate that the round was computed with: the own one, or the general one of a code with a mode.
+            # An own `no data` leaves the general one in force.
+            frozen = [f"the rate of {r}" for r in new
+                      if (before.get(r) is not None and new[r] != before[r])
+                      or (before.get(r) is None and new[r] is not None and rate_of(old, r) is not None)] + fields
             if frozen:
                 return [failed(f"{where} is used by an approved or sent round, so {what} cannot change: make a new set")
                         for what in frozen]

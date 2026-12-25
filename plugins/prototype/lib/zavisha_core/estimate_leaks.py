@@ -16,6 +16,7 @@ from pathlib import Path
 from .artifact import Artifact
 from .estimate_calc import hour_totals
 from .estimate_paths import round_files, round_of
+from .estimate_scenarios import scenarios, view
 from .estimate_spec import Estimate, load_estimate, parse_number
 from .knowledge_checks import ID_PREFIXES, _md_files, _split_row
 from .results import CheckResult, CheckStatus
@@ -63,8 +64,8 @@ _CODE_PART = r"[a-z](?:[a-z]|[0-9](?![.,]?[0-9]))*"
 _SET_YEAR_RE = re.compile(r"(?m)^(\|[ \t]*Rate set[ \t]*\|[ \t]*[a-z][a-z0-9-]*)(-20[0-9]{2}(?:-[0-9]{2})?)(?=[ \t]*\|)")
 _ID_OR_DATE_RE = re.compile(rf"(?<!{_LETTER})(?:{'|'.join((*ID_PREFIXES, 'S'))})-[0-9]+(?![0-9])"
                             # Only a single digit is part of a code (`web3`, `k8s`). A longer number, or a part that
-                            # starts with a digit, stays: it may be a rate typed against the code.
-                            rf"|(?<!{_LETTER})SPEC-{_CODE_PART}(?:-{_CODE_PART})*"
+                            # starts with a digit, stays: it may be a rate typed against the code or its mode.
+                            rf"|(?<!{_LETTER})SPEC-{_CODE_PART}(?:-{_CODE_PART})*(?:\+(?:ai|native)(?![a-z]))?"
                             r"|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])")
 _ROW_PREFIX_RE = re.compile(r"^(?:\s|>|<!--)+")
 _SEPARATOR_ROW_RE = re.compile(r"\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?)?\s*")
@@ -316,15 +317,16 @@ def _rounded(value: Decimal, units: tuple[Decimal, ...]) -> set[Decimal]:
 
 
 def _secrets(sets: dict, est: Estimate | None, old: Estimate | None, logs: list[WorkLog]) -> set[Decimal]:
-    """Every known rate, and every amount that any rate set gives for this round or for a work log in its currency.
-    Zero tells nothing."""
+    """Every known rate, and every amount that any rate set gives for any scenario of this round or for a work log in
+    its currency. Zero tells nothing."""
     from .estimate_money import options, round_change
 
     amounts = []
     if est is not None:
-        for rates in sets.values():
+        views = [view(est, s.name) for s in scenarios(est)] or [est]
+        for shown, rates in product(views, sets.values()):
             with suppress(ValueError):  # a set in another currency, or hours that cannot be read
-                amounts += [amount for option in options(est, rates).values() for amount in option.values()]
+                amounts += [amount for option in options(shown, rates).values() for amount in option.values()]
         if old is not None:
             for old_rates, new_rates in product(sets.values(), repeat=2):
                 with suppress(ValueError):

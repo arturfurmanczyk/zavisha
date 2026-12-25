@@ -11,7 +11,7 @@ from pathlib import Path
 from .diagram_table_write import _ending, _locate, _row_text, _set_cells, _Table
 from .estimate_calc import write_totals
 from .estimate_digest import is_frozen
-from .estimate_people import is_known
+from .estimate_people import is_hour_code
 from .estimate_spec import Effort, Estimate, is_estimate_path, load_estimate, parse_range
 from .estimate_tables import edit_row, write_text
 from .knowledge_checks import _split_row, table_rows
@@ -83,7 +83,7 @@ def _open(path: Path, items: list[str], roles: tuple[str, ...]) -> _File | list[
     known = {_bare(i.id) for i in est.items}
     found += [_fail(f"{item}: is not a work item of this file", where)
               for item in dict.fromkeys(items) if item not in known]
-    if not all(is_known(role, root) for role in roles):
+    if not all(is_hour_code(role, root) for role in roles):
         found.append(_fail("the role is not a ROLE- or STK- id or a known specialisation code", where))
     if found:
         return found

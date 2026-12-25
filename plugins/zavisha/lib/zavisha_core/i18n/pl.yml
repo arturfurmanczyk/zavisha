@@ -358,6 +358,19 @@ terms:
   work_report.kind_correction: "korekta wpisu z {date}"
   work_report.kind_code: Kod rodzaju
   work_report.left: Pozostało
+  estimate.modes: Tryb pracy specjalizacji
+  estimate.scenario: scenariusz
+  estimate.xlsx.sheet_comparison: Porównanie
+  estimate.xlsx.rate_general: Stawka ogólna
+  estimate.xlsx.rate_ai: Stawka własna, z pomocą AI
+  estimate.xlsx.rate_native: Stawka własna, AI-Native
+  estimate.xlsx.is_main: scenariusz główny
+  estimate.xlsx.mode: Tryb
+  estimate.xlsx.base_code: Specjalizacja
+  estimate.xlsx.total_hours: Godziny razem
+  estimate.xlsx.total_amount: Kwota razem
+  estimate.xlsx.incomplete: niekompletny
+  estimate.xlsx.in_scenario: W scenariuszu
 # labels of the Word file of a brief; the English ones are in legal_export.py
 legal_export:
   draft-prefix: 'ROBOCZE-'

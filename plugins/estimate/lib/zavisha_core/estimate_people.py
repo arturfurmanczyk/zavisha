@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 import yaml
@@ -18,7 +19,6 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("SPEC-product-manager", "product manager", "product manager"),
     ("SPEC-architect", "architect", "architekt"),
     ("SPEC-developer", "developer", "programista"),
-    ("SPEC-developer-ai", "developer with Claude Code", "programista z Claude Code"),
     ("SPEC-designer", "UX/UI designer", "projektant UX/UI"),
     ("SPEC-tester", "tester", "tester"),
     ("SPEC-devops", "administrator / DevOps", "administrator / DevOps"),
@@ -27,7 +27,15 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
 SPEC_ID = r"SPEC-[a-z][a-z0-9-]{0,34}"  # the whole id has at most 40 characters
 PERSON_ID = rf"(?:(?:ROLE|STK)-[0-9]+|{SPEC_ID})"
 PERSON_ID_RE = re.compile(PERSON_ID)  # used with fullmatch
+# An hour row or a rate key: a person, or a specialisation with a mode (no ending: without AI)
+HOUR_ID = rf"(?:(?:ROLE|STK)-[0-9]+|{SPEC_ID}(?:\+(?:ai|native))?)"
+HOUR_ID_RE = re.compile(HOUR_ID)  # used with fullmatch
 NAME_RE = re.compile(r"[^|\x00-\x1f]{1,60}")  # used with fullmatch
+MODE_NAMES: dict[str, dict[str, str]] = {
+    "en": {"": "without AI", "ai": "with AI's help", "native": "AI-Native"},
+    "pl": {"": "bez AI", "ai": "z pomocą AI", "native": "AI-Native"},
+}
+_MODE_RE = re.compile(rf"({SPEC_ID})\+(ai|native)")
 
 _CHECK_ID = "estimate.specialisations"
 _BY_HAND = "add it by hand under estimate.extra_specialisations"
@@ -59,9 +67,50 @@ def is_known(ident: str, root: Path | None) -> bool:
     return not ident.startswith("SPEC-") or ident in specialisations(root)
 
 
-def display_name(ident: str, root: Path | None, lang: str) -> str:
-    """The name of a known specialisation; anything else unchanged."""
-    return specialisations(root, lang).get(ident, ident)
+def split_code(code: str) -> tuple[str, str]:
+    """(base, mode): `SPEC-developer+native` gives ("SPEC-developer", "native"); any other code gives (code, "")."""
+    found = _MODE_RE.fullmatch(code)
+    return (found.group(1), found.group(2)) if found else (code, "")
+
+
+def with_mode(base: str, mode: str) -> str:
+    """`base` with its mode as an ending, or `base` alone when there is no mode."""
+    return f"{base}+{mode}" if mode else base
+
+
+def is_hour_code(ident: str, root: Path | None) -> bool:
+    """An hour row's or rate key's id: a ROLE- or STK- id, or a known specialisation with or without a mode."""
+    if not isinstance(ident, str) or not HOUR_ID_RE.fullmatch(ident):
+        return False
+    return is_known(split_code(ident)[0], root)
+
+
+def mode_name(mode: str, lang: str) -> str:
+    """The name of a mode ('' for without AI) in `pl` or in English."""
+    return MODE_NAMES["pl" if lang == "pl" else "en"][mode]
+
+
+def display_name(ident: str, root: Path | None, lang: str, *, scenarios: bool = False) -> str:
+    """The name of a known specialisation, with its mode in brackets; anything else unchanged.
+
+    Without a mode the name alone, or with `scenarios` the name and 'without AI' in brackets.
+    """
+    base, mode = split_code(ident)
+    names = specialisations(root, lang)
+    if base not in names:
+        return ident
+    if mode:
+        return f"{names[base]} ({mode_name(mode, lang)})"
+    if scenarios:
+        return f"{names[base]} ({mode_name('', lang)})"
+    return names[base]
+
+
+def code_names(codes: Iterable[str], root: Path | None, lang: str, *, scenarios: bool = False) -> dict[str, str]:
+    """Code -> display name for every code whose specialisation is known; other codes are left out."""
+    names = specialisations(root, lang)
+    return {code: display_name(code, root, lang, scenarios=scenarios)
+            for code in codes if split_code(code)[0] in names}
 
 
 def _indent(line: str) -> int:
