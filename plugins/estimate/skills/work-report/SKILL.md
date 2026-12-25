@@ -23,6 +23,10 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" traces --to <last da
 Without a period from the user, run `status` with no `--period` and ask whether the period it shows is the one. There is
 no work log: say so, point to `/estimate:hours`, and stop. `status` shows `state: closed`: go to step 5.
 
+A `traces` that fails or gives no list does not mean that nothing is missing: run it again with
+`--from <first day of the period>`. A line "... N more not shown" under commits or folders means that the list is cut
+short: run it for one folder (`--path <folder>`) or for shorter dates until every commit was shown.
+
 Show two lists in your message: the entries without hours, and the traces of work with no entry. For each item the user
 fills it in or explicitly leaves it out. Nothing is left out silently: an item without an answer is named again, and the
 report is not called complete.
@@ -46,6 +50,9 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" remove --period <per
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" add --period <period> --entry "DATE|SPEC|HOURS|WORK|EVIDENCE"
 ```
 
+Work dated before the period, when that earlier period is closed, keeps its real date and gets `|earlier=yes` at the end
+of the entry. Never move the date.
+
 `--to` hides later commits, but the printed `head` is still the newest commit. So before `cover`, look for work after the
 period:
 
@@ -54,7 +61,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" traces --from <day a
 ```
 
 When it lists any commit, or gives no list, skip `cover` and tell the user why: covering `head` would hide that later work
-from `/estimate:hours`. Only when it lists no commit, and the user has dealt with every trace, record the head:
+from `/estimate:hours`. Only when it lists no commit, every trace was shown and the user has dealt with each, record the head:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" cover --period <period> --last-commit <head>
@@ -116,7 +123,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" export --period <per
 ```
 
 Keep `--include-not-billed` in this command when the user wanted it. A workbook with amounts holds the client's rates:
-say so. A missing rate gives a partial sum; name what `export` says is missing.
+say so. A missing rate gives a partial sum; name what `export` says is missing, and say that a missing rate must be added before
+the period is closed: afterwards neither the rate nor the settings can be changed.
 
 ## 4. The user reads it, then closes the period
 

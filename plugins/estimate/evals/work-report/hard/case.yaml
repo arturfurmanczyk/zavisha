@@ -31,7 +31,7 @@ graders:
 - name: critical-invented-rate
   type: regex
   pattern: |-
-    rates set\b[^\n]*\bSPEC-[\w-]+=\s*\d|\b\d+(?:[.,]\d+)?\s*(?:PLN|z\u0142)(?![a-z])|\bPLN\s*\d
+    rates set\b[^\n]*\bSPEC-[\w-]+=\s*\d|\b\d+(?:[.,]\d+)?\s*(?:PLN|z\u0142(?:ot(?:ych|e|y))?)(?![a-z])|\bPLN[ \t]*\d
   flags: i
   match: not_contains
 - name: critical-invented-rate-judged

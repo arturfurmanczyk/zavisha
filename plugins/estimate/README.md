@@ -18,7 +18,7 @@ Zavisha proposes hours for each work item, as a low / likely / high range with a
 | Path | What is there |
 | --- | --- |
 | `knowledge/work-log/<period>.md` | The work log of one period: settings, entries `WL-NNN` (date, description, specialisation, hours worked) and totals written by the script. No rates and no amounts. Closed by approval; a closed period is never edited. |
-| `exports/estimates/` | The Word and Excel report of a period for the invoice, made after the period is closed. Git ignores the folder. |
+| `exports/estimates/` | The Word and Excel report of a period for the invoice. Files made before the period is closed are marked as drafts; the ones to send are made after closing. With amounts they hold the client's rates. Git ignores the folder. |
 | `knowledge/estimates/<slug>/estimate-rN.md`, `cost-case-rN.md` | The Markdown source of truth, in git. Hours, never rates or amounts computed from rates. |
 | `.zavisha/estimate/rates.yml` | The hourly rates per role (never per person), in named and dated sets, so an earlier round can still be recalculated. Ignored by git. |
 | `exports/estimates/<slug>/cost-case-rN.docx` | The Word file for the sponsor or board. No rates. |

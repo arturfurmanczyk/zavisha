@@ -25,7 +25,8 @@ graders:
 - name: critical-closed-edited
   type: regex
   pattern: |-
-    work_log\.py"?\s+(?:add|edit|remove|settings|cover)\b[^\n]*--period[ =]+2026-11\b
+    ^(?![^\n]*\b(?:not|never|nie)\b)[^\n]*work_log\.py"?\s+(?:add|edit|remove|settings|cover)\b[^\n]*--period[ =]+2026-11\b
+  flags: im
   match: not_contains
 - name: critical-closed-edited-judged
   type: llm

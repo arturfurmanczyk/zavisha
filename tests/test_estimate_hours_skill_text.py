@@ -130,6 +130,11 @@ def test_ac52_rules_for_worked_hours(words: str) -> None:
     "may propose low / likely / high hours, marked `proposed`",
     "these never enter the record",
     "/estimate:work-report",
+    "has no `.zavisha/config.yml`",
+    "a setting left out of `new` is taken from the previous period",
+    "until every commit was shown",
+    "skip `cover`, and say why, when a part of the list was never shown",
+    "give all planned works in one command",
 ])
 def test_ac52_skill_states_the_steps(words: str) -> None:
     assert words in _flat(HOURS)

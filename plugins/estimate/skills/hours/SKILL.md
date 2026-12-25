@@ -19,7 +19,7 @@ anything else and follow them for the whole run. Then look at the newest work lo
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" status
 ```
 
-The project is not set up: say so, point to `/zavisha:init`, and stop. On the first use in a period ask in one message:
+The project has no `.zavisha/config.yml`: it is not set up, so say so, point to `/zavisha:init`, and stop before `new`. On the first use in a period ask in one message:
 
 - The period. The default is the calendar month.
 - The pool in hours, or none.
@@ -32,7 +32,9 @@ them. `--owner` is a role or specialisation, never a name:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" new --period <period> --currency <CUR> --pool <hours or none> --owner <role or specialisation>
 ```
 
-Only when the user wants other values than the defaults (warn at 70 and 90 percent, step 0.25, no carry over):
+A setting left out of `new` is taken from the previous period; the first period gets the defaults (warn at 70 and 90
+percent, step 0.25, no carry over). Compare the result with what the user wants, also when they go back to a default, and
+change what differs:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" settings --period <period> --pool <hours or none> --warn <70,90> --step <0.25> --carry-over <yes or no>
@@ -50,6 +52,10 @@ say so, ask from which day to look, and run:
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" traces --from <YYYY-MM-DD>
 ```
+
+A line "... N more not shown" under commits or folders means that the list is cut short. Before you group anything, run
+`traces` again for one folder (`--path <folder>`) or for shorter dates (`--from`, `--to`) until every commit was shown.
+Leave commits after the last day of the period for the next one.
 
 Group the traces into entries: one entry, one date, one specialisation, with a plain description of what was done.
 Suggest the specialisation as `specialisations.md` says. Offer the day of the last trace as the date; the user decides.
@@ -70,7 +76,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" add --period <period
 ```
 
 Once the user has dealt with the whole list (each item added or left out by their choice), record the head that `traces`
-printed, so that the same work is not offered again:
+printed, so that the same work is not offered again. Skip `cover`, and say why, when a part of the list was never shown
+or when it holds commits after the period: covering `head` would hide them.
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" cover --period <period> --last-commit <head>
@@ -119,6 +126,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" check --period <peri
 ## 6. What still fits
 
 The user names the work planned until the end of the period, or points to an estimate. This needs a pool.
+Give all planned works in one command, with `--work` repeated: works compared one by one can each seem to fit when
+together they do not.
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" fit --period <period> --work "<name>|<low>|<likely>|<high>"

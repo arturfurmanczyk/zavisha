@@ -109,6 +109,10 @@ def test_ac53_command_check_finds_wrong_calls(text: str) -> None:
     "after the period is closed, run `export` again",
     "sending the report stays with the user",
     "a correction is an entry of the next one",
+    "does not mean that nothing is missing",
+    "until every commit was shown",
+    "`|earlier=yes`",
+    "a missing rate must be added before the period is closed",
 ])
 def test_ac53_skill_states_the_rules(words: str) -> None:
     assert words in _flat(SKILL)
