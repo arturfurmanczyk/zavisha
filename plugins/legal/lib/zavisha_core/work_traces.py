@@ -2,7 +2,7 @@
 
 Only reading git commands run, as lists of arguments. Subjects and file names are data: the output of git is split
 on NUL and read by position, and everything shown is cleaned of control characters and e-mail addresses. No author
-is read. Apart from the folder of estimates (and of exports) the module knows nothing about estimates.
+is read. Apart from the folders of estimates, work logs and exports the module knows nothing about them.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path, PureWindowsPath
-from typing import Callable
+from typing import Callable, Collection
 
 from .gates import _git
 from .results import CheckResult, CheckStatus
@@ -32,7 +32,7 @@ _ATTRS = ("linguist-generated", "linguist-vendored")
 _LOCK_NAMES = frozenset({"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "go.sum"})
 _ENDINGS = (".lock", ".min.js", ".min.css", ".map", ".pyc")
 _FOLDERS = frozenset({"node_modules", "vendor", "dist", "build", "__pycache__", ".venv", "venv"})
-_PREFIXES = ("knowledge/estimates/", "exports/")
+_PREFIXES = ("knowledge/estimates/", "knowledge/work-log/", "exports/")
 _EMPTY_BLOBS = frozenset({"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
                           "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"})
 _HASH_RE = re.compile(r"[0-9a-fA-F]{4,40}")
@@ -66,6 +66,7 @@ class Traces:
 
 @dataclass(frozen=True)
 class _Commit:
+    full: str
     short: str
     day: str
     subject: str
@@ -147,7 +148,7 @@ def _parse_log(output: str) -> list[_Commit]:
     """Read `log -z --name-status` by position: a subject or a file name is never looked at as a header."""
     tokens = output.split("\0")
     commits: list[_Commit] = []
-    header: tuple[str, str, str] | None = None
+    header: tuple[str, str, str, str] | None = None
     files: list[str] = []
     old: list[str] = []
 
@@ -160,7 +161,7 @@ def _parse_log(output: str) -> list[_Commit]:
         token = tokens[i].lstrip("\n")
         if token.startswith("\x01"):
             close()
-            header, files, old = (tokens[i + 1], tokens[i + 2], tokens[i + 3]), [], []
+            header, files, old = (token[1:], tokens[i + 1], tokens[i + 2], tokens[i + 3]), [], []
             i += 4
         elif _STATUS_RE.fullmatch(token):
             if token[0] in "RC":
@@ -260,7 +261,7 @@ def _groups(commits: list[_Commit]) -> tuple[tuple[CommitGroup, ...], int]:
 
 
 def _collect(root: Path, since_commit: str | None, start: str | None, end: str | None, path: str | None,
-             run: Callable) -> Traces | CheckResult:
+             run: Callable, skip: Collection[str]) -> Traces | CheckResult:
     inside = _call(root, run, "rev-parse", "--is-inside-work-tree", "--show-prefix")
     lines = inside.stdout.split("\n")
     if inside.returncode != 0 or lines[0] != "true":
@@ -293,7 +294,9 @@ def _collect(root: Path, since_commit: str | None, start: str | None, end: str |
         if len(commits) > MAX_SCAN:
             notes.append(f"only the newest {MAX_SCAN} commits were read")
             commits = commits[:MAX_SCAN]
-        commits = [c for c in commits if (start is None or c.day >= start) and (end is None or c.day <= end)]
+        skipped = tuple(value.lower() for value in skip if value)
+        commits = [c for c in commits if (start is None or c.day >= start) and (end is None or c.day <= end)
+                   and not c.full.startswith(skipped)]
         in_head = set(_out(root, run, "ls-tree", "-r", "-z", "--name-only", head).split("\0"))
 
     status = _status(root, run, prefix, spec)
@@ -304,7 +307,8 @@ def _collect(root: Path, since_commit: str | None, start: str | None, end: str |
     for c in commits:
         files = tuple(f for f in c.files if f not in excluded)
         if files:
-            kept.append(_Commit(c.short, c.day, c.subject, files, tuple(f for f in c.old if f not in excluded)))
+            kept.append(_Commit(c.full, c.short, c.day, c.subject, files,
+                                tuple(f for f in c.old if f not in excluded)))
     groups, total_groups = _groups(kept)
     lists = {
         "reverts": [f"{c.short} {_clean(c.subject)}"[:MAX_TEXT] for c in kept
@@ -318,17 +322,19 @@ def _collect(root: Path, since_commit: str | None, start: str | None, end: str |
 
 
 def collect(root, *, since_commit: str | None = None, start: str | None = None, end: str | None = None,
-            path: str | None = None, run: Callable = run_bounded) -> Traces | CheckResult:
+            path: str | None = None, run: Callable = run_bounded,
+            skip: Collection[str] = ()) -> Traces | CheckResult:
     """Traces of the work under `root`, or an `estimate.traces` result that says why there are none.
 
     `since_commit` leaves out that commit and what led to it; `start` and `end` limit the committer date, both
-    included; `path` limits commits and uncommitted files to a file or folder of the project.
+    included; `path` limits commits and uncommitted files to a file or folder of the project; a commit whose full
+    hash starts with a value of `skip` is not counted.
     """
     problem = _argument_problem(since_commit, start, end, path)
     if problem:
         return CheckResult(CHECK_ID, CheckStatus.ERROR, problem)
     try:
-        return _collect(Path(root), since_commit, start, end, path, run)
+        return _collect(Path(root), since_commit, start, end, path, run, skip)
     except _Failure as exc:
         return CheckResult(CHECK_ID, CheckStatus.ERROR, str(exc))
 

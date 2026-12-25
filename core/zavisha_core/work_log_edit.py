@@ -35,6 +35,7 @@ _MAX_WORK = 200
 _CLOSED = "this period is closed; add a correction to the next period"
 _WL_RE = re.compile(r"WL-([0-9]+)")
 _HASH_RE = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
+_RECORDED_RE = re.compile(r"(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z])")
 # entry key -> table column
 _COLUMNS = {"date": "Date", "work": "Work", "spec": "Specialisation", "hours": "Hours", "billed": "Billed",
             "corrects": "Corrects", "earlier": "Earlier", "evidence": "Evidence"}
@@ -391,6 +392,28 @@ def change_settings(root: Path, period: str, changes: dict[str, str]) -> list[Ch
     for field, value in values.items():
         text = edit_row(text, "settings", rows[field.lower()], {"Value": value})
     return _apply(root, log.path, text, f"changed: {', '.join(values)}")
+
+
+def recorded_hashes(logs: Sequence[WorkLog]) -> set[str]:
+    """Every commit hash named in an Evidence cell, in lower case."""
+    return {found for log in logs for entry in log.entries for found in _RECORDED_RE.findall(entry.evidence.lower())}
+
+
+def set_last_commit(root: Path, period: str, commit: str) -> list[CheckResult]:
+    """Write `Last commit covered` of an open log."""
+    root = Path(root)
+    opened = _open_log(root, period)
+    if isinstance(opened, CheckResult):
+        return [opened]
+    log, _others = opened
+    if not re.fullmatch(r"[0-9a-f]{4,40}", commit):
+        return [_refused("the commit must be a hash", log.path)]
+    text = log.path.read_bytes().decode("utf-8")
+    lines = text.splitlines(keepends=True)
+    row = next(i + 1 for i in _locate(lines, ("settings",))["settings"].body
+               if _bare(_split_row(_ending(lines[i])[0])[0]).lower() == "last commit covered")
+    write_text(log.path, edit_row(text, "settings", row, {"Value": commit}))
+    return [CheckResult(_EDIT_ID, CheckStatus.PASSED, f"last commit covered: {commit}", str(log.path))]
 
 
 def _save(root: Path, path: Path, text: str, templates_dir: Path, now: date) -> list[CheckResult]:

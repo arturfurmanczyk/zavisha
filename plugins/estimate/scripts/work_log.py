@@ -4,7 +4,7 @@
 # ///
 """Every command of the worked hours skills: uv run --script work_log.py COMMAND [options] [--root PATH]
 
-Commands: new, add, edit, remove, settings, status, totals, check, fit.
+Commands: new, add, edit, remove, settings, status, totals, check, fit, traces, cover.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -21,7 +21,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.work_log_edit import (add_entries, change_settings, create_log, edit_entry,  # noqa: E402
-                                        parse_entry, remove_entry)
+                                        parse_entry, recorded_hashes, remove_entry, set_last_commit)
 
 TEMPLATES = PLUGIN / "templates" / "work-log"
 
@@ -191,6 +191,38 @@ def _fit(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     ]
 
 
+def _traces(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.work_log_spec import load_all
+    from zavisha_core.work_traces import collect, format_traces
+
+    if not (root / ".zavisha" / "config.yml").is_file():
+        raise _Problem("there is no .zavisha/config.yml in the project root")
+    logs = load_all(root)
+    if isinstance(logs, CheckResult):
+        return [logs]
+    if not logs:
+        raise _Problem("there is no work log")
+    since, start = None, args.start
+    if start is None:
+        since = next((log.settings.last_commit for log in reversed(logs) if log.settings.last_commit != "none"), None)
+        if since is None:
+            start = logs[-1].period.start.isoformat()
+    found = collect(root, since_commit=since, start=start, end=args.end, path=args.path, skip=recorded_hashes(logs))
+    if isinstance(found, CheckResult):
+        return [found]
+    lines = ["days show when there are traces; they are not an amount of time", *format_traces(found, days=True)]
+    return [CheckResult("work-log.traces", CheckStatus.PASSED, line, str(root)) for line in lines]
+
+
+def _cover(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.work_traces import resolve_commit
+
+    commit = resolve_commit(root, args.last_commit)
+    if commit is None:
+        raise _Problem("this is not a commit of the current history")
+    return set_last_commit(root, args.period, commit)
+
+
 # --- arguments -----------------------------------------------------------------------------------------
 
 def _parser() -> _Parser:
@@ -228,7 +260,15 @@ def _parser() -> _Parser:
     for option in ("--pool", "--warn", "--step", "--carry-over", "--currency"):
         settings.add_argument(option, default=None)
 
-    for sub in (add, edit, remove, settings):
+    traces = command(commands, "traces", _traces)
+    traces.add_argument("--from", dest="start", default=None, help="YYYY-MM-DD; default: the last commit covered")
+    traces.add_argument("--to", dest="end", default=None, help="YYYY-MM-DD")
+    traces.add_argument("--path", default=None, help="a file or folder of the project")
+
+    cover = command(commands, "cover", _cover)
+    cover.add_argument("--last-commit", required=True, help="commit hash")
+
+    for sub in (add, edit, remove, settings, cover):
         sub.add_argument("--period", required=True, help="YYYY-MM or YYYY-MM-DD--YYYY-MM-DD")
     command(commands, "status", _status).add_argument("--period", default=None,
                                                      help="default: the log with the latest start")
