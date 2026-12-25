@@ -564,6 +564,9 @@ def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
         return []
     if isinstance(art.meta.get("artifact"), str) and art.meta.get("artifact") in ESTIMATE_ARTIFACTS:
         return check_estimate_artifact(art, root, lang)
+    if art.meta.get("artifact") == "work-log":
+        from .work_log_checks import check_work_log  # imported late, as for estimates
+        return check_work_log(art, root, lang)
     if art.meta.get("artifact") in ("diagram", "diagram-sketch"):
         from .diagram_spec import check_diagram_artifact  # imported late like the two above
         return check_diagram_artifact(art, root)
