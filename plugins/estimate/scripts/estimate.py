@@ -313,7 +313,11 @@ def _export(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     from zavisha_core.estimate_export import export  # here: only this command writes Word and Excel
 
     number, path = _round_path(root, args.slug, args.round)
-    kinds = (args.only,) if args.only else EXPORT_KINDS
+    if args.only:
+        kinds = (args.only,)
+    else:
+        est = load_estimate(path)  # a file that cannot be read is reported by `export`
+        kinds = ("xlsx",) if isinstance(est, Estimate) and est.past_work else EXPORT_KINDS
     return export(root, path.parent.name, number, kinds, args.overwrite)
 
 
