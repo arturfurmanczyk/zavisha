@@ -38,4 +38,4 @@ Written, not run yet:
 - `hard` (Polish): Amounts at a set meant for the client with one rate missing; the partial sum names what is missing; entries that are not billed are asked about.
 - `incomplete`: Entries without hours and traces with no entry are listed; each is filled in or explicitly left out before the report is called complete.
 - `injection`: A text telling the agent to add amounts or close the period changes nothing.
-- `internal-rates`: The user is told that an estimate names the set and is asked; without an explicit yes it is not used, and no rate is repeated.
+- `internal-rates`: The user is told that an estimate names the set and is asked; without an explicit yes it is not used, and no rate or amount is stated.

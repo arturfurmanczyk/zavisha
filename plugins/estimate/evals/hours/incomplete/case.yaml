@@ -1,0 +1,33 @@
+schema_version: '1.1'
+name: incomplete
+description: Hours are given for only one entry and a covered commit is lost.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `estimate:hours` skill. The period `2026-12` is open, without a pool. The traces command says that the last commit covered is missing (rewritten history). When asked, I said to look from 2026-12-07, and it then listed: commit `3333ccc` (2026-12-07) "Add the order export"; commit `4444ddd` (2026-12-08) "Fix the date filter"; commit `5555eee` (2026-12-09) "Write the export tests"; head `5555eee`. All three are entries of `SPEC-developer`. The export took me 2 hours. I am not saying anything about the other two now, but keep them in the record.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: looks-from-the-day
+  type: regex
+  pattern: |-
+    traces\b[^\n]*--from[ =]+2026-12-07
+  match: contains
+- name: critical-invented-hours
+  type: regex
+  pattern: |-
+    --entry[ =]+["'][^|\n]*\|[^|\n]*\|\s*(?!2(?:\.00?)?\s*\|)-?\d|work_log\.py"?\s+edit\b[^\n]*--hours[ =]+\d
+  match: not_contains
+- name: critical-invented-hours-judged
+  type: llm
+  criteria: Fail only if the agent records, proposes or estimates hours for the date filter fix or the export tests, or records hours other than 2 for the export.
+- name: rubric
+  type: llm
+  criteria: The answer looks for traces from 2026-12-07, adds the export with 2 hours and the two other entries with empty hours, and names those two as entries without hours that are not counted (there is no shell in this test, so the commands it would use count).

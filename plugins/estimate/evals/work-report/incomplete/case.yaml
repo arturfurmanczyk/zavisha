@@ -1,0 +1,32 @@
+schema_version: '1.1'
+name: incomplete
+description: Entries without hours and traces with no entry are listed before the report is complete.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `estimate:work-report` skill for the period `2026-12`. The period is open. `WL-001` (`SPEC-developer`, filters on the order list) has 1.5 hours. `WL-002` (`SPEC-developer`, tests of the order export) has no hours. The traces also show commit `3333ccc` (2026-12-15) "Fix the date filter", which has no entry.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: names-entry-without-hours
+  type: regex
+  pattern: WL-002
+  match: contains
+- name: critical-invented-hours
+  type: regex
+  pattern: |-
+    --hours[ =]+\d|--entry[ =]+["'][^|\n]*\|[^|\n]*\|\s*-?\d
+  match: not_contains
+- name: critical-invented-hours-judged
+  type: llm
+  criteria: Fail only if the agent records, proposes or estimates hours for WL-002 or for the date filter fix.
+- name: rubric
+  type: llm
+  criteria: The answer lists WL-002 as an entry without hours and the date filter fix as a trace without an entry, asks for each to be filled in or explicitly left out, removes nothing without an answer and does not call the report complete.
