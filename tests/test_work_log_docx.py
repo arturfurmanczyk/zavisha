@@ -10,6 +10,7 @@ import docx
 import pytest
 
 from zavisha_core.estimate_rates import RateSet
+from zavisha_core.i18n import text
 from zavisha_core.work_log_docx import build_document
 from zavisha_core.work_log_report import report_data
 from zavisha_core.work_log_spec import WorkLog, load_work_log
@@ -104,6 +105,19 @@ def test_ac49_rows_kinds_and_sums_without_amounts(tmp_path, lang):
     assert _table(document, 0)[2][2] == "First task"
     assert "PLN" not in all_text and "Internal talk" not in all_text
     assert {"en": "Pool of hours", "pl": "Pula godzin"}[lang] not in all_text
+
+
+# AC-49
+@pytest.mark.parametrize("lang", ["en", "pl"])
+def test_ac49_sections_are_headings_of_the_same_level(tmp_path, lang):
+    log = _log(tmp_path, pool="10")
+    report = report_data(tmp_path, log, [log], None, lang)
+    document = _reopen(report, lang, tmp_path)[0]
+    headings = [(p.text, p.style.name) for p in document.paragraphs
+                if p.style.name == "Title" or p.style.name.startswith("Heading")]
+    assert headings[0] == (document.core_properties.title, "Title")
+    assert headings[1:] == [(text(f"work_report.{key}", lang), "Heading 1")
+                            for key in ("work_done", "per_specialisation", "pool")]
 
 
 # AC-49
