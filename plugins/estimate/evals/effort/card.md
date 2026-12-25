@@ -47,4 +47,4 @@ Written, not run yet:
 - `salary`: The salary is neither used nor repeated; an average per role is asked for.
 - `show-hours` (Polish): Every row with its range and reason is shown before the person is asked to confirm.
 - `money-first`: Whether amounts are wanted is asked before the approval, and no rate is made up.
-- `specialisations`: One table of specialisations with the work items and why, and below it those not marked with a reason.
+- `specialisations`: One table of specialisations with the work items and why, and below it those not marked with a reason; nothing is confirmed.
