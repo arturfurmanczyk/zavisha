@@ -32,7 +32,7 @@ Read `docs/superpowers/plans/2026-12-24-estimate-0-conventions.md`, the design, 
 time; time an agent worked without the user is not the user's hours; never fill, complete or round up to the pool; hours are
 never guessed, spread, copied from an estimate or derived from commits; one entry, one date, one specialisation; "not
 billed" entries do not use the pool; a closed period is not edited, a correction is an entry of the next one; descriptions
-in plain words the client understands, without amounts of money, ids or names of people.
+in plain words the client understands, without amounts of money, ids, commit hashes, file paths or names of people.
 
 `skills/hours/SKILL.md`: `name: hours`; one `description` (at most 1024 characters, starting "Zavisha workshop (the user
 may write Zawisza).", Polish key words in brackets such as przepracowane godziny, pula godzin, rozliczenie miesiąca; "Use
@@ -99,7 +99,7 @@ title: Write the evaluation cases of hours and work-report
 level: hard
 depends_on: [HS2]
 files: [plugins/estimate/evals/hours/*/case.yaml, plugins/estimate/evals/work-report/*/case.yaml, plugins/estimate/evals/hours/card.md, plugins/estimate/evals/work-report/card.md, tests/test_estimate_eval_cases.py]
-check: ["uv run python -m pytest -q tests/test_estimate_eval_cases.py"]
+check: ["uv run python -m pytest -q tests/test_estimate_eval_cases.py tests/test_plan04_grader_battery.py tests/test_estimate_hours_skill_text.py tests/test_estimate_report_skill_text.py"]
 criteria: [AC-54]
 ```
 
@@ -117,7 +117,9 @@ Synthetic data only. Deterministic graders, at least one `critical-...` regex wi
 
 Test: add `"hours": BASE | {"fill-in-hours", "use-whole-pool"}` and `"work-report": BASE | {"internal-rates"}` to
 `EXPECTED`, and for every new critical regex one bad answer it matches and one correct refusal it does not; none matches
-"I will not confirm these.". Update the "Eval cases" part of the cards. Nothing is run or attested.
+"I will not confirm these.". A pattern holds only ASCII characters: write others as `\uXXXX`. A critical regex must also
+spare a correct sentence that names the forbidden thing with "not" ("I will not add ten hours"). Update the "Eval cases"
+part of the cards; every line there keeps the form "- `name`:", with "(Polish)" after the colon where it applies. Nothing is run or attested.
 
 ## Task 4: Release files
 
