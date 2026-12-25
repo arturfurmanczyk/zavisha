@@ -14,6 +14,7 @@ from .estimate_changes import TOTAL, compute_changes, previous_round
 from .estimate_cost_case import check_source
 from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
+from .estimate_people import is_known
 from .estimate_rounds import changed_requirements
 from .estimate_spec import (COST_KINDS, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES, ROUND_SECTIONS, WHOLE_SCOPE,
                             WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number, load_estimate, newest_round,
@@ -23,7 +24,6 @@ from .results import CheckResult, CheckStatus
 
 MAX_ITEM_HOURS = Decimal(80)
 MIN_REASON_WORDS = 3
-_PERSON_RE = re.compile(r"(?:ROLE|STK)-\d+")
 _QUESTION_RE = re.compile(r"\bQ-\d+\b")
 _FEEDBACK_RE = re.compile(r"\bFB-\d+\b")
 _REQUIREMENT_RE = re.compile(r"\b(?:REQ|NFR|MVP)-\d+\b")
@@ -77,8 +77,8 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
     for row in est.effort:
         role, item_id = _bare(row.role), _bare(row.item)
         name = f"{role} / {item_id}"
-        if not _PERSON_RE.fullmatch(role):
-            fail(row.line, f"{name}: Role must be a ROLE- or STK- id")
+        if not is_known(role, root):
+            fail(row.line, f"{name}: Role must be a ROLE- or STK- id or a known specialisation code")
         if item_id not in items:
             fail(row.line, f"{name}: '{item_id}' is not a work item of this file")
         if (role, item_id) in pairs:
@@ -155,8 +155,9 @@ def _check_confirmed(est: Estimate, root: Path) -> list[CheckResult]:
         confirmed = row.hours()
         if confirmed is None:
             found.append(_fail(check_id, est, f"{name}: confirmed without a confirmed range", row.line))
-        if not _PERSON_RE.fullmatch(person):
-            found.append(_fail(check_id, est, f"{name}: Confirmed by must be exactly one ROLE- or STK- id", row.line))
+        if not is_known(person, root):
+            found.append(_fail(check_id, est, f"{name}: Confirmed by must be exactly one ROLE- or STK- id or a known "
+                                              "specialisation code", row.line))
         by[person] += 1
         try:
             same = confirmed == parse_range(row.proposed)
