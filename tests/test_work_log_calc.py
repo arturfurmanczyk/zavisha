@@ -218,7 +218,7 @@ def test_ac41_hours_missing(tmp_path):
     ("inputs: []", "inputs: [missing.md]", "analysis.inputs"),
     ("| Meeting |", "| Meeting at 100 EUR/h |", "estimate.no-rates"),
     ("<!-- section: totals -->", "", "section.totals"),
-    ("status: draft", "status: approved", "estimate.frozen"),
+    ("status: draft", "status: approved", "work-log.frozen"),
 ])
 def test_ac41_other_failing_checks(tmp_path, old, new, check_id):
     path = _log(tmp_path, "2026-11", _row("WL-001"))
