@@ -4,7 +4,7 @@
 # ///
 """Every command of the worked hours skills: uv run --script work_log.py COMMAND [options] [--root PATH]
 
-Commands: new, add, edit, remove, settings, status, totals, check, fit, traces, cover.
+Commands: new, add, edit, remove, settings, status, totals, check, fit, traces, cover, export.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
@@ -224,6 +224,14 @@ def _cover(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return set_last_commit(root, args.period, commit)
 
 
+def _export(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    from zavisha_core.work_log_export import export_report
+
+    kinds = ("docx", "xlsx") if args.only is None else (args.only,)
+    return export_report(root, args.period, kinds, overwrite=args.overwrite,
+                         include_not_billed=args.include_not_billed)
+
+
 # --- arguments -----------------------------------------------------------------------------------------
 
 def _parser() -> _Parser:
@@ -273,7 +281,12 @@ def _parser() -> _Parser:
     cover = command(commands, "cover", _cover)
     cover.add_argument("--last-commit", required=True, help="commit hash")
 
-    for sub in (add, edit, remove, settings, cover):
+    export = command(commands, "export", _export)
+    export.add_argument("--only", choices=("docx", "xlsx"), default=None, help="default: both files")
+    export.add_argument("--include-not-billed", action="store_true", help="list the entries that are not billed")
+    export.add_argument("--overwrite", action="store_true", help="replace existing files")
+
+    for sub in (add, edit, remove, settings, cover, export):
         sub.add_argument("--period", required=True, help="YYYY-MM or YYYY-MM-DD--YYYY-MM-DD")
     command(commands, "status", _status).add_argument("--period", default=None,
                                                      help="default: the log with the latest start")
