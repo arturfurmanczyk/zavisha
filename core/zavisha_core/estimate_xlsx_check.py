@@ -11,12 +11,13 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+from . import estimate_comparison_xlsx as comparison
 from .estimate_calc import hour_totals
 from .estimate_money import Amount, labour, options, other_costs
 from .estimate_past_xlsx import expected_cells, likely_total_cell
 from .estimate_people import split_code
 from .estimate_rates import RateSet, rate_of
-from .estimate_scenarios import view
+from .estimate_scenarios import scenarios, view
 from .estimate_spec import RELEASES, Estimate, Range
 from .estimate_xlsx import rate_columns
 from .i18n import text
@@ -355,6 +356,45 @@ def _past_problems(workbook, est: Estimate, rates: RateSet | None, titles: dict[
     return problems
 
 
+def _comparison_problems(workbook, est: Estimate, rates: RateSet | None, lang: str) -> list[str]:
+    """The sheet that compares scenarios: there with two or more, its values, then that rates reach every hour."""
+    title = text("estimate.xlsx.sheet_comparison", lang)
+    wanted_sheet = len(scenarios(est)) >= 2
+    if wanted_sheet != (title in workbook.sheetnames):
+        return [f"sheet {title} is missing" if wanted_sheet else f"sheet {title} should not be there"]
+    if not wanted_sheet:
+        return []
+    expected = comparison.expected_cells(est, rates)
+    ws = workbook[title]
+    values = evaluate(workbook)
+    problems = []
+    for cell, wanted in expected.items():
+        found = values.get((title, cell))
+        if isinstance(wanted, str):
+            if found != text(f"estimate.xlsx.{wanted}", lang) or ws[cell].data_type == "f":
+                problems.append(f"{title}!{cell} does not say that the scenario is incomplete")
+        elif found is None or ws[cell].data_type != "f":
+            problems.append(f"{title}!{cell} holds no formula")
+        elif not _same(found, wanted):
+            problems.append(f"{title}!{cell} differs from the total of the program")
+    if problems:
+        return problems
+
+    # Every missing rate is filled in, in memory only: no hours may be left without one.
+    rates_ws = workbook[text("estimate.xlsx.sheet_rates", lang)]
+    inputs = [rates_ws.cell(row=r, column=2) for r in range(_FIRST_ROLE_ROW, rates_ws.max_row + 1)]
+    filled = [(cell, cell.value) for cell in inputs if cell.data_type != "f" and isinstance(cell.value, str)]
+    for cell, _ in filled:
+        cell.value = 1
+    try:
+        after = evaluate(workbook)
+    finally:
+        for cell, old in filled:
+            cell.value = old
+    return [f"{title}!{cell} is not 0 when everything has a rate" for cell in comparison.without_rate_cells(est)
+            if not _same(after.get((title, cell)), _ZERO)]
+
+
 def _problems(workbook, est: Estimate, rates: RateSet | None) -> list[str]:
     for lang in ("en", "pl"):
         titles = {key: text(f"estimate.xlsx.sheet_{key}", lang) for key in ("summary", "hours", "costs", "rates")}
@@ -366,8 +406,14 @@ def _problems(workbook, est: Estimate, rates: RateSet | None) -> list[str]:
     if absent:
         return [f"sheet {title} is missing" for title in absent]
     if est.past_work:
-        return _past_problems(workbook, est, rates, titles)
+        found = _past_problems(workbook, est, rates, titles)
+    else:
+        found = _summary_problems(workbook, est, rates, titles, lang)
+    return found + _comparison_problems(workbook, est, rates, lang)
 
+
+def _summary_problems(workbook, est: Estimate, rates: RateSet | None, titles: dict[str, str], lang: str) -> list[str]:
+    """The Summary of requirements: its values, then that it follows what is filled in later."""
     expected = _expected(est, rates, text("estimate.no_data", lang))
     summary, hours = workbook[titles["summary"]], workbook[titles["hours"]]
     formulas = [(summary, cell) for cell in expected]

@@ -376,11 +376,11 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
                    previous: tuple[Estimate, RateSet | None] | None = None):
     """An `openpyxl.Workbook` of one round; `previous` adds the sheet of changes since that round.
 
-    Past work has its own first sheet and no sheet of changes.
+    Past work has its own first sheet and no sheet of changes. Two or more scenarios add a sheet that compares them.
     Raises ValueError when hours cannot be read or a rate set does not fit the estimate."""
     import openpyxl
 
-    from . import estimate_past_xlsx  # it imports the helpers of this module
+    from . import estimate_comparison_xlsx, estimate_past_xlsx  # they import the helpers of this module
 
     if est.past_work:
         previous = None
@@ -391,7 +391,8 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
     codes = [_bare(e.role) for each in estimates for e in each.effort]
     shown = code_names(codes, root, lang, scenarios=bool(est.scenario_rows))
     t = _Terms(lang, {**plain, **shown, **cost_names(*estimates)}, plain)
-    keys = ["summary", "hours", "costs", "rates"] + (["changes"] if previous else [])
+    compared = ["comparison"] if len(scenarios(est)) >= 2 else []
+    keys = ["summary", *compared, "hours", "costs", "rates"] + (["changes"] if previous else [])
     titles = {key: t(f"sheet_{key}") for key in keys}
     wb = openpyxl.Workbook()
     wb.active.title = titles["summary"]
@@ -408,6 +409,8 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
         estimate_past_xlsx.summary_sheet(sheets, est, rates, titles, t)
     else:
         _summary_sheet(sheets["summary"], est, rates, titles, unknown_hours, unknown_costs, t)
+    if compared:
+        estimate_comparison_xlsx.comparison_sheet(sheets, est, rates, titles, t)
     if previous:
         _changes_sheet(sheets["changes"], est, rates, previous, t)
     wb.calculation.fullCalcOnLoad = True
