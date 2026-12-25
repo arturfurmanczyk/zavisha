@@ -353,6 +353,7 @@ terms:
   work_report.above_pool: Ponad pulę
   work_report.no_data: brak danych
   work_report.sheet_work: Prace
+  work_report.period_hours: W tym prace z tego okresu
   work_report.kind_work: praca
   work_report.kind_correction: "korekta wpisu z {date}"
   work_report.kind_code: Kod rodzaju
