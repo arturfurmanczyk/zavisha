@@ -103,6 +103,12 @@ def test_ac49_rows_kinds_and_sums_without_amounts(tmp_path, lang):
     for expected in words[lang]:
         assert expected in all_text
     assert _table(document, 0)[2][2] == "First task"
+    assert _table(document, 0)[1][2] == f"Old task ({words[lang][1]})"
+    lines = [p.text for p in document.paragraphs]
+    for line in {"en": ("Of which from an earlier period: 3", "Of which corrections: -1"),
+                 "pl": ("W tym z wcześniejszego okresu: 3", "W tym korekty: -1")}[lang]:
+        assert line in lines
+    assert _table(document, 1)[1][0] == {"en": "developer", "pl": "programista"}[lang]
     assert "PLN" not in all_text and "Internal talk" not in all_text
     assert {"en": "Pool of hours", "pl": "Pula godzin"}[lang] not in all_text
 
@@ -191,3 +197,13 @@ def test_ac49_closed_period_has_no_draft_mark(tmp_path, lang):
     report = report_data(tmp_path, log, [log], None, lang)
     assert report.closed
     assert DRAFT[lang] not in _reopen(report, lang, tmp_path)[1]
+
+
+# AC-49: a rounded rate would not multiply out to the amount beside it.
+def test_ac49_a_rate_is_shown_exactly_and_gross_is_named(tmp_path):
+    entries = [("WL-001", "2026-12-01", "A", "SPEC-developer", "100", "yes", "", "")]
+    log = _log(tmp_path, entries=entries, amounts="yes")
+    rates = RateSet("client", dt.date(2026, 1, 1), "PLN", "gross", {"SPEC-developer": Decimal("33.333")})
+    document, all_text = _reopen(report_data(tmp_path, log, [log], rates, "en"), "en", tmp_path)
+    assert _table(document, 1)[1][2:] == ["33.333", f"3{NBSP}333.30"]
+    assert "Amounts are gross, in PLN." in all_text

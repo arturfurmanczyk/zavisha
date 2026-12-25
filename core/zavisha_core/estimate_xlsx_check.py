@@ -1,8 +1,8 @@
 """Recalculate the workbook of an estimate from its formulas and compare it with the totals of the program.
 
 Only the forms that `estimate_xlsx.py` and `work_log_xlsx.py` write are read: cell references, `+ - *`, `SUM`,
-`SUMIFS`, `MAX(expression, expression)` and `IF(ISNUMBER(cell), expression, "text")`. Nothing is passed to `eval`. A message names a sheet and a cell, never an
-amount.
+`SUMIFS`, `MAX(expression, expression)` and `IF(ISNUMBER(cell), expression, "text")`. Nothing is passed to `eval`. A
+message names a sheet and a cell, never an amount.
 """
 from __future__ import annotations
 

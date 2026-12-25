@@ -20,6 +20,7 @@ _CHECK_ID = "work-log.workbook"
 _ZERO = Decimal(0)
 _HOURS_FORMAT = "#,##0.00"
 _MONEY_FORMAT = "#,##0.00"
+_RATE_FORMAT = "#,##0.00##"
 _INPUT_COLOUR = "FFF2CC"
 _SUMMARY_HEADER_ROW = 3
 _FIRST_SPEC_ROW = 4
@@ -71,7 +72,7 @@ def _rates_sheet(ws, report: Report, lang: str) -> dict[str, str]:
         if spec.rate is None:
             cell = _put_text(ws, row, 2, text("work_report.no_data", lang))
         else:
-            cell = _put(ws, row, 2, spec.rate, _MONEY_FORMAT)
+            cell = _put(ws, row, 2, spec.rate, _RATE_FORMAT)
         _fill(cell, _INPUT_COLOUR)
         cells[spec.code] = f"B{row}"
     _layout(ws, (32, 16), "A2")
@@ -79,9 +80,10 @@ def _rates_sheet(ws, report: Report, lang: str) -> dict[str, str]:
 
 
 def _kind_words(row: Row, lang: str) -> str:
-    if row.kind == "correction":
+    if row.kind == "correction" or row.corrected_date:
         day = row.corrected_date or text("work_report.no_data", lang)
-        return text("work_report.kind_correction", lang).format(date=day)
+        words = text("work_report.kind_correction", lang).format(date=day)
+        return words if row.kind == "correction" else f"{words} ({text('work_report.not_billed', lang)})"
     key = {"work": "kind_work", "earlier": "from_earlier", "not billed": "not_billed"}[row.kind]
     return text(f"work_report.{key}", lang)
 

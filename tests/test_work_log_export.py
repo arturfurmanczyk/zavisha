@@ -223,12 +223,13 @@ def _changed_after_approval(root: Path) -> None:
 
 
 # AC-51
-@pytest.mark.parametrize("damage", [_bad_entries, _bad_settings, _overlap, _stale_totals, _price,
-                                    _changed_after_approval])
-def test_ac51_failed_check_leaves_nothing(tmp_path, damage):
+@pytest.mark.parametrize("damage, check_id", [
+    (_bad_entries, "work-log.entries"), (_bad_settings, "work-log.settings"), (_overlap, "work-log.periods"),
+    (_stale_totals, "work-log.totals"), (_price, "estimate.no-rates"), (_changed_after_approval, "work-log.frozen")])
+def test_ac51_failed_check_leaves_nothing(tmp_path, damage, check_id):
     root = _project(tmp_path)
     damage(root)
-    _refused(root)
+    assert check_id in {r.check_id for r in _refused(root) if r.status is CheckStatus.FAILED}
 
 
 # AC-51

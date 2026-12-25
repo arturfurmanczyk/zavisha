@@ -104,7 +104,7 @@ def create_estimate(root: Path, slug: str, templates_dir: Path, now: date, *, es
         return _refused("estimate.create", f"'{slug}' gives an empty slug", root)
     if name == "work-log":  # `exports/estimates/work-log/` holds the reports of the work logs
         return _refused("estimate.create", "this name is taken by the work reports", root)
-    path =root / "knowledge" / ESTIMATE_ARTIFACTS["estimate"].path_pattern.format(slug=name, round=1)
+    path = root / "knowledge" / ESTIMATE_ARTIFACTS["estimate"].path_pattern.format(slug=name, round=1)
     if not _CURRENCY_RE.fullmatch(currency):
         return _refused("estimate.create", f"currency '{currency}' is not three capital letters", path)
     if basis and basis not in BASIS_VALUES:

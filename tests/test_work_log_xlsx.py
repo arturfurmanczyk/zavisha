@@ -21,7 +21,7 @@ SHEETS = {"en": ["Summary", "Work", "Rates"], "pl": ["Podsumowanie", "Prace", "S
 
 ENTRIES = [
     ("WL-002", "2026-12-03", "Second task", "SPEC-developer", "2.5", "yes", "", ""),
-    ("WL-001", "2026-12-01", "First task", "SPEC-tester", "1.5", "yes", "", ""),
+    ("WL-001", "2026-12-01", "First task (WL-099, ROLE-001)", "SPEC-tester", "1.5", "yes", "", ""),
     ("WL-003", "2026-11-20", "Old task", "SPEC-developer", "3", "yes", "", "yes"),
     ("WL-004", "2026-12-05", "Fix of hours", "SPEC-developer", "-1", "yes", "WL-010", ""),
     ("WL-005", "2026-12-02", "Internal talk", "SPEC-developer", "4", "no", "", ""),
@@ -264,3 +264,39 @@ def test_ac50_evaluator_reads_max_of_two_expressions_only():
         ws["A2"] = refused
         with pytest.raises(ValueError):
             evaluate(wb)
+
+
+# AC-50
+def test_ac50_ids_in_a_description_stay_out_and_an_entry_without_hours_is_no_data(tmp_path):
+    entries = [ENTRIES[1], ("WL-006", "2026-12-04", "Not counted yet", "SPEC-developer", "", "yes", "", "")]
+    log = _log(tmp_path, entries=entries, amounts="yes")
+    report = report_data(tmp_path, log, [log], _rates(developer="100", tester="200"), "en")
+    path = _saved(report, "en", tmp_path)
+    _passed(path, report)
+
+    work = openpyxl.load_workbook(path)["Work"]
+    assert [work[f"C{r}"].value for r in (2, 3)] == ["First task", "Not counted yet"]
+    assert (work["E3"].value, work["G3"].value) == ("no data", None)
+
+
+# AC-50
+def test_ac50_a_correction_that_is_not_billed_keeps_its_date(tmp_path):
+    previous = _previous(tmp_path)
+    entries = [("WL-011", "2026-12-01", "Fix", "SPEC-developer", "-1", "no", "WL-010", "")]
+    log = _log(tmp_path, entries=entries)
+    report = report_data(tmp_path, log, [previous, log], None, "en", include_not_billed=True)
+    work = openpyxl.load_workbook(_saved(report, "en", tmp_path))["Work"]
+    assert work["F2"].value == "correction of 2026-11-10 (not billed)"
+
+
+# AC-50: the total is right, but it does not follow the hours.
+def test_ac50_checker_fails_on_a_total_that_does_not_follow_the_hours(tmp_path):
+    log = _log(tmp_path)
+    report = report_data(tmp_path, log, [log], None, "en")
+    path = _saved(report, "en", tmp_path)
+    wb = openpyxl.load_workbook(path)
+    wb["Summary"]["J1"].value = 6
+    wb["Summary"]["B6"].value = "=SUM(J1:J1)"
+    wb.save(path)
+
+    assert ["does not follow" in r.message for r in check_report_workbook(path, report)] == [True]

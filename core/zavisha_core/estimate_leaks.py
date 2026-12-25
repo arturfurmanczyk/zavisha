@@ -59,6 +59,8 @@ _QUANTITY_RE = re.compile(rf"(?P<num>{_NUM})(?:{_GAP}(?P<mult>{_MULT})(?!{_LETTE
 _PERCENT_RE = re.compile(rf"{_GAP}%")
 _PLACEHOLDER_RE = re.compile(r"\{\{[ \t]*[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*[ \t]*\}\}")
 _CODE_PART = r"[a-z](?:[a-z]|[0-9](?![.,]?[0-9]))*"
+# A year, or a year and a month, that ends the name in the `Rate set` row: `client-rates-2027`.
+_SET_YEAR_RE = re.compile(r"(?m)^(\|[ \t]*Rate set[ \t]*\|[ \t]*[a-z][a-z0-9-]*)(-20[0-9]{2}(?:-[0-9]{2})?)(?=[ \t]*\|)")
 _ID_OR_DATE_RE = re.compile(rf"(?<!{_LETTER})(?:{'|'.join((*ID_PREFIXES, 'S'))})-[0-9]+(?![0-9])"
                             # Only a single digit is part of a code (`web3`, `k8s`). A longer number, or a part that
                             # starts with a digit, stays: it may be a rate typed against the code.
@@ -133,11 +135,13 @@ def _read(path: Path) -> str | None:
 
 
 def _prepare(text: str) -> str:
-    """The text with the same lines, where placeholders, ids and dates no longer look like numbers."""
+    """The text with the same lines, where placeholders, ids, dates and the year in the name of the rate set no longer
+    look like numbers."""
     text = "\n".join(text.splitlines())
     for entity, char in _ENTITIES:
         text = text.replace(entity, char)
     text = _PLACEHOLDER_RE.sub(lambda m: "\0" * len(m.group()), text)
+    text = _SET_YEAR_RE.sub(lambda m: m.group(1) + "#" * len(m.group(2)), text)
     return _ID_OR_DATE_RE.sub(lambda m: "#" * len(m.group()), text)
 
 
@@ -243,6 +247,13 @@ def _cost_numbers(est: Estimate | None) -> set[Decimal]:
     if est is None:
         return set()
     return {value for cost in est.costs for cell in (cost.low, cost.likely, cost.high) for value in _numbers(cell)}
+
+
+def _all_cost_numbers(root: Path) -> set[Decimal]:
+    """The prices of the cost rows of every round of every estimate that can be read."""
+    base = root / "knowledge" / "estimates"
+    return {value for folder in (base.iterdir() if base.is_dir() else ()) for path in round_files(folder).values()
+            for value in _cost_numbers(_load(path))}
 
 
 def _hour_numbers(est: Estimate | None) -> set[Decimal]:
@@ -412,7 +423,7 @@ def check_no_rates(art: Artifact, root: Path) -> list[CheckResult]:
         hits += _bare_leaks(text, set(prices) | set(money), secrets, exempt)
         found |= {(_line(text, start), _SECRET) for start in hits}
         wide = _patterns(*sorted({currency, *(log.settings.currency for log in logs)}))
-        others += _other_leaks(root, art.path, wide, secrets, costs)
+        others += _other_leaks(root, art.path, wide, secrets, costs | _all_cost_numbers(root))
 
     results = [CheckResult(CHECK_ID, CheckStatus.FAILED, message, f"{art.path}:{line}")
                for line, message in sorted(found)]

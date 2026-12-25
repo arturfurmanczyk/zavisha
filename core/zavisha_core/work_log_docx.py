@@ -37,13 +37,16 @@ def _hours(value: Decimal | None, lang: str) -> str:
     return shown.replace(".", ",") if lang == "pl" else shown
 
 
-def _money(value: Decimal | None, lang: str) -> str:
+def _money(value: Decimal | None, lang: str, exact: bool = False) -> str:
+    """An amount with two decimals; an `exact` one keeps all it has beyond them, so that a rate multiplies out."""
     if value is None:
         return text("work_report.no_data", lang)
     rounded = value.quantize(_CENT, rounding=ROUND_HALF_UP)
+    if exact and rounded != value:
+        rounded = value.normalize()
     if rounded == 0:
         rounded = abs(rounded)  # no -0.00
-    shown = f"{rounded:,.2f}".replace(",", _NBSP)
+    shown = f"{rounded:,f}".replace(",", _NBSP)
     return shown.replace(".", ",") if lang == "pl" else shown
 
 
@@ -106,7 +109,7 @@ def build_document(report: Report, lang: str) -> docx.document.Document:
     for spec in report.specs:
         cells = [_cell(_name(spec.name, lang)), _hours(spec.hours, lang)]
         if report.amounts:
-            cells += [_money(spec.rate, lang), _money(spec.amount, lang)]
+            cells += [_money(spec.rate, lang, exact=True), _money(spec.amount, lang)]
         rows.append(cells)
     _table(document, [*rows, total])
     if report.amounts:

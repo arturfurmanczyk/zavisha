@@ -236,12 +236,13 @@ def test_ac46_other_file_in_the_folder_is_an_ordinary_artifact(tmp_path):
 
 
 # AC-46
-@pytest.mark.parametrize("name", ["knowledge/notes/2026-11.md", "part/knowledge/work-log/2026-11.md"])
+@pytest.mark.parametrize("name", ["knowledge/notes/2026-11.md", "part/knowledge/work-log/2026-11.md",
+                                  "knowledge/work-log/2026-11.MD"])  # the other logs do not see this one
 def test_ac46_log_in_another_folder_is_refused(tmp_path, name):
     source = _log(tmp_path)
-    path = _write(tmp_path / name, _text(source))
+    text = _text(source)
     source.unlink()
-    _refused(tmp_path, path, "estimate.approval")
+    _refused(tmp_path, _write(tmp_path / name, text), "estimate.approval")
 
 
 # AC-46

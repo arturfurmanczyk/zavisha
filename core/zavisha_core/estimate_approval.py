@@ -86,11 +86,12 @@ def _label_problem(art: Artifact) -> str | None:
 
 
 def _in_work_log_folder(path: Path, root: Path) -> bool:
-    """True when the file itself, not only a link to it, lies in the folder where the checks look for work logs."""
-    from .work_log_spec import FOLDER
+    """True when the file itself, not only a link to it, lies in the folder where the checks look for work logs and
+    has a name that they find."""
+    from .work_log_spec import FOLDER, is_work_log_path
 
-    folder = Path(root) / FOLDER
-    return folder.is_dir() and Path(path).resolve().parent.samefile(folder)
+    folder, path = Path(root) / FOLDER, Path(path).resolve()
+    return is_work_log_path(path) and folder.is_dir() and path.parent.samefile(folder)
 
 
 def _guarded(art: Artifact, check: Callable, *args: object) -> object:

@@ -428,3 +428,32 @@ def test_ac48_unreadable_log_is_unverified(tmp_path):
     broken = _write(log_path(tmp_path, "2026-10"), "no frontmatter\n")
     for checked in (path, estimate):
         assert _check(tmp_path, checked) == [(UNVERIFIED, str(broken))]
+
+
+# AC-48: a year in the name of a rate set is no price; any other number there still is.
+@pytest.mark.parametrize("name, status", [("client-rates-2027", PASSED), ("rate-2027-01", PASSED),
+                                          ("client-rate-150", FAILED)])
+def test_ac48_a_year_in_the_name_of_a_rate_set_is_no_price(tmp_path, name, status):
+    path = _log(tmp_path, _row(1, "developer", "1"))
+    _replace(path, "| Rate set |  |", f"| Rate set | {name} |")
+    assert _check(tmp_path, path)[0][0] is status
+
+
+# AC-48: hours x rate of a log may equal the price of a licence; that price blocks neither the log nor another estimate.
+def test_ac48_a_known_cost_of_an_estimate_is_no_leak(tmp_path):
+    log = _log(tmp_path, _row(1, "developer", "10"))
+    _rates(tmp_path, client="SPEC-developer: 100")
+    estimate = _estimate(tmp_path, text=COSTS)
+    other = _write(tmp_path / "knowledge" / "vendors.md", "The licence costs 1000 EUR.\n")
+    assert _check(tmp_path, log) == [(PASSED, str(log))]
+    assert _check(tmp_path, estimate) == [(PASSED, str(estimate))]
+    _write(other, "The licence costs 1000 EUR at a rate of 100 EUR.\n")
+    assert _check(tmp_path, log) == [(FAILED, f"{other}:1")]
+
+
+COSTS = """<!-- section: other-costs -->
+
+| ID | Cost | Kind | Release | Low | Likely | High | Source |
+|---|---|---|---|---|---|---|---|
+| COST-001 | licence | one-off | first | 1000 | 1000 | 1000 | offer |
+"""
