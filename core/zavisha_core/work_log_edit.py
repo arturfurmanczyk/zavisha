@@ -22,9 +22,10 @@ from .i18n import localize_template
 from .knowledge_checks import ID_RE, _split_row
 from .results import CheckResult, CheckStatus
 from .work_log_calc import pool_lines, pool_state, write_totals
-from .work_log_checks import _entry_problems
+from .work_log_checks import NAMED_SET, _entry_problems
 from .work_log_spec import (FIELDS, Entry, Period, WorkLog, load_all, load_work_log, log_files, log_path,
-                            parse_currency, parse_period, parse_pool, parse_step, parse_warn, parse_yes_no)
+                            named_by_estimate, parse_currency, parse_period, parse_pool, parse_step, parse_warn,
+                            parse_yes_no)
 
 _CHECK_ID = "work-log.create"
 _EDIT_ID = "work-log.edit"
@@ -43,7 +44,8 @@ _EDITABLE = ("date", "work", "spec", "hours", "billed", "evidence")
 _OPTIONS = ("billed", "corrects", "earlier")
 # setting key -> (field of the settings table, parser)
 _SETTINGS = {"pool": ("Pool hours", parse_pool), "warn": ("Warn at", parse_warn), "step": ("Step", parse_step),
-             "carry_over": ("Carry over", parse_yes_no), "currency": ("Currency", parse_currency)}
+             "carry_over": ("Carry over", parse_yes_no), "currency": ("Currency", parse_currency),
+             "amounts": ("Amounts in report", parse_yes_no), "rate_set": ("Rate set", str)}
 
 
 def _text(value: object) -> str | None:
@@ -352,14 +354,49 @@ def remove_entry(root: Path, period: str, entry_id: str) -> list[CheckResult]:
     return _apply(root, log.path, "".join(lines), f"removed {entry.id}")
 
 
-def change_settings(root: Path, period: str, changes: dict[str, str]) -> list[CheckResult]:
-    """Change pool, warn, step, carry_over or currency of one log."""
+def _rate_problem(root: Path, log: WorkLog, values: dict[str, str], client_confirmed: bool) -> CheckResult | None:
+    """Why the log cannot have the rate set it would get; None when it can, and then `values` also has the cells that
+    follow from it. No message repeats the given name: it may be a rate typed in the wrong place."""
+    from .estimate_rates import load_rates  # late: it imports the gates
+
+    if values.get("Amounts in report") == "no":
+        if "Rate set" in values or client_confirmed:
+            return _refused("a report without amounts has no rate set", log.path)
+        values.update({"Rate set": "", "Client rates confirmed": ""})
+        return None
+    name = values.get("Rate set", log.settings.rate_set)
+    chosen = client_confirmed or "Amounts in report" in values or "Rate set" in values
+    if not chosen and not (name and "Currency" in values):
+        return None
+    if not name:
+        return _refused("name the rate set that is meant for the client", log.path)
+    sets = load_rates(root)
+    if isinstance(sets, CheckResult):
+        return sets
+    if name not in sets:
+        return _refused("there is no rate set with this name", log.path)
+    if sets[name].currency != values.get("Currency", log.settings.currency):
+        return _refused("the currency of the rate set differs from the one of the work log", log.path)
+    if not chosen:
+        return None
+    kept = log.settings.client_confirmed and name == log.settings.rate_set
+    # A set that is named again is asked about again.
+    if not (client_confirmed or (kept and "Rate set" not in values)) and named_by_estimate(root, name):
+        return _refused(NAMED_SET, log.path)
+    values["Client rates confirmed"] = "yes" if client_confirmed or kept else ""
+    return None
+
+
+def change_settings(root: Path, period: str, changes: dict[str, str], *,
+                    client_confirmed: bool = False) -> list[CheckResult]:
+    """Change pool, warn, step, carry_over, currency, amounts or rate_set of one log. `client_confirmed`: the user says
+    that the rate set is meant for the client."""
     root = Path(root)
     opened = _open_log(root, period)
     if isinstance(opened, CheckResult):
         return [opened]
     log, _others = opened
-    if not changes or set(changes) - set(_SETTINGS):
+    if not (changes or client_confirmed) or set(changes) - set(_SETTINGS):
         return [_refused(f"name what to change: {', '.join(_SETTINGS)}", log.path)]
 
     values: dict[str, str] = {}
@@ -384,6 +421,9 @@ def change_settings(root: Path, period: str, changes: dict[str, str]) -> list[Ch
         values[field] = value
     if found:
         return found
+    problem = _rate_problem(root, log, values, client_confirmed)
+    if problem is not None:
+        return [problem]
 
     text = log.path.read_bytes().decode("utf-8")
     lines = text.splitlines(keepends=True)

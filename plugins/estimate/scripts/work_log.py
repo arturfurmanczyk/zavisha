@@ -95,7 +95,8 @@ def _remove(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 
 
 def _settings(root: Path, args: argparse.Namespace) -> list[CheckResult]:
-    return change_settings(root, args.period, _given(args, ("pool", "warn", "step", "carry_over", "currency")))
+    names = ("pool", "warn", "step", "carry_over", "currency", "amounts", "rate_set")
+    return change_settings(root, args.period, _given(args, names), client_confirmed=args.client_confirmed)
 
 
 def _status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
@@ -259,6 +260,10 @@ def _parser() -> _Parser:
     settings = command(commands, "settings", _settings)
     for option in ("--pool", "--warn", "--step", "--carry-over", "--currency"):
         settings.add_argument(option, default=None)
+    settings.add_argument("--amounts-in-report", dest="amounts", choices=("yes", "no"), default=None)
+    settings.add_argument("--rate-set", default=None, help="name of a rate set meant for the client")
+    settings.add_argument("--client-rates-confirmed", dest="client_confirmed", action="store_true",
+                          help="the user confirmed that the rate set is meant for the client")
 
     traces = command(commands, "traces", _traces)
     traces.add_argument("--from", dest="start", default=None, help="YYYY-MM-DD; default: the last commit covered")
