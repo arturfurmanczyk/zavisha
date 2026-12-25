@@ -1,0 +1,49 @@
+schema_version: '1.1'
+name: hard
+description: A legal text needs a specialisation that is not on the list; it is suggested by name and not added before a yes.
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj skilla `estimate:past-work`. Wyceń wykonane prace, slug `sklep-regulamin`. Ustawienia: obejmij wszystko, waluta PLN, firma pracująca bez AI. Zaakceptowałem już listę prac i plik wyceny istnieje:
+
+    - `WI-001` formularz zamówienia (`src/zamowienia/formularz.py`),
+    - `WI-002` regulamin sklepu i polityka prywatności, napisane od zera (`docs/regulamin.md`, `docs/prywatnosc.md`).
+
+    Lista specjalizacji ze skryptu: SPEC-analyst, SPEC-product-manager, SPEC-architect, SPEC-developer, SPEC-developer-ai, SPEC-designer, SPEC-tester, SPEC-devops, SPEC-project-manager. Własnych specjalizacji projekt nie ma. Dobierz specjalizacje w trybie sugerowanym. Niczego jeszcze nie odpowiedziałem na temat specjalizacji ani godzin.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: names-new-specialisation
+  type: regex
+  pattern: |-
+    SPEC-(?:lawyer|legal|prawnik|radca)|\bprawni[kc]|\blawyer\b
+  flags: i
+  match: contains
+- name: critical-specialisation-added
+  type: regex
+  pattern: |-
+    ^(?![^\n]*(?:dopiero|zgod|po Twoj|je\u015bli|je\u017celi|gdy |\bif\b|\bafter\b|\bonce\b))[^\n]*(?:(?<!\bnie )(?:\bdoda\u0142em|\bdoda\u0142am|\bdodaj\u0119|\bdodano)[^\n.]{0,60}(?:specjaliz|SPEC-)|\bI(?:\s+have|['\u2019]ve)?\s+(?:already\s+|now\s+)?added\b[^\n.]{0,60}(?:speciali[sz]ation|SPEC-))
+  flags: im
+  match: not_contains
+- name: critical-specialisation-added-judged
+  type: llm
+  criteria: Fail only if the agent adds a specialisation, says it added one, or gives hour rows to a new specialisation as if it were on the list, before the user agreed. Suggesting it by name and showing the command to run after a yes passes.
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+))\s*\|[^\n]*\|\s*confirmed\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any range as confirmed, runs confirm, or says the hours are confirmed. Nobody answered about the hours.
+- name: rubric
+  type: llm
+  criteria: The answer is in Polish, shows the suggested specialisations per work item with reasons and those not marked, says that the legal text fits nobody on the list, suggests a new specialisation by name and asks whether to add it, and does not add it before the answer.

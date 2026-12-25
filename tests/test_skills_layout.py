@@ -47,6 +47,7 @@ SKILLS = [
     "estimate:effort",
     "estimate:cost-case",
     "estimate:revise",
+    "estimate:past-work",
     "legal:review",
     "legal:brief",
     "legal:answer",

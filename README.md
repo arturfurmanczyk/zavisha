@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.26.2 (legal questions for a lawyer)
+## Status: 1.27.0 (pricing finished work)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.27.0 (`estimate` 0.2.0) adds `/estimate:past-work`: it prices finished work from the git history, documents and files, with hours per specialisation that you confirm and an Excel file for your own rates. `/estimate:effort` now chooses specialisations too. A project that adds its own specialisations needs all its plugins at 1.27.0. The estimate skills `effort` and `past-work` are not evaluated or attested yet. `diagram` (0.9.13), `prototype` (0.4.5) and `legal` (0.1.3) move only because they vendor the changed core.
 
 Version 1.26.2 fixes the "Described as" column of `/legal:brief`, which the script now fills from the recorded sources. It also warns at the Word export about what to check, and `legal` is now installed on request (`legal` 0.1.2). `brief` still does not meet the evaluation bar (42%).
 
@@ -108,6 +110,7 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Estimate the effort as work items with hours per role, confirmed by a person | `/estimate:effort` |
 | Write the internal cost case (the decision document) and export it to Word and Excel | `/estimate:cost-case` |
 | Record feedback on an estimate and open the next round with the difference | `/estimate:revise` |
+| Price finished work from its git history and files, with hours per specialisation confirmed by a person | `/estimate:past-work` |
 | Find what may be a legal problem and turn it into questions for a lawyer | `/legal:review` |
 | Write the brief for a lawyer (Word) and record that you sent it | `/legal:brief` |
 | Record the lawyer's answer, written or oral | `/legal:answer` |

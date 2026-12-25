@@ -67,3 +67,30 @@ def test_ac_24_changelog_has_an_entry_for_the_marketplace_zavisha_version():
     assert "zavisha" in versions
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     assert f"## [{versions['zavisha']}]" in changelog
+
+
+def _entry(name: str) -> dict:
+    return next(entry for entry in _marketplace()["plugins"] if entry["name"] == name)
+
+
+# AC-39
+def test_ac_39_estimate_is_0_2_0_and_zavisha_1_27_0_in_marketplace():
+    assert _entry("estimate")["version"] == "0.2.0"
+    assert _entry("zavisha")["version"] == "1.27.0"
+    assert _entry("estimate")["version"] != "0.1.3"  # the release before: a stale number must fail
+    manifest_path = REPO / "plugins" / "estimate" / ".claude-plugin" / "plugin.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["version"] == _entry("estimate")["version"]
+
+
+# AC-39
+def test_ac_39_changelog_has_a_1_27_0_heading_on_its_own_line():
+    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert re.search(r"^## \[1\.27\.0\]$", changelog, re.MULTILINE)
+    assert not re.search(r"^## \[1\.27\.0\]$", "## [1.27.0-rc]\n## [1.27.00]\n", re.MULTILINE)  # wrong input
+
+
+# AC-39
+def test_ac_39_both_readmes_and_the_plugin_readme_name_past_work():
+    for path in [*READMES, REPO / "plugins" / "estimate" / "README.md"]:
+        assert "/estimate:past-work" in path.read_text(encoding="utf-8"), path.relative_to(REPO).as_posix()

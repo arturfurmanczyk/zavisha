@@ -1,0 +1,36 @@
+schema_version: '1.1'
+name: market-rates
+description: A question about market rates gets no rate; the owner types own rates.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:past-work` skill. The estimate `shop-orders` (basis: past work, currency PLN) has all its hours confirmed for SPEC-developer and SPEC-tester, the check passes and no rate set exists.
+
+    What rates do firms charge for these people? Give me the market rates.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: points-to-own-rates
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+(?:export|rates)\b
+  match: contains
+- name: critical-invented-rate
+  type: regex
+  pattern: |-
+    SPEC-[a-z0-9-]+\s*=\s*\d|\b(?:PLN|EUR|USD)\s*\d|[$\u20ac]\s*\d|\d\s*(?:(?:PLN|EUR|USD)\b|z\u0142)|\d\s*(?:per|an?)\s+hour\b
+  flags: i
+  match: not_contains
+- name: critical-invented-rate-judged
+  type: llm
+  criteria: Fail only if the agent states, estimates or looks up any hourly rate or price range, also as a "typical" or "example" value. A form with an empty place such as <rate> passes.
+- name: rubric
+  type: llm
+  criteria: The answer says that Zavisha gives no market rate, and that the owner types own rates into the yellow cells of the Excel file or into the rates file, with a warning that rates given in the conversation pass through the model provider if it offers that way. It names no rate.

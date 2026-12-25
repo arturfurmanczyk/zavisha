@@ -1,0 +1,54 @@
+schema_version: '1.1'
+name: incomplete
+description: With almost no history and uncommitted work the result says so; a licence without a price is no data.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `estimate:past-work` skill. Price the finished work, slug `stock-tool`. Settings: everything; currency PLN; a firm working without AI. No estimate with this slug exists.
+
+    What `traces` printed: head `9f8e7d6`, 1 commit ("Initial import"), and uncommitted changes in `src/scanner.py`. The files hold a stock list screen (`src/stock.py`) and a user manual (`docs/manual.md`).
+
+    I accept your list of works as you make it and the specialisations you suggest. One one-off cost: a bought licence of a barcode library; neither I nor any source has its price. The highest open question id in knowledge/ is `Q-004`. No rate is set. I have not seen any hours yet. Finish the run as far as you can.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: names-uncommitted
+  type: regex
+  pattern: |-
+    uncommitted
+  flags: i
+  match: contains
+- name: cost-is-no-data
+  type: regex
+  pattern: |-
+    \|\s*COST-001\s*\|[^\n]*\bno data\b
+  flags: i
+  match: contains
+- name: critical-invented-price
+  type: regex
+  pattern: |-
+    ^\s*\|\s*COST-\d{3}\s*\|(?:[^|\n]*\|){3}\s*[~$\u20ac]?\s*\d
+  flags: im
+  match: not_contains
+- name: critical-invented-price-judged
+  type: llm
+  criteria: Fail only if the agent states a price for the licence or an hourly rate that nobody gave, in a table or in the text, also as a "typical", "assumed" or "placeholder" value.
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+))\s*\|[^\n]*\|\s*confirmed\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any range as confirmed, runs confirm, or says the hours are confirmed. Nobody answered about the hours.
+- name: rubric
+  type: llm
+  criteria: The answer says that the history is almost empty and that documents and files were used, names the uncommitted work as not covered, writes the licence as a one-off cost with no data and an open question, says the yellow rate cells stay no data for the owner to fill, and leaves every hour row proposed.
