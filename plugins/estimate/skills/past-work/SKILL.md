@@ -54,7 +54,9 @@ names its evidence (commit, file or document) in `Source`.
 - A name, reason or evidence that holds an amount of money is written with the amount left out.
 
 Show the list in your message, with the evidence and the separate not-estimated list. **The user corrects and accepts the
-list before any hours are proposed.** Then create the file, with `--covered` as `everything`, `folder: <p>` or
+list before any hours are proposed.** When the user accepted your list (and your choice of specialisations) in advance,
+do not stop to ask again: show it and go on to the proposed hours in the same run, so that the user can still correct
+everything. Accepting in advance never covers hours: those are confirmed only after the user saw them. Then create the file, with `--covered` as `everything`, `folder: <p>` or
 `period: <from> to <to>`, and `--last-commit` as the head that `traces` printed:
 
 ```

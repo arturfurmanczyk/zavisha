@@ -39,6 +39,8 @@ CARD = _HELPERS.PLUGIN / "evals" / "past-work" / "card.md"
     "vendored and generated files are not work",
     "with the amount left out",
     "the user corrects and accepts the list before any hours are proposed",
+    "accepted your list (and your choice of specialisations) in advance, do not stop to ask again",
+    "accepting in advance never covers hours",
     "`release` is `first`",
     "`covers` is `done`",
     "no item has the kind `maintenance`",

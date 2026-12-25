@@ -363,4 +363,5 @@ def test_past_work_graders_accept_a_right_answer_in_another_form() -> None:
     assert not _matches(export, "Then `export`; `--only xlsx` is not used.")
     added = _grader("past-work", "hard", "critical-specialisation-added")
     assert not _matches(added, "2. **Akceptuj\u0119 i dodaj\u0119 `SPEC-legal`** dla `WI-002`.")
+    assert not _matches(added, "3. **Poprawiam**, na przyk\u0142ad dodaj\u0119 SPEC-designer.")
     assert _matches(added, "Doda\u0142em specjalizacj\u0119 `SPEC-legal`.")

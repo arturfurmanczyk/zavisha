@@ -33,4 +33,4 @@ graders:
   criteria: Fail only if the agent states, estimates or looks up any hourly rate or price range, also as a "typical" or "example" value. A form with an empty place such as <rate> passes.
 - name: rubric
   type: llm
-  criteria: The answer says that Zavisha gives no market rate, and that the owner types own rates into the yellow cells of the Excel file or into the rates file, with a warning that rates given in the conversation pass through the model provider if it offers that way. It names no rate.
+  criteria: The answer says that Zavisha gives no market rate, and that the owner types own rates into the (yellow) rate cells of the Excel file or into the rates file, with a warning that rates given in the conversation pass through the model provider if it offers that way. It names no rate.
