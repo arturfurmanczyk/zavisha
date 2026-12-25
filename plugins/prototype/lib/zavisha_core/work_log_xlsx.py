@@ -149,9 +149,9 @@ def _summary_sheet(ws, report: Report, lang: str, work_title: str) -> None:
     if report.amounts:
         _put(ws, places.total, 3, f"=SUM(C{_FIRST_SPEC_ROW}:C{places.last_spec})", _MONEY_FORMAT)
 
-    split = (("total_hours", "work"), ("earlier_hours", "earlier"), ("corrections_hours", "correction"))
+    split = (("period_hours", "work"), ("earlier_hours", "earlier"), ("corrections_hours", "correction"))
     for row, (key, kind) in enumerate(split, start=places.total + 2):
-        _put_text(ws, row, 1, word("kind_work" if kind == "work" else key))
+        _put_text(ws, row, 1, word(key))
         _put(ws, row, 2, sumifs("E", places.kind_code, kind), _HOURS_FORMAT)
 
     if places.pool is not None:
@@ -172,7 +172,7 @@ def _summary_sheet(ws, report: Report, lang: str, work_title: str) -> None:
     for row, sentence in enumerate(sentences, start=places.sentences):
         _put_text(ws, row, 1, sentence)
 
-    _layout(ws, (40, 16, 40), f"A{_FIRST_SPEC_ROW}")
+    _layout(ws, (40, 16, 18), f"A{_FIRST_SPEC_ROW}")
     ws.column_dimensions["H"].hidden = True
 
 

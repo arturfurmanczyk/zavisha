@@ -72,6 +72,27 @@ def _work(row: Row, lang: str) -> str:
     return work
 
 
+def _shape(document, widths: tuple[float, ...], numbers: int, total: bool = False) -> None:
+    """Give the last table its column widths in centimetres, numbers on the right in the last `numbers` columns, and a
+    bold last row when it is a total."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Cm
+
+    table = document.tables[-1]
+    table.autofit = False
+    for column, width in zip(table.columns, widths):
+        column.width = Cm(width)
+    for row in table.rows:
+        for index, (cell, width) in enumerate(zip(row.cells, widths)):
+            cell.width = Cm(width)
+            if index >= len(widths) - numbers:
+                cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    if total:
+        for cell in table.rows[-1].cells:
+            for run in cell.paragraphs[0].runs:
+                run.bold = True
+
+
 def build_document(report: Report, lang: str) -> docx.document.Document:
     """The report as a Word document; a period that is not closed is marked as a draft."""
     import docx
@@ -98,6 +119,7 @@ def build_document(report: Report, lang: str) -> docx.document.Document:
     rows += [[str(r.number), _cell(r.date), _work(r, lang), _cell(_name(r.name, lang)), _hours(r.hours, lang)]
              for r in report.rows]
     _table(document, rows)
+    _shape(document, (1.1, 2.4, 6.9, 3.1, 1.9), 1)
 
     document.add_heading(word("per_specialisation"), level=1)
     head = [word("specialisation"), word("hours")]
@@ -112,6 +134,7 @@ def build_document(report: Report, lang: str) -> docx.document.Document:
             cells += [_money(spec.rate, lang, exact=True), _money(spec.amount, lang)]
         rows.append(cells)
     _table(document, [*rows, total])
+    _shape(document, (6.4, 2.6, 3.2, 3.2) if report.amounts else (6.4, 2.6), len(head) - 1, total=True)
     if report.amounts:
         kind = word("gross" if report.net_or_gross == "gross" else "net")
         document.add_paragraph(word("amounts_are").format(kind=kind, currency=report.currency))
