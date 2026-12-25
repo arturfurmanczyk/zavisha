@@ -10,8 +10,9 @@ from decimal import Decimal
 from .estimate_changes import TOTAL, compute_changes
 from .estimate_money import Amount, cost_names, labour, other_costs, round_change, shown_missing
 from .estimate_paths import is_estimate_path
-from .estimate_people import specialisations
-from .estimate_rates import RateSet
+from .estimate_people import code_names, specialisations, split_code
+from .estimate_rates import RateSet, rate_of
+from .estimate_scenarios import scenarios, view
 from .estimate_spec import COST_KINDS, KINDS, RELEASES, Estimate, Range, parse_number
 from .i18n import text
 
@@ -87,8 +88,21 @@ def _layout(ws, widths: tuple[int, ...], freeze: str) -> None:
     ws.page_setup.fitToHeight = 0
 
 
-def _rates_sheet(ws, est: Estimate, rates: RateSet | None, t) -> dict[str, str]:
-    """Fill the Rates sheet; returns the address of the rate of every role in the effort table."""
+def rate_columns(est: Estimate) -> tuple[list[str], dict[str, str]]:
+    """The base codes of the Rates sheet in the order of its rows, and mode -> column of the own rates."""
+    codes = [split_code(_bare(e.role)) for e in est.effort]
+    used = [mode for mode in ("ai", "native") if any(found == mode for _, found in codes)]
+    return sorted({base for base, _ in codes}), dict(zip(used, "CD"))
+
+
+def splits_scenarios(est: Estimate) -> bool:
+    """Whether the sheets hold rows that the summary has to tell apart by scenario."""
+    main = view(est)
+    return len(main.effort) < len(est.effort) or len(main.costs) < len(est.costs) or len(scenarios(est)) >= 2
+
+
+def _rates_sheet(ws, est: Estimate, rates: RateSet | None, t) -> dict[str, tuple[str | None, str]]:
+    """Fill the Rates sheet; returns code -> (address of its own rate or None, address of the general rate)."""
     try:
         per_day = parse_number(est.context.get("Hours per day", ""))
     except ValueError:
@@ -96,27 +110,43 @@ def _rates_sheet(ws, est: Estimate, rates: RateSet | None, t) -> dict[str, str]:
     for row, label, value in ((1, t("years"), est.running_years), (2, t("hours_per_day"), per_day)):
         _put_text(ws, row, 1, label)
         _fill(_put(ws, row, 2, value), _INPUT_COLOUR)
-    _header(ws, _FIRST_ROLE_ROW - 1, [t("role"), t("rate")])
-    cells: dict[str, str] = {}
-    for row, role in enumerate(sorted({_bare(e.role) for e in est.effort}), start=_FIRST_ROLE_ROW):
-        _put_text(ws, row, 1, t.names.get(role, role))  # the name of a specialisation
-        rate = None if rates is None else rates.rates.get(role)
+    bases, columns = rate_columns(est)
+    titles = [t("role"), t("rate_general") if columns else t("rate"), *(t(f"rate_{mode}") for mode in columns)]
+    _header(ws, _FIRST_ROLE_ROW - 1, titles)
+    codes = {_bare(e.role) for e in est.effort}
+    cells: dict[str, tuple[str | None, str]] = {}
+    for row, base in enumerate(bases, start=_FIRST_ROLE_ROW):
+        _put_text(ws, row, 1, t.plain.get(base, base))  # the name of a specialisation
+        rate = None if rates is None else rates.rates.get(base)
         if rate is None:
             cell = _put_text(ws, row, 2, t.no_data)
         else:
             cell = _put(ws, row, 2, rate, "#,##0.00")
         _fill(cell, _INPUT_COLOUR)
-        cells[role] = f"B{row}"
-    _layout(ws, (28, 16), f"A{_FIRST_ROLE_ROW}")
+        if base in codes:
+            cells[base] = (None, f"B{row}")
+        for mode, column in columns.items():
+            code = f"{base}+{mode}"
+            if code not in codes:
+                continue
+            own = None if rates is None else rates.rates.get(code)
+            cell = ws[f"{column}{row}"]
+            if own is not None:
+                cell.value = own
+                cell.number_format = "#,##0.00"
+            _fill(cell, _INPUT_COLOUR)
+            cells[code] = (f"{column}{row}", f"B{row}")
+    _layout(ws, (28, 16, *(16 for _ in columns)), f"A{_FIRST_ROLE_ROW}")
     return cells
 
 
-def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str, str], rates_title: str,
-                 t) -> dict[tuple[str, bool], list[str]]:
+def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str, tuple[str | None, str]],
+                 rates_title: str, t) -> dict[tuple[str, bool], list[str]]:
     """One row per effort row; returns the cost cells without a rate, per (release, yearly)."""
     _header(ws, 1, [t(k) for k in ("id", "name", "kind", "release", "role", "hours_low", "hours_likely",
                                    "hours_high", "status", "rate", "cost_low", "cost_likely", "cost_high")])
     items = {_bare(i.id): i for i in est.items}
+    in_main = {id(e) for e in view(est).effort}
     unknown: dict[tuple[str, bool], list[str]] = {}
     for row, effort in enumerate(est.effort, start=2):
         role, item_id = _bare(effort.role), _bare(effort.item)
@@ -132,15 +162,20 @@ def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str,
             _put_text(ws, row, column, value)
         for column, value in zip((6, 7, 8), (hours.low, hours.likely, hours.high)):
             _fill(_put(ws, row, column, value, _HOURS_FORMAT), _INPUT_COLOUR)
-        source = f"{rates_title}!{rate_cells[role]}"
+        own, general = rate_cells[role]
+        source = f"{rates_title}!{general}"
         # The guard is needed: a plain reference to an emptied cell is 0 in Excel, as if the work were free.
-        _put(ws, row, 10, f'=IF(ISNUMBER({source}), {source}, "{t.no_data}")', "#,##0.00")
+        rate_formula = f'IF(ISNUMBER({source}), {source}, "{t.no_data}")'
+        if own:
+            own_source = f"{rates_title}!{own}"
+            rate_formula = f"IF(ISNUMBER({own_source}), {own_source}, {rate_formula})"
+        _put(ws, row, 10, f"={rate_formula}", "#,##0.00")
         for column, hours_column in zip((11, 12, 13), ("F", "G", "H")):
             _put(ws, row, column, f'=IF(ISNUMBER(J{row}), {hours_column}{row}*J{row}, "{t.no_data}")', _MONEY_FORMAT)
         if not confirmed:
             for column in (1, 2, 3, 4, 5, 9, 10, 11, 12, 13):
                 _fill(ws.cell(row=row, column=column), _PROPOSED_COLOUR)
-        if item and (rates is None or rates.rates.get(role) is None) and hours != _ZERO_RANGE:
+        if item and id(effort) in in_main and rate_of(rates, role) is None and hours != _ZERO_RANGE:
             unknown.setdefault((release, kind == "maintenance"), []).append(f"K{row}")
     _layout(ws, (10, 40, 16, 12, 12, 19, 19, 19, 34, 12, 19, 19, 19), "A2")
     return unknown
@@ -149,6 +184,7 @@ def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str,
 def _costs_sheet(ws, est: Estimate, t) -> dict[tuple[str, bool], list[str]]:
     """The cost table; returns the cells of costs without an amount, per (release, yearly)."""
     _header(ws, 1, [t(k) for k in ("id", "name", "kind", "release", "low", "likely", "high", "source")])
+    in_main = {id(c) for c in view(est).costs}
     unknown: dict[tuple[str, bool], list[str]] = {}
     for row, cost in enumerate(est.costs, start=2):
         kind, release = _bare(cost.kind), _bare(cost.release)
@@ -162,18 +198,36 @@ def _costs_sheet(ws, est: Estimate, t) -> dict[tuple[str, bool], list[str]]:
             else:
                 cell = _put(ws, row, column, getattr(amount, name), _MONEY_FORMAT)
             _fill(cell, _INPUT_COLOUR)
-        if amount is None:
+        if amount is None and id(cost) in in_main:
             unknown.setdefault((release, kind == "yearly"), []).append(f"E{row}")
     _layout(ws, (12, 40, 12, 12, 14, 19, 14, 40), "A2")
     return unknown
 
 
+def _scenario_columns(hours_ws, costs_ws, est: Estimate, t) -> None:
+    """A hidden column per scenario, the main one first: `yes` beside every row that the scenario counts."""
+    from openpyxl.utils import get_column_letter
+
+    for index, scenario in enumerate(scenarios(est)[:3]):
+        chosen = view(est, scenario.name)
+        title = f"{t('in_scenario')} {scenario.name}"
+        for ws, column, rows, kept in ((hours_ws, 18 + index, est.effort, chosen.effort),  # R, S, T
+                                       (costs_ws, 13 + index, est.costs, chosen.costs)):  # M, N, O
+            _put_text(ws, 1, column, title)
+            counted = {id(r) for r in kept}
+            for number, entry in enumerate(rows, start=2):
+                if id(entry) in counted:
+                    _put_text(ws, number, column, "yes")
+            ws.column_dimensions[get_column_letter(column)].hidden = True
+
+
 class _Terms:
     """The terms of the workbook in the content language."""
 
-    def __init__(self, lang: str, names: dict[str, str]) -> None:
+    def __init__(self, lang: str, names: dict[str, str], plain: dict[str, str]) -> None:
         self.lang = lang
-        self.names = names
+        self.names = names  # as the rows show a code, with its mode
+        self.plain = plain  # specialisation -> name without a mode
         self.no_data = text("estimate.no_data", lang)
 
     def __call__(self, key: str) -> str:
@@ -212,7 +266,11 @@ def _summary_sheet(ws, est: Estimate, rates: RateSet | None, titles: dict[str, s
     def row_of(scope: str, measure: str) -> int:
         return _SUMMARY_HEADER_ROW + 1 + _SCOPES.index(scope) * len(_MEASURES) + _MEASURES.index(measure)
 
+    split = splits_scenarios(est)
+
     def sumifs(sheet: str, column: str, count: int, criteria: list[tuple[str, str]]) -> str:
+        if split:
+            criteria = [*criteria, ("R" if sheet == hours_title else "M", "yes")]
         last = max(count + 1, 2)
         parts = [f"{sheet}!{column}2:{column}{last}"]
         parts += [f'{sheet}!{where}2:{where}{last}, "{wanted}"' for where, wanted in criteria]
@@ -329,7 +387,10 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
     estimates = [est] + ([previous[0]] if previous else [])
     path = est.path.resolve()
     root = path.parents[3] if is_estimate_path(path) else None
-    t = _Terms(lang, {**specialisations(root, lang), **cost_names(*estimates)})
+    plain = specialisations(root, lang)
+    codes = [_bare(e.role) for each in estimates for e in each.effort]
+    shown = code_names(codes, root, lang, scenarios=bool(est.scenario_rows))
+    t = _Terms(lang, {**plain, **shown, **cost_names(*estimates)}, plain)
     keys = ["summary", "hours", "costs", "rates"] + (["changes"] if previous else [])
     titles = {key: t(f"sheet_{key}") for key in keys}
     wb = openpyxl.Workbook()
@@ -341,6 +402,8 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
     rate_cells = _rates_sheet(sheets["rates"], est, rates, t)
     unknown_hours = _hours_sheet(sheets["hours"], est, rates, rate_cells, _quoted(titles["rates"]), t)
     unknown_costs = _costs_sheet(sheets["costs"], est, t)
+    if splits_scenarios(est):
+        _scenario_columns(sheets["hours"], sheets["costs"], est, t)
     if est.past_work:
         estimate_past_xlsx.summary_sheet(sheets, est, rates, titles, t)
     else:

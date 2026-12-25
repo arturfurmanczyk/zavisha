@@ -1,8 +1,9 @@
 """Recalculate the workbook of an estimate from its formulas and compare it with the totals of the program.
 
 Only the forms that `estimate_xlsx.py` and `work_log_xlsx.py` write are read: cell references, `+ - *`, `SUM`,
-`SUMIFS`, `MAX(expression, expression)` and `IF(ISNUMBER(cell), expression, "text")`. Nothing is passed to `eval`. A
-message names a sheet and a cell, never an amount.
+`SUMIFS`, `MAX(expression, expression)`, `IF(ISNUMBER(cell), expression, "text")` and
+`IF(ISNUMBER(a), a, IF(ISNUMBER(b), b, "text"))`. Nothing is passed to `eval`. A message names a sheet and a cell, never
+an amount.
 """
 from __future__ import annotations
 
@@ -13,8 +14,11 @@ from pathlib import Path
 from .estimate_calc import hour_totals
 from .estimate_money import Amount, labour, options, other_costs
 from .estimate_past_xlsx import expected_cells, likely_total_cell
-from .estimate_rates import RateSet
+from .estimate_people import split_code
+from .estimate_rates import RateSet, rate_of
+from .estimate_scenarios import view
 from .estimate_spec import RELEASES, Estimate, Range
+from .estimate_xlsx import rate_columns
 from .i18n import text
 from .results import CheckResult, CheckStatus
 
@@ -26,6 +30,8 @@ _REF = r"(?:'(?P<sheet>(?:[^']|'')+)'!)?(?P<column>[A-Z]{1,3})(?P<row>[1-9][0-9]
 _REF_RE = re.compile(_REF)
 _END_RE = re.compile(r":(?P<column>[A-Z]{1,3})(?P<row>[1-9][0-9]*)")
 _GUARD_RE = re.compile(r'IF\(ISNUMBER\((?P<cell>[^()"]+)\), (?P<body>.*), "(?P<text>[^"]*)"\)')
+_FALLBACK_RE = re.compile(r'IF\(ISNUMBER\((?P<a>[^()"]+)\), (?P<a_again>[^()",]+), '
+                          r'IF\(ISNUMBER\((?P<b>[^()"]+)\), (?P<b_again>[^()",]+), "(?P<text>[^"]*)"\)\)')
 _STRING_RE = re.compile(r'"([^"]*)"')
 _SPACE_RE = re.compile(r" *")
 
@@ -74,6 +80,16 @@ class _Evaluator:
         if not isinstance(formula, str) or not formula.startswith("="):
             raise ValueError(f"unknown formula form at {where}")
         body = formula[1:]
+        fallback = _FALLBACK_RE.fullmatch(body)
+        if fallback:
+            first, second = _REF_RE.fullmatch(fallback["a"]), _REF_RE.fullmatch(fallback["b"])
+            if not (first and second and fallback["a"] == fallback["a_again"] and fallback["b"] == fallback["b_again"]):
+                raise ValueError(f"unknown formula form at {where}")
+            for match in (first, second):
+                found = self._single(title, where, match)
+                if isinstance(found, Decimal):
+                    return found
+            return fallback["text"]
         guard = _GUARD_RE.fullmatch(body)
         if guard:
             tested = _REF_RE.fullmatch(guard["cell"])
@@ -269,34 +285,39 @@ def _moves(workbook, before: dict, sheet: str, address: str, expected: dict[str,
 def _live(workbook, est: Estimate, rates: RateSet | None, values: dict, titles: dict[str, str]) -> list[str]:
     """Change one hours cell and one rate cell and see that the totals of scope `all` follow."""
     items = {_bare(i.id): i for i in est.items}
+    in_main = {id(e) for e in view(est).effort}
     used = []  # (row of the Hours sheet, role, item, likely hours)
     for row, effort in enumerate(est.effort, start=_FIRST_HOURS_ROW):
         item = items.get(_bare(effort.item))
-        if item is not None and _bare(item.release) in RELEASES:
+        if id(effort) in in_main and item is not None and _bare(item.release) in RELEASES:
             used.append((row, _bare(effort.role), item, effort.hours().likely))
     if not used:
         return []
-
-    def rate_of(role: str) -> Decimal | None:
-        return None if rates is None else rates.rates.get(role)
 
     def times(item) -> int:
         return est.running_years if _bare(item.kind) == "maintenance" else 1
 
     total = f"D{_summary_row('all', 'total')}"
-    row, role, item, _ = next((u for u in used if rate_of(u[1]) is not None), used[0])
+    row, role, item, _ = next((u for u in used if rate_of(rates, u[1]) is not None), used[0])
     measure = {"business-time": "business_hours", "maintenance": "yearly_hours"}.get(_bare(item.kind), "own_hours")
     expected = {f"D{_summary_row('all', measure)}": Decimal(1)}
-    if rate_of(role) is not None:
-        expected[total] = rate_of(role) * times(item)
+    rate = rate_of(rates, role)
+    if rate is not None:
+        expected[total] = rate * times(item)
     problems = _moves(workbook, values, titles["hours"], f"G{row}", expected)
 
-    roles = sorted({_bare(e.role) for e in est.effort})
-    for role in roles:
-        hours = sum((likely * times(i) for _, r, i, likely in used if r == role), _ZERO)
-        if rate_of(role) is not None and hours:
-            address = f"B{_FIRST_ROLE_ROW + roles.index(role)}"
-            problems += _moves(workbook, values, titles["rates"], address, {total: hours})
+    bases, columns = rate_columns(est)
+    taken: dict[tuple[int, str], Decimal] = {}  # (row, column) of a rate cell -> hours that take their rate from it
+    for _, code, item, likely in used:
+        if rate_of(rates, code) is None:
+            continue
+        base, mode = split_code(code)
+        column = columns[mode] if mode and rates.rates.get(code) is not None else "B"
+        cell = (_FIRST_ROLE_ROW + bases.index(base), column)
+        taken[cell] = taken.get(cell, _ZERO) + likely * times(item)
+    for (number, column), hours in sorted(taken.items()):
+        if hours:
+            problems += _moves(workbook, values, titles["rates"], f"{column}{number}", {total: hours})
             break
     return problems
 
@@ -327,9 +348,10 @@ def _past_problems(workbook, est: Estimate, rates: RateSet | None, titles: dict[
             cell.value = old
     problems = [f"{summary.title}!{cell} is not 0 when everything has a rate and a price" for cell in expected
                 if cell[0] in "HI" and not _same(after.get((summary.title, cell)), _ZERO)]
-    if est.effort:
-        problems += _moves(workbook, values, titles["hours"], f"G{_FIRST_HOURS_ROW}",
-                           {likely_total_cell(est): Decimal(1)})
+    in_main = {id(e) for e in view(est).effort}
+    first = next((row for row, e in enumerate(est.effort, start=_FIRST_HOURS_ROW) if id(e) in in_main), None)
+    if first is not None:
+        problems += _moves(workbook, values, titles["hours"], f"G{first}", {likely_total_cell(est): Decimal(1)})
     return problems
 
 
