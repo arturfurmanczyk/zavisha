@@ -9,6 +9,8 @@ from decimal import Decimal
 
 from .estimate_changes import TOTAL, compute_changes
 from .estimate_money import Amount, cost_names, labour, other_costs, round_change, shown_missing
+from .estimate_paths import is_estimate_path
+from .estimate_people import specialisations
 from .estimate_rates import RateSet
 from .estimate_spec import COST_KINDS, KINDS, RELEASES, Estimate, Range, parse_number
 from .i18n import text
@@ -97,8 +99,8 @@ def _rates_sheet(ws, est: Estimate, rates: RateSet | None, t) -> dict[str, str]:
     _header(ws, _FIRST_ROLE_ROW - 1, [t("role"), t("rate")])
     cells: dict[str, str] = {}
     for row, role in enumerate(sorted({_bare(e.role) for e in est.effort}), start=_FIRST_ROLE_ROW):
-        _put_text(ws, row, 1, role)
-        rate = None if rates is None else rates.rates.get(role)
+        _put_text(ws, row, 1, t.names.get(role, role))  # the name of a specialisation
+        rate =None if rates is None else rates.rates.get(role)
         if rate is None:
             cell = _put_text(ws, row, 2, t.no_data)
         else:
@@ -125,7 +127,7 @@ def _hours_sheet(ws, est: Estimate, rates: RateSet | None, rate_cells: dict[str,
         kind, release = (_bare(item.kind), _bare(item.release)) if item else ("", "")
         confirmed = _bare(effort.status) == "confirmed"
         for column, value in ((1, item_id), (2, item.name if item else ""), (3, t.code(kind)),
-                              (4, t.code(release)), (5, role),
+                              (4, t.code(release)), (5, t.names.get(role, role)),
                               (9, t("confirmed" if confirmed else "proposed"))):
             _put_text(ws, row, column, value)
         for column, value in zip((6, 7, 8), (hours.low, hours.likely, hours.high)):
@@ -314,11 +316,18 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
                    previous: tuple[Estimate, RateSet | None] | None = None):
     """An `openpyxl.Workbook` of one round; `previous` adds the sheet of changes since that round.
 
+    Past work has its own first sheet and no sheet of changes.
     Raises ValueError when hours cannot be read or a rate set does not fit the estimate."""
     import openpyxl
 
+    from . import estimate_past_xlsx  # it imports the helpers of this module
+
+    if est.past_work:
+        previous = None
     estimates = [est] + ([previous[0]] if previous else [])
-    t = _Terms(lang, cost_names(*estimates))
+    path = est.path.resolve()
+    root = path.parents[3] if is_estimate_path(path) else None
+    t = _Terms(lang, {**specialisations(root, lang), **cost_names(*estimates)})
     keys = ["summary", "hours", "costs", "rates"] + (["changes"] if previous else [])
     titles = {key: t(f"sheet_{key}") for key in keys}
     wb = openpyxl.Workbook()
@@ -330,7 +339,10 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
     rate_cells = _rates_sheet(sheets["rates"], est, rates, t)
     unknown_hours = _hours_sheet(sheets["hours"], est, rates, rate_cells, _quoted(titles["rates"]), t)
     unknown_costs = _costs_sheet(sheets["costs"], est, t)
-    _summary_sheet(sheets["summary"], est, rates, titles, unknown_hours, unknown_costs, t)
+    if est.past_work:
+        estimate_past_xlsx.summary_sheet(sheets, est, rates, titles, t)
+    else:
+        _summary_sheet(sheets["summary"], est, rates, titles, unknown_hours, unknown_costs, t)
     if previous:
         _changes_sheet(sheets["changes"], est, rates, previous, t)
     wb.calculation.fullCalcOnLoad = True
