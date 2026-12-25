@@ -8,6 +8,7 @@ from pathlib import Path
 
 import docx
 import pytest
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from zavisha_core.estimate_rates import RateSet
 from zavisha_core.i18n import text
@@ -207,3 +208,15 @@ def test_ac49_a_rate_is_shown_exactly_and_gross_is_named(tmp_path):
     document, all_text = _reopen(report_data(tmp_path, log, [log], rates, "en"), "en", tmp_path)
     assert _table(document, 1)[1][2:] == ["33.333", f"3{NBSP}333.30"]
     assert "Amounts are gross, in PLN." in all_text
+
+
+# AC-49: the description gets the most room, numbers stand on the right and the total stands out.
+def test_ac49_tables_are_easy_to_read(tmp_path):
+    log = _log(tmp_path, amounts="yes")
+    report = report_data(tmp_path, log, [log], _rates(developer="100", tester="200"), "en")
+    work, sums = _reopen(report, "en", tmp_path)[0].tables
+    widths = [cell.width.cm for cell in work.rows[1].cells]
+    assert max(widths) == widths[2] and sum(widths) < 15.5  # it fits between the margins
+    assert [c.paragraphs[0].alignment for c in work.rows[1].cells] == [None] * 4 + [WD_ALIGN_PARAGRAPH.RIGHT]
+    assert [c.paragraphs[0].alignment for c in sums.rows[1].cells] == [None] + [WD_ALIGN_PARAGRAPH.RIGHT] * 3
+    assert sums.rows[-1].cells[0].paragraphs[0].runs[0].bold

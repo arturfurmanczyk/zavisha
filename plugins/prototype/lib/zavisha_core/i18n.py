@@ -222,6 +222,7 @@ EN_TERMS: dict[str, str] = {
     "work_report.no_data": "no data",
     # the Excel workbook of the same report
     "work_report.sheet_work": "Work",
+    "work_report.period_hours": "Of which work of this period",
     "work_report.kind_work": "work",
     "work_report.kind_correction": "correction of {date}",
     "work_report.kind_code": "Kind code",
