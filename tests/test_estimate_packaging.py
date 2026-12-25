@@ -74,10 +74,10 @@ def _entry(name: str) -> dict:
 
 
 # AC-39
-def test_ac_39_estimate_is_0_2_0_and_zavisha_1_27_0_in_marketplace():
-    assert _entry("estimate")["version"] == "0.2.0"
-    assert _entry("zavisha")["version"] == "1.27.0"
-    assert _entry("estimate")["version"] != "0.1.3"  # the release before: a stale number must fail
+def test_ac_39_estimate_is_0_3_0_and_zavisha_1_28_0_in_marketplace():
+    assert _entry("estimate")["version"] == "0.3.0"
+    assert _entry("zavisha")["version"] == "1.28.0"
+    assert _entry("estimate")["version"] != "0.2.0"  # the release before: a stale number must fail
     manifest_path = REPO / "plugins" / "estimate" / ".claude-plugin" / "plugin.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["version"] == _entry("estimate")["version"]
@@ -94,3 +94,19 @@ def test_ac_39_changelog_has_a_1_27_0_heading_on_its_own_line():
 def test_ac_39_both_readmes_and_the_plugin_readme_name_past_work():
     for path in [*READMES, REPO / "plugins" / "estimate" / "README.md"]:
         assert "/estimate:past-work" in path.read_text(encoding="utf-8"), path.relative_to(REPO).as_posix()
+
+
+# AC-55
+def test_ac_55_changelog_has_a_1_28_0_heading_on_its_own_line():
+    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert re.search(r"^## \[1\.28\.0\]$", changelog, re.MULTILINE)
+    assert not re.search(r"^## \[1\.28\.0\]$", "## [1.28.0-rc]\n## [1.28.00]\n", re.MULTILINE)  # wrong input
+
+
+# AC-55
+def test_ac_55_both_readmes_and_the_plugin_readme_name_both_work_log_commands():
+    for path in [*READMES, REPO / "plugins" / "estimate" / "README.md"]:
+        text = path.read_text(encoding="utf-8")
+        for command in ("/estimate:hours", "/estimate:work-report"):
+            assert command in text, f"{path.relative_to(REPO).as_posix()} does not name {command}"
+    assert "/estimate:hours" not in "/estimate:past-work"  # wrong input: a name of another command is not a match

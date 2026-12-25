@@ -10,11 +10,15 @@ Zavisha proposes hours for each work item, as a low / likely / high range with a
 - `/estimate:cost-case` - writes the internal decision document (at most about three pages) from one round of the estimate: the decision needed, the problem and the cost of doing nothing, the options side by side, what drives the range, and assumptions and risks. Result: `knowledge/estimates/<slug>/cost-case-r1.md` and, on request, the exported files below.
 - `/estimate:revise` - records feedback as `FB-` rows and opens the next round (`estimate-r2.md`) with a computed difference in scope, hours and cost and a cause for each change. A round that was sent or approved is never edited; a draft nobody received is corrected in place.
 - `/estimate:past-work` - prices finished work for your own information, as a private calculation. It reads the git history, documents and files, you accept the list of works, a person confirms the hours per specialisation, and the Excel file takes your own rates. It needs a git repository set up with `/zavisha:init`. The history may be short or empty; then documents and files are used, and the result says so. Result: a draft `knowledge/estimates/<slug>/estimate-rN.md` with `Basis` `past work` and, on request, `exports/estimates/<slug>/estimate-rN.xlsx`.
+- `/estimate:hours` - records the hours you worked in a month, against an optional pool of hours (a month with no pool is allowed). It lists the work since the last entry from the git history, groups it into entries with plain descriptions and suggests a specialisation; you give the hours for each entry, to a quarter of an hour, and Zavisha never rounds up. It shows the state of the pool after every entry and warns at 70% and 90% of the pool and when the pool is passed; nothing is blocked. An estimate is never counted as worked time. Result: the work log `knowledge/work-log/<period>.md`.
+- `/estimate:work-report` - at the end of the period, lists the entries without hours and the work that has no entry, then writes the draft report: a summary, the work by date, description, specialisation and hours, totals per specialisation and the pool (agreed, used, hours above it). It shows hours only, or amounts too for a rate set meant for the client. You read the draft and close the period by a click through `/zavisha:approve`; only then the Word and Excel files are made for sending. Sending stays with you.
 
 ## Where things live
 
 | Path | What is there |
 | --- | --- |
+| `knowledge/work-log/<period>.md` | The work log of one period: settings, entries `WL-NNN` (date, description, specialisation, hours worked) and totals written by the script. No rates and no amounts. Closed by approval; a closed period is never edited. |
+| `exports/estimates/` | The Word and Excel report of a period for the invoice. Files made before the period is closed are marked as drafts; the ones to send are made after closing. With amounts they hold the client's rates. Git ignores the folder. |
 | `knowledge/estimates/<slug>/estimate-rN.md`, `cost-case-rN.md` | The Markdown source of truth, in git. Hours, never rates or amounts computed from rates. |
 | `.zavisha/estimate/rates.yml` | The hourly rates per role (never per person), in named and dated sets, so an earlier round can still be recalculated. Ignored by git. |
 | `exports/estimates/<slug>/cost-case-rN.docx` | The Word file for the sponsor or board. No rates. |
@@ -58,6 +62,16 @@ Rates are typed into the yellow cells of the Excel file, which then computes the
 ## Installation
 
 Install it with the other Zavisha plugins. Run `/zavisha:upgrade` once in an existing project before you store rates, so that `.zavisha/estimate/` and `exports/estimates/` are added to the project's `.gitignore`.
+
+The work log needs no upgrade: it lives in `knowledge/work-log/`, and its report files go to `exports/estimates/`, which git already ignores. When the project uses the work log, every installed plugin must be at 1.28.0.
+
+## What the work log does not do
+
+- Invoices, tax and payment tracking.
+- A stopwatch, or watching your activity: every hour comes from you.
+- One pool or one report over several projects.
+- Reports about individual people.
+- Showing hours that Zavisha estimated as worked time: an estimate never enters the record of worked hours.
 
 ## What is not in stage 1
 

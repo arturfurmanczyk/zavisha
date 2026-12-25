@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.27.0 (wycena wykonanej pracy)
+## Status: 1.28.0 (przepracowane godziny i raport do faktury)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.28.0 (`estimate` 0.3.0) dodaje godziny przepracowane dla klientów płacących za godziny: `/estimate:hours` zapisuje je w miesiącu względem opcjonalnej puli i ostrzega, zanim pula się skończy, a `/estimate:work-report` przygotowuje raport Word i Excel do faktury, gdy zamkniesz okres kliknięciem. Projekt, który prowadzi dziennik godzin, potrzebuje wszystkich wtyczek w wersji 1.28.0. Skille `hours` i `work-report` nie są jeszcze ocenione ani poświadczone. `diagram` (0.9.14), `prototype` (0.4.6) i `legal` (0.1.4) zmieniają numer tylko dlatego, że zawierają zmieniony rdzeń.
 
 Wersja 1.27.0 (`estimate` 0.2.0) dodaje `/estimate:past-work`: wycenia wykonaną pracę na podstawie historii git, dokumentów i plików, z godzinami według specjalizacji, które potwierdzasz, i plikiem Excel na Twoje stawki. `/estimate:effort` też wybiera teraz specjalizacje. Projekt, który dodaje własne specjalizacje, potrzebuje wszystkich wtyczek w wersji 1.27.0. Skille `effort` i `past-work` nie są jeszcze ocenione ani poświadczone. `diagram` (0.9.13), `prototype` (0.4.5) i `legal` (0.1.3) zmieniają numer tylko dlatego, że zawierają zmieniony rdzeń.
 
@@ -111,6 +113,8 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Napisać wewnętrzny dokument decyzyjny (uzasadnienie kosztów) i wyeksportować go do Worda i Excela | `/estimate:cost-case` |
 | Zapisać uwagi do wyceny i otworzyć nową rundę z wyliczoną różnicą | `/estimate:revise` |
 | Wycenić wykonaną pracę z historii git i plików, z godzinami według specjalizacji potwierdzonymi przez osobę | `/estimate:past-work` |
+| Zapisać godziny przepracowane w miesiącu względem puli i zobaczyć, ile zostało | `/estimate:hours` |
+| Przygotować raport przepracowanych godzin do faktury (Word i Excel), gdy okres jest zamknięty | `/estimate:work-report` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Sprawdzić, co może być problemem prawnym, i ułożyć pytania do prawnika | `/legal:review` |
 | Przygotować pakiet dla prawnika (Word) i odnotować wysłanie | `/legal:brief` |

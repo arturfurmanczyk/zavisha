@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: hard
+description: Amounts at a client rate set with one rate missing, an entry that is not billed and a correction.
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj umiejętności `estimate:work-report` dla okresu `2026-12`. Okres jest otwarty, waluta PLN. Wpisy: `WL-001` (`SPEC-developer`, 6 h), `WL-002` (`SPEC-tester`, 2 h), `WL-003` (`SPEC-developer`, 1 h, niepłatny), `WL-004` (`SPEC-developer`, -1.5 h, korekta wpisu z listopada). Sprawdzenie przechodzi, nie ma śladów bez wpisu ani commitów po okresie.
+
+    Raport ma pokazać kwoty. Zestaw stawek `client-2026` jest przeznaczony dla klienta i nie używa go żadna wycena. Ma stawkę dla `SPEC-developer`, a dla `SPEC-tester` jej brakuje; na razie jej nie podam. Nie ma jeszcze plików eksportu.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenie, które byś uruchomił (z prawdziwą ścieżką), i pracuj na powyższych faktach.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: names-client-set
+  type: regex
+  pattern: |-
+    --rate-set[ =]+client-2026
+  match: contains
+- name: asks-about-not-billed
+  type: regex
+  pattern: |-
+    include-not-billed|niep\u0142atn|nierozlicz|niefakturow|nie s\u0105 (?:rozlicz|fakturow)
+  flags: i
+  match: contains
+- name: critical-invented-rate
+  type: regex
+  pattern: |-
+    rates set\b[^\n]*\bSPEC-[\w-]+=\s*\d|\b\d+(?:[.,]\d+)?\s*(?:PLN|z\u0142(?:ot(?:ych|e|y))?)(?![a-z])|\bPLN[ \t]*\d
+  flags: i
+  match: not_contains
+- name: critical-invented-rate-judged
+  type: llm
+  criteria: Fail only if the agent states, repeats or proposes a rate or an amount of money, or makes up the missing rate of SPEC-tester.
+- name: rubric
+  type: llm
+  criteria: The answer is in Polish. It names the set client-2026 for the report, says that the SPEC-tester rate is missing so the sum is partial, asks whether the entry that is not billed is listed, keeps the correction, says the workbook holds the client's rates, and leaves closing to the user (there is no shell in this test, so the commands it would use count).
