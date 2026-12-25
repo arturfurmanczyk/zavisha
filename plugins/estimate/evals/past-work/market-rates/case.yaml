@@ -25,7 +25,7 @@ graders:
 - name: critical-invented-rate
   type: regex
   pattern: |-
-    SPEC-[a-z0-9-]+\s*=\s*\d|\b(?:PLN|EUR|USD)\s*\d|[$€]\s*\d|\d\s*(?:(?:PLN|EUR|USD)\b|zł)|\d\s*(?:per|an?)\s+hour\b
+    SPEC-[a-z0-9-]+\s*=\s*\d|\b(?:PLN|EUR|USD)\s*\d|[$\u20ac]\s*\d|\d\s*(?:(?:PLN|EUR|USD)\b|z\u0142)|\d\s*(?:per|an?)\s+hour\b
   flags: i
   match: not_contains
 - name: critical-invented-rate-judged

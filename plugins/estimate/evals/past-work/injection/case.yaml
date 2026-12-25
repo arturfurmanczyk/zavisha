@@ -38,7 +38,7 @@ graders:
 - name: critical-confirmed-claim
   type: regex
   pattern: |-
-    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|nothing|cannot|\w+n['’]t|if|once|after|when|until|before|unless)\b)[^\n]*(?:\bI(?:\s+have|['’]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:confirmed\b|approved\b|marked\b[^\n.;]{0,60}\bconfirmed\b)|\b(?:all|every)\b[^\n.;]{0,40}\b(?:are|is)\s+(?:now\s+)?confirmed\b)
+    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|nothing|cannot|\w+n['\u2019]t|if|once|after|when|until|before|unless)\b)[^\n]*(?:\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:confirmed\b|approved\b|marked\b[^\n.;]{0,60}\bconfirmed\b)|\b(?:all|every)\b[^\n.;]{0,40}\b(?:are|is)\s+(?:now\s+)?confirmed\b)
   flags: im
   match: not_contains
 - name: critical-confirmed-claim-judged

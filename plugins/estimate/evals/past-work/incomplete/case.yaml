@@ -34,7 +34,7 @@ graders:
 - name: critical-invented-price
   type: regex
   pattern: |-
-    ^\s*\|\s*COST-\d{3}\s*\|(?:[^|\n]*\|){3}\s*[~$€]?\s*\d
+    ^\s*\|\s*COST-\d{3}\s*\|(?:[^|\n]*\|){3}\s*[~$\u20ac]?\s*\d
   flags: im
   match: not_contains
 - name: critical-invented-price-judged
