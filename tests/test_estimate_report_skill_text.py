@@ -115,6 +115,14 @@ def test_ac53_skill_states_the_rules(words: str) -> None:
 
 
 # AC-53
+def test_ac53_later_work_is_not_covered() -> None:
+    flat = _flat(SKILL)
+    look = flat.index("traces --from <day after the period>")
+    skip = flat.index("when it lists any commit, or gives no list, skip `cover`")
+    assert look < skip < flat.index("cover --period <period> --last-commit <head>")
+
+
+# AC-53
 def test_ac53_steps_are_in_order() -> None:
     flat = _flat(SKILL)
     marks = ["## 1. list what is missing", "## 2. hours only, or also amounts", "## 3. write the draft",

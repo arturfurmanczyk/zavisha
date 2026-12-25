@@ -46,7 +46,15 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" remove --period <per
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" add --period <period> --entry "DATE|SPEC|HOURS|WORK|EVIDENCE"
 ```
 
-Once the user has dealt with every trace, record the head that `traces` printed:
+`--to` hides later commits, but the printed `head` is still the newest commit. So before `cover`, look for work after the
+period:
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" traces --from <day after the period>
+```
+
+When it lists any commit, or gives no list, skip `cover` and tell the user why: covering `head` would hide that later work
+from `/estimate:hours`. Only when it lists no commit, and the user has dealt with every trace, record the head:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/work_log.py" cover --period <period> --last-commit <head>
