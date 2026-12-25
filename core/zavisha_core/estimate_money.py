@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from .estimate_rates import RateSet
+from .estimate_rates import RateSet, rate_of
 from .estimate_scenarios import view
 from .estimate_spec import RELEASES, Estimate, Range
 
@@ -55,7 +55,7 @@ def _check_rates(est: Estimate, rates: RateSet) -> None:
 
 
 def labour(est: Estimate, rates: RateSet | None, scope: str, yearly: bool) -> Amount:
-    """Hours times the rate of the role. `yearly` takes maintenance only, otherwise every other kind."""
+    """Hours times the rate of the role (see `rate_of`). `yearly` takes maintenance only, otherwise every other kind."""
     est = view(est)
     if rates is not None:
         _check_rates(est, rates)
@@ -71,7 +71,7 @@ def labour(est: Estimate, rates: RateSet | None, scope: str, yearly: bool) -> Am
         hours = row.hours()
         if hours is None:
             raise ValueError(f"hours of {role} / {_bare(row.item)} cannot be read")
-        rate = None if rates is None else rates.rates.get(role)
+        rate = rate_of(rates, role)
         if rate is not None:
             value += _times(hours, rate)
         elif hours != _NOTHING:

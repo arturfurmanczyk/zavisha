@@ -36,8 +36,8 @@ from zavisha_core.estimate_effort_edit import (drop_item, remove_role, replace_r
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
 from zavisha_core.estimate_people import (CATALOG, HOUR_ID_RE, PERSON_ID_RE, add_specialisation,  # noqa: E402
                                           specialisations)
-from zavisha_core.estimate_rates import (AMOUNTS, RATES_REL, load_rates, protected_path,  # noqa: E402
-                                         set_rates)
+from zavisha_core.estimate_rates import (AMOUNTS, RATES_REL, RateSet, load_rates, protected_path,  # noqa: E402
+                                         rate_of, set_rates)
 from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, store_covered  # noqa: E402
 from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, PAST_WORK, Estimate,  # noqa: E402
                                         load_estimate, parse_range, round_files)
@@ -259,15 +259,17 @@ def _rates_status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     roles |= {role for rates in sets.values() for role in rates.rates}
     roles = {role for role in roles if HOUR_ID_RE.fullmatch(role)}
 
-    def line(label: str, known: set[str]) -> CheckResult:
-        return _info("estimate.rates", f"{label}: with a rate: {', '.join(sorted(roles & known)) or 'none'}; "
-                                       f"without a rate: {', '.join(sorted(roles - known)) or 'none'}",
+    def line(label: str, rates: RateSet | None) -> CheckResult:
+        known = {role for role in roles if rate_of(rates, role) is not None}
+        general = sorted(role for role in known if rates.rates.get(role) is None)  # only a code with a mode
+        note = f"; general rate used for: {', '.join(general)}" if general else ""
+        return _info("estimate.rates", f"{label}: with a rate: {', '.join(sorted(known)) or 'none'}; "
+                                       f"without a rate: {', '.join(sorted(roles - known)) or 'none'}{note}",
                      root / RATES_REL)
 
     if not sets:
-        return [line("no rate set", set())]
-    return [line(f"set '{name}'", {role for role, rate in rates.rates.items() if rate is not None})
-            for name, rates in sets.items()]
+        return [line("no rate set", None)]
+    return [line(f"set '{name}'", rates) for name, rates in sets.items()]
 
 
 def _use_rates(root: Path, args: argparse.Namespace) -> list[CheckResult]:
