@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .estimate_calc import write_totals
 from .estimate_digest import is_frozen
-from .estimate_people import PERSON_ID_RE, is_known
+from .estimate_people import PERSON_ID_RE, is_hour_code, is_known
 from .estimate_spec import Effort, Estimate, load_estimate, parse_range
 from .estimate_tables import edit_row, write_text
 from .knowledge_checks import collect_ids, is_estimate_path
@@ -102,7 +102,7 @@ def confirm(path: Path, rows: list[tuple[str, str]], by: str, hours: str | None 
             found.append(_fail(f"{name}: named more than once", where))
             continue
         named.add(key)
-        if root is not None and not is_known(key[0], root):
+        if root is not None and not is_hour_code(key[0], root):
             found.append(_fail(f"{name}: the role is not a ROLE- or STK- id or a known specialisation code", where))
             continue
         same = effort.get(key, [])

@@ -18,7 +18,7 @@ from typing import Callable
 
 import yaml
 
-from .estimate_people import is_known
+from .estimate_people import is_hour_code
 from .estimate_spec import format_number, parse_number
 from .gates import _git
 from .results import CheckResult, CheckStatus
@@ -165,7 +165,7 @@ def _rate_set(name: str, node: yaml.Node, root: Path) -> RateSet:
     if amounts not in AMOUNTS:
         raise _Malformed(f"{where}: amounts must be {' or '.join(AMOUNTS)}", fields["amounts"])
     rates: dict[str, Decimal | None] = {}
-    for role, value in _mapping(fields["rates"], f"{where}, rates", lambda key: is_known(key, root),
+    for role, value in _mapping(fields["rates"], f"{where}, rates", lambda key: is_hour_code(key, root),
                                 f"a key {_KEY_RULE}").items():
         valid, rates[role] = _parse_rate(value.value if isinstance(value, yaml.ScalarNode) else None)
         if not valid:
@@ -265,7 +265,7 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
         found.append(failed(f"{where}: no role was given"))
     new: dict[str, Decimal | None] = {}
     for position, (role, text) in enumerate(values.items(), start=1):
-        if not is_known(role, root):
+        if not is_hour_code(role, root):
             found.append(failed(f"{where}: the key of entry {position} {_KEY_RULE}"))
             continue
         valid, new[role] = _parse_rate(text)

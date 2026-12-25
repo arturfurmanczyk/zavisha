@@ -105,9 +105,9 @@ def _location(path: Path, text: str) -> str:
 # AC-27
 def test_ac_27_load_accepts_catalog_and_own_codes(tmp_path):
     _own_code(tmp_path)
-    _rates(tmp_path, f"SPEC-developer-ai: 150.10, {OWN}: 120, ROLE-001: no data, STK-001: 90")
+    _rates(tmp_path, f"SPEC-developer+ai: 150.10, {OWN}: 120, ROLE-001: no data, STK-001: 90")
     assert load_rates(tmp_path)["base-2026"].rates == {
-        "SPEC-developer-ai": Decimal("150.10"), OWN: Decimal(120), "ROLE-001": None, "STK-001": Decimal(90)}
+        "SPEC-developer+ai": Decimal("150.10"), OWN: Decimal(120), "ROLE-001": None, "STK-001": Decimal(90)}
 
 
 # AC-27
