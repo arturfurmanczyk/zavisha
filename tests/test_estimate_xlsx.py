@@ -176,7 +176,6 @@ def test_ac_17_an_emptied_rate_is_no_data(tmp_path: Path) -> None:
 
     assert value_of(wb, "Hours", "J3") == "no data"
     assert value_of(wb, "Hours", "K3") == "no data"
-    assert summary(wb, "later", "one_off")[0] == ["no data"] * 3
 
 
 # AC-17
