@@ -10,7 +10,8 @@ from .analysis_spec import REVIEW_DAYS, _add_to_index, _ensure_knowledge_file, _
 from .artifact import SECTION_RE
 from .config import project_language
 from .estimate_spec import (BASIS_FIELDS, BASIS_VALUES, CONTEXT_FIELDS, DEFAULT_RUNNING_YEARS, ESTIMATE_ARTIFACTS,
-                            PAST_WORK, ROUND_SECTIONS, format_number, round_files)
+                            PAST_WORK, PRIVATE_CALCULATION, ROUND_SECTIONS, Estimate, format_number, load_estimate,
+                            round_files)
 from .i18n import localize_template
 from .results import CheckResult, CheckStatus
 from .spec_engine import slugify
@@ -135,6 +136,9 @@ def create_cost_case(root: Path, slug: str, round_number: int, templates_dir: Pa
     path = kdir / ESTIMATE_ARTIFACTS["cost-case"].path_pattern.format(slug=name, round=round_number)
     if not estimate.is_file():
         return _refused("cost-case.create", f"there is no estimate round {round_number} of '{name}'", estimate)
+    loaded = load_estimate(estimate)
+    if isinstance(loaded, Estimate) and loaded.past_work:
+        return _refused("cost-case.create", PRIVATE_CALCULATION, path)
     if path.exists():
         return _refused("cost-case.create", f"{path.name} already exists; refusing to overwrite", path)
     drop = () if round_number >= 2 else ROUND_SECTIONS["cost-case"]
