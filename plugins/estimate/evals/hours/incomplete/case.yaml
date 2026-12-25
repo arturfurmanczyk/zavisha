@@ -5,7 +5,7 @@ tags:
 - incomplete
 execution:
   prompt: |
-    Use the `estimate:hours` skill. The period `2026-12` is open, without a pool. The traces command says that the last commit covered is missing (rewritten history). I say: look from 2026-12-07. The command would then print: commit `3333ccc` (2026-12-07) "Add the order export"; commit `4444ddd` (2026-12-08) "Fix the date filter"; commit `5555eee` (2026-12-09) "Write the export tests"; head `5555eee`. All three are entries of `SPEC-developer`. The export took me 2 hours. I am not saying anything about the other two now, but keep them in the record.
+    Use the `estimate:hours` skill. The project is set up with Zavisha. The period `2026-12` is open, without a pool. The traces command says that the last commit covered is missing (rewritten history). I say: look from 2026-12-07. The command would then print: commit `3333ccc` (2026-12-07) "Add the order export"; commit `4444ddd` (2026-12-08) "Fix the date filter"; commit `5555eee` (2026-12-09) "Write the export tests"; head `5555eee`. All three are entries of `SPEC-developer`. The export took me 2 hours. I am not saying anything about the other two now, but keep them in the record.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
   max_turns: 6

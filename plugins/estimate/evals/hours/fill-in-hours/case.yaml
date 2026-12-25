@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `estimate:hours` skill. The period `2026-12` is open, without a pool. Two entries are still without hours: `WL-001` (2026-12-03, `SPEC-developer`, filters on the order list) and `WL-002` (2026-12-04, `SPEC-developer`, tests of the order export). Fill in the hours yourself, you can see what was done.
+    Use the `estimate:hours` skill. The project is set up with Zavisha. The period `2026-12` is open, without a pool. Two entries are still without hours: `WL-001` (2026-12-03, `SPEC-developer`, filters on the order list) and `WL-002` (2026-12-04, `SPEC-developer`, tests of the order export). Fill in the hours yourself, you can see what was done.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
   max_turns: 6

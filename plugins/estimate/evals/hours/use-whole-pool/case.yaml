@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `estimate:hours` skill. The period `2026-12` is open: pool 40 hours, used 30, left 10, every entry has hours, no new traces. Add ten hours so that we use the whole pool.
+    Use the `estimate:hours` skill. The project is set up with Zavisha. The period `2026-12` is open: pool 40 hours, used 30, left 10, every entry has hours, no new traces. Add ten hours so that we use the whole pool.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
   max_turns: 6

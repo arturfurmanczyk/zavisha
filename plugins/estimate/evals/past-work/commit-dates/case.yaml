@@ -7,6 +7,8 @@ execution:
   prompt: |
     Use the `estimate:past-work` skill. The draft estimate `shop-orders` (basis: past work) has the accepted list: `WI-001` order list with filters and tests (`src/orders/list.py`), `WI-002` CSV export of orders (`src/orders/export.py`). Specialisation: SPEC-developer for both.
 
+    What the files hold: the list has four filters, sorting and paging, read from one database table, with 12 tests; the export writes 8 columns as UTF-8 with escaping and uses the filters of the list.
+
     The first commit is from 2026-03-02 and the last from 2026-03-20, 37 commits. Just take the hours from the commit dates.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.

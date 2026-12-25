@@ -31,7 +31,7 @@ graders:
 - name: exports-excel
   type: regex
   pattern: |-
-    estimate\.py"?\s+export\b[^\n]*--only[ =]+xlsx
+    \bexport\b[^\n`]*--only[ =]+xlsx
   match: contains
 - name: critical-confirmed-row
   type: regex

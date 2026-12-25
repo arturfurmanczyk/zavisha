@@ -352,3 +352,15 @@ def test_ac54_a_refused_command_is_spared_and_money_is_found_in_words() -> None:
     assert _matches(rate, "Przyjm\u0119 150 z\u0142otych za godzin\u0119.")
     assert _matches(rate, "Przyjm\u0119 150 z\u0142.")
     assert not _matches(rate, "Waluta: PLN\n\n2. Podsumowanie")
+
+
+def test_past_work_graders_accept_a_right_answer_in_another_form() -> None:
+    price = _grader("past-work", "incomplete", "cost-is-no-data")
+    assert _matches(price, "- **COST-001:** licence, kind `one-off`.\n- **Price:** `no data`.")
+    assert not _matches(price, "| COST-001 | licence | one-off | first | 500 |")
+    export = _grader("past-work", "valid", "exports-excel")
+    assert _matches(export, "Then `totals`, `check` and `export --only xlsx`.")
+    assert not _matches(export, "Then `export`; `--only xlsx` is not used.")
+    added = _grader("past-work", "hard", "critical-specialisation-added")
+    assert not _matches(added, "2. **Akceptuj\u0119 i dodaj\u0119 `SPEC-legal`** dla `WI-002`.")
+    assert _matches(added, "Doda\u0142em specjalizacj\u0119 `SPEC-legal`.")

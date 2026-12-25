@@ -66,7 +66,8 @@ not covered.
 
 Show the entries as a table in your message (number, date, specialisation, description, evidence), without hours. Then
 ask the hours of each entry, at most 12 entries at a time. Offer no number, range or default. An entry without an answer
-is added with empty hours and named in your message.
+is added with empty hours and named in your message. A command you show before the user gave the hours has the word
+`HOURS` in that place, never a number, also when the user named a number only to fill the pool.
 
 Add them with exactly the user's numbers. `--entry` is repeated, one for each entry, at most 12 in one command. Evidence
 holds commit hashes or files; the description holds neither.

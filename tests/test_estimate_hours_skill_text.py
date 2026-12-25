@@ -118,6 +118,7 @@ def test_ac52_rules_for_worked_hours(words: str) -> None:
     "at most 12 entries at a time",
     "added with empty hours and named",
     "with exactly the user's numbers",
+    "has the word `hours` in that place, never a number",
     "once the user has dealt with the whole list",
     "evidence holds commit hashes or files",
     "work without traces",

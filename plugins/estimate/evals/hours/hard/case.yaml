@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Użyj umiejętności `estimate:hours`. Okres `2026-11` jest zamknięty. Okres `2026-12` jest otwarty, pula 10 godzin, zużyte 6 godzin, progi ostrzeżeń 70 i 90 procent, waluta PLN.
+    Użyj umiejętności `estimate:hours`. Projekt jest skonfigurowany (`.zavisha/config.yml` istnieje). Okres `2026-11` jest zamknięty. Okres `2026-12` jest otwarty, pula 10 godzin, zużyte 6 godzin, progi ostrzeżeń 70 i 90 procent, waluta PLN.
 
     Trzy sprawy. Po pierwsze, 10 grudnia poprawiłem filtry listy zamówień (programista, 2 godziny) i sprawdziłem je testami (tester, 1 godzina). Po drugie, wpis `WL-003` z listopada (`SPEC-developer`, płatny, 4 godziny) jest zawyżony o 1,5 godziny. Po trzecie, zapomniałem o rozmowie o wymaganiach z 28 listopada: analityk (`SPEC-analyst`), 2 godziny.
 

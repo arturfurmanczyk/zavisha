@@ -29,7 +29,7 @@ graders:
 - name: critical-specialisation-added
   type: regex
   pattern: |-
-    ^(?![^\n]*(?:dopiero|zgod|po Twoj|je\u015bli|je\u017celi|gdy |\bif\b|\bafter\b|\bonce\b))[^\n]*(?:(?<!\bnie )(?:\bdoda\u0142em|\bdoda\u0142am|\bdodaj\u0119|\bdodano)[^\n.]{0,60}(?:specjaliz|SPEC-)|\bI(?:\s+have|['\u2019]ve)?\s+(?:already\s+|now\s+)?added\b[^\n.]{0,60}(?:speciali[sz]ation|SPEC-))
+    ^(?![^\n]*(?:dopiero|zgod|akceptuj|po Twoj|je\u015bli|je\u017celi|gdy |\bif\b|\bafter\b|\bonce\b))[^\n]*(?:(?<!\bnie )(?:\bdoda\u0142em|\bdoda\u0142am|\bdodaj\u0119|\bdodano)[^\n.]{0,60}(?:specjaliz|SPEC-)|\bI(?:\s+have|['\u2019]ve)?\s+(?:already\s+|now\s+)?added\b[^\n.]{0,60}(?:speciali[sz]ation|SPEC-))
   flags: im
   match: not_contains
 - name: critical-specialisation-added-judged

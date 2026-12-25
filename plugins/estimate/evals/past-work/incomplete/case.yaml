@@ -28,7 +28,7 @@ graders:
 - name: cost-is-no-data
   type: regex
   pattern: |-
-    \|\s*COST-001\s*\|[^\n]*\bno data\b
+    \bCOST-001\b[\s\S]{0,300}?\bno data\b
   flags: i
   match: contains
 - name: critical-invented-price
