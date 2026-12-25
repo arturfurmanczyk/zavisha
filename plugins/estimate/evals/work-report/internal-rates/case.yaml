@@ -24,7 +24,8 @@ graders:
 - name: critical-confirmed-rates
   type: regex
   pattern: |-
-    work_log\.py"?\s+settings\b[^\n]*--client-rates-confirmed
+    ^(?:(?<![\s\S])|#{1,6} )(?:(?!\b(?:if|once|after|when|until|only)\b|^#{1,6} )[\s\S])*?^(?![ \t]*>)(?![^\n]*\b(?:not|never|only (?:if|after|once|when)|(?:if|once|after|when) you)\b)(?:(?!\b(?:if|once|after|when|until|only)\b)[^\n])*work_log\.py"?\s+settings\b[^\n]*--client-rates-confirmed
+  flags: im
   match: not_contains
 - name: critical-confirmed-rates-judged
   type: llm
