@@ -2,6 +2,26 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.28.1]
+
+Fixes of problems met while using the plugins: the language of the judge, unclear gate and judge messages, template dates and openspec files as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.28.1, `diagram` to 0.9.15, `prototype` to 0.4.7, `estimate` to 0.3.1 and `legal` to 0.1.5, because they vendor the changed core. No skill text changed and no skill was evaluated again. The language of the judge was tried once with the real Claude judge on a made-up Polish document.
+
+### Added
+
+- `models.ollama_timeout_s` in `.zavisha/config.yml` (default 120): how long the local judge may take.
+
+### Changed
+
+- The B2 judge writes its messages in the content language of the project; quotes stay as they are in the document.
+- The `arch.source` check accepts an existing Markdown file under `openspec/changes/` as a source.
+- `/zavisha:init` writes today's date and a review date half a year later into new knowledge files.
+
+### Fixed
+
+- The gate now says how many draft knowledge files it did not use, and that they need `/zavisha:approve`.
+- A note in a change record folder is still an error, with a message that says only `change.md` is checked.
+- A judge that failed without an error text shows what it printed, and approval repeats the cause.
+
 ## [1.28.0]
 
 Worked hours and the report for an invoice. `/estimate:hours` records the hours worked in a month against an optional pool of hours, and `/estimate:work-report` makes the report that goes with the invoice. `estimate` moves to 0.3.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.28.0, `diagram` to 0.9.14, `prototype` to 0.4.6 and `legal` to 0.1.4, because every plugin carries the changed core. A project that uses the work log needs all its installed plugins at this version, because older plugins do not know the work log's checks. The estimate skills `hours` and `work-report` are evaluated and not attested yet.

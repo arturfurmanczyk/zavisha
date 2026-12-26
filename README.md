@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.28.0 (worked hours and the report for an invoice)
+## Status: 1.28.1 (worked hours and the report for an invoice)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.28.1 makes the B2 judge write in the project's language, gives clearer gate and judge messages, dates new knowledge files and accepts openspec change files as sources.
 
 Version 1.28.0 (`estimate` 0.3.0) adds the hours you worked for pay-as-you-go clients: `/estimate:hours` records them in a month against an optional pool and warns before the pool runs out, and `/estimate:work-report` makes the Word and Excel report for the invoice once you close the period by a click. A project that uses the work log needs all its plugins at 1.28.0. The estimate skills `hours` and `work-report` are evaluated and not attested yet. `/estimate:market-rates`, also in 1.28.0, collects market rates from public pages and reports, keeps the source of each and computes the lowest, typical and highest, and nothing is taken without your click. `/estimate:effort` and `/estimate:past-work` ask for each specialisation a mode (without AI, with AI's help as `+ai`, or AI-Native as `+native`), and an estimate can compare up to three scenarios of such modes side by side. `diagram` (0.9.14), `prototype` (0.4.6) and `legal` (0.1.4) move only because they vendor the changed core.
 

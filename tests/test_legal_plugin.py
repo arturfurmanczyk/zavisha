@@ -16,7 +16,7 @@ def test_plugin_manifest_matches_marketplace():
     entry = _marketplace_entry()
     assert entry["source"] == "./plugins/legal"
     assert entry["description"] == DESCRIPTION
-    assert entry["version"] == "0.1.4"
+    assert entry["version"] == "0.1.5"
     manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == entry["name"]
     assert manifest["version"] == entry["version"]
