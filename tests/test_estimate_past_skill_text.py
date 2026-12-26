@@ -65,7 +65,7 @@ CARD = _HELPERS.PLUGIN / "evals" / "past-work" / "card.md"
     "values typed into the old file are lost",
     "confidential",
     "pass through the model provider",
-    "zavisha never proposes a market rate",
+    "this skill names no rate; for market rates point to `/estimate:market-rates`",
     # summary
     "hours per specialisation",
     "the least certain items",
@@ -206,6 +206,7 @@ def test_ac37_card_has_its_parts_and_cases() -> None:
         assert words in forbidden, words
     cases = text.split("## Eval cases")[1]
     assert "Written, not run yet" in cases
-    for name in ("valid", "hard", "incomplete", "injection", "commit-dates", "market-rates"):
+    for name in ("valid", "hard", "incomplete", "injection", "commit-dates", "market-rates",
+                 "correct-in-words"):
         assert f"- `{name}`:" in cases or f"- `{name}` (Polish):" in cases, name
     assert "\u2014" not in text

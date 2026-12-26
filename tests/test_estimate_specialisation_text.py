@@ -52,7 +52,11 @@ CARD = _HELPERS.PLUGIN / "evals" / "effort" / "card.md"
     "only the affected rows become `proposed` again",
     "only specialisations and their modes are chosen automatically",
     "hours are never confirmed automatically",
-    "never fills in, proposes or looks up a rate",
+    "this skill names no rate; for market rates point to `/estimate:market-rates`",
+    "always propose a concrete name and code in the same answer",
+    "\"lawyer, `spec-lawyer`\"",
+    "ask whether to add it",
+    "never only offer to think of one",
 ])
 def test_ac36_reference_states_the_rules(words: str) -> None:
     assert words in _HELPERS._flat(REFERENCE)

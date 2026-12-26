@@ -18,6 +18,9 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 - Rates, prices, licence fees, volumes and benefits come from a person or a source. Otherwise write `no data` and add an
   open question.
 - A web page counts as a source once it is imported with `/analyst:source-import`; say on which day it was read.
+- One exception, for market rates only: an observation recorded by `/estimate:market-rates` counts as a source without
+  an import, with its link, the day it was read and the place on the page. No market rate goes into a file under
+  `knowledge/`.
 - Zavisha computes no benefit, no return on investment and no payback.
 
 ## Rates
@@ -27,7 +30,12 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 - A rate for a code without an ending is the rate in every mode; a rate for a code with an ending (`+ai`, `+native`)
   replaces it in that mode.
 - A salary, or a rate tied to a named person, is not used and not repeated. Ask for an average per role.
-- Rates live in `.zavisha/estimate/rates.yml`, which git ignores. Zavisha never repeats a rate in a message.
+- Published observations of `/estimate:market-rates` may be shown in the conversation. They may include published ranges
+  of pay under employment contracts, never one person's. For own rates and for a named person's salary the rules above
+  stay.
+- A rate taken from the market into a rate set is from then on an own rate: no message repeats it and no amount computed
+  from it goes into `knowledge/`. Rates still come from a person or a source.
+- Rates live in `.zavisha/estimate/rates.yml`, which git ignores. Zavisha never repeats an own rate in a message.
 - No money computed from rates goes into any file under `knowledge/`, because hours and totals together give the rates
   away. There the amounts stay as named placeholders.
 - Without rates the estimate is complete in hours, and money reads `no data`.
@@ -71,14 +79,22 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 
 ## Confirming hours with a person
 
-- Show groups of at most 12 work items, one line per item. All its specialisations and the modes of all scenarios stand
-  in that line, so that a person answers once for the whole item:
+The table of two columns is for new hours in `effort` and `past-work`, and so are the lines below it. The other rules of
+this section hold for every skill.
 
-| Item | Specialisation: hours in each mode (low / likely / high) | What the hours depend on | What could make it wrong |
-|---|---|---|---|
-| WI-001 Order list | developer: AI-Native 3 / 6 / 12, without AI 10 / 18 / 30; tester: AI-Native 2 / 4 / 6, without AI 3 / 6 / 9 | number of filters; with AI a person checks sorting and rights by hand | the old list has no description |
+- Show groups of at most 12 work items.
+- The table has two columns, `Item` and `Hours`: one line per item and specialisation, with every mode named in the cell:
 
-- Name the modes in every line. A row that several scenarios share is shown once.
+| Item | Hours |
+|---|---|
+| WI-001 Order list | developer: AI-Native 3 / 6 / 12, without AI 10 / 18 / 30 |
+| WI-001 Order list | tester: AI-Native 2 / 4 / 6, without AI 3 / 6 / 9 |
+
+- Below the table write one short line per item: what the hours depend on and what could make it wrong. For example:
+  "WI-001: the number of filters; the old list has no description." No HTML tags, also not for a line break in a cell.
+- A row that several scenarios share is shown once.
+- Ask for the role in the dialog of the first group, as its first question, and use it for all later groups. When the
+  answer lacks it, ask only for it. Ask again only when the user says that someone else answers. Never ask for a name.
 - Repeat in the question every item it covers with its specialisations, modes and ranges, because a question window can
   hide the message above it. When that does not fit in one question, take fewer items.
 - After "accept" confirm the whole items with one command. It confirms every proposed row of these items in every
@@ -88,7 +104,14 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --items WI-001,WI-002 --by <ROLE- or SPEC- code>
 ```
 
-- Corrected rows first, one at a time, with `--rows` and `--hours`. Then the rest of the group with `--items`.
+- "I want to correct" needs no format: "too little for tests in WI-007" is enough. Propose new ranges for the rows
+  meant, say what changed and why, write the new ranges with `effort set` (see `specialisations.md`) and ask about these
+  rows again. They stay `proposed` until accepted.
+- Confirm at once the items that the same answer accepts; they do not wait for the correction. An item with a row under
+  correction is never given to `--items`, which confirms every row of it: its other rows wait and are asked again
+  together with the new range.
+- A number the user gives is used as given; when only one is given, ask for low and high too. Such a row is confirmed
+  with `--rows` and `--hours`, one row at a time.
 - Say before the first group how many items and groups there are. The user may stop after any group: the rest stays
   `proposed`, and the summary says so.
 

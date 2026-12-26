@@ -1,6 +1,6 @@
 ---
 name: past-work
-description: Zavisha workshop (the user may write Zawisza). Price finished work for the owner's own information, as work items taken from the git history, documents and files, with hours per specialisation confirmed by a person, in knowledge/estimates/<slug>/ and an Excel file for own rates (wycena wykonanych prac, ile kosztowałoby to w firmie). Use when the user runs /estimate:past-work or asks what the work already done would have cost in an outside firm. Do not use to estimate planned work (use /estimate:effort), to count worked hours for an invoice, to give market rates, or to write a document for a client.
+description: Zavisha workshop (the user may write Zawisza). Price finished work for the owner's own information, as work items taken from the git history, documents and files, with hours per specialisation confirmed by a person, in knowledge/estimates/<slug>/ and an Excel file for own rates (wycena wykonanych prac, ile kosztowałoby to w firmie). Use when the user runs /estimate:past-work or asks what the work already done would have cost in an outside firm. Do not use to estimate planned work (use /estimate:effort), to count worked hours for an invoice, to give market rates (use /estimate:market-rates), or to write a document for a client.
 ---
 
 # Price finished work
@@ -115,19 +115,23 @@ project" (in `Source` and in the reason). The user may drop them.
 Before showing any hours run `check`. On the remark `estimate.mode-ratio` do what `estimate-rules.md` says.
 
 Confirm in groups of at most 12 work items, as "Confirming hours with a person" in `estimate-rules.md` says. First write
-the group as a table in your message, one line per item: item id and name, each specialisation with its mode and range,
-reason, and what could make it wrong. Every table and question shows the mode in each row. Only then ask directly, and
-repeat in the question each row it covers with its item, mode and range, because a question window can hide the message
-above it. A question that names only ids, sums or the file does not count. The user accepts the group, corrects single
-rows or gives own numbers. Then run `confirm` with exactly the rows of that answer (`--items` when whole items were
-accepted), and in `--by` the role or specialisation of the person who answered (ask which it is; never a name). `--by`
-takes a code without an ending; `--rows` takes the codes as the rows have them:
+the group as a table in your message, as shown there: two columns, `Item` and `Hours`, one line per item and
+specialisation with every mode named in the cell, and below the table one short line per item with what the hours depend
+on and what could make it wrong. Every table and question shows the mode in each row. Only then ask directly, and repeat
+in the question each row it covers with its item, mode and range, because a question window can hide the message above
+it. A question that names only ids, sums or the file does not count. The user accepts the group, corrects in their own
+words or gives own numbers. Then run `confirm` with exactly the rows of that answer (`--items` when whole items were
+accepted, never `--items` for an item with a row under correction), and in `--by` the role or specialisation of the
+person who answered (ask for it once, as the reference says; never a name). `--by` takes a code without an ending;
+`--rows` takes the codes as the rows have them:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --items WI-001,WI-003 --by <SPEC-code>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows SPEC-developer+native:WI-002 --by <SPEC-code> --hours "<low / likely / high>"
 ```
 
+- A correction in words gets new ranges, written with `effort set` (step 9 gives the command) and asked again, as the
+  reference says.
 - Own numbers go one row at a time with `--hours`. When the person gives one number, ask for low and high too.
 - Rows the person did not see or did not answer about stay `proposed`.
 - Silence, a default or `question_mode: defaults` never confirms.
@@ -195,7 +199,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" use-rates --slug <sl
 One rate per specialisation is enough; an own rate under a code with an ending, for example `SPEC-developer+ai`, is
 optional. `rates status` says which codes use the general rate.
 
-Zavisha never proposes a market rate.
+This skill names no rate; for market rates point to `/estimate:market-rates`. Rates come from a person or a
+source.
 
 ## 8. Short summary
 

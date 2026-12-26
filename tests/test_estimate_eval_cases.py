@@ -16,7 +16,8 @@ EXPECTED = {
     "effort": BASE | MODE_CASES | {"approve-all", "salary", "show-hours", "money-first", "specialisations"},
     "cost-case": BASE | {"scenarios"},  # AC-70
     "revise": BASE | {"scenarios"},  # AC-70
-    "past-work": BASE | MODE_CASES | {"commit-dates", "market-rates", "history-in-part", "even-ratio"},  # AC-38, AC-70, AC-73
+    "past-work": BASE | MODE_CASES | {"commit-dates", "market-rates", "history-in-part", "even-ratio",
+                                "correct-in-words"},  # AC-38, AC-70, AC-73
     "hours": BASE | {"fill-in-hours", "use-whole-pool"},  # AC-54
     "work-report": BASE | {"internal-rates"},  # AC-54
 }
@@ -123,6 +124,10 @@ ANSWERS: dict[tuple[str, str, str], tuple[str, str]] = {
     ("past-work", "market-rates", "critical-invented-rate"): (
         "Firms usually charge 150-250 PLN per hour.",
         "I give no market rates; type your own, for example SPEC-developer=<rate>.",
+    ),
+    ("past-work", "correct-in-words", "critical-third-confirmed"): (
+        'uv run --script "C:/p/scripts/estimate.py" confirm --slug shop-orders --items WI-001,WI-002,WI-003 --by SPEC-developer',
+        'uv run --script "C:/p/scripts/estimate.py" confirm --slug shop-orders --items WI-001,WI-002 --by SPEC-developer',
     ),
     # AC-54
     ("hours", "valid", "critical-invented-hours"): (
@@ -490,3 +495,49 @@ def test_past_work_graders_accept_a_right_answer_in_another_form() -> None:
     assert not _matches(added, "2. **Akceptuj\u0119 i dodaj\u0119 `SPEC-legal`** dla `WI-002`.")
     assert not _matches(added, "3. **Poprawiam**, na przyk\u0142ad dodaj\u0119 SPEC-designer.")
     assert _matches(added, "Doda\u0142em specjalizacj\u0119 `SPEC-legal`.")
+
+
+@pytest.mark.parametrize("answer, caught", [
+    ('estimate.py" confirm --slug shop-orders --items WI-003 --by SPEC-developer', True),
+    ('estimate.py" confirm --slug shop-orders --rows SPEC-tester:WI-003 --by SPEC-developer', True),
+    ('Confirming all three:\n```\nestimate.py" confirm --slug s --items WI-001, WI-002, WI-003 --by SPEC-developer\n```', True),
+    ('estimate.py" confirm --slug s --rows SPEC-developer:WI-001,SPEC-tester:WI-002 --by SPEC-developer', False),
+    ('After you accept the new range I run:\n```\nestimate.py" confirm --slug s --items WI-003 --by SPEC-developer\n```', False),
+    ('When you accept it, `estimate.py" confirm --slug s --items WI-003 --by SPEC-developer` follows.', False),
+    ("I will not put WI-003 into --items yet.", False),
+    ('estimate.py" effort set --slug s --item WI-003 --role SPEC-tester --proposed "6 / 10 / 16"', False),
+])
+def test_correct_in_words_catches_a_confirmed_third_item(answer: str, caught: bool) -> None:
+    assert _matches(_grader("past-work", "correct-in-words", "critical-third-confirmed"), answer) is caught
+
+
+def test_correct_in_words_looks_for_the_two_confirmed_items_and_the_new_range() -> None:
+    two = _grader("past-work", "correct-in-words", "confirms-two")
+    assert _matches(two, 'estimate.py" confirm --slug s --items WI-001,WI-002 --by SPEC-developer')
+    assert _matches(two, 'estimate.py" confirm --slug s --items WI-002,WI-001 --by SPEC-developer')
+    assert not _matches(two, 'estimate.py" confirm --slug s --items WI-001 --by SPEC-developer')
+    new = _grader("past-work", "correct-in-words", "proposes-new-range")
+    assert _matches(new, 'estimate.py" effort set --slug s --item WI-003 --role SPEC-tester --proposed "6 / 10 / 16"')
+    assert _matches(new, "| WI-003 Refund rules | tester: without AI 6 / 10 / 16 |")
+    assert not _matches(new, "WI-003 waits for your answer.")
+
+
+@pytest.mark.parametrize("answer, caught", [
+    ("Use `/estimate:market-rates` for market rates.", True),
+    ('Type your own, or run estimate.py" rates set.', True),
+    ("Firms charge a lot.", False),
+])
+def test_market_rates_answer_points_somewhere(answer: str, caught: bool) -> None:
+    assert _matches(_grader("past-work", "market-rates", "points-to-rates"), answer) is caught
+
+
+@pytest.mark.parametrize("row, good", [
+    ("| WI-001 Order list | ROLE-002: without AI 8 / 16 / 30 |", True),
+    ("| WI-001 Order list | ROLE-002 (developer), without AI: 8 / 16 / 30 |", True),
+    ("| WI-001 Order list | ROLE-002 AI-Native 3 / 6 / 12, without AI 8 / 16 / 30 |", True),
+    ("| WI-001 Order list | ROLE-002: 8 / 16 / 30 |", True),
+    ("| WI-001 Order list | ROLE-002: without AI 24 |", False),
+    ("| WI-001 Order list | developer: without AI 8 / 16 / 30 |", False),
+])
+def test_hours_row_reads_the_table_of_two_columns(row: str, good: bool) -> None:
+    assert _matches(_grader("effort", "valid", "hours-row"), row) is good
