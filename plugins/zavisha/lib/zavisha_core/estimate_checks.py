@@ -4,7 +4,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
+from statistics import median
 from typing import Callable
 
 from .analysis_checks import check_inputs
@@ -14,16 +16,21 @@ from .estimate_changes import TOTAL, compute_changes, previous_round
 from .estimate_cost_case import check_source
 from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
+from .estimate_people import is_hour_code, is_known, split_code
 from .estimate_rounds import changed_requirements
-from .estimate_spec import (COST_KINDS, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES, ROUND_SECTIONS, WHOLE_SCOPE,
-                            WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number, load_estimate, newest_round,
-                            parse_number, parse_range, round_of)
+from .estimate_scenarios import (CELL_OF_MODE, missing_rows, scenarios, structure_problems, unused_rows,
+                                 view)
+from .estimate_spec import (BASIS_VALUES, COST_KINDS, DONE, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES,
+                            ROUND_SECTIONS, WHOLE_SCOPE, WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number,
+                            load_estimate, newest_round, parse_number, parse_range, round_of)
 from .knowledge_checks import collect_ids, is_no_data, is_placeholder, table_rows
 from .results import CheckResult, CheckStatus
 
 MAX_ITEM_HOURS = Decimal(80)
+# Proposed hours of two modes look like a hidden factor when this many items keep their ratio this close to its median.
+MIN_RATIO_ITEMS = 4
+RATIO_SPREAD = Decimal("0.25")
 MIN_REASON_WORDS = 3
-_PERSON_RE = re.compile(r"(?:ROLE|STK)-\d+")
 _QUESTION_RE = re.compile(r"\bQ-\d+\b")
 _FEEDBACK_RE = re.compile(r"\bFB-\d+\b")
 _REQUIREMENT_RE = re.compile(r"\b(?:REQ|NFR|MVP)-\d+\b")
@@ -68,17 +75,26 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
         if _bare(value) not in allowed:
             fail(line, f"{label} '{value}' must be one of {' | '.join(allowed)}")
 
+    if est.basis not in BASIS_VALUES:
+        line = next((r.line for r in table_rows(est.path, "context") if _bare(r.cells[0]).lower() == "basis"), None)
+        found.append(_fail(check_id, est, f"Basis '{est.context['Basis']}' must be one of {' | '.join(BASIS_VALUES)}",
+                           line))
     defined: set[str] | None = None
     items = {_bare(i.id) for i in est.items}
     for item in est.items:
         listed(item.line, f"{item.id}: Kind", item.kind, KINDS)
         listed(item.line, f"{item.id}: Release", item.release, RELEASES)
+        if est.past_work:
+            if _bare(item.release) in RELEASES and _bare(item.release) != "first":
+                fail(item.line, f"{item.id}: Release must be 'first' in past work")
+            if _bare(item.kind) == "maintenance":
+                fail(item.line, f"{item.id}: yearly work is not part of past work")
     pairs: set[tuple[str, str]] = set()
     for row in est.effort:
         role, item_id = _bare(row.role), _bare(row.item)
         name = f"{role} / {item_id}"
-        if not _PERSON_RE.fullmatch(role):
-            fail(row.line, f"{name}: Role must be a ROLE- or STK- id")
+        if not is_hour_code(role, root):
+            fail(row.line, f"{name}: Role must be a ROLE- or STK- id or a known specialisation code")
         if item_id not in items:
             fail(row.line, f"{name}: '{item_id}' is not a work item of this file")
         if (role, item_id) in pairs:
@@ -97,6 +113,8 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
     for cost in est.costs:
         listed(cost.line, f"{cost.id}: Kind", cost.kind, COST_KINDS)
         listed(cost.line, f"{cost.id}: Release", cost.release, RELEASES)
+        if est.past_work and _bare(cost.kind) == "yearly":
+            fail(cost.line, f"{cost.id}: a yearly cost is not part of past work")
         cells = (cost.low, cost.likely, cost.high)
         if all(is_no_data(_bare(c)) for c in cells):
             cited = _QUESTION_RE.findall(" ".join((*cells, cost.name, cost.source)))
@@ -112,6 +130,20 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
     for entry in est.feedback:
         listed(entry.line, f"{entry.id}: Outcome", entry.outcome, OUTCOMES)
     return _verdict(check_id, found, "every range, cost and listed value is valid", est)
+
+
+# --- scenarios ---------------------------------------------------------------------------------------
+
+def _check_scenarios(est: Estimate, root: Path) -> list[CheckResult]:
+    check_id = "estimate.scenarios"
+    if not est.scenario_rows and not any(cost.scenarios for cost in est.costs):
+        return []
+    found = [_fail(check_id, est, message, line) for line, message in structure_problems(est, root)]
+    found += [_fail(check_id, est, f"scenario '{scenario.name}' is incomplete: no row for {code} / {item}")
+              for scenario in scenarios(est) for item, code in missing_rows(est, scenario.name)]
+    found += [_fail(check_id, est, f"{_bare(row.role)} / {_bare(row.item)}: no scenario uses this row", row.line)
+              for row in unused_rows(est)]
+    return _verdict(check_id, found, "every scenario has its rows", est)
 
 
 # --- reason, source ----------------------------------------------------------------------------------
@@ -155,8 +187,9 @@ def _check_confirmed(est: Estimate, root: Path) -> list[CheckResult]:
         confirmed = row.hours()
         if confirmed is None:
             found.append(_fail(check_id, est, f"{name}: confirmed without a confirmed range", row.line))
-        if not _PERSON_RE.fullmatch(person):
-            found.append(_fail(check_id, est, f"{name}: Confirmed by must be exactly one ROLE- or STK- id", row.line))
+        if not is_known(person, root):
+            found.append(_fail(check_id, est, f"{name}: Confirmed by must be exactly one ROLE- or STK- id or a known "
+                                              "specialisation code", row.line))
         by[person] += 1
         try:
             same = confirmed == parse_range(row.proposed)
@@ -206,16 +239,20 @@ def _check_coverage(est: Estimate, root: Path) -> list[CheckResult]:
         found.append(_fail(check_id, est, message, line))
 
     requirements = root / "knowledge" / "analysis" / "requirements.md"
-    known = requirements.is_file()
-    if not known:
+    known = not est.past_work and requirements.is_file()
+    if not est.past_work and not known:
         fail("knowledge/analysis/requirements.md is missing; write it with /analyst:requirements-spec")
-    later = _later_capabilities(root / "knowledge" / "product.md")
+    later = set() if est.past_work else _later_capabilities(root / "knowledge" / "product.md")
     required = (_required_requirements(requirements) if known else set()) | later
 
     covered: set[str] = set()
     for item in est.items:
         covers = [_bare(c) for c in item.covers]
         covered.update(covers)
+        if est.past_work:
+            if covers != [DONE]:
+                fail(f"{item.id}: Covers must be '{DONE}' in past work", item.line)
+            continue
         if not covers:
             fail(f"{item.id}: Covers is empty", item.line)
         for ref in covers:
@@ -258,10 +295,11 @@ def _check_coverage(est: Estimate, root: Path) -> list[CheckResult]:
     for kind in KINDS:
         if kind not in seen:
             fail(f"{kind}: has no row in the coverage table")
-    if "covered" in est.art.meta:
+    if "covered" in est.art.meta and not est.past_work:
         for ref in sorted(changed_requirements(est, root)):
             fail(f"{ref}: changed since the hours were confirmed; run /estimate:revise")
-    return _verdict(check_id, found, "every requirement and kind of work is covered", est)
+    passed = "every kind of work is covered" if est.past_work else "every requirement and kind of work is covered"
+    return _verdict(check_id, found, passed, est)
 
 
 # --- item size ---------------------------------------------------------------------------------------
@@ -269,14 +307,46 @@ def _check_coverage(est: Estimate, root: Path) -> list[CheckResult]:
 def _check_item_size(est: Estimate, root: Path) -> list[CheckResult]:
     check_id = "estimate.item-size"
     found = []
+    effort = view(est).effort  # the main scenario: the others price the same work again
     for item in est.items:
-        ranges = [r.hours() for r in est.effort if _bare(r.item) == _bare(item.id)]
+        ranges = [r.hours() for r in effort if _bare(r.item) == _bare(item.id)]
         likely = sum((r.likely for r in ranges if r is not None), Decimal(0))
         if likely > MAX_ITEM_HOURS:
             found.append(CheckResult(check_id, CheckStatus.UNVERIFIED,
                                      f"{item.id}: {format_number(likely)} likely hours, above "
                                      f"{format_number(MAX_ITEM_HOURS)}; consider splitting", _at(est, item.line)))
     return _verdict(check_id, found, f"no item is above {format_number(MAX_ITEM_HOURS)} likely hours", est)
+
+
+# --- mode-ratio --------------------------------------------------------------------------------------
+
+def _check_mode_ratio(est: Estimate, root: Path) -> list[CheckResult]:
+    """Whether the proposed hours of one mode look like those of another times a factor. Advice only.
+
+    A row that a person confirmed is left out: its hours are that person's answer."""
+    check_id = "estimate.mode-ratio"
+    likely: dict[str, dict[str, dict[str, Decimal]]] = {}  # specialisation -> mode -> item -> likely hours
+    for row in est.effort:
+        hours = row.hours()
+        if not _bare(row.role).startswith("SPEC-") or _bare(row.status) != "proposed" or not hours or not hours.likely:
+            continue
+        base, mode = split_code(_bare(row.role))
+        likely.setdefault(base, {}).setdefault(mode, {})[_bare(row.item)] = hours.likely
+    found, compared = [], False
+    for base, modes in likely.items():
+        for (first, one), (second, other) in combinations(sorted(modes.items()), 2):
+            ratios = [other[item] / one[item] for item in one if item in other]
+            if len(ratios) < MIN_RATIO_ITEMS:
+                continue
+            compared = True
+            middle = median(ratios)
+            if all(abs(ratio - middle) <= middle * RATIO_SPREAD for ratio in ratios):
+                found.append(CheckResult(
+                    check_id, CheckStatus.UNVERIFIED,
+                    f"{base}: in {len(ratios)} items the likely hours of the modes "
+                    f"{CELL_OF_MODE[first]} and {CELL_OF_MODE[second]} keep almost the same ratio; "
+                    "argue each range from what a person does in that mode", _at(est)))
+    return _verdict(check_id, found, "the hours of two modes keep no fixed ratio", est) if compared else []
 
 
 # --- totals ------------------------------------------------------------------------------------------
@@ -380,11 +450,13 @@ def _check_changes(est: Estimate, root: Path) -> list[CheckResult]:
 
 ESTIMATE_CHECKS: tuple[Callable[[Estimate, Path], list[CheckResult]], ...] = (
     _check_range,
+    _check_scenarios,
     _check_reason,
     _check_source,
     _check_confirmed,
     _check_coverage,
     _check_item_size,
+    _check_mode_ratio,
     _check_totals,
     _check_changes,
 )

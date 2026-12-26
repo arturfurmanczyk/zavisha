@@ -18,6 +18,7 @@ from typing import Callable
 
 import yaml
 
+from .estimate_people import is_hour_code, split_code
 from .estimate_spec import format_number, parse_number
 from .gates import _git
 from .results import CheckResult, CheckStatus
@@ -33,11 +34,11 @@ _NO_DATA_WORDS = (NO_DATA, "brak danych")
 _PROBE = "zavisha-ignore-probe"
 
 _SET_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
-_ROLE_RE = re.compile(r"(?:ROLE|STK)-[0-9]+")
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_SET_KEYS = ("date", "currency", "amounts", "rates")
+_SET_KEYS = ("date", "currency", "amounts", "rates")  # needed; `market: true` marks a set with market rates
 _SET_RULE = "a set name has 1 to 40 small letters, digits and '-', and does not start with '-'"
+_KEY_RULE = "must be a ROLE- or STK- id or a known specialisation code"
 _RATE_RULE = f"must be a number above zero without an exponent, or '{NO_DATA}'"
 
 
@@ -48,6 +49,15 @@ class RateSet:
     currency: str
     amounts: str
     rates: dict[str, Decimal | None] = field(repr=False)  # None: no data
+    market: bool = False  # it holds rates taken from the market; the mark goes along when the set is renamed
+
+
+def rate_of(rate_set: RateSet | None, code: str) -> Decimal | None:
+    """The own rate of `code`; for a code with a mode and no own rate, the rate of its base code; else None."""
+    if rate_set is None:
+        return None
+    own = rate_set.rates.get(code)
+    return own if own is not None else rate_set.rates.get(split_code(code)[0])
 
 
 # --- git ---------------------------------------------------------------------------------------------
@@ -149,9 +159,10 @@ def _parse_date(text: str) -> dt.date | None:
         return None
 
 
-def _rate_set(name: str, node: yaml.Node) -> RateSet:
+def _rate_set(name: str, node: yaml.Node, root: Path) -> RateSet:
     where = f"set '{name}'"
-    fields = _mapping(node, where, _SET_KEYS.__contains__, f"the keys are {', '.join(_SET_KEYS)}")
+    known = (*_SET_KEYS, "market")
+    fields = _mapping(node, where, known.__contains__, f"the keys are {', '.join(known)}")
     for key in _SET_KEYS:
         if key not in fields:
             raise _Malformed(f"{where} has no '{key}'", node)
@@ -163,16 +174,18 @@ def _rate_set(name: str, node: yaml.Node) -> RateSet:
         raise _Malformed(f"{where}: currency must be three capital letters", fields["currency"])
     if amounts not in AMOUNTS:
         raise _Malformed(f"{where}: amounts must be {' or '.join(AMOUNTS)}", fields["amounts"])
+    if "market" in fields and _text(fields["market"]) != "true":
+        raise _Malformed(f"{where}: market can only be true; leave it out otherwise", fields["market"])
     rates: dict[str, Decimal | None] = {}
-    for role, value in _mapping(fields["rates"], f"{where}, rates", _ROLE_RE.fullmatch,
-                                "a key must be a ROLE- or STK- id").items():
+    for role, value in _mapping(fields["rates"], f"{where}, rates", lambda key: is_hour_code(key, root),
+                                f"a key {_KEY_RULE}").items():
         valid, rates[role] = _parse_rate(value.value if isinstance(value, yaml.ScalarNode) else None)
         if not valid:
             raise _Malformed(f"{where}: the rate of {role} {_RATE_RULE}", value)
-    return RateSet(name, date, currency, amounts, rates)
+    return RateSet(name, date, currency, amounts, rates, "market" in fields)
 
 
-def _parse(data: bytes) -> dict[str, RateSet]:
+def _parse(data: bytes, root: Path) -> dict[str, RateSet]:
     try:
         node = yaml.compose(data.decode("utf-8-sig"), Loader=yaml.SafeLoader)
     except UnicodeDecodeError:
@@ -184,7 +197,7 @@ def _parse(data: bytes) -> dict[str, RateSet]:
     top = _mapping(node, "the file", "sets".__eq__, "the only key is 'sets'")
     if "sets" not in top:
         raise _Malformed("the file has no 'sets'", node)
-    return {name: _rate_set(name, value)
+    return {name: _rate_set(name, value, root)
             for name, value in _mapping(top["sets"], "'sets'", _SET_RE.fullmatch, _SET_RULE).items()}
 
 
@@ -192,7 +205,7 @@ def load_rates(root: Path) -> dict[str, RateSet] | CheckResult:
     """Every rate set by name; an empty dict without a file; an `estimate.rates` error for a malformed file."""
     path = Path(root) / RATES_REL
     try:
-        return _parse(path.read_bytes())
+        return _parse(path.read_bytes(), Path(root))
     except FileNotFoundError:
         return {}
     except OSError:
@@ -208,6 +221,7 @@ def _dump(sets: dict[str, RateSet]) -> str:
         "date": s.date.isoformat(),
         "currency": s.currency,
         "amounts": s.amounts,
+        **({"market": True} if s.market else {}),
         "rates": {role: NO_DATA if rate is None else format_number(rate) for role, rate in s.rates.items()},
     } for s in sets.values()}}, sort_keys=False)
 
@@ -228,11 +242,13 @@ def _write(path: Path, text: str) -> None:
 
 def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, currency: str | None = None,
               amounts: str | None = None, used_sets: Set[str] = frozenset(),
-              run: Callable = run_bounded) -> list[CheckResult]:
+              run: Callable = run_bounded, *, market: bool = False) -> list[CheckResult]:
     """Add rates to a set, or change them. All or nothing: with any problem the file stays as it was.
 
     A new set gets `net` amounts unless told otherwise. The date of a set is the day of its last change; a set in
-    `used_sets` (approved or sent rounds) keeps its date, and only missing or unknown rates can be filled in.
+    `used_sets` (approved or sent rounds) keeps its date, and only missing or unknown rates can be filled in. The own
+    rate of a code with a mode is not missing there when the base code has a rate: that one was used for it.
+    `market` marks the set as one with market rates; the mark is never taken off here.
     """
     root = Path(root)
     path = root / RATES_REL
@@ -264,8 +280,8 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
         found.append(failed(f"{where}: no role was given"))
     new: dict[str, Decimal | None] = {}
     for position, (role, text) in enumerate(values.items(), start=1):
-        if not _ROLE_RE.fullmatch(role):
-            found.append(failed(f"{where}: the key of entry {position} must be a ROLE- or STK- id"))
+        if not is_hour_code(role, root):
+            found.append(failed(f"{where}: the key of entry {position} {_KEY_RULE}"))
             continue
         valid, new[role] = _parse_rate(text)
         if not valid:
@@ -278,15 +294,19 @@ def set_rates(root: Path, set_name: str, values: dict[str, str], now: dt.date, c
     changed = [r for r in new if r in before and new[r] != before[r]]
     day = now.date() if isinstance(now, dt.datetime) else now
     result = RateSet(set_name, day, currency or old.currency, amounts or (old.amounts if old else DEFAULT_AMOUNTS),
-                     {**before, **new})
+                     {**before, **new}, market or (old is not None and old.market))
     if old is not None:
         fields = [n for n in ("currency", "amounts") if getattr(result, n) != getattr(old, n)]
         if set_name in used_sets:
-            frozen = [f"the rate of {r}" for r in changed if before[r] is not None] + fields
+            # The rate that the round was computed with: the own one, or the general one of a code with a mode.
+            # An own `no data` leaves the general one in force.
+            frozen = [f"the rate of {r}" for r in new
+                      if (before.get(r) is not None and new[r] != before[r])
+                      or (before.get(r) is None and new[r] is not None and rate_of(old, r) is not None)] + fields
             if frozen:
                 return [failed(f"{where} is used by an approved or sent round, so {what} cannot change: make a new set")
                         for what in frozen]
-            result = RateSet(set_name, old.date, result.currency, result.amounts, result.rates)
+            result = RateSet(set_name, old.date, result.currency, result.amounts, result.rates, result.market)
         if not (added or changed or fields):
             return [CheckResult(RATES_CHECK, CheckStatus.PASSED, f"{where}: nothing to change", str(path))]
         changed += fields

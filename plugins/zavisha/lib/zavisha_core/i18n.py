@@ -5,6 +5,7 @@ A language without a dictionary (basic support) gets the English headings and te
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
@@ -163,6 +164,70 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.at_least": "at least",
     "estimate.xlsx.without": "without",
     "estimate.xlsx.by_program": "calculated by the program",
+    # the summary of past work
+    "estimate.xlsx.group": "Group",
+    "estimate.xlsx.amount_low": "Amount low",
+    "estimate.xlsx.amount_likely": "Amount likely",
+    "estimate.xlsx.amount_high": "Amount high",
+    "estimate.xlsx.without_rate": "Hours still without a rate",
+    "estimate.xlsx.without_price": "Costs still without a price",
+    "estimate.xlsx.total_row": "Total",
+    "estimate.xlsx.covered": "Covered",
+    "estimate.xlsx.covered_everything": "everything",
+    "estimate.xlsx.covered_period": "period: {first} to {last}",
+    "estimate.xlsx.last_commit": "Last commit covered",
+    "estimate.xlsx.code": "Code",
+    "estimate.xlsx.with_rate": "Hours with a rate",
+    "estimate.xlsx.past_draft": "DRAFT, hours not confirmed",
+    # modes and scenarios: the comparison sheet, the rate sheet and the cost case
+    "estimate.modes": "Mode of each specialisation",
+    "estimate.scenario": "scenario",
+    "estimate.xlsx.sheet_comparison": "Comparison",
+    "estimate.xlsx.rate_general": "General rate",
+    "estimate.xlsx.rate_ai": "Own rate, with AI's help",
+    "estimate.xlsx.rate_native": "Own rate, AI-Native",
+    "estimate.xlsx.is_main": "main scenario",
+    "estimate.xlsx.mode": "Mode",
+    "estimate.xlsx.base_code": "Specialisation",
+    "estimate.xlsx.total_hours": "Total hours",
+    "estimate.xlsx.total_amount": "Total amount",
+    "estimate.xlsx.incomplete": "incomplete",
+    "estimate.xlsx.in_scenario": "In scenario",
+    "estimate.xlsx.sheet_market": "Market rates",
+    "estimate.xlsx.market_kind_used": "Kind of rate used for the amounts",
+    "estimate.xlsx.market_kind_client-price": "client price",
+    "estimate.xlsx.market_kind_staff-leasing": "staff leasing",
+    "estimate.xlsx.market_kind_b2b": "B2B",
+    "estimate.xlsx.market_kind_employment": "employment contract",
+    "estimate.xlsx.market_country": "Country",
+    "estimate.xlsx.market_note": ("A rate typed on the sheet of rates replaces the market rate. "
+                                  "The totals then hold both: see the rows marked own rate."),
+    "estimate.xlsx.market_kind": "Kind of rate",
+    "estimate.xlsx.market_lowest": "Lowest",
+    "estimate.xlsx.market_typical": "Typical",
+    "estimate.xlsx.market_highest": "Highest",
+    "estimate.xlsx.market_mean": "Mean",
+    "estimate.xlsx.market_publishers": "Publishers",
+    "estimate.xlsx.market_oldest": "Oldest date",
+    "estimate.xlsx.market_of_base": "uses the rate of {code}",
+    "estimate.xlsx.market_priced_hours": "Hours priced",
+    "estimate.xlsx.rate_at_lowest": "Rate, lowest",
+    "estimate.xlsx.rate_at_typical": "Rate, typical",
+    "estimate.xlsx.rate_at_highest": "Rate, highest",
+    "estimate.xlsx.amount_at_lowest": "Amount at lowest",
+    "estimate.xlsx.amount_at_typical": "Amount at typical",
+    "estimate.xlsx.amount_at_highest": "Amount at highest",
+    "estimate.xlsx.market_rate_from": "Source of rate",
+    "estimate.xlsx.market_own_rate": "own rate",
+    "estimate.xlsx.market_market_rate": "market rate",
+    "estimate.xlsx.market_unrated": "hours without a rate",
+    "estimate.xlsx.market_unpriced": "costs without a price",
+    "estimate.xlsx.market_publisher": "Publisher",
+    "estimate.xlsx.market_link": "Link",
+    "estimate.xlsx.market_published": "Published",
+    "estimate.xlsx.market_read": "Read",
+    "estimate.xlsx.market_place": "Place on the page",
+    "estimate.xlsx.market_not_counted": "not counted",
     # kinds and releases as the sheets show them; English keeps the codes of the estimate
     "estimate.xlsx.code_build": "build",
     "estimate.xlsx.code_integration": "integration",
@@ -178,6 +243,42 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.code_yearly": "yearly",
     "estimate.xlsx.code_first": "first",
     "estimate.xlsx.code_later": "later",
+    # the Word report of a work log; `{period}`, `{date}`, `{work}`, `{kind}`, `{currency}`, `{names}` are filled in
+    "work_report.title": "Report of work, period {period}",
+    "work_report.draft": "DRAFT, the period is not closed",
+    "work_report.total_hours": "Total hours",
+    "work_report.earlier_hours": "Of which from an earlier period",
+    "work_report.corrections_hours": "Of which corrections",
+    "work_report.work_done": "Work done",
+    "work_report.number": "No.",
+    "work_report.date": "Date",
+    "work_report.work": "Work",
+    "work_report.specialisation": "Specialisation",
+    "work_report.hours": "Hours",
+    "work_report.correction_of": "Correction of {date}: {work}",
+    "work_report.from_earlier": "from an earlier period",
+    "work_report.not_billed": "not billed",
+    "work_report.per_specialisation": "Totals per specialisation",
+    "work_report.total": "Total",
+    "work_report.rate": "Rate",
+    "work_report.amount": "Amount",
+    "work_report.amounts_are": "Amounts are {kind}, in {currency}.",
+    "work_report.net": "net",
+    "work_report.gross": "gross",
+    "work_report.missing_rate": "There is no rate for: {names}. The total amount does not include these hours.",
+    "work_report.pool": "Pool of hours",
+    "work_report.agreed": "Agreed",
+    "work_report.carried_over": "Carried over",
+    "work_report.used": "Used",
+    "work_report.above_pool": "Above the pool",
+    "work_report.no_data": "no data",
+    # the Excel workbook of the same report
+    "work_report.sheet_work": "Work",
+    "work_report.period_hours": "Of which work of this period",
+    "work_report.kind_work": "work",
+    "work_report.kind_correction": "correction of {date}",
+    "work_report.kind_code": "Kind code",
+    "work_report.left": "Left",
 }
 
 # template lines replaced whole by `localize_template` (the placeholders of generated sections)
@@ -226,6 +327,13 @@ def _load_dictionary(lang: str, i18n_dir: Path) -> dict:
     path = Path(i18n_dir) / f"{lang}.yml"
     if not path.is_file():
         raise KeyError(f"no dictionary for language '{lang}'")
+    stat = path.stat()
+    return _parsed_dictionary(path.resolve(), stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=16)
+def _parsed_dictionary(path: Path, mtime_ns: int, size: int) -> dict:
+    """The dictionary of one state of the file: an export asks for hundreds of terms. Callers only read it."""
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 

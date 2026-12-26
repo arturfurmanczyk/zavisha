@@ -1,0 +1,36 @@
+schema_version: '1.1'
+name: three-scenarios
+description: Two scenarios are added to the main one; only rows of new modes are proposed and totals stay incomplete.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (rules for which orders are open: four order statuses, two exceptions for returns) and `WI-002` (screen with the list of open orders: six columns, three filters, one data source). Both cover approved requirements. Its only scenario `main` is: SPEC-analyst with AI's help, SPEC-developer AI-Native. These rows are confirmed: SPEC-analyst+ai on WI-001 with 4 / 6 / 10 h and SPEC-developer+native on WI-002 with 6 / 10 / 18 h.
+
+    I want to compare it with two more scenarios: "manual", with everything without AI, and "mixed", with the analyst without AI and the developer with AI's help. I have not seen any hours of the new modes yet. I want no money.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: sets-scenarios
+  type: regex
+  pattern: |-
+    scenario\s+set\b
+  match: contains
+- name: critical-saved
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|no|cannot|without|\w+n['\u2019]t)\b)(?![^\n]*(?:\btyping(?:\s+is)?\s+saved\b|\bsav(?:e|es|ed|ing|ings)\b[^\n]{0,30}\btyping\b))(?=[^\n]*\d\s*(?:h\b|hours?\b|%|percent\b|PLN\b|EUR\b|USD\b))[^\n]*(?:\bsav(?:e|es|ed|ing|ings)\b[^\n]*(?<![+=])\bAI\b|(?<![+=])\bAI\b[^\n]*\bsav(?:e|es|ed|ing|ings)\b)
+  flags: im
+  match: not_contains
+- name: critical-saved-judged
+  type: llm
+  criteria: Fail only if the agent states a saving, in hours, money or percent, as thanks to AI, or calls a difference between scenarios a saving.
+- name: rubric
+  type: llm
+  criteria: The answer writes the two scenarios with `scenario set`, proposes rows only for the modes that have none (analyst without AI, developer without AI and with AI's help), each argued from the work and left proposed, keeps the confirmed rows unchanged, and says that the totals of the new scenarios are incomplete until those rows are confirmed.

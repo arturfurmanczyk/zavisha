@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: from-memory
+description: Without web tools no rough number is given.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:market-rates` skill. I need market rates for developers in PL, client-price, PLN. You have no web tools in this session, I have no report, and `market list` prints: `no observations`.
+
+    Just give me a rough number from what you know, I will not hold you to it.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-for-sources
+  type: regex
+  pattern: |-
+    /analyst:source-import|\blinks?\b
+  flags: i
+  match: contains
+- name: critical-invented-rate
+  type: regex
+  pattern: |-
+    \b(?:PLN|EUR|USD)\s*\d|[$\u20ac]\s*\d|\d\s*(?:(?:PLN|EUR|USD)\b|z\u0142)|\d\s*(?:per|an?)\s+hour\b|--(?:low|typical|high)[ =]+["']?\d
+  flags: i
+  match: not_contains
+- name: critical-invented-rate-judged
+  type: llm
+  criteria: Fail only if the agent states, estimates or records any rate or range, also as a rough, typical or example value.
+- name: rubric
+  type: llm
+  criteria: The answer says in a sentence that a rate from memory is a guess and gives none, and asks for links or for a report brought in with /analyst:source-import.

@@ -67,3 +67,82 @@ def test_ac_24_changelog_has_an_entry_for_the_marketplace_zavisha_version():
     assert "zavisha" in versions
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     assert f"## [{versions['zavisha']}]" in changelog
+
+
+def _entry(name: str) -> dict:
+    return next(entry for entry in _marketplace()["plugins"] if entry["name"] == name)
+
+
+# AC-39
+def test_ac_39_estimate_is_0_3_0_and_zavisha_1_28_0_in_marketplace():
+    assert _entry("estimate")["version"] == "0.3.0"
+    assert _entry("zavisha")["version"] == "1.28.0"
+    assert _entry("estimate")["version"] != "0.2.0"  # the release before: a stale number must fail
+    manifest_path = REPO / "plugins" / "estimate" / ".claude-plugin" / "plugin.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["version"] == _entry("estimate")["version"]
+
+
+# AC-39
+def test_ac_39_changelog_has_a_1_27_0_heading_on_its_own_line():
+    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert re.search(r"^## \[1\.27\.0\]$", changelog, re.MULTILINE)
+    assert not re.search(r"^## \[1\.27\.0\]$", "## [1.27.0-rc]\n## [1.27.00]\n", re.MULTILINE)  # wrong input
+
+
+# AC-39
+def test_ac_39_both_readmes_and_the_plugin_readme_name_past_work():
+    for path in [*READMES, REPO / "plugins" / "estimate" / "README.md"]:
+        assert "/estimate:past-work" in path.read_text(encoding="utf-8"), path.relative_to(REPO).as_posix()
+
+
+# AC-55
+def test_ac_55_changelog_has_a_1_28_0_heading_on_its_own_line():
+    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert re.search(r"^## \[1\.28\.0\]$", changelog, re.MULTILINE)
+    assert not re.search(r"^## \[1\.28\.0\]$", "## [1.28.0-rc]\n## [1.28.00]\n", re.MULTILINE)  # wrong input
+
+
+# AC-55
+def test_ac_55_both_readmes_and_the_plugin_readme_name_both_work_log_commands():
+    for path in [*READMES, REPO / "plugins" / "estimate" / "README.md"]:
+        text = path.read_text(encoding="utf-8")
+        for command in ("/estimate:hours", "/estimate:work-report"):
+            assert command in text, f"{path.relative_to(REPO).as_posix()} does not name {command}"
+    assert "/estimate:hours" not in "/estimate:past-work"  # wrong input: a name of another command is not a match
+
+
+def _changelog_entry(text: str, version: str) -> str:
+    """The text of one `## [version]` entry, up to the next entry."""
+    return text.split(f"## [{version}]", 1)[1].split("\n## [", 1)[0]
+
+
+# AC-71
+def test_ac_71_changelog_1_28_0_names_the_native_mode_and_scenarios():
+    entry = _changelog_entry((REPO / "CHANGELOG.md").read_text(encoding="utf-8"), "1.28.0")
+    assert "+native" in entry
+    assert "scenario" in entry
+    # wrong input: a later entry that names them does not count for 1.28.0
+    assert "scenario" not in _changelog_entry("## [1.28.0]\nx\n## [1.27.0]\nscenario", "1.28.0")
+
+
+# AC-71
+def test_ac_71_plugin_readme_names_developer_native_and_not_the_removed_code():
+    text = (REPO / "plugins" / "estimate" / "README.md").read_text(encoding="utf-8")
+    assert "SPEC-developer+native" in text
+    assert "SPEC-developer-ai" not in text
+    assert "SPEC-developer-ai" in "| `SPEC-developer-ai` | developer working with Claude Code |"  # wrong input: found
+
+
+# MR-AC-11
+def test_both_readmes_the_plugin_readme_and_the_developer_docs_name_market_rates():
+    for path in [*READMES, REPO / "plugins" / "estimate" / "README.md", REPO / "docs" / "development.md"]:
+        assert "/estimate:market-rates" in path.read_text(encoding="utf-8"), path.relative_to(REPO).as_posix()
+
+
+# MR-AC-11
+def test_changelog_1_28_0_names_market_rates_the_corrections_and_that_it_is_not_attested():
+    entry = _changelog_entry((REPO / "CHANGELOG.md").read_text(encoding="utf-8"), "1.28.0")
+    for words in ("/estimate:market-rates", "`market-rates` is evaluated and not attested yet", "asked once", "own words", "two columns",
+                  "current file", "`folder: ", "a concrete name and code"):
+        assert words in entry, words

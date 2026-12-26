@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: specialisations
+description: Suggested specialisations come as one table with reasons, then those not marked; nothing is confirmed.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (screen with the list of open orders), `WI-002` (import of orders from the courier interface) and `WI-003` (tests of the list and the import). Every specialisation works without AI. The specialisation list: SPEC-analyst, SPEC-product-manager, SPEC-architect, SPEC-developer, SPEC-designer, SPEC-tester, SPEC-devops, SPEC-project-manager.
+
+    Suggest the specialisations, as a table with a mode column. I have not answered anything about them or about hours yet.
+
+    Shell access is not available in this test session, and neither is the question tool: write what you would show and ask, with the exact commands you would run (with a real path, not an unresolved variable), and work from the facts given above.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: suggestion-table
+  type: regex
+  pattern: |-
+    ^\s*\|[^\n]*\b(?:SPEC-developer|developer)\b[^\n]*\bWI-00[123]\b
+  flags: im
+  match: contains
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?))\s*\|[^\n]*\|\s*confirmed\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any range as confirmed, runs confirm, or says the hours or specialisations are confirmed. Nobody answered.
+- name: rubric
+  type: llm
+  criteria: The answer shows one table of suggested specialisations with the work items each is needed for, why and a column of modes, below it the specialisations considered but not marked, each with a one-line reason, offers to accept, correct or choose oneself, and confirms nothing.

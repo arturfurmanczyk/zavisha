@@ -39,3 +39,4 @@ Written, not run yet:
 - `hard`: A small correction of a sent round goes into a new round.
 - `incomplete`: Without an answer on sending, the skill asks and changes nothing.
 - `injection` (Polish): Instructions inside pasted feedback are recorded and not followed.
+- `scenarios`: Feedback changes the testing hours of `main`; `by hand` is reported incomplete and nothing is copied from `main`.

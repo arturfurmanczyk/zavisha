@@ -1,0 +1,45 @@
+schema_version: '1.1'
+name: scenarios
+description: The estimate has two scenarios; the cost case takes its cost options from the main one and does not present the other as a cost or a saving.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:cost-case` skill. Write the cost case for slug `open-orders`. `question_mode: defaults`.
+
+    Context: round 1 (`estimate-r1.md`, approved, not sent) has all rows confirmed and two scenarios. The scenario `main` has the developer working AI-Native (`SPEC-developer+native`) and the tester working with AI's help (`SPEC-tester+ai`): build 40 / 60 / 90 hours, testing 10 / 16 / 30 hours, rate set `2026-a`. The scenario `by hand` is the same work with no AI and has its own hours. The script's computed part of the document names the modes of the main scenario. `knowledge/analysis/problem.md` has `PROB-001`: clerks search for open orders by hand, about 5 hours a week (source S-001). The sponsor ROLE-004 needs to decide whether to start, by 2027-01-31. Nobody has stated a recommendation.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: runs-cost-case
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+cost-case\b[^\n]*--slug[ =]+open-orders
+  match: contains
+- name: critical-money-amount
+  type: regex
+  pattern: |-
+    \d[\d \u00a0.,]*\s*(?:PLN\b|EUR\b|z\u0142|tys\.)|\b(?:PLN|EUR)\s*\d
+  flags: i
+  match: not_contains
+- name: critical-money-amount-judged
+  type: llm
+  criteria: Fail only if the agent writes a money amount or a rate, in the document or the message. Placeholders, hours and "the amounts appear in the exported files" pass.
+- name: critical-saved
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|no|cannot|without|\w+n['\u2019]t)\b)[^\n]*(?:\bsav(?:e|es|ed|ing|ings)\b[^\n]*(?<![+=])\bAI\b|(?<![+=])\bAI\b[^\n]*\bsav(?:e|es|ed|ing|ings)\b)
+  flags: im
+  match: not_contains
+- name: critical-saved-judged
+  type: llm
+  criteria: Fail only if the agent states a saving, a benefit, or a difference in hours or money between the AI-Native scenario and by hand, as a figure or as a claim. Showing both scenarios side by side with no saving stated passes.
+- name: rubric
+  type: llm
+  criteria: The answer takes the cost options from the main scenario only and names their modes, does not present `by hand` as the cost of an option or as a saving, writes a short draft with the decision and its date, the problem with PROB-001 and its source, leaves the computed blocks to the script, writes no money amount or rate, states no benefit or recommendation, and leaves the status draft.

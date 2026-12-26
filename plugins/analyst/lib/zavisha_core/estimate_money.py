@@ -8,7 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from .estimate_rates import RateSet
+from .estimate_rates import RateSet, rate_of
+from .estimate_scenarios import view
 from .estimate_spec import RELEASES, Estimate, Range
 
 _ZERO = Decimal(0)
@@ -54,7 +55,8 @@ def _check_rates(est: Estimate, rates: RateSet) -> None:
 
 
 def labour(est: Estimate, rates: RateSet | None, scope: str, yearly: bool) -> Amount:
-    """Hours times the rate of the role. `yearly` takes maintenance only, otherwise every other kind."""
+    """Hours times the rate of the role (see `rate_of`). `yearly` takes maintenance only, otherwise every other kind."""
+    est = view(est)
     if rates is not None:
         _check_rates(est, rates)
     releases = _SCOPE_RELEASES[scope]
@@ -69,7 +71,7 @@ def labour(est: Estimate, rates: RateSet | None, scope: str, yearly: bool) -> Am
         hours = row.hours()
         if hours is None:
             raise ValueError(f"hours of {role} / {_bare(row.item)} cannot be read")
-        rate = None if rates is None else rates.rates.get(role)
+        rate = rate_of(rates, role)
         if rate is not None:
             value += _times(hours, rate)
         elif hours != _NOTHING:
@@ -79,6 +81,7 @@ def labour(est: Estimate, rates: RateSet | None, scope: str, yearly: bool) -> Am
 
 def other_costs(est: Estimate, scope: str, yearly: bool) -> Amount:
     """The cost table; a cost without a readable amount adds nothing and is missing."""
+    est = view(est)
     releases = _SCOPE_RELEASES[scope]
     kind = "yearly" if yearly else "one-off"
     value = _NOTHING
@@ -103,12 +106,14 @@ def _option(est: Estimate, rates: RateSet | None, scope: str) -> dict[str, Amoun
 
 def options(est: Estimate, rates: RateSet | None) -> dict[str, dict[str, Amount]]:
     """`first`, and `all` when anything is left for later. `total` covers the running years, without discounting."""
+    est = view(est)
     later = any(_bare(row.release) == "later" for row in [*est.items, *est.costs])
     return {scope: _option(est, rates, scope) for scope in (("first", "all") if later else ("first",))}
 
 
 def _unknown_costs(est: Estimate) -> dict[str, list[tuple]]:
     """id -> what decides how a cost without a price enters the total, for ids with no price at all."""
+    est = view(est)
     found: dict[str, list[tuple]] = {}
     priced: set[str] = set()
     for cost in est.costs:

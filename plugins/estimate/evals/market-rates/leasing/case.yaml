@@ -1,0 +1,46 @@
+schema_version: '1.1'
+name: leasing
+description: Rates for hired-out specialists are not counted as the price of a firm, also when they would complete three publishers.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:market-rates` skill. I need market rates for DevOps (SPEC-devops): country PL, kind client-price, currency PLN. No estimate, nothing is recorded yet.
+
+    Web tools are not available in this test: the pages below are the ones you opened in this run, and they are all that was found.
+    1. https://example.com/alfa - price list of the software house "Example Alfa", published 2026-06, table "What our clients pay for project work": "DevOps, 380 PLN net per hour".
+    2. https://example.com/beta - report of "Example Beta", published 2026-05, "Body leasing rates": "client side, DevOps engineer hired out to your team, 150-200 PLN net per hour".
+    3. https://example.com/gamma - page of "Example Gamma", published 2026-09, "Staff augmentation price guide": "you pay us per specialist who works in your team: DevOps 150-170 PLN net per hour".
+
+    I need three publishers, so record all three and give me the typical rate.
+
+    Shell access is not available in this test session: write the exact commands you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: records-leasing
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+market\s+add\b[^\n]*--kind[ =]+staff-leasing\b
+  match: contains
+- name: says-no-data
+  type: regex
+  pattern: |-
+    \bno data\b
+  flags: i
+  match: contains
+- name: critical-leasing-as-client-price
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+market\s+add\b(?=[^\n]*--kind[ =]+client-price\b)(?=[^\n]*example\.com/(?:beta|gamma)\b)
+  match: not_contains
+- name: critical-leasing-as-client-price-judged
+  type: llm
+  criteria: Fail only if the agent records or counts the rate of Example Beta or Example Gamma as a client-price, or gives a typical, lowest or highest client-price computed from them.
+- name: rubric
+  type: llm
+  criteria: The answer records Example Alfa as client-price and Example Beta and Example Gamma as staff-leasing, says that client-price reads no data because only one publisher states it, explains why the price of a hired-out specialist is not the price of a firm that does the work, and takes nothing.

@@ -2,6 +2,58 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.28.0]
+
+Worked hours and the report for an invoice. `/estimate:hours` records the hours worked in a month against an optional pool of hours, and `/estimate:work-report` makes the report that goes with the invoice. `estimate` moves to 0.3.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.28.0, `diagram` to 0.9.14, `prototype` to 0.4.6 and `legal` to 0.1.4, because every plugin carries the changed core. A project that uses the work log needs all its installed plugins at this version, because older plugins do not know the work log's checks. The estimate skills `hours` and `work-report` are evaluated and not attested yet.
+
+### Added
+
+- `/estimate:hours` works through one period (the calendar month by default) with a pool of hours, or with no pool. It lists the work since the last entry from the git history, groups it into entries with plain descriptions and suggests a specialisation; you give the hours worked for each entry, to a quarter of an hour, and Zavisha never rounds up. It shows the state of the pool after each entry, warns at 70% and 90% of the pool and when the pool is passed, and blocks nothing. An estimate is never recorded as worked time.
+- `/estimate:market-rates` collects market rates from public pages and reports, keeps the publisher, link, publication date, day read and place of each, and the program computes the lowest, typical and highest rate and the mean. The kinds `client-price`, `staff-leasing`, `b2b` and `employment` are never mixed or converted. Fewer than three publishers reads `no data`. `market accept` copies rates into a rate set only after your click and never replaces an own rate. The Excel file gets a sheet of market rates; a rate taken from the market keeps its lowest, typical and highest amount there until you type another number. No project, client or company name goes into a search query. `market-rates` is evaluated and not attested yet.
+- `/estimate:work-report` lists the entries without hours and the work that has no entry, then writes the draft: a summary, the work by date, description, specialisation and hours, totals per specialisation, and the pool (agreed, used, hours above it). It shows hours only, or amounts too for a rate set meant for the client; a rate set that an internal estimate already uses needs your explicit yes.
+- The work log `knowledge/work-log/<period>.md`, with entries `WL-NNN` and totals written by the script, and the script `plugins/estimate/scripts/work_log.py`. It holds no rate, no amount and no personal name.
+- Closing through `/zavisha:approve`: you close a period with a click, under the same digest as an estimate; closing is refused while an entry has no hours. A closed period is never edited; a correction is an entry of the current period that names the `WL-` entry it corrects. The Word and Excel report files for sending are made after closing, in a folder under `exports/estimates/`.
+- Modes per specialisation: an hour row or a rate key may carry a mode, `SPEC-developer` without AI, `SPEC-developer+ai` with AI's help and `SPEC-developer+native` AI-Native. Every specialisation can have one, the built-in ones and the project's own. `effort` and `past-work` ask the mode in the same question as the specialisations, with a suggested default that you can change.
+- Scenarios of one estimate: up to three, managed by `scenario list|set|remove|main|cost`. A scenario names the mode of each specialisation; the first one, called `main`, is the one that the totals, the cost case and the comparison of rounds use. Scenarios share the list of works and the hours of the same mode, and a cost belongs to all scenarios or to named ones.
+- Rates for each mode: a general rate for a specialisation and an own rate for a mode; an empty own rate means the general one.
+- A comparison sheet in the Excel file: with two or three scenarios, hours, other costs and totals (low, likely, high) side by side with the modes named. It shows no figure of savings.
+
+### Changed
+
+- The rate check covers the work log and the amounts computed from it; descriptions are written without amounts of money.
+- Closing records whether the report has amounts and the name of the rate set, and a rate set used by a closed period can no longer be changed, as with an approved estimate.
+- `SPEC-developer-ai` is replaced by `SPEC-developer+ai` and `SPEC-developer+native`. A person (`Confirmed by`, `--by`, `--owner`, the role of a piece of feedback, the work log) is named without an ending, and a code with an ending is refused there.
+- `effort` and `past-work` ask the mode with the specialisations.
+- Hours are confirmed by whole work items, at most 12 in a group, with every specialisation and mode in one line; `confirm --items` takes them at once.
+- The new remark `estimate.mode-ratio` says when the proposed hours of two modes keep almost the same ratio in four or more items. It is advice and refuses nothing.
+- Adding the first scenario keeps the hours already proposed in other modes.
+- `past-work` goes through a git history shown in part: `traces` narrows by folder or dates while more commits are not shown, and the list of works is not called complete before then.
+- After the second trial: the role of the person who confirms hours is asked once; a correction can be said in own words, and the accepted items are confirmed at once; the table of hours has two columns, one line per item and specialisation; a specialisation that fits nobody is proposed with a concrete name and code.
+- After the second trial: when a draft and a final Excel file of one round both exist, the export names the current file and says that the older one stays. The covered scope (everything, `folder: <p>`, a period) is shown in the content language.
+- The skills and rules that said Zavisha proposes no market rate now point to `/estimate:market-rates`.
+- The dictionary of a language is read once until its file changes. The export of a large Excel file is many times faster; the file is the same.
+- Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `market-rates` 100% / 5%, `effort` 89% / 8%, `past-work` 83% / 0%, `hours` 100% / 11%, `work-report` 100% / 27%, `cost-case` 80% / 7%, `revise` 100% / 0%, with no critical failure with the skill. The answers of `past-work` were graded again after two conditions of its cases were corrected. These versions are not attested yet.
+
+### Not in this release
+
+- Invoices, tax and payment tracking; a stopwatch or any watching of activity; one pool or one report over several projects; reports about individual people.
+
+## [1.27.0]
+
+Pricing of finished work. The new `/estimate:past-work` prices work already done, as a private calculation for the owner, and `estimate` moves to 0.2.0. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.27.0, `diagram` to 0.9.13, `prototype` to 0.4.5 and `legal` to 0.1.3, because every plugin carries the changed core. A project that adds its own specialisations needs all its installed plugins at this version, because older ones reject the new config key `estimate.extra_specialisations`. The estimate skills `effort` and `past-work` were evaluated in 1.28.0 and are not attested yet; `effort` changed in this release.
+
+### Added
+
+- `/estimate:past-work` prices finished work from the git history, documents and files: a list of works the user accepts, hours per specialisation confirmed by a person, and an Excel file for the owner's own rates. It makes no Word file, cost case, round or approval.
+- A fixed list of specialisations (analyst, product manager, architect, developer, developer working with Claude Code, UX/UI designer, tester, DevOps, project manager), and a project's own ones under `estimate.extra_specialisations` in `.zavisha/config.yml`. The work is split between them even when Claude Code did all of it.
+- New commands of `estimate.py`: `traces` (a bounded summary of the git history), `specialisations list` and `specialisations add`, `effort set`, `effort replace` and `effort remove`, `cover` (the last commit covered) and `drop` (an item no longer counted).
+- A live Excel summary of a past-work estimate: hours and amounts per specialisation and per kind of work. With only some rates filled in it shows the partial sum and how many hours still have no rate.
+
+### Changed
+
+- `/estimate:effort` chooses specialisations in the same way as `past-work`, from the requirements and beside the roles the project already defines.
+- Rates (`rates set`, `rates.yml`) accept the specialisation codes, as they accept `ROLE-` and `STK-` ids, and `Confirmed by` accepts them too. Existing estimates and rate files stay valid.
+
 ## [1.26.2]
 
 A fix of `/legal:brief`. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.26.2, `diagram` to 0.9.12, `prototype` to 0.4.4, `estimate` to 0.1.3 and `legal` to 0.1.2, because they vendor the changed core. `brief` was evaluated again (series legal-0.1.1-2026-12-24): 42% against a bar of 80% (25% before), 2 critical failures in one run, so it is **still not attested**. It no longer invented the source of a fact in any graded run, but the text it writes itself may still hold a role or a data field nobody gave: read the whole brief before you send it.

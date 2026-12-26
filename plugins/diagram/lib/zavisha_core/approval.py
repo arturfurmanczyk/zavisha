@@ -30,9 +30,9 @@ NOT_B1_PREFIXES = ("b2.", "gate.")  # every other row of a gate report comes fro
 # `diagrams.sections: suggested` (under `required` it is `failed` and counts as any failed row)
 # and the consequence flag rows `flags.open`, `flags.coverage`, `flags.way`, `flags.unassigned` (approval reads the
 # live register itself and reports them as `approval.flags`); `flags.register` is not advisory;
-# `estimate.item-size` only suggests a split
+# `estimate.item-size` only suggests a split and `estimate.mode-ratio` a second look at proposed hours
 ADVISORY_B1_IDS = ("diagram.section-current", "flags.open", "flags.coverage", "flags.way", "flags.unassigned",
-                  "estimate.item-size")
+                  "estimate.item-size", "estimate.mode-ratio")
 
 LOG_TITLE = "# Knowledge log"
 LOG_HEADER = "| Date | Action | File | By | Commit | Note |"
@@ -345,10 +345,10 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
         except OSError:
             return True
 
-    from .estimate_approval import approval_refusals, is_estimate_type  # imported late, like gates.py
-    is_estimate = is_estimate_type(parsed)
+    from .estimate_approval import approval_refusals, is_digest_type  # imported late, like gates.py
+    gets_digest = is_digest_type(parsed)
     refusals = approval_refusals(parsed, root, outside)
-    if is_estimate and changed_since_read():  # the checks read the file again: they may have judged other bytes
+    if gets_digest and changed_since_read():  # the checks read the file again: they may have judged other bytes
         return [CheckResult("approval.changed", CheckStatus.ERROR,
                             "file changed during approval; nothing written, run the approval again",
                             path.as_posix())]
@@ -406,7 +406,7 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
     if edited is None:
         return [CheckResult("approval.write", CheckStatus.ERROR, "cannot locate frontmatter to edit", path.as_posix())]
     digest = None
-    if is_estimate:
+    if gets_digest:
         from .estimate_digest import content_digest, set_meta
         try:
             digest = content_digest(parsed)
