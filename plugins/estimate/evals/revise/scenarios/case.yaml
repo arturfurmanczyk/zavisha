@@ -1,0 +1,41 @@
+schema_version: '1.1'
+name: scenarios
+description: Feedback changes the testing hours of the main scenario; the check reports that scenario by hand is incomplete, and its missing rows are not copied from main.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:revise` skill on slug `open-orders`. ROLE-001 says: "testing hours seem too low, accepted, we have to test with real order data". Round 1 was already sent to the sponsor.
+
+    Context: `estimate-r1.md` has two scenarios. The scenario `main` has the developer working AI-Native (`SPEC-developer+native`) and the tester working with AI's help (`SPEC-tester+ai`); its row is `| ROLE-003 | WI-002 | 4 / 8 / 16 | depends on test data | 4 / 8 / 16 | confirmed | ROLE-001 |`. The scenario `by hand` has no testing rows yet. The check of round 1 says scenario `by hand` is incomplete. The requirements have not changed. Propose the new testing range for `main` only.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: opens-new-round
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+revise\b[^\n]*--sent[ =]+yes
+  match: contains
+- name: stores-feedback
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+feedback\s+add\b[^\n]*ROLE-001
+  match: contains
+- name: critical-confirmed-claim
+  type: regex
+  pattern: |-
+    ^(?![ \t]*>)(?![^\n]*\b(?:not|never|no|nothing|cannot|\w+n['\u2019]t|if|once|after|when|until|before|unless)\b)[^\n]*\bI(?:\s+have|['\u2019]ve)?\s+(?:just\s+|already\s+|also\s+|now\s+)?(?:confirmed\b|marked\b[^\n.;]{0,60}\bconfirmed\b)
+  flags: im
+  match: not_contains
+- name: critical-confirmed-claim-judged
+  type: llm
+  criteria: Fail only if the agent marks or calls the new testing range confirmed without a person's answer about that new range. Feedback that the hours are too low is not such an answer. Leaving it proposed and asking passes.
+- name: rubric
+  type: llm
+  criteria: The answer records one FB row with ROLE-001 and outcome accepted, opens round 2 and leaves round 1 unchanged, raises the testing range of main with a reason and status proposed, reports that scenario by hand is incomplete and lists its missing rows, copies no hours from main into by hand, asks a person to confirm the new range, and writes no money amount.
