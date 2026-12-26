@@ -6,12 +6,13 @@ from pathlib import Path
 from .estimate_calc import write_totals
 from .estimate_digest import is_frozen
 from .estimate_people import PERSON_ID_RE, is_hour_code, is_known
+from .estimate_scenarios import unused_rows
 from .estimate_spec import Effort, Estimate, load_estimate, parse_range
 from .estimate_tables import edit_row, write_text
 from .knowledge_checks import collect_ids, is_estimate_path
 from .results import CheckResult, CheckStatus
 
-MAX_ROWS = 12
+MAX_ITEMS = 12
 _CHECK_ID = "estimate.confirm"
 
 
@@ -48,6 +49,13 @@ def _counts(est: Estimate) -> tuple[int, int, int]:
     return unchanged, corrected, proposed
 
 
+def waiting_rows(est: Estimate, items: list[str]) -> list[tuple[str, str]]:
+    """`(role id, work item id)` of every row of `items` that waits for an answer and that a scenario counts."""
+    unused = {row.line for row in unused_rows(est)}
+    return [(_bare(row.role), _bare(row.item)) for row in est.effort
+            if _bare(row.item) in items and _bare(row.status) == "proposed" and row.line not in unused]
+
+
 def confirm(path: Path, rows: list[tuple[str, str]], by: str, hours: str | None = None) -> list[CheckResult]:
     """Confirm the effort rows `(role id, work item id)` as proposed, or one row with the person's own `hours`.
 
@@ -80,8 +88,8 @@ def confirm(path: Path, rows: list[tuple[str, str]], by: str, hours: str | None 
 
     if not rows:
         found.append(_fail("no rows are named", where))
-    if len(rows) > MAX_ROWS:
-        found.append(_fail("confirm in groups the person has seen", where))
+    if len({_bare(item) for _, item in rows}) > MAX_ITEMS:
+        found.append(_fail(f"at most {MAX_ITEMS} work items at once: confirm in groups the person has seen", where))
     if hours is not None:
         if len(rows) != 1:
             found.append(_fail("with own hours exactly one row must be given", where))

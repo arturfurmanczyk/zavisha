@@ -98,6 +98,8 @@ sentence that two more scenarios can be compared; do not ask.
   remove one at any time before the round is frozen.
 - The list of works, the specialisations and the reasons for leaving work out are shared. Scenarios with the same mode
   share the row, so only rows in modes new to the estimate are proposed and confirmed.
+- Adding a scenario removes no rows. Rows in a mode that no scenario uses yet are kept for the next one; `check` fails
+  while such a row is left over.
 - To change a mode: run `scenario set` with `--preview`, say which rows will be removed and which are needed, propose the
   new ones with `effort set` (never carry hours over), then run `scenario set`. Add `--remove-confirmed` only after the
   user agreed to remove confirmed rows.

@@ -23,6 +23,9 @@ Worked hours and the report for an invoice. `/estimate:hours` records the hours 
 - Closing records whether the report has amounts and the name of the rate set, and a rate set used by a closed period can no longer be changed, as with an approved estimate.
 - `SPEC-developer-ai` is replaced by `SPEC-developer+ai` and `SPEC-developer+native`. A person (`Confirmed by`, `--by`, `--owner`, the role of a piece of feedback, the work log) is named without an ending, and a code with an ending is refused there.
 - `effort` and `past-work` ask the mode with the specialisations.
+- Hours are confirmed by whole work items, at most 12 in a group, with every specialisation and mode in one line; `confirm --items` takes them at once.
+- The new remark `estimate.mode-ratio` says when the proposed hours of two modes keep almost the same ratio in four or more items. It is advice and refuses nothing.
+- Adding the first scenario keeps the hours already proposed in other modes.
 - `past-work` goes through a git history shown in part: `traces` narrows by folder or dates while more commits are not shown, and the list of works is not called complete before then.
 - `effort` and `past-work` are not evaluated or attested yet.
 

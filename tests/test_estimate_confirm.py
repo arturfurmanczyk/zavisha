@@ -115,13 +115,13 @@ def test_ac_8_unreadable_after_writing_is_taken_back(tmp_path, monkeypatch, loca
 
 
 # AC-8
-def test_ac_8_at_most_twelve_rows(tmp_path):
+def test_ac_8_at_most_twelve_items(tmp_path):
     path = _estimate(tmp_path, count=13)
     rows = [("ROLE-001", f"WI-{n:03}") for n in range(1, 14)]
     before = path.read_bytes()
     [result] = confirm(path, rows, "STK-001")
     assert result.status == CheckStatus.FAILED
-    assert "confirm in groups the person has seen" in result.message
+    assert "at most 12 work items at once: confirm in groups the person has seen" in result.message
     assert path.read_bytes() == before
     [result] = confirm(path, rows[:12], "STK-001")
     assert result.message == "12 accepted as proposed, 0 corrected, 1 still proposed"

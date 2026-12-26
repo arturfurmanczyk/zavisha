@@ -231,7 +231,9 @@ def _removal_problems(file: _File, removal: _Removal, remove_confirmed: bool) ->
 
 def set_scenario(path, name: str, modes: dict[str, str], *, preview: bool = False,
                  remove_confirmed: bool = False) -> list[CheckResult]:
-    """Change the modes of a scenario, or add it; rows that no scenario counts any more are removed."""
+    """Change the modes of a scenario, or add it; rows that no scenario counts any more are removed.
+
+    Adding a scenario removes nothing: rows in other modes stay for a scenario that is added next."""
     path = Path(path)
     file = _open(path)
     if not isinstance(file, _File):
@@ -283,6 +285,9 @@ def set_scenario(path, name: str, modes: dict[str, str], *, preview: bool = Fals
         return [_fail("a scenario needs the mode of at least one specialisation", path)]
 
     removal = _removal(est, before, after, target)
+    waiting = [] if before else removal.rows
+    if waiting:
+        removal = replace(removal, rows=[], confirmed=[], after=removal.before_removal)
     found = _scenario_table(file) + file.outside("effort", [r.line for r in removal.rows])
     if found:
         return found
@@ -318,6 +323,8 @@ def set_scenario(path, name: str, modes: dict[str, str], *, preview: bool = Fals
     message = f"scenario '{target.name}' is {'changed' if existing else 'added'}"
     if removal.rows:
         message += f"; removed rows: {_listed(removal.rows)}"
+    if waiting:
+        message += f"; kept for another scenario: {_listed(waiting)}"
     missing = missing_rows(removal.after)
     if missing:
         message += f"; missing rows: {_pairs(missing)}"

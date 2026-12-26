@@ -4,7 +4,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
+from statistics import median
 from typing import Callable
 
 from .analysis_checks import check_inputs
@@ -14,9 +16,10 @@ from .estimate_changes import TOTAL, compute_changes, previous_round
 from .estimate_cost_case import check_source
 from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
-from .estimate_people import is_hour_code, is_known
+from .estimate_people import is_hour_code, is_known, split_code
 from .estimate_rounds import changed_requirements
-from .estimate_scenarios import missing_rows, scenarios, structure_problems, unused_rows, view
+from .estimate_scenarios import (CELL_OF_MODE, missing_rows, scenarios, structure_problems, unused_rows,
+                                 view)
 from .estimate_spec import (BASIS_VALUES, COST_KINDS, DONE, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES,
                             ROUND_SECTIONS, WHOLE_SCOPE, WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number,
                             load_estimate, newest_round, parse_number, parse_range, round_of)
@@ -24,6 +27,9 @@ from .knowledge_checks import collect_ids, is_no_data, is_placeholder, table_row
 from .results import CheckResult, CheckStatus
 
 MAX_ITEM_HOURS = Decimal(80)
+# Proposed hours of two modes look like a hidden factor when this many items keep their ratio this close to its median.
+MIN_RATIO_ITEMS = 4
+RATIO_SPREAD = Decimal("0.25")
 MIN_REASON_WORDS = 3
 _QUESTION_RE = re.compile(r"\bQ-\d+\b")
 _FEEDBACK_RE = re.compile(r"\bFB-\d+\b")
@@ -312,6 +318,37 @@ def _check_item_size(est: Estimate, root: Path) -> list[CheckResult]:
     return _verdict(check_id, found, f"no item is above {format_number(MAX_ITEM_HOURS)} likely hours", est)
 
 
+# --- mode-ratio --------------------------------------------------------------------------------------
+
+def _check_mode_ratio(est: Estimate, root: Path) -> list[CheckResult]:
+    """Whether the proposed hours of one mode look like those of another times a factor. Advice only.
+
+    A row that a person confirmed is left out: its hours are that person's answer."""
+    check_id = "estimate.mode-ratio"
+    likely: dict[str, dict[str, dict[str, Decimal]]] = {}  # specialisation -> mode -> item -> likely hours
+    for row in est.effort:
+        hours = row.hours()
+        if not _bare(row.role).startswith("SPEC-") or _bare(row.status) != "proposed" or not hours or not hours.likely:
+            continue
+        base, mode = split_code(_bare(row.role))
+        likely.setdefault(base, {}).setdefault(mode, {})[_bare(row.item)] = hours.likely
+    found, compared = [], False
+    for base, modes in likely.items():
+        for (first, one), (second, other) in combinations(sorted(modes.items()), 2):
+            ratios = [other[item] / one[item] for item in one if item in other]
+            if len(ratios) < MIN_RATIO_ITEMS:
+                continue
+            compared = True
+            middle = median(ratios)
+            if all(abs(ratio - middle) <= middle * RATIO_SPREAD for ratio in ratios):
+                found.append(CheckResult(
+                    check_id, CheckStatus.UNVERIFIED,
+                    f"{base}: in {len(ratios)} items the likely hours of the modes "
+                    f"{CELL_OF_MODE[first]} and {CELL_OF_MODE[second]} keep almost the same ratio; "
+                    "argue each range from what a person does in that mode", _at(est)))
+    return _verdict(check_id, found, "the hours of two modes keep no fixed ratio", est) if compared else []
+
+
 # --- totals ------------------------------------------------------------------------------------------
 
 def _check_totals(est: Estimate, root: Path) -> list[CheckResult]:
@@ -419,6 +456,7 @@ ESTIMATE_CHECKS: tuple[Callable[[Estimate, Path], list[CheckResult]], ...] = (
     _check_confirmed,
     _check_coverage,
     _check_item_size,
+    _check_mode_ratio,
     _check_totals,
     _check_changes,
 )

@@ -30,9 +30,9 @@ NOT_B1_PREFIXES = ("b2.", "gate.")  # every other row of a gate report comes fro
 # `diagrams.sections: suggested` (under `required` it is `failed` and counts as any failed row)
 # and the consequence flag rows `flags.open`, `flags.coverage`, `flags.way`, `flags.unassigned` (approval reads the
 # live register itself and reports them as `approval.flags`); `flags.register` is not advisory;
-# `estimate.item-size` only suggests a split
+# `estimate.item-size` only suggests a split and `estimate.mode-ratio` a second look at proposed hours
 ADVISORY_B1_IDS = ("diagram.section-current", "flags.open", "flags.coverage", "flags.way", "flags.unassigned",
-                  "estimate.item-size")
+                  "estimate.item-size", "estimate.mode-ratio")
 
 LOG_TITLE = "# Knowledge log"
 LOG_HEADER = "| Date | Action | File | By | Commit | Note |"

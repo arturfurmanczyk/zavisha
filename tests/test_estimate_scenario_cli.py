@@ -236,3 +236,37 @@ def test_ac_61_hours_still_move_from_one_specialisation_to_another(project):
     output = project.run("effort", "replace", "--slug", "demo", "--items", "WI-001", "--from", "SPEC-developer+ai",
                          "--to", "SPEC-architect+ai")
     assert "rows are now proposed" in output
+
+
+# AC-74
+def test_ac_74_confirm_takes_whole_items_in_every_scenario(tmp_path):
+    from zavisha_core.estimate_confirm import waiting_rows
+    from zavisha_core.estimate_spec import load_estimate
+    path = tmp_path / "knowledge" / "estimates" / "demo" / "estimate-r1.md"
+    rows = ["| SPEC-developer | WI-001 | 1 / 2 / 3 | r |  | proposed |  |",
+            "| SPEC-developer+ai | WI-001 | 1 / 1 / 2 | r |  | proposed |  |",
+            "| SPEC-developer+native | WI-001 | 1 / 1 / 2 | r |  | proposed |  |",
+            "| SPEC-tester | WI-001 | 1 / 2 / 3 | r | 1 / 2 / 3 | confirmed | ROLE-001 |",
+            "| SPEC-developer | WI-002 | 1 / 2 / 3 | r |  | proposed |  |"]
+    _write(path, "\n".join([
+        "---", "artifact: estimate", "status: draft", "---", "<!-- section: scenarios -->",
+        "| Scenario | Specialisation | Mode |", "|---|---|---|",
+        "| main | SPEC-developer | without-ai |", "| main | SPEC-tester | without-ai |",
+        "| x | SPEC-developer | ai |", "| x | SPEC-tester | without-ai |", "<!-- section: effort -->",
+        "| Role | Work item | Proposed | Reason | Confirmed | Status | Confirmed by |", "|---|---|---|---|---|---|---|",
+        *rows, ""]))
+    # neither the confirmed row nor the row that no scenario counts
+    assert waiting_rows(load_estimate(path), ["WI-001"]) == [("SPEC-developer", "WI-001"),
+                                                             ("SPEC-developer+ai", "WI-001")]
+
+
+# AC-74
+def test_ac_74_items_are_confirmed_by_the_command(project):
+    _ready(project)
+    refused = project.run("confirm", "--slug", "demo", "--items", "WI-001,WI-002", "--by", "ROLE-003", code=1)
+    assert "no row waits for an answer in: WI-002" in refused
+    refused = project.run("confirm", "--slug", "demo", "--items", "WI-001", "--by", "ROLE-003", "--hours", "1 / 2 / 3",
+                          code=1)
+    assert "--hours needs --rows with one row" in refused
+    done = project.run("confirm", "--slug", "demo", "--items", "WI-001", "--by", "ROLE-003")
+    assert "3 accepted as proposed, 0 corrected, 0 still proposed" in done

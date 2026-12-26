@@ -90,8 +90,9 @@ def _gate_state_for(tmp_path: Path, check_id: str) -> tuple[str, str, int]:
 
 # AC-6
 @pytest.mark.parametrize("check_id, expected", [("estimate.item-size", "passed"),
+                                                ("estimate.mode-ratio", "passed"),
                                                 ("estimate.confirmed", "no-verdict")])
-def test_gate_state_treats_unverified_item_size_as_advice(tmp_path, check_id, expected):
+def test_gate_state_treats_unverified_remarks_as_advice(tmp_path, check_id, expected):
     state, _text, _critical = _gate_state_for(tmp_path, check_id)
     assert state == expected
 

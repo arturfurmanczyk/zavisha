@@ -128,3 +128,37 @@ def test_item_size_counts_the_main_scenario_only(tmp_path):
     results = _results(tmp_path, "estimate.item-size", effort=effort)
     assert [r.status for r in results] == [CheckStatus.UNVERIFIED]
     assert "90 likely hours" in results[0].message
+
+
+def _pairs(ratios, first: int = 100, status: str = "proposed") -> list[str]:
+    rows = []
+    for number, ratio in enumerate(ratios, 1):
+        for code, likely in (("SPEC-developer", first), ("SPEC-developer+ai", ratio)):
+            rows.append(_row(code, likely, status).replace("WI-001", f"WI-{number:03}"))
+    return rows
+
+
+# AC-73
+def test_ac_73_an_even_ratio_of_two_modes_is_a_remark(tmp_path):
+    results = _results(tmp_path, "estimate.mode-ratio", effort=_pairs([28, 30, 33, 38]))
+    assert [r.status for r in results] == [CheckStatus.UNVERIFIED]
+    assert results[0].message.startswith("SPEC-developer: in 4 items the likely hours of the modes without-ai and ai")
+
+
+# AC-73
+def test_ac_73_different_ratios_pass(tmp_path):
+    results = _results(tmp_path, "estimate.mode-ratio", effort=_pairs([20, 45, 70, 110]))
+    assert [r.status for r in results] == [CheckStatus.PASSED]
+
+
+# AC-73
+def test_ac_73_few_items_one_mode_or_confirmed_hours_say_nothing(tmp_path):
+    assert _results(tmp_path, "estimate.mode-ratio", effort=_pairs([30, 30, 30])) == []
+    assert _results(tmp_path, "estimate.mode-ratio", effort=_pairs([30] * 5)[::2]) == []
+    assert _results(tmp_path, "estimate.mode-ratio", effort=_pairs([30] * 5, status="confirmed")) == []
+
+
+# AC-73
+def test_ac_73_the_remark_does_not_refuse_approval(tmp_path):
+    refusals = _refusals(tmp_path, effort=_pairs([30] * 5))
+    assert "estimate.mode-ratio" not in {r.check_id for r in refusals}

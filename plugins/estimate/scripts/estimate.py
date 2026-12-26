@@ -28,7 +28,7 @@ from zavisha_core.config import project_language  # noqa: E402
 from zavisha_core.estimate_calc import hour_totals, write_totals  # noqa: E402
 from zavisha_core.estimate_changes import write_changes  # noqa: E402
 from zavisha_core.estimate_checks import check_estimate_artifact  # noqa: E402
-from zavisha_core.estimate_confirm import confirm  # noqa: E402
+from zavisha_core.estimate_confirm import confirm, waiting_rows  # noqa: E402
 from zavisha_core.estimate_cost_case import refresh  # noqa: E402
 from zavisha_core.estimate_digest import is_frozen  # noqa: E402
 from zavisha_core.estimate_effort_edit import (drop_item, remove_role, replace_role,  # noqa: E402
@@ -177,7 +177,7 @@ def _status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 
 def _confirm(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     rows = []
-    for position, entry in enumerate(args.rows.split(","), start=1):
+    for position, entry in enumerate(args.rows.split(",") if args.rows else [], start=1):
         role, colon, item = entry.strip().partition(":")
         if not (colon and HOUR_ID_RE.fullmatch(role.strip()) and _ITEM_RE.fullmatch(item.strip())):
             raise _Problem(f"--rows: entry {position} must be ID:WI-NNN, where ID is a ROLE-, STK- or SPEC- id")
@@ -190,6 +190,16 @@ def _confirm(root: Path, args: argparse.Namespace) -> list[CheckResult]:
         if not ordered:
             raise _Problem("--hours must be 'low / likely / high' with 0 <= low <= likely <= high")
     _, path = _round_path(root, args.slug)
+    if args.items is not None:
+        if args.hours is not None:
+            raise _Problem("--hours needs --rows with one row")
+        items = [item.strip() for item in args.items.split(",")]
+        if not all(_ITEM_RE.fullmatch(item) for item in items):
+            raise _Problem("--items must be WI-NNN,WI-NNN")
+        rows = waiting_rows(_loaded(path), items)
+        without = [item for item in dict.fromkeys(items) if item not in {i for _, i in rows}]
+        if without:
+            raise _Problem(f"no row waits for an answer in: {', '.join(without)}")
     return confirm(path, rows, args.by, args.hours)
 
 
@@ -537,8 +547,9 @@ def _parser() -> _Parser:
 
     command(commands, "status", _status)
     confirmed = command(commands, "confirm", _confirm)
-    confirmed.add_argument("--rows", required=True,
-                           help="ROLE-001:WI-001,SPEC-developer:WI-001 (ROLE-, STK- or SPEC- ids)")
+    chosen = confirmed.add_mutually_exclusive_group(required=True)
+    chosen.add_argument("--rows", help="ROLE-001:WI-001,SPEC-developer:WI-001 (ROLE-, STK- or SPEC- ids)")
+    chosen.add_argument("--items", help="WI-001,WI-002: every proposed row of these items, in every scenario")
     confirmed.add_argument("--by", type=_matching(PERSON_ID_RE), required=True, help="ROLE-, STK- or SPEC- id")
     confirmed.add_argument("--hours", default=None, help="own 'low / likely / high' for one row")
     command(commands, "totals", _totals)

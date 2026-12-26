@@ -152,6 +152,16 @@ for leaked amounts goes through every scenario.
 seen; `/estimate:past-work` gets the same rule: narrow by folder or dates while "more not shown" stands under commits or folders, and do
 not show the list of works as complete before that.
 
+## Changes after the trial, 2026-12-26 (approved by the owner)
+
+- AC-72: adding a scenario removes no hour rows; rows in other modes are kept and named.
+- AC-73: `estimate.mode-ratio` remarks when the proposed likely hours of two modes of one specialisation stay within 25%
+  of their median ratio in four or more items. Confirmed rows are left out. It never refuses approval.
+- AC-74: hours are confirmed by whole items, at most 12 at a time, with `confirm --items`: every proposed row of these
+  items that a scenario counts.
+- The reason of a mode with AI names what a person does for that item. Agents write no scripts of their own, no heredocs
+  and do not open the workbook in the user's project.
+
 ## Testing and release
 
 - Tests first: codes with endings in every place that takes a role, and refused where a person is named; old files and

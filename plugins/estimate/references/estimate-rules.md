@@ -50,6 +50,14 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 - The range of each mode is argued from the content of the work: what a person still has to do in that mode (clarify,
   instruct, check, correct, test).
 - A reason never refers to the hours of another mode by a percentage or factor, also when the user asks for half.
+- Propose the modes one after another, each from the work itself, never by scaling the other column. For each row of a
+  mode with AI the reason names what a person does for this very item: what has to be decided, what is checked and how,
+  what is tried by hand. One closing phrase repeated in every row, such as "a person instructs and corrects", is not a
+  reason. Typing saved differs from item to item: much on routine code, little where most of the time goes to
+  decisions, risky checks or an outside system.
+- `check` remarks with `estimate.mode-ratio` when the proposed hours of two modes keep almost the same ratio in every
+  item. Then go through the items again and argue each range anew before showing the hours. Never spread the numbers
+  only to clear the remark: when the ranges hold, leave them and tell the user about the remark.
 - A range may be equal or higher in another mode.
 - When a row in a new mode is needed, propose its range yourself, in the same answer in which a shortcut such as "half"
   is refused or a scenario is added. Argue it from what is known: the item's description, its requirements or traces and
@@ -60,3 +68,37 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 - Hours of one mode are never used for another.
 - The cost case describes the main scenario only. Another scenario is not an option of the decision, is not listed as
   included, and its hours are not repeated; the workbook compares the scenarios.
+
+## Confirming hours with a person
+
+- Show groups of at most 12 work items, one line per item. All its specialisations and the modes of all scenarios stand
+  in that line, so that a person answers once for the whole item:
+
+| Item | Specialisation: hours in each mode (low / likely / high) | What the hours depend on | What could make it wrong |
+|---|---|---|---|
+| WI-001 Order list | developer: AI-Native 3 / 6 / 12, without AI 10 / 18 / 30; tester: AI-Native 2 / 4 / 6, without AI 3 / 6 / 9 | number of filters; with AI a person checks sorting and rights by hand | the old list has no description |
+
+- Name the modes in every line. A row that several scenarios share is shown once.
+- Repeat in the question every item it covers with its specialisations, modes and ranges, because a question window can
+  hide the message above it. When that does not fit in one question, take fewer items.
+- After "accept" confirm the whole items with one command. It confirms every proposed row of these items in every
+  scenario, so use it only when all of them were shown and accepted:
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --items WI-001,WI-002 --by <ROLE- or SPEC- code>
+```
+
+- Corrected rows first, one at a time, with `--rows` and `--hours`. Then the rest of the group with `--items`.
+- Say before the first group how many items and groups there are. The user may stop after any group: the rest stays
+  `proposed`, and the summary says so.
+
+## Commands and files
+
+- Fill the tables with the Edit tool and the commands of `estimate.py`. Do not write your own scripts for it, and give
+  no heredoc, pipe or several commands in one call: the guard of the main branch refuses what it cannot read.
+- In text given to a command (`--estimated`, `--way-of-working`, `--reason`) write "project history" instead of the name
+  of the version control program: the guard can take that word for a command. When it refuses, change the wording or
+  split the command, never work around it.
+- Do not open the exported workbook to check it: `export` has checked it. Its sheets are the summary, the comparison
+  (with two or three scenarios), the hours, the other costs and the rates; rates are typed on the sheet of rates. Never
+  run `uv run` without `--script` in the user's project: it creates files there.

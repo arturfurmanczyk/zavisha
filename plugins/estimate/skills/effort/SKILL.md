@@ -99,22 +99,26 @@ After the rows write the main scenario, naming every specialisation with its mod
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario set --slug <slug> --name main --mode SPEC-analyst=ai SPEC-developer=native
 ```
 
-Then say in one sentence that two more scenarios can be compared, without asking. For adding, changing or removing one,
+When the user already asked for another scenario, add it now, propose its missing rows, and confirm both together.
+Otherwise say in one sentence that two more scenarios can be compared, without asking. For adding, changing or removing one,
 follow "Scenarios" in the reference.
 
 ## 5. Confirm with a person
 
-Show groups of at most 12 related rows. First write the group as a table in your message: item id and name, role, mode,
-range, reason, and what could make it wrong. Every table and question shows the mode in each row. Only then ask
-directly, and repeat in the question each row it covers with its item, mode and range (for example "WI-001 Order list,
-with AI's help: 8 / 16 / 30 h"), because a question window can hide the message above it.
+Before showing any hours run `check`. On the remark `estimate.mode-ratio` do what `estimate-rules.md` says.
+
+Show groups of at most 12 work items, as "Confirming hours with a person" in `estimate-rules.md` says. First write the
+group as a table in your message, one line per item: item id and name, each role with its mode and range, reason, and
+what could make it wrong. Every table and question shows the mode in each row. Only then ask directly, and repeat in the
+question each row it covers with its item, mode and range (for example "WI-001 Order list: developer, with AI's help
+8 / 16 / 30 h; tester, AI-Native 2 / 4 / 6 h"), because a question window can hide the message above it.
 A question that names only ids, sums or the file does not count: the person has not seen the hours, so do not run
 `confirm` on its answer. The user accepts the group, corrects single rows or gives own numbers. Then run `confirm` with
-exactly the rows of that answer, and in `--by` the role or specialisation of the person who answered (ask which it is;
+exactly the rows of that answer (`--items` when whole items were accepted), and in `--by` the role or specialisation of the person who answered (ask which it is;
 never a name). `--by` takes a code without an ending; `--rows` takes the codes as the rows have them:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows ROLE-001:WI-001,ROLE-002:WI-001 --by <ROLE-NNN>
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --items WI-001,WI-003 --by <ROLE-NNN>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows ROLE-001:WI-002 --by <ROLE-NNN> --hours "<low / likely / high>"
 ```
 

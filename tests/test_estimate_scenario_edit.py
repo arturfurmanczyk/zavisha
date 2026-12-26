@@ -99,8 +99,20 @@ def test_ac_60_rows_in_two_modes_need_main_and_its_mode(tmp_path):
     _refused(path, lambda p: set_scenario(p, "ai", {"SPEC-developer": "ai"}), message)
     _refused(path, lambda p: set_scenario(p, "main", {}), message)
     _passed(set_scenario(path, "main", {"SPEC-developer": "without-ai"}),
-            "scenario 'main' is added; removed rows: SPEC-developer+ai / WI-001, SPEC-developer+ai / WI-002")
-    assert AI_1 not in _read(path) and DEV_1 in _read(path)
+            "scenario 'main' is added; kept for another scenario: SPEC-developer+ai / WI-001, SPEC-developer+ai / WI-002")
+    assert AI_1 in _read(path) and DEV_1 in _read(path) and "| all | own | 13 | 26 | 39 |" in _read(path)
+    _passed(set_scenario(path, "ai", {"SPEC-developer": "ai"}), "scenario 'ai' is added")
+    assert AI_1 in _read(path) and AI_2 in _read(path)
+
+
+# AC-72
+def test_ac_72_the_first_scenario_keeps_confirmed_rows_of_another_mode(tmp_path):
+    path = _file(tmp_path, _content((DEV_1, TEST_1, DEV_2, AI_1, AI_2)))
+    _passed(set_scenario(path, "main", {"SPEC-developer": "ai"}, preview=True),
+            "nothing is written; would remove: none (confirmed: none); would be missing: none")
+    _passed(set_scenario(path, "main", {"SPEC-developer": "ai"}),
+            "scenario 'main' is added; kept for another scenario: SPEC-developer / WI-001, SPEC-developer / WI-002")
+    assert DEV_1 in _read(path)
 
 
 # AC-60

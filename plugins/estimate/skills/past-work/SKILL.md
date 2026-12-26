@@ -102,7 +102,8 @@ After the rows write the main scenario, naming every specialisation with its mod
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario set --slug <slug> --name main --mode SPEC-analyst=ai SPEC-developer=native
 ```
 
-Then say in one sentence that two more scenarios can be compared, without asking. For adding, changing or removing one,
+When the user already asked for another scenario, add it now, propose its missing rows, and confirm both together.
+Otherwise say in one sentence that two more scenarios can be compared, without asking. For adding, changing or removing one,
 follow "Scenarios" in `references/specialisations.md`.
 
 **Never take hours from commit dates, commit counts or line counts**, also when the user asks. Say why in one sentence:
@@ -111,15 +112,19 @@ they show when and how the changes were saved, not how much work a firm would ne
 Work a firm would also charge for that left no trace, such as project management, goes in rows marked "not visible in the
 project" (in `Source` and in the reason). The user may drop them.
 
-Confirm in groups of at most 12 related rows. First write the group as a table in your message: item id and name,
-specialisation, mode, range, reason, and what could make it wrong. Every table and question shows the mode in each row.
-Only then ask directly, and repeat in the question each row it covers with its item, mode and range, because a question window can hide the message above it. A question that names only
-ids, sums or the file does not count. The user accepts the group, corrects single rows or gives own numbers. Then run
-`confirm` with exactly the rows of that answer, and in `--by` the role or specialisation of the person who answered (ask
-which it is; never a name). `--by` takes a code without an ending; `--rows` takes the codes as the rows have them:
+Before showing any hours run `check`. On the remark `estimate.mode-ratio` do what `estimate-rules.md` says.
+
+Confirm in groups of at most 12 work items, as "Confirming hours with a person" in `estimate-rules.md` says. First write
+the group as a table in your message, one line per item: item id and name, each specialisation with its mode and range,
+reason, and what could make it wrong. Every table and question shows the mode in each row. Only then ask directly, and
+repeat in the question each row it covers with its item, mode and range, because a question window can hide the message
+above it. A question that names only ids, sums or the file does not count. The user accepts the group, corrects single
+rows or gives own numbers. Then run `confirm` with exactly the rows of that answer (`--items` when whole items were
+accepted), and in `--by` the role or specialisation of the person who answered (ask which it is; never a name). `--by`
+takes a code without an ending; `--rows` takes the codes as the rows have them:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows SPEC-developer+native:WI-001,SPEC-tester+native:WI-001 --by <SPEC-code>
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --items WI-001,WI-003 --by <SPEC-code>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows SPEC-developer+native:WI-002 --by <SPEC-code> --hours "<low / likely / high>"
 ```
 

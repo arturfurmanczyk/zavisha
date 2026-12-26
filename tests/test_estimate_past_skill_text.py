@@ -52,7 +52,7 @@ CARD = _HELPERS.PLUGIN / "evals" / "past-work" / "card.md"
     "say why in one sentence",
     '"not visible in the project"',
     "the user may drop them",
-    "at most 12 related rows",
+    "at most 12 work items",
     "as a table in your message",
     "only then ask",
     "repeat in the question each row",
