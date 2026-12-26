@@ -64,3 +64,16 @@ def test_z6_approval_repeats_the_cause(tmp_path):
     results = approve(art, "Ann", "", NOW, tmp_path / "knowledge" / "log.md")
     missing = next(r for r in results if r.check_id == "approval.gate-missing")
     assert "judge timed out after 600s" in missing.message
+
+
+def test_z6_approval_prefers_the_judge_over_a_context_note(tmp_path):
+    art = tmp_path / "knowledge" / "product.md"
+    art.parent.mkdir(parents=True)
+    art.write_text(DRAFT, encoding="utf-8", newline="\n")
+    write_gate_report(tmp_path, art, [CheckResult("b1.version-bump", CheckStatus.PASSED, "new file"),
+                                      CheckResult("b2.context", CheckStatus.UNVERIFIED, "no approved knowledge"),
+                                      CheckResult("b2.judge", CheckStatus.UNVERIFIED, "judge timed out after 600s")],
+                      [], path_mode="full")
+    results = approve(art, "Ann", "", NOW, tmp_path / "knowledge" / "log.md")
+    missing = next(r for r in results if r.check_id == "approval.gate-missing")
+    assert "judge timed out after 600s" in missing.message

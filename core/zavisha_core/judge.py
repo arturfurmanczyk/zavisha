@@ -274,7 +274,7 @@ def get_judge(cfg: WorkshopConfig) -> Judge:
     if reason:
         return UnavailableJudge(reason)
     if cfg.judge == "ollama":
-        return OllamaJudge(OllamaClient(cfg.ollama_host, timeout=cfg.ollama_timeout_s),parse_local_model(cfg.models_local))  # type: ignore[arg-type]
+        return OllamaJudge(OllamaClient(cfg.ollama_host, timeout=cfg.ollama_timeout_s), parse_local_model(cfg.models_local))  # type: ignore[arg-type]
     if cfg.judge == "codex":
         return CodexCliJudge(model=cfg.codex_model)
     return ClaudeCliJudge(cfg.model_tiers["review_final"])

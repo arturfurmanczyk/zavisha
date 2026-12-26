@@ -1,6 +1,7 @@
 """Files created from templates in a project whose content language is Polish get Polish headings and titles;
 an English project (or one without a config) gets the templates as they are."""
-from datetime import date
+import re
+from datetime import date, timedelta
 from pathlib import Path
 
 from zavisha_core.analysis_spec import create_artifact
@@ -39,10 +40,13 @@ def test_init_writes_polish_knowledge_files(tmp_path):
     assert "| Date | Action | File | By | Commit | Note |" in changes["knowledge/log.md"].content
 
 
-def test_init_english_unchanged(tmp_path):
+def test_init_english_unchanged_but_for_the_dates(tmp_path):
     config = {**profile_defaults("ai-native"), "language": "en"}
-    changes = {c.path.as_posix(): c for c in plan_init(tmp_path, config, REPO / "plugins" / "zavisha" / "templates")}
-    template = (REPO / "plugins" / "zavisha" / "templates" / "knowledge" / "domain.md").read_text(encoding="utf-8")
+    templates = REPO / "plugins" / "zavisha" / "templates"
+    changes = {c.path.as_posix(): c for c in plan_init(tmp_path, config, templates, today=NOW)}
+    template = (templates / "knowledge" / "domain.md").read_text(encoding="utf-8")
+    for key, value in (("date", NOW), ("review_by", NOW + timedelta(days=182))):
+        template = re.sub(rf"(?m)^{key}: .*$", f"{key}: {value}", template, count=1)
     assert changes["knowledge/domain.md"].content == template
 
 

@@ -80,6 +80,7 @@
         "local": {"type": ["string", "null"]},
         "codex_model": {"type": "string", "minLength": 1},
         "ollama_host": {"type": "string", "pattern": "^https?://"},
+        "ollama_timeout_s": {"type": "integer", "minimum": 1},
         "sensitive_tasks": {"enum": ["cloud", "local"]},
         "subagents": {"type": "boolean"},
         "tiers": {

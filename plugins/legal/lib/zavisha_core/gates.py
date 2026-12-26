@@ -630,6 +630,12 @@ def _full(scope: _Scope, lang: str, today: date, ctx: _Baseline) -> list[CheckRe
     return results + ctx.deleted(scope)
 
 
+def _out_of_scope(root: Path, path: Path) -> str:
+    if path.suffix == ".md" and root / RECORDS_REL in path.parent.parents and path.name != RECORD_NAME:
+        return f"only {RECORD_NAME} of a change record is checked, this file is a note"
+    return "not under knowledge/, a spec change directory or a change record"
+
+
 def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _Baseline,
                 full_scan_deleted: bool) -> list[CheckResult]:
     results: list[CheckResult] = []
@@ -639,8 +645,7 @@ def _restricted(scope: _Scope, files: list[tuple[Path, bool]], lang: str, ctx: _
         where = scope.classify(path)
         if where is None:
             if explicit:
-                results.append(_result("b1.scope", CheckStatus.ERROR,
-                                       "not under knowledge/, a spec change directory or a change record", str(path)))
+                results.append(_result("b1.scope", CheckStatus.ERROR, _out_of_scope(scope.root, path), str(path)))
             continue
         kind, change = where
         if kind == "change":     # a deleted or moved file counts too: the approval covers the directory
@@ -776,6 +781,21 @@ def _context_text(root: Path, paths: list[Path]) -> tuple[str, list[CheckResult]
     return "\n\n".join(parts), notes
 
 
+def _draft_count(root: Path) -> int:
+    """Knowledge files that would be context once approved."""
+    arts = (parse_artifact(p) for p in (root / "knowledge").rglob("*.md") if p.is_file())
+    return sum(1 for a in arts if isinstance(a, Artifact) and a.meta.get("status") not in (None, "approved"))
+
+
+def language_rule(language: str) -> str:
+    """The judge instruction to write findings in the content language; "" for English or no language."""
+    if not language or language.lower().startswith("en"):
+        return ""
+    name = "Polish" if language == "pl" else f"the language with the code '{language}'"
+    return (f"\n\nWrite every `message` and `location` in {name}. Copy `quote` exactly as it appears, never "
+            "translate it, and keep the JSON keys and the severity values in English.")
+
+
 def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: Judge | None = None,
            instructions: str = "", findings_out: list[Finding] | None = None,
            artifact_bytes: bytes | None = None) -> list[CheckResult]:
@@ -804,8 +824,14 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
     context_text, notes = _context_text(root, paths)
     results += notes
     if not context_text:
-        results.append(_result("b2.context", CheckStatus.UNVERIFIED, "no approved knowledge to judge against"))
-    outcome = (judge or get_judge(cfg)).review(artifact_text, context_text, instructions)
+        message = "no approved knowledge to judge against"
+        drafts = 0 if context else _draft_count(root)
+        if drafts:
+            message += (f": {drafts} draft file(s) under knowledge/ are not used until approved with "
+                        "/zavisha:approve")
+        results.append(_result("b2.context", CheckStatus.UNVERIFIED, message))
+    outcome = (judge or get_judge(cfg)).review(artifact_text, context_text,
+                                                  instructions + language_rule(cfg.language))
     if isinstance(outcome, CheckResult):
         return results + [outcome]
     if findings_out is not None:

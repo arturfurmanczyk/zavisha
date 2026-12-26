@@ -170,7 +170,7 @@ def _gate_state(root: Path, rel: str, outside: bool, raw: bytes) -> tuple[str, s
     if mode == "short" and b2 == "not_run":
         return "passed", "current gate report (short path: B1 only)", 0
     if b2 in NO_B2_VERDICT:
-        message = next((r["message"] for r in rows if isinstance(r, dict)
+        message = next((r["message"] for r in reversed(rows) if isinstance(r, dict)
                         and str(r.get("check_id", "")).startswith("b2.") and r.get("status") == "unverified"
                         and isinstance(r.get("message"), str) and r["message"]), "")
         cause = f": {message[:200]}" if message else ""
