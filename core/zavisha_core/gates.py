@@ -776,6 +776,15 @@ def _context_text(root: Path, paths: list[Path]) -> tuple[str, list[CheckResult]
     return "\n\n".join(parts), notes
 
 
+def language_rule(language: str) -> str:
+    """The judge instruction to write findings in the content language; "" for English or no language."""
+    if not language or language.lower().startswith("en"):
+        return ""
+    name = "Polish" if language == "pl" else f"the language with the code '{language}'"
+    return (f"\n\nWrite every `message` and `location` in {name}. Copy `quote` exactly as it appears, never "
+            "translate it, and keep the JSON keys and the severity values in English.")
+
+
 def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: Judge | None = None,
            instructions: str = "", findings_out: list[Finding] | None = None,
            artifact_bytes: bytes | None = None) -> list[CheckResult]:
@@ -805,7 +814,8 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
     results += notes
     if not context_text:
         results.append(_result("b2.context", CheckStatus.UNVERIFIED, "no approved knowledge to judge against"))
-    outcome = (judge or get_judge(cfg)).review(artifact_text, context_text, instructions)
+    outcome = (judge or get_judge(cfg)).review(artifact_text, context_text,
+                                                  instructions + language_rule(cfg.language))
     if isinstance(outcome, CheckResult):
         return results + [outcome]
     if findings_out is not None:
