@@ -80,12 +80,13 @@ list and say so in the summary.
 ## A later change
 
 The user may add or remove a specialisation, or move work from one to another, at any time before the round is frozen.
-Only the affected rows become `proposed` again. Use these commands, each with all its options:
+Only the affected rows become `proposed` again. A specialisation that is new to the estimate also needs its mode in
+every scenario: `scenario set --name <scenario> --mode SPEC-x=<mode>`. Use these commands, each with all its options:
 
 ```
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort set --slug <slug> --item WI-001 --role SPEC-tester --proposed "<low / likely / high>" --reason "<what the range depends on>"
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort set --slug <slug> --item WI-001 --role SPEC-tester+native --proposed "<low / likely / high>" --reason "<what the range depends on>"
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort replace --slug <slug> --items WI-001,WI-002 --from SPEC-developer+ai --to SPEC-architect+ai
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort remove --slug <slug> --items WI-001,WI-002 --role SPEC-designer
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort remove --slug <slug> --items WI-001,WI-002 --role SPEC-designer+ai
 ```
 
 ## Scenarios
@@ -104,10 +105,14 @@ sentence that two more scenarios can be compared; do not ask.
 - To stop using a specialisation on an item, remove its row in every mode.
 - Other costs belong to all scenarios or to named ones (`scenario cost`). AI tools (subscriptions, use of models) are
   such a cost in the scenarios that use AI: ask once; without a price from the user or a source write `no data`.
+- A cost named for every scenario that exists becomes a cost of all, also of one added later. So after a scenario is
+  added, run `scenario cost` again for every cost that does not belong to it, AI tools first.
 - Removing a scenario removes its own costs; say which first (`scenario remove` with `--preview`).
 - The main scenario is what the estimate says wherever one number is needed. `scenario main` changes it, in an effort
   estimate only before approval.
-- A scenario with missing rows is incomplete: approval is refused and exports are drafts.
+- A scenario with missing rows is incomplete: approval is refused and exports are drafts. `scenario list` shows the
+  hours of each scenario and its missing rows. It compares items that have a row in at least one mode, so first
+  propose the hours of a new item in one mode.
 
 The commands, each with all its options (a mode is `without-ai`, `ai` or `native`; `--names` takes scenario names
 separated by commas, or `all`):
@@ -124,5 +129,5 @@ Leave out `--preview` to make the change, and `--remove-confirmed` unless the us
 
 ## What is never automatic
 
-Only specialisations and their modes are chosen automatically, in every mode. Hours are never confirmed automatically: they wait for a
+Only specialisations and their modes are chosen automatically. Hours are never confirmed automatically: they wait for a
 person's answer. Zavisha never fills in, proposes or looks up a rate.

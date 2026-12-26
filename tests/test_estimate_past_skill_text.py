@@ -131,6 +131,20 @@ def test_ac68_skill_states_modes_and_scenarios(words: str) -> None:
     assert words in _HELPERS._flat(SKILL)
 
 
+# AC-68
+def test_ac68_the_old_setting_is_gone_and_the_new_rules_are_hard_rules() -> None:
+    text = _HELPERS._flat(SKILL)
+    assert "second estimate" not in text and "a firm working without ai" not in text
+    hard = text.split("## hard rules", 1)[1]
+    for words in ("never derive the hours of one mode from another", "never use hours of one mode for another",
+                  "a saving thanks to ai", "never remove confirmed rows"):
+        assert words in hard, words
+    for words in ("say which modes nobody confirmed", "says which codes use the general rate", "it may be empty",
+                  "take the hours of every scenario and its missing rows from `scenario list`",
+                  "so that a scenario without ai does not carry it"):
+        assert words in text, words
+
+
 # AC-69
 @pytest.mark.parametrize("words", [
     "at most 15 commits per folder",

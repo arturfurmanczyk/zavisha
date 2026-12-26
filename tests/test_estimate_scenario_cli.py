@@ -145,6 +145,11 @@ def test_ac_60_each_scenario_command_runs_and_its_result_is_listed(project):
     assert "ai (main): SPEC-developer ai, SPEC-architect ai; missing rows: none" in project.run(
         "scenario", "list", "--slug", "demo")
 
+    # the hours of a complete scenario are its own, not those of the main one
+    listed = project.run("scenario", "list", "--slug", "demo")
+    assert "missing rows: none; hours 6 / 12 / 18 h" in listed  # ai: 4 / 8 / 12 and 2 / 4 / 6
+    assert listed.count("; hours ") == 2 and "business time" not in listed
+
     # --preview: the removal is described and nothing is written
     before = project.file("estimate-r1.md").read_bytes()
     preview = project.run("scenario", "remove", "--slug", "demo", "--name", "main", "--preview")

@@ -68,6 +68,8 @@ everything. Accepting in advance never covers hours: those are confirmed only af
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" new --basis past-work --slug <slug> --estimated "<what was built>" --currency <CUR> --covered "<covered>" --last-commit <head> --way-of-working "<anything else worth knowing about the team>"
 ```
 
+`--way-of-working` holds only what the user or a source said about the team; it may be empty.
+
 With the Edit tool fill `work-items` (`ID | Work item | Kind | Release | Covers | Source`): `Release` is `first`,
 `Covers` is `done`, and no item has the kind `maintenance`. Fill one `coverage` row for each of the ten kinds: `build`,
 `integration`, `data-migration`, `testing`, `security`, `deployment`, `training`, `business-time`, `management`,
@@ -139,12 +141,18 @@ the scenarios that use AI:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario cost --slug <slug> --cost COST-001 --names "<name>,<name>"
 ```
 
+After a scenario is added later, run it again for this cost, so that a scenario without AI does not carry it.
+
 ## 7. Totals, check, Excel
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" totals --slug <slug>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" check --slug <slug>
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario list --slug <slug>
 ```
+
+`totals` counts the main scenario. Take the hours of every scenario and its missing rows from `scenario list`; never add
+them up yourself.
 
 Show the check output unchanged. Fix every `failed` and run both again. Rows still `proposed` stay `unverified`; never
 confirm them to clear the check.
@@ -211,7 +219,8 @@ The rule of step 2 for "more not shown" holds here too. `--since-commit` cannot 
 - New work becomes new items. Project-wide work, such as testing or management, gets items for the added part only.
 - For an item that has hours and that later commits touched, show it and let the user choose: leave it, add an item for
   the extension, propose its hours again, or drop it because it was removed or replaced.
-- New items need a row in the mode of every scenario; `scenario list` shows what is missing:
+- New items need a row in the mode of every scenario. Propose their hours in one mode first; then `scenario list` shows
+  what is missing in the others:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario list --slug <slug>

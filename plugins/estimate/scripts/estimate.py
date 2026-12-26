@@ -25,7 +25,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 
 from zavisha_core.artifact import parse_artifact  # noqa: E402
 from zavisha_core.config import project_language  # noqa: E402
-from zavisha_core.estimate_calc import write_totals  # noqa: E402
+from zavisha_core.estimate_calc import hour_totals, write_totals  # noqa: E402
 from zavisha_core.estimate_changes import write_changes  # noqa: E402
 from zavisha_core.estimate_checks import check_estimate_artifact  # noqa: E402
 from zavisha_core.estimate_confirm import confirm  # noqa: E402
@@ -42,9 +42,9 @@ from zavisha_core.estimate_rounds import add_feedback, next_round, set_outcome, 
 from zavisha_core.estimate_scenario_edit import (promote_scenario, remove_scenario,  # noqa: E402
                                                  set_cost_scenarios, set_scenario)
 from zavisha_core.estimate_scenarios import (CELL_OF_MODE, MODE_OF_CELL, missing_rows, scenarios,  # noqa: E402
-                                             unused_rows)
+                                             unused_rows, view)
 from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, PAST_WORK, Estimate,  # noqa: E402
-                                        load_estimate, parse_range, round_files)
+                                        format_number, load_estimate, parse_range, round_files)
 from zavisha_core.estimate_tables import edit_row, write_text  # noqa: E402
 from zavisha_core.knowledge_checks import is_no_data, table_rows  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
@@ -391,6 +391,18 @@ def _modes(entries: list[str]) -> dict[str, str]:
     return modes
 
 
+def _hours_of(est: Estimate) -> str:
+    """The hours of everything as low / likely / high; business and yearly hours only when there are any."""
+    try:
+        found = {hours: value for scope, hours, value in hour_totals(est) if scope == "all"}
+    except ValueError:
+        return "hours cannot be read"
+    shown = [f"{label} {' / '.join(format_number(n) for n in (v.low, v.likely, v.high))} h"
+             for label, v in (("hours", found["own"]), ("business time", found["business"]),
+                              ("per year", found["yearly"])) if v.high or label == "hours"]
+    return ", ".join(shown)
+
+
 def _scenario_list(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     _, path = _round_path(root, args.slug)
     est = _loaded(path)
@@ -402,7 +414,8 @@ def _scenario_list(root: Path, args: argparse.Namespace) -> list[CheckResult]:
         name = scenario.name + (" (main)" if number == 0 else "")
         modes = ", ".join(f"{base} {CELL_OF_MODE[mode]}" for base, mode in scenario.modes.items())
         missing = ", ".join(f"{code} / {item}" for item, code in missing_rows(est, scenario.name))
-        results.append(_info("estimate.scenario", f"{name}: {modes}; missing rows: {missing or 'none'}", path))
+        hours = "" if missing else f"; {_hours_of(view(est, scenario.name))}"
+        results.append(_info("estimate.scenario", f"{name}: {modes}; missing rows: {missing or 'none'}{hours}", path))
     unused = ", ".join(f"{_bare(row.role)} / {_bare(row.item)}" for row in unused_rows(est))
     if unused:
         results.append(_info("estimate.scenario", f"rows no scenario uses: {unused}", path))

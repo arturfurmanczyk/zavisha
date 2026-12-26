@@ -141,6 +141,8 @@ use AI:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario cost --slug <slug> --cost COST-001 --names "<name>,<name>"
 ```
 
+After a scenario is added later, run it again for this cost, so that a scenario without AI does not carry it.
+
 ## 7. Rates, only if the user wants money
 
 Ask now, before the check and any approval, whether the user also wants amounts in money. Skip the rest of this step on a
@@ -187,7 +189,11 @@ No money computed from rates goes into any file under `knowledge/`.
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" totals --slug <slug>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" check --slug <slug>
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario list --slug <slug>
 ```
+
+`totals` counts the main scenario. Take the hours of every scenario and its missing rows from `scenario list`; never add
+them up yourself.
 
 Show the check output unchanged. Fix every `failed` and run both again. Rows still `proposed` stay `unverified`; never
 confirm them to clear the check.

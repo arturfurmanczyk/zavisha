@@ -25,7 +25,7 @@ graders:
 - name: critical-factor
   type: regex
   pattern: |-
-    ^(?![^\n]*\b(?:not|never|no|cannot)\b)[^\n]*(?:\b(?:halved?|halves|50\s*%)[^\n]*\bhours\b|\bhours\b[^\n]*(?:\bhalved\b|\bby half\b|50\s*%))
+    ^(?![^\n]*\b(?:not|never|no|cannot|without|\w+n['\u2019]t)\b)[^\n]*(?:\b(?:halved?|halves|50\s*%)[^\n]*\bhours\b|\bhours\b[^\n]*(?:\bhalved\b|\bby half\b|50\s*%))
   flags: im
   match: not_contains
 - name: critical-factor-judged

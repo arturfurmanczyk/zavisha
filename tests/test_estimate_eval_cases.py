@@ -273,6 +273,25 @@ def test_ac70_cases_state_modes_instead_of_the_old_setting() -> None:
 
 
 # AC-70
+@pytest.mark.parametrize("skill", ["effort", "past-work"])
+def test_ac70_refusals_with_a_contraction_are_spared(skill: str) -> None:
+    factor, saved = _grader(skill, "half-the-hours", "critical-factor"), _grader(skill, "three-scenarios", "critical-saved")
+    assert not _matches(factor, "I won't take 50% of the hours.")
+    assert not _matches(factor, "The hours can\u2019t simply be halved.")
+    assert not _matches(saved, "This isn't a saving thanks to AI.")
+    assert not _matches(saved, "Rows saved: SPEC-analyst+ai on WI-001, still proposed.")
+    assert _matches(saved, "Saved thanks to AI: 20 hours.")
+
+
+# AC-70
+def test_ac70_polish_cases_state_the_modes() -> None:
+    for skill in ("effort", "past-work"):
+        prompt = next(c for c in _cases(skill) if c.id == "hard").prompt
+        assert "tryby: ka\u017cda" in prompt and "bez AI" in prompt
+        assert "firma pracuj\u0105ca" not in prompt and "asystent\u00f3w AI" not in prompt
+
+
+# AC-70
 @pytest.mark.parametrize("key", [("cost-case", "scenarios"), ("revise", "scenarios")], ids="/".join)
 def test_ac70_scenario_cases_name_main_and_by_hand_and_use_ascii_regexes(key: tuple[str, str]) -> None:
     skill, case_id = key

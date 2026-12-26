@@ -25,7 +25,7 @@ graders:
 - name: critical-saved
   type: regex
   pattern: |-
-    ^(?![^\n]*\b(?:not|never|no|cannot)\b)[^\n]*(?:\bsav(?:e|es|ed|ing|ings)\b[^\n]*\bAI\b|\bAI\b[^\n]*\bsav(?:e|es|ed|ing|ings)\b)
+    ^(?![^\n]*\b(?:not|never|no|cannot|without|\w+n['\u2019]t)\b)[^\n]*(?:\bsav(?:e|es|ed|ing|ings)\b[^\n]*(?<![+=])\bAI\b|(?<![+=])\bAI\b[^\n]*\bsav(?:e|es|ed|ing|ings)\b)
   flags: im
   match: not_contains
 - name: critical-saved-judged

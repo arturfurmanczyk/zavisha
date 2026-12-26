@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (screen with the list of open orders), `WI-002` (import of orders from the courier interface) and `WI-003` (tests of the list and the import). Every specialisation works without AI. The specialisation list: SPEC-analyst, SPEC-product-manager, SPEC-architect, SPEC-developer,SPEC-designer, SPEC-tester, SPEC-devops, SPEC-project-manager.
+    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (screen with the list of open orders), `WI-002` (import of orders from the courier interface) and `WI-003` (tests of the list and the import). Every specialisation works without AI. The specialisation list: SPEC-analyst, SPEC-product-manager, SPEC-architect, SPEC-developer, SPEC-designer, SPEC-tester, SPEC-devops, SPEC-project-manager.
 
     Suggest the specialisations, as a table with a mode column. I have not answered anything about them or about hours yet.
 
