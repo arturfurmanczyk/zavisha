@@ -16,6 +16,7 @@ from .estimate_digest import check_frozen
 from .estimate_leaks import check_no_rates
 from .estimate_people import is_hour_code, is_known
 from .estimate_rounds import changed_requirements
+from .estimate_scenarios import missing_rows, scenarios, structure_problems, unused_rows, view
 from .estimate_spec import (BASIS_VALUES, COST_KINDS, DONE, ESTIMATE_ARTIFACTS, KINDS, OUTCOMES, RELEASES,
                             ROUND_SECTIONS, WHOLE_SCOPE, WHOLE_SCOPE_KINDS, ChangeRow, Estimate, Range, format_number,
                             load_estimate, newest_round, parse_number, parse_range, round_of)
@@ -123,6 +124,20 @@ def _check_range(est: Estimate, root: Path) -> list[CheckResult]:
     for entry in est.feedback:
         listed(entry.line, f"{entry.id}: Outcome", entry.outcome, OUTCOMES)
     return _verdict(check_id, found, "every range, cost and listed value is valid", est)
+
+
+# --- scenarios ---------------------------------------------------------------------------------------
+
+def _check_scenarios(est: Estimate, root: Path) -> list[CheckResult]:
+    check_id = "estimate.scenarios"
+    if not est.scenario_rows and not any(cost.scenarios for cost in est.costs):
+        return []
+    found = [_fail(check_id, est, message, line) for line, message in structure_problems(est, root)]
+    found += [_fail(check_id, est, f"scenario '{scenario.name}' is incomplete: no row for {code} / {item}")
+              for scenario in scenarios(est) for item, code in missing_rows(est, scenario.name)]
+    found += [_fail(check_id, est, f"{_bare(row.role)} / {_bare(row.item)}: no scenario uses this row", row.line)
+              for row in unused_rows(est)]
+    return _verdict(check_id, found, "every scenario has its rows", est)
 
 
 # --- reason, source ----------------------------------------------------------------------------------
@@ -286,8 +301,9 @@ def _check_coverage(est: Estimate, root: Path) -> list[CheckResult]:
 def _check_item_size(est: Estimate, root: Path) -> list[CheckResult]:
     check_id = "estimate.item-size"
     found = []
+    effort = view(est).effort  # the main scenario: the others price the same work again
     for item in est.items:
-        ranges = [r.hours() for r in est.effort if _bare(r.item) == _bare(item.id)]
+        ranges = [r.hours() for r in effort if _bare(r.item) == _bare(item.id)]
         likely = sum((r.likely for r in ranges if r is not None), Decimal(0))
         if likely > MAX_ITEM_HOURS:
             found.append(CheckResult(check_id, CheckStatus.UNVERIFIED,
@@ -397,6 +413,7 @@ def _check_changes(est: Estimate, root: Path) -> list[CheckResult]:
 
 ESTIMATE_CHECKS: tuple[Callable[[Estimate, Path], list[CheckResult]], ...] = (
     _check_range,
+    _check_scenarios,
     _check_reason,
     _check_source,
     _check_confirmed,

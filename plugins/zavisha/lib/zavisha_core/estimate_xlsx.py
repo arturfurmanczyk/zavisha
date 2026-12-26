@@ -12,7 +12,7 @@ from .estimate_money import Amount, cost_names, labour, other_costs, round_chang
 from .estimate_paths import is_estimate_path
 from .estimate_people import code_names, specialisations, split_code
 from .estimate_rates import RateSet, rate_of
-from .estimate_scenarios import scenarios, view
+from .estimate_scenarios import SCENARIO_ITEM, scenarios, view
 from .estimate_spec import COST_KINDS, KINDS, RELEASES, Estimate, Range, parse_number
 from .i18n import text
 
@@ -347,7 +347,12 @@ def _changes_sheet(ws, est: Estimate, rates: RateSet | None, previous: tuple[Est
     causes = {(_bare(c.change), _bare(c.item)): c.cause for c in est.changes}
     row = 1
     for row, change in enumerate(compute_changes(old, est), start=2):
-        item = t(change.item) if change.change == TOTAL else change.item
+        if change.change == TOTAL:
+            item = t(change.item)
+        elif change.item.startswith(SCENARIO_ITEM):
+            item = f"{term('scenario')} {change.item.removeprefix(SCENARIO_ITEM)}"
+        else:
+            item = change.item
         difference = t.no_data if change.difference == "no data" else change.difference
         unit = term("unit_hours" if change.unit == "h" else "unit_price")
         cause = causes.get((change.change, change.item), "")

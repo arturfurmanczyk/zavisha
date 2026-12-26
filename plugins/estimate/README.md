@@ -57,7 +57,7 @@ An estimate can compare up to three scenarios, each with a mode for every specia
 
 - A scenario has a short name and one mode for each specialisation in use. Manage them with `estimate.py scenario list`, `set`, `remove`, `main` and `cost`. A cost belongs to all scenarios or to named ones; a cost of one scenario is removed with it, after Zavisha says so.
 - The list of works and the hours of one mode are shared: scenarios that give a specialisation the same mode use the same rows. Adding a scenario asks for confirmation only of the rows in modes that are new to the estimate. Changing a mode never carries hours over: the rows of the new mode are proposed again and confirmed.
-- A scenario with a missing row is incomplete. The comparison then shows "incomplete" instead of a total. Approval does not yet look at the rows of the other scenarios, so an incomplete one does not stop an approval; the totals and the cost case use `main` only.
+- A scenario with a missing row is incomplete. The comparison then shows "incomplete" instead of a total. The check names the missing rows, approval is refused and exports are drafts until every scenario is complete. The totals and the cost case use `main` only.
 - Rates: a general rate for each specialisation and an own rate for each mode. An empty own rate means the general one, and the output says which modes use the general rate.
 - With two or three scenarios the Excel file has a comparison sheet: hours per specialisation, other costs and totals (low, likely, high) side by side, with the modes named. Zavisha shows no figure of savings and never derives the hours of one mode from another; the reader draws the conclusion.
 

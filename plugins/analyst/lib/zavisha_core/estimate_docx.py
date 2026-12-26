@@ -8,12 +8,13 @@ import re
 from typing import TYPE_CHECKING
 
 from .artifact import Artifact
-from .estimate_cost_case import PLACEHOLDERS
+from .estimate_cost_case import PLACEHOLDERS, estimate_root
 from .estimate_docx_words import (CODE_FONT, TEMPLATE_INSTRUCTIONS, in_content_language, translate_words,
                                   with_open_questions)
 from .estimate_leaks import _CENT, _ONE, _money, _patterns, _prepare, _prices, _rounded
 from .estimate_money import amount_text, cost_names, options, round_change, shown_missing
 from .estimate_paths import round_of
+from .estimate_people import code_names, split_code
 from .estimate_rates import RateSet
 from .estimate_spec import Estimate
 from .i18n import text, with_translations
@@ -103,7 +104,11 @@ def _amounts(est: Estimate, rates: RateSet | None, previous: tuple[Estimate, Rat
         values |= {f"money.change.{part}": amount
                    for part, amount in round_change(old, old_rates, est, rates).items()}
     # A name goes into Markdown: without the escapes a `|` in it would add a cell to a table.
-    names = {key: _MARKDOWN_RE.sub(r"\\\g<0>", name) for key, name in cost_names(*estimates).items()}
+    found_names = cost_names(*estimates)
+    if est.scenario_rows or any(split_code(_bare(row.role))[1] for row in est.effort):
+        codes = {_bare(row.role) for row in est.effort}
+        found_names = {**code_names(codes, estimate_root(est), lang, scenarios=True), **found_names}
+    names = {key: _MARKDOWN_RE.sub(r"\\\g<0>", name) for key, name in found_names.items()}
     for name, amount in values.items():
         difference = name.startswith("money.change.")
         found[name] = amount_text(amount, currency, lang, *words, names=names, difference=difference)

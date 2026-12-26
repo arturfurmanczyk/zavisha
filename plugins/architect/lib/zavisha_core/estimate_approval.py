@@ -141,7 +141,7 @@ def _estimate_outcomes(art: Artifact, root: Path) -> list[object]:
         est = _guarded(art, load_estimate, art.path)
         outcomes = [est] if isinstance(est, CheckResult) else [
             _guarded(art, check, est, root)
-            for check in (checks._check_confirmed, checks._check_range, checks._check_totals)]
+            for check in (checks._check_confirmed, checks._check_range, checks._check_scenarios, checks._check_totals)]
         if not isinstance(est, CheckResult) and est.past_work:
             outcomes.append(CheckResult(APPROVAL_ID, CheckStatus.FAILED, PRIVATE_CALCULATION, str(art.path)))
     else:

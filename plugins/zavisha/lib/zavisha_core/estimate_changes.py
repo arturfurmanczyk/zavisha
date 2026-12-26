@@ -7,7 +7,8 @@ from pathlib import Path
 from .artifact import parse_artifact
 from .estimate_calc import hour_totals
 from .estimate_digest import is_frozen
-from .estimate_scenarios import view
+from .estimate_people import split_code
+from .estimate_scenarios import MAIN_NAME, SCENARIO_ITEM, scenarios, view
 from .estimate_spec import (ChangeRow, Cost, Estimate, Range, WorkItem, format_number, load_estimate, round_files,
                             round_of)
 from .estimate_tables import replace_rows, write_text
@@ -114,10 +115,54 @@ def _one_off_hours(est: Estimate) -> dict[str, Range]:
     return found
 
 
+def _used_modes(est: Estimate) -> dict[str, str]:
+    """base code -> the one mode its rows use; a base with several modes has none."""
+    found: dict[str, set[str]] = {}
+    for row in est.effort:
+        code = _bare(row.role)
+        if code.startswith("SPEC-"):
+            base, mode = split_code(code)
+            found.setdefault(base, set()).add(mode)
+    return {base: next(iter(modes)) for base, modes in found.items() if len(modes) == 1}
+
+
+def _by_scenario(est: Estimate) -> dict[str, tuple[dict[str, str], Estimate]]:
+    """name -> (modes, view) in the order of the file; without scenario rows all of it is the main scenario."""
+    if not est.scenario_rows:
+        return {MAIN_NAME: (_used_modes(est), est)}
+    return {s.name: (s.modes, view(est, s.name)) for s in scenarios(est)}
+
+
+def _scenario_changes(old: Estimate, new: Estimate) -> list[ChangeRow]:
+    if not old.scenario_rows and not new.scenario_rows:
+        return []
+    before, after = _by_scenario(old), _by_scenario(new)
+    named = {_bare(cost.id) for cost in [*old.costs, *new.costs] if cost.scenarios}
+
+    def own_costs(est: Estimate) -> dict[str, tuple]:
+        return {key: _cost_fields(cost) for key, cost in _by_id(est.costs).items() if key in named}
+
+    rows: list[ChangeRow] = []
+    for name in [*after, *(name for name in before if name not in after)]:
+        if name not in before:
+            change = "added"
+        elif name not in after:
+            change = "removed"
+        elif before[name][0] != after[name][0] or own_costs(before[name][1]) != own_costs(after[name][1]):
+            change = "changed"
+        else:
+            continue
+        was = _one_off_hours(before[name][1])["all"] if name in before else _ZERO
+        now = _one_off_hours(after[name][1])["all"] if name in after else _ZERO
+        rows.append(ChangeRow(change, f"{SCENARIO_ITEM}{name}", _difference(was, now), "h", "", 0))
+    return rows
+
+
 def compute_changes(old: Estimate, new: Estimate) -> list[ChangeRow]:
-    """Items, then costs, then the two totals; causes are empty. Raises ValueError when hours cannot be read."""
+    """Items, costs, scenarios, then the two totals; causes are empty. Raises ValueError when hours cannot be read."""
+    scenario_rows = _scenario_changes(old, new)
     old, new = view(old), view(new)
-    rows = _item_changes(old, new) + _cost_changes(old, new)
+    rows = _item_changes(old, new) + _cost_changes(old, new) + scenario_rows
     was, now = _one_off_hours(old), _one_off_hours(new)
     rows += [ChangeRow(TOTAL, scope, _difference(was[scope], now[scope]), "h", "", 0) for scope in _TOTAL_SCOPES]
     return rows

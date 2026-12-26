@@ -101,6 +101,21 @@ def test_modes_line_and_drivers_name_only_the_main_scenario(tmp_path):
 
 
 # AC-63
+def test_a_later_cost_of_another_scenario_adds_no_column(tmp_path):
+    path = _estimate(tmp_path, "demo", (AI, NATIVE), (MAIN_AI, FAST_NATIVE))
+    old = "| ID | Cost | Kind | Release | Low | Likely | High | Source |\n|---|---|---|---|---|---|---|---|\n"
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    row = "| COST-001 | Agents | one-off | later | 1 | 2 | 3 | S-001 | {} |\n"
+    new = "| ID | Cost | Kind | Release | Low | Likely | High | Source | Scenarios |\n|---|---|---|---|---|---|---|---|---|\n"
+    header = {}
+    for name in ("fast", "main"):
+        _write(path, text.replace(old, new + row.format(name)))
+        header[name] = computed_sections(load_estimate(path), "en")["cost-options"].splitlines()[0]
+    assert header["main"].count("|") == header["fast"].count("|") + 1
+
+
+# AC-63
 def test_modes_line_names_an_own_specialisation_from_the_project_config(tmp_path):
     _write(tmp_path / ".zavisha" / "config.yml", OWN_SPEC)
     est = load_estimate(_estimate(tmp_path, "demo", (HAND_LAB,), (MAIN_LAB,)))

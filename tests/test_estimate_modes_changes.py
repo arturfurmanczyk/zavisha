@@ -115,6 +115,25 @@ def test_promoted_main_scenario_changes_items_and_has_a_row(tmp_path):
 
 
 # AC-64
+def test_a_scenario_stands_after_the_costs(tmp_path):
+    old = _round(tmp_path, 1, (MAIN,), costs=(_cost(20),))
+    new = _round(tmp_path, 2, (MAIN, FAST), costs=(_cost(25),))
+    assert [row[1] for row in _rows(old, new)] == ["COST-001", "scenario:fast", "first", "all"]
+
+
+# AC-64
+def test_a_scenario_counts_the_hours_of_later_releases_too(tmp_path):
+    later = (HAND.replace("WI-001", "WI-002"), AI.replace("WI-001", "WI-002"))
+    paths = [_round(tmp_path, number, rows, effort=(HAND, AI, *later))
+             for number, rows in ((1, (MAIN,)), (2, (MAIN, FAST)))]
+    for path in paths:
+        text = path.read_bytes().decode("utf-8")
+        path.write_bytes(text.replace(ITEM, f"{ITEM}\n{ITEM.replace('WI-001', 'WI-002').replace('first', 'later')}")
+                         .encode("utf-8"))
+    assert _rows(*paths)[0] == ("added", "scenario:fast", "+4 / +8 / +12", "h")
+
+
+# AC-64
 def test_new_order_alone_gives_no_scenario_row(tmp_path):
     old = _round(tmp_path, 1, (MAIN, FAST))
     new = _round(tmp_path, 2, (FAST, MAIN))

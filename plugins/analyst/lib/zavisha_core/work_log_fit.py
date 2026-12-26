@@ -6,6 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from .estimate_paths import round_files
+from .estimate_scenarios import missing_rows, scenarios, view
 from .estimate_spec import Effort, Range, _bare, load_estimate, parse_number
 from .results import CheckResult, CheckStatus
 
@@ -60,9 +61,13 @@ def from_estimate(root: Path, slug: str, items: list[str] | None) -> list[Planne
     if not rounds:
         return _failed("there is no estimate with this name", str(folder))
     path = rounds[max(rounds)]
-    estimate = load_estimate(path)
-    if isinstance(estimate, CheckResult):
-        return estimate
+    loaded = load_estimate(path)
+    if isinstance(loaded, CheckResult):
+        return loaded
+    estimate = view(loaded)
+    # the main scenario is the first one of the file; without scenarios nothing is missing
+    main = scenarios(loaded)[0].name if loaded.scenario_rows else None
+    missing = {item for item, _code in missing_rows(loaded, main)}
 
     known = {_bare(item.id): item for item in estimate.items}
     if items is None:
@@ -79,6 +84,8 @@ def from_estimate(root: Path, slug: str, items: list[str] | None) -> list[Planne
 
     works = []
     for code in chosen:
+        if code in missing:
+            return _failed(f"{code}: a row of the main scenario is missing", f"{path}:{known[code].line}")
         rows = [row for row in estimate.effort if _bare(row.item) == code]
         hours = _sum(rows)
         if hours is None:

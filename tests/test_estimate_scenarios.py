@@ -112,11 +112,13 @@ def test_ac_57_changes_compare_one_scenario(tmp_path):
 
 
 # AC-57
-def test_ac_57_changes_of_another_scenario_are_not_listed(tmp_path):
+def test_ac_57_changes_of_another_scenario_stay_out_of_items_costs_and_totals(tmp_path):
     old = _load(tmp_path)
     new = _load(tmp_path, 2, effort=(NATIVE, BY_HAND.replace("10 / 20 / 30", "40 / 50 / 60"), SHARED, ROLE),
                 costs=(*COSTS[:2], COSTS[2].replace("7 | 7 | 7", "9 | 9 | 9")))
-    assert compute_changes(old, new) == compute_changes(old, old)
+    changes = compute_changes(old, new)
+    assert [row.item for row in changes if row.change != "total"] == ["scenario:by hand"]  # its own row only
+    assert [row for row in changes if row.change == "total"] == compute_changes(old, old)
     listed = {row.item for row in compute_changes(view(old, "by hand"), view(new, "by hand"))}
     assert {"WI-001", "COST-003"} <= {item.split()[0] for item in listed}
 
