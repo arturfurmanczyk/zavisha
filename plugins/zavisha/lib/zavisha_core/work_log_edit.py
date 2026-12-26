@@ -33,6 +33,8 @@ _POOL_ID = "work-log.pool"
 
 MAX_ENTRIES = 12
 _MAX_WORK = 200
+MARKET_SET = ("this set holds rates taken from the market, which are not the prices agreed with the client; name "
+              "another set, or confirm that it is meant for the client")
 _CLOSED = "this period is closed; add a correction to the next period"
 _WL_RE = re.compile(r"WL-([0-9]+)")
 _HASH_RE = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
@@ -357,7 +359,9 @@ def remove_entry(root: Path, period: str, entry_id: str) -> list[CheckResult]:
 def _rate_problem(root: Path, log: WorkLog, values: dict[str, str], client_confirmed: bool) -> CheckResult | None:
     """Why the log cannot have the rate set it would get; None when it can, and then `values` also has the cells that
     follow from it. No message repeats the given name: it may be a rate typed in the wrong place."""
-    from .estimate_rates import load_rates  # late: it imports the gates
+    from .estimate_market import load_market  # late: they import the gates
+    from .estimate_market_accept import taken_into
+    from .estimate_rates import load_rates
 
     if values.get("Amounts in report") == "no":
         if "Rate set" in values or client_confirmed:
@@ -381,8 +385,14 @@ def _rate_problem(root: Path, log: WorkLog, values: dict[str, str], client_confi
         return None
     kept = log.settings.client_confirmed and name == log.settings.rate_set
     # A set that is named again is asked about again.
-    if not (client_confirmed or (kept and "Rate set" not in values)) and named_by_estimate(root, name):
-        return _refused(NAMED_SET, log.path)
+    if client_confirmed or not kept or "Rate set" in values:
+        market = load_market(root)
+        if isinstance(market, CheckResult):  # nobody can tell whether the set holds market rates
+            return market
+        reasons = [MARKET_SET] if taken_into(market, name) else []
+        reasons += [NAMED_SET] if not client_confirmed and named_by_estimate(root, name) else []
+        if reasons and not client_confirmed:
+            return _refused("; ".join(reasons), log.path)
     values["Client rates confirmed"] = "yes" if client_confirmed or kept else ""
     return None
 
