@@ -12,11 +12,19 @@ Worked hours and the report for an invoice. `/estimate:hours` records the hours 
 - `/estimate:work-report` lists the entries without hours and the work that has no entry, then writes the draft: a summary, the work by date, description, specialisation and hours, totals per specialisation, and the pool (agreed, used, hours above it). It shows hours only, or amounts too for a rate set meant for the client; a rate set that an internal estimate already uses needs your explicit yes.
 - The work log `knowledge/work-log/<period>.md`, with entries `WL-NNN` and totals written by the script, and the script `plugins/estimate/scripts/work_log.py`. It holds no rate, no amount and no personal name.
 - Closing through `/zavisha:approve`: you close a period with a click, under the same digest as an estimate; closing is refused while an entry has no hours. A closed period is never edited; a correction is an entry of the current period that names the `WL-` entry it corrects. The Word and Excel report files for sending are made after closing, in a folder under `exports/estimates/`.
+- Modes per specialisation: an hour row or a rate key may carry a mode, `SPEC-developer` without AI, `SPEC-developer+ai` with AI's help and `SPEC-developer+native` AI-Native. Every specialisation can have one, the built-in ones and the project's own. `effort` and `past-work` ask the mode in the same question as the specialisations, with a suggested default that you can change.
+- Scenarios of one estimate: up to three, managed by `scenario list|set|remove|main|cost`. A scenario names the mode of each specialisation; the first one, called `main`, is the one that the totals, the cost case and the comparison of rounds use. Scenarios share the list of works and the hours of the same mode, and a cost belongs to all scenarios or to named ones.
+- Rates for each mode: a general rate for a specialisation and an own rate for a mode; an empty own rate means the general one.
+- A comparison sheet in the Excel file: with two or three scenarios, hours, other costs and totals (low, likely, high) side by side with the modes named. It shows no figure of savings.
 
 ### Changed
 
 - The rate check covers the work log and the amounts computed from it; descriptions are written without amounts of money.
 - Closing records whether the report has amounts and the name of the rate set, and a rate set used by a closed period can no longer be changed, as with an approved estimate.
+- `SPEC-developer-ai` is replaced by `SPEC-developer+ai` and `SPEC-developer+native`. A person (`Confirmed by`, `--by`, `--owner`, the role of a piece of feedback, the work log) is named without an ending, and a code with an ending is refused there.
+- `effort` and `past-work` ask the mode with the specialisations.
+- `past-work` goes through a git history shown in part: `traces` narrows by folder or dates while more commits are not shown, and the list of works is not called complete before then.
+- `effort` and `past-work` are not evaluated or attested yet.
 
 ### Not in this release
 
