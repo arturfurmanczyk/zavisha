@@ -171,6 +171,28 @@ def test_ac34_polish(tmp_path: Path) -> None:
 
 
 # AC-34
+@pytest.mark.parametrize("covered, lang, shown", [
+    ("everything", "pl", "całość"),
+    ("everything", "en", "everything"),
+    ("folder: src/portal", "pl", "folder: src/portal"),
+    ("period: 2026-01-01 to 2026-03-31", "pl", "okres: 2026-01-01 do 2026-03-31"),
+    ("period: 2026-01-01 to 2026-03-31", "en", "period: 2026-01-01 to 2026-03-31"),
+    ("the order form", "pl", "the order form"),
+    ("everything but the reports", "pl", "everything but the reports"),
+    ("period: spring to the end of May", "pl", "period: spring to the end of May"),
+])
+def test_ac34_covered_scope_is_in_the_language_of_the_file(tmp_path: Path, covered: str, lang: str,
+                                                           shown: str) -> None:
+    est = estimate(tmp_path)
+    est.context["Covered"] = covered
+
+    wb = saved(tmp_path, est, None, lang)
+
+    assert wb.worksheets[0]["B5"].value == shown
+    assert est.context["Covered"] == covered
+
+
+# AC-34
 @pytest.mark.parametrize("name", ["=SUM(A1)", 'the "best" one'])
 def test_ac34_own_specialisation_name_is_text(tmp_path: Path, name: str) -> None:
     wb = saved(tmp_path, estimate(tmp_path, own_name=name), rate_set(**ALL))
