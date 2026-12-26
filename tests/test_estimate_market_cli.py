@@ -243,3 +243,25 @@ def test_a_wrong_value_is_refused_and_not_repeated(project, args):
     code, output = project.process("market", *args, "--root", str(project.root))  # it asserts that no rate is shown
     assert code != 0 and "estimate." in output
     assert _files(project) == (None, None)
+
+
+# MR-AC-14
+def test_a_taken_rate_that_the_user_changes_is_recorded_as_replaced(project):
+    _three(project)
+    _three(project, spec=ANALYST)
+    _accept(project, codes=f"{DEV},{ANALYST}")
+    project.run("rates", "set", "--set", "base", f"{DEV}=210.37")  # the same number: still the market's
+    assert [t.replaced for t in load_market(project.root).taken] == [False, False]
+    project.run("rates", "set", "--set", "base", f"{DEV}=300")
+    assert {t.code: t.replaced for t in load_market(project.root).taken} == {DEV: True, ANALYST: False}
+    project.run("rates", "set", "--set", "base", f"{DEV}=no data")
+    _accept(project)
+    assert not any(t.replaced for t in load_market(project.root).taken)
+
+
+# MR-AC-15
+def test_staff_leasing_does_not_count_for_the_client_price(project):
+    for letter, kind in zip("ABC", ("client-price", "client-price", "staff-leasing")):
+        _add(project, kind=kind, publisher=f"Publisher {letter}", url=f"https://example.com/{letter.lower()}")
+    assert "2 of the 3 publishers" in _line(project.run("market", "list"), "client-price, PLN net, PL:")
+    _refused(project, "no data for client-price")

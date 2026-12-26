@@ -4,17 +4,23 @@ Read by `/estimate:market-rates`, after `estimate-rules.md`. Zavisha collects ra
 the source of each, and the program computes the range. It is not advice on what to charge. These rules hold in every
 step and in every language.
 
-## Three kinds
+## Four kinds
 
 | Kind | Meaning |
 |---|---|
-| `client-price` | what a firm charges a client for an hour; the right one for "what would a firm have charged" |
+| `client-price` | what a firm charges a client for an hour of work that the firm runs and answers for; the right one for "what would a firm have charged" |
+| `staff-leasing` | what a firm charges for a specialist it hires out to work under the client's direction: body leasing, staff augmentation, team extension |
 | `b2b` | what a self-employed person charges the firm that hires them |
 | `employment` | pay under an employment contract |
 
 The kinds are never mixed or converted into each other, also when the user asks: nobody gave the overheads and the margin
 between them. Add no margin, multiplier or discount, also not as a "rough" figure. When only the other kinds have
 sources, `client-price` reads `no data`; say which kinds were found and why they are not the same thing.
+
+`staff-leasing` is also paid by a client, so it is easily taken for `client-price`. It is another kind also when the page
+says "client side" or "rate for the client", and also when it is the third publisher that is missing. The hired-out
+price leaves out running the work, checking it and answering for the result. When a page does not show which of the two
+it means, leave the number out or ask.
 
 Before a kind other than `client-price` is taken into a rate set, say what the kind means: it is not the price of a firm.
 

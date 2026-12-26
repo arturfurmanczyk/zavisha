@@ -9,7 +9,7 @@ import openpyxl
 import pytest
 
 from zavisha_core.artifact import Artifact
-from zavisha_core.estimate_market import Market, Observation
+from zavisha_core.estimate_market import Market, Observation, Taken
 from zavisha_core.estimate_people import code_names
 from zavisha_core.estimate_rates import RateSet
 from zavisha_core.estimate_spec import Cost, Effort, Estimate, ScenarioRow, WorkItem
@@ -406,3 +406,77 @@ def test_the_check_types_a_rate_for_the_mode_too(tmp_path):
             cell.value = '=IF(ISNUMBER(\'Rates\'!B5), \'Rates\'!B5, "")'
     wb.save(path)
     assert any(r.status is CheckStatus.FAILED for r in check_workbook(path, est, None, found, today=TODAY))
+
+
+def took(*codes: str, name: str = "base", kind: str = "client-price", replaced: bool = False) -> tuple[Taken, ...]:
+    return tuple(Taken(name, code, kind, "typical", TODAY, replaced) for code in codes)
+
+
+# MR-AC-14
+@pytest.mark.parametrize("lang", ["en", "pl"])
+def test_a_rate_taken_from_the_market_keeps_its_range(tmp_path, lang):
+    est, rates = estimate(costs=[]), rate_set(SPEC_developer="200", SPEC_tester="50")
+    found = Market(three(), taken=took(DEV))
+    path, wb = build(tmp_path, est, rates, found, lang)
+
+    passes(path, est, rates, found)
+    rows = block(wb, lang)
+    developer, tester = rows[name_of(DEV, lang)], rows[name_of(TESTER, lang)]
+    assert amounts(developer) == d(1600, 4000, 8000)  # 20 hours at 80, 200 and 400
+    assert developer[9] == text("estimate.xlsx.market_market_rate", lang)
+    assert amounts(tester) == d(200, 200, 200) and tester[9] == text("estimate.xlsx.market_own_rate", lang)
+
+
+# MR-AC-14
+@pytest.mark.parametrize("typed, wanted, source", [
+    (10, d(200, 200, 200), "own rate"), (None, d(1600, 4000, 8000), "market rate"),
+    ("no data", d(1600, 4000, 8000), "market rate"), (200, d(1600, 4000, 8000), "market rate")])
+def test_a_number_typed_over_a_taken_rate_wins(tmp_path, typed, wanted, source):
+    est, found = estimate(costs=[]), Market(three(), taken=took(DEV))
+    _, wb = build(tmp_path, est, rate_set(SPEC_developer="200"), found)
+    sheet = wb["Rates"]
+    next(sheet.cell(r, 2) for r in range(5, sheet.max_row + 1) if sheet.cell(r, 1).value == name_of(DEV)).value = typed
+    row = block(wb)[name_of(DEV)]
+    assert amounts(row) == wanted and row[9] == source
+
+
+# MR-AC-14
+def test_a_mode_priced_by_a_taken_general_rate_keeps_the_range(tmp_path):
+    est, rates, found = _mode_estimate(), rate_set(SPEC_developer="200"), Market(three(), taken=took(DEV))
+    path, wb = build(tmp_path, est, rates, found)
+    passes(path, est, rates, found)
+    row = block(wb)[name_of(f"{DEV}+ai")]
+    assert amounts(row) == d(800, 2000, 4000) and row[9] == "market rate"
+
+
+# MR-AC-14
+@pytest.mark.parametrize("observations, taken", [
+    (three(), took(DEV, replaced=True)), (three(), took(DEV, name="other")), (three(), took(DEV, kind="b2b")),
+    ((*three()[:2], *three(TESTER, start=4)), took(DEV))])  # the last: no data any more
+def test_other_rates_of_the_set_count_as_own(tmp_path, observations, taken):
+    est, rates, found = estimate(costs=[]), rate_set(SPEC_developer="200"), Market(observations, taken=taken)
+    path, wb = build(tmp_path, est, rates, found)
+    passes(path, est, rates, found)
+    row = block(wb)[name_of(DEV)]
+    assert amounts(row) == d(4000, 4000, 4000) and row[9] == "own rate"
+
+
+# MR-AC-14
+def test_the_check_refuses_a_range_lost_for_a_taken_rate(tmp_path):
+    est, rates, found = estimate(), rate_set(SPEC_developer="200"), Market(three(), taken=took(DEV))
+    path, wb = build(tmp_path, est, rates, found)
+    ws = wb["Market rates"]
+    cell = next(ws.cell(r, 11) for r in range(1, ws.max_row + 1) if "=P" in str(ws.cell(r, 11).value))
+    cell.value = f"=O{cell.row}"
+    wb.save(path)
+    assert any(r.status is CheckStatus.FAILED for r in check_workbook(path, est, rates, found, today=TODAY))
+
+
+# MR-AC-15
+def test_staff_leasing_is_shown_apart_from_the_client_price(tmp_path):
+    est = estimate()
+    found = market(*three()[:2], seen(3, kind="staff-leasing", typical="120"))
+    path, wb = build(tmp_path, est, found=found)
+    passes(path, est, RATES, found)
+    kinds = [row[1:3] for row in rates_table(wb) if row[0] == name_of(DEV)]
+    assert kinds == [["client price", "no data"], ["staff leasing", "no data"]]

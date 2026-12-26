@@ -35,6 +35,19 @@ def holds_market(market: Market, rate_set: RateSet | None, set_name: str) -> boo
     return taken_into(market, set_name) or (rate_set is not None and rate_set.market)
 
 
+def mark_replaced(root: Path, set_name: str, codes: Sequence[str], run: Callable = run_bounded) -> list[CheckResult]:
+    """Record that the user changed taken rates, so that they no longer count as rates of the market. Gives only
+    problems."""
+    market = load_market(root)
+    if isinstance(market, CheckResult):
+        return [market]
+    taken = tuple(changed(t, replaced=True) if t.set_name == set_name and t.code in codes else t for t in market.taken)
+    if taken == market.taken:
+        return []
+    return [r for r in save_market(root, changed(market, taken=taken), "recorded", run)
+            if r.status is not CheckStatus.PASSED]
+
+
 def _wrong_values(root: Path, set_name: str, level: str, codes: Sequence[str], kind: str | None,
                   country: str | None) -> list[str]:
     found = []

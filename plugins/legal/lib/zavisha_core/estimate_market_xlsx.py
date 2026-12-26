@@ -3,8 +3,9 @@
 `estimate_xlsx.py` writes the other sheets, among them the rates of the user and the hidden flag column of every
 scenario. Three tables: the rates of the market, computed by `estimate_market.py` and written as numbers; for every
 scenario the likely hours at the lowest, typical and highest rate; and the sources. An own rate is read by formula from
-the sheet of rates, so it wins also when it is typed later. Formulas use only cell references, `+ - *`, `SUM`, `SUMIFS`
-and `IF(ISNUMBER(cell), expression, "text")`. `expected_cells` gives what the cells have to show, computed without them.
+the sheet of rates, so it wins also when it is typed later. A rate that was taken from the market and not changed since
+keeps its range. Formulas use only cell references, `+ - *`, `SUM`, `SUMIFS`, `IF(ISNUMBER(cell), expression, "text")`
+and `IF(a=b, "", a)`. `expected_cells` gives what the cells have to show, computed without them.
 Texts of the sources are written as plain text. No rate or amount goes into an exception message.
 """
 from __future__ import annotations
@@ -53,6 +54,7 @@ class MarketData:
     currency: str
     amounts: str
     lines: tuple[_Line, ...]
+    taken: frozenset[tuple[str, str]] = frozenset()  # (rate set, code) of rates copied from the market as they are
 
 
 @dataclass(frozen=True)
@@ -92,7 +94,20 @@ def market_data(est: Estimate, market: Market | None, today: dt.date) -> MarketD
                 lines.append(_Line(code, other, group))
     if all(line.group is None for line in lines):
         return None
-    return MarketData(kind, country, currency, amounts, tuple(lines))
+    taken = frozenset((t.set_name, t.code) for t in market.taken if t.kind == kind and not t.replaced)
+    return MarketData(kind, country, currency, amounts, tuple(lines), taken)
+
+
+def _taken_rate(rates: RateSet | None, data: MarketData, code: str) -> Decimal | None:
+    """The rate of the set for `code` when it came from the market and the market still has data for the code. The
+    range of the market is shown for it. Without data the rate of the set is all there is, as an own rate."""
+    if rates is None:
+        return None
+    source = code if rates.rates.get(code) is not None else split_code(code)[0]
+    group = next((line.group for line in data.lines if line.code == code and line.kind == data.kind), None)
+    if (rates.name, source) not in data.taken or group is None or group.typical is None:
+        return None
+    return rate_of(rates, code)
 
 
 def needs_country(est: Estimate, market: Market | None) -> bool:
@@ -182,8 +197,8 @@ def _rates_table(ws, data: MarketData, t) -> None:
             _put_text(ws, row, 9, t("market_of_base").format(code=_group_name(group.code, t)))
 
 
-def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cells: dict, titles: dict[str, str],
-                   t) -> None:
+def _amounts_table(ws, block: _Block, est: Estimate, rates: RateSet | None, data: MarketData, rate_cells: dict,
+                   titles: dict[str, str], t) -> None:
     from openpyxl.styles import Alignment, Font
 
     hours_title, costs_title, rates_title = (_quoted(titles[key]) for key in ("hours", "costs", "rates"))
@@ -220,7 +235,7 @@ def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cell
         return f"SUMIFS({', '.join(parts)})"
 
     def put(row: int, column: str, formula: str, number_format: str | None) -> None:
-        _put(ws, row, "ABCDEFGHIJKLMN".index(column) + 1, f"={formula}", number_format)
+        _put(ws, row, "ABCDEFGHIJKLMNOP".index(column) + 1, f"={formula}", number_format)
 
     def words(row: int, columns: str, word: str) -> None:
         for column in columns:
@@ -246,7 +261,13 @@ def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cell
         if own:
             own = f"{rates_title}!{own}"
             formula = f'IF(ISNUMBER({own}), {own}, {formula})'
-        put(row, "K", formula, _RATE_FORMAT)
+        taken = _taken_rate(rates, data, code)
+        if taken is None:
+            put(row, "K", formula, _RATE_FORMAT)
+        else:  # as long as the sheet of rates holds the taken number, the row keeps the range of the market
+            put(row, "O", formula, _RATE_FORMAT)
+            _put(ws, row, 16, taken, _RATE_FORMAT)  # P
+            put(row, "K", f'IF(O{row}=P{row}, "", O{row})', _RATE_FORMAT)
         for rate, amount, market in zip(_RATE_COLUMNS, _AMOUNT_COLUMNS, _MARKET_COLUMNS):
             found = f"{market}{market_rows[code]}"
             put(row, rate, f'IF(ISNUMBER(K{row}), K{row}, IF(ISNUMBER({found}), {found}, "{t.no_data}"))',
@@ -329,10 +350,10 @@ def market_sheet(sheets: dict, est: Estimate, rates: RateSet | None, data: Marke
     _rates_table(ws, data, t)
     blocks, sources_row = _blocks(est, data)
     for block in blocks:
-        _amounts_table(ws, block, est, data, rate_cells, titles, t)
+        _amounts_table(ws, block, est, rates, data, rate_cells, titles, t)
     _sources(ws, sources_row, data, t)
-    _layout(ws, (34, 24, 19, 24, 16, 16, 19, 19, 19, 50, 14, 14, 14, 14), "B1")
-    for column in "KLMN":
+    _layout(ws, (34, 24, 19, 24, 16, 16, 19, 19, 19, 50, 14, 14, 14, 14, 14, 14), "B1")
+    for column in "KLMNOP":
         ws.column_dimensions[column].hidden = True
 
 
@@ -375,7 +396,7 @@ def expected_cells(est: Estimate, rates: RateSet | None, data: MarketData) -> di
                 worked += hours.likely
                 counted += hours.likely * (chosen.running_years if kind == "maintenance" and not est.past_work else 1)
             expected[f"B{row}"], expected[f"C{row}"] = (worked, True), (counted, True)
-            own = rate_of(rates, code)
+            own = rate_of(rates, code) if _taken_rate(rates, data, code) is None else None
             group = shown_lines[code]
             for index, level in enumerate(_LEVELS):
                 price = own if own is not None else (None if group is None else getattr(group, level))

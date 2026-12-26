@@ -1,7 +1,7 @@
 """Recalculate the workbook of an estimate from its formulas and compare it with the totals of the program.
 
 Only the forms that `estimate_xlsx.py` and `work_log_xlsx.py` write are read: cell references, `+ - *`, `SUM`,
-`SUMIFS`, `MAX(expression, expression)`, `IF(ISNUMBER(cell), expression, "text")` and
+`SUMIFS`, `MAX(expression, expression)`, `IF(a=b, "", a)`, `IF(ISNUMBER(cell), expression, "text")` and
 `IF(ISNUMBER(a), a, IF(ISNUMBER(b), b, "text"))`. Nothing is passed to `eval`. A message names a sheet and a cell, never
 an amount.
 """
@@ -39,6 +39,8 @@ _FALLBACK_RE = re.compile(r'IF\(ISNUMBER\((?P<a>[^()"]+)\), (?P<a_again>[^()",]+
 # Words from two cells of the same sheet, by which number is there. Not for a rate: that has to be the tested cell.
 _WORDS_RE = re.compile(r'IF\(ISNUMBER\(([A-Z]{1,3}[0-9]+)\), ([A-Z]{1,3}[0-9]+), '
                        r'IF\(ISNUMBER\(([A-Z]{1,3}[0-9]+)\), ([A-Z]{1,3}[0-9]+), "([^"]*)"\)\)')
+# A number from a cell of the same sheet, unless it is the one in the other cell.
+_UNLESS_RE = re.compile(r'IF\(([A-Z]{1,3}[0-9]+)=([A-Z]{1,3}[0-9]+), "", ([A-Z]{1,3}[0-9]+)\)')
 _STRING_RE = re.compile(r'"([^"]*)"')
 _SPACE_RE = re.compile(r" *")
 
@@ -87,6 +89,12 @@ class _Evaluator:
         if not isinstance(formula, str) or not formula.startswith("="):
             raise ValueError(f"unknown formula form at {where}")
         body = formula[1:]
+        unless = _UNLESS_RE.fullmatch(body)
+        if unless:
+            if unless[1] != unless[3]:
+                raise ValueError(f"unknown formula form at {where}")
+            found, other = (self._single(title, where, _REF_RE.fullmatch(unless[number])) for number in (1, 2))
+            return "" if found == other else found
         words = _WORDS_RE.fullmatch(body)
         if words:
             shown = [self.sheets[title][words[number]] for number in (2, 4)]

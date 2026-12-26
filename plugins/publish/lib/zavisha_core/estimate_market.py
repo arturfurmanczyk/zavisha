@@ -27,7 +27,7 @@ from .spec_engine import run_bounded
 
 MARKET_REL = ".zavisha/estimate/market-rates.yml"
 MARKET_CHECK = "estimate.market-rates"
-KINDS = ("client-price", "b2b", "employment")
+KINDS = ("client-price", "staff-leasing", "b2b", "employment")
 DEFAULT_KIND = "client-price"
 LEVELS = ("lowest", "typical", "highest")
 UNITS = ("hour", "day", "month")
@@ -40,7 +40,7 @@ _MOST = Decimal(1_000_000_000)  # one larger number would stop every later calcu
 _MAX_TEXT = {"publisher": 100, "url": 500, "place": 200}
 _MOST_HOURS = {"hours_per_day": 24, "hours_per_month": 744}
 _TOP = ("hours_per_day", "hours_per_month", "shown_kind", "shown_country", "observations", "taken")
-_TAKEN = ("set", "code", "kind", "level", "date")
+_TAKEN = ("set", "code", "kind", "level", "date", "replaced")
 
 _ID_RE = re.compile(r"MR-[0-9]{3,}")
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
@@ -78,6 +78,7 @@ class Taken:
     kind: str
     level: str
     date: dt.date
+    replaced: bool = False  # the user gave an own rate later; the kind of the set stays known
 
 
 @dataclass(frozen=True)
@@ -199,9 +200,9 @@ def _taken(node: yaml.Node, number: int) -> Taken:
     values = _row(node, where, _TAKEN)
     day = _parse_date(values.get("date", ""))
     if (day is None or not values.get("set") or not values.get("code") or values.get("kind") not in KINDS
-            or values.get("level") not in LEVELS):
+            or values.get("level") not in LEVELS or values.get("replaced", "true") != "true"):
         raise _Malformed(f"{where} is incomplete", node)
-    return Taken(values["set"], values["code"], values["kind"], values["level"], day)
+    return Taken(values["set"], values["code"], values["kind"], values["level"], day, "replaced" in values)
 
 
 def _hours(name: str, text: str) -> Decimal | None:
@@ -284,8 +285,8 @@ def _dump(market: Market) -> str:
                 row[name] = format_number(value) if name in _NUMBERS else value
         rows.append({**row, "read": seen.read.isoformat()})
     top["observations"] = rows
-    top["taken"] = [{"set": t.set_name, "code": t.code, "kind": t.kind, "level": t.level, "date": t.date.isoformat()}
-                    for t in market.taken]
+    top["taken"] = [{"set": t.set_name, "code": t.code, "kind": t.kind, "level": t.level, "date": t.date.isoformat(),
+                     **({"replaced": True} if t.replaced else {})} for t in market.taken]
     return yaml.safe_dump(top, sort_keys=False, allow_unicode=True, width=1000)
 
 

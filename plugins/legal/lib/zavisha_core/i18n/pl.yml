@@ -376,6 +376,7 @@ terms:
   estimate.xlsx.sheet_market: "Stawki rynkowe"
   estimate.xlsx.market_kind_used: "Rodzaj stawki użyty do kwot"
   estimate.xlsx.market_kind_client-price: "cena dla klienta"
+  estimate.xlsx.market_kind_staff-leasing: "wynajem specjalisty"
   estimate.xlsx.market_kind_b2b: "B2B"
   estimate.xlsx.market_kind_employment: "umowa o pracę"
   estimate.xlsx.market_country: "Kraj"

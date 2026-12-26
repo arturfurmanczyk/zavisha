@@ -40,11 +40,12 @@ corrects some or takes none, and compares the amounts in the Excel file.
 4. The user takes the typical rates, takes the lowest or the highest, names single ones, or takes none.
 5. When an estimate was given, it offers to export the Excel file with the sheet of market rates.
 
-## Three kinds that never mix
+## Four kinds that never mix
 
 | Kind | Meaning |
 |---|---|
 | `client-price` | what a firm charges a client for an hour; the right one for "what would a firm have charged" |
+| `staff-leasing` | what a firm charges for a specialist it hires out to work under the client's direction (added after the trial of 2026-12-26) |
 | `b2b` | what a self-employed person charges the firm that hires them |
 | `employment` | pay under an employment contract |
 
@@ -58,7 +59,7 @@ File `.zavisha/estimate/market-rates.yml` (the folder is already ignored by git)
 | Field | Rule |
 |---|---|
 | `code` | a specialisation, with `+ai` or `+native` only when the source itself speaks of that way of working |
-| `kind` | one of the three |
+| `kind` | one of the four |
 | `low`, `typical`, `high` | at least one; numbers as the source gives them; `low <= typical <= high` |
 | `per` | `hour`, `day` or `month` |
 | `currency`, `amounts` | three letters; `net` or `gross` |
@@ -124,6 +125,9 @@ gets one more sheet, "Market rates" ("Stawki rynkowe"):
    missing rows reads "incomplete", as on the comparison. Order of rates: own rate of the mode, own rate of the base
    code, market rate of the mode, market rate of the base code. Every priced row says "own rate" or "market rate", and a total that leaves out
    hours or costs says "at least". Past work counts once, without the years, as on its own first sheet.
+   Changed after the trial of 2026-12-26: a rate that was taken from the market keeps the three amounts of the market and
+   says "market rate" as long as the sheet of rates holds the taken number and the market still has data for the code. A
+   number typed over it, or set with `rates set`, is an own rate. The market file marks such a taken rate `replaced`.
 3. The sources: publisher, link, published, read, place.
 
 The amounts use one kind and one country, `client-price` unless the user chose another (`market show`); both stand in the
@@ -168,6 +172,8 @@ heading. The summary and the comparison of scenarios keep using own rates only. 
 | MR-AC-7 | `accept` never replaces an own rate or a frozen set, and takes no group without data |
 | MR-AC-13 | A set never mixes currencies, net and gross, or kinds; a set of a work log takes no market rate, and a set with market rates needs the client confirmation |
 | MR-AC-8 | The Excel sheet gives the amounts of the program, and an own rate typed later wins |
+| MR-AC-14 | A rate taken from the market keeps its lowest, typical and highest amount until the user changes it |
+| MR-AC-15 | `staff-leasing` is a kind of its own and never completes the publishers of `client-price` |
 | MR-AC-9 | Without market rates the workbook is the same as today |
 | MR-AC-10 | No market rate gets into `knowledge/`, the Word files or a work report by itself |
 | MR-AC-11 | The skill names no rate without a source, mixes no kinds, and puts no project data into a query |

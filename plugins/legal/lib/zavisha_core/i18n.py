@@ -196,6 +196,7 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.sheet_market": "Market rates",
     "estimate.xlsx.market_kind_used": "Kind of rate used for the amounts",
     "estimate.xlsx.market_kind_client-price": "client price",
+    "estimate.xlsx.market_kind_staff-leasing": "staff leasing",
     "estimate.xlsx.market_kind_b2b": "B2B",
     "estimate.xlsx.market_kind_employment": "employment contract",
     "estimate.xlsx.market_country": "Country",

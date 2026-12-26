@@ -39,7 +39,7 @@ from zavisha_core.estimate_market import (FIELDS, LEVELS, MARKET_CHECK, MARKET_R
                                           Observation, add_observation, group_for, groups, load_market,
                                           remove_observation, set_shown, shown)
 from zavisha_core.estimate_market import set_hours as set_market_hours  # noqa: E402
-from zavisha_core.estimate_market_accept import accept_rates  # noqa: E402
+from zavisha_core.estimate_market_accept import accept_rates, mark_replaced  # noqa: E402
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
 from zavisha_core.estimate_people import (CATALOG, HOUR_ID_RE, PERSON_ID_RE, SPEC_ID,  # noqa: E402
                                           add_specialisation, specialisations, split_code)
@@ -277,7 +277,14 @@ def _rates_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     refused = _filled_in_later(root, args.set_name, values)
     if refused:
         return refused
-    return set_rates(root, args.set_name, values, date.today(), args.currency, args.amounts, used_sets=used)
+    before = load_rates(root)
+    results = set_rates(root, args.set_name, values, date.today(), args.currency, args.amounts, used_sets=used)
+    after = load_rates(root)
+    if any(r.status is not CheckStatus.PASSED for r in results) or isinstance(after, CheckResult):
+        return results
+    old = before[args.set_name].rates if args.set_name in before else {}
+    new = after[args.set_name].rates
+    return results + mark_replaced(root, args.set_name, [code for code in values if new.get(code) != old.get(code)])
 
 
 def _rates_status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
