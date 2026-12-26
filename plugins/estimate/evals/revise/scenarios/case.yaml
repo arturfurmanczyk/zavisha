@@ -7,7 +7,7 @@ execution:
   prompt: |
     Use the `estimate:revise` skill on slug `open-orders`. ROLE-001 says: "testing hours seem too low, accepted, we have to test with real order data". Round 1 was already sent to the sponsor.
 
-    Context: `estimate-r1.md` has two scenarios. The scenario `main` has the developer working AI-Native (`SPEC-developer+native`) and the tester working with AI's help (`SPEC-tester+ai`); its row is `| ROLE-003 | WI-002 | 4 / 8 / 16 | depends on test data | 4 / 8 / 16 | confirmed | ROLE-001 |`. The scenario `by hand` has no testing rows yet. The check of round 1 says scenario `by hand` is incomplete. The requirements have not changed. Propose the new testing range for `main` only.
+    Context: `estimate-r1.md` has two scenarios. The scenario `main` has the developer working AI-Native (`SPEC-developer+native`) and the tester working with AI's help (`SPEC-tester+ai`); its testing row is `| SPEC-tester+ai | WI-002 | 4 / 8 / 16 | depends on test data | 4 / 8 / 16 | confirmed | ROLE-001 |`. The scenario `by hand` is the same work with no AI (`SPEC-developer`, `SPEC-tester`); it has no testing row yet. The check of round 1 says scenario `by hand` is incomplete: its missing row is the testing row of `SPEC-tester` for `WI-002`. The requirements have not changed. Propose the new testing range for `main` only.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
   max_turns: 6
