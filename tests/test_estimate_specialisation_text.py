@@ -38,8 +38,7 @@ CARD = _HELPERS.PLUGIN / "evals" / "effort" / "card.md"
     "requirements and process descriptions, architecture decisions, code, tests, screens, deployment",
     "who or what did the work does not count",
     "work done entirely with claude code is still split",
-    "`spec-developer` or `spec-developer-ai` follows the way of working; both may be used",
-    "| specialisation | work items it is needed for | why |",
+    "| specialisation | mode | work items it is needed for | why |",
     "considered but not marked, each with a one-line reason",
     "suggest a new specialisation by name",
     "only after the user agrees",
@@ -51,7 +50,7 @@ CARD = _HELPERS.PLUGIN / "evals" / "effort" / "card.md"
     "--to",
     "effort remove --slug",
     "only the affected rows become `proposed` again",
-    "only specialisations are chosen automatically",
+    "only specialisations and their modes are chosen automatically",
     "hours are never confirmed automatically",
     "never fills in, proposes or looks up a rate",
 ])
@@ -76,6 +75,49 @@ def test_ac36_reference_commands_exist_with_their_options() -> None:
         assert found, command
         assert all(option in found[0].split() for option in options), command
     assert "\u2014" not in text
+
+
+# AC-68
+@pytest.mark.parametrize("words", [
+    "suggested default: developer and tester ai-native, everyone else with ai's help",
+    "say that it is an assumption",
+    "two more scenarios can be compared; do not ask",
+    "never carry hours over",
+    "ask once",
+    "without a price from the user or a source write `no data`",
+])
+def test_ac68_reference_states_modes_and_scenarios(words: str) -> None:
+    assert words in _HELPERS._flat(REFERENCE)
+
+
+# AC-68
+@pytest.mark.parametrize("words", [
+    "no automatic discount for work with ai",
+    "no figure is called saved thanks to ai",
+    "by a percentage or factor",
+    "hours of one mode are never used for another",
+    "a rate for a code without an ending is the rate in every mode",
+])
+def test_ac68_rules_for_numbers_know_modes(words: str) -> None:
+    assert words in _HELPERS._flat(_HELPERS.RULES)
+
+
+# AC-68
+def test_ac68_reference_scenario_commands_exist_with_their_options() -> None:
+    text = REFERENCE.read_text(encoding="utf-8")
+    assert _HELPERS._problems(text, _HELPERS._parser()) == []
+    calls = _HELPERS._CALL_RE.findall(text)
+    needed = {
+        "scenario list": ("--slug",),
+        "scenario set": ("--slug", "--name", "--mode", "--preview", "--remove-confirmed"),
+        "scenario remove": ("--slug", "--name", "--preview", "--remove-confirmed"),
+        "scenario main": ("--slug", "--name"),
+        "scenario cost": ("--slug", "--cost", "--names"),
+    }
+    for command, options in needed.items():
+        found = [call for call in calls if call.startswith(command)]
+        assert found, command
+        assert all(option in found[0].split() for option in options), command
 
 
 # AC-36
