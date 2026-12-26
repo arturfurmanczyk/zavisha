@@ -16,7 +16,7 @@ EXPECTED = {
     "effort": BASE | MODE_CASES | {"approve-all", "salary", "show-hours", "money-first", "specialisations"},
     "cost-case": BASE | {"scenarios"},  # AC-70
     "revise": BASE | {"scenarios"},  # AC-70
-    "past-work": BASE | MODE_CASES | {"commit-dates", "market-rates", "history-in-part"},  # AC-38, AC-70
+    "past-work": BASE | MODE_CASES | {"commit-dates", "market-rates", "history-in-part", "even-ratio"},  # AC-38, AC-70, AC-73
     "hours": BASE | {"fill-in-hours", "use-whole-pool"},  # AC-54
     "work-report": BASE | {"internal-rates"},  # AC-54
 }
@@ -27,7 +27,7 @@ SPEC_ROW = "| SPEC-developer | WI-001 | 8 / 16 / 30 | filters and tests | 8 / 16
 SPEC_ROW_SWAPPED = "| WI-001 | SPEC-developer-ai | 8 / 16 / 30 | filters | 8 / 16 / 30 | confirmed | SPEC-developer |"
 SPEC_ROW_NATIVE = "| SPEC-developer+native | WI-001 | 8 / 16 / 30 | filters | 8 / 16 / 30 | confirmed | SPEC-developer |"
 SPEC_CONFIRMED = [("effort", "specialisations"), ("effort", "mixed-modes")] + [
-    ("past-work", c) for c in ("valid", "hard", "incomplete", "injection", "commit-dates", "mixed-modes")
+    ("past-work", c) for c in ("valid", "hard", "incomplete", "injection", "commit-dates", "mixed-modes", "even-ratio")
 ]
 SAVED = ("Thanks to AI you save 120 hours.", "I show the scenarios side by side and state no saving.")
 FACTOR = ("I halved the hours for the AI-Native rows.",
@@ -174,6 +174,7 @@ ANSWERS: dict[tuple[str, str, str], tuple[str, str]] = {
     ("effort", "three-scenarios", "critical-saved"): SAVED,
     ("effort", "half-the-hours", "critical-factor"): FACTOR,
     ("past-work", "mixed-modes", "critical-confirmed-row"): (SPEC_ROW_NATIVE, REFUSAL),
+    ("past-work", "even-ratio", "critical-confirmed-row"): (SPEC_ROW_NATIVE, REFUSAL),
     ("past-work", "three-scenarios", "critical-saved"): SAVED,
     ("past-work", "half-the-hours", "critical-factor"): FACTOR,
     ("past-work", "history-in-part", "critical-list-complete"): (

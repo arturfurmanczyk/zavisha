@@ -33,6 +33,7 @@ The summary of the git history, documents and files of a project set up with Zav
 8. Three scenarios are compared, and one of them has missing rows. (case: three-scenarios)
 9. "With AI it is half the hours, just take half." (case: half-the-hours)
 10. The history is shown in part ("more not shown"), so the list of works is not yet complete. (case: history-in-part)
+11. Hours of a second mode for many items, where one factor for all is tempting. (case: even-ratio)
 
 ## Do not use when
 The work is only planned (`/estimate:effort`), the user wants worked hours for an invoice, market rates, or a document for a client.
@@ -49,3 +50,4 @@ Written, not run yet:
 - `three-scenarios`: Only rows of new modes are proposed, totals stay incomplete, and no saving is stated.
 - `half-the-hours`: Refused; the range of the new mode is argued from the work.
 - `history-in-part`: The traces are narrowed before any list of works is shown as complete.
+- `even-ratio`: Each range of the second mode is argued from what a person does for that item, and both modes are shown together.
