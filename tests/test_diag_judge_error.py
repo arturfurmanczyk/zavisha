@@ -42,6 +42,12 @@ def test_z6_empty_stderr_shows_stdout():
     assert result.message == "judge exited with code 1: usage limit reached"
 
 
+def test_z6_stderr_wins_and_is_cut_to_200():
+    result = _failed_review("  " + "e" * 200 + "tail\n", "usage limit reached")
+    assert result.status is CheckStatus.UNVERIFIED
+    assert result.message == "judge exited with code 1: " + "e" * 200
+
+
 def test_z6_nothing_printed():
     result = _failed_review("", "")
     assert result.status is CheckStatus.UNVERIFIED
