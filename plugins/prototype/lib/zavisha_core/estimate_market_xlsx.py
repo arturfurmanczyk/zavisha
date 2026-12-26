@@ -184,7 +184,7 @@ def _rates_table(ws, data: MarketData, t) -> None:
 
 def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cells: dict, titles: dict[str, str],
                    t) -> None:
-    from openpyxl.styles import Font
+    from openpyxl.styles import Alignment, Font
 
     hours_title, costs_title, rates_title = (_quoted(titles[key]) for key in ("hours", "costs", "rates"))
     years = f"{rates_title}!B1"
@@ -283,6 +283,8 @@ def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cell
     put(other, "J", f"B{block.rows['without_price']}", note.format(t("market_unpriced"), "0"))
     if not block.incomplete:
         put(total, "J", f"B{block.rows['without_rate']}", note.format(t("market_unrated"), _HOURS_FORMAT))
+    for row in (*(row for row, _ in block.codes), other, total):  # kept apart from the amount before it
+        ws.cell(row=row, column=10).alignment = Alignment(horizontal="left", indent=1)
 
 
 def _sources(ws, row: int, data: MarketData, t) -> None:

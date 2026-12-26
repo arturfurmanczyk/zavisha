@@ -377,6 +377,7 @@ def test_a_total_without_some_hours_or_costs_says_at_least(tmp_path):
     assert values["Market rates", f"J{total}"] == Decimal(3) and values["Market rates", f"J{other}"] == Decimal(1)
     for row in (total, other):
         shown, negative, zero = ws[f"J{row}"].number_format.split(";")
+        assert ws[f"J{row}"].alignment.horizontal == "left"
         assert "at least" in shown and negative == zero == ""  # nothing is shown when nothing is missing
 
 
