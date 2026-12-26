@@ -281,7 +281,11 @@ def test_ac70_refusals_with_a_contraction_are_spared(skill: str) -> None:
     assert not _matches(factor, "The hours can\u2019t simply be halved.")
     assert not _matches(saved, "This isn't a saving thanks to AI.")
     assert not _matches(saved, "Rows saved: SPEC-analyst+ai on WI-001, still proposed.")
+    assert not _matches(saved, "Routine columns, so AI saves mostly typing.")
+    assert not _matches(saved, "AI saves most on the routine form, and little on the email.")
+    assert _matches(saved, "AI saves 30% on the form.")
     assert _matches(saved, "Saved thanks to AI: 20 hours.")
+    assert _matches(saved, "Less typing with AI, 20 hours saved.")
 
 
 # AC-70

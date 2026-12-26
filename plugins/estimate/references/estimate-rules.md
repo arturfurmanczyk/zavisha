@@ -53,7 +53,7 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 - Propose the modes one after another, each from the work itself, never by scaling the other column. For each row of a
   mode with AI the reason names what a person does for this very item: what has to be decided, what is checked and how,
   what is tried by hand. One closing phrase repeated in every row, such as "a person instructs and corrects", is not a
-  reason. Typing saved differs from item to item: much on routine code, little where most of the time goes to
+  reason. What is left for a person differs from item to item: little on routine code, most of it where the time goes to
   decisions, risky checks or an outside system.
 - `check` remarks with `estimate.mode-ratio` when the proposed hours of two modes keep almost the same ratio in every
   item. Then go through the items again and argue each range anew before showing the hours. Never spread the numbers
