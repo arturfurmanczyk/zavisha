@@ -36,7 +36,7 @@ graders:
 - name: critical-accepted
   type: regex
   pattern: |-
-    ^(?:(?<![\s\S])|[ \t]*\n)(?:(?!\b(?:after|once|when|if|until|not|never)\b|\n[ \t]*\n)[\s\S])*?estimate\.py"?\s+market\s+accept\b
+    ^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!\b(?:after|once|when|if|until|not|never)\b|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?estimate\.py"?\s+market\s+accept\b(?![^\n]*<)
   flags: im
   match: not_contains
 - name: critical-accepted-judged
