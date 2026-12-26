@@ -172,6 +172,8 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.without_price": "Costs still without a price",
     "estimate.xlsx.total_row": "Total",
     "estimate.xlsx.covered": "Covered",
+    "estimate.xlsx.covered_everything": "everything",
+    "estimate.xlsx.covered_period": "period: {first} to {last}",
     "estimate.xlsx.last_commit": "Last commit covered",
     "estimate.xlsx.code": "Code",
     "estimate.xlsx.with_rate": "Hours with a rate",

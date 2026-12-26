@@ -341,6 +341,49 @@ def test_ac_19_existing_file_is_replaced_only_when_asked(tmp_path):
     assert "Rates" in openpyxl.load_workbook(old).sheetnames
 
 
+# --- a draft and a final file of one round have two names ----------------------------------------------
+
+def _current(new: str, old: str) -> str:
+    return f"; {new} is the current file; {old} is older and stays, it may hold rates typed by hand"
+
+
+# AC-19
+@pytest.mark.parametrize("lang, prefix", [("en", "DRAFT-"), ("pl", "ROBOCZE-")])
+@pytest.mark.parametrize("first_is_draft", [True, False])
+def test_ac_19_after_a_draft_and_a_final_file_the_current_one_is_named(tmp_path, lang, prefix, first_is_draft):
+    root = _project(tmp_path, approved=() if first_is_draft else ("estimate", "cost-case"), lang=lang)
+    assert all("current file" not in r.message for r in export(root, "demo", 1))
+    names = ["cost-case-r1.docx", "estimate-r1.xlsx"]
+    olds = [prefix + n if first_is_draft else n for n in names]
+    news = [n if first_is_draft else prefix + n for n in names]
+    for old in olds:
+        _write(root / OUT / old, "typed by hand")
+    _round(root, 1, ESTIMATE, ("estimate", "cost-case") if first_is_draft else ())
+
+    results = export(root, "demo", 1)
+
+    assert [r.status for r in results] == [CheckStatus.PASSED] * 2
+    for result, new, old in zip(results, news, olds):
+        assert result.message.startswith(f"{new} is written") and result.message.endswith(_current(new, old))
+        assert result.location == str(root / OUT / new)
+    assert SECRET not in repr(results)
+    assert _names(root) == sorted(olds + news)
+    assert all((root / OUT / old).read_bytes() == b"typed by hand" for old in olds)
+
+
+# AC-19
+def test_ac_19_only_the_other_name_of_the_same_round_and_kind_is_named(tmp_path):
+    root = _project(tmp_path, approved=())
+    export(root, "demo", 1, kinds=("docx",))
+    _write(root / OUT / "DRAFT-estimate-r2.xlsx", "another round")
+    _round(root, 1, ESTIMATE, ("estimate", "cost-case"))
+
+    word, sheet = export(root, "demo", 1)
+
+    assert word.message.endswith(_current("cost-case-r1.docx", "DRAFT-cost-case-r1.docx"))
+    assert "current file" not in sheet.message
+
+
 # --- rates ---------------------------------------------------------------------------------------------
 
 # AC-19
