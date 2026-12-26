@@ -1,3 +1,4 @@
+import shutil
 from datetime import date
 from pathlib import Path
 
@@ -20,6 +21,20 @@ def test_z7_new_files_get_current_dates(tmp_path):
         lines = change.content.splitlines()
         assert "date: 2027-03-05" in lines, change.path
         assert "review_by: 2027-09-03" in lines, change.path
+
+
+def test_z7_only_the_first_line_of_each_date_key_changes(tmp_path):
+    templates = tmp_path / "templates"
+    shutil.copytree(TEMPLATES, templates)
+    product = templates / "knowledge" / "product.md"
+    text = product.read_text(encoding="utf-8")
+    second = "date: 2001-02-03\nreview_by: 2001-08-04\n"
+    product.write_text(text.replace("\n---", "\n" + second + "---", 1), encoding="utf-8")
+    changes = plan_init(tmp_path / "project", profile_defaults("ai-native"), templates, today=date(2027, 3, 5))
+    lines = next(c for c in changes if c.path.as_posix() == "knowledge/product.md").content.splitlines()
+    assert [line for line in lines if line.startswith("date: ")] == ["date: 2027-03-05", "date: 2001-02-03"]
+    assert [line for line in lines if line.startswith("review_by: ")] == [
+        "review_by: 2027-09-03", "review_by: 2001-08-04"]
 
 
 def test_z7_existing_file_is_not_touched(tmp_path):
