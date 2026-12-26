@@ -223,7 +223,7 @@ def test_ac_17_changes_sheet(tmp_path: Path) -> None:
 # AC-17
 def test_ac_17_sheet_titles_fit() -> None:
     titles = [key for key in EN_TERMS if key.startswith("estimate.xlsx.sheet_")]
-    assert len(titles) == 6
+    assert len(titles) == 7
     assert all(len(text(key, lang)) <= 31 for key in titles for lang in ("en", "pl"))
 
 

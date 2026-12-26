@@ -373,6 +373,36 @@ terms:
   estimate.xlsx.total_amount: Kwota razem
   estimate.xlsx.incomplete: niekompletny
   estimate.xlsx.in_scenario: W scenariuszu
+  estimate.xlsx.sheet_market: "Stawki rynkowe"
+  estimate.xlsx.market_kind_used: "Rodzaj stawki użyty do kwot"
+  estimate.xlsx.market_kind_client-price: "cena dla klienta"
+  estimate.xlsx.market_kind_b2b: "B2B"
+  estimate.xlsx.market_kind_employment: "umowa o pracę"
+  estimate.xlsx.market_country: "Kraj"
+  estimate.xlsx.market_note: "Stawka wpisana w arkuszu stawek zastępuje stawkę rynkową."
+  estimate.xlsx.market_kind: "Rodzaj stawki"
+  estimate.xlsx.market_lowest: "Najniższa"
+  estimate.xlsx.market_typical: "Typowa"
+  estimate.xlsx.market_highest: "Najwyższa"
+  estimate.xlsx.market_mean: "Średnia"
+  estimate.xlsx.market_publishers: "Wydawcy"
+  estimate.xlsx.market_oldest: "Najstarsza data"
+  estimate.xlsx.market_of_base: "stawka przejęta z: {code}"
+  estimate.xlsx.market_priced_hours: "Godziny wyceniane"
+  estimate.xlsx.rate_at_lowest: "Stawka, najniższa"
+  estimate.xlsx.rate_at_typical: "Stawka, typowa"
+  estimate.xlsx.rate_at_highest: "Stawka, najwyższa"
+  estimate.xlsx.amount_at_lowest: "Kwota przy najniższej"
+  estimate.xlsx.amount_at_typical: "Kwota przy typowej"
+  estimate.xlsx.amount_at_highest: "Kwota przy najwyższej"
+  estimate.xlsx.market_rate_from: "Skąd stawka"
+  estimate.xlsx.market_own_rate: "stawka własna"
+  estimate.xlsx.market_publisher: "Wydawca"
+  estimate.xlsx.market_link: "Link"
+  estimate.xlsx.market_published: "Opublikowano"
+  estimate.xlsx.market_read: "Odczytano"
+  estimate.xlsx.market_place: "Miejsce na stronie"
+  estimate.xlsx.market_not_counted: "nieliczone"
 # labels of the Word file of a brief; the English ones are in legal_export.py
 legal_export:
   draft-prefix: 'ROBOCZE-'

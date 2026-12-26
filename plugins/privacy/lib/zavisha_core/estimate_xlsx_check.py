@@ -7,12 +7,15 @@ an amount.
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 from decimal import Decimal
 from pathlib import Path
 
 from . import estimate_comparison_xlsx as comparison
+from . import estimate_market_xlsx as market_rates
 from .estimate_calc import hour_totals
+from .estimate_market import Market
 from .estimate_money import Amount, labour, options, other_costs
 from .estimate_past_xlsx import expected_cells, likely_total_cell
 from .estimate_people import split_code
@@ -395,7 +398,48 @@ def _comparison_problems(workbook, est: Estimate, rates: RateSet | None, lang: s
             if not _same(after.get((title, cell)), _ZERO)]
 
 
-def _problems(workbook, est: Estimate, rates: RateSet | None) -> list[str]:
+def _market_problems(workbook, est: Estimate, rates: RateSet | None, market: Market | None, today: dt.date,
+                     lang: str) -> list[str]:
+    """The sheet of market rates: there when the market has rates for the estimate, its values, then that an own rate
+    typed in later reaches every row."""
+    title = text("estimate.xlsx.sheet_market", lang)
+    data = market_rates.market_data(est, market, today)
+    if (data is not None) != (title in workbook.sheetnames):
+        return [f"sheet {title} is missing" if data is not None else f"sheet {title} should not be there"]
+    if data is None:
+        return []
+    words = {"no data": text("estimate.no_data", lang), market_rates.INCOMPLETE: text("estimate.xlsx.incomplete", lang),
+             "own rate": text("estimate.xlsx.market_own_rate", lang), "": ""}
+    ws = workbook[title]
+    values = evaluate(workbook)
+    problems = []
+    for cell, (wanted, formula) in market_rates.expected_cells(est, rates, data).items():
+        if isinstance(wanted, str):
+            wanted = words[wanted]
+        if formula != (ws[cell].data_type == "f"):
+            problems.append(f"{title}!{cell} {'holds no formula' if formula else 'should not be a formula'}")
+        elif not _same(values.get((title, cell)), wanted):
+            problems.append(f"{title}!{cell} differs from the total of the program")
+    if problems:
+        return problems
+
+    # Every missing rate of the user is filled in, in memory only: the rows that had none have to use it.
+    rates_ws = workbook[text("estimate.xlsx.sheet_rates", lang)]
+    inputs = [rates_ws.cell(row=r, column=2) for r in range(_FIRST_ROLE_ROW, rates_ws.max_row + 1)]
+    filled = [(cell, cell.value) for cell in inputs if cell.data_type != "f" and isinstance(cell.value, str)]
+    for cell, _ in filled:
+        cell.value = 1
+    try:
+        after = evaluate(workbook)
+    finally:
+        for cell, old in filled:
+            cell.value = old
+    return [f"{title}!{cell} does not take a rate typed in later"
+            for cell in market_rates.rate_cells_to_check(est, rates, data) if not _same(after.get((title, cell)),
+                                                                                       Decimal(1))]
+
+
+def _problems(workbook, est: Estimate, rates: RateSet | None, market: Market | None, today: dt.date) -> list[str]:
     for lang in ("en", "pl"):
         titles = {key: text(f"estimate.xlsx.sheet_{key}", lang) for key in ("summary", "hours", "costs", "rates")}
         if workbook.sheetnames[0] == titles["summary"]:
@@ -409,7 +453,8 @@ def _problems(workbook, est: Estimate, rates: RateSet | None) -> list[str]:
         found = _past_problems(workbook, est, rates, titles)
     else:
         found = _summary_problems(workbook, est, rates, titles, lang)
-    return found + _comparison_problems(workbook, est, rates, lang)
+    found += _comparison_problems(workbook, est, rates, lang)
+    return found + _market_problems(workbook, est, rates, market, today, lang)
 
 
 def _summary_problems(workbook, est: Estimate, rates: RateSet | None, titles: dict[str, str], lang: str) -> list[str]:
@@ -427,8 +472,11 @@ def _summary_problems(workbook, est: Estimate, rates: RateSet | None, titles: di
     return problems or _live(workbook, est, rates, values, titles)
 
 
-def check_workbook(path: Path, est: Estimate, rates: RateSet | None) -> list[CheckResult]:
-    """Load the saved workbook, recalculate it and compare every total of the Summary with the program."""
+def check_workbook(path: Path, est: Estimate, rates: RateSet | None, market: Market | None = None,
+                   today: dt.date | None = None) -> list[CheckResult]:
+    """Load the saved workbook, recalculate it and compare every total of the Summary with the program.
+
+    `market` and `today` must be the ones the workbook was built with."""
     import openpyxl
 
     def result(status: CheckStatus, message: str) -> CheckResult:
@@ -439,7 +487,7 @@ def check_workbook(path: Path, est: Estimate, rates: RateSet | None) -> list[Che
     except Exception as exc:  # openpyxl raises many kinds of errors for a damaged file
         return [result(CheckStatus.ERROR, f"the workbook cannot be read ({type(exc).__name__})")]
     try:
-        problems = _problems(workbook, est, rates)
+        problems = _problems(workbook, est, rates, market, today or dt.date.today())
     except ValueError as exc:
         problems = [str(exc)]
     if problems:

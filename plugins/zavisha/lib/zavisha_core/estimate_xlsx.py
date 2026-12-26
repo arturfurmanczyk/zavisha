@@ -5,9 +5,11 @@ holds rates, so it is confidential. No rate or amount goes into an exception mes
 """
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
 
 from .estimate_changes import TOTAL, compute_changes
+from .estimate_market import Market
 from .estimate_money import Amount, cost_names, labour, other_costs, round_change, shown_missing
 from .estimate_paths import is_estimate_path
 from .estimate_people import code_names, specialisations, split_code
@@ -378,14 +380,17 @@ def _changes_sheet(ws, est: Estimate, rates: RateSet | None, previous: tuple[Est
 
 
 def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
-                   previous: tuple[Estimate, RateSet | None] | None = None):
+                   previous: tuple[Estimate, RateSet | None] | None = None, market: Market | None = None,
+                   today: dt.date | None = None):
     """An `openpyxl.Workbook` of one round; `previous` adds the sheet of changes since that round.
 
     Past work has its own first sheet and no sheet of changes. Two or more scenarios add a sheet that compares them.
+    `market` adds the sheet of market rates when it has some for this estimate (see `estimate_market_xlsx.market_data`);
+    `today` decides which of its observations are old.
     Raises ValueError when hours cannot be read or a rate set does not fit the estimate."""
     import openpyxl
 
-    from . import estimate_comparison_xlsx, estimate_past_xlsx  # they import the helpers of this module
+    from . import estimate_comparison_xlsx, estimate_market_xlsx, estimate_past_xlsx  # they import from this module
 
     if est.past_work:
         previous = None
@@ -397,7 +402,11 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
     shown = code_names(codes, root, lang, scenarios=bool(est.scenario_rows))
     t = _Terms(lang, {**plain, **shown, **cost_names(*estimates)}, plain)
     compared = ["comparison"] if len(scenarios(est)) >= 2 else []
-    keys = ["summary", *compared, "hours", "costs", "rates"] + (["changes"] if previous else [])
+    found = estimate_market_xlsx.market_data(est, market, today or dt.date.today())
+    if found:
+        estimate_market_xlsx.add_names(t.names, est, root, lang)
+    keys = ["summary", *compared, "hours", "costs", "rates", *(["market"] if found else [])]
+    keys += ["changes"] if previous else []
     titles = {key: t(f"sheet_{key}") for key in keys}
     wb = openpyxl.Workbook()
     wb.active.title = titles["summary"]
@@ -416,6 +425,8 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
         _summary_sheet(sheets["summary"], est, rates, titles, unknown_hours, unknown_costs, t)
     if compared:
         estimate_comparison_xlsx.comparison_sheet(sheets, est, rates, titles, t)
+    if found:
+        estimate_market_xlsx.market_sheet(sheets, est, rates, found, rate_cells, titles, t)
     if previous:
         _changes_sheet(sheets["changes"], est, rates, previous, t)
     wb.calculation.fullCalcOnLoad = True
