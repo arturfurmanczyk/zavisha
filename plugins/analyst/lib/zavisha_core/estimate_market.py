@@ -136,7 +136,7 @@ def _problems(values: Mapping[str, str], root: Path, today: dt.date) -> tuple[li
         if not value:
             found.append(f"{name} is missing")
         elif (len(value) > longest or value.startswith("=")
-              or any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in value)):
+              or any(unicodedata.category(c) in ("Cc", "Cn", "Cs", "Zl", "Zp") for c in value)):
             found.append(f"{name} must be one line of at most {longest} characters that does not start with '='")
     url = values["url"]
     if url and not _URL_RE.fullmatch(url):

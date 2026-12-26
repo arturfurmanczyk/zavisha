@@ -19,7 +19,8 @@ from .estimate_people import code_names, display_name, split_code
 from .estimate_rates import RateSet, rate_of
 from .estimate_scenarios import MAX_SCENARIOS, missing_rows, scenarios, view
 from .estimate_spec import Estimate
-from .estimate_xlsx import _HOURS_FORMAT, _bare, _header, _layout, _put, _put_text, _quoted, splits_scenarios
+from .estimate_xlsx import (_HOURS_FORMAT, _MONEY_FORMAT, _bare, _header, _layout, _put, _put_text, _quoted,
+                            splits_scenarios)
 
 INCOMPLETE = "incomplete"  # `expected_cells` has no language; the sheet shows the translated word
 _HEADER_ROW = 8  # the heading stands above
@@ -259,23 +260,29 @@ def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cell
     for key in _TOTAL_KEYS:
         _put_text(ws, block.rows[key], 1, t(key))
     other, total = block.rows["sheet_costs"], block.rows["total_amount"]
+    unpriced = any(cost.amount() is None for cost in view(est, block.name).costs)
+    costs_format = money_format if unpriced else _MONEY_FORMAT  # without an unknown price, 0 is a true amount
     first = block.codes[0][0] if block.codes else other
     last = block.codes[-1][0] if block.codes else other
     for column in _AMOUNT_COLUMNS:
         if est.past_work:
-            put(other, column, costs("F"), money_format)
+            put(other, column, costs("F"), costs_format)
         else:
             repeated = costs("F", ("C", t.code("yearly")))
-            put(other, column, f"{costs('F')} - {repeated} + {repeated}*{years}", money_format)
+            put(other, column, f"{costs('F')} - {repeated} + {repeated}*{years}", costs_format)
         if block.incomplete:
             words(total, column, t(INCOMPLETE))
         else:
             put(total, column, f"SUM({column}{first}:{column}{other})", money_format)
     put(block.rows["without_rate"], "B", f"SUM(N{first}:N{last})", _HOURS_FORMAT)
     put(block.rows["without_price"], "B", costs("U"), "0")
-    for row in (block.rows["total_amount"],):
-        for column in range(1, 11):
-            ws.cell(row=row, column=column).font = Font(bold=True)
+    for column in range(1, 11):
+        ws.cell(row=total, column=column).font = Font(bold=True)
+    # A number whose format holds the words, and shows nothing for 0: the note follows a rate typed in later.
+    note = f'"{t("at_least")}, {{}}: "{{}};;'
+    put(other, "J", f"B{block.rows['without_price']}", note.format(t("market_unpriced"), "0"))
+    if not block.incomplete:
+        put(total, "J", f"B{block.rows['without_rate']}", note.format(t("market_unrated"), _HOURS_FORMAT))
 
 
 def _sources(ws, row: int, data: MarketData, t) -> None:
@@ -322,7 +329,7 @@ def market_sheet(sheets: dict, est: Estimate, rates: RateSet | None, data: Marke
     for block in blocks:
         _amounts_table(ws, block, est, data, rate_cells, titles, t)
     _sources(ws, sources_row, data, t)
-    _layout(ws, (34, 24, 19, 24, 16, 16, 19, 19, 19, 24, 14, 14, 14, 14), "B1")
+    _layout(ws, (34, 24, 19, 24, 16, 16, 19, 19, 19, 50, 14, 14, 14, 14), "B1")
     for column in "KLMN":
         ws.column_dimensions[column].hidden = True
 
@@ -390,11 +397,21 @@ def expected_cells(est: Estimate, rates: RateSet | None, data: MarketData) -> di
             total = (INCOMPLETE, False) if block.incomplete else (totals[index] + other, True)
             expected[f"{column}{block.rows['total_amount']}"] = total
         expected[f"B{block.rows['without_rate']}"] = (unrated, True)
-        expected[f"B{block.rows['without_price']}"] = (Decimal(sum(1 for _, a in amounts if a is None)), True)
+        without_price = Decimal(sum(1 for _, a in amounts if a is None))
+        expected[f"B{block.rows['without_price']}"] = (without_price, True)
+        expected[f"J{block.rows['sheet_costs']}"] = (without_price, True)
+        if not block.incomplete:
+            expected[f"J{block.rows['total_amount']}"] = (unrated, True)
     return expected
 
 
-def rate_cells_to_check(est: Estimate, rates: RateSet | None, data: MarketData) -> list[str]:
-    """The cells of rates that hold no own rate, so that a rate typed in later has to reach them."""
+def rate_cells_to_check(est: Estimate, rates: RateSet | None, data: MarketData, modes: bool = False) -> list[str]:
+    """The cells of rates that hold no own rate, so that a rate typed in later has to reach them; with `modes` those
+    of the codes with a mode that have no own rate of that mode, whatever the general one is."""
+    given = {} if rates is None else rates.rates
+
+    def missing(code: str) -> bool:
+        return bool(split_code(code)[1]) and code not in given if modes else rate_of(rates, code) is None
+
     return [f"{column}{row}" for block in _blocks(est, data)[0] for row, code in block.codes
-            if split_code(code)[0] not in block.incomplete and rate_of(rates, code) is None for column in _RATE_COLUMNS]
+            if split_code(code)[0] not in block.incomplete and missing(code) for column in _RATE_COLUMNS]

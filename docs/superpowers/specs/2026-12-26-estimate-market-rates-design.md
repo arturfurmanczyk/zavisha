@@ -122,7 +122,8 @@ gets one more sheet, "Market rates" ("Stawki rynkowe"):
    any rate are shown in their own row, and other costs are included as in the summary.
    Scope: all releases. Yearly hours and yearly costs count times the cell of years, as on the summary. A scenario with
    missing rows reads "incomplete", as on the comparison. Order of rates: own rate of the mode, own rate of the base
-   code, market rate of the mode, market rate of the base code. A row priced with an own rate says "own rate".
+   code, market rate of the mode, market rate of the base code. Every priced row says "own rate" or "market rate", and a total that leaves out
+   hours or costs says "at least". Past work counts once, without the years, as on its own first sheet.
 3. The sources: publisher, link, published, read, place.
 
 The amounts use one kind and one country, `client-price` unless the user chose another (`market show`); both stand in the

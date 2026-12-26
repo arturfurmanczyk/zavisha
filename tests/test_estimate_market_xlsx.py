@@ -359,3 +359,49 @@ def test_a_wrong_market_rate_on_the_sheet_fails_the_check(tmp_path):
     wb.save(path)
 
     assert any(r.status is CheckStatus.FAILED for r in check_workbook(path, est, RATES, found, today=TODAY))
+
+
+def _total_row(wb, label: str = "Total amount") -> int:
+    ws = wb["Market rates"]
+    return next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == label)
+
+
+def test_a_total_without_some_hours_or_costs_says_at_least(tmp_path):
+    est, found = estimate(costs=[cost("COST-001", "one-off", "20"), cost("COST-002", "one-off", "no data")]), market()
+    path, wb = build(tmp_path, est, found=found)
+    ws = wb["Market rates"]
+    total, other = _total_row(wb), _total_row(wb, text("estimate.xlsx.sheet_costs", "en"))
+
+    passes(path, est, RATES, found)
+    values = evaluate(wb)
+    assert values["Market rates", f"J{total}"] == Decimal(3) and values["Market rates", f"J{other}"] == Decimal(1)
+    for row in (total, other):
+        shown, negative, zero = ws[f"J{row}"].number_format.split(";")
+        assert "at least" in shown and negative == zero == ""  # nothing is shown when nothing is missing
+
+
+def test_no_other_costs_read_zero_and_unknown_ones_no_data(tmp_path):
+    for costs, wanted in (([], False), ([cost("COST-001", "one-off", "no data")], True)):
+        _, wb = build(tmp_path, estimate(costs=costs), found=market())
+        ws = wb["Market rates"]
+        row = _total_row(wb, text("estimate.xlsx.sheet_costs", "en"))
+        assert ("no data" in ws.cell(row, 7).number_format) is wanted
+
+
+def test_the_note_says_that_totals_hold_own_rates(tmp_path):
+    for lang, words in (("en", "own rate"), ("pl", "stawka własna")):
+        _, wb = build(tmp_path, estimate(), found=market(), lang=lang)
+        assert words in wb[SHEET[lang]]["A6"].value
+
+
+def test_the_check_types_a_rate_for_the_mode_too(tmp_path):
+    est, found = _mode_estimate(), market()
+    path, wb = build(tmp_path, est, rates=None, found=found)
+    passes(path, est, None, found)
+    ws = wb["Market rates"]
+    for row in range(1, ws.max_row + 1):
+        cell = ws.cell(row, 11)  # the own rate, read from the rate of the mode, else from the general one
+        if isinstance(cell.value, str) and "!C" in cell.value:
+            cell.value = '=IF(ISNUMBER(\'Rates\'!B5), \'Rates\'!B5, "")'
+    wb.save(path)
+    assert any(r.status is CheckStatus.FAILED for r in check_workbook(path, est, None, found, today=TODAY))

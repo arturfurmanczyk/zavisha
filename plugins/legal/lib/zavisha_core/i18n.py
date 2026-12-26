@@ -198,7 +198,8 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.market_kind_b2b": "B2B",
     "estimate.xlsx.market_kind_employment": "employment contract",
     "estimate.xlsx.market_country": "Country",
-    "estimate.xlsx.market_note": "A rate typed on the sheet of rates replaces the market rate.",
+    "estimate.xlsx.market_note": ("A rate typed on the sheet of rates replaces the market rate. "
+                                  "The totals then hold both: see the rows marked own rate."),
     "estimate.xlsx.market_kind": "Kind of rate",
     "estimate.xlsx.market_lowest": "Lowest",
     "estimate.xlsx.market_typical": "Typical",
@@ -217,6 +218,8 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.market_rate_from": "Source of rate",
     "estimate.xlsx.market_own_rate": "own rate",
     "estimate.xlsx.market_market_rate": "market rate",
+    "estimate.xlsx.market_unrated": "hours without a rate",
+    "estimate.xlsx.market_unpriced": "costs without a price",
     "estimate.xlsx.market_publisher": "Publisher",
     "estimate.xlsx.market_link": "Link",
     "estimate.xlsx.market_published": "Published",

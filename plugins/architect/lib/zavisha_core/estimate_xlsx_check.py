@@ -36,7 +36,7 @@ _END_RE = re.compile(r":(?P<column>[A-Z]{1,3})(?P<row>[1-9][0-9]*)")
 _GUARD_RE = re.compile(r'IF\(ISNUMBER\((?P<cell>[^()"]+)\), (?P<body>.*), "(?P<text>[^"]*)"\)')
 _FALLBACK_RE = re.compile(r'IF\(ISNUMBER\((?P<a>[^()"]+)\), (?P<a_again>[^()",]+), '
                           r'IF\(ISNUMBER\((?P<b>[^()"]+)\), (?P<b_again>[^()",]+), "(?P<text>[^"]*)"\)\)')
-# Words from two cells of the same sheet, by which number is there. Never for a rate: that one has to be the tested cell.
+# Words from two cells of the same sheet, by which number is there. Not for a rate: that has to be the tested cell.
 _WORDS_RE = re.compile(r'IF\(ISNUMBER\(([A-Z]{1,3}[0-9]+)\), ([A-Z]{1,3}[0-9]+), '
                        r'IF\(ISNUMBER\(([A-Z]{1,3}[0-9]+)\), ([A-Z]{1,3}[0-9]+), "([^"]*)"\)\)')
 _STRING_RE = re.compile(r'"([^"]*)"')
@@ -435,20 +435,29 @@ def _market_problems(workbook, est: Estimate, rates: RateSet | None, market: Mar
     if problems:
         return problems
 
-    # Every missing rate of the user is filled in, in memory only: the rows that had none have to use it.
+    # Every missing rate of the user is filled in, in memory only: the rows that had none have to use it. First the
+    # general rates, then those of the modes, which come before the general ones.
     rates_ws = workbook[text("estimate.xlsx.sheet_rates", lang)]
-    inputs = [rates_ws.cell(row=r, column=2) for r in range(_FIRST_ROLE_ROW, rates_ws.max_row + 1)]
-    filled = [(cell, cell.value) for cell in inputs if cell.data_type != "f" and isinstance(cell.value, str)]
-    for cell, _ in filled:
-        cell.value = 1
-    try:
-        after = evaluate(workbook)
-    finally:
-        for cell, old in filled:
-            cell.value = old
-    return [f"{title}!{cell} does not take a rate typed in later"
-            for cell in market_rates.rate_cells_to_check(est, rates, data) if not _same(after.get((title, cell)),
-                                                                                       Decimal(1))]
+    bases, columns = rate_columns(est)
+    codes = {_bare(e.role) for e in est.effort}
+    general = [rates_ws.cell(row=r, column=2) for r in range(_FIRST_ROLE_ROW, rates_ws.max_row + 1)]
+    of_modes = [rates_ws[f"{column}{row}"] for row, base in enumerate(bases, start=_FIRST_ROLE_ROW)
+                for mode, column in columns.items() if f"{base}+{mode}" in codes]
+    for inputs, price, modes in ((general, 1, False), (of_modes, 2, True)):
+        cells = market_rates.rate_cells_to_check(est, rates, data, modes)
+        filled = [(cell, cell.value) for cell in inputs if cell.value is None or cell.data_type == "s"]
+        if not cells:
+            continue
+        for cell, _ in filled:
+            cell.value = price
+        try:
+            after = evaluate(workbook)
+        finally:
+            for cell, old in filled:
+                cell.value = old
+        problems += [f"{title}!{cell} does not take a rate typed in later" for cell in cells
+                     if not _same(after.get((title, cell)), Decimal(price))]
+    return problems
 
 
 def _problems(workbook, est: Estimate, rates: RateSet | None, market: Market | None, today: dt.date) -> list[str]:

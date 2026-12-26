@@ -92,6 +92,7 @@ def test_an_observation_is_kept_with_its_source_and_the_day_it_was_read(root):
     {"currency": "zl"}, {"amounts": "both"}, {"country": "Poland"}, {"source_type": "guess"},
     {"published": None}, {"published": "last year"}, {"published": "2026-13"}, {"published": "2027-01-01"},
     {"place": None}, {"place": "x" * 201}, {"publisher": "=HYPERLINK(1)"}, {"publisher": "two\nlines"},
+    {"publisher": "Publisher \uffff"},
     {"code": "SPEC-nobody"}, {"code": None},
 ])
 def test_an_incomplete_or_wrong_observation_is_refused_and_the_file_stays(root, changes):
