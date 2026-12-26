@@ -291,3 +291,22 @@ def test_the_country_of_the_amounts_is_the_chosen_one_or_the_only_one():
     two = (_seen(1), _seen(2, country="DE"))
     assert shown(Market(observations=two)) == ("client-price", None)
     assert shown(Market(observations=two, shown_kind="b2b", shown_country="DE")) == ("b2b", "DE")
+
+
+# MR-AC-1
+@pytest.mark.parametrize("changes", [{"typical": "1" + "0" * 30}, {"typical": "1000000000.01"},
+                                     {"typical": "9" * 29, "per": "day"}])
+def test_a_number_too_large_to_be_a_rate_is_refused(root, changes):
+    results = _add(root, **changes)
+    assert [r.status for r in results] == [CheckStatus.FAILED] and "typical" in results[0].message
+    assert _bytes(root) is None
+
+
+# MR-AC-5
+@pytest.mark.parametrize("twin", ["Hays\u200b", "Ha\u00adys", "\u2060Hays"])
+def test_an_invisible_character_makes_no_second_publisher(root, twin):
+    _ok(_add(root, publisher="Hays"))
+    before = _bytes(root)
+    results = _add(root, publisher=twin)
+    assert [r.status for r in results] == [CheckStatus.FAILED] and "MR-001" in results[0].message
+    assert _bytes(root) == before

@@ -518,3 +518,23 @@ def test_a_hand_edited_set_with_market_rates_is_refused_at_approval(tmp_path, ma
         assert (results[0].check_id, results[0].message) == ("work-log.settings", MARKET_SET)
         _ok(change_settings(tmp_path, PERIOD, {}, client_confirmed=True))
         assert any(r.check_id == "approval.approve" and r.status is PASSED for r in _approve(tmp_path, path))
+
+
+# MR-AC-13
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_a_renamed_set_or_a_lost_market_file_still_needs_a_confirmation(tmp_path, by_hand):
+    path = _log(tmp_path, _row(1, "developer", "1"))
+    _rates(tmp_path, client=CLIENT)
+    rates = tmp_path / RATES_REL
+    marked = rates.read_text(encoding="utf-8").replace("amounts: net", "amounts: net, market: true", 1)
+    assert "market: true" in marked
+    rates.write_text(marked, encoding="utf-8")
+    if by_hand:
+        _replace(path, "| Amounts in report | no |", "| Amounts in report | yes |")
+        _replace(path, "| Rate set |  |", "| Rate set | client |")
+        (result,) = _approve(tmp_path, path)
+        assert (result.check_id, result.message) == ("work-log.settings", MARKET_SET)
+    else:
+        changes = {"amounts": "yes", "rate_set": "client"}
+        assert _refused(path, path.read_bytes(), change_settings(tmp_path, PERIOD, changes)) == MARKET_SET
+        _ok(change_settings(tmp_path, PERIOD, changes, client_confirmed=True))

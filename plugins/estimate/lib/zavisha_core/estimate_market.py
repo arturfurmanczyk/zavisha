@@ -36,6 +36,7 @@ UNKNOWN = "unknown"
 FIELDS = ("code", "kind", "low", "typical", "high", "per", "currency", "amounts", "country", "source_type",
           "publisher", "url", "published", "place")
 _NUMBERS = ("low", "typical", "high")
+_MOST = Decimal(1_000_000_000)  # one larger number would stop every later calculation
 _MAX_TEXT = {"publisher": 100, "url": 500, "place": 200}
 _MOST_HOURS = {"hours_per_day": 24, "hours_per_month": 744}
 _TOP = ("hours_per_day", "hours_per_month", "shown_kind", "shown_country", "observations", "taken")
@@ -90,8 +91,9 @@ class Market:
 
 
 def publisher_key(name: str) -> str:
-    """Two spellings of one publisher give one key."""
-    return " ".join(unicodedata.normalize("NFKC", name).split()).casefold()
+    """Two spellings of one publisher give one key, also when they differ in characters that nobody sees."""
+    seen = "".join(c for c in unicodedata.normalize("NFKC", name) if unicodedata.category(c) != "Cf")
+    return " ".join(seen.split()).casefold()
 
 
 def group_key(seen: Observation) -> tuple[str, str, str, str, str]:
@@ -154,10 +156,10 @@ def _problems(values: Mapping[str, str], root: Path, today: dt.date) -> tuple[li
         numbers[name] = None
         if values[name]:
             valid, number = _parse_rate(values[name])
-            if valid and number is not None:
+            if valid and number is not None and number <= _MOST:
                 numbers[name] = number
             else:
-                found.append(f"{name} must be a number above zero without an exponent")
+                found.append(f"{name} must be a number above zero and at most {_MOST}, without an exponent")
     given = [numbers[name] for name in _NUMBERS if numbers[name] is not None]
     if not any(values[name] for name in _NUMBERS):
         found.append("at least one of low, typical and high is needed")
@@ -204,7 +206,7 @@ def _taken(node: yaml.Node, number: int) -> Taken:
 
 def _hours(name: str, text: str) -> Decimal | None:
     valid, number = _parse_rate(text)
-    return number if valid and number is not None and number <= _MOST_HOURS[name] else None
+    return number if valid and number is not None and 1 <= number <= _MOST_HOURS[name] else None
 
 
 def _parse(data: bytes, root: Path) -> Market:
@@ -355,7 +357,7 @@ def set_hours(root: Path, per_day: str | None, per_month: str | None, *,
         number = _hours(name, text)
         if number is None:
             return [_result(root, CheckStatus.FAILED,
-                            f"{name} must be a number above zero and at most {_MOST_HOURS[name]}")]
+                            f"{name} must be a number from 1 to {_MOST_HOURS[name]}")]
         changes[name] = number
     if not changes:
         return [_result(root, CheckStatus.FAILED, "no hours were given")]

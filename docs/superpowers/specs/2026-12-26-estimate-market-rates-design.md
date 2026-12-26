@@ -100,7 +100,8 @@ converted between currencies or between net and gross.
   `SPEC-x`; only `no data` may be filled;
 - an existing set must have the currency and the net or gross of the group, otherwise the command refuses. They are given
   to `set_rates` only for a new set;
-- one set takes rates of one kind. The market file records what was taken: set, code, kind, level, day;
+- one set takes rates of one kind. The market file records what was taken: set, code, kind, level, day; the set in
+  `rates.yml` also carries `market: true`, so that a renamed or copied set still asks for the client confirmation;
 - a set that a work log names is refused, because its rates go to a client;
 - a set used by an approved or sent round or a closed period is protected exactly as in `rates set`, by the same code;
 - a group that reads `no data` cannot be taken;

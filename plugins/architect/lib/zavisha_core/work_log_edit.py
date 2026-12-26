@@ -358,7 +358,7 @@ def _rate_problem(root: Path, log: WorkLog, values: dict[str, str], client_confi
     """Why the log cannot have the rate set it would get; None when it can, and then `values` also has the cells that
     follow from it. No message repeats the given name: it may be a rate typed in the wrong place."""
     from .estimate_market import load_market  # late: they import the gates
-    from .estimate_market_accept import taken_into
+    from .estimate_market_accept import holds_market
     from .estimate_rates import load_rates
 
     if values.get("Amounts in report") == "no":
@@ -387,7 +387,7 @@ def _rate_problem(root: Path, log: WorkLog, values: dict[str, str], client_confi
         market = load_market(root)
         if isinstance(market, CheckResult):  # nobody can tell whether the set holds market rates
             return market
-        reasons = [MARKET_SET] if taken_into(market, name) else []
+        reasons = [MARKET_SET] if holds_market(market, sets[name], name) else []
         reasons += [NAMED_SET] if not client_confirmed and named_by_estimate(root, name) else []
         if reasons and not client_confirmed:
             return _refused("; ".join(reasons), log.path)

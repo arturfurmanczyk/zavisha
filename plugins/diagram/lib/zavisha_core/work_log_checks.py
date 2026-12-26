@@ -128,13 +128,15 @@ def _check_settings(log: WorkLog) -> list[CheckResult]:
         found.append(_result(check_id, CheckStatus.FAILED, "'Amounts in report' is yes without a 'Rate set'", log))
     elif settings.amounts and not settings.client_confirmed and not approved:
         from .estimate_market import load_market  # late: they import the gates
-        from .estimate_market_accept import taken_into
+        from .estimate_market_accept import holds_market
+        from .estimate_rates import load_rates
 
         root = log.path.resolve().parents[2]
-        market = load_market(root)
-        if isinstance(market, CheckResult):  # nobody can tell whether the set holds market rates
-            found.append(market)
-        elif taken_into(market, settings.rate_set):
+        market, sets = load_market(root), load_rates(root)
+        broken = [loaded for loaded in (market, sets) if isinstance(loaded, CheckResult)]
+        if broken:  # nobody can tell whether the set holds market rates
+            found += broken
+        elif holds_market(market, sets.get(settings.rate_set), settings.rate_set):
             found.append(_result(check_id, CheckStatus.FAILED, MARKET_SET, log))
         if named_by_estimate(root, settings.rate_set):
             found.append(_result(check_id, CheckStatus.FAILED, NAMED_SET, log))

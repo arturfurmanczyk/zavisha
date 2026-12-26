@@ -16,8 +16,8 @@ from pathlib import Path
 from .estimate_market import (_COUNTRY_RE, DEFAULT_KIND, KINDS, LEVELS, MARKET_CHECK, MARKET_REL, Group, Market, Taken,
                               group_for, groups, load_market, save_market, shown)
 from .estimate_people import is_hour_code, split_code
-from .estimate_rates import (_KEY_RULE, _SET_RE, _SET_RULE, RATES_REL, _write, load_rates, protected_path, rate_of,
-                             set_rates)
+from .estimate_rates import (_KEY_RULE, _SET_RE, _SET_RULE, RATES_REL, RateSet, _write, load_rates, protected_path,
+                             rate_of, set_rates)
 from .estimate_spec import format_number
 from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
@@ -25,8 +25,14 @@ from .work_log_spec import load_all
 
 
 def taken_into(market: Market, set_name: str) -> bool:
-    """True when market rates were copied into this set."""
+    """True when the market file records that market rates were copied into this set."""
     return any(taken.set_name == set_name for taken in market.taken)
+
+
+def holds_market(market: Market, rate_set: RateSet | None, set_name: str) -> bool:
+    """True when the set holds market rates: by its own mark, which stays when it is renamed or copied or when the
+    market file is lost, or by the record."""
+    return taken_into(market, set_name) or (rate_set is not None and rate_set.market)
 
 
 def _wrong_values(root: Path, set_name: str, level: str, codes: Sequence[str], kind: str | None,
@@ -116,6 +122,8 @@ def accept_rates(root: Path, set_name: str, level: str, codes: Sequence[str], to
     if any(log.settings.rate_set == set_name for log in logs):
         return [failed(f"{where} is named by a work log, so its rates go to a client; use another set")]
     old = sets.get(set_name)
+    if old is not None and old.market and not taken_into(market, set_name):
+        return [failed(f"{where} holds market rates, but the market file does not say of which kind: use another set")]
     if old is None and set_name in used_sets:
         return [failed(f"{where} is used by an approved or sent round but is not in the file: restore the file, or "
                        "use another set")]
@@ -170,7 +178,7 @@ def accept_rates(root: Path, set_name: str, level: str, codes: Sequence[str], to
     done, kept = False, False
     try:
         written = set_rates(root, set_name, values, today, None if old else currency, None if old else amounts,
-                            used_sets=used_sets, run=run)
+                            used_sets=used_sets, run=run, market=True)
         done = bool(written) and all(r.status is CheckStatus.PASSED for r in written)
     finally:
         if not done:

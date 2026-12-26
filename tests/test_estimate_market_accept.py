@@ -12,7 +12,7 @@ import zavisha_core.estimate_market_accept as accepting
 from zavisha_core.estimate_market import (MARKET_CHECK, MARKET_REL, Market, Observation, Taken, load_market,
                                           save_market)
 from zavisha_core.estimate_market_accept import accept_rates, taken_into
-from zavisha_core.estimate_rates import RATES_REL, load_rates
+from zavisha_core.estimate_rates import RATES_REL, load_rates, set_rates
 from zavisha_core.results import CheckResult, CheckStatus
 
 REPO = Path(__file__).resolve().parents[1]
@@ -347,3 +347,35 @@ def test_a_wrong_value_is_refused_and_not_repeated(root, options):
 def test_a_wrong_code_is_named_by_its_place(root, code):
     _market(root)
     _refused(root, DEV, code, says="code 2")
+
+
+# --- the mark on the set ---------------------------------------------------------------------------------
+
+# MR-AC-13
+def test_the_set_itself_is_marked_and_keeps_the_mark(root):
+    _market(root, _group(), _group(ANALYST))
+    _rates(root, f"{TESTER}: 98173.77")
+    assert not _set(root).market
+    _accept(root)
+    assert _set(root).market
+    results = set_rates(root, "base", {ANALYST: "98173.5"}, TODAY)
+    assert [r.status for r in results] == [PASSED] and _set(root).market
+
+
+# MR-AC-13
+def test_a_marked_set_without_its_record_takes_no_market_rate(root):
+    """Renamed, or the market file was made anew: nobody knows the kind of the rates it holds."""
+    _market(root, _group(), _group(ANALYST))
+    _accept(root)
+    path = root / RATES_REL
+    path.write_bytes(path.read_bytes().replace(b"base:", b"client:"))
+    _refused(root, ANALYST, name="client", says="kind")
+
+
+# MR-AC-13
+def test_a_wrong_mark_is_a_malformed_file(root):
+    _rates(root, f"{DEV}: 98173.77")
+    path = root / RATES_REL
+    path.write_bytes(path.read_bytes().replace(b"amounts: net", b"amounts: net, market: 98173"))
+    result = load_rates(root)
+    assert isinstance(result, CheckResult) and SECRET not in result.message
