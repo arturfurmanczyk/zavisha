@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
 from pathlib import Path
 
-from zavisha_core.artifact import parse_artifact
+from zavisha_core.artifact import parse_artifact, parse_text
 from zavisha_core.estimate_checks import check_estimate_artifact
 from zavisha_core.estimate_cost_case import computed_sections, refresh
+from zavisha_core.estimate_docx import build_document
+from zavisha_core.estimate_rates import RateSet
 from zavisha_core.estimate_spec import load_estimate
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.work_log_fit import fit, from_estimate
@@ -14,10 +17,16 @@ ITEM = "| WI-001 | Order form | build | first | REQ-001 | S-001 |"
 HAND = "| SPEC-developer | WI-001 | 4 / 8 / 12 | depends on form size |  | proposed |  |"
 AI = "| SPEC-developer+ai | WI-001 | 2 / 4 / 6 | depends on form size |  | proposed |  |"
 NATIVE = "| SPEC-developer+native | WI-001 | 1 / 2 / 3 | depends on form size |  | proposed |  |"
+ROLE = "| ROLE-001 | WI-001 | 10 / 20 / 30 | depends on the form |  | proposed |  |"
+HAND_LAB = "| SPEC-lab | WI-001 | 4 / 8 / 12 | depends on form size |  | proposed |  |"
 MAIN_HAND = "| main | SPEC-developer | without-ai |"
 MAIN_AI = "| main | SPEC-developer | ai |"
+MAIN_LAB = "| main | SPEC-lab | without-ai |"
 FAST_NATIVE = "| fast | SPEC-developer | native |"
+OWN_SPEC = 'estimate:\n  extra_specialisations:\n    - id: SPEC-lab\n      name: "Lab engineer"\n'
 SECTIONS = ("decision", "cost-options", "range-drivers")
+CONTEXT_ROW = "| Running years | 4 |"
+PRICED_CONTEXT = "| Running years | 4 |\n| Currency | PLN |\n| Amounts | net |"
 
 
 def _table(section: str, header: str, rows: list[str]) -> str:
@@ -44,6 +53,21 @@ def _estimate(root: Path, slug: str, effort: tuple[str, ...], scenarios: tuple[s
     ]
     text = "---\nartifact: estimate\nstatus: approved\n---\n" + "".join(parts)
     return _write(root / "knowledge" / "estimates" / slug / "estimate-r1.md", text)
+
+
+def _priced(root: Path, effort: tuple[str, ...], scenarios: tuple[str, ...] = ()):
+    """An approved estimate with its currency and amounts, loaded."""
+    path = _estimate(root, "demo", effort, scenarios)
+    _write(path, path.read_text(encoding="utf-8").replace(CONTEXT_ROW, PRICED_CONTEXT, 1))
+    return load_estimate(path)
+
+
+def _rates() -> RateSet:
+    return RateSet("base", dt.date(2026, 1, 1), "PLN", "net", {"ROLE-001": Decimal("150")})
+
+
+def _cost_case(root: Path, body: str):
+    return parse_text(f"---\nartifact: cost-case\nstatus: draft\n---\n{body}", root / "cost-case-r1.md")
 
 
 def _case(root: Path, slug: str) -> Path:
@@ -74,6 +98,24 @@ def test_modes_line_and_drivers_name_only_the_main_scenario(tmp_path):
     assert "AI-Native" not in parts["cost-options"]
     assert "| Hours of own people | 2 / 4 / 6 | 0 |" in parts["cost-options"]
     assert "| WI-001 Order form | depends on form size | SPEC-developer+ai |" in parts["range-drivers"]
+
+
+# AC-63
+def test_modes_line_names_an_own_specialisation_from_the_project_config(tmp_path):
+    _write(tmp_path / ".zavisha" / "config.yml", OWN_SPEC)
+    est = load_estimate(_estimate(tmp_path, "demo", (HAND_LAB,), (MAIN_LAB,)))
+    assert computed_sections(est, "en")["cost-options"].endswith(
+        "Mode of each specialisation: Lab engineer (without AI).")
+
+
+# AC-63
+def test_a_file_outside_the_estimates_folder_names_no_own_specialisation(tmp_path):
+    _write(tmp_path / ".zavisha" / "config.yml", OWN_SPEC)
+    path = _estimate(tmp_path, "demo", (HAND_LAB,), (MAIN_LAB,))
+    loose = tmp_path / "loose" / "estimate-r1.md"
+    _write(loose, path.read_text(encoding="utf-8"))
+    parts = computed_sections(load_estimate(loose), "en")
+    assert parts["cost-options"].endswith("Mode of each specialisation: SPEC-lab.")
 
 
 # AC-63
@@ -111,3 +153,19 @@ def test_missing_row_of_another_scenario_does_not_stop_fit(tmp_path):
     works = from_estimate(tmp_path, "demo", ["WI-001"])
     assert isinstance(works, list)
     assert [work.hours.text() for work in works] == ["2 / 4 / 6"]
+
+
+# AC-63
+def test_amount_names_the_effort_codes_of_a_scenario_with_their_mode_word(tmp_path):
+    est = _priced(tmp_path, (ROLE, HAND), (MAIN_HAND,))
+    document = build_document(_cost_case(tmp_path, "# Cost case\n\n{{money.first.total}}\n"), est, _rates(), "en")
+    texts = [p.text for p in document.paragraphs]
+    assert any(text.endswith("without: SPEC-developer (developer (without AI))") for text in texts), texts
+
+
+# AC-63
+def test_amount_names_stay_bare_codes_without_scenarios_or_modes(tmp_path):
+    est = _priced(tmp_path, (ROLE, HAND))
+    document = build_document(_cost_case(tmp_path, "# Cost case\n\n{{money.first.total}}\n"), est, _rates(), "en")
+    texts = [p.text for p in document.paragraphs]
+    assert any(text.endswith("without: SPEC-developer") for text in texts), texts
