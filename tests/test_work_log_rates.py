@@ -497,3 +497,24 @@ COSTS = """<!-- section: other-costs -->
 |---|---|---|---|---|---|---|---|
 | COST-001 | licence | one-off | first | 1000 | 1000 | 1000 | offer |
 """
+
+
+# MR-AC-13
+@pytest.mark.parametrize("market", ["taken", "malformed"])
+def test_a_hand_edited_set_with_market_rates_is_refused_at_approval(tmp_path, market):
+    path = _log(tmp_path, _row(1, "developer", "1"))
+    _rates(tmp_path, internal=CLIENT)
+    if market == "taken":
+        _market(tmp_path, "internal")
+    else:
+        _write(tmp_path / MARKET_REL, "taken: [1013.50\n")
+    _replace(path, "| Amounts in report | no |", "| Amounts in report | yes |")
+    _replace(path, "| Rate set |  |", "| Rate set | internal |")
+    before = path.read_bytes()
+    results = _approve(tmp_path, path)
+    assert path.read_bytes() == before
+    assert len(results) == 1 and results[0].status is not PASSED and "1013" not in results[0].message
+    if market == "taken":
+        assert (results[0].check_id, results[0].message) == ("work-log.settings", MARKET_SET)
+        _ok(change_settings(tmp_path, PERIOD, {}, client_confirmed=True))
+        assert any(r.check_id == "approval.approve" and r.status is PASSED for r in _approve(tmp_path, path))

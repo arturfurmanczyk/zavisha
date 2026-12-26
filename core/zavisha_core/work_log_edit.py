@@ -22,7 +22,7 @@ from .i18n import localize_template
 from .knowledge_checks import ID_RE, _split_row
 from .results import CheckResult, CheckStatus
 from .work_log_calc import pool_lines, pool_state, write_totals
-from .work_log_checks import NAMED_SET, _entry_problems
+from .work_log_checks import MARKET_SET, NAMED_SET, _entry_problems
 from .work_log_spec import (FIELDS, Entry, Period, WorkLog, load_all, load_work_log, log_files, log_path,
                             named_by_estimate, parse_currency, parse_period, parse_pool, parse_step, parse_warn,
                             parse_yes_no)
@@ -33,8 +33,6 @@ _POOL_ID = "work-log.pool"
 
 MAX_ENTRIES = 12
 _MAX_WORK = 200
-MARKET_SET = ("this set holds rates taken from the market, which are not the prices agreed with the client; name "
-              "another set, or confirm that it is meant for the client")
 _CLOSED = "this period is closed; add a correction to the next period"
 _WL_RE = re.compile(r"WL-([0-9]+)")
 _HASH_RE = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")

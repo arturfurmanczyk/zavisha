@@ -19,6 +19,8 @@ from .work_log_spec import Entry, WorkLog, load_work_log, log_files, named_by_es
 SECTIONS = ("settings", "entries", "totals")
 NAMED_SET = ("this set is named by an estimate and may hold costs, not prices; name another set, or confirm that it is "
              "meant for the client")
+MARKET_SET = ("this set holds rates taken from the market, which are not the prices agreed with the client; name "
+              "another set, or confirm that it is meant for the client")
 _ID_RE = re.compile(r"WL-[0-9]+")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -124,9 +126,18 @@ def _check_settings(log: WorkLog) -> list[CheckResult]:
     approved = str(log.art.meta.get("status", "")).strip() == "approved"
     if settings.amounts and not settings.rate_set:
         found.append(_result(check_id, CheckStatus.FAILED, "'Amounts in report' is yes without a 'Rate set'", log))
-    elif (settings.amounts and not settings.client_confirmed and not approved
-          and named_by_estimate(log.path.resolve().parents[2], settings.rate_set)):
-        found.append(_result(check_id, CheckStatus.FAILED, NAMED_SET, log))
+    elif settings.amounts and not settings.client_confirmed and not approved:
+        from .estimate_market import load_market  # late: they import the gates
+        from .estimate_market_accept import taken_into
+
+        root = log.path.resolve().parents[2]
+        market = load_market(root)
+        if isinstance(market, CheckResult):  # nobody can tell whether the set holds market rates
+            found.append(market)
+        elif taken_into(market, settings.rate_set):
+            found.append(_result(check_id, CheckStatus.FAILED, MARKET_SET, log))
+        if named_by_estimate(root, settings.rate_set):
+            found.append(_result(check_id, CheckStatus.FAILED, NAMED_SET, log))
     return _verdict(check_id, found, "the settings agree with each other", log)
 
 
