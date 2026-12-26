@@ -36,6 +36,9 @@ _END_RE = re.compile(r":(?P<column>[A-Z]{1,3})(?P<row>[1-9][0-9]*)")
 _GUARD_RE = re.compile(r'IF\(ISNUMBER\((?P<cell>[^()"]+)\), (?P<body>.*), "(?P<text>[^"]*)"\)')
 _FALLBACK_RE = re.compile(r'IF\(ISNUMBER\((?P<a>[^()"]+)\), (?P<a_again>[^()",]+), '
                           r'IF\(ISNUMBER\((?P<b>[^()"]+)\), (?P<b_again>[^()",]+), "(?P<text>[^"]*)"\)\)')
+# Words from two cells of the same sheet, by which number is there. Never for a rate: that one has to be the tested cell.
+_WORDS_RE = re.compile(r'IF\(ISNUMBER\(([A-Z]{1,3}[0-9]+)\), ([A-Z]{1,3}[0-9]+), '
+                       r'IF\(ISNUMBER\(([A-Z]{1,3}[0-9]+)\), ([A-Z]{1,3}[0-9]+), "([^"]*)"\)\)')
 _STRING_RE = re.compile(r'"([^"]*)"')
 _SPACE_RE = re.compile(r" *")
 
@@ -84,6 +87,14 @@ class _Evaluator:
         if not isinstance(formula, str) or not formula.startswith("="):
             raise ValueError(f"unknown formula form at {where}")
         body = formula[1:]
+        words = _WORDS_RE.fullmatch(body)
+        if words:
+            shown = [self.sheets[title][words[number]] for number in (2, 4)]
+            if all(cell.data_type == "s" for cell in shown):
+                for number in (1, 3):
+                    if isinstance(self.value(title, words[number]), Decimal):
+                        return self.value(title, words[number + 1])
+                return words[5]
         fallback = _FALLBACK_RE.fullmatch(body)
         if fallback:
             first, second = _REF_RE.fullmatch(fallback["a"]), _REF_RE.fullmatch(fallback["b"])
@@ -409,7 +420,8 @@ def _market_problems(workbook, est: Estimate, rates: RateSet | None, market: Mar
     if data is None:
         return []
     words = {"no data": text("estimate.no_data", lang), market_rates.INCOMPLETE: text("estimate.xlsx.incomplete", lang),
-             "own rate": text("estimate.xlsx.market_own_rate", lang), "": ""}
+             "own rate": text("estimate.xlsx.market_own_rate", lang),
+             "market rate": text("estimate.xlsx.market_market_rate", lang), "": ""}
     ws = workbook[title]
     values = evaluate(workbook)
     problems = []

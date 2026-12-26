@@ -404,7 +404,7 @@ def build_workbook(est: Estimate, rates: RateSet | None, lang: str,
     compared = ["comparison"] if len(scenarios(est)) >= 2 else []
     found = estimate_market_xlsx.market_data(est, market, today or dt.date.today())
     if found:
-        estimate_market_xlsx.add_names(t.names, est, root, lang)
+        estimate_market_xlsx.add_names(t.names, est, found, root, lang)
     keys = ["summary", *compared, "hours", "costs", "rates", *(["market"] if found else [])]
     keys += ["changes"] if previous else []
     titles = {key: t(f"sheet_{key}") for key in keys}

@@ -397,6 +397,7 @@ terms:
   estimate.xlsx.amount_at_highest: "Kwota przy najwyższej"
   estimate.xlsx.market_rate_from: "Skąd stawka"
   estimate.xlsx.market_own_rate: "stawka własna"
+  estimate.xlsx.market_market_rate: "stawka rynkowa"
   estimate.xlsx.market_publisher: "Wydawca"
   estimate.xlsx.market_link: "Link"
   estimate.xlsx.market_published: "Opublikowano"

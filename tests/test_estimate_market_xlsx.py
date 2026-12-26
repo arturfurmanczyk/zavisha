@@ -158,12 +158,24 @@ def test_the_sheet_gives_the_amounts_of_the_program(tmp_path, lang):
     assert amounts(developer) == d(1600, 4000, 8000)
     assert amounts(rows[name_of(TESTER, lang)]) == d(200, 200, 200)
     assert rows[name_of(TESTER, lang)][9] == text("estimate.xlsx.market_own_rate", lang)
-    assert rows[name_of(DEV, lang)][9] in ("", None)
+    assert rows[name_of(DEV, lang)][9] == text("estimate.xlsx.market_market_rate", lang)
+    assert rows[name_of(ANALYST, lang)][9] in ("", None)
     assert amounts(rows[name_of(ANALYST, lang)]) == [text("estimate.no_data", lang)] * 3
     assert amounts(rows[text("estimate.xlsx.sheet_costs", lang)]) == d(24, 24, 24)
     assert amounts(rows[text("estimate.xlsx.total_amount", lang)]) == d(1824, 4224, 8224)
     assert rows[text("estimate.xlsx.without_rate", lang)][1] == Decimal(3)
     assert rows[text("estimate.xlsx.without_price", lang)][1] == Decimal(0)
+
+
+def test_a_general_rate_is_not_named_without_ai(tmp_path):
+    scenario_rows = [ScenarioRow(name, DEV, mode, 1) for name, mode in (("plain", "without-ai"), ("helped", "ai"))]
+    est = estimate([effort(DEV, "WI-001", "10"), effort(f"{DEV}+ai", "WI-001", "6")], scenario_rows)
+    _, wb = build(tmp_path, est, None, market())
+    ws = wb["Market rates"]
+    sources = [ws.cell(r, 1).value for r in range(1, ws.max_row + 1) if ws.cell(r, 3).value == "Publisher 1"]
+    assert sources == [name_of(DEV)]
+    assert [row[8] for row in rates_table(wb)] == [None, f"uses the rate of {name_of(DEV)}"]
+    assert ws["C10"].alignment.horizontal == "right"  # a number and `no data` stand in line
 
 
 def test_the_heading_names_kind_and_country(tmp_path):

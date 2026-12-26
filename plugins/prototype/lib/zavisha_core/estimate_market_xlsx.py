@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from .estimate_market import KINDS, Group, Market, group_for, groups, shown
 from .estimate_money import _check_rates
-from .estimate_people import code_names, split_code
+from .estimate_people import code_names, display_name, split_code
 from .estimate_rates import RateSet, rate_of
 from .estimate_scenarios import MAX_SCENARIOS, missing_rows, scenarios, view
 from .estimate_spec import Estimate
@@ -30,7 +30,9 @@ _RATE_COLUMNS = ("D", "E", "F")
 _AMOUNT_COLUMNS = ("G", "H", "I")
 _MARKET_COLUMNS = ("C", "D", "E")  # of the first table: lowest, typical, highest
 _TOTAL_KEYS = ("sheet_costs", "total_amount", "without_rate", "without_price")
-_LEGEND = "L1"
+_LEGEND = "L1"  # the words of the source of a rate stand here, so that the formulas hold no translated text
+_MARKET_LEGEND = "L2"
+_GROUP_NAME = "market:"  # prefix in the names: a rate of the base code is general, not one "without AI"
 _RATE_FORMAT = "#,##0.00"
 _ZERO = Decimal(0)
 
@@ -144,6 +146,18 @@ def _helpers(hours_ws, costs_ws, est: Estimate, t) -> None:
         costs_ws.column_dimensions[column].hidden = True
 
 
+def _group_name(code: str, t) -> str:
+    return t.names.get(_GROUP_NAME + code, code)
+
+
+def _to_the_right(ws, row: int, columns) -> None:
+    """`no data` stands where the number would stand."""
+    from openpyxl.styles import Alignment
+
+    for column in columns:
+        ws[f"{column}{row}"].alignment = Alignment(horizontal="right")
+
+
 def _rates_table(ws, data: MarketData, t) -> None:
     _header(ws, _HEADER_ROW, [t(key) for key in ("base_code", "market_kind", "market_lowest", "market_typical",
                                                  "market_highest", "market_mean", "market_publishers",
@@ -158,12 +172,13 @@ def _rates_table(ws, data: MarketData, t) -> None:
                 _put_text(ws, row, column, t.no_data)
             else:
                 _put(ws, row, column, number, _RATE_FORMAT)
+        _to_the_right(ws, row, "CDEF")
         if group is None:
             continue
         _put(ws, row, 7, group.publishers)
         _put_text(ws, row, 8, group.oldest or "")
         if group.code != line.code:
-            _put_text(ws, row, 9, t("market_of_base").format(code=t.names.get(group.code, group.code)))
+            _put_text(ws, row, 9, t("market_of_base").format(code=_group_name(group.code, t)))
 
 
 def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cells: dict, titles: dict[str, str],
@@ -236,7 +251,8 @@ def _amounts_table(ws, block: _Block, est: Estimate, data: MarketData, rate_cell
             put(row, rate, f'IF(ISNUMBER(K{row}), K{row}, IF(ISNUMBER({found}), {found}, "{t.no_data}"))',
                 _RATE_FORMAT)
             put(row, amount, f'IF(ISNUMBER({rate}{row}), C{row}*{rate}{row}, "{t.no_data}")', money_format)
-        put(row, "J", f'IF(ISNUMBER(K{row}), {_LEGEND}, "")', None)
+        _to_the_right(ws, row, (*_RATE_COLUMNS, *_AMOUNT_COLUMNS))
+        put(row, "J", f'IF(ISNUMBER(K{row}), {_LEGEND}, IF(ISNUMBER(E{row}), {_MARKET_LEGEND}, ""))', None)
         put(row, "M", f'IF(ISNUMBER(E{row}), B{row}, "")', _HOURS_FORMAT)
         put(row, "N", f"B{row} - SUM(M{row}:M{row})", _HOURS_FORMAT)
 
@@ -276,7 +292,7 @@ def _sources(ws, row: int, data: MarketData, t) -> None:
             listed.add(seen.id)
             row += 1
             note = t("market_not_counted") if seen in unused else ""
-            for column, value in enumerate((t.names.get(seen.code, seen.code), t(f"market_kind_{seen.kind}"),
+            for column, value in enumerate((_group_name(seen.code, t), t(f"market_kind_{seen.kind}"),
                                             seen.publisher, seen.url, seen.published, seen.read.isoformat(),
                                             seen.place, note), start=1):
                 _put_text(ws, row, column, value)
@@ -292,7 +308,8 @@ def market_sheet(sheets: dict, est: Estimate, rates: RateSet | None, data: Marke
     _helpers(sheets["hours"], sheets["costs"], est, t)
     ws = sheets["market"]
     _put_text(ws, 1, 1, t("sheet_market")).font = Font(bold=True, size=14)
-    _put_text(ws, 1, 12, t("market_own_rate"))  # L1, read by the note of an amounts row
+    _put_text(ws, 1, 12, t("market_own_rate"))  # L1 and L2, read by the note of an amounts row
+    _put_text(ws, 2, 12, t("market_market_rate"))
     amounts = t(data.amounts) if data.amounts in ("net", "gross") else data.amounts
     for row, key, value in ((2, "market_kind_used", t(f"market_kind_{data.kind}")), (3, "market_country", data.country),
                             (4, "currency", data.currency), (5, "amounts", amounts)):
@@ -310,14 +327,16 @@ def market_sheet(sheets: dict, est: Estimate, rates: RateSet | None, data: Marke
         ws.column_dimensions[column].hidden = True
 
 
-def add_names(names: dict[str, str], est: Estimate, root, lang: str) -> None:
+def add_names(names: dict[str, str], est: Estimate, data: MarketData, root, lang: str) -> None:
     """The names of the codes that only the sheet of market rates shows."""
     names.update(code_names(missing_codes(est), root, lang, scenarios=True))
+    names.update({_GROUP_NAME + code: display_name(code, root, lang)
+                  for code in {line.group.code for line in data.lines if line.group is not None}})
 
 
 def expected_cells(est: Estimate, rates: RateSet | None, data: MarketData) -> dict[str, tuple[object, bool]]:
     """Address -> (value, whether a formula gives it); `incomplete` for a cell that has to say so, `no data` for
-    a missing number and `own rate` or "" in the column of the source of a rate."""
+    a missing number and `own rate`, `market rate` or "" in the column of the source of a rate."""
     if rates is not None:
         _check_rates(est, rates)
     expected: dict[str, tuple[object, bool]] = {}
@@ -358,7 +377,10 @@ def expected_cells(est: Estimate, rates: RateSet | None, data: MarketData) -> di
                     totals[index] += amount
                 elif level == "typical":
                     unrated += worked
-            expected[f"J{row}"] = ("" if own is None else "own rate", True)
+            source = "own rate" if own is not None else ""
+            if own is None and group is not None and group.typical is not None:
+                source = "market rate"
+            expected[f"J{row}"] = (source, True)
 
         amounts = [(_bare(cost.kind), cost.amount()) for cost in chosen.costs]
         other = sum((a.likely * (chosen.running_years if kind == "yearly" and not est.past_work else 1)

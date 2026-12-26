@@ -216,6 +216,7 @@ EN_TERMS: dict[str, str] = {
     "estimate.xlsx.amount_at_highest": "Amount at highest",
     "estimate.xlsx.market_rate_from": "Source of rate",
     "estimate.xlsx.market_own_rate": "own rate",
+    "estimate.xlsx.market_market_rate": "market rate",
     "estimate.xlsx.market_publisher": "Publisher",
     "estimate.xlsx.market_link": "Link",
     "estimate.xlsx.market_published": "Published",
