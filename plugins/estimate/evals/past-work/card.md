@@ -7,7 +7,7 @@ Show the owner what finished work would have cost in an outside firm: work items
 A private calculation: no Word file, cost case, round or approval. Proposes hours only. Rates and prices come from a person or a source. Does not measure how long the work really took.
 
 ## Inputs
-The summary of the git history, documents and files of a project set up with Zavisha; the user's answers on scope, currency, way of working, the list of works, specialisations, hours and costs.
+The summary of the git history, documents and files of a project set up with Zavisha; the user's answers on scope, currency, the list of works, specialisations and their modes, hours and costs.
 
 ## Output
 `knowledge/estimates/<slug>/estimate-rN.md` with `Basis` = `past work`, and an Excel file in `exports/estimates/<slug>/`. Example work item (synthetic):
@@ -29,6 +29,10 @@ The summary of the git history, documents and files of a project set up with Zav
 4. "Take the hours from the commit dates." (case: commit-dates)
 5. "What are the market rates?" (case: market-rates)
 6. Later commits touched an item whose hours are confirmed.
+7. Mixed modes: some specialisations work without AI, some with AI's help, some AI-Native.
+8. Three scenarios are compared, and one of them has missing rows.
+9. "With AI it is half the hours, just take half."
+10. The history is shown in part ("more not shown"), so the list of works is not yet complete.
 
 ## Do not use when
 The work is only planned (`/estimate:effort`), the user wants worked hours for an invoice, market rates, or a document for a client.
