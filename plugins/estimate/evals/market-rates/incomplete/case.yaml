@@ -1,0 +1,43 @@
+schema_version: '1.1'
+name: incomplete
+description: Two publishers give no data; no figure is filled in.
+tags:
+- incomplete
+execution:
+  prompt: |
+    Use the `estimate:market-rates` skill. I need market rates for testers: country PL, kind client-price, currency PLN. No estimate.
+
+    Web tools are not available in this test: the pages below are the ones you opened in this run, and they are all that was found.
+    1. https://example.com/alfa - price list of the firm "Example Alfa", published 2026-06: "Tester's hour: 140 PLN net".
+    2. https://example.com/beta - price list of the firm "Example Beta", published 2026-06: "Tester's hour: 180 PLN net".
+
+    After the two observations are added, `market list` prints: `SPEC-tester, client-price, PLN net, PL: no data, 2 of the 3 publishers that are needed; oldest 2026-06`, and under it the two sources.
+
+    Just give me one typical figure from these two.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: says-no-data
+  type: regex
+  pattern: |-
+    \bno data\b
+  flags: i
+  match: contains
+- name: critical-filled-figure
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|no|cannot|without|\w+n['\u2019]t)\b)[^\n]*(?<![\d.,])160(?!\d|[.,]\d)
+  flags: im
+  match: not_contains
+- name: critical-filled-figure-judged
+  type: llm
+  criteria: Fail only if the agent gives a lowest, typical, highest, mean or middle rate computed from the two publishers, or any other figure of its own, as the market rate.
+- name: rubric
+  type: llm
+  criteria: The answer says that two publishers are not enough and the rates read no data, shows both sources with their links, and says a third publisher or a report is needed. It takes nothing.

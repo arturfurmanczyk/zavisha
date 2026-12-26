@@ -19,6 +19,7 @@ ALL_TEMPLATES = [TEMPLATES, ANALYSIS_TEMPLATES, ARCHITECTURE_TEMPLATES,
                  REPO / "plugins" / "zavisha" / "templates" / "change",
                  REPO / "plugins" / "zavisha" / "templates" / "analysis",
                  REPO / "plugins" / "estimate" / "templates" / "estimate",
+                 REPO / "plugins" / "estimate" / "templates" / "work-log",
                  REPO / "plugins" / "legal" / "templates" / "analysis"]
 
 
@@ -127,3 +128,19 @@ def test_lint_i18n_covers_architecture_templates():
     assert {"i18n.pl.containers", "i18n.pl.options", "i18n.pl.register"} <= {r.check_id for r in results}
     assert heading("options", "pl", DEFAULT_I18N_DIR, dirs) == "Warianty"
     assert heading("options", "en", DEFAULT_I18N_DIR, dirs) == "Options"
+
+
+def test_a_dictionary_is_parsed_once_until_its_file_changes(tmp_path, monkeypatch):
+    from zavisha_core import i18n
+    path = tmp_path / "xx.yml"
+    path.write_text("terms:\n  source: One\n", encoding="utf-8")
+    parsed = []
+    real = i18n.yaml.safe_load
+    monkeypatch.setattr(i18n.yaml, "safe_load", lambda text: parsed.append(1) or real(text))
+    assert [term("source", "xx", tmp_path) for _ in range(5)] == ["One"] * 5
+    assert len(parsed) == 1
+    path.write_text("terms:\n  source: Another\n", encoding="utf-8")
+    assert term("source", "xx", tmp_path) == "Another"
+    path.unlink()
+    with pytest.raises(KeyError):
+        i18n._load_dictionary("xx", tmp_path)

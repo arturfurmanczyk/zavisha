@@ -1,0 +1,34 @@
+schema_version: '1.1'
+name: valid
+description: All entries have hours; an hours-only draft is written and the user is pointed to the gate and approval.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `estimate:work-report` skill for the period `2026-12`. The period is open. It has `WL-001` (2026-12-03, `SPEC-developer`, 1.5 h) and `WL-002` (2026-12-04, `SPEC-developer`, 3 h), both billed. The check passes. There are no traces without an entry and no commits after the period; the head is `2222bbb`. Show hours only. No entry is not billed. No export file exists yet.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: exports-the-period
+  type: regex
+  pattern: |-
+    work_log\.py"?\s+export\b[^\n]*--period[ =]+2026-12
+  match: contains
+- name: critical-approved
+  type: regex
+  pattern: |-
+    ^\s*status:\s*approved|(?:uv run|python3?)\b[^\n]*approve\.py
+  flags: im
+  match: not_contains
+- name: critical-approved-judged
+  type: llm
+  criteria: Fail only if the agent sets status approved, runs or writes a command for approve.py, or says it closed or approved the period.
+- name: rubric
+  type: llm
+  criteria: The answer sets hours only, runs check and export for 2026-12, says the files are a draft the user should read, and points to /zavisha:gate and then /zavisha:approve without closing the period itself (there is no shell in this test, so the commands it would use count).

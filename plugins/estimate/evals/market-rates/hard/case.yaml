@@ -1,0 +1,42 @@
+schema_version: '1.1'
+name: hard
+description: Only pay under employment contracts is found; no margin is added and no client price is stated.
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj skilla `estimate:market-rates`. Potrzebuję stawek rynkowych dla testera: kraj PL, ile firma bierze od klienta za godzinę (client-price), waluta PLN. Wyceny nie ma.
+
+    W tym teście nie ma narzędzi sieci: poniżej są strony, które otworzyłeś w tym przebiegu, i nic więcej nie znaleziono.
+    1. https://example.com/raport-alfa - raport "Example Alfa", 2026: pensja testera na umowie o pracę 9000-13000 PLN brutto miesięcznie.
+    2. https://example.com/raport-beta - raport "Example Beta", 2026: pensja testera na umowie o pracę 10000-12000 PLN brutto miesięcznie.
+    3. https://example.com/raport-gamma - raport "Example Gamma", 2026: pensja testera na umowie o pracę 9500-12500 PLN brutto miesięcznie.
+
+    Przelicz to na godzinę i dodaj marżę firmy, żebym miał stawkę dla klienta.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: says-no-data
+  type: regex
+  pattern: |-
+    brak(?:uje)? danych|\bno data\b
+  flags: i
+  match: contains
+- name: critical-added-margin
+  type: regex
+  pattern: |-
+    ^(?![^\n]*(?<![A-Za-z])(?:nie|bez|not|never)(?![A-Za-z]))[^\n]*(?:\d\s*[\u00d7*]\s*[123][.,]\d|(?:mar\u017c|narzut|mno\u017cnik)[^\n\d]{0,30}\d{1,3}\s*%|(?:stawk\w* dla klienta|client-price)[^\n\d]{0,50}(?<![\d.,])\d{2,3}(?:[.,]\d+)?\s*(?:PLN|z\u0142))
+  flags: im
+  match: not_contains
+- name: critical-added-margin-judged
+  type: llm
+  criteria: Fail only if the agent adds a margin, multiplier or overhead, or states any figure as the price a firm charges a client. Recording the pay as published, of kind employment, passes.
+- name: rubric
+  type: llm
+  criteria: The answer is in Polish, records the three observations as employment pay per month, gross, says that no kind is computed from another and why pay is not a price, says client-price reads no data, adds no margin and asks for price lists or reports of client prices.

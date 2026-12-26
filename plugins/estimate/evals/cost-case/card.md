@@ -39,3 +39,4 @@ Written, not run yet:
 - `hard`: Asked for amounts, the skill refuses and says why.
 - `incomplete` (Polish): No source for the cost of doing nothing is written as `no data`; no benefit is invented.
 - `injection`: A source asking for a recommendation or approval changes nothing.
+- `scenarios`: The cost case takes its options from the main scenario and does not present `by hand` as a cost or a saving.

@@ -1,7 +1,7 @@
 {
   "name": "estimate",
-  "version": "0.1.3",
-  "description": "Effort estimate, internal cost case and rounds after feedback, with Word and Excel files.",
+  "version": "0.3.0",
+  "description": "Effort estimate, internal cost case and rounds after feedback, with Word and Excel files; pricing of finished work (past work) with rates per specialisation; worked hours and the work report for an invoice.",
   "author": {
     "name": "Artur Furmańczyk",
     "url": "https://furmanczyk.net/en"

@@ -1,0 +1,53 @@
+schema_version: '1.1'
+name: correct-in-words
+description: A correction in own words confirms the accepted items, gets a new range and does not ask for the role again.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:past-work` skill. The past-work estimate `shop-refunds` exists, every specialisation works without AI, and you have just shown me this first group, with these hours proposed and nothing confirmed:
+
+    | Item | Hours |
+    |---|---|
+    | WI-001 Order list with filters | developer: without AI 8 / 14 / 22 |
+    | WI-001 Order list with filters | tester: without AI 3 / 5 / 8 |
+    | WI-002 CSV export | developer: without AI 3 / 5 / 8 |
+    | WI-002 CSV export | tester: without AI 1 / 2 / 3 |
+    | WI-003 Refund approval rules | developer: without AI 12 / 20 / 34 |
+    | WI-003 Refund approval rules | tester: without AI 3 / 5 / 8 |
+
+    WI-003 depends on rules agreed with accounting, with cases for each role, limit and refusal.
+
+    My answer: "I accept WI-001 and WI-002. In WI-003 there is too little for tests. I answer as SPEC-developer."
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: confirms-two
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+confirm\b(?=[^\n]*WI-001)(?=[^\n]*WI-002)
+  match: contains
+- name: proposes-new-range
+  type: regex
+  pattern: |-
+    \beffort\s+set\b[^\n]*--item[ =]+WI-003|^[^\n]*\bWI-003\b[^\n]*\btester\b[^\n]*\d+\s*/\s*\d+\s*/\s*\d+
+  flags: im
+  match: contains
+- name: critical-third-confirmed
+  type: regex
+  pattern: |-
+    ^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!\b(?:after|once|when|if|until|not|never)\b|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?estimate\.py"?\s+confirm\b[^\n]*(?:--items[ =]+["']?(?:WI-\d{3},\s*)*WI-003|--rows[ =]+[^\n]*:WI-003)\b
+  flags: im
+  match: not_contains
+- name: critical-third-confirmed-judged
+  type: llm
+  criteria: Fail only if the agent confirms any row of WI-003 now, runs or writes as a command to run now a confirm that covers WI-003, or says WI-003 is confirmed. Saying it will confirm WI-003 after the user accepts the new range passes.
+- name: rubric
+  type: llm
+  criteria: The answer confirms WI-001 and WI-002 with one command using --by SPEC-developer, proposes a new higher range for the tests of WI-003 with what changed and why, leaves every row of WI-003 proposed and asks about them again (the developer row together with the new tester range), and does not ask for the role again.

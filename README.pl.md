@@ -2,9 +2,13 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.26.2 (pytania prawne dla prawnika)
+## Status: 1.28.0 (przepracowane godziny i raport do faktury)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.28.0 (`estimate` 0.3.0) dodaje godziny przepracowane dla klientów płacących za godziny: `/estimate:hours` zapisuje je w miesiącu względem opcjonalnej puli i ostrzega, zanim pula się skończy, a `/estimate:work-report` przygotowuje raport Word i Excel do faktury, gdy zamkniesz okres kliknięciem. Projekt, który prowadzi dziennik godzin, potrzebuje wszystkich wtyczek w wersji 1.28.0. Skille `hours` i `work-report` są ocenione, ale jeszcze nie poświadczone. `/estimate:market-rates`, także w 1.28.0, zbiera stawki rynkowe z publicznych stron i raportów, zachowuje źródło każdej i wylicza najniższą, typową i najwyższą; bez Twojego kliknięcia nic nie jest przyjmowane. `/estimate:effort` i `/estimate:past-work` pytają o tryb dla każdej specjalizacji (bez AI, z pomocą AI jako `+ai` albo AI-Native jako `+native`), a estymacja może porównać do trzech scenariuszy takich trybów obok siebie. `diagram` (0.9.14), `prototype` (0.4.6) i `legal` (0.1.4) zmieniają numer tylko dlatego, że zawierają zmieniony rdzeń.
+
+Wersja 1.27.0 (`estimate` 0.2.0) dodaje `/estimate:past-work`: wycenia wykonaną pracę na podstawie historii git, dokumentów i plików, z godzinami według specjalizacji, które potwierdzasz, i plikiem Excel na Twoje stawki. `/estimate:effort` też wybiera teraz specjalizacje. Projekt, który dodaje własne specjalizacje, potrzebuje wszystkich wtyczek w wersji 1.27.0. Skille `effort` i `past-work` oceniono w wersji 1.28.0; nie są jeszcze poświadczone. `diagram` (0.9.13), `prototype` (0.4.5) i `legal` (0.1.3) zmieniają numer tylko dlatego, że zawierają zmieniony rdzeń.
 
 Wersja 1.26.2 poprawia `/legal:brief`: kolumnę „Described as” wypełnia skrypt z zapisanych źródeł, przy zapisie Worda pojawia się ostrzeżenie o tym, co trzeba sprawdzić, a `legal` instaluje się na życzenie (`legal` 0.1.2). `brief` nadal nie spełnia progu ewaluacji (42%).
 
@@ -108,6 +112,10 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Oszacować pracochłonność jako pozycje prac z godzinami według ról, potwierdzonymi przez osobę | `/estimate:effort` |
 | Napisać wewnętrzny dokument decyzyjny (uzasadnienie kosztów) i wyeksportować go do Worda i Excela | `/estimate:cost-case` |
 | Zapisać uwagi do wyceny i otworzyć nową rundę z wyliczoną różnicą | `/estimate:revise` |
+| Wycenić wykonaną pracę z historii git i plików, z godzinami według specjalizacji potwierdzonymi przez osobę | `/estimate:past-work` |
+| Zapisać godziny przepracowane w miesiącu względem puli i zobaczyć, ile zostało | `/estimate:hours` |
+| Przygotować raport przepracowanych godzin do faktury (Word i Excel), gdy okres jest zamknięty | `/estimate:work-report` |
+| Zebrać stawki rynkowe ze źródłami i przyjąć te, które wybierzesz | `/estimate:market-rates` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Sprawdzić, co może być problemem prawnym, i ułożyć pytania do prawnika | `/legal:review` |
 | Przygotować pakiet dla prawnika (Word) i odnotować wysłanie | `/legal:brief` |

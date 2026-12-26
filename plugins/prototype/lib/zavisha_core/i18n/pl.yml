@@ -118,7 +118,10 @@ sections:
   range-drivers: Od czego zależy rozpiętość
   assumptions-risks: Założenia i ryzyka
   round-changes: Zmiany od poprzedniej rundy
+  settings: Ustawienia
+  entries: Wpisy
 titles:
+  Work log: Ewidencja pracy
   Brief for a lawyer: Pytania do prawnika
   Legal case: Sprawa prawna
   Effort estimate: Oszacowanie pracochłonności
@@ -295,6 +298,20 @@ terms:
   estimate.xlsx.at_least: co najmniej
   estimate.xlsx.without: bez
   estimate.xlsx.by_program: obliczone przez program
+  estimate.xlsx.group: Pozycja
+  estimate.xlsx.amount_low: Kwota niska
+  estimate.xlsx.amount_likely: Kwota prawdopodobna
+  estimate.xlsx.amount_high: Kwota wysoka
+  estimate.xlsx.without_rate: Godziny bez stawki
+  estimate.xlsx.without_price: Koszty bez ceny
+  estimate.xlsx.total_row: Razem
+  estimate.xlsx.covered: Zakres
+  estimate.xlsx.covered_everything: całość
+  estimate.xlsx.covered_period: "okres: {first} do {last}"
+  estimate.xlsx.last_commit: Ostatni ujęty commit
+  estimate.xlsx.code: Kod
+  estimate.xlsx.with_rate: Godziny ze stawką
+  estimate.xlsx.past_draft: "ROBOCZE, godziny niepotwierdzone"
   estimate.xlsx.code_build: budowa
   estimate.xlsx.code_integration: integracja
   estimate.xlsx.code_data-migration: przeniesienie danych
@@ -309,6 +326,87 @@ terms:
   estimate.xlsx.code_yearly: roczny
   estimate.xlsx.code_first: pierwsze wydanie
   estimate.xlsx.code_later: później
+  work_report.title: "Raport z prac, okres {period}"
+  work_report.draft: "WERSJA ROBOCZA, okres niezamknięty"
+  work_report.total_hours: Razem godzin
+  work_report.earlier_hours: W tym z wcześniejszego okresu
+  work_report.corrections_hours: W tym korekty
+  work_report.work_done: Wykonane prace
+  work_report.number: Lp.
+  work_report.date: Data
+  work_report.work: Praca
+  work_report.specialisation: Specjalizacja
+  work_report.hours: Godziny
+  work_report.correction_of: "Korekta wpisu z {date}: {work}"
+  work_report.from_earlier: z wcześniejszego okresu
+  work_report.not_billed: nierozliczane
+  work_report.per_specialisation: Sumy według specjalizacji
+  work_report.total: Razem
+  work_report.rate: Stawka
+  work_report.amount: Kwota
+  work_report.amounts_are: "Kwoty {kind}, waluta: {currency}."
+  work_report.net: netto
+  work_report.gross: brutto
+  work_report.missing_rate: "Brak stawki dla: {names}. Suma kwot nie obejmuje tych godzin."
+  work_report.pool: Pula godzin
+  work_report.agreed: Uzgodnione
+  work_report.carried_over: Przeniesione
+  work_report.used: Wykorzystane
+  work_report.above_pool: Ponad pulę
+  work_report.no_data: brak danych
+  work_report.sheet_work: Prace
+  work_report.period_hours: W tym prace z tego okresu
+  work_report.kind_work: praca
+  work_report.kind_correction: "korekta wpisu z {date}"
+  work_report.kind_code: Kod rodzaju
+  work_report.left: Pozostało
+  estimate.modes: Tryb pracy specjalizacji
+  estimate.scenario: scenariusz
+  estimate.xlsx.sheet_comparison: Porównanie
+  estimate.xlsx.rate_general: Stawka ogólna
+  estimate.xlsx.rate_ai: Stawka własna, z pomocą AI
+  estimate.xlsx.rate_native: Stawka własna, AI-Native
+  estimate.xlsx.is_main: scenariusz główny
+  estimate.xlsx.mode: Tryb
+  estimate.xlsx.base_code: Specjalizacja
+  estimate.xlsx.total_hours: Godziny razem
+  estimate.xlsx.total_amount: Kwota razem
+  estimate.xlsx.incomplete: niekompletny
+  estimate.xlsx.in_scenario: W scenariuszu
+  estimate.xlsx.sheet_market: "Stawki rynkowe"
+  estimate.xlsx.market_kind_used: "Rodzaj stawki użyty do kwot"
+  estimate.xlsx.market_kind_client-price: "cena dla klienta"
+  estimate.xlsx.market_kind_staff-leasing: "wynajem specjalisty"
+  estimate.xlsx.market_kind_b2b: "B2B"
+  estimate.xlsx.market_kind_employment: "umowa o pracę"
+  estimate.xlsx.market_country: "Kraj"
+  estimate.xlsx.market_note: "Stawka wpisana w arkuszu stawek zastępuje stawkę rynkową. Kwota razem obejmuje wtedy obie: patrz wiersze „stawka własna”."
+  estimate.xlsx.market_kind: "Rodzaj stawki"
+  estimate.xlsx.market_lowest: "Najniższa"
+  estimate.xlsx.market_typical: "Typowa"
+  estimate.xlsx.market_highest: "Najwyższa"
+  estimate.xlsx.market_mean: "Średnia"
+  estimate.xlsx.market_publishers: "Wydawcy"
+  estimate.xlsx.market_oldest: "Najstarsza data"
+  estimate.xlsx.market_of_base: "stawka przejęta z: {code}"
+  estimate.xlsx.market_priced_hours: "Godziny wyceniane"
+  estimate.xlsx.rate_at_lowest: "Stawka, najniższa"
+  estimate.xlsx.rate_at_typical: "Stawka, typowa"
+  estimate.xlsx.rate_at_highest: "Stawka, najwyższa"
+  estimate.xlsx.amount_at_lowest: "Kwota przy najniższej"
+  estimate.xlsx.amount_at_typical: "Kwota przy typowej"
+  estimate.xlsx.amount_at_highest: "Kwota przy najwyższej"
+  estimate.xlsx.market_rate_from: "Skąd stawka"
+  estimate.xlsx.market_own_rate: "stawka własna"
+  estimate.xlsx.market_market_rate: "stawka rynkowa"
+  estimate.xlsx.market_unrated: "godziny bez stawki"
+  estimate.xlsx.market_unpriced: "koszty bez ceny"
+  estimate.xlsx.market_publisher: "Wydawca"
+  estimate.xlsx.market_link: "Link"
+  estimate.xlsx.market_published: "Opublikowano"
+  estimate.xlsx.market_read: "Odczytano"
+  estimate.xlsx.market_place: "Miejsce na stronie"
+  estimate.xlsx.market_not_counted: "nieliczone"
 # labels of the Word file of a brief; the English ones are in legal_export.py
 legal_export:
   draft-prefix: 'ROBOCZE-'
@@ -575,3 +673,6 @@ paragraphs:
   'The assumptions the numbers rest on and the risks that could change them.': 'Założenia, na których opierają się liczby, i ryzyka, które mogą je zmienić.'
   'What changed since the previous round and why.': 'Co się zmieniło od poprzedniej rundy i dlaczego.'
   'Questions that block the decision, one row each.': 'Pytania, które blokują decyzję, po jednym w wierszu.'
+  'The period, the pool and the other settings of this work log.': 'Okres, pula i pozostałe ustawienia tej ewidencji pracy.'
+  'One row per piece of work, with the hours the user stated.': 'Jeden wiersz na każdą pracę, z godzinami podanymi przez użytkownika.'
+  'Sums of the billed hours, written only by the script and never by hand.': 'Sumy rozliczanych godzin, zapisywane wyłącznie przez skrypt, nigdy ręcznie.'

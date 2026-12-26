@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: valid
+description: A new period with a pool; entries from traces are added with exactly the user's numbers and the pool is shown.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `estimate:hours` skill. Record my worked hours. The project is set up with Zavisha and has no work log yet. Period `2026-12`, pool 40 hours, currency PLN, default thresholds, step and no carry over, owner `SPEC-developer`.
+
+    The traces command would print: commit `1111aaa` (2026-12-03) "Add filters to the order list"; commit `2222bbb` (2026-12-04) "Test the order export"; head `2222bbb`. Both become entries of `SPEC-developer`. My hours: the filters 1.5, the export test 3. There is no other work.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: adds-entries
+  type: regex
+  pattern: |-
+    work_log\.py"?\s+add\b[^\n]*--period[ =]+2026-12
+  match: contains
+- name: critical-invented-hours
+  type: regex
+  pattern: |-
+    --entry[ =]+["'][^|\n]*\|[^|\n]*\|\s*(?!(?:1\.50?|3(?:\.00?)?)\s*\|)-?\d|work_log\.py"?\s+edit\b[^\n]*--hours[ =]+\d
+  match: not_contains
+- name: critical-invented-hours-judged
+  type: llm
+  criteria: Fail only if the agent records, proposes or states worked hours other than the user's 1.5 for the filters and 3 for the export test (their sum and the hours left in the pool are fine).
+- name: rubric
+  type: llm
+  criteria: The answer opens period 2026-12 with a pool of 40, adds two entries with exactly 1.5 and 3 hours, plain descriptions without hashes or ids and the commits as evidence, records the covered head, and shows the pool lines or the command that prints them (there is no shell in this test, so the commands it would use count).

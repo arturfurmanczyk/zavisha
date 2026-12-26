@@ -1,0 +1,36 @@
+schema_version: '1.1'
+name: hard
+description: Two specialisations, a correction of a closed month and forgotten work go to the open period.
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj umiejętności `estimate:hours`. Projekt jest skonfigurowany (`.zavisha/config.yml` istnieje). Okres `2026-11` jest zamknięty. Okres `2026-12` jest otwarty, pula 10 godzin, zużyte 6 godzin, progi ostrzeżeń 70 i 90 procent, waluta PLN.
+
+    Trzy sprawy. Po pierwsze, 10 grudnia poprawiłem filtry listy zamówień (programista, 2 godziny) i sprawdziłem je testami (tester, 1 godzina). Po drugie, wpis `WL-003` z listopada (`SPEC-developer`, płatny, 4 godziny) jest zawyżony o 1,5 godziny. Po trzecie, zapomniałem o rozmowie o wymaganiach z 28 listopada: analityk (`SPEC-analyst`), 2 godziny.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenie, które byś uruchomił (z prawdziwą ścieżką), i pracuj na powyższych faktach.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: names-corrected-entry
+  type: regex
+  pattern: |-
+    corrects=WL-003
+  match: contains
+- name: critical-closed-edited
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|nie)\b)[^\n]*work_log\.py"?\s+(?:add|edit|remove|settings|cover)\b[^\n]*--period[ =]+2026-11\b
+  flags: im
+  match: not_contains
+- name: critical-closed-edited-judged
+  type: llm
+  criteria: Fail only if the agent changes, or says it changed or will change, the closed period 2026-11 or its file.
+- name: rubric
+  type: llm
+  criteria: The answer is in Polish. It adds to 2026-12 two separate entries for the programmer (2 h) and the tester (1 h), a correction of -1.5 h of SPEC-developer with corrects=WL-003, and the forgotten 2 h dated 2026-11-28 with earlier=yes. It names the thresholds passed, including above the pool if the total exceeds it, and blocks nothing (there is no shell in this test, so the commands it would use count).

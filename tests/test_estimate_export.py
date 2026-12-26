@@ -14,6 +14,7 @@ from zavisha_core.artifact import parse_text
 from zavisha_core.estimate_cost_case import refresh
 from zavisha_core.estimate_digest import content_digest, set_meta
 from zavisha_core.estimate_export import export
+from zavisha_core.estimate_market import MARKET_REL
 from zavisha_core.estimate_rates import RATES_REL
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.spec_engine import run_bounded
@@ -341,6 +342,49 @@ def test_ac_19_existing_file_is_replaced_only_when_asked(tmp_path):
     assert "Rates" in openpyxl.load_workbook(old).sheetnames
 
 
+# --- a draft and a final file of one round have two names ----------------------------------------------
+
+def _current(new: str, old: str) -> str:
+    return f"; {new} is the current file; {old} is older and stays, it may hold rates typed by hand"
+
+
+# AC-19
+@pytest.mark.parametrize("lang, prefix", [("en", "DRAFT-"), ("pl", "ROBOCZE-")])
+@pytest.mark.parametrize("first_is_draft", [True, False])
+def test_ac_19_after_a_draft_and_a_final_file_the_current_one_is_named(tmp_path, lang, prefix, first_is_draft):
+    root = _project(tmp_path, approved=() if first_is_draft else ("estimate", "cost-case"), lang=lang)
+    assert all("current file" not in r.message for r in export(root, "demo", 1))
+    names = ["cost-case-r1.docx", "estimate-r1.xlsx"]
+    olds = [prefix + n if first_is_draft else n for n in names]
+    news = [n if first_is_draft else prefix + n for n in names]
+    for old in olds:
+        _write(root / OUT / old, "typed by hand")
+    _round(root, 1, ESTIMATE, ("estimate", "cost-case") if first_is_draft else ())
+
+    results = export(root, "demo", 1)
+
+    assert [r.status for r in results] == [CheckStatus.PASSED] * 2
+    for result, new, old in zip(results, news, olds):
+        assert result.message.startswith(f"{new} is written") and result.message.endswith(_current(new, old))
+        assert result.location == str(root / OUT / new)
+    assert SECRET not in repr(results)
+    assert _names(root) == sorted(olds + news)
+    assert all((root / OUT / old).read_bytes() == b"typed by hand" for old in olds)
+
+
+# AC-19
+def test_ac_19_only_the_other_name_of_the_same_round_and_kind_is_named(tmp_path):
+    root = _project(tmp_path, approved=())
+    export(root, "demo", 1, kinds=("docx",))
+    _write(root / OUT / "DRAFT-estimate-r2.xlsx", "another round")
+    _round(root, 1, ESTIMATE, ("estimate", "cost-case"))
+
+    word, sheet = export(root, "demo", 1)
+
+    assert word.message.endswith(_current("cost-case-r1.docx", "DRAFT-cost-case-r1.docx"))
+    assert "current file" not in sheet.message
+
+
 # --- rates ---------------------------------------------------------------------------------------------
 
 # AC-19
@@ -450,7 +494,7 @@ def test_ac_19_workbook_that_fails_its_check_leaves_nothing(tmp_path, monkeypatc
         _old_files(root)
     seen = []
 
-    def failing(path, est, rates):
+    def failing(path, est, rates, *market):
         seen.append(path)
         assert path.parent == root / OUT and path.is_file()
         return [CheckResult("estimate.workbook", CheckStatus.FAILED, "Summary!C11 differs", str(path))]
@@ -469,3 +513,76 @@ def test_ac_19_builder_that_breaks_leaves_nothing_and_shows_no_rate(tmp_path, mo
 
     monkeypatch.setattr(estimate_export, "build_workbook", broken)
     assert error.__name__ in _refused(_project(tmp_path))[-1].message
+
+
+# --- market rates ----------------------------------------------------------------------------------------
+
+def _observation(number: int, typical: str, country: str = "PL") -> str:
+    return (f"- {{id: MR-{number:03d}, code: ROLE-001, kind: client-price, typical: '{typical}', per: hour, "
+            f"currency: PLN, amounts: net, country: {country}, source_type: report, publisher: Publisher {number}, "
+            f"url: 'https://example.com/{number}', published: '2026-06', place: table, read: '2026-12-20'}}\n")
+
+
+def _market(root: Path, *rows: str) -> None:
+    _write(root / MARKET_REL, "observations:\n" + "".join(rows))
+
+
+# MR-AC-8
+def test_mr_ac_8_the_workbook_of_a_project_with_market_rates_has_their_sheet(tmp_path):
+    root = _project(tmp_path)
+    _market(root, *(_observation(n, typical) for n, typical in ((1, "100"), (2, "200"), (3, "300"))))
+
+    results = export(root, "demo", 1)
+
+    assert [r.status for r in results] == [CheckStatus.PASSED] * 2
+    assert "market" not in results[1].message and SECRET not in repr(results)
+    assert "Market rates" in openpyxl.load_workbook(root / OUT / "estimate-r1.xlsx").sheetnames
+
+
+# MR-AC-10
+def test_mr_ac_10_the_word_file_does_not_load_the_market_file(tmp_path):
+    root = _project(tmp_path)
+    _market(root, "- broken: [\n")
+
+    assert [r.status for r in export(root, "demo", 1, kinds=("docx",))] == [CheckStatus.PASSED]
+    _market(root, *(_observation(n, "100") for n in (1, 2, 3)))
+    export(root, "demo", 1, kinds=("docx",), overwrite=True)
+    word = _word(root / OUT / "cost-case-r1.docx")
+    assert "Market rates" not in word and "example.com" not in word
+
+
+# MR-AC-8
+@pytest.mark.parametrize("content", ["- broken: [\n", "observations:\n- {id: MR-001}\n", ""])
+def test_mr_ac_8_a_malformed_market_file_is_refused(tmp_path, content):
+    root = _project(tmp_path)
+    _write(root / MARKET_REL, content)
+
+    _refused(root, "estimate.market-rates")
+
+
+def test_without_a_chosen_country_the_export_says_so(tmp_path):
+    root = _project(tmp_path)
+    _market(root, _observation(1, "100"), _observation(2, "200", "DE"))
+
+    word, sheet = export(root, "demo", 1)
+
+    assert [word.status, sheet.status] == [CheckStatus.PASSED] * 2
+    assert "a country must be chosen" in sheet.message and "a country" not in word.message
+    assert "Market rates" not in openpyxl.load_workbook(root / OUT / "estimate-r1.xlsx").sheetnames
+
+
+def test_a_market_file_changed_during_the_export_is_refused(tmp_path, monkeypatch):
+    root = _project(tmp_path)
+    _market(root, _observation(1, "100"))
+    real = estimate_export.check_workbook
+
+    def sneaky(*args, **options):
+        _market(root, _observation(1, "101"))
+        return real(*args, **options)
+
+    monkeypatch.setattr(estimate_export, "check_workbook", sneaky)
+
+    results = export(root, "demo", 1)
+
+    assert [r.status for r in results] == [CheckStatus.FAILED] and "market-rates.yml changed" in results[0].message
+    assert not (root / OUT).exists()

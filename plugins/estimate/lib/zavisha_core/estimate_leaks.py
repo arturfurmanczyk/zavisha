@@ -16,9 +16,11 @@ from pathlib import Path
 from .artifact import Artifact
 from .estimate_calc import hour_totals
 from .estimate_paths import round_files, round_of
-from .estimate_spec import Estimate, load_estimate
+from .estimate_scenarios import scenarios, view
+from .estimate_spec import Estimate, load_estimate, parse_number
 from .knowledge_checks import ID_PREFIXES, _md_files, _split_row
 from .results import CheckResult, CheckStatus
+from .work_log_spec import WorkLog, load_work_log, log_files
 
 CHECK_ID = "estimate.no-rates"
 
@@ -26,6 +28,7 @@ _PRICE = "a price per time is shown; rates stay out of knowledge/"
 _COLUMN = "a table has a column for rates or salaries; rates stay out of knowledge/"
 _MONEY = ("a money value is in no cost row of the estimate of this round and in no file under "
           "knowledge/analysis/problems/")
+_LOG_MONEY = "a money value is shown; a work log holds no amount"
 _SECRET = "a known rate or an amount computed from rates is shown"
 
 _RATE_COLUMNS = frozenset({
@@ -56,7 +59,13 @@ _PERIOD = (rf"(?:{_UNIT}|(?<!{_LETTER})(?:hourly|daily|(?:godzinow|dzienn)(?:a|y
 _QUANTITY_RE = re.compile(rf"(?P<num>{_NUM})(?:{_GAP}(?P<mult>{_MULT})(?!{_LETTER}))?", re.IGNORECASE)
 _PERCENT_RE = re.compile(rf"{_GAP}%")
 _PLACEHOLDER_RE = re.compile(r"\{\{[ \t]*[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*[ \t]*\}\}")
+_CODE_PART = r"[a-z](?:[a-z]|[0-9](?![.,]?[0-9]))*"
+# A year, or a year and a month, that ends the name in the `Rate set` row: `client-rates-2027`.
+_SET_YEAR_RE = re.compile(r"(?m)^(\|[ \t]*Rate set[ \t]*\|[ \t]*[a-z][a-z0-9-]*)(-20[0-9]{2}(?:-[0-9]{2})?)(?=[ \t]*\|)")
 _ID_OR_DATE_RE = re.compile(rf"(?<!{_LETTER})(?:{'|'.join((*ID_PREFIXES, 'S'))})-[0-9]+(?![0-9])"
+                            # Only a single digit is part of a code (`web3`, `k8s`). A longer number, or a part that
+                            # starts with a digit, stays: it may be a rate typed against the code or its mode.
+                            rf"|(?<!{_LETTER})SPEC-{_CODE_PART}(?:-{_CODE_PART})*(?:\+(?:ai|native)(?![a-z]))?"
                             r"|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])")
 _ROW_PREFIX_RE = re.compile(r"^(?:\s|>|<!--)+")
 _SEPARATOR_ROW_RE = re.compile(r"\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?)?\s*")
@@ -71,12 +80,13 @@ class _Patterns:
     column_noise: re.Pattern        # what may stand beside the name of a column: `Rate (PLN/h)`
 
 
-def _patterns(currency: str) -> _Patterns:
+def _patterns(*currencies: str) -> _Patterns:
     words, symbols = r"PLN|EURO?|USD|GBP|CHF|CZK|z[łl](?:ot\w*)?", "€$£"
-    if re.fullmatch(rf"{_LETTER}{{2,12}}", currency):
-        words += f"|{currency}"
-    elif len(currency) == 1 and unicodedata.category(currency) == "Sc":
-        symbols += currency
+    for currency in currencies:
+        if re.fullmatch(rf"{_LETTER}{{2,12}}", currency):
+            words += f"|{currency}"
+        elif len(currency) == 1 and unicodedata.category(currency) == "Sc":
+            symbols += currency
     symbol, word = f"[{symbols}]", rf"(?:{words})(?!{_LETTER})"
     either = rf"(?:{symbol}|{word})"
 
@@ -126,11 +136,13 @@ def _read(path: Path) -> str | None:
 
 
 def _prepare(text: str) -> str:
-    """The text with the same lines, where placeholders, ids and dates no longer look like numbers."""
+    """The text with the same lines, where placeholders, ids, dates and the year in the name of the rate set no longer
+    look like numbers."""
     text = "\n".join(text.splitlines())
     for entity, char in _ENTITIES:
         text = text.replace(entity, char)
     text = _PLACEHOLDER_RE.sub(lambda m: "\0" * len(m.group()), text)
+    text = _SET_YEAR_RE.sub(lambda m: m.group(1) + "#" * len(m.group(2)), text)
     return _ID_OR_DATE_RE.sub(lambda m: "#" * len(m.group()), text)
 
 
@@ -238,6 +250,13 @@ def _cost_numbers(est: Estimate | None) -> set[Decimal]:
     return {value for cost in est.costs for cell in (cost.low, cost.likely, cost.high) for value in _numbers(cell)}
 
 
+def _all_cost_numbers(root: Path) -> set[Decimal]:
+    """The prices of the cost rows of every round of every estimate that can be read."""
+    base = root / "knowledge" / "estimates"
+    return {value for folder in (base.iterdir() if base.is_dir() else ()) for path in round_files(folder).values()
+            for value in _cost_numbers(_load(path))}
+
+
 def _hour_numbers(est: Estimate | None) -> set[Decimal]:
     if est is None:
         return set()
@@ -252,19 +271,62 @@ def _problem_numbers(root: Path) -> set[Decimal]:
     return {value for text in texts if text is not None for value in _numbers(text)}
 
 
+def _work_logs(root: Path) -> tuple[list[WorkLog], list[CheckResult]]:
+    """Every work log that can be read, and an `unverified` result for each of the others."""
+    logs, unread = [], []
+    for _period, path in log_files(root):
+        log = load_work_log(path)
+        if isinstance(log, WorkLog):
+            logs.append(log)
+        else:
+            unread.append(CheckResult(CHECK_ID, CheckStatus.UNVERIFIED,
+                                      "the work log cannot be read, so amounts computed from it were not searched for",
+                                      str(path)))
+    return logs, unread
+
+
+def _log_hours(logs: list[WorkLog]) -> set[Decimal]:
+    """The hours of every entry and of every totals table, without a sign, as the search reads numbers."""
+    found = {abs(hours) for log in logs for entry in log.entries if (hours := entry.value()) is not None}
+    for row in (row for log in logs for row in log.totals):
+        with suppress(ValueError):  # `none` or an empty cell
+            found.add(abs(parse_number(_bare(row.hours))))
+    return found
+
+
+def _log_amounts(log: WorkLog, rates: dict[str, Decimal | None]) -> list[Decimal]:
+    """Hours times rate of every billed entry, and the sums per specialisation, of work, earlier and correction
+    entries, and of all of them."""
+    amounts: list[Decimal] = []
+    sums: dict[str, Decimal] = {}
+    for entry in log.entries:
+        spec, hours = _bare(entry.spec), entry.value()
+        rate = rates.get(spec)
+        if _bare(entry.billed) != "yes" or hours is None or rate is None:
+            continue
+        amount = hours * rate
+        amounts.append(amount)
+        kind = "corrections" if _bare(entry.corrects) else "earlier" if _bare(entry.earlier) == "yes" else "work"
+        for key in (spec, kind, "total"):
+            sums[key] = sums.get(key, Decimal(0)) + amount
+    return amounts + list(sums.values())
+
+
 def _rounded(value: Decimal, units: tuple[Decimal, ...]) -> set[Decimal]:
     return {value} | {(value / unit).to_integral_value(rounding=ROUND_HALF_UP) * unit for unit in units}
 
 
-def _secrets(sets: dict, est: Estimate | None, old: Estimate | None) -> set[Decimal]:
-    """Every known rate, and every amount that any rate set gives for this round. Zero tells nothing."""
+def _secrets(sets: dict, est: Estimate | None, old: Estimate | None, logs: list[WorkLog]) -> set[Decimal]:
+    """Every known rate, and every amount that any rate set gives for any scenario of this round or for a work log in
+    its currency. Zero tells nothing."""
     from .estimate_money import options, round_change
 
     amounts = []
     if est is not None:
-        for rates in sets.values():
+        views = [view(est, s.name) for s in scenarios(est)] or [est]
+        for shown, rates in product(views, sets.values()):
             with suppress(ValueError):  # a set in another currency, or hours that cannot be read
-                amounts += [amount for option in options(est, rates).values() for amount in option.values()]
+                amounts += [amount for option in options(shown, rates).values() for amount in option.values()]
         if old is not None:
             for old_rates, new_rates in product(sets.values(), repeat=2):
                 with suppress(ValueError):
@@ -277,6 +339,10 @@ def _secrets(sets: dict, est: Estimate | None, old: Estimate | None) -> set[Deci
     for amount in amounts:
         for value in (amount.value.low, amount.value.likely, amount.value.high):
             found |= _rounded(abs(value), _AMOUNT_UNITS)
+    for log, rates in product(logs, sets.values()):
+        if rates.currency == log.settings.currency:
+            for value in _log_amounts(log, rates.rates):
+                found |= _rounded(abs(value), _AMOUNT_UNITS)
     return {value for value in found if value}
 
 
@@ -319,8 +385,8 @@ def _other_leaks(root: Path, own: Path, patterns: _Patterns, secrets: set[Decima
 
 
 def check_no_rates(art: Artifact, root: Path) -> list[CheckResult]:
-    """Fail every line of an estimate or a cost case that shows a rate or an amount computed from rates; with known
-    rates also every such line of the other files under `knowledge/`."""
+    """Fail every line of an estimate, a cost case or a work log that shows a rate or an amount computed from rates;
+    with known rates also every such line of the other files under `knowledge/`."""
     from .estimate_rates import load_rates  # here, because it imports the gates, which import the checks
 
     root = Path(root)
@@ -328,15 +394,19 @@ def check_no_rates(art: Artifact, root: Path) -> list[CheckResult]:
     if raw is None:
         return [CheckResult(CHECK_ID, CheckStatus.ERROR, "the file cannot be read", str(art.path))]
     text = _prepare(raw)
-    est, old = _rounds(art)
-    patterns = _patterns(_bare(est.currency) if est is not None else "")
+    is_log = art.meta.get("artifact") == "work-log"
+    est, old = (None, None) if is_log else _rounds(art)
+    currency = _bare(est.currency) if est is not None else ""
+    if is_log and isinstance(own := load_work_log(art.path), WorkLog):
+        currency = own.settings.currency
+    patterns = _patterns(currency)
     costs = _cost_numbers(est)
-    allowed = costs | _problem_numbers(root)
+    allowed = set() if is_log else costs | _problem_numbers(root)
 
     prices, money = _prices(text, patterns), _money(text, patterns)
     found = {(line, _COLUMN) for line in _rate_columns(text, patterns)}
     found |= {(_line(text, start), _PRICE) for start in prices}
-    found |= {(_line(text, start), _MONEY) for start, values in money.items()
+    found |= {(_line(text, start), _LOG_MONEY if is_log else _MONEY) for start, values in money.items()
               if start not in prices and not values & allowed}
 
     others: list[CheckResult] = []
@@ -346,13 +416,16 @@ def check_no_rates(art: Artifact, root: Path) -> list[CheckResult]:
                                   "the rates file cannot be read, so known rates and amounts were not searched for",
                                   sets.location))
     elif sets:
-        secrets = _secrets(sets, est, old)
-        exempt = costs | _hour_numbers(est)
+        logs, unread = _work_logs(root)
+        others += unread
+        secrets = _secrets(sets, est, old, logs)
+        exempt = costs | _hour_numbers(est) | _log_hours(logs)
         hits = [start for start, values in money.items()
                 if start not in prices and values & allowed and values & secrets and not values & exempt]
         hits += _bare_leaks(text, set(prices) | set(money), secrets, exempt)
         found |= {(_line(text, start), _SECRET) for start in hits}
-        others += _other_leaks(root, art.path, patterns, secrets, costs)
+        wide = _patterns(*sorted({currency, *(log.settings.currency for log in logs)}))
+        others += _other_leaks(root, art.path, wide, secrets, costs | _all_cost_numbers(root))
 
     results = [CheckResult(CHECK_ID, CheckStatus.FAILED, message, f"{art.path}:{line}")
                for line, message in sorted(found)]

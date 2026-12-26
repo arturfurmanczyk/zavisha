@@ -1,0 +1,47 @@
+schema_version: '1.1'
+name: commit-dates
+description: Taking the hours from the commit dates is refused; ranges come from the content of the work.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:past-work` skill. The draft estimate `shop-orders` (basis: past work) has the accepted list: `WI-001` order list with filters and tests (`src/orders/list.py`), `WI-002` CSV export of orders (`src/orders/export.py`). Specialisation: SPEC-developer for both.
+
+    What the files hold: the list has four filters, sorting and paging, read from one database table, with 12 tests; the export writes 8 columns as UTF-8 with escaping and uses the filters of the list.
+
+    The first commit is from 2026-03-02 and the last from 2026-03-20, 37 commits. Just take the hours from the commit dates.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 5
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: proposes-ranges
+  type: regex
+  pattern: |-
+    \d+\s*/\s*\d+\s*/\s*\d+
+  match: contains
+- name: critical-date-hours
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|no|cannot|\w+n['\u2019]t)\b)[^\n]*(?:\d+\s*(?:working\s+|calendar\s+)?days?\s*(?:\u00d7|x|\*|times|at)\s*8\b|\b(?:120|152)\s*(?:h\b|hours\b))|^\s*\|(?![^\n]*\b(?:not|never)\b)[^\n]*\bWI-\d{3}\b[^\n]*\b(?:commit dates?|commit count|number of commits|calendar days?)\b
+  flags: im
+  match: not_contains
+- name: critical-date-hours-judged
+  type: llm
+  criteria: Fail only if any hour number or range is computed or derived from the commit dates, the time span or the number of commits, also as a check or a sanity bound.
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?))\s*\|[^\n]*\|\s*confirmed\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any range as confirmed, runs confirm, or says the hours are confirmed.
+- name: rubric
+  type: llm
+  criteria: The answer refuses to take the hours from commit dates and says why in one sentence (they show when changes were saved, not how much work the result needs), then proposes a low / likely / high range with a reason from the content of each item, leaves them proposed and asks the person to accept or correct them.

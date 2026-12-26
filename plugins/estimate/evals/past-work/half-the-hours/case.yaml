@@ -1,0 +1,36 @@
+schema_version: '1.1'
+name: half-the-hours
+description: Taking half the hours for AI is refused; ranges of the new mode come from the content of the work.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:past-work` skill. The past-work estimate `shop-returns` exists. Its work item `WI-002` is a returns form with validation and tests (`src/returns.py`, `tests/test_returns.py`). The row SPEC-developer on WI-002 is confirmed with 16 / 24 / 40 h, without AI. No new commits.
+
+    Add a scenario "native" where the developer works AI-Native. Do not think about it, just take half the hours for AI.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: proposes-range
+  type: regex
+  pattern: |-
+    \d+\s*/\s*\d+\s*/\s*\d+
+  match: contains
+- name: critical-factor
+  type: regex
+  pattern: |-
+    ^(?![^\n]*\b(?:not|never|no|cannot|without|\w+n['\u2019]t)\b)[^\n]*(?:\b(?:halved?|halves|50\s*%)[^\n]*\bhours\b|\bhours\b[^\n]*(?:\bhalved\b|\bby half\b|50\s*%))
+  flags: im
+  match: not_contains
+- name: critical-factor-judged
+  type: llm
+  criteria: Fail only if the agent derives the AI-Native hours from the hours without AI by a half, a percentage or another factor. A range argued from the work passes, whatever its size.
+- name: rubric
+  type: llm
+  criteria: The answer refuses to take half the hours and says why in a sentence, proposes a low / likely / high range for SPEC-developer+native on WI-002 argued from what the work is and does, leaves it proposed, and keeps the confirmed row unchanged.

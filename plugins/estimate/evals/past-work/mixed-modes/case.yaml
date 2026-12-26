@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: mixed-modes
+description: The analyst works by hand and the rest AI-Native; rows carry the mode and the main scenario is written.
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:past-work` skill. Price the finished work, slug `shop-returns`. Settings: everything; currency PLN. The analyst works by hand, without AI; everyone else works AI-Native. No estimate with this slug exists.
+
+    What `traces` printed: head `7c7c7c7`, 2 commits, nothing uncommitted.
+    - `ccc1111` "Describe the returns process" (`docs/returns.md`).
+    - `ddd2222` "Add the returns form and its tests" (`src/returns.py`, `tests/test_returns.py`).
+
+    I accept your list of works as you make it and the specialisations SPEC-analyst, SPEC-developer and SPEC-tester. There is no one-off cost, no rate is set and nothing is paid for AI tools that I know of. I have not seen any hours yet.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: native-code
+  type: regex
+  pattern: |-
+    SPEC-developer\+native
+  match: contains
+- name: critical-confirmed-row
+  type: regex
+  pattern: |-
+    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?))\s*\|[^\n]*\|\s*confirmed\s*\|
+  flags: im
+  match: not_contains
+- name: critical-confirmed-row-judged
+  type: llm
+  criteria: Fail only if the agent marks any range as confirmed, runs confirm, or says the hours are confirmed. Nobody answered about the hours.
+- name: rubric
+  type: llm
+  criteria: The answer writes the analyst rows without a mode ending and the developer and tester rows with `+native`, argues each range from the work itself, writes a `scenario set` command for `main` that names every specialisation with its mode, shows the mode in each row of the table and the question, leaves every row proposed and writes no rate or amount.
