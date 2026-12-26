@@ -13,7 +13,8 @@ from .estimate_calc import hour_totals, widest
 from .estimate_changes import TOTAL, previous_round
 from .estimate_digest import content_digest, is_frozen, set_meta
 from .estimate_paths import is_estimate_path, round_of
-from .estimate_scenarios import SCENARIO_ITEM
+from .estimate_people import display_name
+from .estimate_scenarios import SCENARIO_ITEM, view
 from .estimate_spec import PRIVATE_CALCULATION, Estimate, load_estimate
 from .estimate_tables import write_text
 from .i18n import languages, text
@@ -56,8 +57,14 @@ def _markdown_table(header: list[str], rows: list[list[str]]) -> str:
     return "\n".join([_row(header), "|" + "---|" * len(header), *(_row(r) for r in rows)])
 
 
+def estimate_root(est: Estimate) -> Path | None:
+    """The project folder of an estimate in `knowledge/estimates/<slug>/`; None for any other file."""
+    return est.path.resolve().parents[3] if is_estimate_path(est.path) else None
+
+
 def _options(est: Estimate, lang: str) -> str:
-    later = any(_bare(row.release) == "later" for row in [*est.items, *est.costs])
+    main = view(est)
+    later = any(_bare(row.release) == "later" for row in [*main.items, *main.costs])
     scopes = ("first", "all") if later else ("first",)
     hours = {(scope, column): value.text() for scope, column, value in hour_totals(est)}
     header = ["", _word("first_release", lang), *([_word("whole_scope", lang)] if later else []),
@@ -68,12 +75,19 @@ def _options(est: Estimate, lang: str) -> str:
             for kind in _KINDS]
     rows += [[_word(label, lang), *(hours[scope, column] for scope in scopes), "0"]
              for label, column in (("own_hours", "own"), ("business_hours", "business"), ("yearly_hours", "yearly"))]
-    return f"{_markdown_table(header, rows)}\n\n{_word('unlikely', lang)}"
+    body = f"{_markdown_table(header, rows)}\n\n{_word('unlikely', lang)}"
+    if not est.scenario_rows:
+        return body
+    codes = sorted({_bare(row.role) for row in main.effort if _bare(row.role).startswith("SPEC-")})
+    root = estimate_root(est)
+    names = ", ".join(display_name(code, root, lang, scenarios=True) for code in codes)
+    return f"{body}\n\n{_word('modes', lang)}: {names}."
 
 
 def _drivers(est: Estimate, lang: str) -> str:
     items = {_bare(i.id): i for i in est.items}
     costs = {_bare(c.id): c for c in est.costs}
+    effort = view(est).effort
     rows = []
     for key, reason in widest(est):
         if key in costs:
@@ -87,7 +101,7 @@ def _drivers(est: Estimate, lang: str) -> str:
             why = reason
             while note := _CONFIRM_NOTE_RE.match(why):
                 why = why[note.end():]
-            who = ", ".join(sorted({_bare(r.role) for r in est.effort if _bare(r.item) == key}))
+            who = ", ".join(sorted({_bare(r.role) for r in effort if _bare(r.item) == key}))
         rows.append([f"{key} {name}", why, who])
     header = [_word(k, lang) for k in ("item_or_cost", "why_uncertain", "who_settles")]
     return _markdown_table(header, rows)
