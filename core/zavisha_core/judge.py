@@ -174,7 +174,8 @@ class ClaudeCliJudge:
         if done is None:
             return _unverified("judge did not run")
         if done.returncode != 0:
-            return _unverified(f"judge exited with code {done.returncode}: {(done.stderr or '').strip()[:200]}")
+            cause = (done.stderr or "").strip()[:200] or (done.stdout or "").strip()[-200:] or "no output"
+            return _unverified(f"judge exited with code {done.returncode}: {cause}")
         return parse_response(done.stdout or "", nonce)
 
 
