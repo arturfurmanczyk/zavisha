@@ -141,8 +141,8 @@ def test_both_readmes_the_plugin_readme_and_the_developer_docs_name_market_rates
 
 
 # MR-AC-11
-def test_changelog_1_28_0_names_market_rates_the_corrections_and_that_it_is_not_evaluated():
+def test_changelog_1_28_0_names_market_rates_the_corrections_and_that_it_is_not_attested():
     entry = _changelog_entry((REPO / "CHANGELOG.md").read_text(encoding="utf-8"), "1.28.0")
-    for words in ("/estimate:market-rates", "`market-rates` is not evaluated", "asked once", "own words", "two columns",
+    for words in ("/estimate:market-rates", "`market-rates` is evaluated and not attested yet", "asked once", "own words", "two columns",
                   "current file", "`folder: ", "a concrete name and code"):
         assert words in entry, words
