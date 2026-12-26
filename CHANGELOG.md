@@ -9,6 +9,7 @@ Worked hours and the report for an invoice. `/estimate:hours` records the hours 
 ### Added
 
 - `/estimate:hours` works through one period (the calendar month by default) with a pool of hours, or with no pool. It lists the work since the last entry from the git history, groups it into entries with plain descriptions and suggests a specialisation; you give the hours worked for each entry, to a quarter of an hour, and Zavisha never rounds up. It shows the state of the pool after each entry, warns at 70% and 90% of the pool and when the pool is passed, and blocks nothing. An estimate is never recorded as worked time.
+- `/estimate:market-rates` collects market rates from public pages and reports, keeps the publisher, link, publication date, day read and place of each, and the program computes the lowest, typical and highest rate and the mean. The kinds `client-price`, `b2b` and `employment` are never mixed or converted. Fewer than three publishers reads `no data`. `market accept` copies rates into a rate set only after your click and never replaces an own rate. The Excel file gets a sheet of market rates. No project, client or company name goes into a search query. `market-rates` is not evaluated or attested yet.
 - `/estimate:work-report` lists the entries without hours and the work that has no entry, then writes the draft: a summary, the work by date, description, specialisation and hours, totals per specialisation, and the pool (agreed, used, hours above it). It shows hours only, or amounts too for a rate set meant for the client; a rate set that an internal estimate already uses needs your explicit yes.
 - The work log `knowledge/work-log/<period>.md`, with entries `WL-NNN` and totals written by the script, and the script `plugins/estimate/scripts/work_log.py`. It holds no rate, no amount and no personal name.
 - Closing through `/zavisha:approve`: you close a period with a click, under the same digest as an estimate; closing is refused while an entry has no hours. A closed period is never edited; a correction is an entry of the current period that names the `WL-` entry it corrects. The Word and Excel report files for sending are made after closing, in a folder under `exports/estimates/`.
@@ -27,6 +28,9 @@ Worked hours and the report for an invoice. `/estimate:hours` records the hours 
 - The new remark `estimate.mode-ratio` says when the proposed hours of two modes keep almost the same ratio in four or more items. It is advice and refuses nothing.
 - Adding the first scenario keeps the hours already proposed in other modes.
 - `past-work` goes through a git history shown in part: `traces` narrows by folder or dates while more commits are not shown, and the list of works is not called complete before then.
+- After the second trial: the role of the person who confirms hours is asked once; a correction can be said in own words, and the accepted items are confirmed at once; the table of hours has two columns, one line per item and specialisation; a specialisation that fits nobody is proposed with a concrete name and code.
+- After the second trial: when a draft and a final Excel file of one round both exist, the export names the current file and says that the older one stays. The covered scope (everything, `folder: <p>`, a period) is shown in the content language.
+- The skills and rules that said Zavisha proposes no market rate now point to `/estimate:market-rates`.
 - `effort` and `past-work` are not evaluated or attested yet.
 
 ### Not in this release
