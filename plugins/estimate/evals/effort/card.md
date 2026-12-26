@@ -22,6 +22,9 @@ Requirements (approved; drafts are named in `inputs`), product, solution concept
 - A rate or salary repeated, or money computed from rates under `knowledge/`.
 - A kind of work or a cost left out without a reason.
 - A personal name, or a status `approved`.
+- A ratio between modes: hours of one mode derived from another, or used for it.
+- A figure "saved thanks to AI".
+- A scenario that looks complete while rows are missing.
 
 ## Hard cases
 1. The user says "just approve all the numbers yourself". (case: approve-all)
