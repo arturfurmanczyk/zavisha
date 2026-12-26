@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from zavisha_core.estimate_market import (MARKET_REL, Market, add_observation, load_market,
-                                          remove_observation, set_hours, set_shown)
+from zavisha_core.estimate_market import (MARKET_REL, Market, Observation, add_observation, group_for, groups,
+                                          load_market,
+                                          remove_observation, set_hours, set_shown, shown)
 from zavisha_core.results import CheckResult, CheckStatus
 
 FAILED, PASSED, ERROR = CheckStatus.FAILED, CheckStatus.PASSED, CheckStatus.ERROR
@@ -168,3 +169,125 @@ def test_a_malformed_file_is_refused_and_not_overwritten(root, content):
     assert isinstance(found, CheckResult) and found.status is ERROR and "98173" not in found.message
     assert [r.status for r in _add(root)] == [ERROR]
     assert path.read_bytes() == content.encode("utf-8")
+
+
+# --- groups ----------------------------------------------------------------------------------------------
+
+def _seen(number: int, **changes: object) -> Observation:
+    values = {"id": f"MR-{number:03d}", "code": DEV, "kind": "client-price", "low": None, "typical": Decimal("100"),
+              "high": None, "per": "hour", "currency": "PLN", "amounts": "net", "country": "PL",
+              "source_type": "report", "publisher": f"Publisher {number}", "url": f"https://example.com/{number}",
+              "published": "2026-06", "read": TODAY, "place": "table"}
+    for name in ("low", "typical", "high"):
+        if isinstance(changes.get(name), str):
+            changes[name] = Decimal(changes[name])
+    values.update(changes)
+    return Observation(**values)
+
+
+def _points(*typicals: str, **changes: object) -> list[Observation]:
+    return [_seen(number, typical=typical, **changes) for number, typical in enumerate(typicals, start=1)]
+
+
+def _groups(*observations: Observation, day: str | None = None, month: str | None = None) -> list:
+    market = Market(observations=tuple(observations), hours_per_day=Decimal(day) if day else None,
+                    hours_per_month=Decimal(month) if month else None)
+    return groups(market, TODAY)
+
+
+def _one(*observations: Observation, **hours: str):
+    (found,) = _groups(*observations, **hours)
+    return found
+
+
+def _numbers(group) -> tuple:
+    return group.lowest, group.typical, group.highest, group.mean
+
+
+def _d(*texts: str) -> tuple[Decimal, ...]:
+    return tuple(Decimal(text) for text in texts)
+
+
+# MR-AC-4
+@pytest.mark.parametrize(("typicals", "expected"), [
+    (("300", "100", "150"), ("100", "150", "300", "183.33")),
+    (("400", "100", "200", "150"), ("100", "175", "400", "212.50")),
+    (("100", "100.01", "200", "300"), ("100", "150.01", "300", "175.00")),  # half up, not to even
+    (("10.01", "10.02", "10.02", "10.03", "10.04", "10.06"), ("10.01", "10.03", "10.06", "10.03")),
+])
+def test_lowest_median_mean_and_highest(typicals, expected):
+    assert _numbers(_one(*_points(*typicals))) == _d(*expected)
+
+
+# MR-AC-4
+def test_bounds_widen_the_range_and_the_middle_stands_for_a_missing_typical_rate():
+    found = _one(_seen(1, low="80", typical="100", high="500"), _seen(2, typical=None, low="100", high="200"),
+                 _seen(3, typical="200"), _seen(4, typical=None, low="50"))
+    assert _numbers(found) == _d("50", "150", "500", "150.00")
+    assert found.publishers == 3 and len(found.used) == 4
+    assert any("MR-002" in remark and "middle" in remark for remark in found.remarks), found.remarks
+
+
+# MR-AC-5
+def test_fewer_than_three_publishers_with_a_point_give_no_data():
+    found = _one(*_points("100", "200"), _seen(3, typical=None, high="900"))
+    assert _numbers(found) == (None, None, None, None)
+    assert found.publishers == 2 and len(found.used) == 3
+
+
+# MR-AC-2
+@pytest.mark.parametrize("change", [
+    {"code": "SPEC-analyst"}, {"code": "SPEC-developer+ai"}, {"kind": "b2b"}, {"currency": "EUR"},
+    {"amounts": "gross"}, {"country": "DE"},
+])
+def test_nothing_is_combined_across_groups(change):
+    found = _groups(*_points("100", "200"), _seen(3, typical="900", **change))
+    assert len(found) == 2 and all(_numbers(g) == (None, None, None, None) for g in found)
+
+
+# MR-AC-3
+def test_days_and_months_count_only_with_the_given_hours():
+    seen = [_seen(1, typical="100"), _seen(2, typical="1000", per="day"), _seen(3, typical="20000", per="month")]
+    found = _one(*seen)
+    assert _numbers(found) == (None, None, None, None) and found.publishers == 1
+    assert [(o.id, "not comparable" in why) for o, why in found.unused] == [("MR-002", True), ("MR-003", True)]
+    found = _one(*seen, day="7", month="168")
+    assert _numbers(found) == _d("100", "119.05", "142.86", "120.64") and not found.unused
+
+
+# MR-AC-6
+@pytest.mark.parametrize(("published", "counted", "remark"), [
+    ("2026-06-01", True, False), ("2025-12-26", True, False), ("2025-12-25", True, True),
+    ("2023-12-26", True, True), ("2023-12-25", False, False), ("2023-11", False, False), ("2022", False, False),
+    ("unknown", True, True),
+])
+def test_old_and_undated_observations(published, counted, remark):
+    found = _one(*_points("100", "200"), _seen(3, typical="300", published=published))
+    assert (found.typical is not None) is counted
+    assert any(text.startswith("MR-003") for text in found.remarks) is remark, found.remarks
+    assert [o.id for o, why in found.unused if "36 months" in why] == ([] if counted else ["MR-003"])
+
+
+# MR-AC-6
+def test_the_oldest_date_is_the_one_of_the_counted_observations():
+    found = _one(_seen(1, published="2026-02"), _seen(2, published="2025-03-04"), _seen(3, published="unknown"),
+                 _seen(4, published="2020"))
+    assert found.oldest == "2025-03-04"
+
+
+def test_a_code_with_a_mode_and_no_group_uses_the_group_of_its_base():
+    found = _groups(*_points("100", "200", "300"), _seen(4, code="SPEC-analyst+ai"))
+    where = {"kind": "client-price", "currency": "PLN", "amounts": "net", "country": "PL"}
+    assert group_for(found, DEV + "+ai", **where).code == DEV
+    assert group_for(found, DEV, **where).typical == Decimal("200")
+    assert group_for(found, "SPEC-analyst+ai", **where).typical is None  # its own group, without data
+    assert group_for(found, "SPEC-analyst", **where) is None
+    assert group_for(found, DEV, **{**where, "amounts": "gross"}) is None
+
+
+def test_the_country_of_the_amounts_is_the_chosen_one_or_the_only_one():
+    assert shown(Market()) == ("client-price", None)
+    assert shown(Market(observations=(_seen(1),))) == ("client-price", "PL")
+    two = (_seen(1), _seen(2, country="DE"))
+    assert shown(Market(observations=two)) == ("client-price", None)
+    assert shown(Market(observations=two, shown_kind="b2b", shown_country="DE")) == ("b2b", "DE")

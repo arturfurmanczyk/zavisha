@@ -6,18 +6,19 @@ rule is still not repeated, because it may be an own rate typed in the wrong pla
 """
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 import re
 import unicodedata
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import replace as changed
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import yaml
 
-from .estimate_people import is_hour_code
+from .estimate_people import is_hour_code, split_code
 from .estimate_rates import (AMOUNTS, _Malformed, _mapping, _parse_date, _parse_rate, _text, _write, protected_path)
 from .estimate_spec import format_number
 from .quotes import source_text
@@ -372,3 +373,124 @@ def set_shown(root: Path, kind: str, country: str, *, run: Callable = run_bounde
                         f"the kind is one of {', '.join(KINDS)}, the country two capital letters")]
     return save_market(root, changed(market, shown_kind=kind, shown_country=country),
                        f"shown: {kind}, {country}", run)
+
+
+# --- groups --------------------------------------------------------------------------------------------
+
+_CENT = Decimal("0.01")
+_MIN_PUBLISHERS = 3
+_OLD_MONTHS, _MAX_MONTHS = 12, 36
+
+
+@dataclass(frozen=True)
+class Group:
+    """One code, kind, currency, net or gross, and country. The numbers are for one hour; all four are None (`no
+    data`) with fewer than three publishers that have a typical rate or both bounds."""
+    code: str
+    kind: str
+    currency: str
+    amounts: str
+    country: str
+    lowest: Decimal | None
+    typical: Decimal | None  # the median of the points
+    highest: Decimal | None
+    mean: Decimal | None
+    publishers: int  # publishers with a point
+    oldest: str | None  # `published` of the oldest counted observation with a date
+    used: tuple[Observation, ...]
+    unused: tuple[tuple[Observation, str], ...]  # with the reason
+    remarks: tuple[str, ...]
+
+
+def _cents(value: Decimal) -> Decimal:
+    return value.quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def _months_before(day: dt.date, months: int) -> dt.date:
+    year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    return dt.date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
+
+
+def _hourly(seen: Observation, market: Market) -> list[Decimal | None] | str:
+    """[low, typical, high] for one hour, or why they cannot be compared."""
+    numbers = [seen.low, seen.typical, seen.high]
+    if seen.per == "hour":
+        return numbers
+    hours = market.hours_per_day if seen.per == "day" else market.hours_per_month
+    if hours is None:
+        return f"not comparable: the hours per {seen.per} are not given"
+    return [None if number is None else _cents(number / hours) for number in numbers]
+
+
+def _median(points: list[Decimal]) -> Decimal:
+    ordered, middle = sorted(points), len(points) // 2
+    return ordered[middle] if len(points) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def _group(key: tuple[str, str, str, str, str], members: list[Observation], market: Market, today: dt.date) -> Group:
+    used: list[Observation] = []
+    unused: list[tuple[Observation, str]] = []
+    remarks: list[str] = []
+    numbers: list[Decimal] = []
+    points: list[Decimal] = []
+    dated: list[tuple[dt.date, str]] = []
+    for seen in members:
+        day = _date_of(seen.published)
+        if day is not None and day < _months_before(today, _MAX_MONTHS):
+            unused.append((seen, f"older than {_MAX_MONTHS} months"))
+            continue
+        hourly = _hourly(seen, market)
+        if isinstance(hourly, str):
+            unused.append((seen, hourly))
+            continue
+        used.append(seen)
+        low, typical, high = hourly
+        numbers += [number for number in hourly if number is not None]
+        if typical is not None:
+            points.append(typical)
+        elif low is not None and high is not None:
+            points.append((low + high) / 2)
+            remarks.append(f"{seen.id}: the typical rate is taken as the middle of low and high")
+        else:
+            remarks.append(f"{seen.id}: one bound only, it counts for the range and not for the typical rate")
+        if day is None:
+            remarks.append(f"{seen.id}: the publication date is unknown")
+        else:
+            dated.append((day, seen.published))
+            if day < _months_before(today, _OLD_MONTHS):
+                remarks.append(f"{seen.id}: published more than {_OLD_MONTHS} months ago")
+    enough = len(points) >= _MIN_PUBLISHERS
+    return Group(*key,
+                 lowest=min(numbers) if enough else None,
+                 typical=_cents(_median(points)) if enough else None,
+                 highest=max(numbers) if enough else None,
+                 mean=_cents(sum(points, Decimal(0)) / len(points)) if enough else None,
+                 publishers=len(points), oldest=min(dated)[1] if dated else None,
+                 used=tuple(used), unused=tuple(unused), remarks=tuple(remarks))
+
+
+def groups(market: Market, today: dt.date) -> list[Group]:
+    """Every group of the observations, by kind and code. Nothing is combined across groups or converted between
+    currencies or between net and gross."""
+    found: dict[tuple[str, str, str, str, str], list[Observation]] = {}
+    for seen in market.observations:
+        found.setdefault(group_key(seen), []).append(seen)
+    order = sorted(found, key=lambda key: (KINDS.index(key[1]), key[0], key[2:]))
+    return [_group(key, found[key], market, today) for key in order]
+
+
+def group_for(found: Sequence[Group], code: str, kind: str, currency: str, amounts: str,
+              country: str) -> Group | None:
+    """The group of `code`; a code with a mode and no group of its own has the group of its base code."""
+    for wanted in (code, split_code(code)[0]):
+        for group in found:
+            if (group.code, group.kind, group.currency, group.amounts, group.country) == (
+                    wanted, kind, currency, amounts, country):
+                return group
+    return None
+
+
+def shown(market: Market) -> tuple[str, str | None]:
+    """The kind and country of the amounts. Without a chosen country: the only one of the observations, else None."""
+    countries = {seen.country for seen in market.observations}
+    return market.shown_kind, market.shown_country or (countries.pop() if len(countries) == 1 else None)
