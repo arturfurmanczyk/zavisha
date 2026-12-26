@@ -305,6 +305,16 @@ def _write(contents: list[tuple[_File, bytes]], est: Estimate, rates: RateSet | 
                     path.rmdir()
 
 
+def _older_names(file: _File, round_number: int, lang: str) -> str:
+    """What to add to the message of a written file when the same file under its other name (draft or final) is
+    still there; "" without one. The older file is not opened: a person may have typed rates into it."""
+    name = _NAMES[file.kind].format(round=round_number)
+    other = name if file.draft else _DRAFT_PREFIX.get(lang, _DEFAULT_DRAFT_PREFIX) + name
+    if not file.target.with_name(other).is_file():
+        return ""
+    return f"; {file.target.name} is the current file; {other} is older and stays, it may hold rates typed by hand"
+
+
 # --- entry point --------------------------------------------------------------------------------------
 
 def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], overwrite: bool,
@@ -359,6 +369,7 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
             message += f"; {_CONFIDENTIAL}"
             if general:
                 message += f"; general rate used for: {', '.join(general)}"
+        message += _older_names(file, round_number, lang)
         written.append(_result(CheckStatus.PASSED, message, file.target))
     return notes + written
 

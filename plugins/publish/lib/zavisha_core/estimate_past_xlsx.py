@@ -6,6 +6,7 @@ computed without them. No rate or amount goes into an exception message.
 """
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 
 from .estimate_money import _check_rates
@@ -21,6 +22,15 @@ _AMOUNT_COLUMNS = ("E", "F", "G")
 _TITLES = ("group", "hours_low", "hours_likely", "hours_high", "amount_low", "amount_likely", "amount_high",
            "without_rate", "without_price")
 _ZERO = Decimal(0)
+_PERIOD_RE = re.compile(r"period: (\S+) to (\S+)")  # as the skill `past-work` writes it
+
+
+def _covered(value: str, t) -> str:
+    """The scope in the content language; a text the program does not know stays as written."""
+    if value == "everything":
+        return t("covered_everything")
+    period = _PERIOD_RE.fullmatch(value)
+    return t("covered_period").format(first=period[1], last=period[2]) if period else value
 
 
 def _ids(est: Estimate) -> list[str]:
@@ -87,7 +97,8 @@ def summary_sheet(sheets: dict, est: Estimate, rates: RateSet | None, titles: di
     amounts = _bare(est.context.get("Amounts", "")).lower()
     info = (("estimated", est.context.get("Estimated", "")), ("date", str(est.art.meta.get("date", ""))),
             ("currency", _bare(est.currency)), ("amounts", t(amounts) if amounts in ("net", "gross") else amounts),
-            ("covered", est.context.get("Covered", "")), ("last_commit", _bare(est.context.get("Last commit", ""))))
+            ("covered", _covered(est.context.get("Covered", ""), t)),
+            ("last_commit", _bare(est.context.get("Last commit", ""))))
     for row, (key, value) in enumerate(info, start=1):
         _put_text(ws, row, 1, t(key))
         _put_text(ws, row, 2, value)

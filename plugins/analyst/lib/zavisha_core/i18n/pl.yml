@@ -306,6 +306,8 @@ terms:
   estimate.xlsx.without_price: Koszty bez ceny
   estimate.xlsx.total_row: Razem
   estimate.xlsx.covered: Zakres
+  estimate.xlsx.covered_everything: całość
+  estimate.xlsx.covered_period: "okres: {first} do {last}"
   estimate.xlsx.last_commit: Ostatni ujęty commit
   estimate.xlsx.code: Kod
   estimate.xlsx.with_rate: Godziny ze stawką
