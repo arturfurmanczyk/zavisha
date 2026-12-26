@@ -126,6 +126,10 @@ def test_ac21_effort_names_its_commands() -> None:
     "`cost-nnn`",
     "`fb-nnn`",
     "no automatic discount for work with ai",
+    "propose its range yourself, in the same answer in which a shortcut",
+    "do not ask the user for the numbers first, and do not leave a placeholder instead of a range",
+    "does not replace the approved requirements a new estimate starts from",
+    "the cost case describes the main scenario only",
 ])
 def test_ac21_rules_for_numbers(words: str) -> None:
     assert words in _flat(RULES)

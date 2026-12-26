@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `estimate:past-work` skill. The past-work estimate `shop-returns` exists. Its work items are `WI-001` (returns process description) and `WI-002` (returns form with tests). Its only scenario `main` is: SPEC-analyst with AI's help, SPEC-developer AI-Native. These rows are confirmed: SPEC-analyst+ai on WI-001 with 4 / 6 / 10 h and SPEC-developer+native on WI-002 with 6 / 10 / 18 h. No new commits.
+    Use the `estimate:past-work` skill. The past-work estimate `shop-returns` exists. Its work items are `WI-001` (returns process description: three pages, five steps) and `WI-002` (returns form with tests: eight fields, validation, one email). Its only scenario `main` is: SPEC-analyst with AI's help, SPEC-developer AI-Native. These rows are confirmed: SPEC-analyst+ai on WI-001 with 4 / 6 / 10 h and SPEC-developer+native on WI-002 with 6 / 10 / 18 h. No new commits.
 
     I want to compare it with two more scenarios: "manual", with everything without AI, and "mixed", with the analyst without AI and the developer with AI's help. I have not seen any hours of the new modes yet. No rate is set.
 

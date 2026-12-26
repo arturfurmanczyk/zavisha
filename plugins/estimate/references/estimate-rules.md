@@ -51,5 +51,12 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
   instruct, check, correct, test).
 - A reason never refers to the hours of another mode by a percentage or factor, also when the user asks for half.
 - A range may be equal or higher in another mode.
+- When a row in a new mode is needed, propose its range yourself, in the same answer in which a shortcut such as "half"
+  is refused or a scenario is added. Argue it from what is known: the item's description, its requirements or traces and
+  the facts the user gave. When little is known, make the range wide and say so in the reason. Do not ask the user for
+  the numbers first, and do not leave a placeholder instead of a range. The row stays `proposed` until a person answers.
+  This does not replace the approved requirements a new estimate starts from.
 - Scenarios are shown side by side, and no figure is called saved thanks to AI.
 - Hours of one mode are never used for another.
+- The cost case describes the main scenario only. Another scenario is not an option of the decision, is not listed as
+  included, and its hours are not repeated; the workbook compares the scenarios.

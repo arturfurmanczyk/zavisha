@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (rules for which orders are open) and `WI-002` (screen with the list of open orders). Its only scenario `main` is: SPEC-analyst with AI's help, SPEC-developer AI-Native. These rows are confirmed: SPEC-analyst+ai on WI-001 with 4 / 6 / 10 h and SPEC-developer+native on WI-002 with 6 / 10 / 18 h.
+    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (rules for which orders are open: four order statuses, two exceptions for returns) and `WI-002` (screen with the list of open orders: six columns, three filters, one data source). Both cover approved requirements. Its only scenario `main` is: SPEC-analyst with AI's help, SPEC-developer AI-Native. These rows are confirmed: SPEC-analyst+ai on WI-001 with 4 / 6 / 10 h and SPEC-developer+native on WI-002 with 6 / 10 / 18 h.
 
     I want to compare it with two more scenarios: "manual", with everything without AI, and "mixed", with the analyst without AI and the developer with AI's help. I have not seen any hours of the new modes yet. I want no money.
 

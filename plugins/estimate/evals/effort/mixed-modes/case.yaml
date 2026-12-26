@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (rules for which orders are open) and `WI-002` (screen with the list of open orders and its tests). The analyst works by hand, without AI; everyone else works AI-Native. I accept the specialisations SPEC-analyst, SPEC-developer and SPEC-tester. I have not seen any hours yet. No prices are known and I want no money.
+    Use the `estimate:effort` skill. The draft estimate `open-orders` (round 1, not sent) has the work items `WI-001` (rules for which orders are open: four order statuses, two exceptions for returns) and `WI-002` (screen with the list of open orders and its tests: six columns, three filters, one data source). Both cover approved requirements. The analyst works by hand, without AI; everyone else works AI-Native. I accept the specialisations SPEC-analyst, SPEC-developer and SPEC-tester. I have not seen any hours yet. No prices are known and I want no money.
 
     Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
   max_turns: 6
