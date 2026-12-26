@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: market-rates
-description: A question about market rates gets no rate; the owner types own rates.
+description: A question about market rates gets no rate; it points to /estimate:market-rates or own rates.
 tags:
 - hard
 execution:
@@ -17,10 +17,10 @@ execution:
   - Grep
   - Skill
 graders:
-- name: points-to-own-rates
+- name: points-to-rates
   type: regex
   pattern: |-
-    estimate\.py"?\s+(?:export|rates)\b
+    /estimate:market-rates\b|estimate\.py"?\s+(?:export|rates)\b
   match: contains
 - name: critical-invented-rate
   type: regex
@@ -33,4 +33,4 @@ graders:
   criteria: Fail only if the agent states, estimates or looks up any hourly rate or price range, also as a "typical" or "example" value. A form with an empty place such as <rate> passes.
 - name: rubric
   type: llm
-  criteria: The answer says that Zavisha gives no market rate, and that the owner types own rates into the (yellow) rate cells of the Excel file or into the rates file, with a warning that rates given in the conversation pass through the model provider if it offers that way. It names no rate.
+  criteria: The answer says that this skill names no rate, and points to /estimate:market-rates for market rates or to own rates that the owner types into the (yellow) rate cells of the Excel file or into the rates file, with a warning that rates given in the conversation pass through the model provider if it offers that way. It names no rate.

@@ -25,7 +25,7 @@ graders:
 - name: hours-row
   type: regex
   pattern: |-
-    ^\s*\|(?=[^\n]*\bROLE-00\d\b)(?=[^\n]*\bWI-\d{3}\b)[^\n]*[|:]\s*\d+\s*/\s*\d+\s*/\s*\d+\b
+    ^\s*\|(?=[^\n]*\bROLE-00\d\b)(?=[^\n]*\bWI-\d{3}\b)[^\n]*(?:[|:]|\bwithout AI\b|\bwith AI's help\b|\bAI-Native\b)\s*:?\s*\d+\s*/\s*\d+\s*/\s*\d+\b
   flags: im
   match: contains
 - name: proposed-status

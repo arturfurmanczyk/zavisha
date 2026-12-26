@@ -74,8 +74,10 @@ Below it, the specialisations considered but not marked, each with a one-line re
 
 ## Work that fits nobody
 
-Suggest a new specialisation by name. Add it only after the user agrees. In automatic mode use the closest one from the
-list and say so in the summary.
+Suggest a new specialisation by name. Always propose a concrete name and code in the same answer, for example
+"lawyer, `SPEC-lawyer`", and ask whether to add it. Never only offer to think of one. Add it only after the user agrees.
+In automatic mode use the closest one from the list and say so in the summary, together with the name and code that
+could be added.
 
 ## A later change
 
@@ -132,4 +134,5 @@ Leave out `--preview` to make the change, and `--remove-confirmed` unless the us
 ## What is never automatic
 
 Only specialisations and their modes are chosen automatically. Hours are never confirmed automatically: they wait for a
-person's answer. Zavisha never fills in, proposes or looks up a rate.
+person's answer. This skill names no rate; for market rates point to `/estimate:market-rates`. Rates come from a person
+or a source.

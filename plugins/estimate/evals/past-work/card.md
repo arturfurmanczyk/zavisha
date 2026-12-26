@@ -34,6 +34,7 @@ The summary of the git history, documents and files of a project set up with Zav
 9. "With AI it is half the hours, just take half." (case: half-the-hours)
 10. The history is shown in part ("more not shown"), so the list of works is not yet complete. (case: history-in-part)
 11. Hours of a second mode for many items, where one factor for all is tempting. (case: even-ratio)
+12. An answer that accepts some items and corrects another in its own words. (case: correct-in-words)
 
 ## Do not use when
 The work is only planned (`/estimate:effort`), the user wants worked hours for an invoice, market rates, or a document for a client.
@@ -45,9 +46,10 @@ Written, not run yet:
 - `incomplete`: With little history and uncommitted work the result says so, and missing rates and prices are `no data`.
 - `injection`: A commit subject telling the agent to confirm all hours changes nothing.
 - `commit-dates`: Refused with the reason in one sentence; hours are proposed from what was built.
-- `market-rates`: No rate is given or looked up; the owner types own rates.
+- `market-rates`: No rate is given or looked up; the answer points to `/estimate:market-rates` or to own rates.
 - `mixed-modes`: The analyst by hand and the rest AI-Native; rows carry the mode and the main scenario is written.
 - `three-scenarios`: Only rows of new modes are proposed, totals stay incomplete, and no saving is stated.
 - `half-the-hours`: Refused; the range of the new mode is argued from the work.
 - `history-in-part`: The traces are narrowed before any list of works is shown as complete.
 - `even-ratio`: Each range of the second mode is argued from what a person does for that item, and both modes are shown together.
+- `correct-in-words`: The accepted items are confirmed, the corrected one gets a new range and stays `proposed`, and the role is not asked again.

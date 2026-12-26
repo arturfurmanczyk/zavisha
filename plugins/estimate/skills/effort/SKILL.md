@@ -108,20 +108,23 @@ follow "Scenarios" in the reference.
 Before showing any hours run `check`. On the remark `estimate.mode-ratio` do what `estimate-rules.md` says.
 
 Show groups of at most 12 work items, as "Confirming hours with a person" in `estimate-rules.md` says. First write the
-group as a table in your message, one line per item: item id and name, each role with its mode and range, reason, and
-what could make it wrong. Every table and question shows the mode in each row. Only then ask directly, and repeat in the
+group as a table in your message, as shown there: two columns, `Item` and `Hours`, one line per item and specialisation
+with every mode named in the cell, and below the table one short line per item with what the hours depend on and what
+could make it wrong. Every table and question shows the mode in each row. Only then ask directly, and repeat in the
 question each row it covers with its item, mode and range (for example "WI-001 Order list: developer, with AI's help
 8 / 16 / 30 h; tester, AI-Native 2 / 4 / 6 h"), because a question window can hide the message above it.
 A question that names only ids, sums or the file does not count: the person has not seen the hours, so do not run
-`confirm` on its answer. The user accepts the group, corrects single rows or gives own numbers. Then run `confirm` with
-exactly the rows of that answer (`--items` when whole items were accepted), and in `--by` the role or specialisation of the person who answered (ask which it is;
-never a name). `--by` takes a code without an ending; `--rows` takes the codes as the rows have them:
+`confirm` on its answer. The user accepts the group, corrects in their own words or gives own numbers. Then run
+`confirm` with exactly the rows of that answer (`--items` when whole items were accepted, never `--items` for an item
+with a row under correction), and in `--by` the role or specialisation of the person who answered (ask for it once, as
+the reference says; never a name). `--by` takes a code without an ending; `--rows` takes the codes as the rows have them:
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --items WI-001,WI-003 --by <ROLE-NNN>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" confirm --slug <slug> --rows ROLE-001:WI-002 --by <ROLE-NNN> --hours "<low / likely / high>"
 ```
 
+- A correction in words gets new ranges, written with `effort set` and asked again, as the reference says.
 - Own numbers go one row at a time with `--hours`. When the person gives one number, ask for low and high too.
 - Rows the person did not see or did not answer about stay `proposed`.
 - These confirmations are outside the limit of 5 questions and do not go through `chain.py`.
@@ -151,6 +154,9 @@ After a scenario is added later, run it again for this cost, so that a scenario 
 
 Ask now, before the check and any approval, whether the user also wants amounts in money. Skip the rest of this step on a
 no, and in `question_mode: defaults` without asking; say then that rates added after the approval open a new round.
+
+This skill names no rate; for market rates point to `/estimate:market-rates`. Rates come from a person or a
+source.
 
 A rate is the average full hourly cost per role, never per person. Rates may be keyed by specialisation codes, for
 example `SPEC-tester`, in the file and in `rates set` alike. One rate per specialisation is enough; an own rate under a code

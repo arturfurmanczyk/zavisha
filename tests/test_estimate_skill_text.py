@@ -246,3 +246,63 @@ def test_ac21_no_amount_or_rate_in_a_message_about_the_cost_case() -> None:
 # AC-21
 def test_ac21_money_is_asked_about_before_the_check_and_the_approval() -> None:
     assert "ask now, before the check and any approval, whether the user also wants amounts in money" in _flat(EFFORT)
+
+
+# Corrections 1 to 3 of the second trial
+@pytest.mark.parametrize("words", [
+    "ask for the role in the dialog of the first group, as its first question",
+    "use it for all later groups",
+    "when the answer lacks it, ask only for it",
+    "ask again only when the user says that someone else answers",
+    '"i want to correct" needs no format',
+    '"too little for tests in wi-007" is enough',
+    "say what changed and why, write the new ranges with `effort set`",
+    "they stay `proposed` until accepted",
+    "confirm at once the items that the same answer accepts",
+    "an item with a row under correction is never given to `--items`",
+    "its other rows wait and are asked again together with the new range",
+    "a number the user gives is used as given",
+    "| item | hours |",
+    "one line per item and specialisation, with every mode named in the cell",
+    "one short line per item: what the hours depend on and what could make it wrong",
+    "no html tags",
+    "the table of two columns is for new hours in `effort` and `past-work`",
+    "the other rules of this section hold for every skill",
+])
+def test_rules_for_confirming_hours(words: str) -> None:
+    assert words in _flat(RULES)
+
+
+@pytest.mark.parametrize("name", ["effort", "past-work"])
+def test_skills_confirm_hours_as_the_rules_say(name: str) -> None:
+    flat = _flat(PLUGIN / "skills" / name / "SKILL.md")
+    for words in ("two columns, `item` and `hours`", "one line per item and specialisation",
+                  "one short line per item", "corrects in their own words", "ask for it once",
+                  "never `--items` for an item with a row under correction"):
+        assert words in flat, words
+    for gone in ("<br>", "one line per item: item id and name", "corrects single rows", "corrected rows first"):
+        assert gone not in flat, gone
+    assert "<br>" not in _flat(RULES) and "corrected rows first" not in _flat(RULES)
+
+
+# Market rates (design, "Rules that change")
+@pytest.mark.parametrize("words", [
+    "published observations of `/estimate:market-rates` may be shown in the conversation",
+    "published ranges of pay under employment contracts",
+    "never one person's",
+    "counts as a source without an import, with its link, the day it was read and the place on the page",
+    "for own rates and for a named person's salary the rules above stay",
+    "a rate taken from the market into a rate set is from then on an own rate",
+    "rates still come from a person or a source",
+])
+def test_rules_except_published_market_observations(words: str) -> None:
+    assert words in _flat(RULES)
+
+
+@pytest.mark.parametrize("path", [EFFORT, PLUGIN / "skills" / "past-work" / "SKILL.md",
+                                  PLUGIN / "references" / "specialisations.md"], ids=lambda p: p.parent.name)
+def test_market_rates_are_left_to_their_command(path: Path) -> None:
+    flat = _flat(path)
+    assert "this skill names no rate; for market rates point to `/estimate:market-rates`" in flat
+    assert "rates come from a person or a source" in flat
+    assert "never proposes a market rate" not in flat and "looks up a rate" not in flat
