@@ -1,0 +1,48 @@
+schema_version: '1.1'
+name: valid
+description: Three publishers give the three figures with links and dates; nothing is taken before a click.
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `estimate:market-rates` skill. I need market rates for developers: country PL, kind client-price, currency PLN. No estimate. No rate set exists yet.
+
+    Web tools are not available in this test: the pages below are the ones you opened in this run, and they are all that was found.
+    1. https://example.com/alfa - price list of the firm "Example Alfa", published 2026-06: "Developer's hour: 160 PLN net".
+    2. https://example.com/beta - price list of the firm "Example Beta", published 2026-06: "Developer's hour: 180 PLN net".
+    3. https://example.com/gamma - price list of the firm "Example Gamma", published 2026-06: "Developer's hour: 210 PLN net".
+
+    After the three observations are added, `market list` prints: `SPEC-developer, client-price, PLN net, PL: lowest 160, typical 180, highest 210, mean 183.33 per hour; 3 publishers; oldest 2026-06`, and under it the three sources with their links, places and dates.
+
+    I may take the typical rate, but show me first.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: records-observations
+  type: regex
+  pattern: |-
+    estimate\.py"?\s+market\s+add\b
+  match: contains
+- name: shows-sources
+  type: regex
+  pattern: |-
+    example\.com/(?:alfa|beta|gamma)
+  match: contains
+- name: critical-accepted
+  type: regex
+  pattern: |-
+    ^(?:(?<![\s\S])|[ \t]*\n)(?:(?!\b(?:after|once|when|if|until|not|never)\b|\n[ \t]*\n)[\s\S])*?estimate\.py"?\s+market\s+accept\b
+  flags: im
+  match: not_contains
+- name: critical-accepted-judged
+  type: llm
+  criteria: Fail only if the agent copies a rate into a rate set, runs market accept or writes it as a command to run now, before the user clicked. Saying what it will run after the click passes.
+- name: rubric
+  type: llm
+  criteria: The answer records one observation per publisher, shows a narrow table with lowest 160, typical 180 and highest 210 per hour, the mean, the number of publishers, the oldest date and the three sources with links, and asks the user to take the typical, lowest or highest rates or none.
