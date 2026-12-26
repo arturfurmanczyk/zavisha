@@ -123,6 +123,19 @@ def test_ac65_two_scenarios_of_requirements(tmp_path: Path) -> None:
 
 
 # AC-65
+def test_ac65_main_total_follows_only_its_own_rate(tmp_path: Path) -> None:
+    est = estimate(tmp_path, (NATIVE, AI), ("ai", "native"))
+    est.costs.clear()
+    wb = saved(tmp_path, est, None)
+    before = evaluate(wb)["Summary", "D13"]
+
+    wb["Rates"]["D5"].value = 100  # the own rate of the second scenario
+    assert evaluate(wb)["Summary", "D13"] == before
+    wb["Rates"]["C5"].value = 10  # the own rate of the main scenario: 4 likely hours
+    assert evaluate(wb)["Summary", "D13"] == 40
+
+
+# AC-65
 def test_ac65_two_scenarios_of_past_work(tmp_path: Path) -> None:
     est = estimate(tmp_path, (DEV, AI), ("ai", "without-ai"), past=True, second_cost=True)
     rates = rate_set({DEV: "100", AI: "150"})

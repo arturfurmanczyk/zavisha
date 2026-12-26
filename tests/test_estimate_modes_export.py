@@ -9,6 +9,7 @@ import pytest
 
 from test_estimate_export import (CONFIRMED, ESTIMATE, OUT, RATES, SECRET, _names, _project, _refused, _table,
                                   _write)
+from test_estimate_past_export import _project as _past_project
 from zavisha_core.estimate_export import export
 from zavisha_core.estimate_rates import RATES_REL
 from zavisha_core.results import CheckResult, CheckStatus
@@ -93,3 +94,15 @@ def test_ac_67_file_without_scenarios_gives_the_messages_of_before(tmp_path):
     root = _project(tmp_path)
     assert _messages(export(root, "demo", 1)) == [
         "cost-case-r1.docx is written", f"estimate-r1.xlsx is written; {CONFIDENTIAL}"]
+
+
+# AC-67
+def test_ac_67_past_work_with_a_missing_row_is_a_marked_draft(tmp_path):
+    past = (_estimate(complete=False)
+            .replace("| Rate set | base |", "| Rate set | base |\n| Basis | past work |\n| Covered | the form |")
+            .replace("| Licence | yearly |", "| Licence | one-off |").replace("REQ-001", "done"))
+    root = _past_project(tmp_path, past)  # without a cost case
+    messages = _messages(export(root, "demo", 1, kinds=("xlsx",)))
+    assert messages[-1].startswith("DRAFT-estimate-r1.xlsx is written as a draft, rows are missing;")
+    first = openpyxl.load_workbook(root / OUT / "DRAFT-estimate-r1.xlsx").worksheets[0]
+    assert first["C1"].value.startswith("DRAFT")

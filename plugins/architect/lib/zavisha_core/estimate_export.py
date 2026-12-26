@@ -26,7 +26,9 @@ from .estimate_docx import build_document
 from .estimate_leaks import CHECK_ID as NO_RATES_ID
 from .estimate_leaks import check_no_rates
 from .estimate_money import _check_rates
-from .estimate_rates import RATES_REL, RateSet, load_rates, protected_path
+from .estimate_people import split_code
+from .estimate_rates import RATES_REL, RateSet, load_rates, protected_path, rate_of
+from .estimate_scenarios import missing_rows, structure_problems
 from .estimate_spec import PRIVATE_CALCULATION, Estimate, load_estimate
 from .estimate_xlsx import build_workbook
 from .estimate_xlsx_check import check_workbook
@@ -36,6 +38,7 @@ from .results import CheckResult, CheckStatus
 from .spec_engine import run_bounded
 
 EXPORT_ID = "estimate.export"
+_SCENARIOS_ID = "estimate.scenarios"
 EXPORTS_REL = "exports/estimates"
 KINDS = ("docx", "xlsx")
 _NAMES = {"docx": "cost-case-r{round}.docx", "xlsx": "estimate-r{round}.xlsx"}
@@ -96,6 +99,9 @@ def _check_sources(root: Path, est: Estimate, case: Artifact | None) -> list[Che
     """Raises when a check stops the export; returns what could not be verified about rates in `knowledge/`."""
     found = (check_frozen(est.art) + checks._check_range(est, root) + checks._check_totals(est, root)
              + check_no_rates(est.art, root))
+    found += [CheckResult(_SCENARIOS_ID, CheckStatus.FAILED, message,
+                          f"{est.path}:{line}" if line else str(est.path))
+              for line, message in structure_problems(est, root)]
     if _approved(est.art):  # an approved label on proposed hours is not believed
         found += [replace(r, status=CheckStatus.FAILED) if r.status is CheckStatus.UNVERIFIED else r
                   for r in checks._check_confirmed(est, root)]
@@ -142,6 +148,15 @@ def _previous(root: Path, est: Estimate, notes: list[CheckResult], sources: dict
     if problems:
         raise _refusal("the round before cannot be trusted for the comparison", path, found=problems)
     return old, _rates_of(root, old, notes)
+
+
+def _at_general_rate(est: Estimate, rates: RateSet | None) -> list[str]:
+    """The effort codes with a mode that have no own rate and are priced with the one of their base code."""
+    if rates is None:
+        return []
+    codes = {_bare(row.role) for row in est.effort}
+    return sorted(code for code in codes
+                  if split_code(code)[1] and rates.rates.get(code) is None and rate_of(rates, code) is not None)
 
 
 # --- targets and content ------------------------------------------------------------------------------
@@ -317,12 +332,18 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
     previous = _previous(root, est, notes, sources)
 
     lang = project_language(root)
+    incomplete = bool(missing_rows(est))
+    why = "hours are not all confirmed" if est.past_work else "not approved"
+    reasons: dict[str, str] = {}  # kind -> why the file is a draft
     files = []
     for kind in (k for k in KINDS if k in kinds):
         if est.past_work:  # never approved: the hours decide, not the status of the file
             draft = any(_bare(row.status) != "confirmed" for row in est.effort)
         else:
             draft = not _approved(est.art) or (kind == "docx" and not _approved(case))
+        if draft or incomplete:
+            reasons[kind] = why if draft else "rows are missing"
+            draft = True
         prefix = _DRAFT_PREFIX.get(lang, _DEFAULT_DRAFT_PREFIX) if draft else ""
         name = prefix + _NAMES[kind].format(round=round_number)
         files.append(_File(kind, root / EXPORTS_REL / slug / name, draft))
@@ -331,11 +352,13 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
     _write(contents, est, rates, overwrite, sources)
 
     written = []
-    why = "hours are not all confirmed" if est.past_work else "not approved"
+    general = _at_general_rate(est, rates)
     for file in files:
-        message = f"{file.target.name} is written" + (f" as a draft, {why}" if file.draft else "")
+        message = f"{file.target.name} is written" + (f" as a draft, {reasons[file.kind]}" if file.draft else "")
         if file.kind == "xlsx":
             message += f"; {_CONFIDENTIAL}"
+            if general:
+                message += f"; general rate used for: {', '.join(general)}"
         written.append(_result(CheckStatus.PASSED, message, file.target))
     return notes + written
 
@@ -345,7 +368,8 @@ def export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...] = KI
     """`estimate.export`: write the files of one round, all of them or none.
 
     The name of a file made from a source that is not approved starts with `DRAFT-` (Polish: `ROBOCZE-`). An existing
-    file is replaced only with `overwrite`. Past work gives the workbook only, a draft while hours are proposed."""
+    file is replaced only with `overwrite`. Past work gives the workbook only, a draft while hours are proposed.
+    A file is also a draft while a scenario misses hour rows; a broken scenario table stops the export."""
     try:
         return _export(Path(root), slug, round_number, tuple(kinds), overwrite, run)
     except _Refused as exc:

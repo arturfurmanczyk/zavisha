@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -146,6 +147,31 @@ def test_ac66_polish(tmp_path: Path) -> None:
     title = text("estimate.xlsx.sheet_comparison", "pl")
     assert wb.sheetnames[1] == title
     assert wb[title]["B6"].value == "bez AI"
+
+
+# AC-66
+def test_ac66_costs_of_one_scenario_and_without_a_price(tmp_path: Path) -> None:
+    est = estimate(tmp_path)
+    est.costs[0] = replace(est.costs[0], scenarios=("s2",))
+    est.costs.append(Cost("COST-003", "agents", "one-off", "first", "no data", "no data", "no data", "offer", 1,
+                          ("s2",)))
+    wb = saved(tmp_path, est, rate_set())
+
+    assert line(wb, 12) == [300, 600, 900, 310, 620, 930]
+    assert line(wb, 13, "CF") == [0, 1]
+    assert line(wb, 14, "BCD") == [720, 1130, 1640]
+
+
+# AC-66
+def test_ac66_hours_that_no_rate_reaches_fail_the_check(tmp_path: Path) -> None:
+    est = estimate(tmp_path)
+    wb = build_workbook(est, None, "en")
+    wb["Hours"]["V2"].value = "=G2"  # right while nothing has a rate, wrong afterwards
+    wb.save(tmp_path / "estimate.xlsx")
+
+    messages = [r.message for r in check_workbook(tmp_path / "estimate.xlsx", est, None)]
+
+    assert any(f"{SHEET}!C11 is not 0 when everything has a rate" in m for m in messages)
 
 
 def broken_formula(wb) -> None:

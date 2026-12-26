@@ -9,10 +9,11 @@ from __future__ import annotations
 from decimal import Decimal
 
 from .estimate_money import _check_rates
-from .estimate_rates import RateSet
+from .estimate_rates import RateSet, rate_of
+from .estimate_scenarios import view
 from .estimate_spec import KINDS, Estimate
 from .estimate_xlsx import (_HOURS_FORMAT, _INPUT_COLOUR, _PROPOSED_COLOUR, _bare, _fill, _header, _layout, _put,
-                            _put_text, _quoted)
+                            _put_text, _quoted, splits_scenarios)
 
 _HEADER_ROW = 10
 _HOURS_COLUMNS = ("B", "C", "D")
@@ -34,6 +35,7 @@ def _kinds_of_rows(est: Estimate) -> list[str]:
 
 def _tables(est: Estimate) -> list[tuple[int, list[str], int]]:
     """(header row, groups, row of the other costs) of the table by id and of the table by kind; `total` follows."""
+    est = view(est)
     used = set(_kinds_of_rows(est))
     tables = []
     header = _HEADER_ROW
@@ -98,12 +100,16 @@ def summary_sheet(sheets: dict, est: Estimate, rates: RateSet | None, titles: di
     effort_last = max(len(est.effort) + 1, 2)
     costs_last = max(len(est.costs) + 1, 2)
 
+    split = splits_scenarios(est)
+
     def sumifs(column: str, criterion_column: str, wanted: str) -> str:
+        main_only = f', {hours_title}!R2:R{effort_last}, "yes"' if split else ""
         return (f"SUMIFS({hours_title}!{column}2:{column}{effort_last}, "
-                f'{hours_title}!{criterion_column}2:{criterion_column}{effort_last}, "{wanted}")')
+                f'{hours_title}!{criterion_column}2:{criterion_column}{effort_last}, "{wanted}"{main_only})')
 
     def costs(column: str) -> str:
-        return f"SUM({costs_title}!{column}2:{column}{costs_last})"
+        cells = f"{costs_title}!{column}2:{column}{costs_last}"
+        return f'SUMIFS({cells}, {costs_title}!M2:M{costs_last}, "yes")' if split else f"SUM({cells})"
 
     for number, (header, groups, other) in enumerate(_tables(est)):
         _header(ws, header, [t(k) for k in _TITLES])
@@ -139,13 +145,14 @@ def expected_cells(est: Estimate, rates: RateSet | None) -> dict[str, Decimal]:
     """Address -> value of every formula cell of the summary, computed from the estimate and the rates."""
     if rates is not None:
         _check_rates(est, rates)
+    est = view(est)
     rows = []  # (id, kind, hours, rate)
     for effort, kind in zip(est.effort, _kinds_of_rows(est)):
         role = _bare(effort.role)
         hours = effort.hours()
         if hours is None:
             raise ValueError(f"hours of {role} / {_bare(effort.item)} cannot be read")
-        rows.append((role, kind, hours, None if rates is None else rates.rates.get(role)))
+        rows.append((role, kind, hours, rate_of(rates, role)))
     priced = [amount for amount in (cost.amount() for cost in est.costs) if amount is not None]
     other_amounts = [sum((getattr(a, name) for a in priced), _ZERO) for name in ("low", "likely", "high")]
     unpriced = Decimal(len(est.costs) - len(priced))

@@ -154,7 +154,25 @@ def comparison_sheet(sheets: dict, est: Estimate, rates: RateSet | None, titles:
         put(lines["without_rate"], index, 1, hours("V"), _HOURS_FORMAT)
         put(lines["without_price"], index, 1, costs("R"), "0")
 
+    _put_text(ws, hours_rows[0][0] - 1 if hours_rows else total - 1, 1, t("sheet_hours"))
     _layout(ws, (34, *(19 for _ in range(3 * len(compared)))), f"B{_HEADER_ROW + 1}")
+    _style(ws, len(compared), first, lines)
+
+
+def _style(ws, count: int, first: int, lines: dict[str, int]) -> None:
+    """Looks only: a line before every scenario, bold names and totals, and titles and words above their numbers."""
+    from openpyxl.styles import Alignment, Border, Font, Side
+
+    side = Side(style="thin")
+    for index in range(count):
+        for row in range(_NAME_ROW, lines["total_amount"] + 1):
+            ws.cell(row=row, column=2 + 3 * index).border = Border(left=side)
+    for row in (_NAME_ROW, first - 1, lines["total_hours"], lines["total_amount"]):
+        for column in range(1, 3 * count + 2):
+            ws.cell(row=row, column=column).font = Font(bold=True)
+    for row in (_HEADER_ROW, *range(first, lines["total_amount"] + 1)):
+        for column in range(2, 3 * count + 2):
+            ws.cell(row=row, column=column).alignment = Alignment(horizontal="right", vertical="top")
 
 
 def expected_cells(est: Estimate, rates: RateSet | None) -> dict[str, Decimal | str]:
