@@ -5,6 +5,7 @@ A language without a dictionary (basic support) gets the English headings and te
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
@@ -325,6 +326,13 @@ def _load_dictionary(lang: str, i18n_dir: Path) -> dict:
     path = Path(i18n_dir) / f"{lang}.yml"
     if not path.is_file():
         raise KeyError(f"no dictionary for language '{lang}'")
+    stat = path.stat()
+    return _parsed_dictionary(path.resolve(), stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=16)
+def _parsed_dictionary(path: Path, mtime_ns: int, size: int) -> dict:
+    """The dictionary of one state of the file: an export asks for hundreds of terms. Callers only read it."""
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
