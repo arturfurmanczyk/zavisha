@@ -171,20 +171,30 @@ def _code_refs(rows: list, root: Path, path: Path) -> list[CheckResult]:
 
 # --- generic checks ----------------------------------------------------------------------------------
 
-def _valid_source(text: str) -> bool:
+def _change_file(text: str, root: Path) -> bool:
+    """True when `text` names an existing Markdown file under `openspec/changes/`, without a line number."""
+    for token in _SPLIT_RE.split(_plain(text)):
+        token = token.strip().rstrip(".").replace("\\", "/")
+        if (token.startswith("openspec/changes/") and token.endswith(".md")
+                and ".." not in token.split("/") and (root / token).is_file()):
+            return True
+    return False
+
+
+def _valid_source(text: str, root: Path) -> bool:
     if _ASSUMPTION_RE.search(text):
         return bool(_ASSUMPTION_ID_RE.search(text))
-    return bool(_SOURCE_ID_RE.search(text) or code_refs(text))
+    return bool(_SOURCE_ID_RE.search(text) or code_refs(text)) or _change_file(text, root)
 
 
-def _sources(rows: list, path: Path) -> list[CheckResult]:
+def _sources(rows: list, path: Path, root: Path) -> list[CheckResult]:
     """`arch.source`: every row names a source. A row a diagram import wrote (`EDIT-NNN`) is a warning
     (UNVERIFIED), not FAILED: the check scripts keep drawing, and the warning holds back approval until the
     source is replaced."""
     bad = []
     for row in rows:
         cell = _source_cell(row)
-        if cell is None or _valid_source(cell[1]):
+        if cell is None or _valid_source(cell[1], root):
             continue
         edit = _EDIT_ID_RE.search(cell[1])
         if edit and not _ASSUMPTION_RE.search(cell[1]):
@@ -193,8 +203,8 @@ def _sources(rows: list, path: Path) -> list[CheckResult]:
                           "ADR-NNN) or ASSUMPTION with A-NNN", _loc(row)))
         else:
             bad.append(_r("arch.source", CheckStatus.FAILED,
-                          f"{cell[0]} '{cell[1]}' is not S-NNN, INT-NNN, ADR-NNN, a code reference "
-                          "or ASSUMPTION with A-NNN", _loc(row)))
+                          f"{cell[0]} '{cell[1]}' is not S-NNN, INT-NNN, ADR-NNN, a code reference, "
+                          "an existing openspec/changes file or ASSUMPTION with A-NNN", _loc(row)))
     return _verdict("arch.source", bad, "every row has a valid source", path)
 
 
@@ -371,7 +381,7 @@ def check_arch_artifact(art: Artifact, root: Path, lang: str, diagram_section: b
     rows = _rows(art, atype)
     results = [CheckResult("arch.sections", r.status, r.message, r.location)
                for r in required_sections(art, list(atype.sections))]
-    results += _sources(rows, art.path)
+    results += _sources(rows, art.path, root)
     results += _ref_defined(art, atype, root)
     results += _code_refs(rows, root, art.path)
     extra = _TYPE_CHECKS.get(atype.name)

@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.28.0 (przepracowane godziny i raport do faktury)
+## Status: 1.28.1 (przepracowane godziny i raport do faktury)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+W wersji 1.28.1 sędzia B2 pisze w języku projektu, komunikaty bramki i sędziego są jaśniejsze, nowe pliki wiedzy dostają aktualne daty, a plik zmiany openspec liczy się jako źródło.
 
 Wersja 1.28.0 (`estimate` 0.3.0) dodaje godziny przepracowane dla klientów płacących za godziny: `/estimate:hours` zapisuje je w miesiącu względem opcjonalnej puli i ostrzega, zanim pula się skończy, a `/estimate:work-report` przygotowuje raport Word i Excel do faktury, gdy zamkniesz okres kliknięciem. Projekt, który prowadzi dziennik godzin, potrzebuje wszystkich wtyczek w wersji 1.28.0. Skille `hours` i `work-report` są ocenione, ale jeszcze nie poświadczone. `/estimate:market-rates`, także w 1.28.0, zbiera stawki rynkowe z publicznych stron i raportów, zachowuje źródło każdej i wylicza najniższą, typową i najwyższą; bez Twojego kliknięcia nic nie jest przyjmowane. `/estimate:effort` i `/estimate:past-work` pytają o tryb dla każdej specjalizacji (bez AI, z pomocą AI jako `+ai` albo AI-Native jako `+native`), a estymacja może porównać do trzech scenariuszy takich trybów obok siebie. `diagram` (0.9.14), `prototype` (0.4.6) i `legal` (0.1.4) zmieniają numer tylko dlatego, że zawierają zmieniony rdzeń.
 

@@ -43,6 +43,7 @@ class WorkshopConfig:
     models_local: str | None = None
     codex_model: str | None = None
     ollama_host: str = "http://localhost:11434"
+    ollama_timeout_s: int = 120
     sensitive_tasks: str = "cloud"
     vtr: bool = False
     model_tiers: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_TIERS))
@@ -185,6 +186,7 @@ def load_config(project_root: Path, i18n_dir: Path = DEFAULT_I18N_DIR) -> Worksh
         models_local=models.get("local", d.models_local),
         codex_model=models.get("codex_model", d.codex_model),
         ollama_host=models.get("ollama_host", d.ollama_host),
+        ollama_timeout_s=models.get("ollama_timeout_s", d.ollama_timeout_s),
         sensitive_tasks=models.get("sensitive_tasks", d.sensitive_tasks),
         vtr=data.get("vtr", d.vtr),
         model_tiers={**DEFAULT_TIERS, **(models.get("tiers") or {})},

@@ -119,7 +119,8 @@ class OllamaClient:
             raise OllamaError(f"Ollama answered HTTP {exc.status} for {path}", "", status=exc.status,
                               body=exc.body) from exc
         except (TimeoutError, socket.timeout) as exc:
-            raise OllamaError(f"Ollama did not answer {path} within {self.timeout:g}s", TIMEOUT_HINT) from exc
+            raise OllamaError(f"Ollama did not answer {path} within {self.timeout:g}s",
+                              TIMEOUT_HINT + " (set models.ollama_timeout_s in .zavisha/config.yml)") from exc
         except (ConnectionError, urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             raise OllamaError(f"cannot reach Ollama at {_safe_host(self.host)}: {exc}", "ollama serve",
                               unreachable=True) from exc
