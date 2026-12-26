@@ -5,6 +5,7 @@ message.
 """
 from __future__ import annotations
 
+import datetime as dt
 import io
 import os
 import re
@@ -25,6 +26,8 @@ from .estimate_digest import check_frozen
 from .estimate_docx import build_document
 from .estimate_leaks import CHECK_ID as NO_RATES_ID
 from .estimate_leaks import check_no_rates
+from .estimate_market import MARKET_REL, Market, load_market
+from .estimate_market_xlsx import needs_country
 from .estimate_money import _check_rates
 from .estimate_people import split_code
 from .estimate_rates import RATES_REL, RateSet, load_rates, protected_path, rate_of
@@ -150,6 +153,17 @@ def _previous(root: Path, est: Estimate, notes: list[CheckResult], sources: dict
     return old, _rates_of(root, old, notes)
 
 
+def _market_of(root: Path, sources: dict[Path, bytes]) -> Market:
+    """The market rates of the project, for the workbook only; a malformed file stops the export."""
+    path = root / MARKET_REL
+    if path.is_file():
+        sources[path] = path.read_bytes()
+    market = load_market(root)
+    if isinstance(market, CheckResult):
+        raise _refusal("the market rates file cannot be used", market.location, found=[market])
+    return market
+
+
 def _at_general_rate(est: Estimate, rates: RateSet | None) -> list[str]:
     """The effort codes with a mode that have no own rate and are priced with the one of their base code."""
     if rates is None:
@@ -192,12 +206,12 @@ def _mark_draft(workbook, words: str) -> None:
 
 
 def _content(file: _File, est: Estimate, case: Artifact | None, rates: RateSet | None, previous: Previous | None,
-             lang: str) -> bytes:
+             lang: str, market: Market | None, today: dt.date) -> bytes:
     try:
         if file.kind == "docx":
             built = build_document(case, est, rates, lang, previous=previous, draft=file.draft)
         else:
-            built = build_workbook(est, rates, lang, previous=previous)
+            built = build_workbook(est, rates, lang, previous=previous, market=market, today=today)
             if file.draft:
                 _mark_draft(built, text("estimate.xlsx.past_draft" if est.past_work else "estimate.docx.draft", lang))
         buffer = io.BytesIO()
@@ -269,7 +283,7 @@ def _replace_all(new: list[tuple[Path, Path]], overwrite: bool, temporary: list[
 
 
 def _write(contents: list[tuple[_File, bytes]], est: Estimate, rates: RateSet | None, overwrite: bool,
-           sources: dict[Path, bytes]) -> None:
+           sources: dict[Path, bytes], market: Market | None, today: dt.date) -> None:
     folder = contents[0][0].target.parent
     made = [path for path in (folder, *folder.parents) if not path.exists()]
     temporary: list[Path] = []
@@ -286,7 +300,7 @@ def _write(contents: list[tuple[_File, bytes]], est: Estimate, rates: RateSet | 
                            CheckStatus.ERROR) from None
         for (file, _), (path, target) in zip(contents, new):
             if file.kind == "xlsx":
-                problems = [replace(r, location=str(target)) for r in check_workbook(path, est, rates)
+                problems = [replace(r, location=str(target)) for r in check_workbook(path, est, rates, market, today)
                             if r.status is not CheckStatus.PASSED]
                 if problems:
                     raise _refusal("the workbook does not give the totals of the program", target, found=problems)
@@ -340,6 +354,8 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
     notes = _check_sources(root, est, case)
     rates = _rates_of(root, est, notes)
     previous = _previous(root, est, notes, sources)
+    market = _market_of(root, sources) if "xlsx" in kinds else None
+    today = dt.date.today()
 
     lang = project_language(root)
     incomplete = bool(missing_rows(est))
@@ -358,8 +374,8 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
         name = prefix + _NAMES[kind].format(round=round_number)
         files.append(_File(kind, root / EXPORTS_REL / slug / name, draft))
     _targets(root, slug, files, overwrite, run)
-    contents = [(file, _content(file, est, case, rates, previous, lang)) for file in files]
-    _write(contents, est, rates, overwrite, sources)
+    contents = [(file, _content(file, est, case, rates, previous, lang, market, today)) for file in files]
+    _write(contents, est, rates, overwrite, sources, market, today)
 
     written = []
     general = _at_general_rate(est, rates)
@@ -369,6 +385,8 @@ def _export(root: Path, slug: str, round_number: int, kinds: tuple[str, ...], ov
             message += f"; {_CONFIDENTIAL}"
             if general:
                 message += f"; general rate used for: {', '.join(general)}"
+            if needs_country(est, market):
+                message += "; no sheet of market rates: a country must be chosen first (`market show`)"
         message += _older_names(file, round_number, lang)
         written.append(_result(CheckStatus.PASSED, message, file.target))
     return notes + written

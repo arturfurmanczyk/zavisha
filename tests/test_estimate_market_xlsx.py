@@ -14,8 +14,9 @@ from zavisha_core.estimate_people import code_names
 from zavisha_core.estimate_rates import RateSet
 from zavisha_core.estimate_spec import Cost, Effort, Estimate, ScenarioRow, WorkItem
 from zavisha_core.estimate_xlsx import build_workbook
-from zavisha_core.estimate_xlsx_check import evaluate
+from zavisha_core.estimate_xlsx_check import check_workbook, evaluate
 from zavisha_core.i18n import text
+from zavisha_core.results import CheckStatus
 
 TODAY = dt.date(2026, 12, 26)
 DEV, TESTER, ANALYST = "SPEC-developer", "SPEC-tester", "SPEC-analyst"
@@ -88,6 +89,11 @@ def build(tmp_path: Path, est: Estimate, rates: RateSet | None = RATES, found: M
     return path, openpyxl.load_workbook(path)
 
 
+def passes(path: Path, est: Estimate, rates: RateSet | None, found: Market | None) -> None:
+    results = check_workbook(path, est, rates, found, today=TODAY)
+    assert [r.status for r in results] == [CheckStatus.PASSED], [r.message for r in results]
+
+
 def name_of(code: str, lang: str = "en", scenarios: bool = False) -> str:
     return code_names([code], None, lang, scenarios=scenarios)[code]
 
@@ -137,9 +143,10 @@ def d(*values: int) -> list[Decimal]:
 @pytest.mark.parametrize("lang", ["en", "pl"])
 def test_the_sheet_gives_the_amounts_of_the_program(tmp_path, lang):
     est, found = estimate(), market()
-    _, wb = build(tmp_path, est, found=found, lang=lang)
+    path, wb = build(tmp_path, est, found=found, lang=lang)
 
     assert SHEET[lang] in wb.sheetnames
+    passes(path, est, RATES, found)
     client = text("estimate.xlsx.market_kind_client-price", lang)
     table = {row[0]: row for row in rates_table(wb, lang)}
     assert table[name_of(DEV, lang)][1:8] == [client, *d(80, 200, 400, 200), Decimal(3), "2026-06"]
@@ -196,8 +203,9 @@ def _mode_estimate() -> Estimate:
 ])
 def test_own_rates_come_before_market_rates_of_the_mode(tmp_path, rates, wanted):
     est, found = _mode_estimate(), market(*three(), *three(f"{DEV}+ai", start=4))
-    _, wb = build(tmp_path, est, rates, found)
+    path, wb = build(tmp_path, est, rates, found)
 
+    passes(path, est, rates, found)
     row = block(wb)[name_of(f"{DEV}+ai")]
     assert amounts(row) == wanted and row[9] == "own rate"
 
@@ -205,15 +213,17 @@ def test_own_rates_come_before_market_rates_of_the_mode(tmp_path, rates, wanted)
 def test_the_market_rate_of_the_mode_comes_before_that_of_the_base_code(tmp_path):
     mode = (seen(4, f"{DEV}+ai", "10"), seen(5, f"{DEV}+ai", "20"), seen(6, f"{DEV}+ai", "30"))
     est, found = _mode_estimate(), market(*three(), *mode)
-    _, wb = build(tmp_path, est, None, found)
+    path, wb = build(tmp_path, est, None, found)
 
+    passes(path, est, None, found)
     assert amounts(block(wb)[name_of(f"{DEV}+ai")]) == d(100, 200, 300)
 
 
 def test_a_mode_without_a_group_of_its_own_uses_the_base_code_and_says_so(tmp_path):
     est, found = _mode_estimate(), market()
-    _, wb = build(tmp_path, est, None, found)
+    path, wb = build(tmp_path, est, None, found)
 
+    passes(path, est, None, found)
     row = next(r for r in rates_table(wb) if r[0] == name_of(f"{DEV}+ai"))
     assert row[2:5] == d(80, 200, 400)
     assert name_of(DEV) in row[8]
@@ -222,8 +232,9 @@ def test_a_mode_without_a_group_of_its_own_uses_the_base_code_and_says_so(tmp_pa
 
 def test_a_group_of_the_mode_without_data_does_not_fall_back_to_the_base_code(tmp_path):
     est, found = _mode_estimate(), market(*three(), seen(4, f"{DEV}+ai", "10"))
-    _, wb = build(tmp_path, est, None, found)
+    path, wb = build(tmp_path, est, None, found)
 
+    passes(path, est, None, found)
     assert amounts(block(wb)[name_of(f"{DEV}+ai")]) == ["no data"] * 3
 
 
@@ -235,8 +246,9 @@ def test_every_scenario_has_its_amounts_and_missing_rows_read_incomplete(tmp_pat
     est = estimate(rows, scenario_rows, costs=[cost("COST-001", "one-off", "20"),
                                                cost("COST-002", "one-off", "1", ("helped",))])
     found = market()
-    _, wb = build(tmp_path, est, None, found)
+    path, wb = build(tmp_path, est, None, found)
 
+    passes(path, est, None, found)
     assert amounts(block(wb, number=0)["Total amount"]) == d(820, 2020, 4020)
     assert amounts(block(wb, number=1)["Total amount"]) == d(501, 1221, 2421)
     native = block(wb, number=2)
@@ -247,8 +259,9 @@ def test_every_scenario_has_its_amounts_and_missing_rows_read_incomplete(tmp_pat
 # MR-AC-8
 def test_past_work_counts_the_hours_as_they_were_worked(tmp_path):
     est, found = estimate(past=True), market()
-    _, wb = build(tmp_path, est, found=found)
+    path, wb = build(tmp_path, est, found=found)
 
+    passes(path, est, RATES, found)
     developer = block(wb)[name_of(DEV)]
     assert developer[1:3] == d(15, 15) and amounts(developer) == d(1200, 3000, 6000)
     assert amounts(block(wb)["Total amount"]) == d(1422, 3222, 6222)
@@ -256,8 +269,9 @@ def test_past_work_counts_the_hours_as_they_were_worked(tmp_path):
 
 def test_only_other_kinds_leave_the_client_price_without_data(tmp_path):
     est, found = estimate(), market(*three(kind="b2b"))
-    _, wb = build(tmp_path, est, found=found)
+    path, wb = build(tmp_path, est, found=found)
 
+    passes(path, est, RATES, found)
     by_kind = {(r[0], r[1]): r for r in rates_table(wb)}
     assert by_kind[name_of(DEV), "client price"][2:6] == ["no data"] * 4
     assert by_kind[name_of(DEV), "B2B"][2:6] == d(80, 200, 400, 200)
@@ -306,3 +320,30 @@ def test_without_market_rates_the_workbook_is_as_before(tmp_path, found):
         plain = build_workbook(est, RATES, "en")
         with_market = build_workbook(est, RATES, "en", market=found, today=TODAY)
         assert _cells(with_market) == _cells(plain)
+
+
+def test_the_check_wants_the_sheet_and_its_amounts(tmp_path):
+    est, found = estimate(), market()
+    path, _ = build(tmp_path, est, found=None)
+    assert [r.status for r in check_workbook(path, est, RATES, found, today=TODAY)] == [CheckStatus.FAILED]
+
+    path, wb = build(tmp_path, est, found=found)
+    ws = wb["Market rates"]
+    total = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "Total amount")
+    ws.cell(total, 8).value = "=1"  # any other formula
+    wb.save(path)
+    assert any(r.status is CheckStatus.FAILED for r in check_workbook(path, est, RATES, found, today=TODAY))
+
+    path, _ = build(tmp_path, est, found=found)
+    assert any(r.status is CheckStatus.FAILED for r in check_workbook(path, est, RATES, None, today=TODAY))
+
+
+def test_a_wrong_market_rate_on_the_sheet_fails_the_check(tmp_path):
+    est, found = estimate(), market()
+    path, wb = build(tmp_path, est, found=found)
+    ws = wb["Market rates"]
+    row = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == name_of(DEV))
+    ws.cell(row, 4).value = 999
+    wb.save(path)
+
+    assert any(r.status is CheckStatus.FAILED for r in check_workbook(path, est, RATES, found, today=TODAY))
