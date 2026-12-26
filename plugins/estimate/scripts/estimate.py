@@ -6,9 +6,11 @@
 
 Commands: new, status, confirm, totals, check, rates set, rates status, use-rates, feedback add, feedback set, revise,
 changes, cost-case, export, specialisations list, specialisations add, effort set, effort replace, effort remove,
-scenario list, scenario set, scenario remove, scenario main, scenario cost, traces, cover, drop. A command works on
-the newest round unless it takes --round. Who does the work is a ROLE-, STK- or SPEC- id.
-Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. No output holds a rate.
+scenario list, scenario set, scenario remove, scenario main, scenario cost, traces, cover, drop, market add,
+market remove, market list, market show, market accept. A command works on the newest round unless it takes --round.
+Who does the work is a ROLE-, STK- or SPEC- id.
+Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. No output holds a rate of rates.yml;
+`market list` shows the published figures of market-rates.yml with their sources.
 Exit codes: 0 ok, 1 failed, 2 error or unverified.
 """
 from __future__ import annotations
@@ -33,6 +35,11 @@ from zavisha_core.estimate_cost_case import refresh  # noqa: E402
 from zavisha_core.estimate_digest import is_frozen  # noqa: E402
 from zavisha_core.estimate_effort_edit import (drop_item, remove_role, replace_role,  # noqa: E402
                                                set_hours, set_last_commit)
+from zavisha_core.estimate_market import (FIELDS, LEVELS, MARKET_CHECK, MARKET_REL, Group,  # noqa: E402
+                                          Observation, add_observation, group_for, groups, load_market,
+                                          remove_observation, set_shown, shown)
+from zavisha_core.estimate_market import set_hours as set_market_hours  # noqa: E402
+from zavisha_core.estimate_market_accept import accept_rates  # noqa: E402
 from zavisha_core.estimate_new import create_cost_case, create_estimate  # noqa: E402
 from zavisha_core.estimate_people import (CATALOG, HOUR_ID_RE, PERSON_ID_RE, SPEC_ID,  # noqa: E402
                                           add_specialisation, specialisations, split_code)
@@ -230,6 +237,15 @@ def _check(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return results
 
 
+def _used_sets(root: Path) -> frozenset[str] | CheckResult:
+    """The rate sets that approved or sent rounds and closed work logs used. An unreadable file stops the command: it
+    may be one of them. Every command that writes rates needs this and `_filled_in_later`."""
+    closed = closed_rate_sets(root)
+    if isinstance(closed, CheckResult):
+        return closed
+    return closed | {_bare(est.rate_set) for est in _all_rounds(root) if is_frozen(est.art)}
+
+
 def _filled_in_later(root: Path, set_name: str, values: dict[str, str]) -> list[CheckResult]:
     """Refusals of new rates that a closed work log was reported without: `set_rates` would fill them in, and a later
     export would differ from the report that was sent."""
@@ -255,11 +271,9 @@ def _rates_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
         if role in values:
             raise _Problem(f"entry {position} repeats a role")
         values[role] = rate
-    used = frozenset(_bare(est.rate_set) for est in _all_rounds(root) if is_frozen(est.art))
-    closed = closed_rate_sets(root)
-    if isinstance(closed, CheckResult):
-        return [closed]
-    used |= closed
+    used = _used_sets(root)
+    if isinstance(used, CheckResult):
+        return [used]
     refused = _filled_in_later(root, args.set_name, values)
     if refused:
         return refused
@@ -488,6 +502,95 @@ def _drop(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return drop_item(path, args.item, args.reason)
 
 
+# --- market rates --------------------------------------------------------------------------------------
+
+def _market_add(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    values = {name: getattr(args, name) for name in FIELDS}
+    return add_observation(root, values, date.today(), replace=args.replace)
+
+
+def _market_remove(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    return remove_observation(root, args.id)
+
+
+def _market_show(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    return set_shown(root, args.kind, args.country)
+
+
+def _figures(low, typical, high) -> str:
+    return ", ".join(f"{label} {format_number(number)}" for label, number in
+                     (("lowest", low), ("typical", typical), ("highest", high)) if number is not None)
+
+
+def _group_lines(group: Group, stands_for: list[str]) -> list[str]:
+    head = f"{group.code}, {group.kind}, {group.currency} {group.amounts}, {group.country}: "
+    if group.typical is None:
+        head += f"no data, {group.publishers} of the 3 publishers that are needed"
+    else:
+        head += (f"{_figures(group.lowest, group.typical, group.highest)}, mean {format_number(group.mean)} per hour; "
+                 f"{group.publishers} publishers")
+    head += f"; oldest {group.oldest}" if group.oldest else ""
+    if stands_for:
+        head += f"; also stands for {', '.join(stands_for)}, which has no group of its own here"
+
+    def source(seen: Observation, reason: str = "") -> str:
+        figures = ", ".join(f"{label} {format_number(number)}" for label, number in
+                            (("low", seen.low), ("typical", seen.typical), ("high", seen.high)) if number is not None)
+        return (f"{seen.id}: {f'not counted: {reason}; ' if reason else ''}{figures} per {seen.per}; {seen.publisher} "
+                f"({seen.source_type}), {seen.url}, {seen.place}; published {seen.published}, "
+                f"read {seen.read.isoformat()}")
+
+    return [head, *group.remarks, *(source(seen) for seen in group.used),
+            *(source(seen, reason) for seen, reason in group.unused)]
+
+
+def _market_list(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    """The published figures. The rates file is not read here, so none of its rates can be shown."""
+    codes = None
+    if args.slug is not None:
+        rows = _loaded(_round_path(root, args.slug)[1]).effort
+        codes = sorted({code for row in rows if HOUR_ID_RE.fullmatch(code := _bare(row.role))})
+    if args.hours_per_day is not None or args.hours_per_month is not None:
+        kept = set_market_hours(root, args.hours_per_day, args.hours_per_month)
+        if any(r.status is not CheckStatus.PASSED for r in kept):
+            return kept
+    market = load_market(root)
+    if isinstance(market, CheckResult):
+        return [market]
+    path = root / MARKET_REL
+    found = groups(market, date.today())
+    codes = sorted({group.code for group in found}) if codes is None else codes
+    wanted = {name for code in codes for name in (code, split_code(code)[0])}
+    kind, country = shown(market)
+    hours = ", ".join(f"{format_number(number)} hours per {unit}" for unit, number in
+                      (("day", market.hours_per_day), ("month", market.hours_per_month)) if number is not None)
+    results = [_info(MARKET_CHECK, f"shown: {kind}, {country or 'no country chosen'}; {hours or 'no hours given'}",
+                     path)]
+    if not market.observations:
+        results.append(_info(MARKET_CHECK, "no observations", path))
+    for group in found:
+        if group.code not in wanted:
+            continue
+        stands_for = [code for code in codes if code != group.code and group_for(
+            found, code, group.kind, group.currency, group.amounts, group.country) is group]
+        results += [_info(MARKET_CHECK, line) for line in _group_lines(group, stands_for)]
+    for code in codes:
+        if not any(group.code in (code, split_code(code)[0]) and group.kind == kind
+                   and country in (None, group.country) for group in found):
+            results.append(_info(MARKET_CHECK, f"{code}, {kind}{f', {country}' if country else ''}: no data, "
+                                               "no observation of this kind and country"))
+    return results
+
+
+def _market_accept(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    used = _used_sets(root)
+    if isinstance(used, CheckResult):
+        return [used]
+    return accept_rates(root, args.set_name, args.level, [code.strip() for code in args.codes.split(",")],
+                        date.today(), used_sets=used, filled_in_later=_filled_in_later, kind=args.kind,
+                        country=args.country)
+
+
 # --- arguments -----------------------------------------------------------------------------------------
 
 def _positive(text: str) -> int:
@@ -603,6 +706,26 @@ def _parser() -> _Parser:
     costed.add_argument("--names", required=True, help="scenario names separated by commas, or all")
 
     command(commands, "use-rates", _use_rates).add_argument("--set", dest="set_name", required=True)
+
+    market = commands.add_parser("market").add_subparsers(dest="market_command", required=True)
+    observing = command(market, "add", _market_add, slug=False)  # the core names every missing or wrong field
+    for name in FIELDS:
+        observing.add_argument(f"--{name.replace('_', '-')}", default="")
+    observing.add_argument("--replace", action="store_true", help="in place of the one of the same publisher")
+    command(market, "remove", _market_remove, slug=False).add_argument("--id", required=True, help="MR-NNN")
+    listing = command(market, "list", _market_list, slug=False)
+    listing.add_argument("--slug", default=None, help="only the codes of the newest round of this estimate")
+    listing.add_argument("--hours-per-day", default=None, help="kept in the file")
+    listing.add_argument("--hours-per-month", default=None, help="kept in the file")
+    showing = command(market, "show", _market_show, slug=False)
+    showing.add_argument("--kind", required=True)
+    showing.add_argument("--country", required=True, help="two capital letters")
+    accepting = command(market, "accept", _market_accept, slug=False)
+    accepting.add_argument("--set", dest="set_name", required=True)
+    accepting.add_argument("--level", required=True, help=", ".join(LEVELS))
+    accepting.add_argument("--codes", required=True, help="SPEC-code,SPEC-code")
+    accepting.add_argument("--kind", default=None, help="default: the shown kind, when it is client-price")
+    accepting.add_argument("--country", default=None, help="default: the shown country")
 
     feedback = commands.add_parser("feedback").add_subparsers(dest="feedback_command", required=True)
     added = command(feedback, "add", _feedback_add)

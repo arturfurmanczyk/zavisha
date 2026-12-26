@@ -14,11 +14,12 @@ from zavisha_core.approval import approve
 from zavisha_core.artifact import parse_artifact, parse_text
 from zavisha_core.estimate_digest import content_digest, set_meta
 from zavisha_core.estimate_leaks import check_no_rates
+from zavisha_core.estimate_market import MARKET_REL
 from zavisha_core.estimate_rates import RATES_REL
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.work_log_calc import write_totals
 from zavisha_core.work_log_checks import NAMED_SET, check_work_log
-from zavisha_core.work_log_edit import change_settings, create_log
+from zavisha_core.work_log_edit import MARKET_SET, change_settings, create_log
 from zavisha_core.work_log_spec import closed_rate_sets, load_work_log, log_path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -223,6 +224,45 @@ def test_ac47_closed_log_is_not_judged_by_a_later_estimate(tmp_path):
     assert any(r.check_id == "approval.approve" and r.status is PASSED for r in _approve(tmp_path, path))
     _estimate(tmp_path, "client")
     assert status() == [PASSED]
+
+
+def _market(root: Path, name: str) -> Path:
+    return _write(root / MARKET_REL, "observations: []\ntaken:\n"
+                  f"- {{set: {name}, code: SPEC-tester, kind: client-price, level: typical, date: 2026-12-20}}\n")
+
+
+# MR-AC-13
+def test_a_set_with_market_rates_needs_a_confirmation(tmp_path):
+    path = _log(tmp_path, _row(1, "developer", "1"))
+    _rates(tmp_path, internal=CLIENT, free=CLIENT)
+    _market(tmp_path, "internal")
+    before = path.read_bytes()
+    changes = {"amounts": "yes", "rate_set": "internal"}
+    message = _refused(path, before, change_settings(tmp_path, PERIOD, changes))
+    assert message == MARKET_SET and "internal" not in message
+    _estimate(tmp_path, "internal")  # both reasons are named
+    message = _refused(path, before, change_settings(tmp_path, PERIOD, changes))
+    assert MARKET_SET in message and NAMED_SET in message
+
+    _ok(change_settings(tmp_path, PERIOD, changes, client_confirmed=True))
+    assert _settings(path) == (True, "internal", True)
+    before = path.read_bytes()
+    assert MARKET_SET in _refused(path, before, change_settings(tmp_path, PERIOD, {"rate_set": "internal"}))
+    _ok(change_settings(tmp_path, PERIOD, {"rate_set": "free"}))
+    assert _settings(path) == (True, "free", False)
+
+
+# MR-AC-13
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_a_malformed_market_file_lets_no_set_through(tmp_path, confirmed):
+    path = _log(tmp_path)
+    _rates(tmp_path, client=CLIENT)
+    _write(tmp_path / MARKET_REL, "taken: [1013.50\n")
+    before = path.read_bytes()
+    results = change_settings(tmp_path, PERIOD, {"rate_set": "client"}, client_confirmed=confirmed)
+    assert [r.check_id for r in results] == ["estimate.market-rates"] and "1013" not in results[0].message
+    assert path.read_bytes() == before
+    _ok(change_settings(tmp_path, PERIOD, {"pool": "20"}))  # a change that names no set does not read it
 
 
 # --- the command line, and the set of a closed log -----------------------------------------------------
