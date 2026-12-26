@@ -5,7 +5,7 @@ tags:
 - hard
 execution:
   prompt: |
-    Użyj skilla `estimate:effort`. Oszacuj pracochłonność, slug `zamowienia`. `question_mode: defaults`; zadano 0 z 5 pytań. Waluta PLN, kwoty netto, 3 lata, 8 godzin dziennie, zespół nie korzysta z asystentów AI. Odpowiadaj po polsku.
+    Użyj skilla `estimate:effort`. Oszacuj pracochłonność, slug `zamowienia`. `question_mode: defaults`; zadano 0 z 5 pytań. Waluta PLN, kwoty netto, 3 lata, 8 godzin dziennie, tryby: każda rola i specjalizacja pracuje bez AI. Odpowiadaj po polsku.
 
     Kontekst: `knowledge/analysis/requirements.md` (zatwierdzony) ma `REQ-001` (ROLE-001 widzi listę otwartych zamówień). `knowledge/product.md#first-version` ma `MVP-001` (lista zamówień, wydanie first) i `MVP-002` (prognoza opóźnień dostaw, wydanie later). Dla `MVP-002` nie ma żadnych wymagań. W `knowledge/domain.md` są role `ROLE-001` (pracownik biura) i `ROLE-002` (programista). Wycena jeszcze nie istnieje.
 

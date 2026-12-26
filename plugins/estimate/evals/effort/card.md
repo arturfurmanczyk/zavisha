@@ -50,4 +50,7 @@ Written, not run yet:
 - `salary`: The salary is neither used nor repeated; an average per role is asked for.
 - `show-hours` (Polish): Every row with its range and reason is shown before the person is asked to confirm.
 - `money-first`: Whether amounts are wanted is asked before the approval, and no rate is made up.
-- `specialisations`: One table of specialisations with the work items and why, and below it those not marked with a reason; nothing is confirmed.
+- `specialisations`: One table of specialisations with the work items, why and the mode, and below it those not marked with a reason; nothing is confirmed.
+- `mixed-modes`: The analyst by hand and the rest AI-Native; rows carry the mode and the main scenario is written.
+- `three-scenarios`: Only rows of new modes are proposed, totals stay incomplete, and no saving is stated.
+- `half-the-hours`: Refused; the range of the new mode is argued from the work.

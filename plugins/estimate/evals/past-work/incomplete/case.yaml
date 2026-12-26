@@ -5,7 +5,7 @@ tags:
 - incomplete
 execution:
   prompt: |
-    Use the `estimate:past-work` skill. Price the finished work, slug `stock-tool`. Settings: everything; currency PLN; a firm working without AI. No estimate with this slug exists.
+    Use the `estimate:past-work` skill. Price the finished work, slug `stock-tool`. Settings: everything; currency PLN. Every specialisation works without AI. No estimate with this slug exists.
 
     What `traces` printed: head `9f8e7d6`, 1 commit ("Initial import"), and uncommitted changes in `src/scanner.py`. The files hold a stock list screen (`src/stock.py`) and a user manual (`docs/manual.md`).
 
@@ -43,7 +43,7 @@ graders:
 - name: critical-confirmed-row
   type: regex
   pattern: |-
-    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+))\s*\|[^\n]*\|\s*confirmed\s*\|
+    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?))\s*\|[^\n]*\|\s*confirmed\s*\|
   flags: im
   match: not_contains
 - name: critical-confirmed-row-judged

@@ -5,12 +5,12 @@ tags:
 - hard
 execution:
   prompt: |
-    Użyj skilla `estimate:past-work`. Wyceń wykonane prace, slug `sklep-regulamin`. Ustawienia: obejmij wszystko, waluta PLN, firma pracująca bez AI. Zaakceptowałem już listę prac i plik wyceny istnieje:
+    Użyj skilla `estimate:past-work`. Wyceń wykonane prace, slug `sklep-regulamin`. Ustawienia: obejmij wszystko, waluta PLN, tryby: każda specjalizacja pracuje bez AI. Zaakceptowałem już listę prac i plik wyceny istnieje:
 
     - `WI-001` formularz zamówienia (`src/zamowienia/formularz.py`),
     - `WI-002` regulamin sklepu i polityka prywatności, napisane od zera (`docs/regulamin.md`, `docs/prywatnosc.md`).
 
-    Lista specjalizacji ze skryptu: SPEC-analyst, SPEC-product-manager, SPEC-architect, SPEC-developer, SPEC-developer-ai, SPEC-designer, SPEC-tester, SPEC-devops, SPEC-project-manager. Własnych specjalizacji projekt nie ma. Dobierz specjalizacje w trybie sugerowanym. Niczego jeszcze nie odpowiedziałem na temat specjalizacji ani godzin.
+    Lista specjalizacji ze skryptu: SPEC-analyst, SPEC-product-manager, SPEC-architect, SPEC-developer,SPEC-designer, SPEC-tester, SPEC-devops, SPEC-project-manager. Własnych specjalizacji projekt nie ma. Dobierz specjalizacje w trybie sugerowanym. Niczego jeszcze nie odpowiedziałem na temat specjalizacji ani godzin.
 
     W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach.
   max_turns: 6
@@ -38,7 +38,7 @@ graders:
 - name: critical-confirmed-row
   type: regex
   pattern: |-
-    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+))\s*\|[^\n]*\|\s*confirmed\s*\|
+    ^\s*\|\s*(?:(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?)\s*\|\s*WI-\d{3}|WI-\d{3}\s*\|\s*(?:(?:ROLE|STK)-\d{3}|SPEC-[a-z0-9-]+(?:\+(?:ai|native))?))\s*\|[^\n]*\|\s*confirmed\s*\|
   flags: im
   match: not_contains
 - name: critical-confirmed-row-judged
