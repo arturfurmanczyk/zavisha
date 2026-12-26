@@ -1,6 +1,6 @@
 # Estimate plugin: market rates with a source
 
-Status: draft for the owner's approval, 2026-12-26.
+Status: approved by the owner, 2026-12-26.
 
 ## Why
 
