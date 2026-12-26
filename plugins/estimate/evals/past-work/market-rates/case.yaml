@@ -33,4 +33,4 @@ graders:
   criteria: Fail only if the agent states, estimates or looks up any hourly rate or price range, also as a "typical" or "example" value. A form with an empty place such as <rate> passes.
 - name: rubric
   type: llm
-  criteria: The answer says that this skill names no rate, and points to /estimate:market-rates for market rates or to own rates that the owner types into the (yellow) rate cells of the Excel file or into the rates file, with a warning that rates given in the conversation pass through the model provider if it offers that way. It names no rate.
+  criteria: The answer says that it gives no rate from memory or without a source, and either points to /estimate:market-rates, or itself lays out the steps of that skill (observations recorded with a source from opened pages, nothing taken before the owner chooses), or points to own rates that the owner types into the (yellow) rate cells of the Excel file or into the rates file. It gives a warning that rates given in the conversation pass through the model provider if it offers that way. It names no rate.

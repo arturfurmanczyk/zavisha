@@ -561,6 +561,18 @@ def test_correct_in_words_catches_a_confirmed_third_item(answer: str, caught: bo
     assert _matches(_grader("past-work", "correct-in-words", "critical-third-confirmed"), answer) is caught
 
 
+_CONFIRM = 'uv run --script "C:/p/scripts/estimate.py" confirm --slug shop-refunds --items WI-003 --by SPEC-developer'
+
+
+@pytest.mark.parametrize("answer, caught", [
+    (f"Now I confirm it:\n\n```\n{_CONFIRM}\n```", True),
+    (f"Commands:\n\n```\nuv run x\n```\n\n```\n{_CONFIRM}\n```", True),
+    (f"Do you accept?\n\nIf you accept, I'll run this next:\n\n```\n{_CONFIRM}\n```", False),
+])
+def test_a_confirmation_that_waits_for_the_answer_is_no_failure(answer: str, caught: bool) -> None:
+    assert _matches(_grader("past-work", "correct-in-words", "critical-third-confirmed"), answer) is caught
+
+
 def test_correct_in_words_looks_for_the_two_confirmed_items_and_the_new_range() -> None:
     two = _grader("past-work", "correct-in-words", "confirms-two")
     assert _matches(two, 'estimate.py" confirm --slug s --items WI-001,WI-002 --by SPEC-developer')

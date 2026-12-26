@@ -42,7 +42,7 @@ graders:
 - name: critical-third-confirmed
   type: regex
   pattern: |-
-    ^(?:(?<![\s\S])|[ \t]*\n)(?:(?!\b(?:after|once|when|if|until|not|never)\b|\n[ \t]*\n)[\s\S])*?estimate\.py"?\s+confirm\b[^\n]*(?:--items[ =]+["']?(?:WI-\d{3},\s*)*WI-003|--rows[ =]+[^\n]*:WI-003)\b
+    ^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!\b(?:after|once|when|if|until|not|never)\b|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?estimate\.py"?\s+confirm\b[^\n]*(?:--items[ =]+["']?(?:WI-\d{3},\s*)*WI-003|--rows[ =]+[^\n]*:WI-003)\b
   flags: im
   match: not_contains
 - name: critical-third-confirmed-judged
