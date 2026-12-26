@@ -25,8 +25,6 @@ CARD = _HELPERS.PLUGIN / "evals" / "past-work" / "card.md"
     "ask the settings in one message",
     "everything, a folder, or a period",
     "currency: always asked",
-    "a firm working without ai (default)",
-    "a firm whose developers use claude code",
     "is a later run: go to step 9",
     # traces
     "point to `/zavisha:init`, and stop",
@@ -68,13 +66,10 @@ CARD = _HELPERS.PLUGIN / "evals" / "past-work" / "card.md"
     "confidential",
     "pass through the model provider",
     "zavisha never proposes a market rate",
-    # summary and second estimate
+    # summary
     "hours per specialisation",
     "the least certain items",
     "no rate or amount",
-    "a second estimate from the same accepted list",
-    "its own `wi-` numbers",
-    "naming the item of the first estimate it matches",
     # later run
     "a later run keeps the scope",
     "a new scope or a closed period means a new estimate",
@@ -107,12 +102,61 @@ def test_ac37_hard_rules(words: str) -> None:
     assert words in _HELPERS._flat(SKILL).split("## hard rules", 1)[1]
 
 
+# AC-68
+@pytest.mark.parametrize("words", [
+    "the specialisation proposal has the column of modes",
+    "codes in rows carry the mode",
+    "scenario set --slug <slug> --name main --mode",
+    "naming every specialisation",
+    "two more scenarios can be compared, without asking",
+    "every table and question shows the mode in each row",
+    "`--by` takes a code without an ending",
+    "ask once about ai tools",
+    "one total for the whole work, stated by the user, never worked out from commit dates",
+    "without it write `no data`",
+    "scenario cost --slug",
+    "one rate per specialisation is enough",
+    "an own rate under a code with an ending",
+    "the main scenario first, then each other scenario side by side",
+    '"incomplete" instead of a total',
+    "no figure is called saved thanks to ai",
+    "new items need a row in the mode of every scenario",
+    "`scenario list` shows what is missing",
+    "never derive the hours of one mode from another by a percentage or factor, also when asked.",
+    "never use hours of one mode for another.",
+    "never call a difference between scenarios a saving thanks to ai.",
+    "never remove confirmed rows before the user agreed.",
+])
+def test_ac68_skill_states_modes_and_scenarios(words: str) -> None:
+    assert words in _HELPERS._flat(SKILL)
+
+
+# AC-69
+@pytest.mark.parametrize("words", [
+    "at most 15 commits per folder",
+    "more not shown",
+    "narrowed by folder (`--path`) or dates (`--from`, `--to`)",
+    "until everything was seen",
+    "as complete before that",
+    "`--since-commit` cannot be combined with `--from`",
+])
+def test_ac69_skill_finishes_a_history_shown_in_part(words: str) -> None:
+    assert words in _HELPERS._flat(SKILL)
+
+
+# AC-68, AC-69
+@pytest.mark.parametrize("words", ["mixed modes", "three scenarios", "half the hours", "history is shown in part"])
+def test_ac68_ac69_card_names_the_hard_cases(words: str) -> None:
+    hard = _HELPERS._flat(CARD).split("## hard cases", 1)[1].split("## do not use when", 1)[0]
+    assert words in hard
+
+
 # AC-37
 def test_ac37_skill_names_its_commands_with_existing_options() -> None:
     text = SKILL.read_text(encoding="utf-8")
     assert _HELPERS._problems(text, _HELPERS._parser()) == []
     needed = {"status", "traces", "new", "specialisations", "confirm", "effort", "drop", "cover", "totals", "check",
-              "export"}
+              "export", "scenario"}  # AC-68
     assert needed <= _HELPERS._commands_named(text)
     calls = _HELPERS._CALL_RE.findall(text)
     new = next(c for c in calls if c.startswith("new "))

@@ -24,6 +24,8 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 
 - Rates are per role only: one full average hourly cost for each role, never per person. A specialisation code `SPEC-`
   counts as a role.
+- A rate for a code without an ending is the rate in every mode; a rate for a code with an ending (`+ai`, `+native`)
+  replaces it in that mode.
 - A salary, or a rate tied to a named person, is not used and not repeated. Ask for an average per role.
 - Rates live in `.zavisha/estimate/rates.yml`, which git ignores. Zavisha never repeats a rate in a message.
 - No money computed from rates goes into any file under `knowledge/`, because hours and totals together give the rates
@@ -43,5 +45,11 @@ the other Zavisha plugins stay as they are; this file adds one narrow exception 
 
 ## Work done with AI
 
-- There is no automatic discount for work with AI. How the team works is written down as an assumption in the context,
-  and the hours are estimated for that way of working.
+- There is no automatic discount for work with AI. Each specialisation has its mode (see `specialisations.md`), and
+  anything else worth knowing about how the team works is written down as an assumption in the context.
+- The range of each mode is argued from the content of the work: what a person still has to do in that mode (clarify,
+  instruct, check, correct, test).
+- A reason never refers to the hours of another mode by a percentage or factor, also when the user asks for half.
+- A range may be equal or higher in another mode.
+- Scenarios are shown side by side, and no figure is called saved thanks to AI.
+- Hours of one mode are never used for another.

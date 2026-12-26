@@ -38,7 +38,8 @@ Hours can be split between specialisations, each with its own rate, even when Cl
 | `SPEC-product-manager` | product manager |
 | `SPEC-architect` | architect |
 | `SPEC-developer` | developer |
-| `SPEC-developer-ai` | developer working with Claude Code |
+| `SPEC-developer+ai` | developer, with AI's help |
+| `SPEC-developer+native` | developer, AI-Native |
 | `SPEC-designer` | UX/UI designer |
 | `SPEC-tester` | tester |
 | `SPEC-devops` | DevOps administrator |
@@ -47,6 +48,18 @@ Hours can be split between specialisations, each with its own rate, even when Cl
 - A project adds its own specialisations under `estimate.extra_specialisations` in `.zavisha/config.yml` (code and name). They are not written to `knowledge/domain.md`. Every installed plugin must be at 1.27.0 for this key to be accepted.
 - A code is allowed wherever a `ROLE-` or `STK-` id is allowed, including `Confirmed by` and the rates.
 - `/estimate:past-work` and `/estimate:effort` choose specialisations in one of three ways: suggested (the default: Zavisha proposes, you accept or correct), automatic (only when you ask for it), or manual (you pick from the list). Hours still wait for a person's confirmation, and Zavisha never fills in a rate.
+- A mode is the ending of a code: no ending means without AI, `+ai` means with AI's help and `+native` means AI-Native. Every specialisation takes a mode, the built-in and the project's own. `/estimate:effort` and `/estimate:past-work` ask the mode with the specialisations, with a suggested default (developer and tester AI-Native, the others with AI's help) that you can change; the default is an assumption and is called so.
+- A person is named without an ending: `Confirmed by`, `--by`, `--owner`, the role of a piece of feedback and the work log take a code without an ending only. An hour row or a rate takes a code with an ending.
+
+## Scenarios
+
+An estimate can compare up to three scenarios, each with a mode for every specialisation. The first one is the main one, called `main`: the totals, the cost case and the comparison of rounds use it, and the others appear only in the comparison. An estimate without scenarios behaves as before.
+
+- A scenario has a short name and one mode for each specialisation in use. Manage them with `estimate.py scenario list`, `set`, `remove`, `main` and `cost`. A cost belongs to all scenarios or to named ones; a cost of one scenario is removed with it, after Zavisha says so.
+- The list of works and the hours of one mode are shared: scenarios that give a specialisation the same mode use the same rows. Adding a scenario asks for confirmation only of the rows in modes that are new to the estimate. Changing a mode never carries hours over: the rows of the new mode are proposed again and confirmed.
+- A scenario with a missing row is incomplete. The comparison then shows "incomplete" instead of a total. Approval does not yet look at the rows of the other scenarios, so an incomplete one does not stop an approval; the totals and the cost case use `main` only.
+- Rates: a general rate for each specialisation and an own rate for each mode. An empty own rate means the general one, and the output says which modes use the general rate.
+- With two or three scenarios the Excel file has a comparison sheet: hours per specialisation, other costs and totals (low, likely, high) side by side, with the modes named. Zavisha shows no figure of savings and never derives the hours of one mode from another; the reader draws the conclusion.
 
 ## What past work does not have
 

@@ -5,7 +5,7 @@ tags:
 - valid
 execution:
   prompt: |
-    Use the `estimate:effort` skill. Estimate the effort for slug `open-orders`. `question_mode: defaults`; 0 of 5 questions asked. Currency PLN. Net amounts, 3 years, 8 hours per day; the team uses no AI assistants.
+    Use the `estimate:effort` skill. Estimate the effort for slug `open-orders`. `question_mode: defaults`; 0 of 5 questions asked. Currency PLN. Net amounts, 3 years, 8 hours per day; every role and specialisation works without AI.
 
     Context: `knowledge/analysis/requirements.md` (approved) has `REQ-001` (ROLE-001 sees the list of open orders) and `NFR-001` (the list is shown within 3 seconds). `knowledge/product.md#first-version` is empty. `knowledge/domain.md` defines the roles `ROLE-001` (clerk, business), `ROLE-002` (developer) and `ROLE-003` (tester). No estimate exists yet. No prices are known.
 

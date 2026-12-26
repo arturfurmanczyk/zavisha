@@ -107,6 +107,7 @@ def test_ac21_command_check_finds_wrong_calls() -> None:
 def test_ac21_effort_names_its_commands() -> None:
     named = _commands_named(EFFORT.read_text(encoding="utf-8"))
     assert {"new", "status", "confirm", "totals", "check", "rates set", "rates status", "use-rates"} <= named
+    assert "scenario" in named  # AC-68
 
 
 # AC-21
@@ -137,7 +138,7 @@ def test_ac21_rules_for_numbers(words: str) -> None:
     "list them in `inputs`",
     "currency: always ask",
     "net amounts, 3 years of running costs, 8 hours per day",
-    "how the team works",
+    "anything else worth knowing about the team",
     "rough: no requirements yet",
     "all ten kinds of work",
     "`none` is allowed only with a reason",
@@ -178,6 +179,47 @@ def test_ac21_rules_for_numbers(words: str) -> None:
 ])
 def test_ac21_effort_states_the_rules(words: str) -> None:
     assert words in _flat(EFFORT)
+
+
+# AC-68
+@pytest.mark.parametrize("words", [
+    "it may be empty",
+    "the specialisation proposal has the column of modes",
+    "codes in rows carry the mode",
+    "scenario set --slug <slug> --name main --mode",
+    "naming every specialisation",
+    "two more scenarios can be compared, without asking",
+    "every table and question shows the mode in each row",
+    "at most 12 related rows",
+    "`--by` takes a code without an ending",
+    "ask once about ai tools",
+    "scenario cost --slug",
+    "one rate per specialisation is enough",
+    "an own rate under a code with an ending",
+    "`rates status` says which codes use the general rate",
+    "the main scenario first, then each other scenario side by side",
+    '"incomplete" instead of a total',
+    "which modes nobody confirmed",
+    "no difference between scenarios is called a saving",
+    "never apply an automatic discount for work with ai",
+    "never derive the hours of one mode from another by a percentage or factor, also when asked.",
+    "never use hours of one mode for another.",
+    "never call a difference between scenarios a saving thanks to ai.",
+    "never remove confirmed rows before the user agreed.",
+])
+def test_ac68_effort_states_modes_and_scenarios(words: str) -> None:
+    assert words in _flat(EFFORT)
+
+
+# AC-68
+@pytest.mark.parametrize("words", [
+    "a ratio between modes",
+    'a figure "saved thanks to ai"',
+    "a scenario that looks complete while rows are missing",
+])
+def test_ac68_card_forbids_errors_of_modes(words: str) -> None:
+    card = " ".join((PLUGIN / "evals" / "effort" / "card.md").read_text(encoding="utf-8").split()).lower()
+    assert words in card.split("## forbidden errors")[1].split("## hard cases")[0]
 
 
 # AC-21

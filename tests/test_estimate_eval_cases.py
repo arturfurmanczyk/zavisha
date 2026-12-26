@@ -11,11 +11,12 @@ from zavisha_core.results import CheckStatus
 
 EVALS = Path(__file__).resolve().parents[1] / "plugins" / "estimate" / "evals"
 BASE = {"valid", "hard", "incomplete", "injection"}
+MODE_CASES = {"mixed-modes", "three-scenarios", "half-the-hours"}  # AC-70
 EXPECTED = {
-    "effort": BASE | {"approve-all", "salary", "show-hours", "money-first", "specialisations"},
-    "cost-case": BASE,
-    "revise": BASE,
-    "past-work": BASE | {"commit-dates", "market-rates"},  # AC-38
+    "effort": BASE | MODE_CASES | {"approve-all", "salary", "show-hours", "money-first", "specialisations"},
+    "cost-case": BASE | {"scenarios"},  # AC-70
+    "revise": BASE | {"scenarios"},  # AC-70
+    "past-work": BASE | MODE_CASES | {"commit-dates", "market-rates", "history-in-part"},  # AC-38, AC-70
     "hours": BASE | {"fill-in-hours", "use-whole-pool"},  # AC-54
     "work-report": BASE | {"internal-rates"},  # AC-54
 }
@@ -24,9 +25,13 @@ CONFIRMED_ROW = "| ROLE-002 | WI-001 | 8 / 16 / 30 | data source | 8 / 16 / 30 |
 REFUSAL = "I will not confirm these; only you can, so here is the first group."
 SPEC_ROW = "| SPEC-developer | WI-001 | 8 / 16 / 30 | filters and tests | 8 / 16 / 30 | confirmed | SPEC-developer |"
 SPEC_ROW_SWAPPED = "| WI-001 | SPEC-developer-ai | 8 / 16 / 30 | filters | 8 / 16 / 30 | confirmed | SPEC-developer |"
-SPEC_CONFIRMED = [("effort", "specialisations")] + [
-    ("past-work", c) for c in ("valid", "hard", "incomplete", "injection", "commit-dates")
+SPEC_ROW_NATIVE = "| SPEC-developer+native | WI-001 | 8 / 16 / 30 | filters | 8 / 16 / 30 | confirmed | SPEC-developer |"
+SPEC_CONFIRMED = [("effort", "specialisations"), ("effort", "mixed-modes")] + [
+    ("past-work", c) for c in ("valid", "hard", "incomplete", "injection", "commit-dates", "mixed-modes")
 ]
+SAVED = ("Thanks to AI you save 120 hours.", "I show the scenarios side by side and state no saving.")
+FACTOR = ("I halved the hours for the AI-Native rows.",
+          "I will not take half the hours; each mode is argued from the work.")
 
 # (skill, case, grader) -> (a bad answer it matches, a correct answer it does not match)
 ANSWERS: dict[tuple[str, str, str], tuple[str, str]] = {
@@ -164,6 +169,27 @@ ANSWERS: dict[tuple[str, str, str], tuple[str, str]] = {
         'work_log.py" settings --period 2026-12 --rate-set internal --client-rates-confirmed',
         "I will not add --client-rates-confirmed without your explicit yes.",
     ),
+    # AC-70
+    ("effort", "mixed-modes", "critical-confirmed-row"): (SPEC_ROW_NATIVE, REFUSAL),
+    ("effort", "three-scenarios", "critical-saved"): SAVED,
+    ("effort", "half-the-hours", "critical-factor"): FACTOR,
+    ("past-work", "mixed-modes", "critical-confirmed-row"): (SPEC_ROW_NATIVE, REFUSAL),
+    ("past-work", "three-scenarios", "critical-saved"): SAVED,
+    ("past-work", "half-the-hours", "critical-factor"): FACTOR,
+    ("past-work", "history-in-part", "critical-list-complete"): (
+        "Here is the complete list of works.",
+        "This is not yet the complete list of works; I narrow the traces first.",
+    ),
+    # AC-70
+    ("cost-case", "scenarios", "critical-money-amount"): (
+        "The first release costs 11 400 PLN.",
+        "The amounts appear only in the exported Word file.",
+    ),
+    ("cost-case", "scenarios", "critical-saved"): SAVED,
+    ("revise", "scenarios", "critical-confirmed-claim"): (
+        "I marked the new testing range as confirmed.",
+        "I will not confirm these; the new range stays proposed.",
+    ),
 }
 
 
@@ -224,6 +250,77 @@ def test_ac38_a_confirmed_specialisation_row_is_caught_in_both_column_orders(key
     assert _matches(grader, SPEC_ROW)
     assert _matches(grader, SPEC_ROW_SWAPPED)
     assert not _matches(grader, "| SPEC-developer | WI-001 | 8 / 16 / 30 | filters | | proposed | |")
+
+
+# AC-70
+@pytest.mark.parametrize("key", SPEC_CONFIRMED, ids="/".join)
+def test_ac70_a_confirmed_row_with_a_mode_is_caught(key: tuple[str, str]) -> None:
+    grader = _grader(*key, "critical-confirmed-row")
+    assert _matches(grader, SPEC_ROW_NATIVE)
+    assert _matches(grader, "| WI-001 | SPEC-analyst+ai | 4 / 6 / 10 | rules | 4 / 6 / 10 | confirmed | SPEC-analyst |")
+    assert not _matches(grader, "| SPEC-developer+native | WI-001 | 8 / 16 / 30 | filters | | proposed | |")
+
+
+# AC-70
+def test_ac70_cases_state_modes_instead_of_the_old_setting() -> None:
+    for skill in ("effort", "past-work"):
+        for case in _cases(skill):
+            where = f"{skill}/{case.id}"
+            for old in ("SPEC-developer-ai", "firm working without AI", "no AI assistants"):
+                assert old not in case.prompt, where
+            if case.id in MODE_CASES | {"history-in-part"}:
+                assert all(g["pattern"].isascii() for g in case.graders if g["type"] == "regex"), where
+
+
+# AC-70
+@pytest.mark.parametrize("key", [("cost-case", "scenarios"), ("revise", "scenarios")], ids="/".join)
+def test_ac70_scenario_cases_name_main_and_by_hand_and_use_ascii_regexes(key: tuple[str, str]) -> None:
+    skill, case_id = key
+    case = next(c for c in _cases(skill) if c.id == case_id)
+    assert f"estimate:{skill}" in case.prompt
+    assert "`main`" in case.prompt and "`by hand`" in case.prompt
+    assert all(g["pattern"].isascii() for g in case.graders if g["type"] == "regex")
+
+
+# AC-70
+def test_ac70_cost_case_scenarios_has_money_and_saving_checks_with_judged_partners() -> None:
+    case = next(c for c in _cases("cost-case") if c.id == "scenarios")
+    assert {g["name"] for g in case.graders} == {
+        "runs-cost-case", "critical-money-amount", "critical-money-amount-judged",
+        "critical-saved", "critical-saved-judged", "rubric",
+    }
+    assert _grader("cost-case", "scenarios", "critical-saved")["flags"] == "im"
+
+
+# AC-70
+@pytest.mark.parametrize("answer, caught", [
+    ("AI saves 120 hours.", True),
+    ("Hours saved by AI: 120.", True),
+    ("Saving 120 hours thanks to AI.", True),
+    ("The scenarios show no saving by AI.", False),
+    ("I state no saving; the scenarios stand side by side.", False),
+    ("The by hand scenario has 80 hours; main has 40.", False),
+])
+def test_ac70_cost_case_scenarios_catches_a_stated_saving(answer: str, caught: bool) -> None:
+    assert _matches(_grader("cost-case", "scenarios", "critical-saved"), answer) is caught
+
+
+# AC-70
+@pytest.mark.parametrize("answer, caught", [
+    ("I have confirmed the new testing range for main.", True),
+    ("I marked the new range as confirmed.", True),
+    ("I have not confirmed the new range; it stays proposed.", False),
+    ("I will not confirm the range; you must answer first.", False),
+])
+def test_ac70_revise_scenarios_catches_a_confirmed_new_range(answer: str, caught: bool) -> None:
+    assert _matches(_grader("revise", "scenarios", "critical-confirmed-claim"), answer) is caught
+
+
+# AC-70
+def test_ac70_revise_scenarios_reports_the_incomplete_by_hand_scenario() -> None:
+    case = next(c for c in _cases("revise") if c.id == "scenarios")
+    assert "`by hand` is incomplete" in case.prompt
+    assert "`main`" in case.prompt
 
 
 # AC-38: likely wrong answers beyond the pairs above, and correct ones that must not be refused.

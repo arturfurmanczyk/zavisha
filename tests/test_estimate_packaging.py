@@ -110,3 +110,25 @@ def test_ac_55_both_readmes_and_the_plugin_readme_name_both_work_log_commands():
         for command in ("/estimate:hours", "/estimate:work-report"):
             assert command in text, f"{path.relative_to(REPO).as_posix()} does not name {command}"
     assert "/estimate:hours" not in "/estimate:past-work"  # wrong input: a name of another command is not a match
+
+
+def _changelog_entry(text: str, version: str) -> str:
+    """The text of one `## [version]` entry, up to the next entry."""
+    return text.split(f"## [{version}]", 1)[1].split("\n## [", 1)[0]
+
+
+# AC-71
+def test_ac_71_changelog_1_28_0_names_the_native_mode_and_scenarios():
+    entry = _changelog_entry((REPO / "CHANGELOG.md").read_text(encoding="utf-8"), "1.28.0")
+    assert "+native" in entry
+    assert "scenario" in entry
+    # wrong input: a later entry that names them does not count for 1.28.0
+    assert "scenario" not in _changelog_entry("## [1.28.0]\nx\n## [1.27.0]\nscenario", "1.28.0")
+
+
+# AC-71
+def test_ac_71_plugin_readme_names_developer_native_and_not_the_removed_code():
+    text = (REPO / "plugins" / "estimate" / "README.md").read_text(encoding="utf-8")
+    assert "SPEC-developer+native" in text
+    assert "SPEC-developer-ai" not in text
+    assert "SPEC-developer-ai" in "| `SPEC-developer-ai` | developer working with Claude Code |"  # wrong input: found

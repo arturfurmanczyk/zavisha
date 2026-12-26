@@ -20,7 +20,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" specialisations add 
 Never edit the config by hand for this, and never write a specialisation into `knowledge/domain.md`: that file describes
 the roles of the client's business.
 
-## Three modes
+## How the choice is made
 
 - **Suggested** (default, when nothing else was said): detect, show the proposal, and the user accepts it with one click
   or corrects it. Offer as options to click: accept, correct, "I will choose myself".
@@ -39,14 +39,36 @@ Go item by item. For each work item name the specialisations it needs, judging b
 process descriptions, architecture decisions, code, tests, screens, deployment. Who or what did the work does not count:
 work done entirely with Claude Code is still split this way.
 
-`SPEC-developer` or `SPEC-developer-ai` follows the way of working; both may be used in one estimate.
+## Mode of each specialisation
+
+Each specialisation in an estimate has one of three modes in a scenario:
+
+| Mode | Code | Polish name | Who does the work |
+|---|---|---|---|
+| without AI | `SPEC-analyst` | bez AI | the person does all of it |
+| with AI's help | `SPEC-analyst+ai` | z pomocą AI | the person does it, faster with AI |
+| AI-Native | `SPEC-analyst+native` | AI-Native | a person instructs, checks, corrects and answers for the result; AI does most of the work |
+
+- In every mode only hours of people count. Time an agent works alone is not an hour of work.
+- The endings `+ai` and `+native` work for every specialisation, also the project's own.
+- `ROLE-` and `STK-` rows have no mode and belong to every scenario.
+- A person (`--by`, `--owner`, the role of a piece of feedback, the work log) takes a code without an ending. A rate is
+  not a person: its key may carry an ending.
+
+Choosing: the mode is one more column of the proposal, so there is still one question and one click.
+
+- Suggested default: developer and tester AI-Native, everyone else with AI's help. Say that it is an assumption.
+- What the user or a source says about the team comes first.
+- The user may change single modes or name a whole mix: "all without AI", "the analyst by hand, the rest AI-Native".
+- In the automatic mode and in `question_mode: defaults` use the suggested default without a question; the summary shows
+  it and says that nobody confirmed it.
 
 ## The proposal
 
 One table:
 
-| Specialisation | Work items it is needed for | Why |
-|---|---|---|
+| Specialisation | Mode | Work items it is needed for | Why |
+|---|---|---|---|
 
 Below it, the specialisations considered but not marked, each with a one-line reason, so that the user sees whom to add.
 
@@ -62,11 +84,45 @@ Only the affected rows become `proposed` again. Use these commands, each with al
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort set --slug <slug> --item WI-001 --role SPEC-tester --proposed "<low / likely / high>" --reason "<what the range depends on>"
-uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort replace --slug <slug> --items WI-001,WI-002 --from SPEC-developer --to SPEC-developer-ai
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort replace --slug <slug> --items WI-001,WI-002 --from SPEC-developer+ai --to SPEC-architect+ai
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" effort remove --slug <slug> --items WI-001,WI-002 --role SPEC-designer
 ```
 
+## Scenarios
+
+An estimate starts with one scenario, called "main", written with `scenario set --name main` after the rows. Say in one
+sentence that two more scenarios can be compared; do not ask.
+
+- A scenario has a short name and one mode for each specialisation used. At most three. The user may add, change or
+  remove one at any time before the round is frozen.
+- The list of works, the specialisations and the reasons for leaving work out are shared. Scenarios with the same mode
+  share the row, so only rows in modes new to the estimate are proposed and confirmed.
+- To change a mode: run `scenario set` with `--preview`, say which rows will be removed and which are needed, propose the
+  new ones with `effort set` (never carry hours over), then run `scenario set`. Add `--remove-confirmed` only after the
+  user agreed to remove confirmed rows.
+- `effort replace` does not move hours between two modes of one specialisation.
+- To stop using a specialisation on an item, remove its row in every mode.
+- Other costs belong to all scenarios or to named ones (`scenario cost`). AI tools (subscriptions, use of models) are
+  such a cost in the scenarios that use AI: ask once; without a price from the user or a source write `no data`.
+- Removing a scenario removes its own costs; say which first (`scenario remove` with `--preview`).
+- The main scenario is what the estimate says wherever one number is needed. `scenario main` changes it, in an effort
+  estimate only before approval.
+- A scenario with missing rows is incomplete: approval is refused and exports are drafts.
+
+The commands, each with all its options (a mode is `without-ai`, `ai` or `native`; `--names` takes scenario names
+separated by commas, or `all`):
+
+```
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario list --slug <slug>
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario set --slug <slug> --name main --mode SPEC-analyst=ai SPEC-developer=native --preview --remove-confirmed
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario remove --slug <slug> --name "<name>" --preview --remove-confirmed
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario main --slug <slug> --name "<name>"
+uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" scenario cost --slug <slug> --cost COST-001 --names "<name>,<name>"
+```
+
+Leave out `--preview` to make the change, and `--remove-confirmed` unless the user agreed.
+
 ## What is never automatic
 
-Only specialisations are chosen automatically, in every mode. Hours are never confirmed automatically: they wait for a
+Only specialisations and their modes are chosen automatically, in every mode. Hours are never confirmed automatically: they wait for a
 person's answer. Zavisha never fills in, proposes or looks up a rate.
