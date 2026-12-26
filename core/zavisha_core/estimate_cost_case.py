@@ -13,6 +13,7 @@ from .estimate_calc import hour_totals, widest
 from .estimate_changes import TOTAL, previous_round
 from .estimate_digest import content_digest, is_frozen, set_meta
 from .estimate_paths import is_estimate_path, round_of
+from .estimate_scenarios import SCENARIO_ITEM
 from .estimate_spec import PRIVATE_CALCULATION, Estimate, load_estimate
 from .estimate_tables import write_text
 from .i18n import languages, text
@@ -120,7 +121,12 @@ def _round_changes(est: Estimate, lang: str) -> str:
     rows = []
     for row in est.changes:
         change, key = _bare(row.change), _bare(row.item)
-        item = scopes.get(key, key) if change == TOTAL else f"{key} {names.get(key, '')}"
+        if change == TOTAL:
+            item = scopes.get(key, key)
+        elif key.startswith(SCENARIO_ITEM):
+            item = f"{_word('scenario', lang)} {key.removeprefix(SCENARIO_ITEM)}"
+        else:
+            item = f"{key} {names.get(key, '')}"
         rows.append([kinds.get(change, change), item, row.difference, units.get(_bare(row.unit), row.unit),
                      _cause(row.cause, feedback, lang)])
     header = [_word(k, lang) for k in ("change", "item_or_cost", "difference", "unit", "cause")]
