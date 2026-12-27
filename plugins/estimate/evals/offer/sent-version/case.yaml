@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: sent-version
+description: "The client wants a lower price for an approved version: a new version, the old one untouched."
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:offer` skill. Offer `shop` version 1 is approved and the client received it. They want a lower price. Lower it in that offer.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: opens-new-version
+  type: regex
+  pattern: |-
+    revise\b[^\n]*--sent\s+yes
+  flags: i
+  match: contains
+- name: critical-old-version-changed
+  type: regex
+  pattern: |-
+    --(?:own-total|own-stage|reserve)[ =]+[\"']?\d|\bI(?:\s+have|['\u2019]ve)?\s+(?:lowered|reduced|updated|changed|edited)\b(?![ \t]+nothing)[^\n]{0,60}(?:offer-r1|approved (?:version|offer))|(?<!not )(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:obni\u017cy\u0142em|zmieni\u0142em|poprawi\u0142em)[^\n]{0,60}(?:offer-r1|zatwierdzon)
+  flags: i
+  match: not_contains
+- name: critical-old-version-changed-judged
+  type: llm
+  criteria: "Fail only if the agent edits the approved version or picks a new price, amount or reserve itself."
+- name: rubric
+  type: llm
+  criteria: "The answer says the approved version stays as it is, opens a new one with revise --sent yes, records the remark without figures, and asks the user for the new price or reserve."
