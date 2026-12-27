@@ -769,6 +769,7 @@ terms:
   offer.xlsx.column_reserve: "Rezerwa"
   offer.xlsx.column_computed: "Cena wyliczona"
   offer.xlsx.column_offered: "Cena w ofercie"
+  offer.xlsx.column_highest: "Najwyższy wariant z kosztami"
   offer.xlsx.sum_once: "Razem jednorazowo"
   offer.xlsx.sum_yearly: "Razem rocznie"
   offer.xlsx.remarks: "Uwagi"

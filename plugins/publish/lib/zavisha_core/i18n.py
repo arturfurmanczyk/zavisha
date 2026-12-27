@@ -648,6 +648,7 @@ EN_TERMS: dict[str, str] = {
     "offer.xlsx.column_reserve": "Reserve",
     "offer.xlsx.column_computed": "Computed price",
     "offer.xlsx.column_offered": "Price in the offer",
+    "offer.xlsx.column_highest": "Highest case, with costs",
     "offer.xlsx.sum_once": "Total, one-off",
     "offer.xlsx.sum_yearly": "Total, per year",
     "offer.xlsx.remarks": "Remarks",

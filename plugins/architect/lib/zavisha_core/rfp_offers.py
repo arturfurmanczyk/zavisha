@@ -43,6 +43,13 @@ _ITEM_RE = re.compile(r"(EXTRA|EXCL)-([1-9][0-9]{0,4})")
 _MONTHS = (r"jan|stycz", r"feb|lut", r"mar(?:ch|zec|ca|\b)", r"apr|kwie", r"may\b|maj", r"jun|czerw", r"jul|lip",
            r"aug|sierp", r"sep|wrze", r"oct|pa\u017adz", r"nov|listopad", r"dec|grud")
 _NUMBER_RE = re.compile(r"[0-9]+(?:[ \u00a0\u202f][0-9]{3}(?![0-9]))*(?:[.,][0-9]+)*")
+# What stands right after or before a number of a quote and changes what it says.
+_SCALE_RE = re.compile(r"\s*(?:(?P<thousand>tys\b|tysi[ąę]c\w*|k\b|thousand\b)|(?P<million>mln\b|milion\w*|million\w*))", re.I)
+_RANGE_AFTER_RE = re.compile(r"[^\W\d_]*\s*(?:[-\u2010-\u2015]|\b(?:do|to)\b)\s*[0-9]", re.I)
+_RANGE_BEFORE_RE = re.compile(r"[0-9][ .]*[^\W\d_]*\s*(?:[-\u2010-\u2015]|\b(?:do|to)\b)\s*$", re.I)
+_ABOUT_RE = re.compile(r"\b(?:od|from|około|ok\.?|ca\.?|about|around|approx\w*\.?|min\.?|minimum|at least|co najmniej"
+                       r"|up to|nawet)\s*(?:[A-Z]{3}\s*)?$", re.I)
+_ORDINAL_RE = re.compile(r"\b(?:etap|faza|część|stage|phase|part|release|wersja|version)\s+$", re.I)
 _POINTS_MAX = Decimal(5)
 
 
@@ -406,6 +413,16 @@ def add_offer(root: Path, slug: str, name: str) -> CheckResult:
     return _change(root, slug, change)
 
 
+def _same_cost(one: Extra, other: Extra) -> int:
+    """2: the same name, kind and release; 1: the same name, and nothing said in both differs; 0: another cost."""
+    if one.name.casefold() != other.name.casefold():
+        return 0
+    pairs = ((one.kind, other.kind), (one.release, other.release))
+    if all(a == b for a, b in pairs):
+        return 2
+    return 0 if any(a and b and a != b for a, b in pairs) else 1
+
+
 def _carry(old: Version, new: Version) -> Version:
     """`new` with what it says nothing about taken from `old`, each marked with the version it first stood in."""
     def mark(value: Value) -> Value:
@@ -418,16 +435,20 @@ def _carry(old: Version, new: Version) -> Version:
                 found[key] = mark(value)
         return found
 
-    extras, used = list(new.extras), set()
-    for extra in old.extras:
-        at = next((i for i, e in enumerate(extras)
-                   if i not in used and e.name.casefold() == extra.name.casefold()), None)
+    extras, places = list(new.extras), {}  # the place of an old cost -> of the new one that restates it
+    for wanted in (2, 1):
+        for n, extra in enumerate(old.extras):
+            at = None if n in places else next(
+                (i for i, e in enumerate(new.extras) if i not in places.values() and _same_cost(e, extra) == wanted),
+                None)
+            if at is not None:
+                places[n] = at
+    for n, extra in enumerate(old.extras):
+        at = places.get(n)
         if at is None:
-            at = len(extras)
             extras.append(replace(extra, value=mark(extra.value)))
         elif extras[at].value.state == "missing":
             extras[at] = replace(extra, value=mark(extra.value))
-        used.add(at)
     said = {(e.kind, e.text.casefold(), e.part) for e in new.exclusions}
     exclusions = new.exclusions + tuple(
         replace(e, carried_from=e.carried_from or old.number, source=None if e.source is None else mark(e.source))
@@ -529,6 +550,26 @@ def _readings(text: str) -> list[set[Decimal]]:
     return found
 
 
+def _meanings(quote: str) -> list[tuple[set[Decimal], bool]]:
+    """Every number of a quote with what it can mean as an amount, and whether it is exact: `12 tys.` is 12 000, and
+    the ends of a range or a number after "from" are not one amount."""
+    text = _ID_RE.sub(" ", quote)
+    found = []
+    for match in _NUMBER_RE.finditer(text):
+        before, after = text[:match.start()], text[match.end():]
+        readings = set().union(*_readings(match.group()))
+        scale = _SCALE_RE.match(after)
+        if scale:
+            readings = {number * (1000 if scale["thousand"] else 1_000_000) for number in readings}
+            after = after[scale.end():].lstrip(".")
+        first, _, rest = match.group().replace("\u00a0", " ").replace("\u202f", " ").partition(" ")
+        if rest and len(first) == 1 and _ORDINAL_RE.search(before):  # "stage 2 500" is 2 500, or 500 for stage 2
+            readings |= set().union(*_readings(rest))
+        exact = not (_ABOUT_RE.search(before) or _RANGE_AFTER_RE.match(after) or _RANGE_BEFORE_RE.search(before))
+        found.append((readings, exact))
+    return found
+
+
 def _checked(value: Value, target: str, request: Request, text: str) -> Value | str:
     """The value as it is stored, or why it is refused. The reason holds nothing of the value."""
     prefix = target.split("-")[0]
@@ -560,13 +601,13 @@ def _supported(value: Value, target: str, request: Request, text: str) -> Value 
     if refusal:
         return refusal
     numbers = [n for n in (value.amount, value.hours) if n is not None]
-    readings = _readings(value.quote)
+    meanings = _meanings(value.quote)
     unsure = False
     for number in numbers:
-        holding = [r for r in readings if number in r]
+        holding = [(readings, exact) for readings, exact in meanings if number in readings]
         if number < 0 or not holding:
             return f"{target}: a number is not in the quote"
-        unsure = unsure or all(len(r) > 1 for r in holding)
+        unsure = unsure or all(len(readings) > 1 or not exact for readings, exact in holding)
     if value.state == "price" and value.amount is None:
         return f"{target}: a price needs a number"
     if value.state == "included" and (value.included_in == target
@@ -792,8 +833,8 @@ def propose_item(root: Path, slug: str, offer: str, item: Extra | Exclusion, tex
                  replaces: str | None = None) -> CheckResult:
     """An extra cost, an assumption or an exclusion read in a document of the newest version; it stays `proposed`.
 
-    A cost of the same name, or the same assumption or exclusion, is read again, not added twice. `replaces` names an
-    unconfirmed reading (`EXTRA-<n>`, `EXCL-<n>`) that this one corrects."""
+    The same assumption or exclusion, or a cost of the same name whose kind and release do not differ, is read again,
+    not added twice; a one-off and a yearly cost of one name are two costs. `replaces` names an unconfirmed reading (`EXTRA-<n>`, `EXCL-<n>`) that this one corrects."""
     def change(offers: Offers):
         found = _offer_of(offers, offer)
         if found is None or not found.versions:
@@ -832,7 +873,14 @@ def _add_extra(version: Version, item: Extra, request: Request, text: str,
     new = Extra(name, item.kind, item.release, value)
     rows = list(version.extras)
     if replaces is None:
-        at = next((i for i, e in enumerate(rows) if e.name.casefold() == name.casefold()), None)
+        places = next((found for wanted in (2, 1)
+                       if (found := [i for i, e in enumerate(rows) if _same_cost(e, new) == wanted])), [])
+        if not places:  # what differs from the form is unclear, not a second cost
+            places = [i for i, e in enumerate(rows)
+                      if e.name.casefold() == name.casefold() and _form_reading(e.value) is not None]
+        if len(places) > 1:
+            return f"{label}: there are several costs of this name; give the kind and the release"
+        at = places[0] if places else None
     else:
         at = _replaced(version.extras, replaces, "EXTRA", lambda e: e.value)
         if at is None:

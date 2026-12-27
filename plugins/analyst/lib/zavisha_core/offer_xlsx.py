@@ -235,7 +235,8 @@ def _stage_table(ws, offer: Offer, private: PrivateOffer, price: OfferPrice, hou
     no_data = _word("no_data", lang)
     _head(ws, _PRICE_HEADER_ROW, [_word(k, lang) for k in (
         "column_stage", "column_name", "column_kind", "column_hours", "column_labour_low", "column_labour_likely",
-        "column_labour_high", "column_included", "column_reserve", "column_computed", "column_offered")])
+        "column_labour_high", "column_included", "column_reserve", "column_computed", "column_offered",
+        "column_highest")])
     ws["AA1"], ws["AA2"] = 100, 0
     names = {stage.number: stage.name for stage in offer.stages}
     stages = _ordered(price)
@@ -263,6 +264,8 @@ def _stage_table(ws, offer: Offer, private: PrivateOffer, price: OfferPrice, hou
             cell.number_format = _MONEY_FORMAT
         ws[f"K{row}"] = stage.price if _own_amounts(private, stage) else f"=J{row}"
         ws[f"K{row}"].number_format = _MONEY_FORMAT
+        _put(ws, row, 20, stage.included.high, _MONEY_FORMAT)  # T
+        _put(ws, row, 12, f'=IF(ISNUMBER(G{row}), G{row} + T{row}, "{no_data}")', _MONEY_FORMAT)
         flags = []
         for column, tested, before in zip(("X", "Y", "Z"), ("F", "J", "K"),
                                           previous.get(stage.kind, ("AA2", "AA2", "AA2"))):
@@ -276,13 +279,13 @@ def _stage_table(ws, offer: Offer, private: PrivateOffer, price: OfferPrice, hou
         _put_text(ws, row, 1, _word(f"sum_{kind}", lang))
         _put(ws, row, 4, f"=SUM(D{first}:D{last})", _HOURS_FORMAT)
         _put(ws, row, 8, f"=SUM(H{first}:H{last})", _MONEY_FORMAT)
-        for column, flag in (("E", labour), ("F", labour), ("G", labour), ("I", computed), ("J", computed),
-                             ("K", offered)):
+        for column, flag in (("E", labour), ("F", labour), ("G", labour), ("L", labour), ("I", computed),
+                             ("J", computed), ("K", offered)):
             cell = ws[f"{column}{row}"]
             cell.value = f'=IF(ISNUMBER({flag}), SUM({column}{first}:{column}{last}), "{no_data}")'
             cell.number_format = _MONEY_FORMAT
-    _layout(ws, (20, 34, 14, 17, 16, 19, 16, 18, 14, 18, 18), f"A{_FIRST_PRICE_ROW}")
-    _hide(ws, "U", "V", "W", "X", "Y", "Z", "AA")
+    _layout(ws, (20, 34, 14, 17, 16, 19, 16, 18, 14, 18, 18, 18), f"A{_FIRST_PRICE_ROW}")
+    _hide(ws, "T", "U", "V", "W", "X", "Y", "Z", "AA")
 
 
 def _line_table(ws, offer: Offer, est: Estimate, price: OfferPrice, rate_rows: dict[str, int], rates_title: str,
@@ -378,7 +381,9 @@ def _margin_sheet(ws, offer: Offer, est: Estimate, price: OfferPrice, margins: d
             if one.percent is None:
                 _put_text(ws, row, 5, no_data)
             else:
-                _put(ws, row, 5, f'=IF(ISNUMBER(D{row}), ROUND(D{row}*H1/B{row}, 1), "{no_data}")', _PERCENT_FORMAT)
+                _put(ws, row, 9, f'=IF(ISNUMBER(D{row}), B{row}, "{no_data}")', _MONEY_FORMAT)  # I
+                _put(ws, row, 10, f'=IF(I{row}=H2, "", I{row})', _MONEY_FORMAT)  # J: a price of zero has no percent
+                _put(ws, row, 5, f'=IF(ISNUMBER(J{row}), ROUND(D{row}*H1/J{row}, 1), "{no_data}")', _PERCENT_FORMAT)
 
     if costs:
         _head(ws, header, [_word(k, lang) for k in ("column_name", "column_low", "column_likely", "column_high",
@@ -390,7 +395,7 @@ def _margin_sheet(ws, offer: Offer, est: Estimate, price: OfferPrice, margins: d
             _put_text(ws, row, 5, _word(f"kind_{cost_kind(cost)}", lang))
             _put_text(ws, row, 7, cost_kind(cost))
     _layout(ws, (40, 18, 18, 18, 24), "A2")
-    _hide(ws, "F", "G", "H")
+    _hide(ws, "F", "G", "H", "I", "J")
 
 
 # --- the workbook --------------------------------------------------------------------------------------
@@ -444,7 +449,7 @@ def _price_cells(price: OfferPrice, step: Decimal | None) -> dict[str, Decimal]:
         if price.stages:
             return {"E": entry.labour.low, "F": entry.labour.likely, "G": entry.labour.high,
                     "H": entry.included.likely, "I": entry.reserve, "J": rounded(entry.computed, step),
-                    "K": entry.price}
+                    "K": entry.price, "L": entry.labour.high + entry.included.high}
         return {"C": entry.rate, "F": entry.low, "G": entry.high}
 
     for row, entry in enumerate(entries, start=_FIRST_PRICE_ROW):

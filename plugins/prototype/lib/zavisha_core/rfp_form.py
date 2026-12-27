@@ -468,7 +468,7 @@ class _Reader:
             return None
 
 
-def _compare(form: _Form, book) -> tuple[list[CheckResult], dict[str, Decimal]]:
+def _compare(form: _Form, book, request: Request) -> tuple[list[CheckResult], dict[str, Decimal]]:
     """What in the filled form differs from the one the request gives, and the sums the firm typed over ours."""
     problems: list[CheckResult] = []
     stated: dict[str, Decimal] = {}
@@ -493,7 +493,7 @@ def _compare(form: _Form, book) -> tuple[list[CheckResult], dict[str, Decimal]]:
                 if not _same(actual, value):
                     problems.append(_refusal("a fixed cell was changed", f"{title}!{cell}"))
             elif actual is not None and not (isinstance(actual, str) and _formula(actual) == _formula(value)):
-                number = _number_cell(actual)
+                number = _amount(actual, request)
                 if number is None and isinstance(actual, str) and not actual.startswith("="):
                     number = _stated(actual)
                 if number is None:
@@ -549,7 +549,7 @@ def read_form(path: Path, request: Request) -> Version | list[CheckResult]:
     if code != form_code(request):
         return [_refusal(f"unknown code: the form is not of round {request.round} of this request", f"{sheet}!{cell}")]
     form = _build(request, lang, False)
-    problems, stated = _compare(form, book)
+    problems, stated = _compare(form, book, request)
     if problems:
         return problems
     reader = _Reader(form, book, cached, request, lang)
