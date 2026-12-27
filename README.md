@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.28.1 (worked hours and the report for an invoice)
+## Status: 1.28.2 (worked hours and the report for an invoice)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.28.2 lets the guard delete another branch on the server while `main` is checked out, for example after a merged pull request.
 
 Version 1.28.1 makes the B2 judge write in the project's language, gives clearer gate and judge messages, dates new knowledge files and accepts openspec change files as sources.
 
