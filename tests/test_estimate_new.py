@@ -173,3 +173,12 @@ def test_ac3_i18n_lint_passes_with_the_estimate_templates():
     results = lint_i18n(check_all.I18N_TEMPLATE_DIRS, DEFAULT_I18N_DIR)
     assert results
     assert [r for r in results if r.status is CheckStatus.FAILED] == []
+
+
+def test_a_slug_taken_by_the_requests_is_refused(tmp_path):
+    root = make_project(tmp_path)
+    before = snapshot(root)
+    path, results = new_estimate(root, slug="RFP")
+    assert_refused(results, "estimate.create")
+    assert "requests for proposal" in results[0].message
+    assert snapshot(root) == before
