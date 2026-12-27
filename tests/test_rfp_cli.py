@@ -38,7 +38,7 @@ class Portal(Project):
         if (SCRIPTS / "offer_import.py").is_file():
             self.importer = Path(shutil.copy(SCRIPTS / "offer_import.py", scripts / "offer_import.py"))
         ignored = self.root / ".gitignore"
-        ignored.write_bytes(ignored.read_bytes() + b"raw/\n")
+        ignored.write_bytes(ignored.read_bytes() + b"raw/\n.zavisha/feedback/\n")
 
     @property
     def request(self) -> Path:
@@ -233,6 +233,9 @@ def test_with_local_models_the_words_of_a_firm_are_not_printed(portal):
 def test_questions_and_comparison(portal):
     _offered(portal)
     offer = ("--slug", "demo", "--offer", "OFF-A")
+    portal.run("offer", "questions", *offer, "--text", "Lost words", code=1)
+    portal.run("offer", "add", "--slug", "demo", "--name", "Example Beta")
+    assert "OFF-B: Example Beta, no version yet" in portal.run("offer", "show", "--slug", "demo")
     listed = portal.run("offer", "questions", *offer)
     assert "FORM" in listed and "PART-001:missing" in listed and "send" not in listed.casefold()
     assert "added OWN-1" in portal.run("offer", "questions", *offer, "--add", "When can you start?")

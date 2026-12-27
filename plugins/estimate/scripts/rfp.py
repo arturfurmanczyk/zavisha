@@ -316,8 +316,7 @@ def _total_lines(request: Request, version: Version) -> list[str]:
             return [f"no totals: the offer answers round {version.round}"]
         said = f"total {scope}: {format_number(total.value)}"
         if total.without:
-            without = [w for w in total.without]
-            said += f" at least, without {', '.join(without)}"
+            said += f" at least, without {', '.join(total.without)}"
         if total.exclusions:
             said += f", with {total.exclusions} exclusions"
         found.append(f"{said}, price {total.price_kind}")
@@ -341,18 +340,19 @@ def _version_lines(request: Request, version: Version, local: bool) -> list[str]
     for n, item in enumerate(version.exclusions, 1):
         line = f"EXCL-{n}: {item.kind}{f' of {item.part}' if item.part else ''}, {_theirs(item.text, local)}"
         lines.append(line if item.source is None else f"{line}, {_said(item.source, local)}")
-    lines += [f"not read: {_theirs(what, local) if ':' in what else what}" for what in version.unread]
+    lines += [f"not read: {what}" for what in version.unread]
     lines += [f"the firm states, {key}: {format_number(value)}" for key, value in version.firm_totals.items()]
     return lines + _total_lines(request, version)
 
 
-def _shown(root: Path, args: argparse.Namespace) -> list[tuple[Offer, Request, Version]]:
-    """(offer, the request of its round, its newest version) of one offer or of all."""
+def _shown(root: Path, args: argparse.Namespace) -> list[tuple[Offer, Request | None, Version | None]]:
+    """(offer, the request of its round, its newest version) of one offer or of all; None without a version."""
     offers = offers_of(root, args.slug)
     rounds = rounds_of(root, args.slug)
     found = []
     for offer in [offer_of(offers, args.offer)] if args.offer else offers.offers:
         if not offer.versions:
+            found.append((offer, None, None))
             continue
         version = offer.versions[-1]
         if version.round not in rounds:
@@ -365,15 +365,21 @@ def _offer_show(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     local = is_local(root)
     lines = []
     for offer, request, version in _shown(root, args):
+        if version is None:
+            lines.append(f"{offer.id}: {offer.name}, no version yet")
+            continue
         lines.append(f"{offer.id}: {offer.name}")
         lines += [f"{offer.id} {line}" for line in _version_lines(request, version, local)]
-    return [_info("rfp.show", line) for line in lines] or [_info("rfp.show", "no offer has a version yet")]
+    return [_info("rfp.show", line) for line in lines] or [_info("rfp.show", "there is no offer yet")]
 
 
 def _offer_gaps(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     local = is_local(root)
     results = []
     for offer, request, version in _shown(root, args):
+        if version is None:
+            results.append(_info("rfp.gaps", f"{offer.id}: no version yet"))
+            continue
         shown = settled(request, version)
         values = {**shown.parts, **shown.answers, **shown.terms,
                   **{f"EXTRA-{n}": e.value for n, e in enumerate(shown.extras, 1)},
@@ -445,6 +451,8 @@ def _offer_score(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 def _offer_questions(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     offers = offers_of(root, args.slug)
     offer_of(offers, args.offer)
+    if args.text is not None and args.edit is None:
+        raise _Problem("--text goes with --edit")
     if args.add is not None:
         return [add_question(root, args.slug, args.offer, args.add)]
     if args.remove is not None:
