@@ -656,3 +656,19 @@ def test_a_work_log_is_searched_for_and_a_broken_one_stops(project):
 def test_a_project_without_estimates_has_no_amounts(tmp_path):
     found = project_secrets(tmp_path)
     assert (found.amounts, found.hours, found.no_rates_file) == (frozenset(), frozenset(), True)
+
+
+def test_a_rare_currency_of_the_project_is_no_name(tmp_path) -> None:
+    texts = [("table 1, row 1, cell 2", "SAR"), ("paragraph 1", "All prices are in SAR.")]
+    empty = Secrets(frozenset(), frozenset(), (), root=tmp_path)
+
+    assert [f.kind for f in search(texts, empty) if f.refused]
+    assert not [f for f in search(texts, replace(empty, currencies=("SAR",))) if f.refused]
+
+
+@pytest.mark.parametrize("text, refused", [
+    ("Subject: <subject>", True), ("by <answer by date>", True), ("a < b and c > d", False), ("5 <10> 3", False)])
+def test_a_place_of_a_template_that_was_not_filled_in(text, refused) -> None:
+    found = search([("paragraph 1", text)], Secrets(frozenset(), frozenset(), (), undecided_names="ignore"))
+
+    assert [f.kind for f in found if f.refused] == (["leftover"] if refused else [])

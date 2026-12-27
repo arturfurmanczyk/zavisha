@@ -705,7 +705,8 @@ _ID_RE = re.compile(rf"(?<![^\W_])(?P<prefix>{'|'.join(_KNOWN_IDS)})[-_](?P<numb
                     r"(?![^\W_])", re.IGNORECASE)
 _SPEC_RE = re.compile(r"(?<![^\W_])(?:SPEC|Spec|spec)-[A-Za-z][\w-]*(?:\+\w+)?")
 _ID_LIKE_RE = re.compile(r"(?<![\w-])[A-Z]{2,8}-[0-9]{3}(?![\w-])")
-_LEFTOVER_RE = re.compile(r"\{\{[^{}\n]{0,80}\}\}|<!--(?:(?!-->).)*(?:-->|$)|-->", re.DOTALL)
+_LEFTOVER_RE = re.compile(r"\{\{[^{}\n]{0,80}\}\}|<!--(?:(?!-->).)*(?:-->|$)|-->"
+                          r"|<[a-z][a-z0-9 _/-]{0,60}>", re.DOTALL)  # `<item>` of a template
 _PATH_START = r"(?<![\w/\\.:-])(?:\.{1,2}[/\\])*"
 _PATH_RE = re.compile(
     rf"{_PATH_START}(?:knowledge|sources|raw|exports)[/\\][^\s/\\]+(?:[/\\][^\s,;]+|\.\w+)"
@@ -948,7 +949,9 @@ def search(texts: Texts, secrets: Secrets) -> list[Found]:
     strict = secrets.undecided_names == "refuse"
     if strict and secrets.root is None:
         raise ValueError("the folder of the project is needed to look for names without a decision")
-    kept = [t for t in secrets.names if t.decision == "keep"]
+    # a currency of the project is no name, however rare it is
+    kept = [*(t for t in secrets.names if t.decision == "keep"),
+            *(Term(code, "other", "keep", "") for code in secrets.currencies if code.strip())]
     open_names = [t for t in secrets.names if t.decision == "keep-internal" or strict and not t.decision]
     hidden = [t for t in secrets.names if t.decision not in legal_brief.DECISIONS or t.decision == "replace"]
     kept_words = [_lower(_clean(t.term)) for t in kept]
