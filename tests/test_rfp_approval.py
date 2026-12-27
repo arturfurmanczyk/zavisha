@@ -1,4 +1,6 @@
 """Approval, digest and "sent" of a request for proposal. All names and numbers are made up."""
+import re
+import subprocess
 from datetime import date, datetime
 
 import pytest
@@ -9,6 +11,7 @@ from zavisha_core.artifact import parse_artifact
 from zavisha_core.estimate_approval import approval_problems, is_digest_type, is_estimate_type
 from zavisha_core.estimate_digest import check_frozen, content_digest, mark_sent
 from zavisha_core.results import CheckStatus
+from zavisha_core.rfp_export import export_request
 from zavisha_core.rfp_new import mark_request_sent, next_round
 
 NOW = datetime(2027, 1, 5, 12, 0)
@@ -144,3 +147,20 @@ def test_the_estimate_marking_refuses_a_request(tmp_path):
     before = path.read_bytes()
     assert statuses(mark_sent(path, NOW)) == [("estimate.sent", CheckStatus.FAILED)]
     assert path.read_bytes() == before
+
+
+def test_a_request_that_passes_the_draft_check_is_exported_after_approval(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", tmp_path.resolve().as_posix())
+    root, path = build(tmp_path)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    (root / ".gitignore").write_bytes(b".zavisha/estimate/\nexports/\n")
+    # words the export only asks about: a budget and words that open a sentence
+    replace(path, "- Out: payments", "- Out: payments. Hosting stays with us, up to 7 000 PLN.")
+    do_approve(root, path)
+    assert approved(root, path)
+    asked = export_request(root, "portal", 1)
+    codes = ",".join(re.findall(r"with the code ([0-9a-f]{12})", " ".join(r.message for r in asked)))
+    results = export_request(root, "portal", 1, confirm=codes)
+    assert [r.status for r in results if r.status in (CheckStatus.FAILED, CheckStatus.ERROR)] == [], results
+    assert sorted(p.name for p in (root / "exports/estimates/rfp/portal/to-send").iterdir()) == [
+        "offer-form-r1.xlsx", "rfp-r1.docx"]

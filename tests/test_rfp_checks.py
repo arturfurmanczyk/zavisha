@@ -1,14 +1,16 @@
 """The checks of a request for proposal: one broken file per check. All names and numbers are made up."""
+import subprocess
 from decimal import Decimal
 
 import pytest
 
 from test_rfp_new import (NON_FUNCTIONAL, make_project, new_request, set_approved, write_requirements)
-from zavisha_core import rfp_checks
+from zavisha_core import rfp_checks, rfp_export
 from zavisha_core.artifact import parse_artifact
 from zavisha_core.gates import run_b1
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.rfp_checks import check_request, undecided_names
+from zavisha_core.rfp_offers import add_offer
 from zavisha_core.rfp_spec import load_request
 
 KINDS = ("build", "integration", "data-migration", "testing", "security", "deployment", "training",
@@ -293,12 +295,23 @@ def test_approved_round_keeps_a_name_added_later_as_a_remark(tmp_path):
 
 @pytest.mark.parametrize("currency, words", [
     ("PLN", "prices are given in PLN, never in EUR or USD"),
-    ("SAR", "prices are given in SAR"),                    # the currency of the request, not a usual one
-    ("PLN", "we pay in PLN EUR or CHF"),
+    ("EUR", "prices are given in EUR, not in PLN"),
 ])
 def test_a_currency_is_no_name(tmp_path, currency, words):
     root, path = build(tmp_path, currency=currency)
     replace(path, "the shop takes orders", f"the shop takes orders; {words}")
+    assert problems(root, path) == {}
+
+
+@pytest.mark.parametrize("currency, words, term", [
+    ("SAR", "prices are given", "SAR"),                     # the export refuses the code in its own cell
+    ("PLN", "we pay in PLN EUR or CHF", "PLN EUR"),         # and two codes side by side
+])
+def test_a_currency_the_export_takes_for_a_name_needs_a_row(tmp_path, currency, words, term):
+    root, path = build(tmp_path, currency=currency)
+    replace(path, "the shop takes orders", f"the shop takes orders; {words}")
+    assert any(f"'{term}'" in message for message in stopped_messages(root, path))
+    rows(path, "confidential", [f"| {term} | name | keep | |"])
     assert problems(root, path) == {}
 
 
@@ -466,12 +479,12 @@ def test_a_broken_rates_file_is_a_remark(tmp_path):
     assert [r.status for r in secrets_rows(root, path)] == [CheckStatus.UNVERIFIED]
 
 
-def test_offers_that_cannot_be_read_are_a_remark(tmp_path, monkeypatch):
+def test_offers_that_cannot_be_read_stop_as_at_the_export(tmp_path, monkeypatch):
     root, path = build(tmp_path)
     with_rates(root)
     monkeypatch.setattr(rfp_checks, "known_prices",
                         lambda root: CheckResult("rfp.offers", CheckStatus.ERROR, "cannot be read"))
-    assert [r.status for r in secrets_rows(root, path)] == [CheckStatus.UNVERIFIED]
+    assert {r.status for r in secrets_rows(root, path)} == {CheckStatus.UNVERIFIED, CheckStatus.FAILED}
 
 
 def test_no_rates_file_beside_an_estimate_is_a_remark(tmp_path):
@@ -489,3 +502,87 @@ def test_an_approved_round_only_remarks(tmp_path, monkeypatch):
     with_price(monkeypatch, "45600")
     replace(path, "status: draft", "status: approved\ndigest: abc")
     assert {r.status for r in secrets_rows(root, path)} == {CheckStatus.UNVERIFIED}
+
+
+# --- what the export would refuse stops the draft ------------------------------------------------------------
+
+
+def with_firm(root, name="Example Alfa"):
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)   # offers are kept only where git ignores them
+    (root / ".gitignore").write_bytes(b".zavisha/estimate/\n")
+    assert add_offer(root, "portal", name).status is CheckStatus.PASSED
+
+
+def stopped_messages(root, path):
+    return [message for messages in problems(root, path).values() for message in messages]
+
+
+@pytest.mark.parametrize("words, said", [
+    ("see WI-003", "internal id"),
+    ("ask ROLE-001", "internal id"),
+    ("see knowledge/analysis/requirements.md", "path"),
+    ("hello {{name}} here", "placeholder"),
+    ("write to anna.nowak@example.com today", "personal data"),
+])
+def test_what_the_export_refuses_fails_the_draft(tmp_path, words, said):
+    root, path = build(tmp_path)
+    replace(path, "- Out: payments", f"- Out: payments\n- {words}")
+    found = stopped_messages(root, path)
+    assert any(said in message and "'scope'" in message for message in found), found
+
+
+@pytest.mark.parametrize("section, old, new", [
+    ("parts", "Screens of orders", "Screens of orders as WI-003"),
+    ("terms", "12 months", "12 months, see ROLE-001"),
+    ("criteria", "| dates |", "| dates as in WI-004 |"),
+])
+def test_the_refused_place_names_its_section(tmp_path, section, old, new):
+    root, path = build(tmp_path)
+    replace(path, old, new)
+    assert any(f"'{section}'" in message for message in stopped_messages(root, path))
+
+
+def test_a_firm_that_sent_an_offer_fails_the_draft_without_being_named(tmp_path):
+    root, path = build(tmp_path)
+    with_firm(root)
+    rows(path, "confidential", [f"| {word} | name | keep | |" for word in ("Example Alfa", "Example", "Alfa")])
+    replace(path, "- Out: payments", "- Out: payments as Example Alfa does")
+    found = stopped_messages(root, path)
+    assert any("firm" in message and "'scope'" in message for message in found), found
+    assert not any("Alfa" in row.message for row in check(root, path))
+
+
+def test_no_message_names_a_firm_that_waits_for_a_decision(tmp_path):
+    root, path = build(tmp_path)
+    with_firm(root)
+    replace(path, "- Out: payments", "- Out: payments as Example Alfa does")
+    assert stopped_messages(root, path)
+    assert not any("Alfa" in row.message for row in check(root, path))
+
+
+def test_offers_that_cannot_be_read_fail_the_draft(tmp_path):
+    root, path = build(tmp_path)
+    folder = root / ".zavisha" / "estimate" / "rfp" / "portal"
+    folder.mkdir(parents=True)
+    (folder / "offers.yml").write_bytes(b"offers: [")
+    assert any("offers cannot be read" in message for message in stopped_messages(root, path))
+
+
+def test_what_the_export_only_asks_about_does_not_stop(tmp_path):
+    root, path = build(tmp_path)
+    replace(path, "- Out: payments", "- Out: payments up to 7 000 PLN")
+    assert problems(root, path) == {}
+
+
+def test_an_approved_round_keeps_what_the_export_refuses_as_a_remark(tmp_path):
+    root, path = build(tmp_path)
+    with_firm(root)
+    rows(path, "confidential", [f"| {word} | name | keep | |" for word in ("Example Alfa", "Example", "Alfa")])
+    replace(path, "- Out: payments", "- Out: payments as Example Alfa does, WI-003")
+    set_approved(path)
+    assert problems(root, path) == {}
+    assert remarks(root, path) and not any("Alfa" in row.message for row in check(root, path))
+
+
+def test_the_ids_allowed_out_are_those_of_the_export():
+    assert rfp_checks._OUTWARD == rfp_export._OUTWARD

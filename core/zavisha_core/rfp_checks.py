@@ -15,11 +15,12 @@ from .artifact import Artifact, required_sections
 from .estimate_digest import check_frozen, is_frozen
 from .estimate_paths import round_files
 from .estimate_spec import KINDS, Estimate, load_estimate
-from .legal_brief import DECISIONS, Term, _replacement_problem, candidates
+from .knowledge_checks import table_rows
+from .legal_brief import _COMMON, DECISIONS, Term, _replacement_problem, candidates
 from .outgoing_check import _NO_NAMES, Secrets, project_secrets, search
 from .results import CheckResult, CheckStatus
 from .rfp_new import NO_REQUIREMENTS, approved_requirements, requirement_mark
-from .rfp_offers import known_prices
+from .rfp_offers import known_names, known_prices
 from .rfp_spec import PAYMENTS, RFP_TYPE, Request, load_request
 from .spec_engine import slugify
 
@@ -44,6 +45,11 @@ _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _PIECE_RE = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*+]|\d+[.)])\s)")   # a paragraph or a list item ends
 _HIDDEN_KINDS = ("name", "undecided", "amount", "amount-alone")      # what the export refuses of a name
+_OUTWARD = ("REQ", "NFR", "PART", "TQ")                             # as `rfp_export`: the ids a firm may read
+# what the export refuses beyond names and amounts: kind of a finding -> what the user reads
+_EXPORT_KINDS = {"id": "an internal id", "path": "a path of the project or of a computer",
+                 "leftover": "a placeholder or a comment that was left over", "personal-data": "personal data",
+                 "other-firm": "the name of a firm that sent an offer"}
 
 
 def _rows(check_id: str, messages: list[str], passed: str, path: Path) -> list[CheckResult]:
@@ -339,6 +345,64 @@ def _check_no_secrets(request: Request, root: Path) -> list[CheckResult]:
     return _rows(NO_SECRETS_ID, [], "no known rate, own amount or price of an offer", request.path)
 
 
+# --- what the export would refuse --------------------------------------------------------------------
+
+def _firm_names(root: Path) -> list[str]:
+    names = known_names(root)
+    return [] if isinstance(names, CheckResult) else sorted({n for n in names.values() if n.strip()})
+
+
+def _unnamed(rows: list[CheckResult], firms: list[str]) -> list[CheckResult]:
+    """`rows` without the name of any firm, or a word of it: a message never says who sent an offer."""
+    words = {w for name in firms for w in (name, *name.split()) if len(w) > 1 and w.casefold() not in _COMMON}
+    if not words:
+        return rows
+    pattern = re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True)))})(?!\w)",
+                         re.IGNORECASE)
+    return [replace(row, message=pattern.sub("***", row.message)) for row in rows]
+
+
+def _export_texts(request: Request) -> list[tuple[str, str]]:
+    """What a firm may read, with the cells of the files that are no prose: the currency and the list of changes."""
+    changes = table_rows(request.path, "changes") if request.round >= 2 else []
+    return (_outgoing(request) + [("context", request.currency)]
+            + [("changes", cell) for row in changes for cell in row.cells])
+
+
+def _check_export(request: Request, root: Path, reported: list[CheckResult]) -> list[CheckResult]:
+    """What the export would refuse in the words of a request, found by its search with its settings. `reported` are
+    the rows of the checks before, so that one thing is not said twice. What the export only asks about stays out:
+    it is asked when the file is made."""
+    secrets = project_secrets(root)
+    if isinstance(secrets, CheckResult):  # no rate can be searched for (a remark above); everything else still can
+        secrets = Secrets(frozenset(), frozenset(), (), root=root)
+    prices, names = known_prices(root), known_names(root)
+    messages: list[str] = []
+    if isinstance(prices, CheckResult) or isinstance(names, CheckResult):
+        messages.append("the offers cannot be read, so what they forbid cannot be searched for")
+        prices, names = {}, {}
+    secrets = replace(secrets, names=tuple(request.names), allowed_ids=_OUTWARD,
+                      refused_words=tuple(sorted(set(names.values()))),
+                      refused_prices=frozenset().union(*prices.values()),
+                      currencies=tuple(sorted({*secrets.currencies, request.currency} - {""})))
+    said = " ".join(row.message for row in reported if row.status is not CheckStatus.PASSED).casefold()
+    stopped = any(row.status is CheckStatus.FAILED and row.check_id in (CONFIDENTIAL_ID, NO_SECRETS_ID)
+                  for row in reported)
+    for found in search(_export_texts(request), secrets):
+        if not found.refused:
+            continue
+        where = f"stands in section '{found.place}'"
+        word = found.around.partition("«")[2].partition("»")[0]
+        if found.kind in _EXPORT_KINDS:
+            messages.append(f"{_EXPORT_KINDS[found.kind]} {where}; the export would refuse it")
+        elif found.kind == "undecided" and f"'{word.casefold()}'" not in said:
+            messages.append(f"'{word}' is not on the list, so it has no decision, and {where}; record keep or replace")
+        elif found.kind in ("amount", "amount-alone", "other-price") and not stopped:
+            messages.append(f"an amount that must not go out {where}; the export would refuse it")
+    return [CheckResult(NO_SECRETS_ID, CheckStatus.UNVERIFIED if is_frozen(request.art) else CheckStatus.FAILED,
+                        message, str(request.path)) for message in dict.fromkeys(messages)]
+
+
 # --- all of them --------------------------------------------------------------------------------------
 
 def check_request(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
@@ -360,6 +424,8 @@ def check_request(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     results += _check_criteria(request)
     results += _check_context(request)
     results += _check_mapping(request, root)
-    results += _check_confidential(request, root)
-    results += _check_no_secrets(request, root)
-    return results
+    names = _check_confidential(request, root) + _check_no_secrets(request, root)
+    refused = _check_export(request, root, names)
+    if refused:  # "nothing found" would contradict what was found
+        names = [r for r in names if not (r.check_id == NO_SECRETS_ID and r.status is CheckStatus.PASSED)]
+    return results + _unnamed(names + refused, _firm_names(root))
