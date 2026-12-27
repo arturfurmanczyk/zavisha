@@ -235,6 +235,13 @@ def test_mapping_fails(tmp_path, mapping):
     assert "rfp.mapping" in problems(root, path)
 
 
+def test_mapping_of_a_cost_to_an_estimate_without_costs_fails(tmp_path):
+    root, path = with_estimate(tmp_path, ["| PART-001 | WI-001 | COST-001 |"])
+    estimate = root / "knowledge" / "estimates" / "portal" / "estimate-r1.md"
+    estimate.write_text(ESTIMATE.split("<!-- section: other-costs -->")[0], encoding="utf-8")
+    assert "rfp.mapping" in problems(root, path)
+
+
 def test_mapping_without_an_estimate_must_be_empty(tmp_path):
     root, path = build(tmp_path)
     rows(path, "work-mapping", ["| PART-001 | WI-001 | none |"])

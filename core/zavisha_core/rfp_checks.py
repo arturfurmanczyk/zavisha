@@ -178,8 +178,8 @@ def _check_mapping(request: Request, root: Path) -> list[CheckResult]:
     used = [(m, ref) for m in request.mapped for ref in (*m.items, *m.costs)]
     given = request.context.get("Estimate", "").strip().strip("*`").strip()
     messages: list[str] = []
-    items: set[str] = set()
-    costs: set[str] = set()
+    items: set[str] | None = None  # None: there is no estimate to compare with
+    costs: set[str] | None = None
     if given.lower() != "none":
         estimate = request.estimate
         if estimate is None or slugify(estimate[0]) != estimate[0]:
@@ -201,7 +201,7 @@ def _check_mapping(request: Request, root: Path) -> list[CheckResult]:
             messages.append(f"work mapping: '{mapped.part}' is not a part of the request")
         for refs, known in ((mapped.items, items), (mapped.costs, costs)):
             for ref in refs:
-                if given.lower() != "none" and known and ref not in known:
+                if known is not None and ref not in known:
                     messages.append(f"work mapping: {ref} is not in the estimate")
                 if ref in taken:
                     messages.append(f"work mapping: {ref} is in {taken[ref]} and again in {mapped.part}")
