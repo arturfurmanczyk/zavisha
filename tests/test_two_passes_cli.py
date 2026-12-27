@@ -45,6 +45,13 @@ def test_tp4_run_defaults_to_one_pass(gate, tmp_path):
     assert kwargs["passes"] == 1
 
 
+@pytest.mark.parametrize(("command", "target"), [("run", "run_gate"), ("b2", "run_b2")])
+def test_tp4_explicit_one_pass_is_accepted(gate, tmp_path, command, target):
+    gate.main([command, "a.md", "--passes", "1", "--root", str(tmp_path)])
+    _, kwargs = gate.calls[target]
+    assert kwargs["passes"] == 1
+
+
 def test_tp4_run_two_passes_rejects_short_path(gate, tmp_path):
     with pytest.raises(SystemExit) as exc:
         gate.main(["run", "a.md", "--passes", "2", "--path", "short", "--root", str(tmp_path)])
