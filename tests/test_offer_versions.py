@@ -296,3 +296,46 @@ def test_a_broken_changes_table_gives_a_result(tmp_path):
     priced(root, {"once": "1"}, 2)
     refused(write_changes(path, {"settings": "their wish"}), "What changed")
     assert b"Difference" in path.read_bytes()
+
+
+SECTION_LABELS = {"need": "what you need", "client-part": "what you provide",
+                  "excluded": "what the price does not include", "assumptions": "assumptions"}
+
+
+def comparable(tmp_path):
+    """A version 2 that differs from version 1 in nothing that is listed."""
+    root = second_version(tmp_path)
+    priced(root, {"stage.1": "3000", "once": "3000"}, 2)
+    passed(set_private(root, "shop", settings={"own_total": "5000"}))
+    return root
+
+
+def edit_section(root, section, edit):
+    path = version(root, 2)
+    head, marker, rest = path.read_text(encoding="utf-8").partition(f"<!-- section: {section} -->")
+    body, following, tail = rest.partition("<!-- section:")
+    assert marker and following
+    path.write_bytes((head + marker + edit(body) + following + tail).encode("utf-8"))
+
+
+# OFF-AC-16
+@pytest.mark.parametrize("section", list(SECTION_LABELS))
+def test_a_changed_section_is_named_and_needs_a_cause(tmp_path, section):
+    root = comparable(tmp_path)
+    edit_section(root, section, lambda body: body.rstrip() + "\n\nA made-up new sentence.\n\n")
+    before = snapshot(root)
+    refused(write_changes(version(root, 2), {}), section)
+    assert snapshot(root) == before
+    passed(write_changes(version(root, 2), {section: "their wish"}))
+    assert [(r[3], r[4]) for r in changes(version(root, 2))] == [
+        (f"{SECTION_LABELS[section]}: changed", "their wish"), ("the price is unchanged", "")]
+    block = version(root, 2).read_text(encoding="utf-8").split("section: changes")[1]
+    assert "made-up new sentence" not in block
+
+
+def test_white_space_alone_changes_no_section(tmp_path):
+    root = comparable(tmp_path)
+    for section in SECTION_LABELS:
+        edit_section(root, section, lambda body: "\n\n" + body.replace(" ", "  ").replace("\n", "\n\n"))
+    passed(write_changes(version(root, 2), {}))
+    assert [r[3] for r in changes(version(root, 2))] == ["the price is unchanged"]

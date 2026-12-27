@@ -191,6 +191,19 @@ def _plain(text: str) -> str:
     return " ".join(text.split())
 
 
+def _section(offer: Offer, section: str) -> str:
+    """The text of a section without its heading, so that only different white space is no change."""
+    lines = offer.art.body.splitlines()
+    span = _section_span(lines, section)
+    if span is None:
+        return ""
+    body = lines[span[0] + 1:span[1]]
+    heading = next((i for i, line in enumerate(body) if line.strip()), None)
+    if heading is not None and body[heading].startswith("## "):
+        del body[heading]
+    return _plain(" ".join(body))
+
+
 def _parts(offer: Offer, private: PrivateOffer) -> list[tuple[str, dict[str, object]]]:
     """(kind, {name: content}) of what a version can change, in the order of the table."""
     scope: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
@@ -201,9 +214,11 @@ def _parts(offer: Offer, private: PrivateOffer) -> list[tuple[str, dict[str, obj
     settings += tuple(getattr(private.settings, name) for name in _PRIVATE_SETTINGS)
     return [
         ("title", {"": _plain(offer.context.get("Title", ""))}),
+        ("need", {"": _section(offer, "need")}),
         ("stage", stages),
         ("scope", {number: sorted(scope.get(number, [])) for number in stages}),
         ("treatment", {t.item: (t.treatment, t.stage, _plain(t.reason)) for t in offer.treatments}),
+        *((name, {"": _section(offer, name)}) for name in ("client-part", "excluded", "assumptions")),
         ("term", {t.topic: _plain(t.text) for t in offer.terms}),
         ("settings", {"": settings}),
     ]
@@ -213,7 +228,7 @@ def _label(kind: str, name: str, lang: str) -> str:
     if kind == "term":
         names = {t.key: t.name for t in topics(lang, request=False)}
         name = names.get(name) or fixed_text("offer.docx.topic_other", lang)
-    label = fixed_text(f"offer.change.{kind}", lang)
+    label = fixed_text(f"offer.change.{kind.replace('-', '_')}", lang)
     return label.format(number=name, item=name, topic=name)
 
 
@@ -235,7 +250,8 @@ def _differences(old: Offer, old_private: PrivateOffer, new: Offer, private: Pri
 
 def write_changes(path: Path, causes: dict[str, str]) -> list[CheckResult]:
     """Write into a draft what differs from the version before. `causes` has one entry for each difference, by
-    `title`, `stage:N`, `scope:N`, `treatment:ID`, `term:topic` and `settings`; `price` may have one."""
+    `title`, `need`, `stage:N`, `scope:N`, `treatment:ID`, `client-part`, `excluded`, `assumptions`, `term:topic`
+    and `settings`; `price` may have one. A section is named, its text is not repeated."""
     path = Path(path)
 
     def refused(message: str) -> list[CheckResult]:
