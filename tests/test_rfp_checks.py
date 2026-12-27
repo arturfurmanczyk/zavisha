@@ -1,10 +1,13 @@
 """The checks of a request for proposal: one broken file per check. All names and numbers are made up."""
+from decimal import Decimal
+
 import pytest
 
 from test_rfp_new import (NON_FUNCTIONAL, make_project, new_request, set_approved, write_requirements)
+from zavisha_core import rfp_checks
 from zavisha_core.artifact import parse_artifact
 from zavisha_core.gates import run_b1
-from zavisha_core.results import CheckStatus
+from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.rfp_checks import check_request, undecided_names
 from zavisha_core.rfp_spec import load_request
 
@@ -315,3 +318,110 @@ def test_the_gate_runs_the_checks(tmp_path):
     rows(path, "parts", [])
     ids = {r.check_id for r in run_b1(root, [path], None) if r.status is CheckStatus.FAILED}
     assert "rfp.parts" in ids
+
+
+# --- rfp.no-secrets (RFP-AC-5) --------------------------------------------------------------------------------
+
+NO_SECRETS = "rfp.no-secrets"
+RATES = """sets:
+  main:
+    date: 2026-12-01
+    currency: PLN
+    amounts: net
+    rates:
+      ROLE-001: "123"
+"""
+
+
+def with_rates(root):
+    (root / ".zavisha" / "estimate").mkdir(parents=True, exist_ok=True)
+    (root / ".zavisha" / "estimate" / "rates.yml").write_bytes(RATES.encode("utf-8"))
+
+
+def with_price(monkeypatch, *amounts):
+    found = {("orders", "OFF-A"): frozenset(Decimal(a) for a in amounts)}
+    monkeypatch.setattr(rfp_checks, "known_prices", lambda root: found)
+
+
+def secrets_rows(root, path):
+    return [r for r in check(root, path) if r.check_id == NO_SECRETS]
+
+
+def scope(path, line):
+    replace(path, "- Out: payments", f"- Out: payments\n- {line}")
+
+
+def test_no_secrets_passes(tmp_path):
+    root, path = build(tmp_path)
+    with_rates(root)
+    assert [r.status for r in secrets_rows(root, path)] == [CheckStatus.PASSED]
+
+
+# RFP-AC-5
+def test_a_rate_with_a_currency_fails(tmp_path):
+    root, path = build(tmp_path)
+    with_rates(root)
+    scope(path, "the work costs 123 PLN")
+    found = secrets_rows(root, path)
+    assert [r.status for r in found] == [CheckStatus.FAILED]
+    assert "123" not in found[0].message
+
+
+# RFP-AC-5
+def test_a_price_of_an_offer_with_a_currency_fails(tmp_path, monkeypatch):
+    root, path = build(tmp_path)
+    with_price(monkeypatch, "45600")
+    scope(path, "we were told 45 600 PLN")
+    found = secrets_rows(root, path)
+    assert [r.status for r in found] == [CheckStatus.FAILED]
+    assert "45" not in found[0].message.replace("RFP", "")
+
+
+# RFP-AC-5
+def test_a_number_alone_is_a_remark(tmp_path, monkeypatch):
+    root, path = build(tmp_path)
+    with_rates(root)
+    with_price(monkeypatch, "45600")
+    scope(path, "we count 123 boxes and 45600 labels")
+    found = secrets_rows(root, path)
+    assert {r.status for r in found} == {CheckStatus.UNVERIFIED}
+    assert len(found) == 2 and not any("123" in r.message or "45600" in r.message for r in found)
+
+
+def test_hidden_parts_of_the_file_are_searched_too(tmp_path):
+    root, path = build(tmp_path)
+    with_rates(root)
+    rows(path, "work-mapping", ["| x | 123 PLN | |"])
+    assert CheckStatus.FAILED in [r.status for r in secrets_rows(root, path)]
+
+
+def test_a_broken_rates_file_is_a_remark(tmp_path):
+    root, path = build(tmp_path)
+    with_rates(root)
+    (root / ".zavisha" / "estimate" / "rates.yml").write_bytes(b"sets: [")
+    assert [r.status for r in secrets_rows(root, path)] == [CheckStatus.UNVERIFIED]
+
+
+def test_offers_that_cannot_be_read_are_a_remark(tmp_path, monkeypatch):
+    root, path = build(tmp_path)
+    with_rates(root)
+    monkeypatch.setattr(rfp_checks, "known_prices",
+                        lambda root: CheckResult("rfp.offers", CheckStatus.ERROR, "cannot be read"))
+    assert [r.status for r in secrets_rows(root, path)] == [CheckStatus.UNVERIFIED]
+
+
+def test_no_rates_file_beside_an_estimate_is_a_remark(tmp_path):
+    root, path = build(tmp_path)
+    folder = root / "knowledge" / "estimates" / "shop"
+    folder.mkdir(parents=True)
+    (folder / "estimate-r1.md").write_text("---\nartifact: estimate\n---\n", encoding="utf-8")
+    assert any("no rates file" in r.message or "cannot be read" in r.message for r in secrets_rows(root, path))
+
+
+# RFP-AC-5
+def test_an_approved_round_only_remarks(tmp_path, monkeypatch):
+    root, path = build(tmp_path)
+    scope(path, "we were told 45600 PLN")
+    with_price(monkeypatch, "45600")
+    replace(path, "status: draft", "status: approved\ndigest: abc")
+    assert {r.status for r in secrets_rows(root, path)} == {CheckStatus.UNVERIFIED}
