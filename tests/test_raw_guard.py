@@ -251,3 +251,30 @@ def test_guard_allows_media_import(tmp_path):
         d = call(tmp_path, "Bash", command=c)
         assert d.block, c
         assert "--root" in d.reason, c
+
+
+# RFP-AC-9: the one script that reads offers
+def test_offer_import_is_allowed_as_a_plain_call(tmp_path):
+    for c in (
+        "uv run --script C:/p/plugins/estimate/scripts/offer_import.py raw/offers/a.docx --slug demo --offer OFF-A",
+        'python "C:/p/scripts/offer_import.py" raw/offers/a.xlsx --slug demo --offer OFF-A --round 2 --carry',
+    ):
+        assert not call(tmp_path, "Bash", command=c).block, c
+        assert not call(tmp_path, "PowerShell", command=c).block, c
+
+
+# RFP-AC-9
+def test_offer_import_keeps_the_rules_of_a_workshop_call(tmp_path):
+    for c in (
+        "python x/scripts/offer_import.py raw/offers/a.docx --root C:/tmp/fake",
+        "python x/scripts/offer_import.py raw/offers/a.docx --level off",
+        "python x/scripts/offer_import.py raw/offers/a.docx; cat raw/offers/a.docx",
+        "python x/scripts/offer_import.py raw/offers/a.docx && cat raw/offers/a.docx",
+        "python x/scripts/offer_import.py raw/offers/a.docx | cat",
+        "python x/offer_import.py raw/offers/a.docx",
+        "python offer_import.py raw/offers/a.docx",
+        "python x/other/offer_import.py raw/offers/a.docx",
+        "cat raw/offers/a.docx offer_import.py",
+    ):
+        d = call(tmp_path, "Bash", command=c)
+        assert d.block and d.reason == REASON + REASON_SCRIPT_HINT, c

@@ -648,3 +648,74 @@ def test_frame_write_failure_not_quarantined(project, monkeypatch):
     assert any(r.check_id == "sources.import" and r.status is CheckStatus.ERROR for r in results)
     assert raw.is_file() and not (project / "raw" / "_quarantine").exists()
     assert not (project / "sources").exists() and not (project / "raw" / "_work" / "demo").exists()
+
+
+# --- offers of firms never reach sources/ -----------------------------------------------------------
+
+def _offer(project, name="Example Alfa.docx"):
+    folder = project / "raw" / "offers"
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(FIX / "fixture.docx", folder / name)
+    return folder / name
+
+
+def _assert_refused(project, results, stays):
+    assert [r.status for r in results] == [CheckStatus.ERROR]
+    assert "/estimate:compare-offers" in results[0].message
+    assert "Alfa" not in str(results)
+    assert stays.is_file()
+    assert not (project / "sources").exists() and not (project / "raw" / "_quarantine").exists()
+
+
+# RFP-AC-9
+@pytest.mark.parametrize("given", ["raw/offers/Example Alfa.docx", "RAW/Offers/Example Alfa.docx",
+                                   "sources/../raw/offers/Example Alfa.docx"])
+def test_import_refuses_an_offer_in_any_letter_case(project, given):
+    offer = _offer(project)
+    _assert_refused(project, sources.import_source(project / given, project), offer)
+
+
+# RFP-AC-9
+def test_import_refuses_an_offer_in_a_subfolder_at_any_level(project):
+    _level(project, "off")
+    folder = project / "raw" / "offers" / "alfa"
+    folder.mkdir(parents=True)
+    shutil.copyfile(FIX / "fixture.docx", folder / "Example Alfa.docx")
+    _assert_refused(project, sources.import_source(folder / "Example Alfa.docx", project),
+                    folder / "Example Alfa.docx")
+
+
+def _link(link, target):
+    """A link to a folder; a junction on Windows, which needs no rights."""
+    if os.name == "nt":
+        done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+        if done.returncode:
+            pytest.skip("no junction on this computer")
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+# RFP-AC-9
+def test_import_refuses_an_offer_through_a_link_into_the_folder(project):
+    offer = _offer(project)
+    _link(project / "raw" / "other", offer.parent)
+    _assert_refused(project, sources.import_source(project / "raw" / "other" / offer.name, project), offer)
+
+
+# RFP-AC-9
+def test_import_refuses_a_link_in_the_folder_that_points_out_of_it(project):
+    (project / "raw" / "kept").mkdir(parents=True)
+    shutil.copyfile(FIX / "fixture.docx", project / "raw" / "kept" / "Example Alfa.docx")
+    (project / "raw" / "offers").mkdir()
+    _link(project / "raw" / "offers" / "linked", project / "raw" / "kept")
+    given = project / "raw" / "offers" / "linked" / "Example Alfa.docx"
+    _assert_refused(project, sources.import_source(given, project), project / "raw" / "kept" / "Example Alfa.docx")
+
+
+def test_a_folder_that_only_starts_like_offers_is_imported(project):
+    _level(project, "off")
+    folder = project / "raw" / "offers-of-ours"
+    folder.mkdir()
+    shutil.copyfile(FIX / "fixture.docx", folder / "fixture.docx")
+    results = sources.import_source(folder / "fixture.docx", project)
+    assert not {CheckStatus.ERROR, CheckStatus.FAILED} & set(_statuses(results)), results
