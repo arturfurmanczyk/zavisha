@@ -26,7 +26,7 @@ OFFERS_REL = ".zavisha/estimate/rfp"
 CHECK_ID = "rfp.offers"
 
 STATES = ("price", "included", "not-offered", "missing", "unclear")   # a part or an extra cost
-ANSWERS = ("yes", "partly", "no", "missing", "unclear")               # a requirement or a term; a term: `yes` = answered
+ANSWERS = ("yes", "partly", "no", "missing", "unclear")   # a requirement or a term; for a term `yes`: answered
 PRICE_KINDS = ("fixed", "estimate", "time and materials", "missing")
 ORIGINS = ("form", "document", "carried")
 STATUSES = ("read", "proposed", "confirmed")
@@ -284,8 +284,8 @@ def _plain(value: object) -> object:
     return value
 
 
-_HEAD = ("# Offers of firms. Git ignores this file: keep a copy. Written by the program; do not edit it and never paste\n"
-         "# it into a conversation.\n")
+_HEAD = ("# Offers of firms. Git ignores this file: keep a copy. Written by the program; do not\n"
+         "# edit it and never paste it into a conversation.\n")
 
 
 def _dump(offers: Offers) -> str:
@@ -429,7 +429,7 @@ def _carry(old: Version, new: Version) -> Version:
 
 
 def add_version(root: Path, slug: str, offer: str, version: Version, *, carry: bool) -> CheckResult:
-    """Add the next version of an offer; its number is given here. Earlier versions and their points stay as they are."""
+    """Add the next version of an offer; its number is given here. Earlier versions and points stay as they are."""
     def change(offers: Offers):
         found = _offer_of(offers, offer)
         if found is None:
