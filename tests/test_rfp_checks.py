@@ -291,6 +291,70 @@ def test_approved_round_keeps_a_name_added_later_as_a_remark(tmp_path):
     assert {r.check_id for r in remarks(root, path)} == {"rfp.confidential"}
 
 
+@pytest.mark.parametrize("currency, words", [
+    ("PLN", "prices are given in PLN, never in EUR or USD"),
+    ("SAR", "prices are given in SAR"),                    # the currency of the request, not a usual one
+    ("PLN", "we pay in PLN EUR or CHF"),
+])
+def test_a_currency_is_no_name(tmp_path, currency, words):
+    root, path = build(tmp_path, currency=currency)
+    replace(path, "the shop takes orders", f"the shop takes orders; {words}")
+    assert problems(root, path) == {}
+
+
+HIDDEN = ["| Brightshop | name | replace | the shop |"]
+
+
+@pytest.mark.parametrize("section, old, new", [
+    ("context", "Example portal", "portal of the Brightshop"),
+    ("background", "the shop takes orders", "the Brightshop takes orders"),
+    ("background", "the shop takes orders", "the shop at brightshop.example takes orders"),
+    ("scope", "- Out: payments", "- Out: payments of Brightshop"),
+    ("parts", "Screens of orders", "Screens of Brightshop orders"),
+    ("requirements", "A buyer places an order", "A buyer places a Brightshop order"),
+    ("terms", "12 months", "as for Brightshop"),
+    ("criteria", "| dates |", "| dates of Brightshop |"),
+])
+def test_a_hidden_name_that_goes_out_fails_the_draft(tmp_path, section, old, new):
+    root, path = build(tmp_path)
+    rows(path, "confidential", HIDDEN)
+    replace(path, old, new)
+    failed = problems(root, path)["rfp.confidential"]
+    assert any(f"'{section}'" in message and "brightshop" in message.lower() for message in failed), failed
+
+
+def test_a_hidden_name_split_over_two_lines_is_found(tmp_path):
+    root, path = build(tmp_path)
+    rows(path, "confidential", ["| Bright Shop | name | replace | the shop |"])
+    replace(path, "the shop takes orders", "the Bright\nShop takes orders")
+    assert any("'background'" in m for m in problems(root, path)["rfp.confidential"])
+
+
+def test_a_hidden_amount_that_goes_out_fails_the_draft(tmp_path):
+    root, path = build(tmp_path)
+    rows(path, "confidential", ["| 90 000 PLN | amount | replace | the budget |"])
+    replace(path, "12 months", "12 months, within 90 000 PLN")
+    assert any("'terms'" in m for m in problems(root, path)["rfp.confidential"])
+
+
+def test_a_hidden_name_in_what_never_goes_out_passes(tmp_path):
+    root, path = build(tmp_path)
+    rows(path, "confidential", HIDDEN)
+    rows(path, "our-side", SIDES[1:] + ["| build | our side | the Brightshop team does it |"])
+    rows(path, "criteria", CRITERIA[:2] + ["| CRIT-003 | ask Brightshop | 40 | no |"])
+    replace(path, "- Out: payments", "- Out: payments <!-- Brightshop -->")
+    assert problems(root, path) == {}
+
+
+def test_an_approved_round_with_a_hidden_name_gets_a_remark(tmp_path):
+    root, path = build(tmp_path)
+    rows(path, "confidential", HIDDEN)
+    replace(path, "- Out: payments", "- Out: payments of Brightshop")
+    set_approved(path)
+    assert problems(root, path) == {}
+    assert {r.check_id for r in remarks(root, path)} == {"rfp.confidential"}
+
+
 def test_frozen_fails_when_an_approved_round_is_edited(tmp_path):
     root, path = build(tmp_path)
     set_approved(path)

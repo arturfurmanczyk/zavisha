@@ -64,6 +64,15 @@ def test_a_failing_check_stops_the_approval(tmp_path, section, table, check_id):
     assert path.read_bytes() == before
 
 
+def test_a_hidden_name_in_the_text_stops_the_approval(tmp_path):
+    root, path = build(tmp_path)
+    rows(path, "confidential", ["| Brightshop | name | replace | the shop |"])
+    replace(path, "- Out: payments", "- Out: payments of Brightshop")
+    before = path.read_bytes()
+    assert "rfp.confidential" in {r.check_id for r in refused(do_approve(root, path))}
+    assert path.read_bytes() == before
+
+
 def test_a_remark_does_not_stop_the_approval(tmp_path):
     root, path = build(tmp_path)
     rows(path, "parts", ["| PART-001 | Ordering | Screens | one-off | first | REQ-001, REQ-002, NFR-001, NFR-002 |"]

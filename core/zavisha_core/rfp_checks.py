@@ -16,7 +16,7 @@ from .estimate_digest import check_frozen, is_frozen
 from .estimate_paths import round_files
 from .estimate_spec import KINDS, Estimate, load_estimate
 from .legal_brief import DECISIONS, Term, _replacement_problem, candidates
-from .outgoing_check import project_secrets, search
+from .outgoing_check import _NO_NAMES, Secrets, project_secrets, search
 from .results import CheckResult, CheckStatus
 from .rfp_new import NO_REQUIREMENTS, approved_requirements, requirement_mark
 from .rfp_offers import known_prices
@@ -41,6 +41,9 @@ _OUTSIDE = ("our side", "not needed")
 _MANY_PARTS = 15
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_PIECE_RE = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*+]|\d+[.)])\s)")   # a paragraph or a list item ends
+_HIDDEN_KINDS = ("name", "undecided", "amount", "amount-alone")      # what the export refuses of a name
 
 
 def _rows(check_id: str, messages: list[str], passed: str, path: Path) -> list[CheckResult]:
@@ -220,30 +223,52 @@ def _check_mapping(request: Request, root: Path) -> list[CheckResult]:
 
 # --- names --------------------------------------------------------------------------------------------
 
-def outgoing_texts(request: Request) -> list[str]:
-    """The words of a request that a firm may read, one piece each. Ids and the reasons of our side are not among
+def _outgoing(request: Request) -> list[tuple[str, str]]:
+    """(section, text) of the words of a request that a firm may read. Ids and the reasons of our side are not among
     them, and neither is a criterion not shown to firms."""
-    texts = [request.context.get("Subject", "")]
+    found = [("context", request.context.get("Subject", ""))]
     for section in ("background", "scope"):
-        texts += [line for line in request.art.sections.get(section, "").splitlines()
-                  if not line.lstrip().startswith("#")]
+        body = _COMMENT_RE.sub(" ", request.art.sections.get(section, ""))
+        body = "\n".join("" if line.lstrip().startswith("#") else line for line in body.splitlines())
+        # a paragraph is one text, so that a name wrapped over two lines is one name, as in the finished file
+        found += [(section, piece) for piece in _PIECE_RE.split(body)]
     for part in request.parts:
-        texts += [part.name, part.includes]
+        found += [("parts", part.name), ("parts", part.includes)]
     for requirement in request.requirements:
-        texts += [requirement.text, requirement.measure]
+        found += [("requirements", requirement.text), ("requirements", requirement.measure)]
     for term in request.terms:
-        texts += [term.question, term.condition]
-    texts += [c.name for c in request.criteria if c.shown]
-    texts += [t.replace_with for t in request.names if t.decision.strip() == "replace"]  # they reach the reader too
-    return [text for text in texts if text.strip()]
+        found += [("terms", term.question), ("terms", term.condition)]
+    found += [("criteria", c.name) for c in request.criteria if c.shown]
+    return [(section, text) for section, text in found if text.strip()]
+
+
+def outgoing_texts(request: Request) -> list[str]:
+    """The words a firm may read, one piece each, and the descriptions that stand in for hidden names."""
+    replacements = [t.replace_with for t in request.names if t.decision.strip() == "replace"]
+    return [text for _, text in _outgoing(request)] + [text for text in replacements if text.strip()]
 
 
 def undecided_names(request: Request, root: Path) -> list[Term]:
-    """Names in the outgoing text that are not in the confidential table. Amounts, and a single word that only opens
-    a sentence, are asked about when the file is made."""
+    """Names in the outgoing text that are not in the confidential table. Currencies are no names. Amounts, and a
+    single word that only opens a sentence, are asked about when the file is made."""
     listed = {t.term.casefold() for t in request.names}
+    currencies = _NO_NAMES | {request.currency.casefold()}
     found = candidates(root, "\n".join(outgoing_texts(request)))
-    return [t for t in found if t.kind not in ("amount", "opener") and t.term.casefold() not in listed]
+    return [t for t in found if t.kind not in ("amount", "opener") and t.term.casefold() not in listed
+            and not all(word in currencies for word in t.term.casefold().split())]
+
+
+def _hidden_in_text(request: Request) -> list[str]:
+    """Where a name or an amount that must not go out still stands, found with the search of the export."""
+    secrets = Secrets(frozenset(), frozenset(), tuple(request.names), undecided_names="ignore")
+    messages = []
+    for found in search(_outgoing(request), secrets):
+        if found.refused and found.kind in _HIDDEN_KINDS:
+            word = found.around.partition("«")[2].partition("»")[0]
+            what = f"'{word}'" if found.kind in ("name", "undecided") else "a hidden amount"
+            messages.append(f"{what} must not go out and stands in section '{found.place}'; reword it (requirements "
+                            "are changed where they are approved, then copied again)")
+    return list(dict.fromkeys(messages))
 
 
 def _check_confidential(request: Request, root: Path) -> list[CheckResult]:
@@ -258,6 +283,7 @@ def _check_confidential(request: Request, root: Path) -> list[CheckResult]:
                 messages.append(problem)
     messages += [f"'{t.term}' is not on the list, so it has no decision; record keep or replace"
                  for t in undecided_names(request, root)]
+    messages += _hidden_in_text(request)
     rows = _rows(CONFIDENTIAL_ID, messages, "no name waits for a decision", request.path)
     if messages and is_frozen(request.art):  # an approved round cannot be edited; the export still searches
         return [_remark(CONFIDENTIAL_ID, message, request.path) for message in messages]
