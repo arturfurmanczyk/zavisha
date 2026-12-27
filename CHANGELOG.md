@@ -2,6 +2,31 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [Unreleased]
+
+The request for proposal with a comparison of offers, and the offer of a software house to its client. No version number changes yet. The skills `rfp`, `compare-offers` and `offer` are written and not evaluated yet.
+
+### Added
+
+- `/estimate:rfp` makes a request for proposal from the approved requirements, `knowledge/rfps/<slug>/rfp-rN.md`, and after approval a Word request and an Excel form for the firms, without own hours, rates and internal ids.
+- `/estimate:compare-offers` reads the files of firms from `raw/offers/`, keeps them in a folder git ignores, shows every gap, writes questions for each firm and compares the offers in Excel with points that people give. It names no winner.
+- `/estimate:offer` makes the Word offer to a client from an approved estimate, at a fixed price or for hours worked, with the owner's rates, reserve and terms, an optional letterhead, a private workbook with the margin and versions after the client's answer.
+- A check of every finished file that goes out: it refuses internal data or asks about it.
+- The scripts `rfp.py`, `offer_import.py` and `offer.py`, the checks `rfp.*` and `offer.*` in the gate and in approval, and the ids `PART-`, `TQ-` and `CRIT-`.
+
+### Changed
+
+- `/analyst:source-import` refuses `raw/offers/`, because `sources/` is in git.
+- A rate set named by an approved or sent offer can no longer be changed.
+- An estimate can no longer be named `rfp` or `offer`.
+
+### Known limits
+
+- The search for internal data in a finished file cannot find everything; read each file before sending.
+- A letterhead with a link in its text, an attached template or SharePoint data is refused.
+- Scans are not read.
+- The private files of offers and the offers of firms are not in git and need their own backup. When the private file of one offer is lost, no other offer can be exported until it is restored.
+
 ## [1.28.1]
 
 Fixes of problems met while using the plugins: the language of the judge, unclear gate and judge messages, template dates and openspec files as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.28.1, `diagram` to 0.9.15, `prototype` to 0.4.7, `estimate` to 0.3.1 and `legal` to 0.1.5, because they vendor the changed core. No skill text changed and no skill was evaluated again. The language of the judge was tried once with the real Claude judge on a made-up Polish document.

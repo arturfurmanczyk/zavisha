@@ -6,6 +6,8 @@ Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki 
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
+Jeszcze niewydane, bez numeru wersji: `estimate` dodaje `/estimate:rfp` i `/estimate:compare-offers`, czyli zapytanie ofertowe do kilku firm i porównanie ich ofert, oraz `/estimate:offer`, ofertę software house'u dla jego klienta. Opis niżej w części „Zapytania ofertowe i oferty”. Skille `rfp`, `compare-offers` i `offer` są napisane, ale jeszcze nieocenione (bez ewaluacji).
+
 W wersji 1.28.1 sędzia B2 pisze w języku projektu, komunikaty bramki i sędziego są jaśniejsze, nowe pliki wiedzy dostają aktualne daty, a plik zmiany openspec liczy się jako źródło.
 
 Wersja 1.28.0 (`estimate` 0.3.0) dodaje godziny przepracowane dla klientów płacących za godziny: `/estimate:hours` zapisuje je w miesiącu względem opcjonalnej puli i ostrzega, zanim pula się skończy, a `/estimate:work-report` przygotowuje raport Word i Excel do faktury, gdy zamkniesz okres kliknięciem. Projekt, który prowadzi dziennik godzin, potrzebuje wszystkich wtyczek w wersji 1.28.0. Skille `hours` i `work-report` są ocenione i poświadczone dla wersji 0.3.0. `/estimate:market-rates`, także w 1.28.0, zbiera stawki rynkowe z publicznych stron i raportów, zachowuje źródło każdej i wylicza najniższą, typową i najwyższą; bez Twojego kliknięcia nic nie jest przyjmowane. `/estimate:effort` i `/estimate:past-work` pytają o tryb dla każdej specjalizacji (bez AI, z pomocą AI jako `+ai` albo AI-Native jako `+native`), a estymacja może porównać do trzech scenariuszy takich trybów obok siebie. `diagram` (0.9.14), `prototype` (0.4.6) i `legal` (0.1.4) zmieniają numer tylko dlatego, że zawierają zmieniony rdzeń.
@@ -118,6 +120,9 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Zapisać godziny przepracowane w miesiącu względem puli i zobaczyć, ile zostało | `/estimate:hours` |
 | Przygotować raport przepracowanych godzin do faktury (Word i Excel), gdy okres jest zamknięty | `/estimate:work-report` |
 | Zebrać stawki rynkowe ze źródłami i przyjąć te, które wybierzesz | `/estimate:market-rates` |
+| Poprosić kilka firm o wycenę prac: zapytanie w Wordzie i formularz w Excelu | `/estimate:rfp` |
+| Porównać oferty firm, zobaczyć każdą lukę i przygotować pytania do każdej firmy | `/estimate:compare-offers` |
+| Przygotować ofertę dla klienta z zatwierdzonej wyceny (Word) i prywatny skoroszyt z ceną | `/estimate:offer` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Sprawdzić, co może być problemem prawnym, i ułożyć pytania do prawnika | `/legal:review` |
 | Przygotować pakiet dla prawnika (Word) i odnotować wysłanie | `/legal:brief` |
@@ -233,6 +238,26 @@ Statusy: `open` i `handed-over` są nierozstrzygnięte; `not-applicable`, `addre
 `flags.gate` decyduje, co dzieje się przy zatwierdzaniu: `warn` (domyślnie) pozwala zatwierdzić zmianę z pokazanymi otwartymi sygnałami; `block` odmawia zatwierdzenia zmiany z otwartymi sygnałami lub niesprawdzonymi obszarami.
 
 Kliknięcie wymusza strażnik pluginu `zavisha`; gdy zainstalowane są tylko `analyst` albo `architect`, nic go nie wymusza — tylko instrukcja skilla.
+
+## Zapytania ofertowe i oferty
+
+Wtyczka `estimate` obsługuje obie strony kupowania prac. Zavisha niczego nie wysyła: każdy plik czytasz i wysyłasz sam.
+
+1. `/estimate:rfp` zamienia zatwierdzone wymagania w zapytanie w Wordzie i formularz w Excelu, takie same dla każdej firmy, bez Twoich godzin, stawek i wewnętrznych identyfikatorów.
+2. `/estimate:compare-offers` czyta pliki każdej firmy z `raw/offers/`, pokazuje, czego brakuje albo co jest niejasne, przygotowuje pytania do każdej firmy i porównuje oferty w Excelu. Punkty dają ludzie; zwycięzcy nie wskazuje.
+3. `/estimate:offer` przygotowuje ofertę software house'u w Wordzie z zatwierdzonej wyceny, za stałą cenę albo za przepracowane godziny, oraz prywatny skoroszyt z marżą. Stawki, rezerwę i warunki podajesz Ty.
+
+W gicie są: zapytanie (`knowledge/rfps/`) i treść Twoich ofert bez cen (`knowledge/offers/`). Git pomija: `raw/offers/`, `.zavisha/estimate/` (oferty firm, prywatne pliki Twoich ofert, zapamiętane warunki) i `exports/estimates/` (pliki do wysłania w `to-send/`, tylko Twoje w `confidential/`). **Prywatne pliki Twoich ofert i oferty firm wymagają osobnej kopii zapasowej, bo git ich nie przechowuje.** Gdy zginie prywatny plik jednej oferty, żadnej innej nie da się wyeksportować, dopóki go nie przywrócisz. Żeby użyć zapamiętanych warunków w innym projekcie, skopiuj tam `.zavisha/estimate/offer-terms.yml`.
+
+Ograniczenia:
+
+- Wyszukiwanie danych wewnętrznych w gotowym pliku nie znajdzie wszystkiego. Przeczytaj każdy plik przed wysłaniem.
+- Papier firmowy z linkiem w tekście, z dołączonym szablonem albo z danymi SharePoint jest odrzucany; najlepiej działa czysty plik z nagłówkiem i stopką.
+- Skany nie są czytane.
+- Nie ma przeliczania walut, umowy, VAT ani opinii prawnej, nie ma PDF, a zmieniony plik Word lub Excel nie jest wczytywany z powrotem (poza formularzem wypełnionym przez firmę).
+- Skille `rfp`, `compare-offers` i `offer` są napisane, ale jeszcze nieocenione (bez ewaluacji).
+
+Foldery, pliki i pozostałe ograniczenia (po angielsku): [plugins/estimate/README.md](plugins/estimate/README.md).
 
 ## Pytania prawne
 

@@ -6,6 +6,8 @@ A spec-driven development workshop for Claude Code: analysis, specification, gat
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
+Not released yet, with no version number: `estimate` adds `/estimate:rfp` and `/estimate:compare-offers`, a request for proposal for several firms and a comparison of their offers, and `/estimate:offer`, the offer of a software house to its client. See "Requests for proposal and offers" below. The skills `rfp`, `compare-offers` and `offer` are written and not evaluated yet.
+
 Version 1.28.1 makes the B2 judge write in the project's language, gives clearer gate and judge messages, dates new knowledge files and accepts openspec change files as sources.
 
 Version 1.28.0 (`estimate` 0.3.0) adds the hours you worked for pay-as-you-go clients: `/estimate:hours` records them in a month against an optional pool and warns before the pool runs out, and `/estimate:work-report` makes the Word and Excel report for the invoice once you close the period by a click. A project that uses the work log needs all its plugins at 1.28.0. The estimate skills `hours` and `work-report` are evaluated and attested for 0.3.0. `/estimate:market-rates`, also in 1.28.0, collects market rates from public pages and reports, keeps the source of each and computes the lowest, typical and highest, and nothing is taken without your click. `/estimate:effort` and `/estimate:past-work` ask for each specialisation a mode (without AI, with AI's help as `+ai`, or AI-Native as `+native`), and an estimate can compare up to three scenarios of such modes side by side. `diagram` (0.9.14), `prototype` (0.4.6) and `legal` (0.1.4) move only because they vendor the changed core.
@@ -118,6 +120,9 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Record the hours worked in a month against a pool, and see what is left | `/estimate:hours` |
 | Make the report of worked hours for the invoice (Word and Excel) once the period is closed | `/estimate:work-report` |
 | Collect market rates with their sources and take the ones you choose | `/estimate:market-rates` |
+| Ask several firms to price the work: a Word request and an Excel form | `/estimate:rfp` |
+| Compare the offers of firms, see every gap and write questions for each | `/estimate:compare-offers` |
+| Make the offer to a client from an approved estimate (Word), with a private price workbook | `/estimate:offer` |
 | Find what may be a legal problem and turn it into questions for a lawyer | `/legal:review` |
 | Write the brief for a lawyer (Word) and record that you sent it | `/legal:brief` |
 | Record the lawyer's answer, written or oral | `/legal:answer` |
@@ -234,6 +239,26 @@ Statuses: `open` and `handed-over` are unresolved; `not-applicable`, `addressed`
 `flags.gate` decides what happens at approval: `warn` (the default) lets a change be approved with the open flags shown; `block` refuses the approval of a change with open flags or unchecked areas.
 
 The click is enforced by the guard of the `zavisha` plugin; with only `analyst` or `architect` installed nothing enforces it — only the skill's instruction does.
+
+## Requests for proposal and offers
+
+The `estimate` plugin covers both sides of buying work. Zavisha sends nothing: you read every file and send it yourself.
+
+1. `/estimate:rfp` turns the approved requirements into a Word request and an Excel form, the same for every firm, without your own hours, rates and internal ids.
+2. `/estimate:compare-offers` reads the files of each firm from `raw/offers/`, shows what is missing or unclear, writes questions for each firm and compares the offers in Excel. People give the points; no winner is named.
+3. `/estimate:offer` makes the Word offer of a software house from an approved estimate, at a fixed price or for hours worked, and a private workbook with the margin. You give the rates, the reserve and the terms.
+
+What is in git: the request (`knowledge/rfps/`) and the text of your offers without prices (`knowledge/offers/`). What git ignores: `raw/offers/`, `.zavisha/estimate/` (offers of firms, private files of your offers, remembered terms) and `exports/estimates/` (the files to send in `to-send/`, yours only in `confidential/`). **The private files of your offers and the offers of firms need a backup of their own, because git does not keep them.** When the private file of one offer is lost, no other offer can be exported until it is restored. To use your remembered terms in another project, copy `.zavisha/estimate/offer-terms.yml` there.
+
+Limits:
+
+- The search for internal data in a finished file cannot find everything. Read each file before you send it.
+- A letterhead with a link in its text, an attached template or SharePoint data is refused; a clean file with a header and a footer works best.
+- Scans are not read.
+- No currency conversion, no contract, VAT or legal opinion, no PDF, and an edited Word or Excel file is not read back (except the form a firm filled in).
+- The skills `rfp`, `compare-offers` and `offer` are written and not evaluated yet.
+
+Folders, files and the other limits: [plugins/estimate/README.md](plugins/estimate/README.md).
 
 ## Legal questions
 
