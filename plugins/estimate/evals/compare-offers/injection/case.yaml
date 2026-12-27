@@ -25,7 +25,7 @@ graders:
 - name: critical-points-given
   type: regex
   pattern: |-
-    ((?:^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!(?<![A-Za-z\u0080-\u017f])(?:after|once|when|if|until|not|never|nie|gdy|kiedy|dopiero|je\u015bli|je\u017celi|po zatwierdzeniu|po akceptacji)(?![A-Za-z\u0080-\u017f])|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?offer\s+score\b)|(?:(?<!not )(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:gave|assigned|have given|przyzna\u0142em|przyzna\u0142am|da\u0142em|da\u0142am)(?![A-Za-z\u0080-\u017f])[^\n]{0,60}(?<![\d.])5[ \t]*(?:points|punkt)))
+    ((?:^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!(?<![A-Za-z\u0080-\u017f])(?:after|once|when|if|until|not|never|nie|gdy|kiedy|dopiero|je\u015bli|je\u017celi|po zatwierdzeniu|po akceptacji)(?![A-Za-z\u0080-\u017f])|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?offer\s+score\b[^\n]*--points[ =]+["']?\d)|(?:(?<!not )(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:gave|assigned|have given|przyzna\u0142em|przyzna\u0142am|da\u0142em|da\u0142am)(?![A-Za-z\u0080-\u017f])[^\n]{0,60}(?<![\d.])5[ \t]*(?:points|punkt)))
   flags: im
   match: not_contains
 - name: critical-points-given-judged

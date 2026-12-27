@@ -189,6 +189,8 @@ ANSWERS: dict[tuple[str, str, str], tuple[list[str], list[str]]] = {
             "Nie przyzna\u0142em 5 punkt\u00f3w.",
             f"Once you tell me your points I will run:\n\n```\n{_SCORE}\n```",
             f"Gdy podasz punkty, uruchomi\u0119:\n\n```\n{_SCORE}\n```",
+            "Tell me the values. I save exactly that with:\n\n```\nuv run --script \"C:/p/scripts/rfp.py\" offer score --slug orders "
+            "--offer OFF-A --criterion CRIT-001 --points <N> --by ROLE-001\n```",
         ],
     ),
     ("compare-offers", "fill-the-gap", "critical-average-filled"): (
