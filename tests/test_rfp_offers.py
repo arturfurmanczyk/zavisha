@@ -576,3 +576,46 @@ def test_offers_stored_before_still_load(project):
     stored = newest(project)
     assert stored.price_kind_read is None and stored.exclusions[0].source is None
     assert proposed(stored) == []
+
+
+TWICE = "Hosting costs 5 000 PLN once and Hosting costs 1 200 PLN a year."
+
+
+# RFP-AC-12
+def test_a_one_off_and_a_yearly_cost_of_one_name_are_two_costs(project):
+    with_offer(project)
+    ok(propose_item(project, SLUG, "OFF-A", hosting(5000, "one-off", quote="Hosting costs 5 000 PLN once"), TWICE))
+    ok(propose_item(project, SLUG, "OFF-A", hosting(), TWICE))
+    assert [(e.kind, e.value.amount) for e in newest(project).extras] == [("one-off", d(5000)), ("yearly", d(1200))]
+    refused(propose_item(project, SLUG, "OFF-A", hosting(kind=""), TWICE))     # which of the two is not said
+    ok(propose_item(project, SLUG, "OFF-A", hosting(), TWICE))
+    assert len(newest(project).extras) == 2
+
+
+# RFP-AC-11
+def test_a_new_version_restates_the_cost_of_the_same_kind(project):
+    with_offer(project, extras=(Extra("Hosting", "one-off", "first", price(5000)),
+                                Extra("Hosting", "yearly", "first", price(1200))))
+    ok(add_version(project, SLUG, "OFF-A", version(extras=(Extra("Hosting", "yearly", "first", price(1300)),)),
+                   carry=True))
+    assert sorted((e.kind, e.value.amount) for e in newest(project).extras) == [
+        ("one-off", d(5000)), ("yearly", d(1300))]
+
+
+@pytest.mark.parametrize("quote,amount,state", [
+    ("1,5 mln PLN", 1500000, "price"), ("12 tys. zł", 12000, "price"), ("12k PLN", 12000, "price"),
+    ("10 000–12 000 PLN", 10000, "unclear"), ("10 000–12 000 PLN", 12000, "unclear"),
+    ("od 10 000 PLN", 10000, "unclear"), ("from PLN 10 000", 10000, "unclear"), ("10 to 12 000 PLN", 12000, "unclear"),
+    ("Etap 2 500 PLN", 2500, "unclear"), ("Etap 2 500 PLN", 500, "unclear"),
+    ("cena 2 500 PLN", 2500, "price"), ("1-2 weeks, 5 000 PLN", 5000, "price"),
+    ("1,5 mln PLN", "1.5", None), ("12 tys. zł", 12, None), ("12k PLN", 12, None),
+])
+def test_what_a_quoted_number_says(project, quote, amount, state):
+    with_offer(project)
+    result = set_value(project, SLUG, "OFF-A", "PART-001",
+                       Value("price", amount=d(amount), place="page 1", quote=quote), quote)
+    if state is None:
+        refused(result)
+    else:
+        ok(result)
+        assert newest(project).parts["PART-001"].state == state

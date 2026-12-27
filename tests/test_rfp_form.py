@@ -148,6 +148,13 @@ def test_a_sum_typed_over_and_your_own_total(made):
     assert version.firm_totals == {"first": Decimal(99), "own": Decimal(1000)}
 
 
+def test_a_sum_typed_over_with_its_currency(made):
+    book = open_form(made[1])
+    prices = book["Prices"]
+    prices[f"H{label_row(prices, 'One-off, first release', 'B')}"] = "12 500 zł"
+    assert read(made, book).firm_totals == {"first": Decimal(12500)}
+
+
 def test_the_sums_are_live_formulas(made):
     prices = open_form(made[1])["Prices"]
     for label in ("One-off, first release", "One-off, later", "One-off, whole scope", "Yearly", "Total for 3 years"):
