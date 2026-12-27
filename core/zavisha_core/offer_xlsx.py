@@ -281,7 +281,7 @@ def _stage_table(ws, offer: Offer, private: PrivateOffer, price: OfferPrice, hou
             cell = ws[f"{column}{row}"]
             cell.value = f'=IF(ISNUMBER({flag}), SUM({column}{first}:{column}{last}), "{no_data}")'
             cell.number_format = _MONEY_FORMAT
-    _layout(ws, (20, 34, 12, 14, 16, 16, 16, 18, 14, 18, 18), f"A{_FIRST_PRICE_ROW}")
+    _layout(ws, (20, 34, 14, 17, 16, 19, 16, 18, 14, 18, 18), f"A{_FIRST_PRICE_ROW}")
     _hide(ws, "U", "V", "W", "X", "Y", "Z", "AA")
 
 
