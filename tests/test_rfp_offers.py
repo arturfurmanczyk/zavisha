@@ -563,7 +563,8 @@ def test_new_readings_are_known_prices(project):
     ok(propose_item(project, SLUG, "OFF-A",
                     excluded("travel is extra", "", quote="Travel is billed at 500 PLN a day"), DOC))
     ok(set_value(project, SLUG, "OFF-A", "valid-until", reading("2027-05-01", "valid until 1 May 2027"), DOC))
-    assert known_prices(project)[(SLUG, "OFF-A")] == {d(1200), d(500)}
+    # the two amounts, and hosting for the four running years; the day `1 May 2027` is no price
+    assert known_prices(project, exact=True)[(SLUG, "OFF-A")] == {d(1200), d(500), d(4800)}
 
 
 def test_offers_stored_before_still_load(project):
