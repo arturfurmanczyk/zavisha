@@ -7,6 +7,8 @@ amount or a party. Neither `docx` nor `openpyxl` is imported.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -14,15 +16,18 @@ from typing import Callable
 
 from .artifact import Artifact
 from .commercial_terms import topics
+from .config import project_language
 from .estimate_digest import check_frozen, content_digest, is_frozen
 from .estimate_leaks import check_no_rates
 from .estimate_market import load_market
 from .estimate_market_accept import holds_market
 from .estimate_paths import round_files, round_of
+from .estimate_people import display_name, split_code
 from .estimate_rates import load_rates
 from .estimate_spec import Estimate, load_estimate
 from .i18n import text
 from .offer_computed import _written, block_differs
+from .offer_docx import role_names
 from .offer_letterhead import letterhead_digest, letterhead_path
 from .offer_margin import margins, remarks
 from .offer_new import NOT_USED, ai_cell
@@ -65,10 +70,20 @@ def _one(check_id: str, status: CheckStatus, message: str, location: object) -> 
     return [CheckResult(check_id, status, message, str(location))]
 
 
-def text_digest(art: Artifact) -> str:
-    """The digest of what an offer says: without `pricing_seal` and without the keys that approval writes."""
-    meta = {key: value for key, value in art.meta.items() if key != "pricing_seal"}
-    return content_digest(replace(art, meta=meta))
+def text_digest(offer: Offer, root: Path) -> str:
+    """The digest of what an offer says: its file without `pricing_seal` and without the keys that approval writes,
+    the language, and the names that the Word file takes from the project's knowledge for roles and specialisations.
+    ValueError when the estimate cannot be used."""
+    est = source_estimate(offer)
+    if isinstance(est, CheckResult):
+        raise ValueError("the estimate of the offer cannot be used")
+    lang, roles = project_language(root), role_names(root)
+    names = {code: [display_name(code, root, lang), display_name(split_code(code)[0], root, lang)]
+             if code.startswith("SPEC-") else roles.get(code, "")
+             for code in sorted({_bare(row.role) for row in est.effort})}
+    meta = {key: value for key, value in offer.art.meta.items() if key != "pricing_seal"}
+    said = json.dumps([content_digest(replace(offer.art, meta=meta)), lang, names], sort_keys=True)
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()
 
 
 def letterhead_state(root: Path, offer: Offer, private: PrivateOffer) -> tuple[Path | None, str, str]:
@@ -92,7 +107,7 @@ def looked_current(root: Path, offer: Offer, private: PrivateOffer) -> bool:
     if looked is None:
         return False
     _, digest, problem = letterhead_state(root, offer, private)
-    return (not problem and looked.letterhead == digest and looked.text == text_digest(offer.art)
+    return (not problem and looked.letterhead == digest and looked.text == text_digest(offer, root)
             and looked.private == private_digest(private))
 
 
@@ -391,7 +406,7 @@ def _check_outgoing(offer: Offer, private: PrivateOffer, root: Path) -> list[Che
         return _one(OUTGOING_ID, CheckStatus.UNVERIFIED, "the finished file was not looked at yet: run look",
                     offer.path)
     changed = [what for what, old, new in (
-        ("the text", looked.text, text_digest(offer.art)),
+        ("the text or a name it shows", looked.text, text_digest(offer, root)),
         ("the prices, parties or settings", looked.private, private_digest(private)),
         ("the letterhead", looked.letterhead, digest)) if old != new]
     if changed:

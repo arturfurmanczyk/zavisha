@@ -242,7 +242,7 @@ def _look(root: Path, slug: str, confirm: str | None, run: Callable) -> list[Che
 
     asked = [f for f in found if not f.refused]
     code = places_code(asked, name) if asked else _NONE
-    new = replace(private, looked=Looked(text_digest(offer.art), private_digest(private),
+    new = replace(private, looked=Looked(text_digest(offer, ready.root), private_digest(private),
                                          ready.digest or NO_LETTERHEAD, code, dt.date.today()))
     if any(not path.is_file() or path.read_bytes() != held for path, held in ready.sources.items()):
         raise _stop(LOOK_ID, "a file changed while it was looked at; run it again", offer.path)

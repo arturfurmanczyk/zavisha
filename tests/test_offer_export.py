@@ -420,3 +420,23 @@ def test_an_approved_offer_with_a_changed_private_file_is_not_made(tmp_path):
     results = export_offer(root, "shop")
     assert FAILED in {r.status for r in results}, said(results)
     assert not exports(root)
+
+
+# the names of roles stand in the Word file, but not in the offer: a new name is a new file
+def test_a_renamed_role_asks_for_a_new_look(tmp_path):
+    root = scene(tmp_path)
+    all_passed(look(root, "shop"))
+    write(root / "knowledge" / "domain.md", DOMAIN.replace("shop owner", "shop keeper"))
+    assert state(root, "offer.outgoing") == {UNVERIFIED}
+    all_passed(look(root, "shop"))
+    assert state(root, "offer.outgoing") == {PASSED}
+
+
+def test_a_secret_in_a_name_changed_after_approval_is_refused(tmp_path):
+    root = scene(tmp_path)
+    all_passed(look(root, "shop"))
+    freeze(root)
+    write(root / "knowledge" / "domain.md", DOMAIN.replace("shop owner", "buyer at 83 PLN"))
+    results = export_offer(root, "shop")
+    assert FAILED in {r.status for r in results} and "code " not in said(results), said(results)
+    assert not exports(root)
