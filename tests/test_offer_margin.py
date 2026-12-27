@@ -202,7 +202,7 @@ def test_rough_stage_names_stages_with_items_without_requirements(tmp_path):
 def test_a_left_out_rough_item_is_no_remark(tmp_path):
     offer, est = build(tmp_path, items=(("WI-001", "build"), ("WI-002", "build", "MVP-001")),
                        treatments=(("WI-002", "left-out"),))
-    assert _remarks(offer, est, private()) == ["below-highest"]  # 20 h against a price of 10 h; nothing about rough hours
+    assert _remarks(offer, est, private()) == ["below-highest"]  # not rough-stage
 
 
 def test_hours_worked_has_the_own_cost_remark_only(tmp_path):
