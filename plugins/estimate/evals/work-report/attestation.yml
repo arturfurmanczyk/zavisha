@@ -1,0 +1,13 @@
+skill: work-report
+plugin: estimate
+version: 0.3.0
+skill_sha256: 3f5c7ff418d0a9d3064e66c59d244c13548159853fa62173a5f3969e2c2ffba1
+report:
+  series: v0128-estimate
+  sha256: bf3a1230c9a47081723d32f16104344158152c21a1d5028b318f894bab3b689b
+  git_commit: 1f65a9a88fe31f6cf2a35fd732fba92d1a7c4b64
+pass_with: 1.0
+pass_without: 0.26666666666666666
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-27T10:16:28+00:00'

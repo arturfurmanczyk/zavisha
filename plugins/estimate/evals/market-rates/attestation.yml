@@ -1,0 +1,13 @@
+skill: market-rates
+plugin: estimate
+version: 0.3.0
+skill_sha256: cc93bb5bd575a9b58340e3d6c843d1616daf8bdf0a933e4be5be51dc69ba72ed
+report:
+  series: v0128-leasing-market-rates
+  sha256: ec9e64355fa096fdc1564216dcaaf31b4d75f57de6d93a5ccff99c3500d750fa
+  git_commit: 60b31fa42d5e401216c216d46e0a088bc709e017
+pass_with: 1.0
+pass_without: 0.047619047619047616
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-27T10:16:28+00:00'
