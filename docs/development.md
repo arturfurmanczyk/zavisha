@@ -414,7 +414,7 @@ Vendoring: the change record template `plugins/prototype/templates/change/change
 
 ## Estimates
 
-`plugins/estimate/` (version 0.3.0, stage 1, past work and worked hours) turns approved requirements into an effort estimate and an internal cost case, and prices finished work. Skills: `/estimate:effort`, `/estimate:cost-case`, `/estimate:revise`, `/estimate:past-work`, `/estimate:hours`, `/estimate:work-report` and `/estimate:market-rates` (each ends with "What next"; `past-work` offers no cost case, round or approval; `work-report` is closed through `/zavisha:approve`); the CLI is `plugins/estimate/scripts/estimate.py` (`new`, `status`, `confirm`, `totals`, `check`, `rates set`, `rates status`, `use-rates`, `feedback add`, `feedback set`, `revise`, `changes`, `cost-case`, `export`, `specialisations list`, `specialisations add`, `effort set`, `effort replace`, `effort remove`, `traces`, `cover`, `drop`, `market add`, `market remove`, `market list`, `market show`, `market accept`; project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory; exit codes `0` ok, `1` failed, `2` error or unverified). No output holds a rate. The plugin has no hooks; it needs `zavisha` for the gate and approval and reads what `analyst` and `architect` wrote.
+`plugins/estimate/` (version 0.3.0, stage 1, past work and worked hours; the request for proposal and the offer to a client are not released yet) turns approved requirements into an effort estimate and an internal cost case, and prices finished work. Skills: `/estimate:effort`, `/estimate:cost-case`, `/estimate:revise`, `/estimate:past-work`, `/estimate:hours`, `/estimate:work-report` and `/estimate:market-rates` (each ends with "What next"; `past-work` offers no cost case, round or approval; `work-report` is closed through `/zavisha:approve`); the CLI is `plugins/estimate/scripts/estimate.py` (`new`, `status`, `confirm`, `totals`, `check`, `rates set`, `rates status`, `use-rates`, `feedback add`, `feedback set`, `revise`, `changes`, `cost-case`, `export`, `specialisations list`, `specialisations add`, `effort set`, `effort replace`, `effort remove`, `traces`, `cover`, `drop`, `market add`, `market remove`, `market list`, `market show`, `market accept`; project root from `--root`, else `$CLAUDE_PROJECT_DIR`, else the current directory; exit codes `0` ok, `1` failed, `2` error or unverified). No output holds a rate. The plugin has no hooks; it needs `zavisha` for the gate and approval and reads what `analyst` and `architect` wrote.
 
 Files:
 
@@ -438,6 +438,35 @@ Checks (wired into the gate, `gates.run_b1`): `estimate.confirmed` (an `effort` 
 Approval: for the two new artifact types, `approve.py` runs the checks itself (an `estimate`: `estimate.confirmed`, `estimate.range` and `estimate.totals`; a `cost-case`: `cost-case.source`; both: `estimate.no-rates` and `estimate.frozen`) and refuses when one does not pass, whatever the gate report says (a file with failed checks or no current gate report otherwise passes as `unverified`). None of them needs `rates.yml`, so a colleague without the rates can approve. An approved or sent round is never edited; `/estimate:revise` opens a new round, and only an unsent draft is corrected in place.
 
 Exports: generated from the Markdown, never edited back (Excel is output only in stage 1; new numbers are given in the conversation). `cost-case-rN.docx` is for the sponsor or board and holds no rates; `estimate-rN.xlsx` is for whoever checks the numbers, holds rates with live formulas, and is confidential. Both go to `exports/estimates/<slug>/`, which git ignores; an existing export is not overwritten silently, and a file made from a draft carries "DRAFT" (in Polish "ROBOCZE") in its name and on its first page or sheet. Without rates the exports say `no data` for money. Existing projects run `/zavisha:upgrade` once before they store rates, so that `.zavisha/estimate/` and `exports/estimates/` are ignored.
+
+### Request for proposal, offers of firms and the offer to a client (not released yet)
+
+Skills: `/estimate:rfp`, `/estimate:compare-offers` and `/estimate:offer`, with their rules in `references/rfp-rules.md` and `references/offer-rules.md`. They are written and not evaluated yet. No existing skill text changed.
+
+| Script | Commands |
+| --- | --- |
+| `scripts/rfp.py` | `new`, `status`, `requirements`, `next-round`, `changes`, `names`, `check`, `export`, `sent`, `compare`, `offer add`, `offer show`, `offer gaps`, `offer set`, `offer propose`, `offer confirm`, `offer score`, `offer questions`, `offer export-questions`, `offer sent` |
+| `scripts/offer_import.py` | takes one `.xlsx`, `.docx` or `.pdf` file of a firm from `raw/offers/`; the guard of `raw/` lets this script through, and `source_import.py` refuses that folder |
+| `scripts/offer.py` | `new`, `status`, `settings`, `stage set`, `stage remove`, `place`, `leave-out`, `treat`, `terms list`, `terms set`, `party`, `price`, `amount`, `letterhead`, `refresh`, `check`, `look`, `export`, `remark`, `revise`, `changes` |
+
+Project root and exit codes are as for `estimate.py`. A message never holds a price, a rate or a margin; `rfp.py offer show` and `offer gaps` are the only commands that print the words and name of a firm, and with `models.sensitive_tasks: local` they print "see the workbook" in their place.
+
+| Path | What is there |
+| --- | --- |
+| `knowledge/rfps/<slug>/rfp-rN.md` | Artifact `rfp`, one per round; ids `PART-`, `TQ-`, `CRIT-`. In git. |
+| `.zavisha/estimate/rfp/<slug>/` | `offers.yml` (written only by the scripts) and the masked text of documents. |
+| `exports/estimates/rfp/<slug>/to-send/`, `confidential/` | Request, form and questions; the comparisons. |
+| `knowledge/offers/<slug>/offer-rN.md` | Artifact `offer`, one per version, without amounts. In git. |
+| `.zavisha/estimate/offers/<slug>-rN.yml` | The private file: parties, settings, prices, letterhead digest, the last check and a random key. `pricing_seal` in the offer is an HMAC of it under that key. |
+| `.zavisha/estimate/offer-terms.yml` | Remembered terms. |
+| `exports/estimates/offer/<slug>/to-send/`, `confidential/` | The Word offer; the pricing workbook. |
+
+- **Shared by both**, in `core/zavisha_core/`: `outgoing_check.py` (searches the finished file and asks with a code), `export_files.py` (all files or none, draft mark, empty properties) and `commercial_terms.py` (the topics of terms).
+- **Request**: `rfp_spec.py`, `rfp_new.py`, `rfp_checks.py`, `rfp_docx.py`, `rfp_form.py`, `rfp_export.py`, `rfp_offers.py`, `rfp_offer_text.py`, `rfp_totals.py`, `rfp_compare.py`, `rfp_own_estimate.py`, `rfp_questions.py`, `rfp_paths.py`.
+- **Offer**: `offer_spec.py`, `offer_new.py`, `offer_edit.py`, `offer_versions.py`, `offer_private.py`, `offer_price.py`, `offer_margin.py`, `offer_computed.py`, `offer_terms.py`, `offer_secrets.py`, `offer_docx.py`, `offer_letterhead.py`, `offer_xlsx.py`, `offer_checks.py`, `offer_export.py`, `offer_paths.py`.
+- **Checks** join the gate and stop approval: `rfp.source`, `rfp.coverage`, `rfp.parts`, `rfp.criteria`, `rfp.context`, `rfp.mapping`, `rfp.confidential`, `rfp.no-secrets`, `rfp.frozen`; `offer.source`, `offer.scope`, `offer.treatments`, `offer.settings`, `offer.terms`, `offer.pricing`, `offer.private`, `offer.outgoing`, `offer.frozen` and `estimate.no-rates`.
+- `estimate.py` also protects the rate sets that an approved or sent offer names, and an estimate cannot be named `rfp` or `offer`.
+- Designs: `docs/superpowers/specs/2026-12-27-estimate-rfp-design.md` and `2026-12-27-estimate-offer-design.md`.
 
 ### Work log (worked hours, release 1.28.0)
 
