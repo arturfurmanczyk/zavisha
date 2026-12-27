@@ -17,10 +17,10 @@ from .estimate_paths import round_files
 from .estimate_spec import KINDS, Estimate, load_estimate
 from .knowledge_checks import table_rows
 from .legal_brief import _COMMON, DECISIONS, Term, _replacement_problem, candidates
+from .offer_secrets import client_secrets, firm_secrets, party_names
 from .outgoing_check import _NO_NAMES, Secrets, project_secrets, search
 from .results import CheckResult, CheckStatus
 from .rfp_new import NO_REQUIREMENTS, approved_requirements, requirement_mark
-from .rfp_offers import known_names, known_prices
 from .rfp_spec import PAYMENTS, RFP_TYPE, Request, load_request
 from .spec_engine import slugify
 
@@ -49,7 +49,7 @@ _OUTWARD = ("REQ", "NFR", "PART", "TQ")                             # as `rfp_ex
 # what the export refuses beyond names and amounts: kind of a finding -> what the user reads
 _EXPORT_KINDS = {"id": "an internal id", "path": "a path of the project or of a computer",
                  "leftover": "a placeholder or a comment that was left over", "personal-data": "personal data",
-                 "other-firm": "the name of a firm that sent an offer"}
+                 "other-firm": "the name of a firm that sent an offer, or a client of an own offer"}
 
 
 def _rows(check_id: str, messages: list[str], passed: str, path: Path) -> list[CheckResult]:
@@ -322,13 +322,15 @@ def _check_no_secrets(request: Request, root: Path) -> list[CheckResult]:
     if isinstance(secrets, CheckResult):
         return [unsearched(secrets.message)]
     remarks = []
-    prices = known_prices(root)
-    if isinstance(prices, CheckResult):
-        remarks.append(unsearched(prices.message))
-        prices = {}
+    for more in (client_secrets, firm_secrets):
+        found = more(root, secrets)
+        if isinstance(found, CheckResult):
+            remarks.append(unsearched(found.message))
+        else:
+            secrets = found
     if secrets.no_rates_file and _has_estimate(root):
         remarks.append(unsearched("there is no rates file, so known rates and what is computed from them are unknown"))
-    secrets = replace(secrets, refused_prices=frozenset().union(*prices.values()), undecided_names="ignore",
+    secrets = replace(secrets, undecided_names="ignore",
                       currencies=tuple({*secrets.currencies, request.currency} - {""}))
     frozen = is_frozen(request.art)
     found = []
@@ -347,14 +349,10 @@ def _check_no_secrets(request: Request, root: Path) -> list[CheckResult]:
 
 # --- what the export would refuse --------------------------------------------------------------------
 
-def _firm_names(root: Path) -> list[str]:
-    names = known_names(root)
-    return [] if isinstance(names, CheckResult) else sorted({n for n in names.values() if n.strip()})
-
-
-def _unnamed(rows: list[CheckResult], firms: list[str]) -> list[CheckResult]:
-    """`rows` without the name of any firm, or a word of it: a message never says who sent an offer."""
-    words = {w for name in firms for w in (name, *name.split()) if len(w) > 1 and w.casefold() not in _COMMON}
+def _unnamed(rows: list[CheckResult], root: Path) -> list[CheckResult]:
+    """`rows` without the name of any firm that sent an offer or client of an own offer, or a word of it."""
+    names, others = party_names(root)
+    words = others | {w for name in names for w in (name, *name.split()) if len(w) > 1 and w.casefold() not in _COMMON}
     if not words:
         return rows
     pattern = re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True)))})(?!\w)",
@@ -376,14 +374,15 @@ def _check_export(request: Request, root: Path, reported: list[CheckResult]) -> 
     secrets = project_secrets(root)
     if isinstance(secrets, CheckResult):  # no rate can be searched for (a remark above); everything else still can
         secrets = Secrets(frozenset(), frozenset(), (), root=root)
-    prices, names = known_prices(root), known_names(root)
     messages: list[str] = []
-    if isinstance(prices, CheckResult) or isinstance(names, CheckResult):
+    found = client_secrets(root, secrets, [t.term for t in request.names if t.decision == "keep"])
+    secrets = secrets if isinstance(found, CheckResult) else found  # a remark above: a colleague may lack these files
+    found = firm_secrets(root, secrets)
+    if isinstance(found, CheckResult):
         messages.append("the offers cannot be read, so what they forbid cannot be searched for")
-        prices, names = {}, {}
+    else:
+        secrets = found
     secrets = replace(secrets, names=tuple(request.names), allowed_ids=_OUTWARD,
-                      refused_words=tuple(sorted(set(names.values()))),
-                      refused_prices=frozenset().union(*prices.values()),
                       currencies=tuple(sorted({*secrets.currencies, request.currency} - {""})))
     said = " ".join(row.message for row in reported if row.status is not CheckStatus.PASSED).casefold()
     stopped = any(row.status is CheckStatus.FAILED and row.check_id in (CONFIDENTIAL_ID, NO_SECRETS_ID)
@@ -428,4 +427,4 @@ def check_request(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     refused = _check_export(request, root, names)
     if refused:  # "nothing found" would contradict what was found
         names = [r for r in names if not (r.check_id == NO_SECRETS_ID and r.status is CheckStatus.PASSED)]
-    return results + _unnamed(names + refused, _firm_names(root))
+    return results + _unnamed(names + refused, root)

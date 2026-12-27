@@ -972,8 +972,8 @@ def _prices(version: Version) -> set[Decimal]:
     found |= set(version.firm_totals.values())
     texts = [t for v in values for t in (v.words, v.quote)] + [e.text for e in version.exclusions]
     for text in texts:
-        for readings in _readings(_NO_PRICE_RE.sub(" ", text)):
-            found |= readings
+        said = _NO_PRICE_RE.sub(" ", text)
+        found = found.union(*_readings(said), *(readings for readings, _ in _meanings(said)))
     return found - {Decimal(0)}
 
 

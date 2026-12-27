@@ -71,7 +71,7 @@ The exported files are generated from the Markdown and are never edited back; ne
 
 **The offers need a backup of their own, because git does not keep them.** Copy outside the project:
 
-- `.zavisha/estimate/offers/`, the private files of your offers with their letterheads. Without the private file an offer keeps only its text in git, and no new version of it is made. When the private file of one offer is lost, no other offer can be exported until it is restored, because its prices and parties cannot be searched for.
+- `.zavisha/estimate/offers/`, the private files of your offers with their letterheads. Without the private file an offer keeps only its text in git, and no new version of it is made. When the private file of one offer is lost, no other offer, request or file with questions can be exported until it is restored, because its prices and parties cannot be searched for.
 - `.zavisha/estimate/offer-terms.yml`.
 - `raw/offers/` and `.zavisha/estimate/rfp/`, the offers of firms with what was read from them and the points.
 

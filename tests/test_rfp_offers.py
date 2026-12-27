@@ -620,3 +620,9 @@ def test_what_a_quoted_number_says(project, quote, amount, state):
     else:
         ok(result)
         assert newest(project).parts["PART-001"].state == state
+
+
+# RFP-AC-5
+def test_a_price_written_with_a_word_for_thousand_is_known(project):
+    with_offer(project, terms={"TQ-001": Value("yes", words="support from 12 tys. PLN")})
+    assert {d(12), d(12000)} <= known_prices(project, exact=True)[(SLUG, "OFF-A")]

@@ -2,8 +2,9 @@
 
 The file holds the request and that firm's own words, and nothing of another firm, of points or of the own estimate. The
 finished file is searched before it is written: names and letters of other firms are refused, and so are their prices,
-unless the same number stands in this firm's own offer. A question that only hints at another offer passes the program;
-the skill forbids it. No question, name or price goes into a message. `docx` is imported only inside the functions.
+unless the same number stands in this firm's own offer, and the clients and prices of our own offers. A question that
+only hints at another offer passes the program; the skill forbids it. No question, name or price goes into a message.
+`docx` is imported only inside the functions.
 """
 from __future__ import annotations
 
@@ -18,11 +19,12 @@ from .estimate_export import _DEFAULT_DRAFT_PREFIX, _DRAFT_PREFIX
 from .export_files import NewFile, clear_word_properties, mark_draft_word, write_files
 from .i18n import text
 from .legal_brief import Term
-from .outgoing_check import Secrets, file_texts, project_secrets, search, verdict
+from .offer_secrets import outgoing_secrets
+from .outgoing_check import Secrets, file_texts, search, verdict
 from .results import CheckResult, CheckStatus
 from .rfp_compare import approved_request
-from .rfp_offers import (OFFERS_REL, Offer, Offers, Question, Value, Version, known_names, known_prices, load_offers,
-                         proposed, save_offers)
+from .rfp_offers import (OFFERS_REL, Offer, Offers, Question, Value, Version, known_names, load_offers, proposed,
+                         save_offers)
 from .rfp_spec import Request
 from .rfp_totals import gaps, settled
 
@@ -240,30 +242,23 @@ def _kept(request: Request, version: Version, lang: str, others: list[str]) -> l
 
 
 def _secrets(root: Path, slug: str, offer: Offer, request: Request, lang: str) -> Secrets | CheckResult:
-    secrets = project_secrets(root)
-    if isinstance(secrets, CheckResult):
-        return secrets
-    prices = known_prices(root)
-    if isinstance(prices, CheckResult):
-        return prices
     names = known_names(root)
     if isinstance(names, CheckResult):
         return names
-    mine = offer.name.casefold()
-    own = frozenset().union(*(prices[k] for k, name in names.items() if name.casefold() == mine))
-    other = frozenset().union(*(prices[k] for k, name in names.items() if name.casefold() != mine))
-    others = [name for name in names.values() if name.casefold() != mine]
+    secrets = outgoing_secrets(root, [t.term for t in request.names if t.decision == "keep"], offer.name)
+    if isinstance(secrets, CheckResult):
+        return secrets
+    others = [name for name in names.values() if name.casefold() != offer.name.casefold()]
     letters = sorted({ident for _slug, ident in names})
     return replace(
         secrets, names=(*request.names, Term(offer.name, "name", "keep", ""),
                         *_kept(request, offer.versions[-1], lang, others)),
-        refused_words=(*dict.fromkeys(others), *letters), refused_prices=other - own,
-        allowed_amounts=secrets.allowed_amounts | (own - secrets.amounts), allowed_ids=_ALLOWED_IDS)
+        refused_words=(*secrets.refused_words, *letters), allowed_ids=_ALLOWED_IDS)
 
 
-def _check(secrets: Secrets, name: str, confirm: str | None) -> Callable[[Path], list[CheckResult]]:
+def _check(secrets: Secrets, name: str, confirm: str | None, owner: str) -> Callable[[Path], list[CheckResult]]:
     def check(path: Path) -> list[CheckResult]:
-        return verdict(search([*file_texts(path), ("file name", name)], secrets), name, confirm)
+        return verdict(search([*file_texts(path), ("file name", name)], secrets), name, confirm, owner)
 
     return check
 
@@ -296,8 +291,8 @@ def export_questions(root: Path, slug: str, offer_id: str, overwrite: bool = Fal
         _build(request, version, questions, lang, draft).save(buffer)
     except Exception as exc:  # the text of the exception may hold words of the firm
         return [_result(CheckStatus.ERROR, f"the file cannot be built ({type(exc).__name__})", target)]
-    results = write_files(root, [NewFile(target, buffer.getvalue())], overwrite, _check(secrets, name, confirm),
-                          sources)
+    results = write_files(root, [NewFile(target, buffer.getvalue())], overwrite,
+                          _check(secrets, name, confirm, f"{slug}/{offer_id}"), sources)
     if any(r.status is not CheckStatus.PASSED for r in results):
         return results
     for question in questions:

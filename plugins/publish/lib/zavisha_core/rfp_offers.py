@@ -941,6 +941,10 @@ def _all_offers(root: Path) -> list[tuple[str, Offer]] | CheckResult:
     found = []
     for slug in slugs:
         if not (folder / slug / "offers.yml").is_file():
+            if any(re.fullmatch(r"OFF-[A-Z]+-v[0-9]+\.md", p.name) for p in (folder / slug).glob("OFF-*.md")):
+                return _result(CheckStatus.ERROR, "texts of offers are here without the offers file, so names and "
+                               "prices of firms are unknown: restore it from your copy, or delete the texts",
+                               folder / slug)
             continue
         offers = _load_file(folder / slug / "offers.yml")
         if isinstance(offers, CheckResult):
@@ -949,27 +953,86 @@ def _all_offers(root: Path) -> list[tuple[str, Offer]] | CheckResult:
     return found
 
 
-def _prices(version: Version) -> set[Decimal]:
-    """Every amount of a version, also those written in its words ("from 3 000")."""
+# Numbers in the words of a firm that are no price: `12 months`, `30 %`, `2027-01-31`.
+_NO_PRICE_RE = re.compile(r"(?<![\d.,])(?:\d{4}-\d{2}-\d{2}|\d+(?:[.,]\d+)?\s?(?:%|(?:days?|weeks?|months?|years?|dni"
+                          r"|dnia|dzień|tydzień|tygodni\w*|miesi\w+|lat|lata|roku?)\b))", re.IGNORECASE)
+
+
+def _all_values(version: Version) -> list[Value]:
     values = [*version.parts.values(), *version.answers.values(), *version.terms.values(),
               *(e.value for e in version.extras)]
     values += [v for v in (version.price_kind_read, *(e.source for e in version.exclusions)) if v is not None]
-    values += [v.form for v in values if v.form is not None]
+    return values + [v.form for v in values if v.form is not None]
+
+
+def _prices(version: Version) -> set[Decimal]:
+    """Every amount of a version, also those written in its words ("from 3 000")."""
+    values = _all_values(version)
     found = {v.amount for v in values if v.amount is not None}
     found |= set(version.firm_totals.values())
     texts = [t for v in values for t in (v.words, v.quote)] + [e.text for e in version.exclusions]
     for text in texts:
-        for readings in _readings(text):
-            found |= readings
+        said = _NO_PRICE_RE.sub(" ", text)
+        found = found.union(*_readings(said), *(readings for readings, _ in _meanings(said)))
     return found - {Decimal(0)}
 
 
-def known_prices(root: Path) -> dict[tuple[str, str], frozenset[Decimal]] | CheckResult:
-    """Prices by (slug, offer). A file that cannot be read gives its error, so that no search passes without them."""
+def _computed(root: Path, slug: str, version: Version) -> set[Decimal] | CheckResult:
+    """The totals of the comparison. Without the request there are no scopes, only the sum of all prices."""
+    from .rfp_totals import totals  # here, because it imports this module
+
+    path = request_files(root, slug).get(version.round)
+    if path is None:
+        rows = [*version.parts.values(), *(e.value for e in version.extras)]
+        return {sum((v.amount for v in rows if v.state == "price" and v.amount is not None), Decimal(0))} - {Decimal(0)}
+    request = load_request(path)
+    if isinstance(request, CheckResult):
+        return _result(CheckStatus.ERROR, "a request cannot be read, so the totals of its offers cannot be searched "
+                       "for", path)
+    sums = {scope: total.value for scope, total in totals(request, version).items()}
+    # beside the scopes also what is left for later, and all of it with one year
+    return {*sums.values(), sums["all"] - sums["first"], sums["all"] + sums["yearly"]} - {Decimal(0)}
+
+
+def known_prices(root: Path, *, exact: bool = False) -> dict[tuple[str, str], frozenset[Decimal]] | CheckResult:
+    """Prices and computed totals by (slug, offer), and unless `exact` also as they are said when rounded. A file that
+    cannot be read gives its error, so that no search passes without them."""
+    from .estimate_leaks import _AMOUNT_UNITS, _ONE, _rounded  # here, to keep this module light
+
     offers = _all_offers(root)
     if isinstance(offers, CheckResult):
         return offers
-    return {(slug, offer.id): frozenset().union(*(_prices(v) for v in offer.versions)) for slug, offer in offers}
+    known = {}
+    for slug, offer in offers:
+        found: set[Decimal] = set()
+        for version in offer.versions:
+            sums = _computed(Path(root), slug, version)
+            if isinstance(sums, CheckResult):
+                return sums
+            found |= _prices(version) | sums
+            if not exact:
+                amounts = sums | {v.amount for v in _all_values(version) if v.amount is not None}
+                # a small price rounded far would refuse ordinary round numbers
+                found |= {each for value in amounts for each in _rounded(
+                    value, tuple(unit for unit in _AMOUNT_UNITS if unit <= max(_ONE, value / 10)))}
+        known[slug, offer.id] = frozenset(found - {Decimal(0)})
+    return known
+
+
+def known_hours(root: Path) -> dict[tuple[str, str], frozenset[Decimal]] | CheckResult:
+    """The hours each firm gave, and their sum in every version."""
+    offers = _all_offers(root)
+    if isinstance(offers, CheckResult):
+        return offers
+    known = {}
+    for slug, offer in offers:
+        found: set[Decimal] = set()
+        for version in offer.versions:
+            found |= {v.hours for v in _all_values(version) if v.hours is not None}
+            rows = [*version.parts.values(), *(e.value for e in version.extras)]
+            found.add(sum((v.hours for v in rows if v.hours is not None), Decimal(0)))
+        known[slug, offer.id] = frozenset(found - {Decimal(0)})
+    return known
 
 
 def known_names(root: Path) -> dict[tuple[str, str], str] | CheckResult:

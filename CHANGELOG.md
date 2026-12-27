@@ -25,7 +25,7 @@ The request for proposal with a comparison of offers, and the offer of a softwar
 - The search for internal data in a finished file cannot find everything; read each file before sending.
 - A letterhead with a link in its text, an attached template or SharePoint data is refused.
 - Scans are not read.
-- The private files of offers and the offers of firms are not in git and need their own backup. When the private file of one offer is lost, no other offer can be exported until it is restored.
+- The private files of offers and the offers of firms are not in git and need their own backup. When the private file of one offer is lost, no other offer or request can be exported until it is restored.
 
 ## [1.28.1]
 

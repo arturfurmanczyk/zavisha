@@ -49,7 +49,7 @@ KINDS = {
     "other-amount": "an amount of money",
     "other-price": "a price of another firm",
     "other-price-alone": "a number equal to a price of another firm, without a currency",
-    "hours": "a number equal to own hours, with a unit of time",
+    "hours": "a number equal to own hours or to hours of another firm, given as time",
     "id": "an internal id",
     "id-like": "a code that looks like an internal id",
     "path": "a path of the project or of a computer",
@@ -63,6 +63,8 @@ KINDS = {
     "opener": "a word that may be a name or may only open a sentence",
     "other-firm": "the name or the letter of another firm",
     "other-firm-like": "a word that looks like the name of another firm",
+    "other-firm-part": "an ordinary word that also stands in the address or the contact of another firm",
+    "vendor": "the name of a firm that sent an offer; it may stay only when the reader may know that firm",
     "word": "a word to look at",
     "percent": "a percentage to look at",
     "picture": "a picture; text inside a picture is not read",
@@ -77,11 +79,14 @@ class Secrets:
     hours: frozenset[Decimal] = field(repr=False)            # own hours: row, item, specialisation, total
     names: tuple[Term, ...] = field(repr=False)              # decisions of the user
     refused_words: tuple[str, ...] = field(default=(), repr=False)   # names and letters of other firms
+    exact_words: frozenset[str] = field(default=frozenset(), repr=False)  # refused words nothing else is like
     refused_prices: frozenset[Decimal] = field(default=frozenset(), repr=False)
     allowed_ids: tuple[str, ...] = ()                        # prefixes that may go out
     allowed_amounts: frozenset[Decimal] = field(default=frozenset(), repr=False)  # win over an equal secret
     allowed_hours: frozenset[Decimal] = field(default=frozenset(), repr=False)
     asked_words: tuple[str, ...] = field(default=(), repr=False)     # whole words, any case
+    asked_firms: tuple[str, ...] = field(default=(), repr=False)     # firms that may be named; a message shows none
+    asked_parts: tuple[str, ...] = field(default=(), repr=False)     # as `asked_words`, but no message shows them
     asked_percents: frozenset[Decimal] = field(default=frozenset(), repr=False)
     undecided_names: str = "refuse"                          # or "ignore": names without a decision are not looked for
     root: Path | None = field(default=None, repr=False)      # the project; needed to look for undecided names
@@ -269,10 +274,11 @@ _FONT_SUFFIXES = frozenset((".odttf", ".ttf", ".fntdata"))
 _BREAKS = {"tab": "\t", "ptab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
 # attributes a person can write into, or that carry a name or an address
 _ATTRIBUTES = frozenset(("descr", "title", "alt", "author", "initials", "tooltip", "instr", "displayText", "caption",
-                         "promptTitle", "prompt", "errorTitle", "error", "connection", "command", "displayName"))
+                         "promptTitle", "prompt", "errorTitle", "error", "connection", "command", "displayName",
+                         "userId", "altText", "altTextSummary"))
 _NAMED = frozenset(("docPr", "cNvPr", "bookmarkStart", "docVar", "table", "tableColumn", "property"))
 _VALUED = frozenset(("alias", "tag", "docVar", "default", "helpText", "statusText", "listItem", "sheetName",
-                     "definedName", "result"))
+                     "definedName", "result", "tblCaption", "tblDescription"))
 _TECHNICAL_PROPERTIES = frozenset((
     "created", "modified", "lastPrinted", "revision", "TotalTime", "Pages", "Words", "Characters", "Lines",
     "Paragraphs", "Slides", "Notes", "CharactersWithSpaces", "Application", "AppVersion", "DocSecurity", "ScaleCrop",
@@ -415,13 +421,47 @@ def _attribute_texts(root: ElementTree.Element, label: str) -> Texts:
             elif (key in _ATTRIBUTES or key == "name" and name in _NAMED
                     or key in ("val", "value") and name in _VALUED):
                 kind = {"descr": "alternative text", "alt": "alternative text", "author": "author",
-                        "initials": "author"}.get(key, f"{name} {key}")
+                        "initials": "author", "tblCaption": "title of a table",
+                        "tblDescription": "description of a table"}.get(name if key == "val" else key, f"{name} {key}")
                 found.append((f"{label}{kind}", value))
+            elif name == "textpath" and key == "string":
+                found.append((f"{label}watermark", value))
             elif name == "lvlText" and key == "val":
                 found.append((f"{label}list numbers", re.sub(r"%[0-9]", " ", value)))
             elif name == "absPath" and key == "url":
                 found.append((f"{label}path of the file", value))
     return found
+
+
+def _style_names(root: ElementTree.Element) -> Texts:
+    """The names a person gave to styles. Word names the character form of a built-in style itself (`Title Char`)."""
+    def value(style: ElementTree.Element, tag: str) -> str:
+        found = style.find(f"{_W}{tag}")
+        return "" if found is None else found.get(f"{_W}val", "")
+
+    styles = {style.get(f"{_W}styleId", ""): style for style in root.iter(f"{_W}style")}
+    custom = {ident for ident, style in styles.items() if style.get(f"{_W}customStyle") in ("1", "true", "on")}
+    found = []
+    for ident in custom:
+        name, link = value(styles[ident], "name"), value(styles[ident], "link")
+        if link in styles and link not in custom and re.search(r" (?:Char|Znak|Zchn)$", name):
+            continue
+        other = [] if ident == re.sub(r"\W", "", name) else [ident]  # Word makes the id from the name
+        found += [("name of a style", each) for each in (name, value(styles[ident], "aliases"), *other)]
+    return sorted(found)
+
+
+class _Comments:
+    """Collects the comments of an XML part: a tree leaves them out."""
+
+    def __init__(self) -> None:
+        self.found: list[str] = []
+
+    def comment(self, text: str) -> None:
+        self.found.append(text)
+
+    def close(self) -> list[str]:
+        return self.found
 
 
 def _drawing_texts(root: ElementTree.Element, label: str) -> Texts:
@@ -569,8 +609,10 @@ def _excel_part(name: str, root: ElementTree.Element, state: dict) -> Texts | No
         return _sheet_texts(root, f"sheet {state['sheets'][name]}, ", state["strings"], state["formats"],
                             state["used"])
     if name == "xl/styles.xml":
-        return [("number format", " ".join(re.findall(r'"([^"]*)"', e.get("formatCode", ""))))
-                for e in root.iter(f"{_S}numFmt")]
+        return ([("number format", " ".join(re.findall(r'"([^"]*)"', e.get("formatCode", ""))))
+                 for e in root.iter(f"{_S}numFmt")]
+                + [("name of a style", e.get("name", "")) for e in root.iter(f"{_S}cellStyle")
+                   if e.get("builtinId") is None])
     if name == "xl/sharedStrings.xml":
         return []
     if re.fullmatch(r"xl/comments[^/]*\.xml|xl/comments/[^/]+\.xml", name):
@@ -604,10 +646,12 @@ def _excel_state(archive: zipfile.ZipFile) -> dict:
             "formats": _formats(read("xl/styles.xml")), "used": set()}
 
 
-def _other_part(name: str, counts: dict[str, int]) -> tuple[str, str] | None:
-    """The place and the mark of a part that is no XML."""
+def _other_part(name: str, data: bytes, counts: dict[str, int]) -> tuple[str, str] | None:
+    """The place and the mark of a part that is no XML; the mark of a picture holds the digest of its bytes."""
     suffix = PurePosixPath(name).suffix.lower()
-    kind, mark = ("picture", _PICTURE) if suffix in _PICTURE_SUFFIXES else ("embedded file", _UNREAD)
+    kind, mark = ("embedded file", _UNREAD)
+    if suffix in _PICTURE_SUFFIXES:
+        kind, mark = "picture", _PICTURE + hashlib.sha256(data).hexdigest()
     if suffix in _FONT_SUFFIXES:
         return None
     counts[kind] = counts.get(kind, 0) + 1
@@ -625,17 +669,23 @@ def _word_label(name: str) -> str:
 
 
 def _part_texts(name: str, data: bytes, state: dict | None, counts: dict[str, int]) -> Texts:
-    if name == "[Content_Types].xml":
-        return []
     folder, suffix = name.split("/")[0], f".{name.rpartition('.')[2].lower()}"  # `_rels/.rels` has one too
     if suffix not in (".xml", ".rels", ".vml"):
-        other = _other_part(name, counts)
+        other = _other_part(name, data, counts)
         return [other] if other else []
     try:
         root = ElementTree.fromstring(data)
+        comments = ElementTree.fromstring(data, ElementTree.XMLParser(target=_Comments()))
     except ElementTree.ParseError:
         counts["part"] = counts.get("part", 0) + 1
         return [(f"unreadable part {counts['part']}", _UNREAD)]
+    return [("comment in the code of the file", text) for text in comments] + _xml_texts(name, folder, suffix, root,
+                                                                                         state)
+
+
+def _xml_texts(name: str, folder: str, suffix: str, root: ElementTree.Element, state: dict | None) -> Texts:
+    if name == "[Content_Types].xml":
+        return []
     if suffix == ".rels":
         return _link_texts(root)
     if folder == "docProps":
@@ -651,14 +701,17 @@ def _part_texts(name: str, data: bytes, state: dict | None, counts: dict[str, in
             texts = part.found
         else:
             texts = _drawing_texts(root, label)
+        if name == "word/styles.xml":
+            texts += _style_names(root)
     return texts + _attribute_texts(root, label)
 
 
 def file_texts(path: Path) -> Texts:
     """(place, text) of everything a saved `.docx` or `.xlsx` holds: body, tables, headers, notes, comments, text
-    boxes, alternative texts, field codes, links, deleted and hidden text, cells as stored and as shown, formulas,
-    hidden sheets, names, properties and custom XML. A part that cannot be read, an embedded file and a picture are
-    places of their own, which `search` reports. ValueError for a file that cannot be read."""
+    boxes, watermarks, alternative texts, field codes, links, deleted and hidden text, cells as stored and as shown,
+    formulas, hidden sheets, names, also those of styles, comments of the XML, properties and custom XML. A part
+    that cannot be read, an embedded file and a picture are places of their own, which `search` reports. ValueError for
+    a file that cannot be read."""
     path = Path(path)
     main = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml"}.get(path.suffix.lower())
     if main is None:
@@ -696,6 +749,19 @@ _TIME = (r"(?:h|hrs?|hours?|godz(?:\.|in\w*)?|rbh|rbg|rh|m\.?d\.?s?"
          r"|months?|miesi\w+)(?!" + _LETTER + ")")
 _HOURS_RE = re.compile(rf"(?P<nums>{_NUM}(?:{_JOIN}{_NUM}){{0,9}})[\s*_`~\\()\[\]-]{{0,4}}"
                        rf"(?:{_LETTER}{{2,20}}[ .-]{{1,3}})?{_TIME}", re.IGNORECASE)  # also `120 test hours`
+# hours whose unit is not behind the number: `in hours: 63`, `Hours: 63`, `Hours in total: 63`, `hours are 63`
+_HOUR_WORD = (r"(?:hours?|hrs|godzin\w*|godz\.?|rbh|rbg|(?:man|person|working|work)[ -]?(?:hours?|days?)"
+              r"|(?:roboczo|osobo)(?:godzin\w*|dni\w*|dzień))(?!" + _LETTER + ")")
+_HOURS_BEFORE_RE = re.compile(
+    rf"(?<![^\W_])(?:(?:in|w)\s+{_HOUR_WORD}|(?:{_HOUR_WORD}(?:\s+{_LETTER}+){{0,3}}|days|dni)(?=\s*[:=])"
+    rf"|{_HOUR_WORD}(?=[\s*_|]{{1,4}}(?:(?:are|is|was|were|to|wynos\w+)\s+)?[0-9]))", re.IGNORECASE)
+_SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)|[;\n]|$")
+_HOUR_LABEL_RE = re.compile(rf"(?<![^\W_]){_HOUR_WORD}|^\W*(?:h|md|days|dni)\W*$|[(\[]\s*(?:h|md)\s*[)\]]",
+                            re.IGNORECASE)
+_PRICE_LABEL_RE = re.compile(rf"(?<!{_LETTER})(?:(?:rates?|price|cost|stawk\w*|cen[ay]|koszt\w*)(?!{_LETTER})"
+                             rf"|(?:per|za|na)\s+{_HOUR_WORD})|/\s*h", re.IGNORECASE)
+_CELL_RE = re.compile(r"(?P<table>.*table [0-9]+), row (?P<row>[0-9]+), cell (?P<column>[0-9]+)"
+                      r"|(?P<sheet>sheet [0-9]+), cell (?P<letters>[A-Z]+)(?P<number>[0-9]+)")
 _SHARE_RE = re.compile(rf"(?P<nums>{_NUM}(?:{_JOIN}{_NUM}){{0,9}})\s{{0,2}}(?:%|(?:percent|per cent|pct|procent\w*"
                        rf"|proc\.)(?!{_LETTER}))", re.IGNORECASE)
 _JOINED_RE = re.compile(rf"(?<=[0-9])(?:\s+(?:to|do|or|lub|and|i|oraz)\s+|\s*[-–—]\s*)(?=[0-9])", re.IGNORECASE)
@@ -749,6 +815,57 @@ def _whole(term: str, text: str, ignore_case: bool = True) -> list[Span]:
 @lru_cache(maxsize=16)
 def _money_patterns(currencies: tuple[str, ...]):
     return _patterns(*currencies)
+
+
+@lru_cache(maxsize=16)
+def _loose_patterns(currencies: tuple[str, ...]) -> tuple[re.Pattern, re.Pattern, re.Pattern]:
+    words = "|".join(("PLN", "EURO?", "USD", "GBP", "CHF", "CZK", r"z[łl](?:ot\w*)?", *map(re.escape, currencies)))
+    currency = rf"(?:[€$£]|(?:{words})(?!{_LETTER}))"
+    return (re.compile(rf"(?<=[0-9])(?:\s*[,;:=/|–—-]\s*|\s+[.,][0-9]{{2}}\s*)(?={currency}(?!\s*[0-9]))",
+                       re.IGNORECASE),
+            re.compile(rf"(?<!{_LETTER}){currency}(?P<gap>\s*[–—-]\s*)(?=[0-9])", re.IGNORECASE),
+            re.compile(rf"(?<=[0-9])(?P<gap>\s*)(?:p/|an?\s+)(?P<unit>hour|hr|h|day)(?!{_LETTER})", re.IGNORECASE))
+
+
+def _loose(shadow: str, currencies: tuple[str, ...]) -> str:
+    """The shadow where odd ways to join a number with its currency or time read as the usual ones: `1099, PLN`,
+    `1099/PLN`, `1099 .00 PLN`, `PLN - 1099`, `83 p/h`, `83 an hour`. Ordinary text looks like this too, so only a
+    known secret is judged in it."""
+    behind, before, unit = _loose_patterns(currencies)
+
+    def joined(match: re.Match) -> str:
+        if re.search(r"[0-9][\s*]*$", shadow[max(0, match.start() - 12):match.start()]):
+            return match.group()  # `100 PLN - 83 shops`: the currency has its number
+        gap = match.group("gap")
+        return match.group()[:-len(gap)] + "*" * len(gap)
+
+    found = before.sub(joined, shadow)
+    found = behind.sub(lambda m: "*" * len(m.group()), found)
+    return unit.sub(lambda m: f"{m['gap']}/{m['unit']}".ljust(len(m.group())), found)
+
+
+def _hour_cells(texts: Texts) -> set[str]:
+    """The places of table cells under a heading, or beside a title of the row, that names hours."""
+    cells, columns, rows = {}, {}, {}
+    for place, text in texts:
+        match = _CELL_RE.fullmatch(place)
+        if match is None:
+            continue
+        if match["sheet"]:
+            column = 0
+            for letter in match["letters"]:
+                column = column * 26 + ord(letter) - 64
+            table, row = match["sheet"], int(match["number"])
+        else:
+            table, row, column = match["table"], int(match["row"]), int(match["column"])
+        cells[place] = table, row, column
+        text = _clean(text)
+        if (len(text) <= 60 and _HOUR_LABEL_RE.search(text) and not _PRICE_LABEL_RE.search(text)
+                and not _HOURS_RE.search(text)):
+            columns[table, column] = min(row, columns.get((table, column), row))
+            rows[table, row] = min(column, rows.get((table, row), column))
+    return {place for place, (table, row, column) in cells.items()
+            if columns.get((table, column), row) < row or rows.get((table, row), column) < column}
 
 
 def _hidden_spans(text: str, term: Term, kept: list[str]) -> list[Span]:
@@ -830,15 +947,16 @@ def _find_paths(text: _Text, root: Path | None) -> None:
 
 
 def _find_numbers(text: _Text, secrets: Secrets, ids: list[Span], money_free: set[Decimal],
-                  money_hidden: set[Decimal]) -> None:
+                  money_hidden: set[Decimal], hours_cell: bool = False) -> None:
     """Amounts, prices, hours and percentages, compared by value. A shadow of the same length is read, where ids and
-    dates are no numbers and every range is written with `/`."""
+    dates are no numbers and every range is written with `/`. In an `hours_cell` a number alone counts hours."""
     shadow = _blank(text.text, ids, "#")
     shadow = _PLACEHOLDER_RE.sub(lambda m: "\0" * len(m.group()), shadow)
     shadow = _ID_OR_DATE_RE.sub(lambda m: "#" * len(m.group()), shadow)
     shadow = _LOCAL_DATE_RE.sub(lambda m: "#" * len(m.group()), shadow)
     # `1200,- zł`, `1200 (PLN)`, `1200 net PLN`: `*` may stand between a number and its currency, and joins no digits.
-    shadow = re.sub(r"(?<=[0-9])[.,][-–—]+|[()\[\]]|(?<=[0-9 ])(?:netto|brutto|net|gross)(?![^\W_])",
+    shadow = re.sub(r"(?<=[0-9])[_·∙⋅‧](?=[0-9]{3}(?![0-9]))", " ", shadow)
+    shadow = re.sub(r"(?<=[0-9])[.,][-–—]+|[()\[\]]|(?<=[0-9 ])(?:netto|brutto|net|gross)(?![^\W_])\.?",
                     lambda m: "*" * len(m.group()), shadow, flags=re.IGNORECASE)
     shadow = _JOINED_RE.sub(lambda m: "/".center(len(m.group())), shadow)
 
@@ -855,10 +973,16 @@ def _find_numbers(text: _Text, secrets: Secrets, ids: list[Span], money_free: se
         return set() if values & allowed and not rest & secret else rest
 
     known = secrets.amounts | secrets.refused_prices | money_hidden
-    patterns = _money_patterns(tuple(sorted({*secrets.currencies, *_CURRENCY_WORDS})))
+    currencies = tuple(sorted({*secrets.currencies, *_CURRENCY_WORDS} - {""}))
+    patterns = _money_patterns(currencies)
     money = _money(shadow, patterns)
     for start, values in _prices(shadow, patterns).items():
         money[start] = money.get(start, set()) | values
+    loose = _loose(shadow, currencies)
+    if loose != shadow:
+        for start, values in (*_money(loose, patterns).items(), *_prices(loose, patterns).items()):
+            if start not in money and left(values, secrets.allowed_amounts, known) & known:
+                money[start] = values
     for start, values in money.items():
         rest, span = left(values, secrets.allowed_amounts, known), (start, end_of(start))
         if rest & (secrets.amounts | money_hidden):
@@ -877,12 +1001,20 @@ def _find_numbers(text: _Text, secrets: Secrets, ids: list[Span], money_free: se
             text.add("hours", (start, end_of(start)))
 
     asked = {start for start, _ in text.spans("hours")}
+    spoken = [(0, len(shadow))] if hours_cell else [
+        (m.end(), _SENTENCE_END_RE.search(shadow, m.end()).start()) for m in _HOURS_BEFORE_RE.finditer(shadow)
+        # `48 hours 14 tests`: the unit of the number before it
+        if re.match(r"\s*[:=]", shadow[m.end():]) or not re.search(r"[0-9][\s*]*$", shadow[:m.start()])]
     for quantity in _QUANTITY_RE.finditer(shadow):
         start, end = quantity.span()
         glued = shadow[start - 1:start].isalpha() or shadow[end:end + 1].isalpha()
         if start in money or start in shares or start in asked or (glued and len(quantity.group("num")) == 1):
             continue  # one digit in a word is part of it: `web2print`
         if _PERCENT_RE.match(shadow, end):
+            continue
+        if (_inside((start, end), spoken)
+                and left(_values(quantity), secrets.allowed_hours, secrets.hours) & secrets.hours):
+            text.add("hours", (start, end))
             continue
         rest = left(_values(quantity), secrets.allowed_amounts | secrets.allowed_hours, known)
         if rest & (secrets.amounts | money_hidden):
@@ -892,8 +1024,26 @@ def _find_numbers(text: _Text, secrets: Secrets, ids: list[Span], money_free: se
 
 
 def _is_letter(word: str) -> bool:
-    """The letter of a firm, alone or as an id: it has no other forms."""
-    return re.fullmatch(r"(?:[A-Za-z]+-)?\w{1,2}", word.strip()) is not None
+    """The letter of a firm, alone or as an id, or groups of digits: they have no other forms."""
+    return re.fullmatch(r"(?:[A-Za-z]+-)?\w{1,2}|[\W\d]+\s[\W\d]+", word.strip()) is not None
+
+
+def _find_asked_firms(text: _Text, secrets: Secrets) -> None:
+    """Firms that may be named, and words of other firms that can be ordinary ones. One word alone is a name only with
+    its capital letter."""
+    terms = [Term(word, "name", "replace", "") for word in secrets.asked_firms if word.strip()]
+    done = text.spans("other-firm", "other-firm-like")
+    for term in terms:
+        for span in _whole(term.term, text.text):
+            if not _inside(span, done) and (len(term.term.split()) > 1 or text.text[span[0]].isupper()):
+                text.add("vendor", span)
+    rest = _blank(text.text, [*done, *text.spans("vendor")], "\n")
+    for word, _, _ in similar_places([rest], terms):
+        for span in _whole(word, rest, ignore_case=False) if word[0].isupper() else ():
+            text.add("vendor", span)
+    for word in secrets.asked_parts:
+        for span in _whole(word, text.text):
+            text.add("other-firm-part", span)
 
 
 def _find_hidden(text: _Text, hidden: list[Term], firms: list[Term], kept: list[str]) -> None:
@@ -905,7 +1055,6 @@ def _find_hidden(text: _Text, hidden: list[Term], firms: list[Term], kept: list[
         for word, _, _ in similar_places([rest], [t for t in terms if t.kind != "letter"]):
             for span in _whole(word, rest, ignore_case=False):
                 text.add(like, span)
-    text.secret_words = text.spans("other-firm", "other-firm-like")
 
 
 def _find_undecided(texts: list[_Text], ids: list[list[Span]], secrets: Secrets, kept: list[Term]) -> None:
@@ -955,7 +1104,12 @@ def search(texts: Texts, secrets: Secrets) -> list[Found]:
     open_names = [t for t in secrets.names if t.decision == "keep-internal" or strict and not t.decision]
     hidden = [t for t in secrets.names if t.decision not in legal_brief.DECISIONS or t.decision == "replace"]
     kept_words = [_lower(_clean(t.term)) for t in kept]
-    firms = [Term(w, "letter" if _is_letter(w) else "name", "replace", "") for w in secrets.refused_words if w.strip()]
+    firms = [Term(w, "letter" if _is_letter(w) or w in secrets.exact_words else "name", "replace", "")
+             for w in secrets.refused_words if w.strip()]
+    # a message shows no word of these names, also when only a part of one is found, or found for another reason
+    firm_words = {word for name in (*secrets.refused_words, *secrets.asked_firms)
+                  for word in re.findall(rf"{_LETTER}{{3,}}", _clean(name))
+                  if word.casefold() not in legal_brief._COMMON}
     allowed = frozenset(p.rstrip("-").upper() for p in secrets.allowed_ids)
     money_free = _values_of(kept)
     money_hidden = _values_of(hidden) - money_free
@@ -963,18 +1117,22 @@ def search(texts: Texts, secrets: Secrets) -> list[Found]:
     found: list[Found | _Text] = []
     ids: list[list[Span]] = []
     read: list[_Text] = []
+    hour_cells = _hour_cells(texts) if secrets.hours else set()
     for place, raw in texts:
-        if raw in (_UNREAD, _PICTURE):
-            kind = "picture" if raw == _PICTURE else "unread"
-            found.append(Found(kind, place, "", kind == "unread"))
+        if raw == _UNREAD or raw.startswith(_PICTURE):
+            unread = raw == _UNREAD
+            found.append(Found("unread" if unread else "picture", place, "", unread, "" if unread else raw[1:]))
             continue
         text = _Text(place, raw)
         ids.append(_find_ids(text, allowed))
         for match in _LEFTOVER_RE.finditer(text.text):
             text.add("leftover", match.span(), True)
         _find_paths(text, secrets.root)
-        _find_numbers(text, secrets, ids[-1], money_free, money_hidden)
+        _find_numbers(text, secrets, ids[-1], money_free, money_hidden, place in hour_cells)
         _find_hidden(text, hidden, firms, kept_words)
+        _find_asked_firms(text, secrets)
+        text.secret_words = [*text.spans("other-firm", "other-firm-like", "vendor", "other-firm-part"),
+                             *(span for word in firm_words for span in _whole(word, text.text))]
         for word in secrets.asked_words:
             for span in _whole(word, text.text):
                 text.add("word", span)
@@ -994,13 +1152,14 @@ def search(texts: Texts, secrets: Secrets) -> list[Found]:
 
 # --- the code and the verdict --------------------------------------------------------------------------
 
-def places_code(found: list[Found], target_name: str) -> str:
-    """The code for exactly these places in the file with this name; any change of one of them gives another code."""
+def places_code(found: list[Found], target_name: str, owner: str = "") -> str:
+    """The code for exactly these places in the file with this name; any change of one of them gives another code.
+    `owner` is the offer or request the file belongs to: the names of the files are the same for all of them."""
     places = sorted((f.kind, f.place, f.mark or f.around) for f in found)
-    return hashlib.sha256(repr((target_name, places)).encode("utf-8", "replace")).hexdigest()[:12]
+    return hashlib.sha256(repr((owner, target_name, places)).encode("utf-8", "replace")).hexdigest()[:12]
 
 
-def verdict(found: list[Found], target_name: str, confirm: str | None) -> list[CheckResult]:
+def verdict(found: list[Found], target_name: str, confirm: str | None, owner: str = "") -> list[CheckResult]:
     """Empty: the file may be written. A refused place is `failed` and no code helps. Places to look at stop with a
     code; `confirm` is the code the user agreed to, or several of them with commas when files go out together."""
     def row(status: CheckStatus, each: Found) -> CheckResult:
@@ -1011,7 +1170,7 @@ def verdict(found: list[Found], target_name: str, confirm: str | None) -> list[C
     asked = [f for f in found if not f.refused]
     if refused:
         return [row(CheckStatus.FAILED, f) for f in refused] + [row(CheckStatus.UNVERIFIED, f) for f in asked]
-    code = places_code(asked, target_name)
+    code = places_code(asked, target_name, owner)
     if not asked or code in re.split(r"[\s,;]+", confirm or ""):
         return []
     return [CheckResult(CHECK_ID, CheckStatus.FAILED,

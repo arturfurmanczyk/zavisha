@@ -124,6 +124,9 @@ def _open(data: bytes | None) -> tuple[Document, Anchor]:
     import docx
 
     document = docx.Document() if data is None else docx.Document(io.BytesIO(data))
+    for ident, relation in list(document.part.rels.items()):  # who commented and changed: accounts and addresses
+        if relation.reltype.endswith("/relationships/people"):
+            del document.part.rels[ident]
     _complete(document)
     body = document.element.body
     marker = next((p for p in body.iterchildren(f"{{{_W}}}p") if _paragraph_text(p) == _MARKER), None)

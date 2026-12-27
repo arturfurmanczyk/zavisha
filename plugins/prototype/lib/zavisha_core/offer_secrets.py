@@ -1,9 +1,10 @@
-"""What must not go out in an offer, and what may.
+"""What must not go out in an offer or in a file for a firm, and what may.
 
 `offer_secrets` adds to the secrets of the project what only an offer has: market rates, own cost, margin, reserve,
-sums before rounding, and the prices and parties of the other offers. What the client is meant to see is allowed also
-when an internal number is equal. A source that cannot be read stops: nothing goes out on a doubt. No message and no
-`repr` holds an amount or a party.
+sums before rounding, the prices and parties of the other offers, and what firms offered to us. `client_secrets` and
+`firm_secrets` give the same for a request, its form and the questions to one firm. What the client is meant to see is
+allowed also when an internal number is equal. A source that cannot be read stops: nothing goes out on a doubt. No
+message and no `repr` holds an amount or a party.
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from .offer_private import Party, PrivateOffer, all_private, load_private, priva
 from .offer_spec import Offer, all_offers, source_estimate
 from .outgoing_check import Secrets, _bare, _clean, _fits, _numbers_of, _per_day, _whole, project_secrets, search
 from .results import CheckResult, CheckStatus
+from .rfp_offers import known_hours, known_names, known_prices
 from .spec_engine import slugify
 
 SECRETS_ID = "offer.secrets"
@@ -138,8 +140,10 @@ _LEGAL_FORM_RE = re.compile(
     r"|corp\.?|b\.?v\.?|sarl|sas|oy|ab|a/s)\s*$", re.IGNORECASE)
 _MAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _DIGITS_RE = re.compile(r"\+?[0-9](?:[ ()./-]{0,2}[0-9]){6,}")
+_POST_RE = re.compile(  # a contact that is a post and no person
+    r"\b(?:office|manager|director|head|lead|owner|sales|support|department|team|secretary|biuro|kierownik|dyrektor"
+    r"|dział|sekretariat|zespół|właściciel)\b", re.IGNORECASE)
 _LABEL_RE = re.compile(r"\b(?:tel(?:efon)?|phone|mobile|kom|fax|e-?mail|www|contact|kontakt)\b\.?:?", re.IGNORECASE)
-_SPACED_NUMBER_RE = re.compile(r"[0-9+()./ -]* [0-9+()./ -]*")
 _GROUPS = {9: ((3, 3, 3), (2, 3, 2, 2)), 10: ((3, 3, 2, 2), (3, 2, 2, 3))}
 
 
@@ -171,7 +175,7 @@ def _distinct(text: str) -> bool:
     """True for a text that stands for one firm or person: with digits, an address of mail or a name of two words."""
     words = text.split()
     return (any(c.isdigit() for c in text) and sum(c.isalnum() for c in text) > 2 or "@" in text
-            or len(words) > 1 and all(word[0].isupper() for word in words))
+            or len(words) > 1 and all(word[0].isupper() for word in words) and not _POST_RE.search(text))
 
 
 def _party_names(party: Party) -> set[str]:
@@ -219,35 +223,40 @@ def _same(text: str) -> str:
     return " ".join(_clean(text).split()).casefold()
 
 
-def _other_parties(private: PrivateOffer, others: list[PrivateOffer]) -> tuple[set[str], set[str], set[str]]:
-    """(refused, refused numbers written with spaces, asked) from the parties of other offers. What this offer has too
-    may go out. A word that stands inside its own data is asked about, because it may mean the other firm, and so is a
-    part of an address or a contact that can be an ordinary word."""
-    own = {_same(word) for party in (private.seller, private.client)
+def _other_parties(own: Iterable[Party], others: Iterable[Party]) -> tuple[set[str], set[str]]:
+    """(refused, asked) from the parties of other offers. What the `own` parties have too may go out. A word that
+    stands inside their data is asked about, because it may mean the other firm, and so is a part of an address or a
+    contact that can be an ordinary word."""
+    own = {_same(word) for party in own
            for word in (*set().union(*_party_words(party)), party.name, _short_name(party.name),
                         party.address, party.contact)}
     words: dict[str, tuple[str, bool]] = {}
-    for party in (party for other in others for party in (other.seller, other.client)):
+    for party in others:
         for part, sure in zip(_party_words(party), (True, False)):
             for word in part:
                 words[_same(word)] = (word, sure or words.get(_same(word), ("", False))[1])
-    refused, numbers, asked = set(), set(), set()
+    refused, asked = set(), set()
     for same, (word, sure) in words.items():
-        if same in own:
-            continue
-        if not sure or any(same in text for text in own):
-            asked.add(word)
-        else:
-            (numbers if _SPACED_NUMBER_RE.fullmatch(word) else refused).add(word)
-    return refused, numbers, asked
+        if same not in own:
+            (asked if not sure or any(same in text for text in own) else refused).add(word)
+    return refused, asked
+
+
+def _exact(parties: Iterable[Party]) -> frozenset[str]:
+    """Words of addresses and of mail: a word that is only like a town is ordinary (`Osada`, `proposal`)."""
+    return frozenset(word for party in parties for word in _party_words(party)[0]
+                     if "@" in word or word in _party_words(Party(address=party.address))[0])
+
+
+def _both(offers: Iterable[PrivateOffer]) -> list[Party]:
+    return [party for offer in offers for party in (offer.seller, offer.client)]
 
 
 # --- the secrets of an offer ----------------------------------------------------------------------------
 
-def _other_offers(root: Path, offer: Offer) -> tuple[list[PrivateOffer], set[str]] | CheckResult:
-    """The private files of all other offers and the currencies of the offers. Other versions of this one are left
-    out. A version without its private file stops: its prices and parties cannot be looked for."""
-    slug = offer.path.resolve().parent.name
+def _other_offers(root: Path, slug: str = "") -> tuple[list[PrivateOffer], set[str]] | CheckResult:
+    """The private files of all offers but `slug`, and the currencies of the offers. A version without its private
+    file stops: its prices and parties cannot be looked for."""
     files = all_private(root)
     if isinstance(files, CheckResult):
         return files
@@ -286,14 +295,17 @@ def _asked_words(offer: Offer, lang: str, kept: Iterable[str]) -> set[str] | Che
 def _collect(root: Path, offer: Offer, est: Estimate, private: PrivateOffer, price: OfferPrice,
              margins: Mapping[str, Margin] | None, lang: str, kept: tuple[str, ...]) -> Secrets | CheckResult:
     project, market, sets = project_secrets(root), load_market(root), load_rates(root)
-    others, words = _other_offers(root, offer), _asked_words(offer, lang, kept)
-    for loaded in (project, market, sets, others, words):
+    others, words = _other_offers(root, offer.path.resolve().parent.name), _asked_words(offer, lang, kept)
+    prices, names, hours = known_prices(root), known_names(root), known_hours(root)
+    for loaded in (project, market, sets, others, words, prices, names, hours):
         if isinstance(loaded, CheckResult):
             return loaded
     if margins is None and _named(offer, private):
         return _error("the margin was not computed, so own cost cannot be searched for", offer.path)
     others, currencies = others
-    refused, numbers, asked = _other_parties(private, others)
+    own = (private.seller, private.client)
+    refused, asked = _other_parties(own, _both(others))
+    parties = {_same(name) for party in own for name in (party.name, _short_name(party.name))}
     currencies |= {*project.currencies, *(seen.currency for seen in market.observations)}
     amounts = (project.amounts | _market_rates(market) | _other_amounts(others)
                | _own_amounts(offer, est, private, price, margins, sets.values()))
@@ -303,14 +315,17 @@ def _collect(root: Path, offer: Offer, est: Estimate, private: PrivateOffer, pri
     return replace(
         project,
         amounts=frozenset(value for value in amounts if value),
-        hours=frozenset(value for value in project.hours | _own_hours(offer, est) if value),
-        # The kind `letter` is searched for exactly: its groups of digits are no words that other words are like. A
-        # message shows no digit.
-        names=tuple(Term(number, "letter", "replace", "") for number in sorted(numbers)),
+        hours=frozenset(value for value in project.hours.union(_own_hours(offer, est), *hours.values()) if value),
         refused_words=tuple(sorted(refused)),
+        exact_words=_exact(_both(others)),
+        refused_prices=frozenset().union(*prices.values()),
+        # a firm that sent an offer may be a subcontractor the client is told about
+        asked_firms=tuple(sorted({name for name in names.values()
+                                  if not {_same(name), _same(_short_name(name))} & parties})),
         allowed_amounts=frozenset(_shown_amounts(offer, private, price) | _frame_amounts(root, currencies)),
         allowed_hours=frozenset(_shown_hours(offer, est, price)),
-        asked_words=tuple(sorted({*words, *asked})),
+        asked_words=tuple(sorted(words)),
+        asked_parts=tuple(sorted(asked)),
         asked_percents=frozenset(value for value in _all_rounded(percents, (_ONE,)) if value),
         undecided_names="ignore",
         currencies=tuple(sorted(code for code in currencies if code)),
@@ -329,10 +344,84 @@ def offer_secrets(root: Path, offer: Offer, est: Estimate, private: PrivateOffer
         return _error(f"the secrets of the offer cannot be collected ({type(exc).__name__})", offer.path)
 
 
+# --- the secrets of a file for a firm --------------------------------------------------------------------
+
+def client_secrets(root: Path, secrets: Secrets, kept: Iterable[str] = (), reader: str = "") -> Secrets | CheckResult:
+    """`secrets` with the market rates and with the prices and clients of our own offers. A client the user decided to
+    keep in the request is asked about; the seller of our offers, and `reader`, the firm the file is for, may stand in
+    the file."""
+    try:
+        market, others = load_market(root), _other_offers(root)
+        for loaded in (market, others):
+            if isinstance(loaded, CheckResult):
+                return loaded
+        offers, currencies = others
+        clients = [offer.client for offer in offers]
+        refused, asked = _other_parties([*(offer.seller for offer in offers), Party(reader)], clients)
+        kept = {_same(word) for word in kept}
+        named = {word for word in refused if {_same(word), _same(_short_name(word))} & kept}
+        return replace(
+            secrets, amounts=secrets.amounts | {v for v in _market_rates(market) | _other_amounts(offers) if v},
+            refused_words=tuple(sorted({*secrets.refused_words, *(refused - named)})),
+            exact_words=secrets.exact_words | _exact(clients),
+            asked_parts=tuple(sorted({*secrets.asked_parts, *asked, *named})),
+            currencies=tuple(sorted({*secrets.currencies, *currencies, *(o.currency for o in market.observations)}
+                                    - {""})))
+    except Exception as exc:  # fail closed; the text of the exception may hold an amount
+        return _error(f"the secrets of the own offers cannot be collected ({type(exc).__name__})")
+
+
+def firm_secrets(root: Path, secrets: Secrets, reader: str = "", own_amounts: frozenset[Decimal] = frozenset()
+                 ) -> Secrets | CheckResult:
+    """`secrets` with the names, prices and hours of the firms that sent offers. What `reader`, the firm the file is
+    for, offered itself may stand there, unless it is one of `own_amounts`."""
+    try:
+        prices, names, hours = known_prices(root), known_names(root), known_hours(root)
+        exact = known_prices(root, exact=True)
+        for loaded in (prices, names, hours, exact):
+            if isinstance(loaded, CheckResult):
+                return loaded
+        mine = [key for key, name in names.items() if reader and name.casefold() == reader.casefold()]
+        others = [key for key in names if key not in mine]
+        own = frozenset().union(*(exact[key] for key in mine))
+        own_hours = frozenset().union(*(hours[key] for key in mine))
+        return replace(
+            secrets, refused_words=tuple(sorted({*secrets.refused_words, *(names[key] for key in others)})),
+            refused_prices=secrets.refused_prices.union(*(prices[key] for key in others)) - own,
+            hours=secrets.hours.union(*(hours[key] for key in others)),
+            allowed_amounts=secrets.allowed_amounts | (own - own_amounts),
+            allowed_hours=secrets.allowed_hours | (own_hours - secrets.hours))
+    except Exception as exc:  # as above
+        return _error(f"the offers of firms cannot be collected ({type(exc).__name__})")
+
+
+def outgoing_secrets(root: Path, kept: Iterable[str] = (), reader: str = "") -> Secrets | CheckResult:
+    """The secrets of any file for a firm: of the project, of our own offers and of the firms that sent offers."""
+    project = project_secrets(root)
+    if isinstance(project, CheckResult):
+        return project
+    found = client_secrets(root, project, kept, reader)
+    return found if isinstance(found, CheckResult) else firm_secrets(root, found, reader, project.amounts)
+
+
+def party_names(root: Path) -> tuple[set[str], set[str]]:
+    """(names of firms that sent offers, of clients and their people, other words that stand for a client), for
+    blanking messages. What cannot be read is left out: the checks report it."""
+    names, others = known_names(root), all_private(root)
+    clients = [] if isinstance(others, CheckResult) else [offer.client for offer in others.values()]
+    found = set() if isinstance(names, CheckResult) else set(names.values())
+    for client in clients:
+        people = _party_words(Party(contact=client.contact))[0]
+        found |= {client.name, *(word for word in people if not re.search(r"[0-9@]", word))}
+    return ({name for name in found if name.strip()},
+            set().union(*(_party_words(client)[0] for client in clients)))
+
+
 # --- private data in the text of an offer ---------------------------------------------------------------
 
 PRIVATE_ID = "offer.private"
-_LEAKS = {"name": "a name or a tax number of a party is shown; write {{client}} or {{seller}}",
+_LEAKS = {"name": "a name, a contact, an address or a number of a party is shown; write {{client}} or {{seller}}",
+          "other": "a party of another offer is shown; leave it out",
           "percent": "the reserve is shown; it stays in the private file",
           "amount": "a price of this offer is shown; it stays in the private file"}
 
@@ -357,6 +446,12 @@ def _line_hits(lines: list[str], secrets: Secrets, kinds: dict[str, str]) -> set
     return alone | {(n, kind) for n, kind in wrapped if (n, kind) not in alone and (n + 1, kind) not in alone}
 
 
+def _sure_words(party: Party) -> set[str]:
+    """What stands for this party only. Of an address only the parts with a number: a town can be an ordinary word."""
+    parts = [part for part in re.split(r"[\n,;|]", party.address) if re.search(r"[0-9]", part)]
+    return _party_words(replace(party, address=", ".join(parts)))[0]
+
+
 def _in_path(slug: str, words: Iterable[str], prices: Iterable[Decimal]) -> set[str]:
     """Keys of `_LEAKS` for the name of the folder."""
     names = {slugify(word) for word in words} - {""}
@@ -366,9 +461,10 @@ def _in_path(slug: str, words: Iterable[str], prices: Iterable[Decimal]) -> set[
 
 
 def private_leaks(offer: Offer, private: PrivateOffer) -> list[CheckResult]:
-    """`offer.private`: every line of the offer that shows a name or a tax number of a party, the reserve with a percent
-    sign or a price of the offer, and the name of its folder. A price needs a currency, or is 1000 or more: a smaller
-    number usually counts hours. An amount of the problem frame may be quoted, also when the price is the same."""
+    """`offer.private`: every line of the offer that shows data of a party of this or another offer, the reserve with a
+    percent sign or a price of the offer, and the name of its folder. A price needs a currency, or is 1000 or
+    more: a smaller number usually counts hours. An amount of the problem frame may be quoted, also when the price is
+    the same."""
     root = offer.path.resolve().parents[3]
     # The frontmatter names the estimate; that path is no text of the offer. Markup would split a name.
     raw = _read(offer.path)
@@ -378,18 +474,24 @@ def private_leaks(offer: Offer, private: PrivateOffer) -> list[CheckResult]:
     settings, currency = private.settings, _bare(offer.context.get("Currency", ""))
     parties = (private.seller, private.client)
     names = set().union(*map(_party_names, parties))
+    sure = set().union(*map(_sure_words, parties))
+    all_offers_private = all_private(root)
+    strangers = [] if isinstance(all_offers_private, CheckResult) else _both(
+        value for (slug, _), value in all_offers_private.items() if slug != offer.path.resolve().parent.name)
+    others = _other_parties(parties, strangers)[0] & set().union(*map(_sure_words, strangers))
     short = {word for party in parties if _known(party.name) and len((word := _short_name(party.name)).split()) == 1}
     prices = {value for value in (*private.prices.values(), *settings.amounts.values(), *settings.own_stages.values(),
                                   settings.own_total) if value}
-    base = Secrets(frozenset(), frozenset(), tuple(Term(name, "name", "replace", "") for name in sorted(names)),
+    base = Secrets(frozenset(), frozenset(), tuple(Term(name, "name", "replace", "") for name in sorted(sure)),
+                   refused_words=tuple(sorted(others)),
                    allowed_amounts=frozenset(_frame_amounts(root, (currency,))), undecided_names="ignore",
                    asked_percents=frozenset({settings.reserve} if settings.reserve else ()),
                    currencies=(currency,) if currency else ())
     readable = [re.sub(r"[*`]", "", line) for line in lines]
     hits = _line_hits(readable, replace(base, amounts=frozenset(prices)),
-                      {"name": "name", "percent": "percent", "amount": "amount"})
+                      {"name": "name", "other-firm": "other", "percent": "percent", "amount": "amount"})
     big = frozenset(value for value in prices if value >= _SMALL or value != value.to_integral_value())
-    hits |= _line_hits(_without_fresh_block(offer, readable), replace(base, names=(), amounts=big),
+    hits |= _line_hits(_without_fresh_block(offer, readable), replace(base, names=(), refused_words=(), amounts=big),
                        {"amount-alone": "amount"})
     # One word that is left without the legal form can be an ordinary word: only with its own capitals it is the firm.
     hits |= {(n, "name") for n, line in enumerate(readable, 1)
@@ -398,6 +500,9 @@ def private_leaks(offer: Offer, private: PrivateOffer) -> list[CheckResult]:
     slug = offer.path.resolve().parent.name
     found += [CheckResult(PRIVATE_ID, CheckStatus.FAILED, f"the name of the folder: {_LEAKS[kind]}", str(offer.path))
               for kind in sorted(_in_path(slug, names | short, prices))]
+    if isinstance(all_offers_private, CheckResult):
+        found.append(CheckResult(PRIVATE_ID, CheckStatus.UNVERIFIED, "a private file of an offer cannot be read, so "
+                                 "its parties were not searched for", all_offers_private.location))
     return found or [CheckResult(PRIVATE_ID, CheckStatus.PASSED, "no party, reserve or price of the offer is shown",
                                  str(offer.path))]
 

@@ -235,13 +235,13 @@ def _look(root: Path, slug: str, confirm: str | None, run: Callable) -> list[Che
     data, kept = _build(ready, False, LOOK_ID)
     found = _search_bytes(ready, data, _secrets(ready, kept, LOOK_ID), LOOK_ID, run)
     name = _WORD.format(number=offer.round)
-    problems = verdict(found, name, _agreed(ready, confirm))
+    problems = verdict(found, name, _agreed(ready, confirm), slug)
     if problems:
         return _masked([replace(r, location=f"{name}: {r.location}" if r.location else name) for r in problems],
                        private)
 
     asked = [f for f in found if not f.refused]
-    code = places_code(asked, name) if asked else _NONE
+    code = places_code(asked, name, slug) if asked else _NONE
     new = replace(private, looked=Looked(text_digest(offer, ready.root), private_digest(private),
                                          ready.digest or NO_LETTERHEAD, code, dt.date.today()))
     if any(not path.is_file() or path.read_bytes() != held for path, held in ready.sources.items()):
@@ -361,7 +361,7 @@ def _export(root: Path, slug: str, number: int | None, overwrite: bool, confirm:
         except ValueError as exc:
             return [_result(EXPORT_ID, CheckStatus.ERROR, str(exc))]
         made = _learned(search(texts, secrets), ready)
-        return _masked(verdict(_together(made, final), name, agreed), ready.private)
+        return _masked(verdict(_together(made, final), name, agreed, slug), ready.private)
 
     results = write_files(root, new, overwrite, check, ready.sources, run)
     if any(r.status is not CheckStatus.PASSED for r in results):
