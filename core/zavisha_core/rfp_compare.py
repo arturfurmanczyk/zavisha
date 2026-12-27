@@ -307,7 +307,7 @@ def _summary(sheet, request: Request, offers: Offers, compared: list[Offer], pri
                 *(e.value for e in version.extras), *(e.source for e in version.exclusions),
                 version.price_kind_read, version.valid_until_read]
         confirmed = sum(1 for v in read if v is not None and v.status == "confirmed")
-        _put_text(sheet, 29, column, t("confirmed_unchanged", count=confirmed))
+        _put_text(sheet, 29, column, t("confirmed_by_person", count=confirmed))
         if len(offer.versions) > 1:
             _put_text(sheet, 30, column, ", ".join(_changed(offer.versions[-2], version)))
         if offer.id in points:

@@ -449,7 +449,7 @@ EN_TERMS: dict[str, str] = {
     "rfp.compare.answers_round": "answers round {round}",
     "rfp.compare.no_totals": "no totals, the firm is asked for the new form",
     "rfp.compare.weights_changed": "The weights changed after offers of an earlier round had been read.",
-    "rfp.compare.confirmed_unchanged": "Values confirmed unchanged: {count}",
+    "rfp.compare.confirmed_by_person": "Values confirmed by a person: {count}",
     "rfp.compare.changed_values": "Changed since the previous version",
     "rfp.compare.from_version": "from version {version}",
     "rfp.compare.confirmed_by": "confirmed: {by}, {day}",

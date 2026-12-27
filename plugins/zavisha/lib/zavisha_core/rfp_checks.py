@@ -6,16 +6,20 @@ nothing, so that an approved round, which is never edited, does not fail for wha
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 from .analysis_checks import check_inputs
 from .artifact import Artifact, required_sections
 from .estimate_digest import check_frozen, is_frozen
+from .estimate_paths import round_files
 from .estimate_spec import KINDS, Estimate, load_estimate
 from .legal_brief import DECISIONS, Term, _replacement_problem, candidates
+from .outgoing_check import project_secrets, search
 from .results import CheckResult, CheckStatus
 from .rfp_new import NO_REQUIREMENTS, approved_requirements, requirement_mark
+from .rfp_offers import known_prices
 from .rfp_spec import PAYMENTS, RFP_TYPE, Request, load_request
 from .spec_engine import slugify
 
@@ -26,6 +30,11 @@ CRITERIA_ID = "rfp.criteria"
 CONTEXT_ID = "rfp.context"
 MAPPING_ID = "rfp.mapping"
 CONFIDENTIAL_ID = "rfp.confidential"
+NO_SECRETS_ID = "rfp.no-secrets"
+
+_REFUSED_KINDS = {"amount": "a known rate or own amount", "other-price": "a price of an offer"}
+_ASKED_KINDS = {"amount-alone": "a number equal to a known rate or own amount",
+                "other-price-alone": "a number equal to a price of an offer"}
 
 _RELEASES = ("first", "later")
 _OUTSIDE = ("our side", "not needed")
@@ -255,6 +264,55 @@ def _check_confidential(request: Request, root: Path) -> list[CheckResult]:
     return rows
 
 
+# --- secrets ------------------------------------------------------------------------------------------
+
+def _body_lines(path: Path) -> list[tuple[str, str]]:
+    """(line, text) of the file below its frontmatter, which holds only fingerprints and dates."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    start = 0
+    if lines and lines[0].strip() == "---":
+        start = next((i + 1 for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
+    return [(f"line {number}", line) for number, line in enumerate(lines[start:], start + 1) if line.strip()]
+
+
+def _has_estimate(root: Path) -> bool:
+    base = root / "knowledge" / "estimates"
+    return base.is_dir() and any(round_files(folder) for folder in base.iterdir())
+
+
+def _check_no_secrets(request: Request, root: Path) -> list[CheckResult]:
+    """Rates, own amounts and prices of offers in the request. What cannot be searched for is a remark, so that a
+    colleague who has neither the rates nor the offers can approve; the check before a file goes out stays strict."""
+    def unsearched(reason: str) -> CheckResult:
+        return _remark(NO_SECRETS_ID, f"not searched: {reason}", request.path)
+
+    secrets = project_secrets(root)
+    if isinstance(secrets, CheckResult):
+        return [unsearched(secrets.message)]
+    remarks = []
+    prices = known_prices(root)
+    if isinstance(prices, CheckResult):
+        remarks.append(unsearched(prices.message))
+        prices = {}
+    if secrets.no_rates_file and _has_estimate(root):
+        remarks.append(unsearched("there is no rates file, so known rates and what is computed from them are unknown"))
+    secrets = replace(secrets, refused_prices=frozenset().union(*prices.values()), undecided_names="ignore",
+                      currencies=tuple({*secrets.currencies, request.currency} - {""}))
+    frozen = is_frozen(request.art)
+    found = []
+    for each in search(_body_lines(request.path), secrets):
+        location = f"{request.path}:{each.place.removeprefix('line ')}"
+        if each.kind in _REFUSED_KINDS:
+            status = CheckStatus.UNVERIFIED if frozen else CheckStatus.FAILED
+            found.append(CheckResult(NO_SECRETS_ID, status, f"{_REFUSED_KINDS[each.kind]} stands in the request",
+                                     location))
+        elif each.kind in _ASKED_KINDS:
+            found.append(CheckResult(NO_SECRETS_ID, CheckStatus.UNVERIFIED, _ASKED_KINDS[each.kind], location))
+    if found or remarks:
+        return found + remarks
+    return _rows(NO_SECRETS_ID, [], "no known rate, own amount or price of an offer", request.path)
+
+
 # --- all of them --------------------------------------------------------------------------------------
 
 def check_request(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
@@ -277,4 +335,5 @@ def check_request(art: Artifact, root: Path, lang: str) -> list[CheckResult]:
     results += _check_context(request)
     results += _check_mapping(request, root)
     results += _check_confidential(request, root)
+    results += _check_no_secrets(request, root)
     return results

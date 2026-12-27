@@ -75,8 +75,10 @@ def mark_sent(path: Path, now: datetime) -> list[CheckResult]:
     """Write `sent` and `digest` into a draft round. An approved or already marked round is left untouched."""
     path = Path(path)
 
+    check_id = _SENT_ID
+
     def result(status: CheckStatus, message: str) -> list[CheckResult]:
-        return [CheckResult(_SENT_ID, status, message, str(path))]
+        return [CheckResult(check_id, status, message, str(path))]
 
     try:
         text = path.read_bytes().decode("utf-8")
@@ -86,10 +88,13 @@ def mark_sent(path: Path, now: datetime) -> list[CheckResult]:
     if isinstance(art, CheckResult):
         return [art]
     name = art.meta.get("artifact")
-    if not isinstance(name, str) or name not in ESTIMATE_ARTIFACTS:
+    if not isinstance(name, str) or (name not in ESTIMATE_ARTIFACTS and name != "offer"):
         return result(CheckStatus.FAILED, "only an estimate or a cost case is marked as sent")
+    if name == "offer":
+        check_id = "offer.sent"
     if is_frozen(art):
-        return result(CheckStatus.SKIPPED, "the round is approved or already marked; left untouched")
+        round_word = "version" if name == "offer" else "round"
+        return result(CheckStatus.SKIPPED, f"the {round_word} is approved or already marked; left untouched")
     if _status(art) != "draft":
         return result(CheckStatus.FAILED, "only a draft is marked as sent")
     digest = content_digest(art)
@@ -102,8 +107,8 @@ def mark_sent(path: Path, now: datetime) -> list[CheckResult]:
 
 
 def check_frozen(art: Artifact) -> list[CheckResult]:
-    """`estimate.frozen`, `work-log.frozen` for a work log or `rfp.frozen` for a request: an approved or sent file
-    still matches its recorded digest."""
+    """`estimate.frozen`, `work-log.frozen` for a work log, `rfp.frozen` for a request or `offer.frozen` for an offer:
+    an approved or sent file still matches its recorded digest."""
     if art.meta.get("artifact") == "work-log":
         check_id = "work-log.frozen"
         no_digest = "the period is closed but has no digest"
@@ -114,6 +119,11 @@ def check_frozen(art: Artifact) -> list[CheckResult]:
         no_digest = "the round is approved but has no digest"
         still_open = "a draft has no digest"
         differs = "the file differs from its recorded digest; make a new round with /estimate:rfp"
+    elif art.meta.get("artifact") == "offer":
+        check_id = "offer.frozen"
+        no_digest = "the version is approved but has no digest"
+        still_open = "a draft that was not sent has no digest"
+        differs = "the file differs from its recorded digest; make a new version with /estimate:offer"
     else:
         check_id = "estimate.frozen"
         no_digest = "the round is approved but has no digest"
