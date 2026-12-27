@@ -1,5 +1,6 @@
 """The checks of a request for proposal: one broken file per check. All names and numbers are made up."""
 import subprocess
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -8,9 +9,9 @@ from test_rfp_new import (NON_FUNCTIONAL, make_project, new_request, set_approve
 from zavisha_core import rfp_checks, rfp_export
 from zavisha_core.artifact import parse_artifact
 from zavisha_core.gates import run_b1
-from zavisha_core.results import CheckResult, CheckStatus
+from zavisha_core.results import CheckStatus
 from zavisha_core.rfp_checks import check_request, undecided_names
-from zavisha_core.rfp_offers import add_offer
+from zavisha_core.rfp_offers import Offer, Offers, Value, Version, _dump, add_offer
 from zavisha_core.rfp_spec import load_request
 
 KINDS = ("build", "integration", "data-migration", "testing", "security", "deployment", "training",
@@ -415,9 +416,12 @@ def with_rates(root):
     (root / ".zavisha" / "estimate" / "rates.yml").write_bytes(RATES.encode("utf-8"))
 
 
-def with_price(monkeypatch, *amounts):
-    found = {("orders", "OFF-A"): frozenset(Decimal(a) for a in amounts)}
-    monkeypatch.setattr(rfp_checks, "known_prices", lambda root: found)
+def with_price(root, *amounts):
+    parts = {f"PART-00{n}": Value("price", amount=Decimal(a)) for n, a in enumerate(amounts, 1)}
+    offer = Offer("OFF-A", "Example Omega", (Version(1, date(2027, 1, 9), 1, parts=parts),))
+    folder = root / ".zavisha" / "estimate" / "rfp" / "orders"
+    folder.mkdir(parents=True)
+    (folder / "offers.yml").write_text(_dump(Offers((offer,))), encoding="utf-8")
 
 
 def secrets_rows(root, path):
@@ -445,9 +449,9 @@ def test_a_rate_with_a_currency_fails(tmp_path):
 
 
 # RFP-AC-5
-def test_a_price_of_an_offer_with_a_currency_fails(tmp_path, monkeypatch):
+def test_a_price_of_an_offer_with_a_currency_fails(tmp_path):
     root, path = build(tmp_path)
-    with_price(monkeypatch, "45600")
+    with_price(root, "45600")
     scope(path, "we were told 45 600 PLN")
     found = secrets_rows(root, path)
     assert [r.status for r in found] == [CheckStatus.FAILED]
@@ -455,10 +459,10 @@ def test_a_price_of_an_offer_with_a_currency_fails(tmp_path, monkeypatch):
 
 
 # RFP-AC-5
-def test_a_number_alone_is_a_remark(tmp_path, monkeypatch):
+def test_a_number_alone_is_a_remark(tmp_path):
     root, path = build(tmp_path)
     with_rates(root)
-    with_price(monkeypatch, "45600")
+    with_price(root, "45600")
     scope(path, "we count 123 boxes and 45600 labels")
     found = secrets_rows(root, path)
     assert {r.status for r in found} == {CheckStatus.UNVERIFIED}
@@ -479,11 +483,11 @@ def test_a_broken_rates_file_is_a_remark(tmp_path):
     assert [r.status for r in secrets_rows(root, path)] == [CheckStatus.UNVERIFIED]
 
 
-def test_offers_that_cannot_be_read_stop_as_at_the_export(tmp_path, monkeypatch):
+def test_offers_that_cannot_be_read_stop_as_at_the_export(tmp_path):
     root, path = build(tmp_path)
     with_rates(root)
-    monkeypatch.setattr(rfp_checks, "known_prices",
-                        lambda root: CheckResult("rfp.offers", CheckStatus.ERROR, "cannot be read"))
+    with_price(root, "1")
+    (root / ".zavisha" / "estimate" / "rfp" / "orders" / "offers.yml").write_bytes(b"offers: [")
     assert {r.status for r in secrets_rows(root, path)} == {CheckStatus.UNVERIFIED, CheckStatus.FAILED}
 
 
@@ -496,10 +500,10 @@ def test_no_rates_file_beside_an_estimate_is_a_remark(tmp_path):
 
 
 # RFP-AC-5
-def test_an_approved_round_only_remarks(tmp_path, monkeypatch):
+def test_an_approved_round_only_remarks(tmp_path):
     root, path = build(tmp_path)
     scope(path, "we were told 45600 PLN")
-    with_price(monkeypatch, "45600")
+    with_price(root, "45600")
     replace(path, "status: draft", "status: approved\ndigest: abc")
     assert {r.status for r in secrets_rows(root, path)} == {CheckStatus.UNVERIFIED}
 
