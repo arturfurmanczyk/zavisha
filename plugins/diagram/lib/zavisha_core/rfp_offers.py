@@ -19,7 +19,7 @@ from .estimate_rates import _write, protected_path
 from .estimate_spec import format_number
 from .quotes import normalize_quote
 from .results import CheckResult, CheckStatus
-from .rfp_spec import Request, load_request, request_files
+from .rfp_spec import PAYMENTS, Request, load_request, request_files
 from .spec_engine import run_bounded
 
 OFFERS_REL = ".zavisha/estimate/rfp"
@@ -31,11 +31,17 @@ PRICE_KINDS = ("fixed", "estimate", "time and materials", "missing")
 ORIGINS = ("form", "document", "carried")
 STATUSES = ("read", "proposed", "confirmed")
 EXCLUSION_KINDS = ("exclusion", "assumption")
+RELEASES = ("first", "later")
+VERSION_TARGETS = ("price-kind", "valid-until")   # beside the ids of the request, `EXTRA-<n>` and `EXCL-<n>`
 
 _SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _OFFER_RE = re.compile(r"OFF-[A-Z]+")
 _DECIMAL_RE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 _ID_RE = re.compile(r"\b[A-Z]{1,5}-[0-9]+\b")
+_ITEM_RE = re.compile(r"(EXTRA|EXCL)-([1-9][0-9]{0,4})")
+# Stems of the month names, English and Polish.
+_MONTHS = (r"jan|stycz", r"feb|lut", r"mar(?:ch|zec|ca|\b)", r"apr|kwie", r"may\b|maj", r"jun|czerw", r"jul|lip",
+           r"aug|sierp", r"sep|wrze", r"oct|pa\u017adz", r"nov|listopad", r"dec|grud")
 _NUMBER_RE = re.compile(r"[0-9]+(?:[ \u00a0\u202f][0-9]{3}(?![0-9]))*(?:[.,][0-9]+)*")
 _POINTS_MAX = Decimal(5)
 
@@ -70,6 +76,7 @@ class Extra:
     kind: str = ""                             # one-off or yearly; empty: not given
     release: str = ""                          # first or later; empty: not given
     value: Value = field(default_factory=lambda: Value("missing"))
+    borrowed: tuple[str, ...] = ()             # `kind`, `release`: taken from a document for a row of the form
 
 
 @dataclass(frozen=True)
@@ -78,6 +85,7 @@ class Exclusion:
     part: str = ""
     kind: str = "exclusion"                    # or assumption
     carried_from: int | None = None
+    source: Value | None = None                # read in a document: place, quote and who confirmed it
 
 
 @dataclass(frozen=True)
@@ -95,6 +103,8 @@ class Version:
     unread: tuple[str, ...] = _secret(())
     valid_until: dt.date | None = None
     firm_totals: dict[str, Decimal] = field(default_factory=dict, repr=False)  # sums as the firm states them
+    price_kind_read: Value | None = None       # read in a document; `words` is the kind
+    valid_until_read: Value | None = None      # read in a document; `words` is the day
 
 
 @dataclass(frozen=True)
@@ -229,11 +239,12 @@ def _value(states: tuple[str, ...]) -> Callable[[object], Value]:
 
 
 def _extra(node: object) -> Extra:
-    return _record(Extra, node, {"value": _value(STATES)})
+    return _record(Extra, node, {"value": _value(STATES), "borrowed": _rows(_one_of(("kind", "release")))})
 
 
 def _exclusion(node: object) -> Exclusion:
-    return _record(Exclusion, node, {"kind": _one_of(EXCLUSION_KINDS), "carried_from": _int})
+    return _record(Exclusion, node, {"kind": _one_of(EXCLUSION_KINDS), "carried_from": _int,
+                                    "source": _value(ANSWERS)})
 
 
 def _version(node: object) -> Version:
@@ -241,7 +252,8 @@ def _version(node: object) -> Version:
         "number": _int, "received": _date, "round": _int, "digests": _by_key(_text),
         "price_kind": _one_of(PRICE_KINDS), "parts": _by_key(_value(STATES)), "extras": _rows(_extra),
         "exclusions": _rows(_exclusion), "answers": _by_key(_value(ANSWERS)), "terms": _by_key(_value(ANSWERS)),
-        "unread": _rows(_text), "valid_until": _date, "firm_totals": _by_key(_decimal)})
+        "unread": _rows(_text), "valid_until": _date, "firm_totals": _by_key(_decimal),
+        "price_kind_read": _value(ANSWERS), "valid_until_read": _value(ANSWERS)})
 
 
 def _offer(node: object) -> Offer:
@@ -418,14 +430,20 @@ def _carry(old: Version, new: Version) -> Version:
         used.add(at)
     said = {(e.kind, e.text.casefold(), e.part) for e in new.exclusions}
     exclusions = new.exclusions + tuple(
-        replace(e, carried_from=e.carried_from or old.number)
+        replace(e, carried_from=e.carried_from or old.number, source=None if e.source is None else mark(e.source))
         for e in old.exclusions if (e.kind, e.text.casefold(), e.part) not in said)
-    return replace(
+    carried = replace(
         new, parts=values(old.parts, new.parts), answers=values(old.answers, new.answers),
         terms=values(old.terms, new.terms), extras=tuple(extras), exclusions=exclusions,
-        price_kind=old.price_kind if new.price_kind == "missing" else new.price_kind,
-        unread=tuple(dict.fromkeys((*old.unread, *new.unread))),
-        valid_until=new.valid_until or old.valid_until)
+        unread=tuple(dict.fromkeys((*old.unread, *new.unread))))
+    if new.price_kind == "missing" and new.price_kind_read is None:
+        source = old.price_kind_read or _from_form(old, "price-kind")
+        carried = replace(carried, price_kind=old.price_kind, price_kind_read=None if source is None else mark(source))
+    if new.valid_until is None and new.valid_until_read is None:
+        source = old.valid_until_read or _from_form(old, "valid-until")
+        carried = replace(carried, valid_until=old.valid_until,
+                          valid_until_read=None if source is None else mark(source))
+    return carried
 
 
 def add_version(root: Path, slug: str, offer: str, version: Version, *, carry: bool) -> CheckResult:
@@ -524,10 +542,24 @@ def _checked(value: Value, target: str, request: Request, text: str) -> Value | 
         return f"{target} takes words only, no number"
     if value.state == "missing":
         return f"{target}: a missing value has no number" if numbers else value
+    return _supported(value, target, request, text)
+
+
+def _unquoted(value: Value, label: str, text: str) -> str | None:
+    """Why the quote and the place do not support a reading; None when they do."""
     if not value.quote.strip() or normalize_quote(value.quote) not in normalize_quote(text):
-        return f"{target}: the quote is not in the text of the offer"
+        return f"{label}: the quote is not in the text of the offer"
     if not value.place.strip():
-        return f"{target}: give the place of the quote"
+        return f"{label}: give the place of the quote"
+    return None
+
+
+def _supported(value: Value, target: str, request: Request, text: str) -> Value | str:
+    """A part or an extra cost against its quote: as it is stored, or why it is refused."""
+    refusal = _unquoted(value, target, text)
+    if refusal:
+        return refusal
+    numbers = [n for n in (value.amount, value.hours) if n is not None]
     readings = _readings(value.quote)
     unsure = False
     for number in numbers:
@@ -550,7 +582,9 @@ def _checked(value: Value, target: str, request: Request, text: str) -> Value | 
 def set_value(root: Path, slug: str, offer: str, target: str, value: Value, text: str) -> CheckResult:
     """A value that the agent read in a document of the newest version. It stays `proposed` until a person confirms it.
 
-    `text` is the text of that document. Against a value of the form, the two are merged."""
+    `target` is a `PART-`, `REQ-`, `NFR-` or `TQ-` id, `price-kind` or `valid-until` (for these two the value is
+    `yes` with the kind or the day in `words`, or `unclear`). `text` is the text of that document. Against a value of
+    the form, the two are merged."""
     def change(offers: Offers):
         found = _offer_of(offers, offer)
         if found is None or not found.versions:
@@ -559,17 +593,20 @@ def set_value(root: Path, slug: str, offer: str, target: str, value: Value, text
         request = _request_of(root, slug, version.round)
         if isinstance(request, CheckResult):
             return request
-        read = replace(value, origin="document", status="proposed", by="", day=None, carried_from=None,
-                       differs=False, form=None)
-        read = _checked(read, target, request, text)
+        if target in VERSION_TARGETS:
+            read = _checked_term_of_version(_as_read(value), target, text)
+            if isinstance(read, str):
+                return _refused(read)
+            changed = _set_of_version(version, target, read)
+            return (_with_newest(offers, found, changed),
+                    f"{offer} {target}: stored as {_readable(changed)[target].state}")
+        read = _checked(_as_read(value), target, request, text)
         if isinstance(read, str):
             return _refused(read)
         name = "parts" if target.startswith("PART-") else "terms" if target.startswith("TQ-") else "answers"
         values = dict(getattr(version, name))
         old = values.get(target)
-        form = None
-        if old is not None and old.origin != "carried":  # an answer of a new version replaces a carried value
-            form = old.form if old.differs else old if old.origin == "form" else None
+        form = None if old is None else _form_reading(old)  # an answer of a new version replaces a carried value
         values[target] = read if form is None or form.state == "missing" else merge_values(
             form, read, words_matter=name == "terms")
         stored = values[target].state
@@ -588,17 +625,14 @@ def confirm_values(root: Path, slug: str, offer: str, targets: list[str], by: st
         if not is_known(by, Path(root)):
             return _refused("`by` must be a role: ROLE-, STK- or SPEC-")
         version = found.versions[-1]
-        names = ("parts", "answers", "terms")
-        groups = {name: dict(getattr(version, name)) for name in names}
+        readable = _readable(version)
         if not targets:
             return _refused("name the values to confirm")
+        if any(target not in readable for target in targets):
+            return _refused("a named value is not in the newest version; nothing is confirmed")
         for target in targets:
-            group = next((g for g in groups.values() if target in g), None)
-            if group is None:
-                return _refused("a named value is not in the newest version; nothing is confirmed")
-            group[target] = replace(group[target], status="confirmed", by=by, day=today)
-        return (_with_newest(offers, found, replace(version, **groups)),
-                f"{offer}: confirmed {len(set(targets))}")
+            version = _put(version, target, replace(readable[target], status="confirmed", by=by, day=today))
+        return _with_newest(offers, found, version), f"{offer}: confirmed {len(set(targets))}"
 
     return _change(root, slug, change)
 
@@ -628,6 +662,223 @@ def set_score(root: Path, slug: str, offer: str, criterion: str, points: Decimal
     return _change(root, slug, change)
 
 
+# --- the kind of price, the validity day, extra costs, assumptions and exclusions ----------------------
+
+def _day_in(quote: str, day: dt.date) -> bool:
+    """The day, the month (as a number or a name) and the year of `day` all stand in the quote."""
+    numbers = [int(n) for n in re.findall(r"[0-9]+", quote)]
+    if day.year not in numbers or day.day not in numbers:
+        return False
+    named = [n for n, stems in enumerate(_MONTHS, 1) if re.search(rf"\b(?:{stems})", quote.casefold())]
+    if named:
+        return day.month in named
+    numbers.remove(day.year)
+    numbers.remove(day.day)
+    return day.month in numbers
+
+
+def _checked_term_of_version(value: Value, target: str, text: str) -> Value | str:
+    """A reading of the kind of price or of the validity day: `yes` with it in `words`, or `unclear`."""
+    if value.state not in ("yes", "unclear"):
+        return f"{target} is `yes` with what was read, or `unclear`"
+    if value.amount is not None or value.hours is not None or value.included_in:
+        return f"{target} takes words only, no number"
+    refusal = _unquoted(value, target, text)
+    if refusal:
+        return refusal
+    if value.state == "unclear":
+        return replace(value, words=value.words or value.quote)
+    if target == "price-kind":
+        return value if value.words in PRICE_KINDS[:-1] else f"{target}: name one of {', '.join(PRICE_KINDS[:-1])}"
+    try:
+        day = dt.date.fromisoformat(value.words)
+    except ValueError:
+        return f"{target}: give the day as YYYY-MM-DD"
+    return value if _day_in(value.quote, day) else f"{target}: the day is not in the quote"
+
+
+def _from_form(version: Version, target: str) -> Value | None:
+    """What the version holds without a reading, as a value: it came from the form."""
+    if target == "price-kind":
+        said = "" if version.price_kind == "missing" else version.price_kind
+    else:
+        said = "" if version.valid_until is None else version.valid_until.isoformat()
+    return Value("yes", words=said) if said else None
+
+
+def _form_reading(old: Value) -> Value | None:
+    """What the form said, for a new reading of a document to be merged with; None: the new reading replaces."""
+    if old.origin == "carried":
+        return None
+    return old.form if old.differs else old if old.origin == "form" else None
+
+
+def _set_of_version(version: Version, target: str, read: Value) -> Version:
+    old = version.price_kind_read if target == "price-kind" else version.valid_until_read
+    form = _from_form(version, target) if old is None else _form_reading(old)
+    value = read if form is None else merge_values(form, read, words_matter=True)
+    if target == "price-kind":
+        return replace(version, price_kind=value.words if value.state == "yes" else "missing", price_kind_read=value)
+    day = dt.date.fromisoformat(value.words) if value.state == "yes" else None
+    return replace(version, valid_until=day, valid_until_read=value)
+
+
+def _readable(version: Version) -> dict[str, Value]:
+    """Every value of a version that a person can confirm, by its target."""
+    found = {"price-kind": version.price_kind_read, "valid-until": version.valid_until_read,
+             **version.parts, **version.answers, **version.terms}
+    found |= {f"EXTRA-{n}": e.value for n, e in enumerate(version.extras, 1)}
+    found |= {f"EXCL-{n}": e.source for n, e in enumerate(version.exclusions, 1)}
+    return {target: value for target, value in found.items() if value is not None}
+
+
+def _put(version: Version, target: str, value: Value) -> Version:
+    item = _ITEM_RE.fullmatch(target)
+    if item:
+        name, attribute = ("extras", "value") if item[1] == "EXTRA" else ("exclusions", "source")
+        rows = list(getattr(version, name))
+        rows[int(item[2]) - 1] = replace(rows[int(item[2]) - 1], **{attribute: value})
+        return replace(version, **{name: tuple(rows)})
+    if target in VERSION_TARGETS:
+        return replace(version, **{f"{target.replace('-', '_')}_read": value})
+    name = "parts" if target in version.parts else "answers" if target in version.answers else "terms"
+    return replace(version, **{name: {**getattr(version, name), target: value}})
+
+
+def proposed(version: Version) -> list[str]:
+    """The targets that nobody has confirmed yet; while there is one, a comparison is a draft."""
+    return [target for target, value in _readable(version).items() if value.status == "proposed"]
+
+
+def _replaced(rows: tuple, replaces: str, prefix: str, value_of: Callable) -> int | None:
+    """The place of an entry that may be read again: from a document only, and not confirmed yet."""
+    item = _ITEM_RE.fullmatch(replaces)
+    if not item or item[1] != prefix or int(item[2]) > len(rows):
+        return None
+    value = value_of(rows[int(item[2]) - 1])
+    if value is None or (value.origin, value.status, value.differs) != ("document", "proposed", False):
+        return None
+    return int(item[2]) - 1
+
+
+def _merge_extra(old: Extra, new: Extra) -> Extra:
+    """A cost read in a document against the row that is there. What differs from the form is unclear."""
+    form = _form_reading(old.value)
+    if form is None:
+        if old.value.origin == "carried":
+            return replace(new, kind=new.kind or old.kind, release=new.release or old.release)
+        return new
+    said, borrowed, conflict = {}, [], False
+    for name in ("kind", "release"):
+        stated = "" if name in old.borrowed else getattr(old, name)
+        read = getattr(new, name)
+        conflict = conflict or bool(stated and read and stated != read)
+        said[name] = stated or read
+        if not stated and read:
+            borrowed.append(name)
+    value = merge_values(form, new.value)
+    if conflict:
+        words = (f"form: {', '.join(filter(None, (_said(form), old.kind, old.release)))} | document: "
+                 f"{', '.join(filter(None, (_said(new.value), new.kind, new.release)))}")
+        value = Value("unclear", words=words, origin="document", status="proposed", place=new.value.place,
+                      quote=new.value.quote, differs=True, form=form)
+    elif borrowed and not value.differs:
+        value = replace(value, status="proposed", place=value.place or new.value.place,
+                        quote=value.quote or new.value.quote)
+    return replace(old, value=value, borrowed=tuple(borrowed), **said)
+
+
+def propose_item(root: Path, slug: str, offer: str, item: Extra | Exclusion, text: str, *,
+                 replaces: str | None = None) -> CheckResult:
+    """An extra cost, an assumption or an exclusion read in a document of the newest version; it stays `proposed`.
+
+    A cost of the same name, or the same assumption or exclusion, is read again, not added twice. `replaces` names an
+    unconfirmed reading (`EXTRA-<n>`, `EXCL-<n>`) that this one corrects."""
+    def change(offers: Offers):
+        found = _offer_of(offers, offer)
+        if found is None or not found.versions:
+            return _refused("there is no such offer with a version")
+        version = found.versions[-1]
+        request = _request_of(root, slug, version.round)
+        if isinstance(request, CheckResult):
+            return request
+        add = _add_extra if isinstance(item, Extra) else _add_exclusion
+        added = add(version, item, request, text, replaces)
+        if isinstance(added, str):
+            return _refused(added)
+        return _with_newest(offers, found, added[0]), f"{offer} {added[1]}"
+
+    return _change(root, slug, change)
+
+
+def _as_read(value: Value) -> Value:
+    return replace(value, origin="document", status="proposed", by="", day=None, carried_from=None, differs=False,
+                   form=None)
+
+
+def _add_extra(version: Version, item: Extra, request: Request, text: str,
+               replaces: str | None) -> tuple[Version, str] | str:
+    label = "extra cost"
+    name = " ".join(item.name.split())
+    if not name:
+        return f"{label}: give its name"
+    if item.kind not in ("", *PAYMENTS) or item.release not in ("", *RELEASES):
+        return f"{label}: the kind is one-off or yearly, the release first or later, or empty"
+    if item.value.state not in STATES:
+        return f"{label} cannot have this state"
+    value = _supported(_as_read(item.value), label, request, text)
+    if isinstance(value, str):
+        return value
+    new = Extra(name, item.kind, item.release, value)
+    rows = list(version.extras)
+    if replaces is None:
+        at = next((i for i, e in enumerate(rows) if e.name.casefold() == name.casefold()), None)
+    else:
+        at = _replaced(version.extras, replaces, "EXTRA", lambda e: e.value)
+        if at is None:
+            return "only an unconfirmed reading of a document is replaced"
+    if at is None:
+        rows.append(new)
+        at = len(rows) - 1
+    else:
+        rows[at] = _merge_extra(rows[at], new)
+    return replace(version, extras=tuple(rows)), f"EXTRA-{at + 1}: stored as {rows[at].value.state}"
+
+
+def _add_exclusion(version: Version, item: Exclusion, request: Request, text: str,
+                   replaces: str | None) -> tuple[Version, str] | str:
+    label = "assumption or exclusion"
+    words = " ".join(item.text.split())
+    if not words or item.kind not in EXCLUSION_KINDS:
+        return f"{label}: give its text, and `assumption` or `exclusion`"
+    if item.part and item.part not in {p.id for p in request.parts}:
+        return f"{label}: the request has no such part"
+    source = item.source or Value("yes")
+    refusal = _unquoted(source, label, text)
+    if refusal:
+        return refusal
+    quoted = set().union(*_readings(source.quote))
+    if any(not readings & quoted for readings in _readings(words)):
+        return f"{label}: a number is not in the quote"
+    new = Exclusion(words, item.part, item.kind, source=_as_read(Value("yes", place=source.place, quote=source.quote)))
+    rows = list(version.exclusions)
+    if replaces is None:
+        same = (new.kind, words.casefold(), new.part)
+        at = next((i for i, e in enumerate(rows) if (e.kind, e.text.casefold(), e.part) == same), None)
+        if at is not None and (rows[at].source is None or rows[at].source.origin == "form"):
+            return version, f"EXCL-{at + 1}: already there"
+    else:
+        at = _replaced(version.exclusions, replaces, "EXCL", lambda e: e.source)
+        if at is None:
+            return "only an unconfirmed reading of a document is replaced"
+    if at is None:
+        rows.append(new)
+        at = len(rows) - 1
+    else:
+        rows[at] = new
+    return replace(version, exclusions=tuple(rows)), f"EXCL-{at + 1}: stored as proposed"
+
+
 # --- what no file for a firm may hold ----------------------------------------------------------------
 
 def _all_offers(root: Path) -> list[tuple[str, Offer]] | CheckResult:
@@ -654,6 +905,7 @@ def _prices(version: Version) -> set[Decimal]:
     """Every amount of a version, also those written in its words ("from 3 000")."""
     values = [*version.parts.values(), *version.answers.values(), *version.terms.values(),
               *(e.value for e in version.extras)]
+    values += [v for v in (version.price_kind_read, *(e.source for e in version.exclusions)) if v is not None]
     values += [v.form for v in values if v.form is not None]
     found = {v.amount for v in values if v.amount is not None}
     found |= set(version.firm_totals.values())

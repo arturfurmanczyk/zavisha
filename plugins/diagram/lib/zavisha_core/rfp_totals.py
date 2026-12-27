@@ -5,11 +5,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
-from .rfp_offers import Extra, Score, Value, Version
+from .rfp_offers import RELEASES, Extra, Score, Value, Version
 from .rfp_spec import PAYMENTS, Part, Request
 
 SCOPES = ("first", "all", "yearly", "years")
-RELEASES = ("first", "later")
 
 
 @dataclass(frozen=True)
@@ -119,8 +118,8 @@ def _total_gaps(request: Request, version: Version) -> list[tuple[str, str]]:
 
 
 def gaps(request: Request, version: Version) -> list[tuple[str, str]]:
-    """(what, why): `what` is an id, `EXTRA-<n>`, a total, `price-kind` or what was not read; `why` is a code of
-    `rfp.gap.*`."""
+    """(what, why): `what` is an id, `EXTRA-<n>`, a total, `price-kind`, `valid-until` or what was not read; `why` is
+    a code of `rfp.gap.*`."""
     version = settled(request, version)
     found: list[tuple[str, str]] = []
     for part in request.parts:
@@ -152,7 +151,11 @@ def gaps(request: Request, version: Version) -> list[tuple[str, str]]:
     found += _total_gaps(request, version)
     found += [(what, "unread") for what in version.unread]
     if version.price_kind == "missing":
-        found.append(("price-kind", "no-price-kind"))
+        read = version.price_kind_read
+        found.append(("price-kind", "no-price-kind" if read is None else _why(read) or "no-price-kind"))
+    valid = version.valid_until_read
+    if valid is not None and _why(valid) in ("differs", "unclear"):
+        found.append(("valid-until", _why(valid)))
     return found
 
 
