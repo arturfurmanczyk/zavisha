@@ -1,7 +1,6 @@
 """Rate sets of approved and sent offers are protected (K3, OFF-AC-15). All names, rates and amounts are made up."""
 from __future__ import annotations
 
-
 import pytest
 
 from test_estimate_cli import Project

@@ -245,7 +245,8 @@ def test_a_frozen_offer_shows_the_prices_it_was_frozen_with(tmp_path):
 # OFF-AC-11
 @pytest.mark.parametrize("text", [
     "Wzorcowa Gamma Sp. z o.o.", "as for WZORCOWA GAMMA", "345-678-90-12", "NIP 3456789012", "PL3456789012",
-    "ul. Trzecia 3", "00-003 Osada", "Jan Testowy", "gamma@example.test", "600700804", "600-700-804"])
+    "ul. Trzecia 3", "00-003 Osada", "Jan Testowy", "gamma@example.test", "600700804", "600-700-804", "600.700.804",
+    "345.678.90.12"])
 def test_the_other_client_is_refused_and_never_shown(tmp_path, text):
     found = look(tmp_path, secrets_of(tmp_path), text)
     assert _everywhere(found, "other-firm", True)

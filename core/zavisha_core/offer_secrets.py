@@ -159,7 +159,7 @@ def _number_forms(text: str) -> set[str]:
             for sizes in _GROUPS.get(len(number), ()):
                 ends = [sum(sizes[:i + 1]) for i in range(len(sizes))]
                 parts = [number[end - size:end] for size, end in zip(sizes, ends)]
-                found |= {" ".join(parts), "-".join(parts)}
+                found |= {" ".join(parts), "-".join(parts), ".".join(parts)}
     return found
 
 
