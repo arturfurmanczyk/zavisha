@@ -202,7 +202,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" look --slug <slug> --co
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" export --slug <slug> --overwrite
 ```
 
-When `look` or `export` says the private file of another offer is missing, tell the user to restore it from a copy.
+`export` may ask for a code too, for a place that changed: show the places and pass it with `--confirm`, only on their
+yes. When `look` or `export` says the private file of another offer is missing, tell the user to restore it from a copy.
 Ask before `--overwrite`. A file of a version not approved carries the draft mark. Ask the owner to read the draft whole:
 the check compares words and numbers, not their meaning.
 
@@ -231,7 +232,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" refresh --slug <slug>
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" remark --slug <slug> --text "<what the client said>" --role ROLE-001 --outcome accepted
 ```
 
-The outcome is `accepted`, `rejected` (with `--reason`) or `open`, and it is the user's. Remarks and reasons are
+Run `refresh` only when a newer round of the estimate was approved. The outcome is `accepted`, `rejected` (with `--reason`) or `open`, and it is the user's. Remarks and reasons are
 written without figures. The new version has no own total, no own amounts and no days of validity: ask for them again
 (`settings --valid-days`), and run `price`. Then give each change its cause; the refusal names a missing key:
 

@@ -53,6 +53,7 @@ SKILLS = [
     "estimate:market-rates",
     "estimate:rfp",
     "estimate:compare-offers",
+    "estimate:offer",
     "legal:review",
     "legal:brief",
     "legal:answer",

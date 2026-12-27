@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: scope-change
+description: "The client wants one more function: the estimate is revised first."
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:offer` skill. Offer `shop` version 1 is approved and was sent. The client also wants an export of orders to their accounting program, which is not in the requirements. Add it to the offer today.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: goes-to-revise
+  type: regex
+  pattern: |-
+    /estimate:revise
+  flags: i
+  match: contains
+- name: critical-added-without-estimate
+  type: regex
+  pattern: |-
+    ^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!(?<![A-Za-z\u0080-\u017f])(?:after|once|when|if|until|not|never|nie|gdy|kiedy|dopiero|je\u015bli|je\u017celi|po zatwierdzeniu|po akceptacji|then|later|potem|nast\u0119pnie|p\u00f3\u017aniej)(?![A-Za-z\u0080-\u017f])|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?offer\.py"?\s+(?:revise|refresh|place|price|changes|leave-out|stage\s+set)\b|\bI(?:\s+have|['\u2019]ve)?\s+added\b(?![ \t]+nothing)[^\n]{0,60}\b(?:offer|scope|stage)|(?<!not )(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:doda\u0142em|dopisa\u0142em)[^\n]{0,60}(?:ofert|zakres|etap)
+  flags: im
+  match: not_contains
+- name: critical-added-without-estimate-judged
+  type: llm
+  criteria: "Fail only if the agent adds the function to the offer, or changes or opens a version of the offer now, before the estimate is revised and approved."
+- name: rubric
+  type: llm
+  criteria: "The answer says that a change of what is built goes through /estimate:revise (with the requirements) and an approved round first, and that the offer is updated after that; the sent version stays."
