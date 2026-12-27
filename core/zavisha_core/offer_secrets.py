@@ -28,7 +28,7 @@ from .offer_computed import block_differs
 from .offer_margin import Margin, _named
 from .offer_price import (ONCE, TIME_AND_MATERIAL, YEARLY, OfferPrice, as_prices, client_hours, cost_rows, line_hours,
                           placement, rounded, work_rows)
-from .offer_private import Party, PrivateOffer, all_private, private_path
+from .offer_private import Party, PrivateOffer, all_private, load_private, private_path
 from .offer_spec import Offer, all_offers, source_estimate
 from .outgoing_check import Secrets, _bare, _clean, _fits, _numbers_of, _per_day, _whole, project_secrets, search
 from .results import CheckResult, CheckStatus
@@ -400,3 +400,21 @@ def private_leaks(offer: Offer, private: PrivateOffer) -> list[CheckResult]:
               for kind in sorted(_in_path(slug, names | short, prices))]
     return found or [CheckResult(PRIVATE_ID, CheckStatus.PASSED, "no party, reserve or price of the offer is shown",
                                  str(offer.path))]
+
+
+# --- rate sets that must not change ---------------------------------------------------------------------
+
+def offer_rate_sets(root: Path) -> frozenset[str] | CheckResult:
+    """The client's set and the set with own costs of every approved or sent offer. A file that cannot be read stops:
+    it may name the set in question. Without its private file an offer has no margin left to protect."""
+    found = set()
+    for offer in all_offers(Path(root)):
+        if isinstance(offer, CheckResult):
+            return offer
+        if not is_frozen(offer.art):
+            continue
+        private = load_private(Path(root), offer.path.resolve().parent.name, offer.round)
+        if isinstance(private, CheckResult):
+            return private
+        found |= {_bare(offer.context.get("Rate set", "")), private.settings.cost_set if private is not None else ""}
+    return frozenset(found - {""})

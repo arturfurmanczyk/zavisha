@@ -54,6 +54,7 @@ from zavisha_core.estimate_spec import (DEFAULT_RUNNING_YEARS, OUTCOMES, PAST_WO
                                         format_number, load_estimate, parse_range, round_files)
 from zavisha_core.estimate_tables import edit_row, write_text  # noqa: E402
 from zavisha_core.knowledge_checks import is_no_data, table_rows  # noqa: E402
+from zavisha_core.offer_secrets import offer_rate_sets  # noqa: E402
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 from zavisha_core.spec_engine import slugify  # noqa: E402
 from zavisha_core.work_log_spec import closed_billed, closed_rate_sets  # noqa: E402
@@ -238,12 +239,15 @@ def _check(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 
 
 def _used_sets(root: Path) -> frozenset[str] | CheckResult:
-    """The rate sets that approved or sent rounds and closed work logs used. An unreadable file stops the command: it
-    may be one of them. Every command that writes rates needs this and `_filled_in_later`."""
+    """The rate sets that approved or sent rounds and offers and closed work logs used. An unreadable file stops the
+    command: it may be one of them. Every command that writes rates needs this and `_filled_in_later`."""
     closed = closed_rate_sets(root)
     if isinstance(closed, CheckResult):
         return closed
-    return closed | {_bare(est.rate_set) for est in _all_rounds(root) if is_frozen(est.art)}
+    offered = offer_rate_sets(root)
+    if isinstance(offered, CheckResult):
+        return offered
+    return closed | offered | {_bare(est.rate_set) for est in _all_rounds(root) if is_frozen(est.art)}
 
 
 def _filled_in_later(root: Path, set_name: str, values: dict[str, str]) -> list[CheckResult]:
