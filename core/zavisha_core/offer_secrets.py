@@ -15,21 +15,24 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import i18n
+from .estimate_cost_case import _block, _section_span
 from .estimate_digest import is_frozen
-from .estimate_leaks import _AMOUNT_UNITS, _CENT, _ONE, _frame_amounts, _rounded
+from .estimate_leaks import _AMOUNT_UNITS, _CENT, _ONE, _SMALL, _frame_amounts, _read, _rounded
 from .estimate_market import Market, _hourly, groups, load_market
 from .estimate_rates import RateSet, load_rates, rate_of
 from .estimate_scenarios import MAIN_NAME, scenarios
 from .estimate_spec import Estimate, load_estimate
 from .knowledge_checks import is_no_data
 from .legal_brief import Term
+from .offer_computed import block_differs
 from .offer_margin import Margin, _named
 from .offer_price import (ONCE, TIME_AND_MATERIAL, YEARLY, OfferPrice, as_prices, client_hours, cost_rows, line_hours,
                           placement, rounded, work_rows)
 from .offer_private import Party, PrivateOffer, all_private, private_path
-from .offer_spec import Offer, all_offers
-from .outgoing_check import Secrets, _bare, _clean, _fits, _numbers_of, _per_day, project_secrets
+from .offer_spec import Offer, all_offers, source_estimate
+from .outgoing_check import Secrets, _bare, _clean, _fits, _numbers_of, _per_day, _whole, project_secrets, search
 from .results import CheckResult, CheckStatus
+from .spec_engine import slugify
 
 SECRETS_ID = "offer.secrets"
 _KINDS = (ONCE, YEARLY)
@@ -131,8 +134,8 @@ def _shown_hours(offer: Offer, est: Estimate, price: OfferPrice) -> set[Decimal]
 
 _LEGAL_FORM_RE = re.compile(
     r"[\s,]+(?:sp(?:\.|ółka|olka)?\s*z\s*o\.?\s*o\.?(?:\s*sp\.?\s*k\.?)?|spółka\s.*|sp\.?\s*[jkp]\.?"
-    r"|p?\.?\s?s\.?\s?a\.?|s\.?\s?c\.?|s\.?\s?r\.?\s?[ol]\.?|ltd\.?|limited|llc|inc\.?|gmbh(?:\s*&\s*co\.?\s*kg)?|ag|plc|corp\.?|b\.?v\.?"
-    r"|sarl|sas|oy|ab|a/s)\s*$", re.IGNORECASE)
+    r"|p?\.?\s?s\.?\s?a\.?|s\.?\s?c\.?|s\.?\s?r\.?\s?[ol]\.?|ltd\.?|limited|llc|inc\.?|gmbh(?:\s*&\s*co\.?\s*kg)?|ag|plc"
+    r"|corp\.?|b\.?v\.?|sarl|sas|oy|ab|a/s)\s*$", re.IGNORECASE)
 _MAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _DIGITS_RE = re.compile(r"\+?[0-9](?:[ ()./-]{0,2}[0-9]){6,}")
 _LABEL_RE = re.compile(r"\b(?:tel(?:efon)?|phone|mobile|kom|fax|e-?mail|www|contact|kontakt)\b\.?:?", re.IGNORECASE)
@@ -324,3 +327,76 @@ def offer_secrets(root: Path, offer: Offer, est: Estimate, private: PrivateOffer
         return _collect(Path(root), offer, est, private, price, margins, lang, kept)
     except Exception as exc:  # fail closed; the text of the exception may hold an amount
         return _error(f"the secrets of the offer cannot be collected ({type(exc).__name__})", offer.path)
+
+
+# --- private data in the text of an offer ---------------------------------------------------------------
+
+PRIVATE_ID = "offer.private"
+_LEAKS = {"name": "a name or a tax number of a party is shown; write {{client}} or {{seller}}",
+          "percent": "the reserve is shown; it stays in the private file",
+          "amount": "a price of this offer is shown; it stays in the private file"}
+
+
+def _without_fresh_block(offer: Offer, lines: list[str]) -> list[str]:
+    """The lines without the computed table, whose hours may equal a price; one changed by hand is searched."""
+    est = source_estimate(offer)
+    if isinstance(est, CheckResult) or block_differs(offer, est):
+        return lines
+    span = _section_span(lines, "price")
+    start, end = _block(lines, span)
+    return [*lines[:start], *[""] * (end - start), *lines[end:]]
+
+
+def _line_hits(lines: list[str], secrets: Secrets, kinds: dict[str, str]) -> set[tuple[int, str]]:
+    """(number of the line, key of `_LEAKS`), also of what is wrapped over two lines."""
+    texts = [(str(n), line) for n, line in enumerate(lines, 1)]
+    pairs = [(str(n), f"{line} {lines[n]}") for n, line in enumerate(lines[:-1], 1)
+             if line.strip() and lines[n].strip()]
+    alone, wrapped = ({(int(f.place), kinds[f.kind]) for f in search(part, secrets) if f.kind in kinds}
+                      for part in (texts, pairs))
+    return alone | {(n, kind) for n, kind in wrapped if (n, kind) not in alone and (n + 1, kind) not in alone}
+
+
+def _in_path(slug: str, words: Iterable[str], prices: Iterable[Decimal]) -> set[str]:
+    """Keys of `_LEAKS` for the name of the folder."""
+    names = {slugify(word) for word in words} - {""}
+    found = {"name"} if any(f"-{name}-" in f"-{slug}-" for name in names) else set()
+    numbers = {Decimal(part) for part in re.findall(r"[0-9]+", slug)}
+    return found | ({"amount"} if numbers & {price for price in prices if price >= _SMALL} else set())
+
+
+def private_leaks(offer: Offer, private: PrivateOffer) -> list[CheckResult]:
+    """`offer.private`: every line of the offer that shows a name or a tax number of a party, the reserve with a percent
+    sign or a price of the offer, and the name of its folder. A price needs a currency, or is 1000 or more: a smaller
+    number usually counts hours. An amount of the problem frame may be quoted, also when the price is the same."""
+    root = offer.path.resolve().parents[3]
+    # The frontmatter names the estimate; that path is no text of the offer. Markup would split a name.
+    raw = _read(offer.path)
+    if raw is None:
+        return [CheckResult(PRIVATE_ID, CheckStatus.ERROR, "the file cannot be read", str(offer.path))]
+    lines = raw.replace(str(offer.art.meta.get("estimate") or "\0"), "").splitlines()
+    settings, currency = private.settings, _bare(offer.context.get("Currency", ""))
+    parties = (private.seller, private.client)
+    names = set().union(*map(_party_names, parties))
+    short = {word for party in parties if _known(party.name) and len((word := _short_name(party.name)).split()) == 1}
+    prices = {value for value in (*private.prices.values(), *settings.amounts.values(), *settings.own_stages.values(),
+                                  settings.own_total) if value}
+    base = Secrets(frozenset(), frozenset(), tuple(Term(name, "name", "replace", "") for name in sorted(names)),
+                   allowed_amounts=frozenset(_frame_amounts(root, (currency,))), undecided_names="ignore",
+                   asked_percents=frozenset({settings.reserve} if settings.reserve else ()),
+                   currencies=(currency,) if currency else ())
+    readable = [re.sub(r"[*`]", "", line) for line in lines]
+    hits = _line_hits(readable, replace(base, amounts=frozenset(prices)),
+                      {"name": "name", "percent": "percent", "amount": "amount"})
+    big = frozenset(value for value in prices if value >= _SMALL or value != value.to_integral_value())
+    hits |= _line_hits(_without_fresh_block(offer, readable), replace(base, names=(), amounts=big),
+                       {"amount-alone": "amount"})
+    # One word that is left without the legal form can be an ordinary word: only with its own capitals it is the firm.
+    hits |= {(n, "name") for n, line in enumerate(readable, 1)
+             if any(_whole(word, _clean(line), ignore_case=False) for word in short)}
+    found = [CheckResult(PRIVATE_ID, CheckStatus.FAILED, _LEAKS[kind], f"{offer.path}:{n}") for n, kind in sorted(hits)]
+    slug = offer.path.resolve().parent.name
+    found += [CheckResult(PRIVATE_ID, CheckStatus.FAILED, f"the name of the folder: {_LEAKS[kind]}", str(offer.path))
+              for kind in sorted(_in_path(slug, names | short, prices))]
+    return found or [CheckResult(PRIVATE_ID, CheckStatus.PASSED, "no party, reserve or price of the offer is shown",
+                                 str(offer.path))]
