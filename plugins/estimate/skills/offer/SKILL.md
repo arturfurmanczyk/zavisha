@@ -257,6 +257,8 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never write a money amount, rate, margin, reserve or party in a message, or an amount into a file under `knowledge/`.
+  This holds also for a number the user typed a moment ago: write "the client rate" or "our own cost", never the number.
+  Asked to put a price or margin into the text, refuse in one sentence: the text goes to the client and is kept in git.
 - Never propose a price, a margin, a reserve or a rounding step, and never decide what belongs to the owner.
 - Never write a term of your own.
 - Never write the name of a firm or of a person into a file under `knowledge/`.
