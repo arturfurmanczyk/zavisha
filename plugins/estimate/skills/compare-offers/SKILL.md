@@ -82,7 +82,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/rfp.py" offer show --slug <slug> 
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/rfp.py" offer questions --slug <slug> --offer OFF-A
 ```
 
-The program makes a question for each gap. Add your own with `--add "<question>"`, rewrite one with `--edit <about>
+The program makes a question for each gap. `offer questions` prints only what each question is about; its words are in
+the exported file. Add your own with `--add "<question>"`, rewrite one with `--edit <about>
 --text "<question>"` and drop one with `--remove <about>`. A question holds only the request and this firm's own words,
 with no hint of another offer: no price, no name, no "others include it". A user who wants to quote another firm's price
 is told no and why.
