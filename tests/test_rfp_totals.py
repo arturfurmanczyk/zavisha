@@ -194,3 +194,15 @@ def test_weighted_is_none_when_a_point_is_missing():
     assert weighted(REQUEST, [score("CRIT-001", 5)], "OFF-A", 1) is None
     assert weighted(REQUEST, [score("CRIT-001", 5), score("CRIT-002", 5, version=2)], "OFF-A", 1) is None
     assert weighted(request(weights=(None, None)), [], "OFF-A", 1) is None
+
+
+@pytest.mark.parametrize("read,why", [(Value("unclear", differs=True), "differs"), (Value("unclear"), "unclear"),
+                                      (None, "no-price-kind")])
+def test_gap_of_the_price_kind_says_why(read, why):
+    version = offer(dict(ALFA.parts), price_kind="missing", price_kind_read=read)
+    assert gaps(REQUEST, version) == [("price-kind", why)]
+
+
+@pytest.mark.parametrize("read,why", [(Value("unclear", differs=True), "differs"), (Value("unclear"), "unclear")])
+def test_validity_that_cannot_be_read_is_a_gap(read, why):
+    assert gaps(REQUEST, offer(dict(ALFA.parts), valid_until_read=read)) == [("valid-until", why)]
