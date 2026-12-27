@@ -318,3 +318,21 @@ def test_check_of_a_damaged_file(tmp_path):
     _, price, found, path = made(tmp_path)
     path.write_bytes(b"not a workbook")
     assert check_pricing(path, price, found)[0].status == CheckStatus.ERROR
+
+
+# OFF-AC-9
+def test_the_highest_case_holds_the_highest_costs_in_the_price(tmp_path):
+    wb, price, *_ = made(tmp_path, rates=rate_set(RATES), plan=TWO)
+    wanted = {kind: sum(s.labour.high + s.included.high for s in price.stages if s.kind == kind)
+              for kind in ("once", "yearly")}
+    assert total(wb, column="column_highest") == wanted["once"]
+    assert total(wb, "sum_yearly", "column_highest") == wanted["yearly"]
+
+
+def test_a_price_rounded_to_zero_has_no_percent(tmp_path):
+    wb, *_ = made(tmp_path)
+    input_cell(wb, "step").value = 1000000
+    assert offered(wb, "1") == 0
+    ws = wb[word("sheet_margin")]
+    row = rows_of(ws, word("column_likely"))[0]
+    assert value(wb, ws.title, column_of(ws, word("column_percent")), row) == word("no_data")
