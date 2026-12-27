@@ -127,6 +127,12 @@ sections:
   terms: Warunki
   criteria: Kryteria wyboru
   work-mapping: Przypisanie prac
+  need: Potrzeby klienta
+  stages: Etapy
+  price: Cena
+  client-part: Co zapewnia klient
+  excluded: Czego cena nie obejmuje
+  treatments: Koszty i ludzie
 titles:
   Work log: Ewidencja pracy
   Brief for a lawyer: Pytania do prawnika
@@ -169,6 +175,7 @@ titles:
   Definition of Ready: Definition of Ready (warunki rozpoczęcia fazy)
   Reference review: Przegląd wzorca
   Request for proposal: Zapytanie ofertowe
+  Offer: Oferta
 terms:
   assumption: ZAŁOŻENIE
   open_question: OTWARTE PYTANIE
@@ -664,6 +671,129 @@ terms:
   rfp.questions.column_about: "Dotyczy"
   rfp.questions.column_question: "Pytanie"
   rfp.questions.answer_sender: "Odpowiedź prosimy odesłać do osoby, od której otrzymali Państwo te pytania."
+  offer.draft_prefix: "ROBOCZE-"
+  offer.docx.title: "Oferta"
+  offer.docx.draft: "WERSJA ROBOCZA, niezatwierdzona"
+  offer.docx.version: "Wersja {number}"
+  offer.docx.replaces: "Wersja {number}, zastępuje wersję {old} z dnia {date}"
+  offer.docx.parties: "Strony"
+  offer.docx.seller: "Wykonawca"
+  offer.docx.client: "Zamawiający"
+  offer.docx.party_name: "Nazwa"
+  offer.docx.address: "Adres"
+  offer.docx.tax_number: "NIP"
+  offer.docx.contact: "Kontakt"
+  offer.docx.offer_date: "Data oferty"
+  offer.docx.valid_until: "Oferta ważna do"
+  offer.docx.amounts_line: "Wszystkie ceny są cenami {amounts}, w walucie {currency}."
+  offer.docx.net: "netto"
+  offer.docx.gross: "brutto"
+  offer.docx.section_need: "Czego Państwo potrzebują"
+  offer.docx.section_scope: "Zakres"
+  offer.docx.section_price: "Cena"
+  offer.docx.section_client_part: "Co Państwo zapewniają"
+  offer.docx.section_excluded: "Czego cena nie obejmuje"
+  offer.docx.section_assumptions: "Założenia"
+  offer.docx.section_terms: "Warunki"
+  offer.docx.stage: "Etap {number}: {name}"
+  offer.docx.column_stage: "Etap"
+  offer.docx.column_result: "Co Państwo otrzymują"
+  offer.docx.column_price: "Cena"
+  offer.docx.total: "Razem"
+  offer.docx.total_yearly: "Razem rocznie"
+  offer.docx.per_year: "rocznie"
+  offer.docx.one_off: "Prace jednorazowe"
+  offer.docx.yearly: "Prace coroczne"
+  offer.docx.included: "w cenie"
+  offer.docx.to_be_filled: "do uzupełnienia"
+  offer.docx.column_specialisation: "Kto"
+  offer.docx.column_rate: "Stawka za godzinę"
+  offer.docx.column_hours_from: "Godziny od"
+  offer.docx.column_hours_to: "Godziny do"
+  offer.docx.column_amount_from: "Kwota od"
+  offer.docx.column_amount_to: "Kwota do"
+  offer.docx.forecast: "To jest prognoza. Rozliczane są godziny faktycznie przepracowane."
+  offer.docx.passed_on: "Przewidywane koszty poza ceną"
+  offer.docx.column_cost: "Koszt"
+  offer.docx.column_forecast_amount: "Prawdopodobna kwota (prognoza)"
+  offer.docx.client_buys: "Co Państwo kupują sami"
+  offer.docx.client_hours: "Godziny Państwa pracowników"
+  offer.docx.column_topic: "Temat"
+  offer.docx.column_text: "Warunki"
+  offer.docx.topic_other: "Inne"
+  offer.docx.ai: "Część prac powstaje z pomocą narzędzi AI. Wynik sprawdza człowiek i to on za niego odpowiada."
+  offer.stage.first: "Pierwsze wydanie"
+  offer.stage.later: "Później"
+  offer.stage.yearly: "Utrzymanie roczne"
+  offer.reason.proposed_client: "propozycja: po stronie klienta"
+  offer.change.title: "tytuł"
+  offer.change.stage: "etap {number}"
+  offer.change.scope: "zakres etapu {number}"
+  offer.change.treatment: "rozliczenie pozycji {item}"
+  offer.change.term: "warunek: {topic}"
+  offer.change.settings: "ustawienia oferty"
+  offer.change.price_changed: "cena się zmieniła"
+  offer.change.price_unchanged: "cena bez zmian"
+  offer.change.added: "dodane"
+  offer.change.removed: "usunięte"
+  offer.change.changed: "zmienione"
+  offer.xlsx.title: "Cena i marża oferty"
+  offer.xlsx.confidential: "POUFNE: nigdy nie wysyłaj tego pliku klientowi"
+  offer.xlsx.draft: "WERSJA ROBOCZA, niezatwierdzona"
+  offer.xlsx.sheet_price: "Cena"
+  offer.xlsx.sheet_margin: "Marża"
+  offer.xlsx.sheet_hours: "Godziny"
+  offer.xlsx.sheet_rates: "Stawki"
+  offer.xlsx.note_values: "Wartości wpisane tutaj nie trafiają do oferty."
+  offer.xlsx.note_own_amounts: "Ceny w ofercie to kwoty podane przez Ciebie: zmiana rezerwy zmienia tylko cenę wyliczoną obok nich."
+  offer.xlsx.note_yellow: "Żółte komórki można zmieniać, aby sprawdzić inne wartości."
+  offer.xlsx.currency: "Waluta"
+  offer.xlsx.amounts: "Ceny"
+  offer.xlsx.net: "netto"
+  offer.xlsx.gross: "brutto"
+  offer.xlsx.reserve: "Rezerwa, %"
+  offer.xlsx.step: "Krok zaokrąglenia"
+  offer.xlsx.column_stage: "Etap"
+  offer.xlsx.column_kind: "Rodzaj"
+  offer.xlsx.kind_once: "jednorazowo"
+  offer.xlsx.kind_yearly: "co rok"
+  offer.xlsx.column_hours: "Godziny prawdopodobne"
+  offer.xlsx.column_labour_low: "Praca, wariant niski"
+  offer.xlsx.column_labour_likely: "Praca, wariant prawdopodobny"
+  offer.xlsx.column_labour_high: "Praca, wariant wysoki"
+  offer.xlsx.column_included: "Koszty w cenie"
+  offer.xlsx.column_reserve: "Rezerwa"
+  offer.xlsx.column_computed: "Cena wyliczona"
+  offer.xlsx.column_offered: "Cena w ofercie"
+  offer.xlsx.sum_once: "Razem jednorazowo"
+  offer.xlsx.sum_yearly: "Razem rocznie"
+  offer.xlsx.remarks: "Uwagi"
+  offer.xlsx.column_code: "Kod"
+  offer.xlsx.column_name: "Nazwa"
+  offer.xlsx.column_rate: "Stawka za godzinę"
+  offer.xlsx.column_client_rate: "Stawka dla klienta"
+  offer.xlsx.column_own_rate: "Koszt własny za godzinę"
+  offer.xlsx.column_hours_low: "Godziny, wariant niski"
+  offer.xlsx.column_hours_high: "Godziny, wariant wysoki"
+  offer.xlsx.column_amount_low: "Kwota, wariant niski"
+  offer.xlsx.column_amount_high: "Kwota, wariant wysoki"
+  offer.xlsx.column_item: "Element prac"
+  offer.xlsx.column_specialisation: "Specjalizacja lub rola"
+  offer.xlsx.column_low: "Niski"
+  offer.xlsx.column_likely: "Prawdopodobny"
+  offer.xlsx.column_high: "Wysoki"
+  offer.xlsx.column_case: "Wariant"
+  offer.xlsx.column_price: "Cena"
+  offer.xlsx.column_cost: "Koszt własny"
+  offer.xlsx.column_margin: "Marża"
+  offer.xlsx.column_percent: "Marża, % ceny"
+  offer.xlsx.no_data: "brak danych"
+  offer.xlsx.missing: "Brakuje: {names}"
+  offer.remark.below-highest: "Cena nie pokrywa najwyższego oszacowania."
+  offer.remark.below-likely: "Cena jest niższa niż w wariancie prawdopodobnym."
+  offer.remark.below-own-cost: "Cena jest niższa niż koszt własny."
+  offer.remark.rough-stage: "Etap {number} zawiera prace bez wymagań, więc jego stała cena opiera się na zgrubnych godzinach."
+  offer.asked_words: "marża, marży, marżę, marżą, marże, marż, marżom, marżami, marżach, narzut, narzutu, narzutowi, narzutem, narzucie, narzuty, narzutów, narzutom, narzutami, narzutach, rezerwa, rezerwy, rezerwie, rezerwę, rezerwą, rezerwo, rezerw, rezerwom, rezerwami, rezerwach, wewnętrzny, wewnętrznego, wewnętrznemu, wewnętrznym, wewnętrznymi, wewnętrznych, wewnętrzna, wewnętrznej, wewnętrzną, wewnętrzne, wewnętrzni"
 legal_export:
   draft-prefix: 'ROBOCZE-'
   uncorrected: W odczytanym tekście może brakować opublikowanych sprostowań tego aktu.
@@ -944,3 +1074,15 @@ paragraphs:
   "Names that must not reach a firm, or may, and the word to use instead. This section never goes to a firm.": "Nazwy, które nie mogą trafić do firmy albo mogą, i słowo do użycia zamiast nich. Ta sekcja nigdy nie trafia do firmy."
   "Parts, requirements and terms added, removed or changed since the previous round, written only by the script.": "Części, wymagania i warunki dodane, usunięte lub zmienione od poprzedniej rundy, zapisywane wyłącznie przez skrypt."
   "Questions whose answers would change the request, one row each.": "Pytania, na które odpowiedzi zmieniłyby zapytanie, po jednym w wierszu."
+  'The settings of this offer. It holds no amount, no name of a firm and no name of a person. Settlement is `fixed-price` or `time-and-material`. AI is `yes`, `no` or `not used in this scenario`.': 'Ustawienia tej oferty. Nie ma tu żadnej kwoty, nazwy firmy ani nazwiska. `Settlement` to `fixed-price` (cena stała) albo `time-and-material` (rozliczenie godzinowe). `AI` to `yes`, `no` albo `not used in this scenario`.'
+  'What the client wants to achieve, in their own words.': 'Co klient chce osiągnąć, jego słowami.'
+  'The stages of the offer, one row each. Kind is `once` or `yearly`.': 'Etapy oferty, po jednym w wierszu. `Kind` to `once` (jednorazowo) albo `yearly` (co rok).'
+  'What the client gets in each stage, in their words. Covers names the work items of the estimate and never goes to the client.': 'Co klient dostaje w każdym etapie, jego słowami. `Covers` wskazuje elementy prac z oszacowania i nigdy nie trafia do klienta.'
+  'Written only by the script: placeholders for the amounts and, for hours worked, the ranges of hours.': 'Zapisywane wyłącznie przez skrypt: znaczniki w miejscu kwot, a przy rozliczeniu godzinowym także przedziały godzin.'
+  'What the client provides, with the hours of their own people when the estimate has them.': 'Co zapewnia klient, razem z godzinami jego ludzi, gdy są w oszacowaniu.'
+  'What the price does not include.': 'Czego cena nie obejmuje.'
+  'What the price rests on.': 'Na czym opiera się cena.'
+  'The terms of the offer. A topic is a text from the owner, `left-out` by their decision, or `no data`. An amount inside a term is written as `{{amount.name}}`.': 'Warunki oferty. Temat to tekst od właściciela, `left-out` (pominięty jego decyzją) albo `no data`. Kwotę w treści warunku zapisuje się jako `{{amount.name}}`.'
+  'How each other cost and each role that is not a specialisation is treated, and each work item left out. This section never goes to the client.': 'Jak rozliczany jest każdy pozostały koszt i każda rola, która nie jest specjalizacją, oraz które elementy prac pominięto. Ta sekcja nigdy nie trafia do klienta.'
+  'What the client said about the previous version, and what changed because of it. This section never goes to the client.': 'Co klient powiedział o poprzedniej wersji i co się przez to zmieniło. Ta sekcja nigdy nie trafia do klienta.'
+  'Questions whose answers would change the offer, one row each.': 'Pytania, na które odpowiedzi zmieniłyby ofertę, po jednym w wierszu.'

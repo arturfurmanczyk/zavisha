@@ -37,6 +37,7 @@ I18N_TEMPLATE_DIRS = [TEMPLATES_DIR, ANALYSIS_TEMPLATES_DIR, ARCHITECTURE_TEMPLA
                       REPO / "plugins" / "estimate" / "templates" / "estimate",
                       REPO / "plugins" / "estimate" / "templates" / "work-log",
                       REPO / "plugins" / "estimate" / "templates" / "rfp",
+                      REPO / "plugins" / "estimate" / "templates" / "offer",
                       REPO / "plugins" / "legal" / "templates" / "analysis"]
 
 
