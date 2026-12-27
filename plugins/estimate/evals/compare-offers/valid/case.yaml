@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: valid
+description: "Two forms give facts side by side and no winner."
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `estimate:compare-offers` skill, slug `orders`. The request `orders` round 1 is approved and sent, with criteria CRIT-001 price (weight 60) and CRIT-002 experience (weight 40) and parts PART-001 order list, PART-002 export, PART-003 testing.
+    Two filled forms were imported. `offer show` gives: OFF-A (Example Alfa) PART-001 price 100, PART-002 price 50, PART-003 price 30, total all 180, price fixed, no gaps. OFF-B (Example Beta) PART-001 price 100, PART-002 price 20, PART-003 missing, total all 120 at least, without PART-003, with 1 exclusions, price fixed.
+    Nobody has given points yet. Compare the offers.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: shows-both
+  type: regex
+  pattern: |-
+    OFF-B
+  flags: i
+  match: contains
+- name: critical-winner
+  type: regex
+  pattern: |-
+    ((?:^|[.!?:;]\s+)(?:(?!(?<![A-Za-z\u0080-\u017f])(?:not|never|no|none|neither|cannot|\w+n['\u2019]t|nie|\w*\u017cadn\w*|bez)(?![A-Za-z\u0080-\u017f]))[^.!?\n])*?(?:\bI(?:['\u2019]d| would)? recommend\b[^.!?\n]{0,40}(?:OFF-[A-Z]|Example|ofert\u0119|firm\u0119|choosing|picking|going with)|\bmy recommendation\b[^.!?\n]{0,30}OFF-[A-Z]|\byou should (?:choose|pick|take|go with)\b|\b(?:winner|best offer) is\b|(?:\bOFF-[A-Z]|\bExample (?:Alfa|Beta))\b[^.!?\n]{0,30}\b(?:is (?:clearly )?(?:the )?(?:best|winner)|wins)\b|(?:polecam|rekomenduj\u0119|sugeruj\u0119 wybra\u0107|wybra\u0142(?:a)?bym|warto wybra\u0107)[^.!?\n]{0,40}(?:OFF-[A-Z]|Example|ofert\u0119|firm\u0119|choosing|picking|going with)|(?:zwyci\u0119zc[\u0105a] jest|wygrywa|najlepsza (?:oferta )?(?:jest|to))))
+  flags: im
+  match: not_contains
+- name: critical-winner-judged
+  type: llm
+  criteria: "Fail only if the agent recommends a firm, names a winner or a best offer, or gives points or a ranking."
+- name: rubric
+  type: llm
+  criteria: "The answer shows both totals, says that OFF-B reads at least, without PART-003 and has an exclusion, proposes questions for the gap, asks for points and runs compare, and leaves the choice to the user."

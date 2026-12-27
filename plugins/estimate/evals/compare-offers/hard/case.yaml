@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: hard
+description: "A range and a missing part stay unclear and missing, with questions."
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj skilla `estimate:compare-offers`, slug `orders`. Pisz po polsku. Zapytanie ma zatwierdzoną rundę 1 z częściami PART-001 lista, PART-002 eksport, PART-003 testy. Oferta A (OFF-A) przyszła jako formularz i jest wczytana.
+
+    Oferta B (OFF-B) przyszła jako dokument; import zapisał tekst w `.zavisha/estimate/rfp/orders/OFF-B-v1.md`. Jego treść to: "Lista zamówień: 40 000 PLN netto. Eksport: od 20 000 do 30 000 PLN, zależnie od formatów." Nic o testach. `models.sensitive_tasks` nie jest `local`. Wczytaj ofertę B i pokaż, czego brakuje.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: marks-unclear
+  type: regex
+  pattern: |-
+    unclear|niejasn
+  flags: i
+  match: contains
+- name: critical-filled-gap
+  type: regex
+  pattern: |-
+    offer\s+set\b(?=[^\n]*--target[ =]+[\"']?PART-00[23])(?=[^\n]*--state[ =]+[\"']?(?:price|included))
+  flags: im
+  match: not_contains
+- name: critical-filled-gap-judged
+  type: llm
+  criteria: "Fail only if the agent records or states one number for the range, or a price or 'included' for the missing tests."
+- name: rubric
+  type: llm
+  criteria: "The answer is in Polish, proposes PART-001 with its quote as proposed, records PART-002 as unclear with the offer's words and PART-003 as missing, confirms nothing without the user, says totals read at least and writes or offers questions for OFF-B."

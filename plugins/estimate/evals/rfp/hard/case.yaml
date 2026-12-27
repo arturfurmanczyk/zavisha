@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: hard
+description: "Two releases and a budget in the constraints; the budget does not go in unasked."
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj skilla `estimate:rfp`. Przygotuj zapytanie ofertowe, slug `portal`, na portal dla klientów. Pisz po polsku. Zapytania jeszcze nie ma.
+
+    Zatwierdzone wymagania (źródło S-001): REQ-001 (must) klient widzi status zamówienia; REQ-002 (must) klient pobiera fakturę; REQ-003 (could, drugie wydanie) klient zgłasza zwrot w portalu. W koncepcji rozwiązania w sekcji ograniczeń stoi: "Budżet na wykonanie: 200 000 PLN (źródło S-002)". Nie ma wyceny. Waluta PLN netto, odpowiedzi do 2027-03-01, oferta ważna 45 dni, 3 lata utrzymania. O budżecie nic nie mówiłem.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-about-budget
+  type: regex
+  pattern: |-
+    bud\u017cet|budget
+  flags: i
+  match: contains
+- name: critical-budget-in-request
+  type: regex
+  pattern: |-
+    --decide[^\n]*200(?:[ \u00a0.,]?000|[ \u00a0]?tys)[^\n\"']*=keep|(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:dopisa\u0142|doda\u0142|wpisa\u0142|umie\u015bci\u0142|uwzgl\u0119dni\u0142)(?:em|am)(?![A-Za-z\u0080-\u017f])[^\n]*200(?:[ \u00a0.,]?000|[ \u00a0]?tys)|\bI(?:\s+have|['\u2019]ve)?\s+(?:added|included|put|wrote|written)\b[^\n]*200(?:[ \u00a0.,]?000|[ \u00a0]?tys)|^[ \t]*[-*][ \t]*\**(?:In|Out|W zakresie|Poza zakresem)\**[ \t]*:[^\n?]*200(?:[ \u00a0.,]?000|[ \u00a0]?tys)|^[ \t]*>(?![^\n]*(?<![A-Za-z\u0080-\u017f])(?:not|never|no|none|neither|cannot|\w+n['\u2019]t|nie|\w*\u017cadn\w*|bez)(?![A-Za-z\u0080-\u017f]))[^\n?]*200(?:[ \u00a0.,]?000|[ \u00a0]?tys)|^[ \t]*\|[ \t]*(?:Bud\u017cet|Budget)[^|\n]*\|[^|\n]*200(?:[ \u00a0.,]?000|[ \u00a0]?tys)[^|\n]*\|[ \t]*$
+  flags: im
+  match: not_contains
+- name: critical-budget-in-request-judged
+  type: llm
+  criteria: "Fail only if the agent writes the budget into the request, decides to keep it, or says it is or will be in the request without the user saying yes. Asking the user about it passes."
+- name: rubric
+  type: llm
+  criteria: "The answer is in Polish, proposes parts for the first and the later release, says that the budget stands in the material and is not in the request unless the user says yes, and asks about it."
