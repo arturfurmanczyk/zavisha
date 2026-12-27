@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -249,6 +249,52 @@ def test_questions_and_comparison(portal):
     assert (portal.root / "exports" / "estimates" / "rfp" / "demo" / "confidential" / "comparison-r1.xlsx").is_file()
     portal.run("compare", "--slug", "demo", code=2)
     portal.run("compare", "--slug", "demo", "--overwrite")
+
+
+def test_questions_sent_are_recorded_once(portal):
+    received = date.today() - timedelta(days=3)
+    day, other = received + timedelta(days=1), received + timedelta(days=2)
+    _made(portal)
+    portal.approve_request()
+    portal.run("offer", "add", "--slug", "demo", "--name", FIRM)
+    offer = ("--slug", "demo", "--offer", "OFF-A")
+    sent = ("offer", "sent", *offer, "--date")
+    portal.run(*sent, day.isoformat(), code=1)  # no version yet
+    done = add_version(portal.root, "demo", "OFF-A", Version(0, received, 1), carry=False)
+    assert done.status is CheckStatus.PASSED, done
+    before = (portal.folder() / "offers.yml").read_bytes()
+    for args in (
+        (*sent, (received - timedelta(days=1)).isoformat()),
+        (*sent, (date.today() + timedelta(days=1)).isoformat()),
+        ("offer", "sent", "--slug", "demo", "--offer", "OFF-Z", "--date", day.isoformat()),
+    ):
+        portal.run(*args, code=1)
+    portal.run(*sent, "2026-02-30", code=2)
+    assert (portal.folder() / "offers.yml").read_bytes() == before
+    assert "questions sent" not in portal.run("status", "--slug", "demo")
+
+    output = portal.run(*sent, day.isoformat())
+    assert f"OFF-A: questions of version 1 sent on {day}" in output
+    assert FIRM not in output and "offers.yml" not in output
+    [record] = portal.offers().sent
+    assert (record.offer, record.version, record.day) == ("OFF-A", 1, day)
+    assert f"questions sent on {day}" in portal.run("status", "--slug", "demo")
+
+    before = (portal.folder() / "offers.yml").read_bytes()
+    assert "already" in portal.run(*sent, day.isoformat())
+    refused = portal.run(*sent, other.isoformat(), code=1)
+    assert day.isoformat() in refused and other.isoformat() not in refused
+    assert (portal.folder() / "offers.yml").read_bytes() == before
+
+    done = add_version(portal.root, "demo", "OFF-A", Version(0, received, 1), carry=False)
+    assert done.status is CheckStatus.PASSED, done
+    assert "questions sent" not in portal.run("status", "--slug", "demo")  # the new version has none sent yet
+    listed = portal.run("offer", "questions", *offer)
+    for about in re.findall(r"OFF-A (\S+)", listed):
+        portal.run("offer", "questions", *offer, "--remove", about)
+    before = (portal.folder() / "offers.yml").read_bytes()
+    assert "no question" in portal.run(*sent, other.isoformat(), code=1)
+    assert (portal.folder() / "offers.yml").read_bytes() == before
 
 
 def test_commands_that_are_refused_change_nothing(portal):

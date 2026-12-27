@@ -5,7 +5,8 @@
 """Every command of a request for proposal and its offers: uv run --script rfp.py COMMAND --slug S [--root PATH]
 
 Commands: new, status, requirements, next-round, changes, names, check, export, sent, offer add, offer show,
-offer gaps, offer set, offer propose, offer confirm, offer score, offer questions, offer export-questions, compare.
+offer gaps, offer set, offer propose, offer confirm, offer score, offer questions, offer export-questions,
+offer sent, compare.
 Offers of firms are read from their files by offer_import.py.
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory. Only `offer show` and `offer gaps` print
 the words of a firm and its name; with `models.sensitive_tasks: local` they print "see the workbook" in their place.
@@ -38,9 +39,9 @@ from zavisha_core.rfp_compare import export_comparison  # noqa: E402
 from zavisha_core.rfp_export import export_request  # noqa: E402
 from zavisha_core.rfp_new import (create_request, mark_request_sent, next_round, refresh_requirements,  # noqa: E402
                                   write_changes)
-from zavisha_core.rfp_offers import (OFFERS_REL, Exclusion, Extra, Offer, Offers, Value, Version,  # noqa: E402
-                                     add_offer, confirm_values, known_names, load_offers, proposed, propose_item,
-                                     set_score, set_value)
+from zavisha_core.rfp_offers import (OFFERS_REL, Exclusion, Extra, Offer, Offers, Question, Sent,  # noqa: E402
+                                     Value, Version, add_offer, confirm_values, known_names, load_offers,
+                                     proposed, propose_item, save_offers, set_score, set_value)
 from zavisha_core.rfp_questions import add_question, edit_question, export_questions, make_questions  # noqa: E402
 from zavisha_core.rfp_spec import Request, load_request, request_files  # noqa: E402
 from zavisha_core.rfp_totals import SCOPES, gaps, settled, totals  # noqa: E402
@@ -93,6 +94,11 @@ def _info(check_id: str, message: str, location: object = None,
 def document_path(root: Path, slug: str, offer: str, number: int) -> Path:
     """The masked text of the document of one version, beside offers.yml, in the folder git ignores."""
     return root / OFFERS_REL / slug / f"{offer}-v{number}.md"
+
+
+def sent_day(offers: Offers, offer_id: str, number: int) -> date | None:
+    """The day the questions of one version were sent, as the user said it."""
+    return next((s.day for s in offers.sent if (s.offer, s.version) == (offer_id, number)), None)
 
 
 # --- reading what is there ----------------------------------------------------------------------------
@@ -178,9 +184,10 @@ def _status(root: Path, args: argparse.Namespace) -> list[CheckResult]:
             lines.append(f"{offer.id}: no version yet")
             continue
         newest = offer.versions[-1]
+        day = sent_day(offers, offer.id, newest.number)
         lines.append(f"{offer.id}: version {newest.number} of {len(offer.versions)}, round {newest.round}, received "
                      f"{newest.received}, from {' and '.join(sorted(newest.digests)) or 'nothing'}, "
-                     f"{len(proposed(newest))} not confirmed")
+                     f"{len(proposed(newest))} not confirmed" + (f", questions sent on {day}" if day else ""))
     if not offers.offers:
         lines.append("offers: none")
     return [_info("rfp.status", line, path) for line in lines]
@@ -448,6 +455,16 @@ def _offer_score(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     return [set_score(root, args.slug, args.offer, args.criterion, args.points, args.by, date.today())]
 
 
+def _questions(root: Path, slug: str, offers: Offers, offer_id: str) -> list[Question]:
+    """The questions of the newest version of one offer, removed ones too."""
+    rounds = rounds_of(root, slug)
+    approved = [r for r in (loaded(rounds[n]) for n in sorted(rounds, reverse=True))
+                if r.art.meta.get("status") == "approved"]
+    if not approved:
+        raise _Problem("there is no approved round of this request")
+    return make_questions(approved[0], offers, offer_id, project_language(root))
+
+
 def _offer_questions(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     offers = offers_of(root, args.slug)
     offer_of(offers, args.offer)
@@ -459,12 +476,7 @@ def _offer_questions(root: Path, args: argparse.Namespace) -> list[CheckResult]:
         return [edit_question(root, args.slug, args.offer, args.remove, remove=True)]
     if args.edit is not None:
         return [edit_question(root, args.slug, args.offer, args.edit, text=args.text or "")]
-    rounds = rounds_of(root, args.slug)
-    approved = [r for r in (loaded(rounds[n]) for n in sorted(rounds, reverse=True))
-                if r.art.meta.get("status") == "approved"]
-    if not approved:
-        raise _Problem("there is no approved round of this request")
-    questions = make_questions(approved[0], offers, args.offer, project_language(root))
+    questions = _questions(root, args.slug, offers, args.offer)
     if not questions:
         raise _Problem("the offer has no version yet")
     # ids and states only: a question quotes the firm; the words are in the exported file
@@ -476,6 +488,33 @@ def _offer_questions(root: Path, args: argparse.Namespace) -> list[CheckResult]:
 def _offer_export_questions(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     offer_of(offers_of(root, args.slug), args.offer)
     return export_questions(root, args.slug, args.offer, args.overwrite, args.confirm)
+
+
+def _offer_sent(root: Path, args: argparse.Namespace) -> list[CheckResult]:
+    """Record the day the user says the questions of the newest version were sent."""
+    offers = offers_of(root, args.slug)
+    offer = offer_of(offers, args.offer)
+    if not offer.versions:
+        raise _Problem("the offer has no version yet, so no question was sent")
+    version = offer.versions[-1]
+    if args.date > date.today():
+        raise _Problem("the day lies in the future")
+    if args.date < version.received:
+        raise _Problem("the day lies before the offer was received")
+    said = f"{offer.id}: questions of version {version.number}"
+    written = sent_day(offers, offer.id, version.number)
+    if written == args.date:
+        return [_info("rfp.sent-questions", f"{said} are already recorded as sent on {written}",
+                      status=CheckStatus.SKIPPED)]
+    if written is not None:
+        raise _Problem(f"{said} are already recorded as sent on {written}; that day stays")
+    if all(q.removed for q in _questions(root, args.slug, offers, offer.id)):
+        raise _Problem(f"{offer.id}: there is no question of version {version.number} that was not removed")
+    record = Sent(offer.id, version.number, args.date)
+    saved = save_offers(root, args.slug, replace(offers, sent=(*offers.sent, record)))
+    if saved.status is not CheckStatus.PASSED:
+        return [saved]
+    return [_info("rfp.sent-questions", f"{said} sent on {args.date}")]
 
 
 def _compare(root: Path, args: argparse.Namespace) -> list[CheckResult]:
@@ -594,6 +633,7 @@ def _parser() -> _Parser:
     change.add_argument("--edit", default=None, metavar="ABOUT", help="with --text")
     change.add_argument("--remove", default=None, metavar="ABOUT")
     questions.add_argument("--text", default=None)
+    of_offer("sent", _offer_sent).add_argument("--date", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
     sending = of_offer("export-questions", _offer_export_questions)
     sending.add_argument("--overwrite", action="store_true")
     sending.add_argument("--confirm", default=None)
