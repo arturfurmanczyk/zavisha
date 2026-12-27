@@ -66,7 +66,8 @@ def _full_docx(path):
                       '<w:footnote w:type="separator" w:id="0"><w:p/></w:footnote>'
                       f'<w:footnote w:id="1">{_p("The price excludes testing")}</w:footnote>')
     body = (_p("Offer of Example Alfa")
-            + '<w:p><w:r><w:t>Price of the backend: 1000 PLN</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>'
+            + '<w:p><w:r><w:t>Price of the backend: 1000 PLN</w:t></w:r>'
+            + '<w:r><w:footnoteReference w:id="1"/></w:r></w:p>'
             + _p("Hidden white remark", '<w:rPr><w:color w:val="FFFFFF"/></w:rPr>')
             + _p("Vanished remark", "<w:rPr><w:vanish/></w:rPr>")
             + '<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx><w:txbxContent>'
