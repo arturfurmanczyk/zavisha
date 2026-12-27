@@ -1,6 +1,6 @@
 ---
 name: rfp
-description: Zavisha workshop (the user may write Zawisza). Make a request for proposal from the approved requirements, a Word file and an Excel form that several firms fill in (zapytanie ofertowe, RFP, przetarg na wykonanie, formularz oferty dla firm, wycena od software house). Use when the user runs /estimate:rfp or asks to send the requirements to firms for pricing. Do not use to read or compare offers that came back (use /estimate:compare-offers), to estimate hours yourself (use /estimate:effort), to write your own offer to a client, to draft a contract or legal wording (use /legal:review), or to send anything.
+description: Zavisha workshop (the user may write Zawisza). Make a request for proposal from the approved requirements, a Word file and an Excel form that several firms fill in (zapytanie ofertowe, RFP, zapytanie do wykonawców, formularz oferty dla firm, wycena od software house). Use when the user runs /estimate:rfp or asks to send the requirements to firms for pricing. Do not use to read or compare offers that came back (use /estimate:compare-offers), to estimate hours yourself (use /estimate:effort), to write your own offer to a client, to draft a contract or legal wording (use /legal:review), or to send anything.
 ---
 
 # Prepare a request for proposal
