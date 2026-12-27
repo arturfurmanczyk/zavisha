@@ -259,7 +259,7 @@ def test_the_other_client_is_refused_and_never_shown(tmp_path, text):
 @pytest.mark.parametrize("text", ["600 700 804", "+48 600 700 804", "345 678 90 12"])
 def test_a_number_of_the_other_client_with_spaces_is_refused(tmp_path, text):
     found = look(tmp_path, secrets_of(tmp_path), f"Call {text}")
-    assert _everywhere(found, "name", True) and not any(c.isdigit() for f in found for c in f.around)
+    assert _everywhere(found, "other-firm", True) and not any(c.isdigit() for f in found for c in f.around)
 
 
 # OFF-AC-11
@@ -272,7 +272,7 @@ def test_an_ordinary_word_of_a_contact_is_asked(tmp_path):
     secrets_of(tmp_path, others=False)
     other_offer(tmp_path, Party("Wzorcowa Gamma", contact="Project lead; e-mail: gamma@example.test"))
     secrets = secrets_of(tmp_path, others=False)
-    assert _everywhere(look(tmp_path, secrets, "Ask the project lead"), "word", False)
+    assert _everywhere(look(tmp_path, secrets, "Ask the project lead"), "other-firm-part", False)
     assert look(tmp_path, secrets, "Send an e-mail") == []
 
 

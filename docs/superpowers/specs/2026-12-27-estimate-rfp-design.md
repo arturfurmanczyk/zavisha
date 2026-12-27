@@ -168,6 +168,8 @@ the request, the form and the questions to a firm.
 | any other amount of money, such as a budget | the user is asked |
 | in every file: the name or letter of a firm other than the one it is for | refused |
 | in every file: a price of another firm with a currency, unless the same number stands in this firm's own offer | refused |
+| in every file: a price or a client of our own offers, and a market rate (a client the user decided to keep in the request is asked about) | refused |
+| own hours, and hours of another firm, also with the unit before the number, in the heading of the column or in the title of the row | the user is asked |
 
 "The user is asked" works as in `/legal:brief`: the export stops, shows every place and gives a code; the same command
 with that code goes on. The code holds only for exactly these places. When `rates.yml` cannot be read the export is

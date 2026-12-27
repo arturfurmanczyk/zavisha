@@ -304,6 +304,10 @@ text, comments and properties. No file is left when it stops.
   version is frozen that could then not be made into a file. A finding that is new after approval, because a rate was
   added later, is shown for the click and not refused.
 - The message names the place and the kind of finding, never the number.
+- Prices of firms that sent offers are refused as well. Their names are asked about, because such a firm may be a
+  subcontractor the client is told about; the message shows the place without the name.
+- Own hours, and hours of firms, are asked about also when the unit stands before the number or in the heading of the
+  column or the title of the row.
 - When the rates, market rates or the private file cannot be read, nothing is exported.
 - The check compares numbers and words. It cannot tell that a sentence gives something away by its meaning; the skill
   says so and asks the owner to read the draft.
