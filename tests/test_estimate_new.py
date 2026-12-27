@@ -182,3 +182,11 @@ def test_a_slug_taken_by_the_requests_is_refused(tmp_path):
     assert_refused(results, "estimate.create")
     assert "requests for proposal" in results[0].message
     assert snapshot(root) == before
+
+def test_a_slug_taken_by_the_offers_is_refused(tmp_path):
+    root = make_project(tmp_path)
+    before = snapshot(root)
+    _path, results = new_estimate(root, slug="Offer")
+    assert_refused(results, "estimate.create")
+    assert "offers" in results[0].message
+    assert snapshot(root) == before
