@@ -4,9 +4,11 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, Literal
 
@@ -250,8 +252,19 @@ def _agent_content(template: Path, tiers: dict[str, str]) -> str:
     return render_agent(_read(template), tiers[AGENT_TIERS[template.stem]])
 
 
+def _stamp_dates(text: str, today: date) -> str:
+    """Set the first 'date:' and 'review_by:' frontmatter lines: today, and half a year later."""
+    parts = _split_frontmatter(text)
+    if parts is None:
+        return text
+    head, body = parts
+    for key, value in (("date", today), ("review_by", today + timedelta(days=182))):
+        head = re.sub(rf"(?m)^{key}: [^\r\n]*", f"{key}: {value.isoformat()}", head, count=1)
+    return head + body
+
+
 def plan_init(root: Path, config: dict, templates_dir: Path,
-              team_plugins: list[str] | None = None) -> list[Change]:
+              team_plugins: list[str] | None = None, *, today: date | None = None) -> list[Change]:
     """Plan every file init needs. Pure: reads the project, writes nothing. Raises ConfigError.
 
     team_plugins: plugins to enable for everyone who opens the repository (see TEAM_PLUGINS).
@@ -270,8 +283,9 @@ def plan_init(root: Path, config: dict, templates_dir: Path,
     gi_block = _read(project / "gitignore-block.txt")
     changes = [_planned(root, ".zavisha/config.yml", lambda p: _new_or_skip(root, p, config_text))]
     lang = str(config.get("language") or "en")
+    today = today or date.today()
     for name in KNOWLEDGE_FILES:
-        text = localize_template(_read(templates_dir / "knowledge" / f"{name}.md"), lang)
+        text = _stamp_dates(localize_template(_read(templates_dir / "knowledge" / f"{name}.md"), lang), today)
         changes.append(_planned(root, f"knowledge/{name}.md", lambda p, t=text: _new_or_skip(root, p, t)))
     changes.append(_planned(root, "CLAUDE.md", lambda p: _upsert_change(root, p, md_block, MD_BEGIN, MD_END)))
     changes.append(_planned(root, ".claude/settings.json", lambda p: _settings_change(root, p, team_plugins)))

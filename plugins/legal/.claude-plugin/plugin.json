@@ -1,6 +1,6 @@
 {
   "name": "legal",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Legal questions for a lawyer: flags become questions with quoted provisions from official sources, a brief in Word and the answer back into the project.",
   "author": {
     "name": "Artur Furmańczyk",

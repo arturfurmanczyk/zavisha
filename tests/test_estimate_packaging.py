@@ -74,9 +74,9 @@ def _entry(name: str) -> dict:
 
 
 # AC-39
-def test_ac_39_estimate_is_0_3_0_and_zavisha_1_28_0_in_marketplace():
-    assert _entry("estimate")["version"] == "0.3.0"
-    assert _entry("zavisha")["version"] == "1.28.0"
+def test_ac_39_estimate_is_0_3_1_and_zavisha_1_28_1_in_marketplace():
+    assert _entry("estimate")["version"] == "0.3.1"
+    assert _entry("zavisha")["version"] == "1.28.1"
     assert _entry("estimate")["version"] != "0.2.0"  # the release before: a stale number must fail
     manifest_path = REPO / "plugins" / "estimate" / ".claude-plugin" / "plugin.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

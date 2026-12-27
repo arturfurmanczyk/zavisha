@@ -174,7 +174,8 @@ class ClaudeCliJudge:
         if done is None:
             return _unverified("judge did not run")
         if done.returncode != 0:
-            return _unverified(f"judge exited with code {done.returncode}: {(done.stderr or '').strip()[:200]}")
+            cause = (done.stderr or "").strip()[:200] or (done.stdout or "").strip()[-200:] or "no output"
+            return _unverified(f"judge exited with code {done.returncode}: {cause}")
         return parse_response(done.stdout or "", nonce)
 
 
@@ -273,7 +274,7 @@ def get_judge(cfg: WorkshopConfig) -> Judge:
     if reason:
         return UnavailableJudge(reason)
     if cfg.judge == "ollama":
-        return OllamaJudge(OllamaClient(cfg.ollama_host), parse_local_model(cfg.models_local))  # type: ignore[arg-type]
+        return OllamaJudge(OllamaClient(cfg.ollama_host, timeout=cfg.ollama_timeout_s), parse_local_model(cfg.models_local))  # type: ignore[arg-type]
     if cfg.judge == "codex":
         return CodexCliJudge(model=cfg.codex_model)
     return ClaudeCliJudge(cfg.model_tiers["review_final"])
