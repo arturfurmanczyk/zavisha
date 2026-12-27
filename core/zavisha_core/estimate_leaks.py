@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -269,6 +270,17 @@ def _hour_numbers(est: Estimate | None) -> set[Decimal]:
 def _problem_numbers(root: Path) -> set[Decimal]:
     texts = (_read(path) for path in _md_files(root / "knowledge" / "analysis" / "problems"))
     return {value for text in texts if text is not None for value in _numbers(text)}
+
+
+def _frame_amounts(root: Path, currencies: Iterable[str] = ()) -> set[Decimal]:
+    """The amounts of the problem frame: with a currency, or a number from 1000 up. A smaller number without a currency
+    counts people or days, and an equal rate stays a secret."""
+    patterns, found = _patterns(*sorted(c for c in currencies if c)), set()
+    for path in _md_files(root / "knowledge" / "analysis" / "problems"):
+        text = _prepare(_read(path) or "")
+        found |= {value for values in _money(text, patterns).values() for value in values}
+        found |= {value for value in _numbers(text) if value >= _SMALL}
+    return found
 
 
 def _work_logs(root: Path) -> tuple[list[WorkLog], list[CheckResult]]:
