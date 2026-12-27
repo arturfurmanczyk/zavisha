@@ -567,6 +567,9 @@ def _analysis_checks(root: Path, path: Path, lang: str) -> list[CheckResult]:
     if art.meta.get("artifact") == "rfp":
         from .rfp_checks import check_request  # imported late, as for estimates
         return check_request(art, root, lang)
+    if art.meta.get("artifact") == "offer":
+        from .offer_checks import check_offer  # imported late, as for estimates
+        return check_offer(art, root, lang)
     if art.meta.get("artifact") == "work-log":
         from .work_log_checks import check_work_log  # imported late, as for estimates
         return check_work_log(art, root, lang)
