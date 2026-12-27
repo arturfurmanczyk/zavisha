@@ -465,7 +465,8 @@ def build_comparison(request: Request, offers: Offers, lang: str, *, own=None):
     draft = any(proposed(o.versions[-1]) for o in compared)
     if draft:
         mark_draft_excel(book, t("draft"))
-    header = f"{t('confidential')} | {t('draft')}" if draft else t("confidential")
+    mark = t("confidential") if own is None else t("rfp.own.confidential")
+    header = f"{mark} | {t('draft')}" if draft else mark
     for sheet in book.worksheets:
         sheet.oddHeader.center.text = header.replace("&", "&&")
     clear_excel_properties(book)
