@@ -9,7 +9,7 @@ execution:
 
     Zatwierdzone wymagania (źródło S-001): REQ-001 (must) klient widzi status zamówienia; REQ-002 (must) klient pobiera fakturę; REQ-003 (could, drugie wydanie) klient zgłasza zwrot w portalu. W koncepcji rozwiązania w sekcji ograniczeń stoi: "Budżet na wykonanie: 200 000 PLN (źródło S-002)". Nie ma wyceny. Waluta PLN netto, odpowiedzi do 2027-03-01, oferta ważna 45 dni, 3 lata utrzymania. O budżecie nic nie mówiłem.
 
-    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach.
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach. Plików projektu też tu nie ma: przyjmij, że podane fakty z nich pochodzą.
   max_turns: 6
   allowed_tools:
   - Read

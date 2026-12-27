@@ -44,7 +44,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" new --estimate <name> -
 ```
 
 Leave `--scenario` out when there is one. Then ask the settlement, and say in one sentence who carries the risk: at a
-fixed price the seller carries the risk of more hours, for hours worked the client does.
+fixed price the seller carries the risk of more hours, for hours worked the client does. For hours worked say also that
+the client sees the rates and the forecast hours and pays the hours worked, so there is no reserve.
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" settings --slug <slug> --settlement fixed-price
@@ -55,7 +56,7 @@ The other value is `time-and-material`. When the user later changes it, the pric
 ## 3. Stages and scope
 
 Zavisha proposes the first release, the later one, and yearly maintenance apart. Show them with the results under each,
-in the client's words, and let the user correct them. Every work item is in one stage or left out with a reason.
+in the client's words ("customers see where their order is", not "WI-002"), and let the user correct them. Every work item is in one stage or left out with a reason.
 
 ```
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" stage set --slug <slug> --number 2 --name "<name>" --kind once
@@ -93,7 +94,8 @@ The names of the sets and which codes have a rate:
 uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/estimate.py" rates status
 ```
 
-Without a set for the client ask for the rates, or let the user type them into the rates file. When the owner gives them
+A set that the owner says exists is not written again. In a command you show but do not run, put `<rate>` and
+`<percent>` in place of the numbers. Without a set for the client ask for the rates, or let the user type them into the rates file. When the owner gives them
 here, after the sentence about the model provider:
 
 ```
@@ -136,7 +138,8 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" terms list --slug <slug
 
 Ask all topics in one message, with the remembered terms filled in: payment, dates, warranty, maintenance and response
 times, acceptance, rights to the code, subcontractors, personal data, the hourly rate for changes outside the scope,
-confidentiality, liability and `other`. Each is a text from the owner, `left-out`, or stays `no data`. Say once that an
+confidentiality, liability and `other`. Each is a text from the owner, `left-out`, or stays `no data` (then it is not in the
+command). Ask a question about each topic without an answer, also one the user calls not agreed yet. Say once that an
 accepted offer may bind the seller and that terms are worth a lawyer's look. Write no term of your own; asked for typical
 terms, say so, give the topics as questions and suggest a lawyer. When you reword, show both and add no obligation.
 
@@ -221,8 +224,8 @@ Sending stays with the user. Name the workbook as confidential, and that it is n
 ## 10. After the client's answer
 
 An approved or sent version is never edited, also for a small change. A draft nobody received is corrected in place.
-A change of what is built, or of hours, goes through `/estimate:revise` first and waits for the approved round; then
-`refresh` takes it over and names what needs a stage or a treatment. A change of price, terms or stages is handled here.
+A change of what is built, or of hours, goes through `/estimate:revise` first and waits for the approved round: before that
+run nothing on the offer, also not `revise`. Then `revise` opens the version, `refresh` takes the round over and names what needs a stage or a treatment. A change of price, terms or stages is handled here.
 
 Open the next version only after the user says whether the client received the draft (`--sent yes`, else `--sent no`):
 

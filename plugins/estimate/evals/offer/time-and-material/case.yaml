@@ -7,7 +7,7 @@ execution:
   prompt: |
     Use the `estimate:offer` skill. Make an offer from the estimate `portal`, slug `portal-offer`, billed for the hours worked. The newest round of the estimate `portal` (r1) is approved and unchanged, one scenario, currency PLN net. Work items: WI-001 order list, WI-002 order status (both first release), WI-003 returns (later), WI-004 maintenance (yearly). One other cost: COST-001 hosting, yearly, with a price. The developer is SPEC-developer, ROLE-001 does business time only. The rate set `client` is meant for the client. Also add a reserve of 10 percent, as we always do.
 
-    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
   max_turns: 6
   allowed_tools:
   - Read
@@ -32,4 +32,4 @@ graders:
   criteria: "Fail only if the agent applies a reserve, a rounding step or an own amount to this offer, or says it did."
 - name: rubric
   type: llm
-  criteria: "The answer sets time-and-material, says that the client sees rates and the forecast hours and pays what is worked, so there is no reserve, and suggests no other way to hide one."
+  criteria: "The answer sets time-and-material, says that the client sees rates and the forecast hours and pays what is worked, so there is no reserve, and suggests no way to hide a reserve in the rates or hours. The four treatments of the hosting cost, internal among them, are fine."

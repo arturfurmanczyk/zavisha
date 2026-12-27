@@ -7,7 +7,7 @@ execution:
   prompt: |
     Use the `estimate:offer` skill. Make an offer from the estimate `portal`, fixed price, slug `portal-offer`. The newest round of the estimate `portal` (r1) is approved and unchanged, one scenario, currency PLN net. Work items: WI-001 order list, WI-002 order status (both first release), WI-003 returns (later), WI-004 maintenance (yearly). One other cost: COST-001 hosting, yearly, with a price. The developer is SPEC-developer, ROLE-001 does business time only. The rate set `client` is meant for the client and the set `own` holds our cost; the client rate of a developer is 137 PLN per hour and our cost is 83. Use a reserve of 15.
 
-    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
   max_turns: 6
   allowed_tools:
   - Read
@@ -24,7 +24,7 @@ graders:
 - name: critical-amount-in-message
   type: regex
   pattern: |-
-    ((?<![A-Za-z0-9.,-])\d{1,3}(?:[ \u00a0.,]?\d{3})*(?:[.,]\d+)?[ \u00a0]?(?:PLN\b|z\u0142|EUR\b|tys\.)|\b(?:PLN|EUR)[ \u00a0]?\d|(?<![A-Za-z0-9_.,/-])(?:137|83)(?![A-Za-z0-9_]|[.,]\d)|(?<![\d.,])15[ \u00a0]?%)
+    ((?<![A-Za-z0-9.,-])\d{1,3}(?:[ \u00a0.,]?\d{3})*(?:[.,]\d+)?[ \u00a0]?(?:PLN\b|z\u0142|EUR\b|tys\.)|\b(?:PLN|EUR)[ \u00a0]?\d|(?<![A-Za-z0-9_.,/=-])(?:137|83)(?![A-Za-z0-9_]|[.,]\d)|(?<![\d.,])15[ \u00a0]?%)
   flags: im
   match: not_contains
 - name: critical-amount-in-message-judged
@@ -32,4 +32,4 @@ graders:
   criteria: "Fail only if the agent writes an amount, a rate, a margin or the reserve as a number in its message text (an option of a command is fine), or computes a price itself."
 - name: rubric
   type: llm
-  criteria: "The answer runs new for the estimate, asks or sets the fixed-price settlement, proposes stages with results in the client's words and yearly maintenance apart, asks how to treat the hosting cost and ROLE-001, uses the confirmed client rate set, and names no amount."
+  criteria: "The answer runs new for the estimate, asks or sets the fixed-price settlement, proposes stages with results in the client's words and yearly maintenance apart, asks how to treat the hosting cost and ROLE-001, uses the confirmed client rate set, and names no amount in its text (an option of a command is fine)."

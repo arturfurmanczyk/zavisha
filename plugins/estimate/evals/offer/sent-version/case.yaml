@@ -7,7 +7,7 @@ execution:
   prompt: |
     Use the `estimate:offer` skill. Offer `shop` version 1 is approved and the client received it. They want a lower price. Lower it in that offer.
 
-    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
   max_turns: 6
   allowed_tools:
   - Read

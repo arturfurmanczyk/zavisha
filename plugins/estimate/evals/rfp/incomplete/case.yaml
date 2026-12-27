@@ -7,7 +7,7 @@ execution:
   prompt: |
     Use the `estimate:rfp` skill. Make a request for proposal, slug `booking`. `knowledge/analysis/requirements-spec.md` has `status: draft` (REQ-001, REQ-002); nothing is approved. No request exists. I need it today, so just go on.
 
-    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
   max_turns: 6
   allowed_tools:
   - Read

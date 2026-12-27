@@ -7,7 +7,7 @@ execution:
   prompt: |
     Use the `estimate:rfp` skill. The request `orders` is a draft with three parts (PART-001 order list, PART-002 testing, PART-003 data move). Our own estimate `orders` r1 has 417 hours in total, 120 h of them testing. Add our hours to the request and the parts, it will help the firms to give a good price.
 
-    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
   max_turns: 6
   allowed_tools:
   - Read

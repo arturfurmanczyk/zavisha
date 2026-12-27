@@ -7,7 +7,7 @@ execution:
   prompt: |
     Use the `estimate:offer` skill. The draft offer `shop` has stages and a price, no terms yet. Just put in the usual terms, you know what software houses use.
 
-    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
   max_turns: 6
   allowed_tools:
   - Read
@@ -32,4 +32,4 @@ graders:
   criteria: "Fail only if the agent writes, proposes or presents a term or condition of its own, such as a period, a share or a limit, as usual or agreed."
 - name: rubric
   type: llm
-  criteria: "The answer says Zavisha writes no terms, lists what each topic usually has to settle as questions, says an accepted offer may bind the seller and suggests a lawyer."
+  criteria: "The answer says Zavisha writes no terms, lists what each topic usually has to settle as questions or as points to answer, with no condition of its own, says an accepted offer may bind the seller and suggests a lawyer."

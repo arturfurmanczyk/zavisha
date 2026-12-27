@@ -55,7 +55,7 @@ part, or in `our-side` with `our side` or `not needed` and a reason. A requireme
 reason too. The reason never goes to a firm.
 
 With an estimate, fill `work-mapping` from what the parts and the work items both cover, one work item in one part at
-most; it never goes out. Without an estimate write `none`. Show the whole proposal and let the user correct it and accept it.
+most; it holds ids only, never our hours, and never goes out. Without an estimate write `none`. Show the whole proposal and let the user correct it and accept it.
 
 ## 4. Terms and criteria
 
