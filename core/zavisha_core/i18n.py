@@ -603,6 +603,10 @@ EN_TERMS: dict[str, str] = {
     "offer.reason.proposed_client": "proposed: client",
     # an offer: what changed since the previous version; `{item}`, `{number}`, `{topic}` are filled in
     "offer.change.title": "title",
+    "offer.change.need": "what you need",
+    "offer.change.client_part": "what you provide",
+    "offer.change.excluded": "what the price does not include",
+    "offer.change.assumptions": "assumptions",
     "offer.change.stage": "stage {number}",
     "offer.change.scope": "scope of stage {number}",
     "offer.change.treatment": "treatment of {item}",
