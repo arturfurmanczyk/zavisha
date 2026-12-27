@@ -321,10 +321,27 @@ def _reject(raw: Path, root: Path, target: Path | None, results: list[CheckResul
 MEDIA_NEEDS_SCRIPT = "audio and video are imported with media_import.py"
 
 
+OFFERS_REFUSED = ("raw/offers/ holds offers of firms and sources/ is in git: use /estimate:compare-offers; "
+                  "the file was left where it is")
+
+
+def _is_offer(raw: Path, root: Path) -> bool:
+    """True when the file is in raw/offers/ as given or once its links are followed, in any letter case."""
+    given = Path(os.path.abspath(raw)), Path(os.path.abspath(root))
+    for path, base in (given, (Path(raw).resolve(), Path(root).resolve())):
+        parts = [p.casefold() for p in path.parts]
+        head = [p.casefold() for p in base.parts] + ["raw", "offers"]
+        if parts[:len(head)] == head and len(parts) > len(head):
+            return True
+    return False
+
+
 def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: datetime | None = None,
                   transcriber: Transcriber | None = None, slides: bool = True, allow_download: bool = False,
                   ner_factory=SubprocessNer) -> list[CheckResult]:
     """Convert `raw` into sources/, anonymise the text by the project's privacy level and register it.
+
+    A file in raw/offers/ is refused before anything else and stays there: it is not quarantined either.
 
     Level off copies unchanged under the raw file name. Level rules anonymises with the vendored detector and
     names everything by source id (sources/S-NNN/S-NNN.md, S-NNN-pN.png), and the manifest keeps the original
@@ -343,6 +360,8 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
     readable file (`sources.transcript` `error`), slide frames that could not be written (`sources.frames`
     `error`: full disk, locked folder, out of memory) and `ModelMissing`, which propagates to the caller.
     """
+    if _is_offer(raw, root):  # before anything: an offer is neither converted nor moved
+        return [_res(CheckStatus.ERROR, "sources.import", OFFERS_REFUSED, "raw/offers/")]
     root, raw = Path(root).resolve(), Path(raw).resolve()
     try:
         cfg = load_config(root)

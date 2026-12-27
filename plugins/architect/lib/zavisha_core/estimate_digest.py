@@ -102,13 +102,18 @@ def mark_sent(path: Path, now: datetime) -> list[CheckResult]:
 
 
 def check_frozen(art: Artifact) -> list[CheckResult]:
-    """`estimate.frozen`, or `work-log.frozen` for a work log: an approved or sent file still matches its recorded
-    digest."""
+    """`estimate.frozen`, `work-log.frozen` for a work log or `rfp.frozen` for a request: an approved or sent file
+    still matches its recorded digest."""
     if art.meta.get("artifact") == "work-log":
         check_id = "work-log.frozen"
         no_digest = "the period is closed but has no digest"
         still_open = "an open period has no digest"
         differs = "the file differs from its recorded digest; a correction is an entry in the next period"
+    elif art.meta.get("artifact") == "rfp":
+        check_id = "rfp.frozen"
+        no_digest = "the round is approved but has no digest"
+        still_open = "a draft has no digest"
+        differs = "the file differs from its recorded digest; make a new round with /estimate:rfp"
     else:
         check_id = "estimate.frozen"
         no_digest = "the round is approved but has no digest"
