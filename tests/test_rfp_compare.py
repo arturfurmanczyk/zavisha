@@ -185,7 +185,7 @@ def test_origin_confirmation_carried_and_draft(tmp_path):
     assert "proposed, not confirmed" in found and "confirmed: ROLE-001, 2027-03-01" in found
     assert "from version 1" in found
     assert "DRAFT" in found
-    assert "Values confirmed unchanged: 1" in found
+    assert "Values confirmed by a person: 1" in found
     assert summary(book, values, "Changed since the previous version") == ["PART-002"]
     assert "DRAFT" not in texts(built(tmp_path, offers(ALFA))[1])
 

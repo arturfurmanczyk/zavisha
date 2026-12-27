@@ -257,7 +257,7 @@ program reads. The program then prints numbers, answers and gaps, and says "see 
 **Confirmations and points come from a person.** The skill asks with the question tool and runs `offer confirm` or
 `offer score` only after the answer. As for the hours of an estimate, there is no new hook for it. The barrier is that it
 can be seen: every point and every confirmed value has its role and day in the workbook, and the summary says how many
-values were confirmed unchanged.
+values were confirmed by a person.
 
 **Points** are given in the conversation with the role of the person who gives them (`offer score`), or typed into the
 yellow cells, which are not read back. The program computes `sum(weight x points / 5)`, at most 100. A missing point gives
