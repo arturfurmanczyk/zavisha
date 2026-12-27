@@ -223,6 +223,8 @@ Facts worth knowing before you use it: it never deletes or merges a tracker item
 
 The model review (B2) of the gate runs on the judge in `gates.judge_model`: `claude` (default), `codex` or `ollama`. `/zavisha:init` proposes `codex` when the Codex CLI is installed, because a different model family gives the most independent review. It uses your own `codex login`; Zavisha never installs it or handles a key. `codex` is not allowed with `models.sensitive_tasks: local` (it sends material to OpenAI). A missing CLI, no sign-in or a usage limit makes B2 `unverified`, never `passed` and never another judge. `/zavisha:doctor` checks it with `codex login status` only.
 
+The judge does not find the same problems every time. For an important document ask for the gate "twice" (`gate.py run PATH --passes 2`): the judge runs two times and the findings are joined, at about twice the time and usage. In one small trial (8 synthetic documents) the second pass added 5 real problems to the 32 of the first.
+
 ## Consequence flags
 
 While the work goes on, consequences in five areas (`law`, `security`, `money`, `integration`, `irreversible`) are recorded as `FLAG-NNN` rows in `knowledge/analysis/flags.md`, written only by `flags.py`. A flag is a fact from the material, never a legal assessment; Zavisha does not state that a change is free of risk or meets the law.

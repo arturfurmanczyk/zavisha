@@ -43,6 +43,8 @@ After the click, run that command yourself, then run the gate again.
 An unusable `.zavisha/config.yml` (syntax or schema error) also makes B2 `unverified` with no judge called: relay
 the message and ask the user to fix the file.
 
+For an important document, or when the user asks to check it twice ("sprawdź dwa razy"), add `--passes 2` with `--path full`: the judge is asked twice and the findings are joined (the same quote counts once). It takes about twice as long and twice the usage of the judge. It is not the default: use it only when the user asks or agrees, asked with the question tool. A second pass that gives no verdict is `unverified`, never clean.
+
 ## 3. B3: your own comparison (full path)
 
 Read the artifact and the approved files in `knowledge/` (glossary, roles, business rules, standards).

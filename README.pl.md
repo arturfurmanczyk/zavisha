@@ -222,6 +222,8 @@ Warto wiedzieć przed użyciem: plugin nigdy nie usuwa ani nie scala elementów 
 
 Przegląd modelem (B2) bramki działa na sędzim z `gates.judge_model`: `claude` (domyślnie), `codex` albo `ollama`. `/zavisha:init` proponuje `codex`, gdy Codex CLI jest zainstalowany, bo inna rodzina modeli daje najbardziej niezależną ocenę. Używa Twojego własnego `codex login`; Zavisha niczego nie instaluje i nie obsługuje klucza. `codex` jest niedozwolony przy `models.sensitive_tasks: local` (wysyła materiał do OpenAI). Brak CLI, logowania albo limit daje B2 `unverified`, nigdy `passed` i nigdy innego sędziego. `/zavisha:doctor` sprawdza go samym `codex login status`.
 
+Sędzia nie znajduje za każdym razem tych samych problemów. Przy ważnym dokumencie poproś o sprawdzenie „dwa razy” (`gate.py run PATH --passes 2`): sędzia pracuje dwukrotnie, a uwagi są łączone, kosztem mniej więcej dwukrotnie dłuższego czasu i większego zużycia. W jednej małej próbie (8 sztucznych dokumentów) drugi przebieg dodał 5 prawdziwych problemów do 32 z pierwszego.
+
 ## Sygnały konsekwencji
 
 Podczas pracy konsekwencje w pięciu obszarach (`law`, `security`, `money`, `integration`, `irreversible`) trafiają jako wiersze `FLAG-NNN` do `knowledge/analysis/flags.md`; zapisuje je wyłącznie `flags.py`. Sygnał to fakt z materiału, nigdy ocena prawna; Zavisha nie stwierdza, że zmiana jest wolna od ryzyka ani że spełnia prawo.
