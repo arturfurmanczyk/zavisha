@@ -1,13 +1,13 @@
 skill: cost-case
 plugin: estimate
-version: 0.1.1
+version: 0.3.0
 skill_sha256: 30c51a5252aadd09f3475181cbc1821f48427096b6fd4b425aa6033d49cea454
 report:
-  series: v0101-cost-case
-  sha256: d357acefed1605d2d0c3596c5af660176bcf19e7e5e6fd3a25a9432f94158b7c
-  git_commit: 75fb64ddc2d13784bb71cf59fb032f036f20387d
-pass_with: 0.9166666666666666
-pass_without: 0.0
+  series: v0128-modes-regrade
+  sha256: 8f3e85013be6f54a68c0f0c8560624329b6a6e202cd68145ba1500f46c60b421
+  git_commit: cecf6b3fa3262da502ce675255906ada99725d68
+pass_with: 0.8
+pass_without: 0.06666666666666667
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-24T16:09:12+00:00'
+decided_at: '2026-12-27T10:16:28+00:00'

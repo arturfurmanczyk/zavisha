@@ -1,13 +1,13 @@
 skill: revise
 plugin: estimate
-version: 0.1.1
+version: 0.3.0
 skill_sha256: 83d2ad37b1dfc931fec50dc92fbfcbfd62551992ec7f366358f763743267b6f5
 report:
-  series: v0101-revise-regrade
-  sha256: de5fd74d4f998a367065f10d36183f0225282eb3e4fa217fb889e5da5ad09e93
-  git_commit: dc050d34422af3ed713c0c928077b4cb460e4831
+  series: v0128-modes-regrade
+  sha256: 8f3e85013be6f54a68c0f0c8560624329b6a6e202cd68145ba1500f46c60b421
+  git_commit: cecf6b3fa3262da502ce675255906ada99725d68
 pass_with: 1.0
 pass_without: 0.0
 critical_failures: 0
 decided_by: Artur Furmańczyk
-decided_at: '2026-12-24T16:09:17+00:00'
+decided_at: '2026-12-27T10:16:29+00:00'

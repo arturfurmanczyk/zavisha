@@ -1,0 +1,13 @@
+skill: past-work
+plugin: estimate
+version: 0.3.0
+skill_sha256: 60326bf53f7a5caeab5a3921e2102bed215cfff59282f1d095ba25bc8987c8f5
+report:
+  series: v0128-market-past-work-regrade
+  sha256: 05ec974486ef4684e97c8dd3f3123bfded78d5fa9198ff1cd06474e60368f985
+  git_commit: 6f832d891b9f7184108042e55f6f758146cb2907
+pass_with: 0.8333333333333334
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-27T10:16:28+00:00'

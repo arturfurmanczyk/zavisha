@@ -1,0 +1,13 @@
+skill: hours
+plugin: estimate
+version: 0.3.0
+skill_sha256: aa2b1c288b5de41bb94952b6e56edfa316fc45d9a7671863874dd3099d232b6a
+report:
+  series: v0128-hours-past-work
+  sha256: 29f1a20d700c1c8129226493eeefb783412b09d48dd4155267fbf056b411317c
+  git_commit: c23e844146bc477ab5282278d117378f74d40d0d
+pass_with: 1.0
+pass_without: 0.1111111111111111
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-27T10:16:28+00:00'
