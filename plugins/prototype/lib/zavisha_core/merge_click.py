@@ -29,8 +29,10 @@ Plain reads stay allowed (`git log main`, `git diff main...x`, `git status`, `gi
 main:file`, `git commit` on main), and so do merges and pushes on a feature branch that name no main/master ref.
 `git fetch` and `git branch` count only when they name main/master; a bare `git pull` or `git pull <configured
 remote>` is the update from the remote (a path, URL or `.` is not); `git merge --abort`/`--quit` and `git push
---tags` change no branch. A pull, merge or rebase that names main/master on a feature branch is blocked with the
-hint to run `git fetch origin` and `git merge origin/main` instead.
+--tags` change no branch. Deleting other branches on a remote is allowed on any branch, main included, when the whole
+command is one plain `git push <remote> --delete <branch>...` or `git push <remote> :<branch>...` (also `-d`, `-q`)
+whose names are written out and none is main/master (`_deletes_other_branches`). A pull, merge or rebase that names
+main/master on a feature branch is blocked with the hint to run `git fetch origin` and `git merge origin/main` instead.
 
 The scanner reads the raw command text, here-string and heredoc bodies included: a body that is an argument, code
 given to a shell or interpreter, or input for git stays visible (an unbalanced body that names git or gh does not
@@ -160,6 +162,14 @@ GH_COMMANDS = frozenset({"auth", "browse", "codespace", "cs", "gist", "issue", "
                          "variable", "help", "version", "copilot", "agent-task", "preview"})
 GIT_VALUE_OPTIONS = frozenset({"-c", "--namespace", "--exec-path", "--config-env", "--super-prefix"})
 MOVE_OPTIONS = ("-C", "--git-dir", "--work-tree")
+
+# A whole `git push` made only of characters that no shell expands or splits (no quote, `$`, backtick, backslash, brace,
+# glob, `~`, `@`, `%`, separator or line break), so both shells and git read the same words.
+PLAIN_PUSH_RE = re.compile(r"[ \t]*git[ \t]+push((?:[ \t]+[A-Za-z0-9_./:-]+)+)[ \t]*")
+REMOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")  # a configured name, not a path, URL or `ext::` command
+DELETED_BRANCH_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]*")
+DELETE_OPTIONS = frozenset({"--delete", "-d"})
+QUIET_OPTIONS = frozenset({"--quiet", "-q"})
 
 MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
@@ -938,8 +948,30 @@ class _Scan:
         return fields
 
 
+def _deletes_other_branches(command: str) -> bool:
+    """The whole command is one plain `git push` that only deletes named branches on a remote, none of them
+    main/master. Such a push names every ref it changes, so the checked-out branch does not matter. Anything else is
+    left to the scanner."""
+    match = PLAIN_PUSH_RE.fullmatch(command)
+    if not match:
+        return False
+    words = match[1].split()
+    options = {w for w in words if w.startswith("-")}
+    remote, *refs = [w for w in words if not w.startswith("-")] or [""]
+    if not refs or not REMOTE_NAME_RE.fullmatch(remote) or not options <= DELETE_OPTIONS | QUIET_OPTIONS:
+        return False
+    if not options & DELETE_OPTIONS:
+        if not all(r.startswith(":") for r in refs):
+            return False  # a ref without an empty source is pushed, not deleted
+        refs = [r[1:] for r in refs]
+    return all(DELETED_BRANCH_RE.fullmatch(r) and ".." not in r and r.upper() != "HEAD" and not _named(r)
+               for r in refs)
+
+
 def find_touches(command: str, cwd: Path | None, powershell: bool = False) -> list[Touch]:
     """Every call in the command that may change the default branch."""
+    if _deletes_other_branches(command):
+        return []
     scan = _Scan(cwd)
     scan.text(command, powershell, 0)
     return scan.found

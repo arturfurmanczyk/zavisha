@@ -154,6 +154,86 @@ def test_plain_reads_and_updates_on_main_stay_allowed(repo, tmp_path, command):
     assert run(command, no_click(tmp_path), main_tree, cwd=main_tree) is None, command
 
 
+# --- deleting another branch on the server while main is checked out ----------------------------------------------
+
+DELETES_OTHER = [
+    "git push origin --delete zavisha/init", "git push origin -d feature", "git push --delete origin feature",
+    "git push -d origin feature", "git push origin feature --delete", "git push -q origin --delete feature",
+    "git push --quiet origin --delete a b/c", "git push origin :feature", "git push origin :a :refs/heads/b",
+    "git push origin --delete refs/heads/feature", "  git push origin --delete feature  ",
+    "git push origin --delete main-menu", "git push origin --delete fix/main", "git push origin --delete domain",
+]
+DELETES_STILL_BLOCKED = [
+    # main or master among the names, in every spelling git accepts
+    "git push origin --delete main", "git push origin -d master", "git push --delete origin main",
+    "git push origin --delete feature main", "git push origin :main", "git push origin :feature :master",
+    "git push origin --delete refs/heads/main", "git push origin --delete heads/main", "git push origin :refs/heads/main",
+    "git push origin --delete MAIN", "git push origin --delete x/../main",
+    # a word the shell may expand to main
+    "git push origin --delete ma{in,x}", "git push origin --delete {main,x}", "git push origin --delete ma*",
+    "git push origin --delete mai?", "git push origin --delete [m]ain", "git push origin --delete $b",
+    "git push origin --delete ${b}", "git push origin --delete $(cat b)", "git push origin --delete `cat b`",
+    "git push origin --delete %b%", "git push origin --delete ma\\in", "git push origin --delete ma''in",
+    'git push origin --delete "feature"', "git push origin --delete ~", "git push origin --delete @args",
+    # not only a delete
+    "git push origin :feature x", "git push origin :feature HEAD:x", "git push origin :feature +x", "git push origin feature",
+    "git push origin --delete feature:x", "git push origin --delete :feature", "git push origin :", "git push origin ::x",
+    "git push origin HEAD:feature", "git push --delete", "git push --delete feature", "git push :feature",
+    "git push origin --delete HEAD", "git push origin :HEAD", "git push origin --delete @",
+    # other options
+    "git push --mirror origin --delete feature", "git push --all origin --delete feature",
+    "git push --prune origin --delete feature", "git push --force origin --delete feature",
+    "git push origin --no-delete feature", "git push origin --delete --no-delete feature",
+    "git push --receive-pack=x origin --delete feature", "git push -o x origin --delete feature",
+    "git push origin --delete -- feature", "git push origin -dq feature",
+    # a remote that is a path, an address or a command
+    "git push . --delete feature", "git push ../r --delete feature", "git push https://h/r.git --delete feature",
+    "git push ext::sh --delete feature",
+    # not one plain command
+    "git push origin --delete feature; git push", "git push origin --delete feature && git merge feature",
+    "git push origin --delete feature\ngit push", "git push origin --delete feature\r\ngit push",
+    "git push origin --delete feature | git push", "git push origin --delete feature & git push",
+    "cd ../r; git push origin --delete feature", "git -C ../r push origin --delete feature",
+    "git -c remote.origin.push=x:main push origin --delete feature", "GIT_DIR=../r git push origin --delete feature",
+    "bash -c 'git push origin --delete ma{in,x}'",
+]
+
+
+@pytest.mark.parametrize("command", DELETES_OTHER)
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_deleting_another_remote_branch_on_main_is_allowed(tmp_path, on_branch, command, tool):
+    root = project(tmp_path)
+    assert run(command, no_click(tmp_path), root, tool) is None, (tool, command)
+    assert not decide({"tool_name": tool, "cwd": str(root), "tool_input": {"command": command}}, root).block
+
+
+@pytest.mark.parametrize("command", DELETES_STILL_BLOCKED)
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_other_delete_like_pushes_on_main_stay_blocked(tmp_path, on_branch, command, tool):
+    d = run(command, no_click(tmp_path), project(tmp_path), tool)
+    assert d is not None and d.block and not d.allow, (tool, command)
+
+
+@needs_git
+def test_the_allowed_delete_leaves_main_on_the_server(repo, tmp_path):
+    remote = tmp_path / "remote.git"
+    subprocess.run([GIT, "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    _git(repo, "remote", "add", "origin", str(remote))
+    _git(repo, "push", "-q", "origin", "main", "feature", "feature:a", "feature:b")
+
+    def heads() -> dict[str, str]:
+        out = subprocess.run([GIT, "-C", str(remote), "for-each-ref", "--format=%(refname:short) %(objectname)"],
+                             check=True, capture_output=True, text=True, encoding="utf-8").stdout
+        return dict(line.split() for line in out.splitlines())
+
+    before = heads()
+    main_tree = tmp_path / "space dir"
+    for command in ("git push origin --delete feature", "git push -q origin :a :refs/heads/b"):
+        assert run(command, no_click(tmp_path), main_tree, cwd=main_tree) is None
+        _git(main_tree, *command.split()[1:])
+    assert set(before) == {"main", "feature", "a", "b"} and heads() == {"main": before["main"]}
+
+
 # --- fix round 2 (review-task-17-round1.md N1-N5), real repository, no click --------------------------------------
 
 ENC = "ZwBpAHQAIABtAGUAcgBnAGUAIABmAGUAYQB0AHUAcgBlAA=="  # "git merge feature", UTF-16LE, base64

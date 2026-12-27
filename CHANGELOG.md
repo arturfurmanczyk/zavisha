@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [Unreleased]
+
+### Fixed
+
+- The guard no longer blocks deleting another branch on the server while `main` or `master` is checked out, for example after a merged pull request. One plain `git push <remote> --delete <branch>...` or `git push <remote> :<branch>...` runs when every name is written out and none is `main` or `master`. Quotes, variables, braces and wildcards, other options, a path or address as the remote, and chained commands are still blocked there.
+
 ## [1.28.1]
 
 Fixes of problems met while using the plugins: the language of the judge, unclear gate and judge messages, template dates and openspec files as sources. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.28.1, `diagram` to 0.9.15, `prototype` to 0.4.7, `estimate` to 0.3.1 and `legal` to 0.1.5, because they vendor the changed core. No skill text changed and no skill was evaluated again. The language of the judge was tried once with the real Claude judge on a made-up Polish document.
