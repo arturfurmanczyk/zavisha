@@ -11,7 +11,7 @@ the offer of a software house.
 **Design:** `docs/superpowers/specs/2026-12-27-estimate-rfp-design.md` (approved 2026-12-27). Where a task and the
 design differ, the task wins. **Conventions:** `2026-12-24-estimate-0-conventions.md`, all of it.
 
-**Not started.** The leading session decides the order against the offer (stage 2) and starts the waves.
+**Building since 2026-12-27**, in the order of `2026-12-27-estimate-offer-rfp-waves.md`.
 
 ## Rules for every session
 

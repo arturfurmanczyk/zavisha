@@ -12,7 +12,7 @@ before it is saved.
 **Design:** `docs/superpowers/specs/2026-12-27-estimate-offer-design.md` (approved 2026-12-27). Where a task and the
 design differ, the task wins. **Conventions:** `2026-12-24-estimate-0-conventions.md`, all of it.
 
-**Not started.** The leading session decides the order against the request for proposal and starts the waves.
+**Building since 2026-12-27**, in the order of `2026-12-27-estimate-offer-rfp-waves.md`.
 
 ## Taken as built: part S of the plan for the request
 
