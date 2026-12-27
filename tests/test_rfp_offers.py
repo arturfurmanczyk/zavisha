@@ -11,6 +11,7 @@ from zavisha_core import rfp_offers as store
 from zavisha_core.results import CheckResult, CheckStatus
 from zavisha_core.rfp_offers import (Exclusion, Extra, Offers, Question, Score, Sent, Value, Version, add_offer,
                                      add_version, confirm_values, known_names, known_prices, load_offers,
+                                     propose_item, proposed,
                                      merge_values, save_offers, set_score, set_value)
 
 SLUG = "portal"
@@ -376,3 +377,202 @@ def test_known_prices_and_names(project):
     assert prices[(SLUG, "OFF-A")] >= {d(100), d(3000), d(12), d(777), d(150), d(90)}
     assert prices[(SLUG, "OFF-B")] == frozenset()
     assert known_names(project) == {(SLUG, "OFF-A"): "Example Alfa", (SLUG, "OFF-B"): "Example Beta"}
+
+
+# --- what a document holds beside parts and answers -----------------------------------------------------------
+
+DOC = ("The price is an estimate. The price is fixed. The offer is valid until 1 May 2027.\n"
+       "Hosting costs 1 200 PLN a year from the first release. Travel is billed at 500 PLN a day.\n"
+       "The price excludes testing. We assume that you give us access.\n")
+
+
+def reading(words="", quote="", state="yes", **kwargs) -> Value:
+    kwargs.setdefault("place", "page 1")
+    return Value(state, words=words, quote=quote, **kwargs)
+
+
+def hosting(amount=1200, kind="yearly", release="first", name="Hosting", **kwargs) -> Extra:
+    kwargs.setdefault("place", "page 1")
+    kwargs.setdefault("quote", "Hosting costs 1 200 PLN a year")
+    return Extra(name, kind, release, Value("price", amount=d(amount), **kwargs))
+
+
+def excluded(text="testing is not in the price", part="PART-001", kind="exclusion",
+             quote="The price excludes testing") -> Exclusion:
+    return Exclusion(text, part, kind, source=reading(quote=quote))
+
+
+def kind_of_price(words="fixed", quote="The price is fixed") -> Value:
+    return reading(words, quote)
+
+
+def test_price_kind_and_validity_from_a_document_stay_proposed(project):
+    with_offer(project)
+    ok(set_value(project, SLUG, "OFF-A", "price-kind", kind_of_price(), DOC))
+    ok(set_value(project, SLUG, "OFF-A", "valid-until",
+                 reading("2027-05-01", "valid until 1 May 2027"), DOC))
+    stored = newest(project)
+    assert stored.price_kind == "fixed" and stored.valid_until == dt.date(2027, 5, 1)
+    assert stored.price_kind_read.status == stored.valid_until_read.status == "proposed"
+    assert proposed(stored) == ["price-kind", "valid-until"]
+    ok(confirm_values(project, SLUG, "OFF-A", ["price-kind", "valid-until"], "ROLE-001", TODAY))
+    stored = newest(project)
+    assert proposed(stored) == [] and stored.price_kind_read.by == "ROLE-001"
+    assert stored.valid_until_read.day == TODAY
+
+
+@pytest.mark.parametrize("target,value", [
+    ("price-kind", reading("fixed", "The price is firm")),                    # not in the text
+    ("price-kind", reading("cheap", "The price is fixed")),
+    ("price-kind", reading("fixed", "The price is fixed", place="")),
+    ("price-kind", reading("fixed", "The price is fixed", amount=d(1))),
+    ("valid-until", reading("2027-05-02", "valid until 1 May 2027")),         # the day is not in the quote
+    ("valid-until", reading("2027-06-01", "valid until 1 May 2027")),         # another month
+    ("valid-until", reading("2028-05-01", "valid until 1 May 2027")),
+    ("valid-until", reading("soon", "valid until 1 May 2027")),
+])
+def test_price_kind_or_validity_without_support_is_refused(project, target, value):
+    with_offer(project)
+    refused(set_value(project, SLUG, "OFF-A", target, value, DOC))
+    assert newest(project) == version()
+
+
+def test_price_kind_against_the_form(project):
+    with_offer(project, price_kind="fixed", valid_until=dt.date(2027, 5, 1))
+    ok(set_value(project, SLUG, "OFF-A", "price-kind", kind_of_price(), DOC))
+    assert newest(project).price_kind == "fixed" and proposed(newest(project)) == []
+    ok(set_value(project, SLUG, "OFF-A", "price-kind",
+                 kind_of_price("estimate", "The price is an estimate"), DOC))
+    stored = newest(project)
+    assert stored.price_kind == "missing" and stored.price_kind_read.differs
+    assert "fixed" in stored.price_kind_read.words and "estimate" in stored.price_kind_read.words
+    ok(set_value(project, SLUG, "OFF-A", "price-kind", kind_of_price(), DOC))      # the reading is corrected
+    assert newest(project).price_kind == "fixed" and not newest(project).price_kind_read.differs
+    ok(set_value(project, SLUG, "OFF-A", "valid-until",
+                 reading(state="unclear", quote="The offer is valid until"), DOC))
+    stored = newest(project)
+    assert stored.valid_until is None and stored.valid_until_read.differs
+    assert "2027-05-01" in stored.valid_until_read.words
+
+
+def test_extra_cost_from_a_document(project):
+    with_offer(project)
+    ok(propose_item(project, SLUG, "OFF-A", hosting(), DOC))
+    stored = newest(project).extras[0]
+    assert (stored.name, stored.kind, stored.release, stored.value.amount) == ("Hosting", "yearly", "first", d(1200))
+    assert (stored.value.origin, stored.value.status) == ("document", "proposed")
+    assert proposed(newest(project)) == ["EXTRA-1"]
+    ok(propose_item(project, SLUG, "OFF-A", hosting(500, kind="", quote="billed at 500 PLN a day"), DOC))
+    assert [(e.kind, e.value.amount) for e in newest(project).extras] == [("", d(500))]   # the same cost, read again
+    ok(confirm_values(project, SLUG, "OFF-A", ["EXTRA-1"], "ROLE-001", TODAY))
+    assert proposed(newest(project)) == []
+    refused(confirm_values(project, SLUG, "OFF-A", ["EXTRA-2"], "ROLE-001", TODAY))
+    refused(confirm_values(project, SLUG, "OFF-A", ["EXTRA-0"], "ROLE-001", TODAY))
+
+
+@pytest.mark.parametrize("item", [
+    hosting(quote="Hosting costs 1 200 EUR a year"),
+    hosting(1300),
+    hosting(quote=""),
+    hosting(place=""),
+    hosting(name=" "),
+    hosting(kind="monthly"),
+    hosting(release="soon"),
+    excluded(quote="not in the text"),
+    excluded(text=""),
+    excluded(part="PART-009"),
+    excluded(kind="remark"),
+    excluded(text="testing above 999 PLN is not in the price"),
+    Exclusion("testing is not in the price"),                       # no place and no quote
+])
+def test_item_without_support_is_refused(project, item):
+    with_offer(project)
+    result = propose_item(project, SLUG, "OFF-A", item, DOC)
+    refused(result)
+    assert "1200" not in result.message and "Hosting" not in result.message and "testing" not in result.message
+    assert newest(project) == version()
+
+
+def test_extra_cost_against_the_form(project):
+    with_offer(project, extras=(Extra("Hosting", "yearly", "first", price(1200)),))
+    ok(propose_item(project, SLUG, "OFF-A", hosting(name="hosting"), DOC))
+    assert proposed(newest(project)) == [] and len(newest(project).extras) == 1
+    ok(propose_item(project, SLUG, "OFF-A", hosting(500, quote="billed at 500 PLN a day"), DOC))
+    stored = newest(project).extras
+    assert len(stored) == 1 and stored[0].value.differs and stored[0].value.state == "unclear"
+    assert stored[0].value.form.amount == d(1200)
+    ok(propose_item(project, SLUG, "OFF-A", hosting(), DOC))
+    assert newest(project).extras[0].value.amount == d(1200)
+
+
+def test_extra_kind_that_differs_from_the_form_is_unclear(project):
+    with_offer(project, extras=(Extra("Hosting", "one-off", "first", price(1200)),))
+    ok(propose_item(project, SLUG, "OFF-A", hosting(), DOC))
+    stored = newest(project).extras[0]
+    assert stored.kind == "one-off" and stored.value.differs and "yearly" in stored.value.words
+
+
+def test_extra_kind_the_form_left_empty_is_proposed(project):
+    with_offer(project, extras=(Extra("Hosting", "", "first", price(1200)),))
+    ok(propose_item(project, SLUG, "OFF-A", hosting(), DOC))
+    stored = newest(project).extras[0]
+    assert stored.kind == "yearly" and stored.value.amount == d(1200) and stored.value.status == "proposed"
+    ok(propose_item(project, SLUG, "OFF-A", hosting(kind="one-off"), DOC))         # the reading is corrected
+    assert newest(project).extras[0].kind == "one-off" and not newest(project).extras[0].value.differs
+
+
+def test_assumptions_and_exclusions_from_a_document(project):
+    with_offer(project, exclusions=(Exclusion("Training", ""),))
+    ok(propose_item(project, SLUG, "OFF-A", excluded(), DOC))
+    ok(propose_item(project, SLUG, "OFF-A",
+                    excluded("you give access", "", "assumption", "We assume that you give us access"), DOC))
+    ok(propose_item(project, SLUG, "OFF-A", excluded("training", "", quote="The price excludes testing"), DOC))
+    stored = newest(project)
+    assert [(e.text, e.kind) for e in stored.exclusions] == [
+        ("Training", "exclusion"), ("testing is not in the price", "exclusion"), ("you give access", "assumption")]
+    assert stored.exclusions[0].source is None and proposed(stored) == ["EXCL-2", "EXCL-3"]
+    ok(propose_item(project, SLUG, "OFF-A", excluded("no tests at all"), DOC, replaces="EXCL-2"))
+    assert newest(project).exclusions[1].text == "no tests at all" and len(newest(project).exclusions) == 3
+    refused(propose_item(project, SLUG, "OFF-A", excluded(), DOC, replaces="EXCL-1"))     # from the form
+    refused(propose_item(project, SLUG, "OFF-A", excluded(), DOC, replaces="EXTRA-1"))
+    refused(confirm_values(project, SLUG, "OFF-A", ["EXCL-1"], "ROLE-001", TODAY))
+    ok(confirm_values(project, SLUG, "OFF-A", ["EXCL-2", "EXCL-3"], "ROLE-001", TODAY))
+    assert proposed(newest(project)) == []
+    refused(propose_item(project, SLUG, "OFF-A", excluded(), DOC, replaces="EXCL-2"))     # a person confirmed it
+
+
+def test_carried_readings_are_replaced_by_the_new_document(project):
+    with_offer(project)
+    ok(set_value(project, SLUG, "OFF-A", "price-kind", kind_of_price(), DOC))
+    ok(set_value(project, SLUG, "OFF-A", "valid-until", reading("2027-05-01", "valid until 1 May 2027"), DOC))
+    ok(propose_item(project, SLUG, "OFF-A", excluded(), DOC))
+    ok(add_version(project, SLUG, "OFF-A", version(), carry=True))
+    stored = newest(project)
+    assert stored.price_kind == "fixed" and stored.price_kind_read.origin == "carried"
+    assert stored.price_kind_read.carried_from == 1 and stored.valid_until_read.carried_from == 1
+    assert stored.exclusions[0].source.carried_from == 1
+    assert proposed(stored) == ["price-kind", "valid-until", "EXCL-1"]      # still nobody confirmed them
+    ok(set_value(project, SLUG, "OFF-A", "price-kind",
+                 kind_of_price("estimate", "The price is an estimate"), DOC))
+    assert newest(project).price_kind == "estimate" and not newest(project).price_kind_read.differs
+
+
+def test_new_readings_are_known_prices(project):
+    with_offer(project)
+    ok(propose_item(project, SLUG, "OFF-A", hosting(), DOC))
+    ok(propose_item(project, SLUG, "OFF-A",
+                    excluded("travel is extra", "", quote="Travel is billed at 500 PLN a day"), DOC))
+    ok(set_value(project, SLUG, "OFF-A", "valid-until", reading("2027-05-01", "valid until 1 May 2027"), DOC))
+    assert known_prices(project)[(SLUG, "OFF-A")] == {d(1200), d(500)}
+
+
+def test_offers_stored_before_still_load(project):
+    path = offers_file(project)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"offers:\n- id: OFF-A\n  name: Example Alfa\n  versions:\n  - number: '1'\n"
+                     b"    received: '2027-03-01'\n    round: '1'\n    price_kind: fixed\n    extras:\n"
+                     b"    - name: Hosting\n    exclusions:\n    - text: no tests\nscores: []\nquestions: []\n"
+                     b"sent: []\n")
+    stored = newest(project)
+    assert stored.price_kind_read is None and stored.exclusions[0].source is None
+    assert proposed(stored) == []
