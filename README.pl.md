@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.29.1 (przepracowane godziny i raport do faktury)
+## Status: 1.29.2 (przepracowane godziny i raport do faktury)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+W wersji 1.29.2 zniknęły kolejne niepotrzebne blokady: proste `$( )` w napisie i zmienne PowerShella, które nie są uruchamiane, nie zatrzymują już niegroźnego polecenia.
 
 W wersji 1.29.1 zabezpieczenie blokuje mniej niegroźnych poleceń: nie zatrzymuje już tekstu zapisywanego do pliku przez heredoc ani samego czytania skryptu zatwierdzania.
 
