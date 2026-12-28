@@ -160,6 +160,20 @@ QUOTE_AT_RE = re.compile("[\"'`\u2018-\u201f\u2032\u2033\u00b4]@")
 SAFE_SUBSTITUTION_RE = re.compile(
     r"\A[ \t]*git (?:branch --show-current|rev-parse --show-toplevel|rev-parse --abbrev-ref HEAD|"
     r"merge-base [\w./-]+ [\w./-]+)[ \t]*\)")
+# the body of a `$( )` whose first `)` is certainly its end: no parentheses, backslash, redirect in, `#`, backtick,
+# `case`, `$'`, `$"`, `$(`, `${`, `$[` or typographic quote, and no PowerShell here-string opener (`@'`, `@"`) or `--%`;
+# quoted strings without parentheses are allowed, but not with `${`, `$[` or a single quote inside a double-quoted one
+# (`"it's"`), nor a double quote inside a single-quoted one: `_split` would then read the outer text after the `)` in
+# the wrong quoting state and could hide a call there. A quoted string must be a whole word or the value after a `=`:
+# `_split` does not join the pieces of `fea'ture:ma'in` in PowerShell, so main would not be seen (there the value after
+# a `=` is refused too, see `_Scan.text`). No two alternatives match the same text (linear matching).
+_PLAIN = "[^()\"'`$#@\\\\<\u2018-\u201f]"
+SIMPLE_SUBSTITUTION_RE = re.compile(
+    r"\A(?![^)]*(?:\bcase\b|[-\u2013-\u2015]{2}%))((?:" + _PLAIN + r"|\$(?![('\"{\[])|@(?!['\"])"
+    + r"|(?<![^ \t\r\n;|&=])(?:"
+    + "\"(?:[^\"'()`$\\\\\u2018-\u201f]|\\$(?![{\\[]))*\"|'[^'\"()`\\\\\u2018-\u201f]*'"
+    + r")(?=[ \t\r\n;|&)]))*)\)")
+QUOTED_VALUE_RE = re.compile(r"=['\"]")
 # R47: words that make an obfuscated command name count (checked on the whole command with quotes, backticks,
 # backslashes and `+` joins taken out, so `pu''sh` and `('pu'+'sh')` still read as push)
 RISKY_VERB_RE = re.compile(r"\b(?:push|merge|pull|fetch|update-ref|branch|checkout|switch|reset|rebase|worktree|pr|api|"
@@ -776,8 +790,9 @@ class _Scan:
         """Scan one text. Substitutions are taken from the top-level text only: every `$(`/backtick there yields all
         the text after it (`_substitutions`), which already covers any nested one, so the scan stays linear in the
         number of markers (R46). `suffix`: the text is such a rest; when it does not parse (its closing quote stays
-        in it) and names git or gh it counts as unread, unless it starts with one exact read-only call
-        (SAFE_SUBSTITUTION_RE, R47). A command name written without a literal git or gh (`_obfuscated_command`)
+        in it), a simple body up to its `)` is scanned on its own (SIMPLE_SUBSTITUTION_RE); any other such rest that
+        names git or gh counts as unread, unless it starts with one exact read-only call (SAFE_SUBSTITUTION_RE,
+        R47). A command name written without a literal git or gh (`_obfuscated_command`)
         counts as unread when the whole command names a risky verb, main or master (R47)."""
         if time.monotonic() > self.deadline:
             raise ScanTimeout()
@@ -816,6 +831,11 @@ class _Scan:
         try:
             parts = _split(command, powershell)
         except ParseError:
+            simple = SIMPLE_SUBSTITUTION_RE.match(command) if suffix else None
+            # PowerShell: `_split` keeps a quote inside a word as text, so `--x='main'` or `--x=' '; git ...` is misread
+            if simple and not (powershell and QUOTED_VALUE_RE.search(simple[1])):
+                self.text(simple[1], powershell, depth + 1)  # the rest after `)` is read with the outer text
+                return
             if suffix and SAFE_SUBSTITUTION_RE.match(command):
                 return  # `"$(git branch --show-current)"`: the rest after `)` is read with the outer text
             if GIT_OR_GH_RE.search(command):
