@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "source_ref", "tests", "steps", "rollback", "health"],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "text": {"type": "string", "pattern": "\\S"},
+    "time": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "how", "text", "done_when", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "how": {"enum": ["command", "manual"]},
+        "text": {"$ref": "#/$defs/text"},
+        "done_when": {"$ref": "#/$defs/text"},
+        "source": {"$ref": "#/$defs/text"},
+        "only": {"enum": ["always", "migrations"]},
+        "reversible": {"type": "boolean"}
+      }
+    }
+  },
+  "properties": {
+    "version": {"const": 1},
+    "source_ref": {"$ref": "#/$defs/text"},
+    "tests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "run"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "run": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}},
+          "timeout_min": {"type": "integer", "minimum": 1, "maximum": 360}
+        }
+      }
+    },
+    "migrations": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["days", "from", "to", "zone"],
+      "properties": {
+        "days": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}},
+        "from": {"$ref": "#/$defs/time"},
+        "to": {"$ref": "#/$defs/time"},
+        "zone": {"$ref": "#/$defs/text"}
+      }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step", "last_restore_test"],
+      "properties": {
+        "step": {"$ref": "#/$defs/id"},
+        "last_restore_test": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "max_age_days": {"type": "integer", "minimum": 1}
+      }
+    },
+    "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+    "rollback": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+    "health": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "url"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "url": {"type": "string", "pattern": "^https?://"},
+          "status": {"type": "integer", "minimum": 100, "maximum": 599},
+          "contains": {"$ref": "#/$defs/text"}
+        }
+      }
+    },
+    "scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"secrets": {"enum": ["auto", "off"]}, "dependencies": {"enum": ["auto", "off"]}}
+    }
+  }
+}

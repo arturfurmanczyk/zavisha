@@ -1,0 +1,16 @@
+version: 1
+source_ref: origin/release
+tests:
+  - {id: all, run: ["npm", "test"], timeout_min: 30}
+migrations: ["server/migrations/*"]
+window: {days: [mon, tue, wed, thu], from: "07:00", to: "09:00", zone: Europe/Warsaw}
+backup: {step: backup, last_restore_test: "2026-12-01", max_age_days: 90}
+steps:
+  - {id: backup, title: Database backup, how: command, text: 'ssh shop.example "/srv/backup.sh"', done_when: "the last line says OK", source: docs/deployment.md}
+  - {id: deploy, title: New version, how: manual, text: "Click Redeploy in the panel", done_when: "the panel says Finished", source: docs/deployment.md}
+  - {id: migrate, title: Database migration, how: command, text: 'ssh shop.example "/srv/migrate.sh"', done_when: "no line says Pending", source: docs/deployment.md, only: migrations, reversible: false}
+rollback:
+  - {id: previous, title: Previous version, how: manual, text: "Redeploy the previous version in the panel", done_when: "the panel says Finished", source: docs/deployment.md}
+health:
+  - {id: api, url: "https://shop.example.com/api/health", status: 200, contains: '"ok":true'}
+scan: {secrets: auto, dependencies: auto}
