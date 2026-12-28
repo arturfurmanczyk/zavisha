@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Installs the Zavisha marketplace and its plugins into Claude Code (idempotent).
-  The `legal` plugin is not part of it: add it with `claude plugin install legal@zavisha`.
+  The `legal` and `release` plugins are not part of it: add them with `claude plugin install legal@zavisha`
+  and `claude plugin install release@zavisha`.
 .PARAMETER ConfigDir
   Existing Claude config dir of another account (sets CLAUDE_CONFIG_DIR for this process only; restored on exit).
 .PARAMETER Scope
@@ -110,7 +111,7 @@ try {
     finally {
         if ($Scope -ne 'user' -and -not $DryRun) { Pop-Location }
     }
-    Write-Host 'The legal plugin is installed on request only: claude plugin install legal@zavisha'
+    Write-Host 'The legal and release plugins are installed on request only: claude plugin install legal@zavisha, claude plugin install release@zavisha'
     Write-Host 'Done. Restart Claude Code and check /plugin.'
 }
 finally {

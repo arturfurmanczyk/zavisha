@@ -9,7 +9,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 MARKETPLACE = REPO / ".claude-plugin" / "marketplace.json"
 SCRIPTS = [REPO / "scripts" / "install.ps1", REPO / "scripts" / "update.ps1"]
-ON_REQUEST = {"legal"}  # named everywhere, but not part of the quick install
+ON_REQUEST = {"legal", "release"}  # named everywhere, but not part of the quick install
 READMES = [REPO / "README.md", REPO / "README.pl.md"]
 
 
@@ -75,8 +75,8 @@ def _entry(name: str) -> dict:
 
 # AC-39
 def test_ac_39_estimate_is_0_3_2_and_zavisha_1_28_2_in_marketplace():
-    assert _entry("estimate")["version"] == "0.3.4"
-    assert _entry("zavisha")["version"] == "1.29.1"
+    assert _entry("estimate")["version"] == "0.3.5"
+    assert _entry("zavisha")["version"] == "1.30.0"
     assert _entry("estimate")["version"] != "0.2.0"  # the release before: a stale number must fail
     manifest_path = REPO / "plugins" / "estimate" / ".claude-plugin" / "plugin.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

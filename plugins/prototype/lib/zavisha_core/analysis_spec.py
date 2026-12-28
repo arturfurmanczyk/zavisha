@@ -21,7 +21,7 @@ DEFAULT_SLUG = "stories"
 class ArtifactType:
     name: str
     layer: str
-    path_pattern: str          # relative to knowledge/; {int}, {proc} and {slug} are filled at creation
+    path_pattern: str          # relative to knowledge/; {int}, {proc}, {rel} and {slug} are filled at creation
     sections: tuple[str, ...]
     id_prefix: str | None      # prefix of the ID that names the file, if any
 
@@ -57,6 +57,9 @@ ARTIFACTS: dict[str, ArtifactType] = {t.name: t for t in (
                   "decision", "attachments", "not-checked", "confidential"), None),
     ArtifactType("reference-review","product", "analysis/references/{slug}.md",
                  ("context", "sources", "flow", "features", "decisions", "missing", "open-questions"), None),
+    ArtifactType("release-plan", "architecture", "releases/{rel}.md",
+                 ("summary", "scope", "trace", "checks", "findings", "threats", "acceptance", "deployment", "rollback",
+                  "open-questions"), "REL"),
 )}
 
 _NUM_RE_CACHE: dict[str, re.Pattern[str]] = {}
@@ -143,7 +146,7 @@ def create_artifact(root: Path, type_name: str, templates_dir: Path, now: date, 
         return root, [_result("analysis.id", CheckStatus.FAILED, f"{type_name} does not take an INT ID")]
     if proc_id is not None and atype.id_prefix != "PROC":
         return root, [_result("analysis.id", CheckStatus.FAILED, f"{type_name} does not take a PROC ID")]
-    values = {"int": "", "proc": "", "slug": ""}
+    values = {"int": "", "proc": "", "rel": "", "slug": ""}
     extra_meta = ""
     if atype.id_prefix == "INT":
         values["int"] = int_id or next_id(kdir, "INT")
@@ -151,6 +154,8 @@ def create_artifact(root: Path, type_name: str, templates_dir: Path, now: date, 
     elif atype.id_prefix == "PROC":
         values["proc"] = proc_id or next_id(kdir, "PROC")
         extra_meta = values["proc"]
+    elif atype.id_prefix == "REL":
+        values["rel"] = extra_meta = next_id(kdir, "REL")
     if "{slug}" in atype.path_pattern:
         values["slug"] = slugify(slug or "") or DEFAULT_SLUG
     rel = atype.path_pattern.format(**values)

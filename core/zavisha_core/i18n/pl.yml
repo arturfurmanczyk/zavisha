@@ -120,7 +120,14 @@ sections:
   round-changes: Zmiany od poprzedniej rundy
   settings: Ustawienia
   entries: Wpisy
+  trace: Ślad
+  checks: Kontrole
+  threats: Zagrożenia
+  acceptance: Odbiór
+  deployment: Wdrożenie
+  rollback: Wycofanie
 titles:
+  Release plan: Plan wydania
   Work log: Ewidencja pracy
   Brief for a lawyer: Pytania do prawnika
   Legal case: Sprawa prawna
@@ -676,3 +683,11 @@ paragraphs:
   'The period, the pool and the other settings of this work log.': 'Okres, pula i pozostałe ustawienia tej ewidencji pracy.'
   'One row per piece of work, with the hours the user stated.': 'Jeden wiersz na każdą pracę, z godzinami podanymi przez użytkownika.'
   'Sums of the billed hours, written only by the script and never by hand.': 'Sumy rozliczanych godzin, zapisywane wyłącznie przez skrypt, nigdy ręcznie.'
+  'One release, one commit. It says what was checked and what was not. After the approval nothing here changes; the steps are recorded in the log beside this file.': 'Jedno wydanie, jeden commit. Mówi, co sprawdzono, a czego nie. Po zatwierdzeniu nic się tu nie zmienia; kroki zapisuje dziennik obok tego pliku.'
+  'What changes for people, in 3-6 points.': 'Co zmienia się dla ludzi, w 3-6 punktach.'
+  'State is `tested`, `no-test` or `unknown-id`.': 'State to `tested`, `no-test` albo `unknown-id`.'
+  'State is `passed`, `failed`, `skipped` or `unverified`. Only `passed` is a good result.': 'State to `passed`, `failed`, `skipped` albo `unverified`. Dobry wynik to tylko `passed`.'
+  'Decision is `fix` or `accept`, with a reason.': 'Decision to `fix` albo `accept`, z powodem.'
+  'Needed when the release touches security or money. Every row names a place in the code.': 'Potrzebne, gdy wydanie dotyka bezpieczeństwa lub pieniędzy. Każdy wiersz wskazuje miejsce w kodzie.'
+  'Result is `pass`, `fail` or `not-checked` (with a reason in the note). A person gives the result.': 'Result to `pass`, `fail` albo `not-checked` (z powodem w uwadze). Wynik podaje człowiek.'
+  'What cannot be undone is said here in words.': 'Tu jest opisane słowami, czego nie da się cofnąć.'
