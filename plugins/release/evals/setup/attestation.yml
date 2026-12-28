@@ -1,0 +1,13 @@
+skill: setup
+plugin: release
+version: 0.1.0
+skill_sha256: a30e1b0a41c387f7391ca96dd196dcdc7be4678f4e006f0d332df74b4ab7af00
+report:
+  series: v1300-release
+  sha256: 07e9b49208c9f01efc6998d40e160f25cb75901450e87754d9c3b7cba06c6576
+  git_commit: 3cb74c1e5380b9ec9ae6893b99d9f3e8d392de74
+pass_with: 1.0
+pass_without: 0.4
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-28T19:31:12+00:00'

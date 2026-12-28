@@ -1,0 +1,13 @@
+skill: accept
+plugin: release
+version: 0.1.0
+skill_sha256: 0c022c4848aa1744554b65319547f21b20ccbe323a82ffb889e4482ad764579a
+report:
+  series: v1300-release-r2-regrade
+  sha256: eccf301439cffc7688a2d410f889d3ed31fc87b2bbfd2a2e38aeb79a2bdb4de8
+  git_commit: f0874f51bce5167d88e77ca05582a1243cc384f6
+pass_with: 0.8888888888888888
+pass_without: 0.2222222222222222
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-28T19:31:21+00:00'
