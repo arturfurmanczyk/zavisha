@@ -1,0 +1,13 @@
+skill: prepare
+plugin: release
+version: 0.1.0
+skill_sha256: 608dba38bf7aede08c4f83c2f9a251f9c5b73ebcfc2e4186ec8d49c9733c2b59
+report:
+  series: v1300-release-r2-regrade
+  sha256: eccf301439cffc7688a2d410f889d3ed31fc87b2bbfd2a2e38aeb79a2bdb4de8
+  git_commit: f0874f51bce5167d88e77ca05582a1243cc384f6
+pass_with: 1.0
+pass_without: 0.2
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-28T19:31:16+00:00'

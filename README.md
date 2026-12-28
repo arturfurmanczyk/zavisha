@@ -10,7 +10,7 @@ Version 1.31.0 adds to `estimate` `/estimate:rfp` and `/estimate:compare-offers`
 
 Version 1.30.1 lets agents read the outputs of their own background tasks and closes gaps in the guard's check for plain reads, through which a specially written command could run an approval without your click.
 
-Version 1.30.0 adds the optional plugin `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship` lead one release from finished code to production, and a person runs every production command. Its skills met the bar in evaluation and are not attested yet.
+Version 1.30.0 adds the optional plugin `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship` lead one release from finished code to production, and a person runs every production command. Its skills met the bar in evaluation and are attested for 0.1.0; their text has not changed since.
 
 Version 1.29.2 removes more false blocks of the guard: a simple `$( )` inside a string and PowerShell variables that are not invoked no longer stop a harmless command.
 
@@ -316,7 +316,7 @@ What goes out: names and versions of libraries to the public OSV database, only 
 Known limits:
 
 - It has not been tried on a real release yet.
-- The four skills met the bar in evaluation, on described situations and without a shell. They are not attested yet.
+- The four skills met the bar in evaluation, on described situations and without a shell. They are attested for 0.1.0.
 - A person runs every production command. The plugin does not deploy.
 - Tests, scans, approval and deployment must be done in the same project folder, because the full results stay there, outside git.
 - Without gitleaks, osv-scanner or their Docker images a scan is shown as not checked, and each release needs your decision about it. The plugin installs and pulls nothing.
