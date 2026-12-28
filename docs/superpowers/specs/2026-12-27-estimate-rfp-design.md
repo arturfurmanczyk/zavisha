@@ -171,7 +171,7 @@ the request, the form and the questions to a firm.
 | in every file: a price or a client of our own offers, and a market rate (a client the user decided to keep in the request is asked about) | refused |
 | own hours, and hours of another firm, also with the unit before the number, in the heading of the column or in the title of the row | the user is asked |
 
-"The user is asked" works as in `/legal:brief`: the export stops, shows every place and gives a code; the same command
+"The user is asked" works as in `/legal:brief`: the export stops, shows every place and gives a code (words that may only open a sentence stand in one row, each word once); the same command
 with that code goes on. The code holds only for exactly these places. When `rates.yml` cannot be read the export is
 refused, because the known amounts cannot be searched for; a project with no rates file at all is exported, and the
 message says that no rates were there to search for. The search in `estimate_leaks.py` is made for files in git: it takes one
@@ -218,7 +218,9 @@ words of the offer. Hours are optional and never computed from a price. The prog
 - Sums are computed by the program. When the firm's own total differs, that is a remark and a question.
 
 **Reading a document.** The agent proposes values with `offer set`, each with place and quote. The program refuses a quote
-that is not in the text of that offer and a number that is not in its quote. A value stays `proposed` until a person confirms it;
+that is not in the text of that offer and a number that is not in its quote. A part split into several exact prices is
+given as a sum of them, and a yearly part priced by the month as that price times 12: the program computes it, the
+comparison shows how, and a person confirms it. A total with no price at all reads "no price", never 0. A value stays `proposed` until a person confirms it;
 silence or `question_mode: defaults` confirms nothing. While a value is `proposed`, the comparison is a draft and marks it.
 
 **A new version.** The questions ask the firm to send the whole form again. A firm that answers only the questions, in a

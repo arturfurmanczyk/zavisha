@@ -298,6 +298,8 @@ def _said(value: Value, local: bool, program_words: bool = False) -> str:
     said = [value.state]
     if value.amount is not None:
         said.append(f"amount {format_number(value.amount)}")
+    if value.calc:
+        said.append(f"computed {_theirs(value.calc, local)}")
     if value.hours is not None:
         said.append(f"hours {format_number(value.hours)}")
     if value.included_in:
@@ -321,9 +323,9 @@ def _total_lines(request: Request, version: Version) -> list[str]:
     for scope, total in ((s, t) for s, t in totals(request, version).items() if s in SCOPES):
         if not total.comparable:
             return [f"no totals: the offer answers round {version.round}"]
-        said = f"total {scope}: {format_number(total.value)}"
+        said = f"total {scope}: {format_number(total.value) if total.priced else 'no price'}"
         if total.without:
-            said += f" at least, without {', '.join(total.without)}"
+            said += f"{' at least' if total.priced else ''}, without {', '.join(total.without)}"
         if total.exclusions:
             said += f", with {total.exclusions} exclusions"
         found.append(f"{said}, price {total.price_kind}")
@@ -426,7 +428,8 @@ def _offer_set(root: Path, args: argparse.Namespace) -> list[CheckResult]:
     words = " ".join((args.words or "").split())
     if not words and args.target.startswith("TQ-") and args.state == "yes":
         words = " ".join(args.quote.split())  # for a term the words are the answer
-    return [set_value(root, args.slug, args.offer, args.target, _value_of(args, words), _text_of_newest(root, args))]
+    value = replace(_value_of(args, words), calc=" ".join((args.calc or "").split()))
+    return [set_value(root, args.slug, args.offer, args.target, value, _text_of_newest(root, args))]
 
 
 def _offer_propose(root: Path, args: argparse.Namespace) -> list[CheckResult]:
@@ -603,6 +606,7 @@ def _parser() -> _Parser:
     setting = of_offer("set", _offer_set)
     setting.add_argument("--target", type=_matching(_TARGET_RE), required=True)
     setting.add_argument("--words", default=None)
+    setting.add_argument("--calc", default=None, help="instead of --amount: 100 + 200, or 100 * 12 for a monthly price")
     proposing = of_offer("propose", _offer_propose)
     proposing.add_argument("--type", choices=("extra", "assumption", "exclusion"), required=True)
     proposing.add_argument("--name", default=None, help="extra: its name")

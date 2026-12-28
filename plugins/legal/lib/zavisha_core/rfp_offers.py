@@ -75,6 +75,7 @@ class Value:
     carried_from: int | None = None
     differs: bool = False                      # the form and the document of one version say different things
     form: Value | None = _secret(None)         # what the form said, when `differs`
+    calc: str = _secret("")                    # how `amount` was computed from numbers of the quote
 
 
 @dataclass(frozen=True)
@@ -528,6 +529,13 @@ def merge_values(form: Value | None, document: Value | None, *, words_matter: bo
                  differs=True, form=form)
 
 
+QUOTE_GAP = "[...]"                                      # between the pieces of the quote of a computed price
+_CALC_NUMBER = r"[0-9]+(?:\.[0-9]{1,2})?"
+_SUM_RE = re.compile(rf"{_CALC_NUMBER}(?:\s*\+\s*{_CALC_NUMBER})+")
+_MONTHLY_RE = re.compile(rf"({_CALC_NUMBER})\s*\*\s*12")
+_MONTH_WORD_RE = re.compile(r"\bmonth|\bmies(?:i[ąę]c|\.)|/\s*(?:mo|mc|m-c)\b", re.IGNORECASE)
+
+
 def _readings(text: str) -> list[set[Decimal]]:
     """Every number in `text` with what it can mean: `1.500` is one and a half or fifteen hundred."""
     found = []
@@ -579,7 +587,7 @@ def _checked(value: Value, target: str, request: Request, text: str) -> Value | 
     if value.state not in (STATES if prefix == "PART" else ANSWERS):
         return f"{target} cannot have this state"
     numbers = [n for n in (value.amount, value.hours) if n is not None]
-    if prefix != "PART" and (numbers or value.included_in):
+    if prefix != "PART" and (numbers or value.included_in or value.calc):
         return f"{target} takes words only, no number"
     if value.state == "missing":
         return f"{target}: a missing value has no number" if numbers else value
@@ -587,12 +595,39 @@ def _checked(value: Value, target: str, request: Request, text: str) -> Value | 
 
 
 def _unquoted(value: Value, label: str, text: str) -> str | None:
-    """Why the quote and the place do not support a reading; None when they do."""
-    if not value.quote.strip() or normalize_quote(value.quote) not in normalize_quote(text):
+    """Why the quote and the place do not support a reading; None when they do. The quote of a computed price may hold
+    several pieces of the text, with `[...]` between them."""
+    pieces = value.quote.split(QUOTE_GAP) if value.calc else [value.quote]
+    if any(not piece.strip() or normalize_quote(piece) not in normalize_quote(text) for piece in pieces):
         return f"{label}: the quote is not in the text of the offer"
     if not value.place.strip():
         return f"{label}: give the place of the quote"
     return None
+
+
+def _calculated(value: Value, target: str, request: Request) -> Value | str:
+    """A price computed from numbers of its quote: a sum of at least two, or a monthly price of a yearly part times 12.
+    Each number of the quote counts once; a range or a number that can mean two amounts makes the price `unclear`."""
+    if value.state != "price" or value.amount is not None or value.hours is not None:
+        return f"{target}: a computed price takes the state `price` and no other number"
+    monthly = _MONTHLY_RE.fullmatch(value.calc)
+    if not monthly and not _SUM_RE.fullmatch(value.calc):
+        return f"{target}: compute only a sum, `100 + 200`, or a year from a month, `100 * 12`"
+    if monthly:
+        part = next((p for p in request.parts if p.id == target), None)
+        if part is None or part.payment != "yearly" or not _MONTH_WORD_RE.search(value.quote):
+            return f"{target}: times 12 is only for a yearly part with a price for a month in the quote"
+    numbers = [Decimal(monthly.group(1))] if monthly else [Decimal(n) for n in value.calc.split("+")]
+    left = _meanings(value.quote)
+    for number in numbers:
+        holding = [m for m in left if number in m[0]]
+        if not holding:
+            return f"{target}: a number is not in the quote"
+        best = min(holding, key=lambda m: (len(m[0]) > 1, not m[1]))
+        if len(best[0]) > 1 or not best[1]:
+            return replace(value, state="unclear", words=value.quote, calc="")
+        left.remove(best)
+    return replace(value, amount=numbers[0] * 12 if monthly else sum(numbers, Decimal(0)))
 
 
 def _supported(value: Value, target: str, request: Request, text: str) -> Value | str:
@@ -600,6 +635,8 @@ def _supported(value: Value, target: str, request: Request, text: str) -> Value 
     refusal = _unquoted(value, target, text)
     if refusal:
         return refusal
+    if value.calc:
+        return _calculated(value, target, request)
     numbers = [n for n in (value.amount, value.hours) if n is not None]
     meanings = _meanings(value.quote)
     unsure = False
@@ -722,7 +759,7 @@ def _checked_term_of_version(value: Value, target: str, text: str) -> Value | st
     """A reading of the kind of price or of the validity day: `yes` with it in `words`, or `unclear`."""
     if value.state not in ("yes", "unclear"):
         return f"{target} is `yes` with what was read, or `unclear`"
-    if value.amount is not None or value.hours is not None or value.included_in:
+    if value.amount is not None or value.hours is not None or value.included_in or value.calc:
         return f"{target} takes words only, no number"
     refusal = _unquoted(value, target, text)
     if refusal:

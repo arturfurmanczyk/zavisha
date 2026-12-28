@@ -93,6 +93,8 @@ def _note(value: Value | None, t: _Words) -> str:
         found.append(t("read_from_document"))
     elif value.state != "missing":
         found.append(t("read_from_form"))
+    if value.calc and value.state == "price":
+        found.append(t("computed", calc=value.calc))
     if value.status == "proposed":
         found.append(t("proposed"))
     elif value.status == "confirmed":
@@ -240,6 +242,9 @@ class _Prices:
 def _at_least(total: Total, t: _Words) -> str:
     if not total.without:
         return _MONEY
+    if not total.priced:  # the cell keeps its formula and shows these words instead of a zero
+        words = t("no_price").replace('"', "")
+        return ";".join([f'"{words}"'] * 3)
     prefix = t("at_least").split("{value}")[0].replace('"', "")
     return f'"{prefix}"{_MONEY}'
 

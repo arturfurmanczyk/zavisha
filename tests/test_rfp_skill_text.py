@@ -193,6 +193,7 @@ def test_rfp_states_the_steps(words: str) -> None:
     "beside each criterion",
     "only after the user says",
     "only on their yes",
+    "never compute it yourself",
     "`--with-own-estimate`",
 ])
 def test_compare_offers_states_the_steps(words: str) -> None:

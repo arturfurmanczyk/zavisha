@@ -596,6 +596,8 @@ terms:
   rfp.compare.state_included: "ujęte w {part}"
   rfp.compare.state_not-offered: "nieoferowane"
   rfp.compare.state_missing: "brak"
+  rfp.compare.no_price: "brak ceny"
+  rfp.compare.computed: "obliczone: {calc}"
   rfp.compare.state_unclear: "niejasne"
   rfp.compare.answer_yes: "tak"
   rfp.compare.answer_partly: "częściowo"

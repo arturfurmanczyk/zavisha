@@ -672,3 +672,20 @@ def test_a_place_of_a_template_that_was_not_filled_in(text, refused) -> None:
     found = search([("paragraph 1", text)], Secrets(frozenset(), frozenset(), (), undecided_names="ignore"))
 
     assert [f.kind for f in found if f.refused] == (["leftover"] if refused else [])
+
+
+# RFP-AC-5
+def test_openers_are_one_row_with_every_word_and_the_rest_stay_apart(project):
+    decided = replace(project_secrets(project), names=())
+    texts = [("cell 1", "Orders of clients"), ("cell 2", "Orders by mail"), ("cell 3", "Invoices as files"),
+             ("cell 4", "The budget is 100 003 PLN")]
+    found = search(texts, decided)
+    assert [f.kind for f in found].count("opener") == 3
+    rows = verdict(found, "a.docx", None)
+    grouped = [r for r in rows if "only open a sentence" in r.message]
+    assert len(grouped) == 1 and grouped[0].message.startswith("3 place(s)")
+    assert grouped[0].message.endswith(": Invoices, Orders")
+    assert any(r.location == "cell 4" for r in rows)
+    code = places_code(found, "a.docx")
+    assert verdict(found, "a.docx", code) == []
+    assert verdict(search([*texts, ("cell 5", "Orders again")], decided), "a.docx", code)  # one more place, a new code

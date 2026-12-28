@@ -626,3 +626,64 @@ def test_what_a_quoted_number_says(project, quote, amount, state):
 def test_a_price_written_with_a_word_for_thousand_is_known(project):
     with_offer(project, terms={"TQ-001": Value("yes", words="support from 12 tys. PLN")})
     assert {d(12), d(12000)} <= known_prices(project, exact=True)[(SLUG, "OFF-A")]
+
+
+# --- a price computed from numbers of the quote ----------------------------------------------------------------
+
+PRICES = ("Sign-in and orders | 21 000 PLN\nInvoices | 3 200 PLN\nMessages | 2 500 PLN\nOffice panel | 8 400 PLN\n"
+          "Care | 900 PLN a month\nWarehouse | from 9 000 to 16 000 PLN\nTests | 1.500 PLN\n")
+THREE = "Sign-in and orders | 21 000 PLN [...] Messages | 2 500 PLN [...] Office panel | 8 400 PLN"
+
+
+# RFP-AC-10
+def test_a_sum_of_quoted_prices_is_computed_and_stays_proposed(project):
+    with_offer(project)
+    ok(set_value(project, SLUG, "OFF-A", "PART-001", proposal(calc="21000 + 2500 + 8400", quote=THREE), PRICES))
+    stored = newest(project).parts["PART-001"]
+    assert (stored.state, stored.amount, stored.calc, stored.status) == (
+        "price", d(31900), "21000 + 2500 + 8400", "proposed")
+
+
+# RFP-AC-10
+@pytest.mark.parametrize("value", [
+    proposal(calc="21000 + 2500 + 8500", quote=THREE),                                        # not in the quote
+    proposal(calc="21000 + 21000", quote=THREE),                                              # one number twice
+    proposal(calc="21000 + 2500", quote="Sign-in and orders | 21 000 PLN [...] Mail | 2 500"),  # not in the text
+    proposal(calc="21000 + 2500", quote="Sign-in and orders | 21 000 PLN [...] "),
+    proposal(calc="21000 - 2500", quote=THREE), proposal(calc="21000", quote=THREE),
+    proposal(calc="21000 * 12", quote=THREE),                                                 # no monthly price
+    proposal(calc="900 * 12", quote="900 PLN a month"),                                       # a one-off part
+    proposal(calc="21000 + 2500", quote=THREE, amount=d(23500)),
+    replace(proposal(calc="21000 + 2500", quote=THREE), state="unclear"),
+])
+def test_a_wrong_computation_is_refused(project, value):
+    with_offer(project)
+    before = offers_file(project).read_bytes()
+    refused(set_value(project, SLUG, "OFF-A", "PART-001", value, PRICES))
+    assert offers_file(project).read_bytes() == before
+
+
+# RFP-AC-10
+@pytest.mark.parametrize("calc,quote", [
+    ("3200 + 9000", "Invoices | 3 200 PLN [...] from 9 000 to 16 000 PLN"),
+    ("3200 + 1500", "Invoices | 3 200 PLN [...] Tests | 1.500 PLN")])
+def test_a_sum_with_a_range_or_a_doubtful_number_is_unclear(project, calc, quote):
+    with_offer(project)
+    ok(set_value(project, SLUG, "OFF-A", "PART-001", proposal(calc=calc, quote=quote), PRICES))
+    stored = newest(project).parts["PART-001"]
+    assert (stored.state, stored.amount, stored.calc) == ("unclear", None, "")
+
+
+# RFP-AC-10
+@pytest.mark.parametrize("words", ["900 PLN a month", "900 PLN miesięcznie", "900 zł/mies.", "900 zł za miesiąc"])
+def test_a_monthly_price_of_a_yearly_part_is_times_twelve(project, monkeypatch, words):
+    with_offer(project)
+    real = store._request_of
+
+    def yearly(*args):
+        found = real(*args)
+        return replace(found, parts=tuple(replace(p, payment="yearly") for p in found.parts))
+
+    monkeypatch.setattr(store, "_request_of", yearly)
+    ok(set_value(project, SLUG, "OFF-A", "PART-001", proposal(calc="900 * 12", quote=words), f"Care: {words}."))
+    assert newest(project).parts["PART-001"].amount == d(10800)

@@ -461,6 +461,8 @@ EN_TERMS: dict[str, str] = {
     "rfp.compare.state_included": "included in {part}",
     "rfp.compare.state_not-offered": "not offered",
     "rfp.compare.state_missing": "missing",
+    "rfp.compare.no_price": "no price",
+    "rfp.compare.computed": "computed: {calc}",
     "rfp.compare.state_unclear": "unclear",
     "rfp.compare.answer_yes": "yes",
     "rfp.compare.answer_partly": "partly",

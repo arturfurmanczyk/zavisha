@@ -323,3 +323,15 @@ def test_ac_11_a_long_run_of_numbers_is_judged_quickly_and_its_end_is_seen(tmp_p
     results = check_no_rates(parse_artifact(_estimate(tmp_path, "7/" * 10000 + "7 PLN")), tmp_path)
     assert [r.status for r in results] == [FAILED]
     assert time.perf_counter() - started < 10  # 30 seconds without a limit on the chain
+
+
+# --- a marker of a rate whose code has a mode -----------------------------------------------------------
+
+@pytest.mark.parametrize("mark,status", [
+    ("{{rate.SPEC-developer+ai}}", PASSED), ("{{rate.SPEC-developer+native}}", PASSED),
+    ("{{rate.SPEC-developer}}", PASSED), ("{{rate.SPEC-developer+180 PLN}}", FAILED),
+    ("{{rate.SPEC-developer+ai 180 PLN}}", FAILED)])
+def test_a_marker_with_a_mode_is_not_a_rate(tmp_path, mark, status):
+    path = _estimate(tmp_path, f"\nHourly rate: {mark}\n")
+    results = check_no_rates(parse_artifact(path), tmp_path)
+    assert (FAILED if any(r.status is FAILED for r in results) else PASSED) is status

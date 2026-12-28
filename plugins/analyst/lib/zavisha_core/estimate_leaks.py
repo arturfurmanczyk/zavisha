@@ -61,7 +61,7 @@ _PERIOD = (rf"(?:{_UNIT}|(?<!{_LETTER})(?:hourly|daily|(?:godzinow|dzienn)(?:a|y
 
 _QUANTITY_RE = re.compile(rf"(?P<num>{_NUM})(?:{_GAP}(?P<mult>{_MULT})(?!{_LETTER}))?", re.IGNORECASE)
 _PERCENT_RE = re.compile(rf"{_GAP}%")
-_PLACEHOLDER_RE = re.compile(r"\{\{[ \t]*[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*[ \t]*\}\}")
+_PLACEHOLDER_RE = re.compile(r"\{\{[ \t]*[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*(?:\+(?:ai|native))?)*[ \t]*\}\}")
 _CODE_PART = r"[a-z](?:[a-z]|[0-9](?![.,]?[0-9]))*"
 # A year, or a year and a month, that ends the name in the `Rate set` row: `client-rates-2027`.
 _SET_YEAR_RE = re.compile(r"(?m)^(\|[ \t]*Rate set[ \t]*\|[ \t]*[a-z][a-z0-9-]*)(-20[0-9]{2}(?:-[0-9]{2})?)(?=[ \t]*\|)")

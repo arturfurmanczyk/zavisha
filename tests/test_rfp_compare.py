@@ -284,3 +284,24 @@ def test_polish_workbook_recalculates(tmp_path):
     assert compare.check_comparison(path, WEIGHTS, offered)[0].status is CheckStatus.PASSED
     assert "co najmniej" in " ".join(c.number_format for row in openpyxl.load_workbook(path).worksheets[0].iter_rows()
                                     for c in row)
+
+
+# RFP-AC-12
+def test_a_total_without_any_price_shows_words_and_not_zero(tmp_path):
+    none = offer({"PART-001": Value("unclear", words="from 9 000"), "PART-002": Value("missing")})
+    free = offer({"PART-001": price(0), "PART-002": Value("missing")})
+    offered = offers(none, free)
+    path, book, _values = built(tmp_path, offered)
+    sheet = book.worksheets[0]
+    row = next(r for r in range(1, sheet.max_row + 1) if sheet.cell(r, 1).value == "One-off, whole scope")
+    assert sheet.cell(row, 2).number_format == '"no price";"no price";"no price"'
+    assert "PART-001" in sheet.cell(row + 1, 2).value
+    assert "at least" in sheet.cell(row, 3).number_format  # a price of zero is a price
+    assert compare.check_comparison(path, WEIGHTS, offered)[0].status is CheckStatus.PASSED
+
+
+# RFP-AC-17
+def test_a_computed_price_says_how_it_was_computed(tmp_path):
+    computed = Value("price", amount=d(300), calc="100 + 200", origin="document", status="proposed")
+    _path, book, _values = built(tmp_path, offers(offer({"PART-001": computed})))
+    assert "computed: 100 + 200" in texts(book)

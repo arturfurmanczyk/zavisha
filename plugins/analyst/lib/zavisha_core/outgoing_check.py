@@ -1168,8 +1168,15 @@ def verdict(found: list[Found], target_name: str, confirm: str | None, owner: st
 
     refused = [f for f in found if f.refused]
     asked = [f for f in found if not f.refused]
+    openers = [f for f in asked if f.kind == "opener"]
+    shown = [row(CheckStatus.UNVERIFIED, f) for f in asked if f.kind != "opener"]
+    if openers:  # one row: every different word once, because most of them only open a sentence or a cell
+        words = sorted({w for f in openers for w in re.findall(r"«([^»]*)»", f.around)}, key=str.casefold)
+        shown.append(CheckResult(CHECK_ID, CheckStatus.UNVERIFIED,
+                                 f"{len(openers)} place(s) where a word may be a name or may only open a sentence; show "
+                                 f"the user this whole list at once: {', '.join(words)}", target_name))
     if refused:
-        return [row(CheckStatus.FAILED, f) for f in refused] + [row(CheckStatus.UNVERIFIED, f) for f in asked]
+        return [row(CheckStatus.FAILED, f) for f in refused] + shown
     code = places_code(asked, target_name, owner)
     if not asked or code in re.split(r"[\s,;]+", confirm or ""):
         return []
@@ -1177,4 +1184,4 @@ def verdict(found: list[Found], target_name: str, confirm: str | None, owner: st
                         f"{len(asked)} place(s) in {target_name} need a look before the file may go out. Show every "
                         "one to the user; only after they say these may stay, run the same command again with the "
                         f"code {code}"),
-            *(row(CheckStatus.UNVERIFIED, f) for f in asked)]
+            *shown]

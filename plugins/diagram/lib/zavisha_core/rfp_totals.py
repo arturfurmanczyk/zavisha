@@ -18,6 +18,7 @@ class Total:
     exclusions: int
     price_kind: str
     comparable: bool
+    priced: bool = True                           # False: no row of this total has a price, so 0 is not a sum
 
 
 def settled(request: Request, version: Version) -> Version:
@@ -71,12 +72,14 @@ def totals(request: Request, version: Version) -> dict[str, Total]:
     version = settled(request, version)
     sums = {s: Decimal(0) for s in SCOPES}
     without: dict[str, list[str]] = {s: [] for s in SCOPES}
+    priced = {s: False for s in SCOPES}
 
     def add(ident: str, value: Value | None, payment: str, release: str) -> None:
         number = _number(value)
         included = value is not None and value.state == "included" and ident.startswith("PART-")
         for scope in _scopes(payment, release):
             if number is not None:
+                priced[scope] = True
                 sums[scope] += number * (request.running_years if scope == "years" and payment == "yearly" else 1)
             elif not included:
                 without[scope].append(ident)
@@ -93,7 +96,8 @@ def totals(request: Request, version: Version) -> dict[str, Total]:
         else:
             for scope in SCOPES:
                 without[scope].append(f"EXTRA-{n}")
-    return {s: Total(sums[s], tuple(without[s]), exclusions, version.price_kind, True) for s in SCOPES}
+    return {s: Total(sums[s], tuple(without[s]), exclusions, version.price_kind, True, priced[s] or not without[s])
+            for s in SCOPES}
 
 
 def _why(value: Value | None) -> str | None:

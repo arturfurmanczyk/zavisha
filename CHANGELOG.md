@@ -11,7 +11,8 @@ The request for proposal with a comparison of offers, and the offer of a softwar
 - `/estimate:rfp` makes a request for proposal from the approved requirements, `knowledge/rfps/<slug>/rfp-rN.md`, and after approval a Word request and an Excel form for the firms, without own hours, rates and internal ids.
 - `/estimate:compare-offers` reads the files of firms from `raw/offers/`, keeps them in a folder git ignores, shows every gap, writes questions for each firm and compares the offers in Excel with points that people give. It names no winner.
 - `/estimate:offer` makes the Word offer to a client from an approved estimate, at a fixed price or for hours worked, with the owner's rates, reserve and terms, an optional letterhead, a private workbook with the margin and versions after the client's answer.
-- A check of every finished file that goes out: it refuses internal data or asks about it.
+- A check of every finished file that goes out: it refuses internal data or asks about it. Words that may only open a sentence are one question, with every word named.
+- `rfp.py offer set --calc`: a part that a firm splits into several prices, or prices by the month, is computed by the program from the quoted numbers and confirmed by a person.
 - The scripts `rfp.py`, `offer_import.py` and `offer.py`, the checks `rfp.*` and `offer.*` in the gate and in approval, and the ids `PART-`, `TQ-` and `CRIT-`.
 
 ### Changed
