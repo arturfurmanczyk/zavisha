@@ -6,7 +6,9 @@ A spec-driven development workshop for Claude Code: analysis, specification, gat
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Version 1.30.0 adds the optional plugin `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship` lead one release from finished code to production, and a person runs every production command. Its skills have not passed evaluation.
+Version 1.30.0 adds the optional plugin `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship` lead one release from finished code to production, and a person runs every production command. Its skills met the bar in evaluation and are not attested yet.
+
+Version 1.29.2 removes more false blocks of the guard: a simple `$( )` inside a string and PowerShell variables that are not invoked no longer stop a harmless command.
 
 Version 1.29.1 makes the guard block fewer harmless commands: text written to a file with a heredoc and reading the approval script no longer stop it.
 
@@ -287,7 +289,7 @@ What goes out: names and versions of libraries to the public OSV database, only 
 Known limits:
 
 - It has not been tried on a real release yet.
-- The four skills have not passed evaluation.
+- The four skills met the bar in evaluation, on described situations and without a shell. They are not attested yet.
 - A person runs every production command. The plugin does not deploy.
 - Tests, scans, approval and deployment must be done in the same project folder, because the full results stay there, outside git.
 - Without gitleaks, osv-scanner or their Docker images a scan is shown as not checked, and each release needs your decision about it. The plugin installs and pulls nothing.

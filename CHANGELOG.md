@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [1.30.0]
 
-New optional plugin `release` 0.1.0: one release from finished code to production. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.0, `diagram` to 0.9.19, `prototype` to 0.4.11, `estimate` to 0.3.5 and `legal` to 0.1.9, because they vendor the changed core. The four new skills have not passed evaluation, and the plugin has not been tried on a real release.
+New optional plugin `release` 0.1.0: one release from finished code to production. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.0, `diagram` to 0.9.20, `prototype` to 0.4.12, `estimate` to 0.3.6 and `legal` to 0.1.10, because they vendor the changed core. The four new skills met the bar in series v1300-release (`setup`) and v1300-release-r2-regrade (`accept`, `prepare`, `ship`), after two skill texts and several grading conditions were corrected; they are not attested. The plugin has not been tried on a real release.
 
 ### Added
 
@@ -14,6 +14,16 @@ New optional plugin `release` 0.1.0: one release from finished code to productio
 ### Changed
 
 - `approve.py` also installs `tzdata` on Windows, for the service window of a release.
+
+## [1.29.2]
+
+Fewer false blocks of the guard, second part. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.2, `diagram` to 0.9.19, `prototype` to 0.4.11, `estimate` to 0.3.5 and `legal` to 0.1.9, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- A simple `$( )` inside a string, for example `echo "$(date)"` in a command that names git, is now read like a normal command instead of being refused as unreadable. A push or merge inside it is still stopped.
+- In PowerShell, a statement that starts with a variable or a string and is not invoked, for example `$null | codex`, is no longer treated as a hidden command name.
+- Both changes loosen the check. The guard now relies on reading these texts, where before it refused them.
 
 ## [1.29.1]
 

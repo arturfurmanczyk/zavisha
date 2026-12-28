@@ -6,7 +6,9 @@ Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki 
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Wersja 1.30.0 dodaje opcjonalną wtyczkę `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` i `/release:ship` prowadzą jedno wydanie od gotowego kodu do produkcji, a każde polecenie na produkcji wykonuje człowiek. Jej skille nie przeszły ewaluacji.
+Wersja 1.30.0 dodaje opcjonalną wtyczkę `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` i `/release:ship` prowadzą jedno wydanie od gotowego kodu do produkcji, a każde polecenie na produkcji wykonuje człowiek. Jej skille spełniły próg ewaluacji, ale nie są jeszcze poświadczone.
+
+W wersji 1.29.2 zniknęły kolejne niepotrzebne blokady: proste `$( )` w napisie i zmienne PowerShella, które nie są uruchamiane, nie zatrzymują już niegroźnego polecenia.
 
 W wersji 1.29.1 zabezpieczenie blokuje mniej niegroźnych poleceń: nie zatrzymuje już tekstu zapisywanego do pliku przez heredoc ani samego czytania skryptu zatwierdzania.
 
@@ -283,7 +285,7 @@ Co wychodzi na zewnątrz: nazwy i wersje bibliotek do publicznej bazy OSV, tylko
 Znane ograniczenia:
 
 - Wtyczki nie wypróbowano jeszcze na prawdziwym wydaniu.
-- Cztery skille nie przeszły ewaluacji.
+- Cztery skille spełniły próg ewaluacji, na opisanych sytuacjach i bez dostępu do powłoki. Nie są jeszcze poświadczone.
 - Każde polecenie na produkcji wykonuje człowiek. Wtyczka niczego nie wdraża.
 - Testy, skany, zatwierdzenie i wdrożenie trzeba zrobić w tym samym folderze projektu, bo pełne wyniki zostają w nim, poza gitem.
 - Bez gitleaks, osv-scanner albo ich obrazów Dockera skan jest pokazany jako niesprawdzony i każde wydanie wymaga Twojej decyzji w tej sprawie. Wtyczka niczego nie instaluje ani nie pobiera.
