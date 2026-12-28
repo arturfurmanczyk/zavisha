@@ -228,7 +228,10 @@ def _names_protected(command: str, hook_input: dict) -> bool:
     if sid and sid in text:
         # A task output can be a link to a transcript, so nothing that could write there may run in the same command.
         rest = re.sub(re.escape(sid) + _OUTPUT_FILE, "", text)
-        if sid not in rest and _only_reads(command, sid):
+        # In quotes a space or `;` does not end the path, so a quoted text naming the session must end with the file.
+        quoted = [q.group(0)[1:-1].lower().replace("\\", "/") for q in _QUOTED_RE.finditer(command)]
+        whole = all(re.fullmatch(r"[^\n]*" + re.escape(sid) + _OUTPUT_FILE, q) for q in quoted if sid in q)
+        if sid not in rest and whole and _only_reads(command, sid):
             text = rest
     if sid and sid in text:
         return True
@@ -481,13 +484,21 @@ def _sed_only_prints(args: list[str]) -> bool:
 
 
 _QUOTED_RE = re.compile(r"""'[^']*'|"((?:[^"\\]|\\[^"])*)\"""")
-_ODD_SPACE_RE = re.compile(r"[^\S \t\r\n]|\\[\r\n]")  # a hard space splits words in PowerShell; a line cut by a backslash
-_VARIABLE_RE = re.compile(r"\$[\w@*!{\[]")
-_SHELL_WORD_RE = re.compile(r"\$['\"]|(?:^|[\s;|&()])[#*?\[]")  # $'...', a comment, a pattern that may become an option
+# A hard space splits words in PowerShell, a backslash joins two lines, a lone CR ends a command only for the guard.
+_ODD_SPACE_RE = re.compile(r"[^\S \t\r\n]|\\[\r\n]|\r(?!\n)")
+_VARIABLE_RE = re.compile(r"\$[\w@*!{\[$^]")
+# The next four look at the text with every quoted part replaced by ''.
+_SHELL_WORD_RE = re.compile(r"\$['\"]|(?:^|[\s;|&()])#")  # $'...' and a comment
+# PowerShell ends the word at a closing quote that started it (`"x"-i` is two words), and # there starts a comment.
+_GLUED_RE = re.compile(r"(?:^|[\s;|&(){},])''[^\s;|&(){},]|(?<!\w)#")
+# A command name that is not plain letters and hyphens: `cat,/../x` in Bash and `l\\s` in PowerShell run a file.
+_BAD_NAME_RE = re.compile(r"(?:^|[;|&(){}\n])\s*(?!$|[\s;|&(){}]|[A-Za-z-]+(?:$|[\s;|&(){}]))")
+_GLOB_RE = re.compile(r"(?:^|[\s;|&()])[*?\[]")  # a pattern that may become an option
+_OPTION_RUNS_RE = re.compile(r"\b(?:rg|sed)\b|\(", re.IGNORECASE)
 # Outside quotes, next to a path of the session records: letters, digits and these signs only, so no variable, pattern,
 # brace, comment, bracket or splat. Inside double quotes a `$` may only end a pattern.
 _PLAIN_TEXT_RE = re.compile(r"[A-Za-z0-9_\s./:=,;|&+%^\\-]*")
-_EXPANDED_RE = re.compile(r"\$(?![|)]|$)")
+_EXPANDED_RE = re.compile(r"\$(?![|)?]|$)")  # "$?" is a number
 
 
 def _reads_differently(text: str, strict: bool) -> bool:
@@ -496,12 +507,15 @@ def _reads_differently(text: str, strict: bool) -> bool:
     if _ODD_SPACE_RE.search(text):
         return True
     outside = _QUOTED_RE.sub("", text)
-    if _SHELL_WORD_RE.search(_QUOTED_RE.sub("''", text)):
+    bare = _QUOTED_RE.sub("''", text)
+    if _SHELL_WORD_RE.search(bare) or _GLUED_RE.search(bare) or _BAD_NAME_RE.search(bare):
         return True
     if strict:
         inside = [m.group(1) or "" for m in _QUOTED_RE.finditer(text)]
         return not (outside.isascii() and _PLAIN_TEXT_RE.fullmatch(outside)) or any(map(_EXPANDED_RE.search, inside))
-    return bool(_VARIABLE_RE.search(_QUOTED_RE.sub(lambda m: m.group(1) or "", text)))
+    if not _OPTION_RUNS_RE.search(bare):
+        return False  # a hidden word can be an option, but only rg and sed have one that writes or runs a program
+    return bool(_GLOB_RE.search(bare) or _VARIABLE_RE.search(_QUOTED_RE.sub(lambda m: m.group(1) or "", text)))
 
 
 def _git_only_reads(args: list[str]) -> bool:

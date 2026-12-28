@@ -134,3 +134,23 @@ def test_ro_5_text_the_shell_reads_differently_is_blocked(tmp_path, command):
 ])
 def test_ro_5_powershell(tmp_path, command):
     assert _decision(command, tmp_path, "PowerShell").block is True
+
+
+# RO-6: glued quotes, a lone carriage return, a command name only the guard takes for a read
+@pytest.mark.parametrize("command", [
+    f'sed -n 1p "x"-i {TASK}',
+    f'rg "x"--pre=tool {TASK}',
+    f"sed -n 1p \recho -i {TASK}",
+    f"rg x \recho --pre tool {TASK}",
+    f"cat,/../evil.sh {TASK}",
+    f"l\\s {TASK}",
+    f'Get-Content "{RESULT} /../../subagents/*"',
+    f'Get-Content "{RESULT};/../../subagents/*"',
+])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_ro_6_more_hidden_words_are_blocked(tmp_path, command, tool):
+    assert _decision(command, tmp_path, tool).block is True
+
+
+def test_ro_1_an_exit_code_may_be_printed(tmp_path):
+    assert _decision(f'cat {TASK}; echo "exit $?"', tmp_path).block is False
