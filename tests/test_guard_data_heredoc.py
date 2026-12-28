@@ -53,6 +53,11 @@ def test_gh_2_command_still_counts(command):
 @pytest.mark.parametrize("command", [
     "cat <<X <<'E'\n$(y)\nX\nz\nE",
     "cat > n.md <<'E'\n`x`\nnot the end E\n E",
+    # an odd number of only one kind of quote before the opening, though the quoting closes
+    "echo \"it's\"; cat > n.md <<'E'\n`x`\nE",
+    "echo 'a\"'; cat > n.md <<'E'\n`x`\nE",
+    # even quote counts, but the opening is inside a string that starts after an escaped quote
+    "echo \\\" \"\n; cat <<'E'\n\" ; g''it push origin main\nE",
 ])
 def test_gh_3_shell_text_is_unchanged(command):
     assert _shell_text(command) == command
