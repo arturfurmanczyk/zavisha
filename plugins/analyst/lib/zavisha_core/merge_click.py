@@ -160,6 +160,20 @@ QUOTE_AT_RE = re.compile("[\"'`\u2018-\u201f\u2032\u2033\u00b4]@")
 SAFE_SUBSTITUTION_RE = re.compile(
     r"\A[ \t]*git (?:branch --show-current|rev-parse --show-toplevel|rev-parse --abbrev-ref HEAD|"
     r"merge-base [\w./-]+ [\w./-]+)[ \t]*\)")
+# the body of a `$( )` whose first `)` is certainly its end: no parentheses, backslash, redirect in, `#`, backtick,
+# `case`, `$'`, `$"`, `$(`, `${`, `$[` or typographic quote, and no PowerShell here-string opener (`@'`, `@"`) or `--%`;
+# quoted strings without parentheses are allowed, but not with `${`, `$[` or a single quote inside a double-quoted one
+# (`"it's"`), nor a double quote inside a single-quoted one: `_split` would then read the outer text after the `)` in
+# the wrong quoting state and could hide a call there. A quoted string must be a whole word or the value after a `=`:
+# `_split` does not join the pieces of `fea'ture:ma'in` in PowerShell, so main would not be seen (there the value after
+# a `=` is refused too, see `_Scan.text`). No two alternatives match the same text (linear matching).
+_PLAIN = "[^()\"'`$#@\\\\<\u2018-\u201f]"
+SIMPLE_SUBSTITUTION_RE = re.compile(
+    r"\A(?![^)]*(?:\bcase\b|[-\u2013-\u2015]{2}%))((?:" + _PLAIN + r"|\$(?![('\"{\[])|@(?!['\"])"
+    + r"|(?<![^ \t\r\n;|&=])(?:"
+    + "\"(?:[^\"'()`$\\\\\u2018-\u201f]|\\$(?![{\\[]))*\"|'[^'\"()`\\\\\u2018-\u201f]*'"
+    + r")(?=[ \t\r\n;|&)]))*)\)")
+QUOTED_VALUE_RE = re.compile(r"=['\"]")
 # R47: words that make an obfuscated command name count (checked on the whole command with quotes, backticks,
 # backslashes and `+` joins taken out, so `pu''sh` and `('pu'+'sh')` still read as push)
 RISKY_VERB_RE = re.compile(r"\b(?:push|merge|pull|fetch|update-ref|branch|checkout|switch|reset|rebase|worktree|pr|api|"
@@ -169,6 +183,15 @@ PLAIN_BARE_RE = re.compile(r"[\w:\\/.~-]+\Z")
 # a PowerShell backtick before a character that is not one of its escapes (0 a b e f n r t u v), a quote, `$`, a
 # backtick or a line end: `g`it` reads as git
 PS_LITERAL_ESCAPE_RE = re.compile(r"`[^0abefnrtuv'\"$`\s]")
+# PowerShell text that can run a value without `&` or `.`: `$s.Invoke()`, `[scriptblock]::Create(...)`
+PS_RUNS_VALUE_RE = re.compile(r"\.\s*(invoke|create)", re.I)
+# a PowerShell word that starts like a value but may hold or lead to a command: `$x=git push ...`, `$x= . $y ...` (an
+# unquoted `=` not followed by a value), or the bare `$` of `${x}=git ...`. `_split` does not see git in them. A value
+# starts with a quote or `$`, is a whole number (`1`, `-1.5`, `1+2`, `0x1F`, `10mb`; `7z` is a command) or starts with
+# a type (`[int]1`) and holds no `(` or backtick. Matched on the text from `_assignment_text`.
+PS_GLUED_COMMAND_RE = re.compile(
+    r"\$\Z|(?:[^'\"]|'[^']*'|\"[^\"]*\")*=(?!['\"$]|[-+]?(?:0x[0-9a-f]+|[0-9][0-9.,+*/%-]*(?:[kmgtp]b)?)\Z"
+    r"|\[[^(`=]*(?:=|\Z))", re.I)
 GH_MESSAGE_COMMANDS = (("pr", "create"), ("pr", "edit"), ("pr", "comment"), ("issue", "create"))
 CODE_FLAGS = frozenset({"-c", "-e", "-E", "--eval", "-p", "--print"})
 # commands that only print or search their arguments: a quoted "git push" in them runs nothing
@@ -509,18 +532,41 @@ def _shell_text(command: str) -> str:
     return "\n".join(out + lines[i:])
 
 
+def _value_position(before: str) -> bool:
+    """PowerShell: a word that starts with `$` or a quote after `before` starts a statement, a pipeline part or an
+    assigned value, so it is a value: no call operator `&` or dot-source `.` stands before it, also not across a line
+    break or a backtick. Only the trailing whitespace of `before` and the character before it matter."""
+    kept = before.rstrip()
+    if kept.endswith(("&", "`", "(", ".")):
+        return False
+    head = before.rstrip(" \t")
+    return not kept or head.endswith(("\n", "\r")) or kept.endswith((";", "|", "=", "{"))
+
+
+def _assignment_text(text: str, word: str, end: int) -> str:
+    """The raw `word` that ends at `end`; when it ends with `=` (`$x= 1`), with the next word of the line joined on."""
+    if not word.endswith("="):
+        return word
+    while end < len(text) and text[end] in " \t":
+        end += 1
+    return word + _raw_word(text, end)[0]
+
+
 def _obfuscated_command(text: str, powershell: bool) -> bool:
     """R47: a command word written so that no literal `git`/`gh` shows (`g''it`, `g"i"t`, `g\\it`, PowerShell
     g`it, `& ('g'+'it')`, `& $x`, `.( 'git' )`). Command positions: the start, after `; & | ( ) { }`, a newline, a
     backtick, `$(` or the `=` of an assignment; `NAME=value` words and PowerShell `$name =` are skipped; after the
     call operator `&` or the dot-source `.`, the next word must be a plain path. A command word that is not plain
-    and holds a quote, backtick, `$`, `(`, `+` (or in Bash a backslash) counts. One pass over the text."""
+    and holds a quote, backtick, `$`, `(`, `+` (or in Bash a backslash) counts. In PowerShell a statement that starts
+    with `$` or a quote and is not invoked is a value, not a command (`_value_position`), unless the text calls
+    `.Invoke` or `.Create` or the word is an assignment glued to a command (`$x=git`). One pass over the text."""
     risky = "'\"`$(+" + ("" if powershell else "\\")
     if powershell and PS_LITERAL_ESCAPE_RE.search(text):
         return True  # g`it: a backtick before a plain letter only hides a name (also inside `pwsh -c '...'`)
     # PowerShell reads typographic quotes as string delimiters too
     sq_open = sq_close = "'" + ("‘’‚‛" if powershell else "")
     dq_open = dq_close = '"' + ("“”„" if powershell else "")
+    values = powershell and not PS_RUNS_VALUE_RE.search(text)
     k, n = 0, len(text)
     start, dq = True, False
     no_closer: set[str] = set()
@@ -554,6 +600,13 @@ def _obfuscated_command(text: str, powershell: bool) -> bool:
                     return True
                 k, start = rest + len(nxt), False
                 continue
+            if values and word[0] in "$\"'" and not PS_GLUED_COMMAND_RE.match(_assignment_text(text, word, end)):
+                back = k  # look back over the whitespace and one character more, not over the whole text
+                while back and text[back - 1].isspace():
+                    back -= 1
+                if _value_position(text[max(back - 1, 0):k]):
+                    k, start = end, False
+                    continue
             if not _plain_word(word, powershell) and any(ch in word for ch in risky):
                 return True
             k, start = end, False
@@ -660,6 +713,7 @@ class _Scan:
         self.fed = False  # the current simple command reads stdin from a pipe, heredoc or redirect
         self._branch: tuple[str | None] | None = None
         self.found: list[Touch] = []
+        self.simple_bodies: list[str] = []  # simple `$( )` bodies read while no branch or folder change was seen
         self.full = ""  # the whole command text (a gh api body may be split off by braces)
         self.deadline = time.monotonic() + SCAN_DEADLINE_S
 
@@ -776,9 +830,11 @@ class _Scan:
         """Scan one text. Substitutions are taken from the top-level text only: every `$(`/backtick there yields all
         the text after it (`_substitutions`), which already covers any nested one, so the scan stays linear in the
         number of markers (R46). `suffix`: the text is such a rest; when it does not parse (its closing quote stays
-        in it) and names git or gh it counts as unread, unless it starts with one exact read-only call
-        (SAFE_SUBSTITUTION_RE, R47). A command name written without a literal git or gh (`_obfuscated_command`)
-        counts as unread when the whole command names a risky verb, main or master (R47)."""
+        in it), a simple body up to its `)` is scanned on its own (SIMPLE_SUBSTITUTION_RE); any other such rest that
+        names git or gh counts as unread, unless it starts with one exact read-only call (SAFE_SUBSTITUTION_RE,
+        R47). Such bodies are read before the outer commands, so when the command changes branch or folder anywhere
+        they are read once more with that change applied. A command name written without a literal git or gh
+        (`_obfuscated_command`) counts as unread when the whole command names a risky verb, main or master (R47)."""
         if time.monotonic() > self.deadline:
             raise ScanTimeout()
         if depth == 0:
@@ -816,6 +872,13 @@ class _Scan:
         try:
             parts = _split(command, powershell)
         except ParseError:
+            simple = SIMPLE_SUBSTITUTION_RE.match(command) if suffix else None
+            # PowerShell: `_split` keeps a quote inside a word as text, so `--x='main'` or `--x=' '; git ...` is misread
+            if simple and not (powershell and QUOTED_VALUE_RE.search(simple[1])):
+                if not self.moved:
+                    self.simple_bodies.append(simple[1])
+                self.text(simple[1], powershell, depth + 1)  # the rest after `)` is read with the outer text
+                return
             if suffix and SAFE_SUBSTITUTION_RE.match(command):
                 return  # `"$(git branch --show-current)"`: the rest after `)` is read with the outer text
             if GIT_OR_GH_RE.search(command):
@@ -830,6 +893,11 @@ class _Scan:
                 self.command(words, powershell, depth)
         finally:
             self.stdin_git, self.fed = outer, outer_fed
+        if depth == 0 and self.moved:
+            # `git switch main; echo "$(git push origin)"`: the push runs after the switch (in a loop, also when it is
+            # written before it)
+            for body in self.simple_bodies:
+                self.text(body, powershell, depth + 2)
 
     def git(self, args: list[str]) -> None:
         moved = self.moved
