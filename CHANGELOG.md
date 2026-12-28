@@ -18,7 +18,7 @@ The guard stops fewer harmless git commands, and gaps in it are closed. The zavi
 ### Security
 
 - A very long command (thousands of empty lines or spaces, or hundreds of `git pull`) could keep the guard busy past the time limit of the hook, after which it no longer blocks. The slow rules are gone, and the time spent asking git counts towards the guard's own limit.
-- Calls that change main without naming it, or after a hidden change of folder, are blocked: `git push origin :`, `git push origin 'refs/heads/*'`, `git bisect reset main` or `if cd ...; then` before a merge, `env -C`, and `cd..` in PowerShell.
+- Calls that change main without naming it, or after a hidden change of folder, are blocked: `git push origin :`, `git push origin 'refs/heads/*'`, `git bisect reset main` or `if cd ...; then` before a merge, `env -C`, and `cd..` in PowerShell. So are a push after the command itself wrote `.git/HEAD`, a push from a tag pattern to branches, and a branch name built with `{ }`.
 
 ## [1.31.0]
 

@@ -156,10 +156,18 @@ COMMIT_RECEIVER_RE = re.compile(
 # commands that may stand next to a data heredoc: they start no other program from text
 DATA_COMMANDS = frozenset({"cat", "tee", "python", "python3", "node", "echo", "sed", "grep", "ls", "head", "tail", "wc",
                            "mkdir", "cd", "uv", "pytest", "date", "sort", "diff", "true", "sleep"})
+# next to a commit message only these and git: `git log | sed e` or `| python -W x` would run the message
+MESSAGE_COMMANDS = frozenset({"cd", "echo", "ls", "head", "tail", "wc", "grep", "true", "mkdir", "date", "sleep"})
+INTERPRETERS = frozenset({"python", "python3", "node", "uv", "pytest"})
+# a command that writes the HEAD file of a repository changes the branch without a git call
+HEAD_FILE_RE = re.compile(r"\.git[/\\]+(?:worktrees[/\\]+[^\s\"';|&/\\]+[/\\]+)?HEAD(?![\w.-])", re.I)
+WRITES_RE = re.compile(r">|\b(?:tee|cp|copy|mv|move|sed|dd|install|ln|rsync|(?:set|add|clear)-content|out-file"
+                       r"|(?:copy|move|new)-item|sc|ac|cpi|mi|ni|python3?|node|perl|ruby)\b"
+                       r"|\[(?:system\.)?io\.file\]", re.I)
 DATA_GIT = frozenset({"status", "diff", "log", "show", "add", "rev-parse", "ls-files", "commit", "merge-tree"})
 # code in a heredoc for python or node that can start a program: its text cannot be told harmless
 STARTS_PROGRAM_RE = re.compile(r"system|popen|subprocess|exec|eval|child_process|spawn|import_|importlib|getattr|ctypes"
-                               r"|runpy|startfile|pty|globals|builtins", re.I)
+                               r"|runpy|startfile|pty|globals|builtins|pydoc|webbrowser|multiprocessing", re.I)
 # a folder after `git -C` that both shells and git read as written: no quote, `$`, `~`, pattern, comma or odd space
 PLAIN_FOLDER_RE = re.compile(r"(?![/\\]{2})(?:[A-Za-z]:)?[\w./\\ -]+", re.ASCII)
 # ... and the text after `<<` is a quoted delimiter with no pipe or substitution behind it
@@ -535,6 +543,7 @@ def _without_data(command: str) -> str:
     if "<<" not in command or "\r" in command:
         return command
     lines, out, i, count = command.split("\n"), [], 0, 0
+    message = starts_program = False
     while i < len(lines):
         line = lines[i]
         i += 1
@@ -555,17 +564,20 @@ def _without_data(command: str) -> str:
         body = "\n".join(lines[i:end])
         if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") and c not in "\n\t" for c in body):
             return command
-        if not commit and (_names_git(body) or not _reads_files_only(receiver[0]) and STARTS_PROGRAM_RE.search(body)):
+        if not commit and _names_git(body):
             return command
+        message = message or bool(commit)
+        starts_program = starts_program or not commit and bool(STARTS_PROGRAM_RE.search(body))
         out.append(before + " heredoc-text " + after[opening.end("tag") + 1:])
         i = end + 1
     rest = "\n".join(out)
-    return rest if _plain_around_data(rest) else command
+    return rest if _plain_around_data(rest, message, starts_program) else command
 
 
-def _plain_around_data(text: str) -> bool:
+def _plain_around_data(text: str, message: bool, starts_program: bool) -> bool:
     """Every simple command of the text is a known one that changes no branch, runs no text and names git only as the
-    program: nothing here can turn a heredoc body, a file or a variable into a git call."""
+    program: nothing here can turn a heredoc body, a file or a variable into a git call. `message`: a body is a commit
+    message, which may name git and can be read back; `starts_program`: a body has code that can start a program."""
     text = re.sub(r"(?<!\S)2>(?:&1| ?/dev/null)(?=$|[\s;|&])", " ", text)
     bare = _QUOTED_RE.sub("''", text)
     if _ODD_SPACE_RE.search(text) or _SHELL_WORD_RE.search(bare) or any(x in text for x in ("$(", "${", "$[", "`")) \
@@ -583,12 +595,27 @@ def _plain_around_data(text: str) -> bool:
             words = ["cat", *words]
         if words[0] == "git":
             at = 3 if words[1:2] == ["-C"] else 1
-            if words[at:at + 1] == [] or words[at] not in DATA_GIT:
-                return False
-        elif words[0] not in DATA_COMMANDS or _names_git(" ".join(words)) \
-                or any(_base(w) in SHELL_WRAPPERS for w in words):
+            if words[at:at + 1] == [] or words[at] not in DATA_GIT or any(w.startswith("--ou") for w in words):
+                return False  # `--output` (git takes a shortened name) writes a file
+        elif words[0] not in (MESSAGE_COMMANDS if message else DATA_COMMANDS) or _names_git(" ".join(words)) \
+                or any(_base(w) in SHELL_WRAPPERS for w in words) or starts_program and words[0] in INTERPRETERS:
             return False
     return True
+
+
+def _env_moves(words: list[str]) -> bool:
+    """`env -C folder` / `--chdir`, among the options of env only."""
+    k = 0
+    while k < len(words):
+        w = words[k]
+        if w.startswith(("--c", "--s")) or re.match(r"-[A-Za-z]*[CS]", w):
+            return True  # -S splits a string into options and a command: not read here
+        if w in ("-u", "--unset"):
+            k += 1
+        elif not w.startswith("-") and not ASSIGNMENT_RE.match(w):
+            return False
+        k += 1
+    return False
 
 
 def _other_folder(command: str) -> str | None:
@@ -866,7 +893,7 @@ class _Scan:
                 self.moved = True
                 return
             if name in SKIP_WRAPPERS:
-                if name == "env" and any(x.startswith(("-C", "--chdir")) for x in words[i + 1:]):
+                if name == "env" and _env_moves(words[i + 1:]):
                     self.moved = True
                 i += 1
                 continue
@@ -897,6 +924,8 @@ class _Scan:
                 if SHELL_WRAPPERS[name] and any(ENCODED_RE.match(x) for x in words[i + 1:]):
                     self.found.append(Touch("other", ANY, tuple(words[i:])))  # an encoded command cannot be read
                     return
+                if SHELL_WRAPPERS[name] and any(x.lower().startswith(("-wd", "-wo")) for x in words[i + 1:]):
+                    self.moved = True  # -WorkingDirectory
                 inner = [x for x in words[i + 1:] if not x.startswith("-")]
                 if inner and depth < 3:
                     self.text(" ".join(inner) if len(inner) > 1 else inner[0],
@@ -909,7 +938,7 @@ class _Scan:
             if name in START_PROCESS:
                 rest = [x for x in words[i + 1:] if x.lower() not in (
                     "-filepath", "-argumentlist", "-wait", "-nonewwindow", "-passthru", "-verb", "-windowstyle")]
-                if any(x.lower() == "-workingdirectory" for x in rest):
+                if any(x.lower().startswith("-wo") for x in rest):  # PowerShell takes a shortened name
                     self.moved = True
                 rest = [x for x in rest if x.lower() != "-workingdirectory"]
                 at = next((k for k, x in enumerate(rest) if _base(x) in ("git", "gh")), None)
@@ -975,6 +1004,8 @@ class _Scan:
         code: list[str] = []
         if depth == 0:
             self.powershell = powershell
+            if HEAD_FILE_RE.search(command) and WRITES_RE.search(command):
+                self.moved = True
             self.folder = _other_folder(command)
             message = _message_only(command, powershell)
             if message is not None:
@@ -1022,6 +1053,8 @@ class _Scan:
         try:
             for words, before, after in parts:
                 self.fed = outer_fed or _fed(before, after)
+                if after.startswith("{") and "push" in words and any(_base(w) == "git" for w in words):
+                    self.found.append(Touch("push", ANY, tuple(words)))  # `HEAD:mai{n..n}`: Bash builds the name
                 self.command(words, powershell, depth)
         finally:
             self.stdin_git, self.fed = outer, outer_fed
@@ -1111,7 +1144,8 @@ class _Scan:
         if sub in NAMED_ONLY or self._harmless(sub, rest):
             return
         if sub == "push" and any(a.lower() in ("--all", "--mirror", "--branches") or a in (":", "+:")
-                                 or any(c in a for c in "*?[") and not a.lstrip("+").startswith("refs/tags/")
+                                 or any(c in a for c in "*?[{") and not all(
+                                     x.startswith("refs/tags/") for x in a.lstrip("+").split(":"))
                                  for a in rest):
             self.found.append(Touch(kind, ANY, words))
             return

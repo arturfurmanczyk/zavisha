@@ -202,3 +202,47 @@ def test_hg_4_a_chained_commit_message_is_data(repos, command):
 ])
 def test_hg_4_everything_else_stays_blocked(repos, command):
     assert _blocked(command, repos)
+
+
+# HG-6: found by the second review
+READ_BACK = "git commit --allow-empty -F - <<'E'\n{}\nE\n{}"
+CODE = "import os;os.system('git push origin main')"
+
+
+@pytest.mark.parametrize("command", [
+    *(READ_BACK.format(PUSH, x) for x in (
+        "git log -1 --format=%B | sed e", "git log -1 --format=%B | head -1 | sed -n 1e",
+        "git log -1 --format=%B | tee z.txt; sed e z.txt", "sed e .g*/COMMIT_EDITMSG")),
+    *(READ_BACK.format(CODE, x) for x in (
+        "git log -1 --format=%B | tee z.py; python z.py", "git log -1 --format=%B --output=z.py; python z.py",
+        "git log -1 --format=%B --outpu=z.py", "git log -1 --format=%B | python -W ignore",
+        "git log -1 --format=%B | uv run --no-project -", "python .g*/COMMIT_EDITMSG")),
+    "python - <<'E'\nimport pydoc\npydoc.pipepager('','g' 'it push origin main')\nE\ngit status",
+    "cat > m.py <<'E'\nimport os\nos.system('g' 'it push origin main')\nE\npython - <<'E'\nimport m\nE\ngit status",
+])
+def test_hg_6_a_message_or_code_is_not_run_later(repos, command):
+    assert _blocked(command, repos, "feature")
+
+
+@pytest.mark.parametrize("command", [
+    "cat > .git/HEAD <<'E'\nref: refs/heads/main\nE\ngit push origin",
+    "tee .git/HEAD <<'E'\nref: refs/heads/main\nE\ngit push",
+    "echo 'ref: refs/heads/main' > .git/HEAD; git push origin",
+    "echo 'ref: refs/heads/main' > .git/HEAD; git reset --hard HEAD~1",
+    "cp ../main/.git/HEAD .git/HEAD; git merge x", "Set-Content .git\\HEAD 'ref: refs/heads/main'; git merge x",
+    "git push origin 'refs/tags/m*:refs/heads/m*'", "git push origin HEAD:mai{n..n}",
+    "pwsh -wd ../main -c 'git merge x'", "Start-Process git 'merge x' -Working ../main",
+    "env -u A -C ../main git merge x", "env -iC ../main git merge x", "env --chdir=../main git merge x",
+])
+@pytest.mark.parametrize("powershell", [False, True])
+def test_hg_6_main_changes_by_another_way(repos, command, powershell):
+    assert _blocked(command, repos, "feature", powershell)
+
+
+@pytest.mark.parametrize("command", [
+    "cat .git/HEAD; git push origin work", "env FOO=1 git -C ../other status; git push origin work",
+    "env LC_ALL=C grep -C3 foo f; git push origin work", "git push origin 'refs/tags/v*:refs/tags/v*'",
+    f"git add -A; git commit -q -F - <<'E'\nstop {PUSH}\nE\ngit status --short | head -3; git log --oneline -1",
+])
+def test_hg_6_ordinary_commands_pass(repos, command):
+    assert not _blocked(command, repos, "feature")
