@@ -183,6 +183,11 @@ PLAIN_BARE_RE = re.compile(r"[\w:\\/.~-]+\Z")
 # a PowerShell backtick before a character that is not one of its escapes (0 a b e f n r t u v), a quote, `$`, a
 # backtick or a line end: `g`it` reads as git
 PS_LITERAL_ESCAPE_RE = re.compile(r"`[^0abefnrtuv'\"$`\s]")
+# PowerShell text that can run a value without `&` or `.`: `$s.Invoke()`, `[scriptblock]::Create(...)`
+PS_RUNS_VALUE_RE = re.compile(r"\.\s*(invoke|create)", re.I)
+# a PowerShell word that starts like a value but may hold or lead to a command: `$x=git push ...`, `$x= . $y ...` (an
+# unquoted `=` not followed by a quote or `$`), or the bare `$` of `${x}=git ...`. `_split` does not see git in them.
+PS_GLUED_COMMAND_RE = re.compile(r"\$\Z|(?:[^'\"]|'[^']*'|\"[^\"]*\")*=(?!['\"$])")
 GH_MESSAGE_COMMANDS = (("pr", "create"), ("pr", "edit"), ("pr", "comment"), ("issue", "create"))
 CODE_FLAGS = frozenset({"-c", "-e", "-E", "--eval", "-p", "--print"})
 # commands that only print or search their arguments: a quoted "git push" in them runs nothing
@@ -523,18 +528,32 @@ def _shell_text(command: str) -> str:
     return "\n".join(out + lines[i:])
 
 
+def _value_position(before: str) -> bool:
+    """PowerShell: a word that starts with `$` or a quote after `before` starts a statement, a pipeline part or an
+    assigned value, so it is a value: no call operator `&` or dot-source `.` stands before it, also not across a line
+    break or a backtick. Only the trailing whitespace of `before` and the character before it matter."""
+    kept = before.rstrip()
+    if kept.endswith(("&", "`", "(", ".")):
+        return False
+    head = before.rstrip(" \t")
+    return not kept or head.endswith(("\n", "\r")) or kept.endswith((";", "|", "=", "{"))
+
+
 def _obfuscated_command(text: str, powershell: bool) -> bool:
     """R47: a command word written so that no literal `git`/`gh` shows (`g''it`, `g"i"t`, `g\\it`, PowerShell
     g`it, `& ('g'+'it')`, `& $x`, `.( 'git' )`). Command positions: the start, after `; & | ( ) { }`, a newline, a
     backtick, `$(` or the `=` of an assignment; `NAME=value` words and PowerShell `$name =` are skipped; after the
     call operator `&` or the dot-source `.`, the next word must be a plain path. A command word that is not plain
-    and holds a quote, backtick, `$`, `(`, `+` (or in Bash a backslash) counts. One pass over the text."""
+    and holds a quote, backtick, `$`, `(`, `+` (or in Bash a backslash) counts. In PowerShell a statement that starts
+    with `$` or a quote and is not invoked is a value, not a command (`_value_position`), unless the text calls
+    `.Invoke` or `.Create` or the word is an assignment glued to a command (`$x=git`). One pass over the text."""
     risky = "'\"`$(+" + ("" if powershell else "\\")
     if powershell and PS_LITERAL_ESCAPE_RE.search(text):
         return True  # g`it: a backtick before a plain letter only hides a name (also inside `pwsh -c '...'`)
     # PowerShell reads typographic quotes as string delimiters too
     sq_open = sq_close = "'" + ("‘’‚‛" if powershell else "")
     dq_open = dq_close = '"' + ("“”„" if powershell else "")
+    values = powershell and not PS_RUNS_VALUE_RE.search(text)
     k, n = 0, len(text)
     start, dq = True, False
     no_closer: set[str] = set()
@@ -568,6 +587,13 @@ def _obfuscated_command(text: str, powershell: bool) -> bool:
                     return True
                 k, start = rest + len(nxt), False
                 continue
+            if values and word[0] in "$\"'" and not PS_GLUED_COMMAND_RE.match(word):
+                back = k  # look back over the whitespace and one character more, not over the whole text
+                while back and text[back - 1].isspace():
+                    back -= 1
+                if _value_position(text[max(back - 1, 0):k]):
+                    k, start = end, False
+                    continue
             if not _plain_word(word, powershell) and any(ch in word for ch in risky):
                 return True
             k, start = end, False
