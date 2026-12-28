@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.29.0]
+
+The gate can ask the judge twice. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.0, `diagram` to 0.9.17, `prototype` to 0.4.9, `estimate` to 0.3.3 and `legal` to 0.1.7, because they vendor the changed core. The text of the `gate` skill changed; it was not evaluated again, so its attestation is out of date. The two passes were tested with a fake judge only.
+
+### Added
+
+- `gate.py run PATH --passes 2` and `gate.py b2 PATH --passes 2`: the judge is asked twice and the findings are joined (the same quote counts once, with the higher severity). It takes about twice the time and usage; one pass stays the default. A second pass without a verdict makes B2 `unverified`, never clean.
+
 ## [1.28.2]
 
 One fix of the guard: deleting another branch on the server while `main` is checked out. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.28.2, `diagram` to 0.9.16, `prototype` to 0.4.8, `estimate` to 0.3.2 and `legal` to 0.1.6, because they vendor the changed core. No skill text changed and no skill was evaluated again.

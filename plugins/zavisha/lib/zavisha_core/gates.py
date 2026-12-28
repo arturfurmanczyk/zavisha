@@ -23,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
@@ -34,8 +34,8 @@ from .changes import check_problem_goal
 from .config import ConfigError, WorkshopConfig, load_config
 from .diagram_host import host_type, section_current
 from .flag_checks import check_artifact_flags, check_change, check_register, check_unassigned
-from .judge import (Finding, Judge, UnavailableJudge, findings_to_results, get_judge, unavailable_reason,
-                    write_gate_report)
+from .judge import (SEVERITIES, Finding, Judge, UnavailableJudge, findings_to_results, get_judge,
+                    unavailable_reason, write_gate_report)
 from .knowledge_checks import ID_RE, LAYER_FILES, TableRow, layer_legal_rows, lint_knowledge, table_rows
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
@@ -799,13 +799,41 @@ def language_rule(language: str) -> str:
             "translate it, and keep the JSON keys and the severity values in English.")
 
 
+_SEVERITY_RANK = {severity: rank for rank, severity in enumerate(reversed(SEVERITIES))}
+
+
+def _quote_key(finding: Finding) -> str:
+    return " ".join(finding.quote.lower().split())
+
+
+def merge_passes(first: list[Finding], second: list[Finding]) -> tuple[list[Finding], int]:
+    """(joined findings, how many came only from `second`).
+
+    Findings are matched by quote (case and whitespace ignored), only between the passes and one to one;
+    an empty quote matches nothing. A matched finding of `first` takes the higher severity of the two.
+    """
+    unmatched = list(second)
+    joined: list[Finding] = []
+    for finding in first:
+        key = _quote_key(finding)
+        index = next((i for i, other in enumerate(unmatched) if key and _quote_key(other) == key), None)
+        if index is not None:
+            other = unmatched.pop(index)
+            if _SEVERITY_RANK[other.severity] > _SEVERITY_RANK[finding.severity]:
+                finding = replace(finding, severity=other.severity)
+        joined.append(finding)
+    return joined + unmatched, len(unmatched)
+
+
 def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: Judge | None = None,
            instructions: str = "", findings_out: list[Finding] | None = None,
-           artifact_bytes: bytes | None = None) -> list[CheckResult]:
+           artifact_bytes: bytes | None = None, passes: int = 1) -> list[CheckResult]:
     """Gate B2: ask the judge to review `target` against `context` (default: approved knowledge files).
 
     Appends the judge's findings to `findings_out` when given. Every technical problem is `unverified`.
     `artifact_bytes` (already read by the caller) is what the judge sees, so a report hash matches it.
+    With `passes=2` the judge is asked twice and the findings are joined (`merge_passes`); a second pass
+    without a verdict is `unverified`, never clean.
     """
     root = Path(root)
     try:
@@ -833,18 +861,31 @@ def run_b2(root: Path, target: Path, context: list[Path] | None = None, judge: J
             message += (f": {drafts} draft file(s) under knowledge/ are not used until approved with "
                         "/zavisha:approve")
         results.append(_result("b2.context", CheckStatus.UNVERIFIED, message))
-    outcome = (judge or get_judge(cfg)).review(artifact_text, context_text,
-                                                  instructions + language_rule(cfg.language))
+    used = judge or get_judge(cfg)
+    request = (artifact_text, context_text, instructions + language_rule(cfg.language))
+    outcome = used.review(*request)
     if isinstance(outcome, CheckResult):
         return results + [outcome]
+    findings, rows = outcome, []
+    if passes == 2:
+        second = used.review(*request)
+        if isinstance(second, CheckResult):
+            rows.append(_result("b2.judge", CheckStatus.UNVERIFIED,
+                                f"second pass gave no verdict: {second.message}"))
+        else:
+            findings, added = merge_passes(outcome, second)
+            rows.append(_result("gate.passes", CheckStatus.PASSED,
+                                f"two judge passes: {len(findings)} findings, {added} only from the second"))
+        if isinstance(second, CheckResult) and not findings:
+            return results + rows    # no "no findings" row: B2 must read unverified
     if findings_out is not None:
-        findings_out += outcome
-    return results + findings_to_results(outcome)
+        findings_out += findings
+    return results + findings_to_results(findings) + rows
 
 
 def run_gate(root: Path, target: Path, path_mode: str | None = None, context: list[Path] | None = None,
              judge: Judge | None = None, instructions: str = "",
-             now: datetime | None = None) -> list[CheckResult]:
+             now: datetime | None = None, passes: int = 1) -> list[CheckResult]:
     """Run the short (B1) or full (B1 + B2) path on one artifact and always write the gate report."""
     root = Path(root)
     if path_mode is None:
@@ -862,7 +903,7 @@ def run_gate(root: Path, target: Path, path_mode: str | None = None, context: li
             artifact_bytes = target.read_bytes()
         except OSError:
             pass  # run_b2 reports the unreadable artifact
-        results += run_b2(root, target, context, judge, instructions, findings, artifact_bytes)
+        results += run_b2(root, target, context, judge, instructions, findings, artifact_bytes, passes)
     try:
         write_gate_report(root, target, results, findings, artifact_bytes, path_mode)
     except (OSError, ValueError) as exc:
