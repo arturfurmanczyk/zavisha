@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.31.0 (zapytania ofertowe i oferty)
+## Status: 1.31.1 (zapytania ofertowe i oferty)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+W wersji 1.31.1 strażnik przepuszcza nieszkodliwe polecenia Gita, które wcześniej zatrzymywał (podgląd scalenia, wiadomość commita w dłuższym poleceniu, scalenie do gałęzi roboczej w innym folderze), i zamyka kilka sposobów na wypchnięcie `main` albo przeczekanie kontroli.
 
 W wersji 1.31.0 `estimate` dodaje `/estimate:rfp` i `/estimate:compare-offers`, czyli zapytanie ofertowe do kilku firm i porównanie ich ofert, oraz `/estimate:offer`, ofertę software house'u dla jego klienta. Opis niżej w części „Zapytania ofertowe i oferty”. Skille `rfp`, `compare-offers` i `offer` są ocenione i poświadczone dla wersji 0.4.0.
 
