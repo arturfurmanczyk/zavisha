@@ -62,3 +62,32 @@ def test_ss_2_push_in_or_after_substitution_is_stopped(command, powershell):  # 
 @pytest.mark.parametrize("command, powershell", STOPPED_NOT_SIMPLE)
 def test_ss_2_substitution_that_is_not_simple_is_stopped(command, powershell):  # SS-2
     assert find_touches(command, None, powershell)
+
+
+# SS-2: on a feature branch, the outer text changes branch or folder and the body names no ref
+STOPPED_AFTER_MOVE = [
+    ('git switch main; echo "$(git push origin)"', False),
+    ('git checkout main && echo "$(git merge feature)"', False),
+    ('cd ../main-tree; echo "$(git push origin)"', False),
+    ('gh pr checkout 5; echo "$(git push origin)"', False),
+    ('for i in 1 2; do echo "$(git push origin)"; git switch main; done', False),
+    ('bash -c \'git switch main; echo "$(git push origin)"\'', False),
+    ('git switch main; Write-Output "$(git push origin)"', True),
+    ('Set-Location ../main-tree; Write-Output "$(git push origin)"', True),
+]
+
+
+@pytest.mark.parametrize("command, powershell", STOPPED_AFTER_MOVE)
+def test_ss_2_substitution_after_a_branch_or_folder_change_is_stopped(
+        command, powershell, tmp_path, monkeypatch):  # SS-2
+    monkeypatch.setattr("zavisha_core.merge_click.current_branch", lambda folder: "feature")
+    assert find_touches(command, tmp_path, powershell)
+
+
+@pytest.mark.parametrize("command", [
+    'echo "$(git push origin)"',
+    'git switch main; echo "$(git log -1)"',
+])
+def test_ss_1_harmless_substitution_on_a_feature_branch_is_not_stopped(command, tmp_path, monkeypatch):  # SS-1
+    monkeypatch.setattr("zavisha_core.merge_click.current_branch", lambda folder: "feature")
+    assert find_touches(command, tmp_path, False) == []

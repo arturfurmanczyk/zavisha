@@ -674,6 +674,7 @@ class _Scan:
         self.fed = False  # the current simple command reads stdin from a pipe, heredoc or redirect
         self._branch: tuple[str | None] | None = None
         self.found: list[Touch] = []
+        self.simple_bodies: list[str] = []  # simple `$( )` bodies read while no branch or folder change was seen
         self.full = ""  # the whole command text (a gh api body may be split off by braces)
         self.deadline = time.monotonic() + SCAN_DEADLINE_S
 
@@ -792,8 +793,9 @@ class _Scan:
         number of markers (R46). `suffix`: the text is such a rest; when it does not parse (its closing quote stays
         in it), a simple body up to its `)` is scanned on its own (SIMPLE_SUBSTITUTION_RE); any other such rest that
         names git or gh counts as unread, unless it starts with one exact read-only call (SAFE_SUBSTITUTION_RE,
-        R47). A command name written without a literal git or gh (`_obfuscated_command`)
-        counts as unread when the whole command names a risky verb, main or master (R47)."""
+        R47). Such bodies are read before the outer commands, so when the command changes branch or folder anywhere
+        they are read once more with that change applied. A command name written without a literal git or gh
+        (`_obfuscated_command`) counts as unread when the whole command names a risky verb, main or master (R47)."""
         if time.monotonic() > self.deadline:
             raise ScanTimeout()
         if depth == 0:
@@ -834,6 +836,8 @@ class _Scan:
             simple = SIMPLE_SUBSTITUTION_RE.match(command) if suffix else None
             # PowerShell: `_split` keeps a quote inside a word as text, so `--x='main'` or `--x=' '; git ...` is misread
             if simple and not (powershell and QUOTED_VALUE_RE.search(simple[1])):
+                if not self.moved:
+                    self.simple_bodies.append(simple[1])
                 self.text(simple[1], powershell, depth + 1)  # the rest after `)` is read with the outer text
                 return
             if suffix and SAFE_SUBSTITUTION_RE.match(command):
@@ -850,6 +854,11 @@ class _Scan:
                 self.command(words, powershell, depth)
         finally:
             self.stdin_git, self.fed = outer, outer_fed
+        if depth == 0 and self.moved:
+            # `git switch main; echo "$(git push origin)"`: the push runs after the switch (in a loop, also when it is
+            # written before it)
+            for body in self.simple_bodies:
+                self.text(body, powershell, depth + 2)
 
     def git(self, args: list[str]) -> None:
         moved = self.moved
