@@ -451,6 +451,11 @@ _HARMLESS_REDIRECT_RE = re.compile(r"2>/dev/null|2>&1")
 _READ_COMMANDS = frozenset({"cd", "grep", "rg", "cat", "head", "tail", "cut", "ls", "wc", "echo", "sed", "get-content",
                             "select-string"})
 _SED_PRINT_RE = re.compile(r"\d+(?:,\d+)?p")
+# Text whose backslashes hide no quote and no separator, so Bash and PowerShell (where a backslash is literal) cut it
+# into the same commands: `plugins\zavisha` and "a\|b" match, `x\; python` and "a\"; python" do not.
+_SAME_BACKSLASHES_RE = re.compile(
+    r"""(?:[^\\'"]|\\[^\s'";&|(){}<>]|'[^']*'|"(?:[^"\\]|\\[^"])*")*""")
+_POWERSHELL_ONLY = ("@'", '@"', "--%")  # here-strings and stop-parsing: quotes after them mean something else
 
 
 def _sed_only_prints(args: list[str]) -> bool:
@@ -465,11 +470,14 @@ def _sed_only_prints(args: list[str]) -> bool:
 
 def _only_reads(command: str) -> bool:
     """Every part of the shell command is a plain read (grep, cat, head, ...) that writes no file and runs no other
-    program, so a script name in it is only text. Anything that cannot be told is False."""
+    program, so a script name in it is only text. Anything that cannot be told is False, and so is text that Bash and
+    PowerShell would cut into different commands: the split below follows the Bash rules for both tools."""
     remaining = _HARMLESS_REDIRECT_RE.sub("", command)
-    if any(x in remaining for x in (">", "<", "`", "$(")):
+    if any(x in remaining for x in (">", "<", "`", "$(", *_POWERSHELL_ONLY)):
         return False
     from . import merge_click  # late import: merge_click imports this module
+    if not _SAME_BACKSLASHES_RE.fullmatch(remaining) or any(c in merge_click.TYPOGRAPHIC_QUOTES for c in remaining):
+        return False  # PowerShell also ends a string at a typographic quote
     try:
         parts = merge_click._split(remaining, False)
     except merge_click.ParseError:

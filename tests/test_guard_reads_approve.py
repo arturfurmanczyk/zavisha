@@ -7,9 +7,9 @@ from fakes.project import init_zavisha
 from zavisha_core.guard import decide
 
 
-def _blocked(command: str, root) -> bool:
+def _blocked(command: str, root, tool: str = "Bash") -> bool:
     init_zavisha(root)
-    return decide({"tool_name": "Bash", "tool_input": {"command": command}}, root).block
+    return decide({"tool_name": tool, "tool_input": {"command": command}}, root).block
 
 
 # GR-1
@@ -44,3 +44,28 @@ def test_gr_1_reading_the_approval_script_is_allowed(tmp_path, command):
 ])
 def test_gr_2_running_or_writing_is_still_blocked(tmp_path, command):
     assert _blocked(command, tmp_path) is True
+
+
+# GR-1: a backslash that hides no separator or quote changes nothing
+@pytest.mark.parametrize("command", [
+    r"Get-Content plugins\zavisha\scripts\approve.py",
+    r'Select-String "status\|approved" plugins\zavisha\scripts\approve.py',
+])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_gr_1_backslashes_in_paths_and_patterns_are_allowed(tmp_path, command, tool):
+    assert _blocked(command, tmp_path, tool) is False
+
+
+# GR-2: one harmless `echo` by the Bash rules, a separate python command in PowerShell
+@pytest.mark.parametrize("command", [
+    r"echo x\; python scripts/approve.py x.md --by me",
+    r"echo x\| python scripts/approve.py x.md --by me",
+    r"echo x\& python scripts/approve.py x.md --by me",
+    'echo x\\\npython scripts/approve.py x.md --by me',
+    r'echo "a\"; python scripts/approve.py x.md --by me # "',
+    'echo "a\u201d; python scripts/approve.py x.md --by me; echo \u201cb"',
+    "echo @'\nit's\n'@; python scripts/approve.py x.md --by me; echo '",
+    "rg --% ' | python scripts/approve.py x.md --by me '",
+])
+def test_gr_2_text_powershell_reads_as_another_command_is_blocked(tmp_path, command):
+    assert _blocked(command, tmp_path, "PowerShell") is True
