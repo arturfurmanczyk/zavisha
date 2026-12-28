@@ -447,13 +447,52 @@ def _writes_register(command: str, cwd: object = None) -> bool:
     return not flag_click.runs_own_script(command)
 
 
+_HARMLESS_REDIRECT_RE = re.compile(r"2>/dev/null|2>&1")
+_READ_COMMANDS = frozenset({"cd", "grep", "rg", "cat", "head", "tail", "cut", "ls", "wc", "echo", "sed", "get-content",
+                            "select-string"})
+_SED_PRINT_RE = re.compile(r"\d+(?:,\d+)?p")
+
+
+def _sed_only_prints(args: list[str]) -> bool:
+    """The words after `sed` are `-n`, one line-print script (`5p`, `1,130p`) and file names, no other option."""
+    if args[:1] != ["-n"]:
+        return False
+    rest = args[1:]
+    if len(rest) > 1 and rest[0].isdigit():
+        rest = [f"{rest[0]},{rest[1]}", *rest[2:]]  # merge_click._split cuts words at commas: put `1,130p` together
+    return bool(rest) and _SED_PRINT_RE.fullmatch(rest[0]) is not None and not any(w.startswith("-") for w in rest[1:])
+
+
+def _only_reads(command: str) -> bool:
+    """Every part of the shell command is a plain read (grep, cat, head, ...) that writes no file and runs no other
+    program, so a script name in it is only text. Anything that cannot be told is False."""
+    remaining = _HARMLESS_REDIRECT_RE.sub("", command)
+    if any(x in remaining for x in (">", "<", "`", "$(")):
+        return False
+    from . import merge_click  # late import: merge_click imports this module
+    try:
+        parts = merge_click._split(remaining, False)
+    except merge_click.ParseError:
+        return False
+    for words, _before, _after in parts:
+        name = words[0].lower()
+        if name not in _READ_COMMANDS:
+            return False
+        if name == "rg" and any(w.startswith("--pre") for w in words):
+            return False  # --pre runs a program on every file
+        if name == "sed" and not _sed_only_prints(words[1:]):
+            return False
+    return bool(parts)
+
+
 def _shell_markers(command: str, hook_input: dict, project_root: Path) -> GuardDecision | None:
-    """The release, attestation and approval checks on a shell command; None when the command names none."""
+    """The release, attestation and approval checks on a shell command; None when the command names none or only
+    reads the approval script."""
     if any(m in command.lower() for m in RELEASE_MARKERS):
         return GuardDecision(True, REASON_RELEASE)
     if ATTESTATION_FILE in command.lower() and _WRITE_RE.search(command):
         return GuardDecision(True, REASON_RELEASE)
-    if any(m in command.lower() for m in APPROVAL_MARKERS):
+    if any(m in command.lower() for m in APPROVAL_MARKERS) and not _only_reads(command):
         from . import approval_click  # late import: approval_click imports this module
         return approval_click.check(command, hook_input.get("transcript_path"), Path(project_root))
     return None
