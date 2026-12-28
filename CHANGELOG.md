@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.29.1]
+
+Fewer false blocks of the guard. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.1, `diagram` to 0.9.18, `prototype` to 0.4.10, `estimate` to 0.3.4 and `legal` to 0.1.8, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- In Bash, the body of a quoted heredoc fed to `cat`, `tee`, `python` or `node` (for example `cat > notes.md <<'EOF'`) is no longer searched for substitutions or obfuscated command names, and does not count toward the size limit. Literal `git` and `gh` calls in it still count. This loosens the check: a push written in such a body under a variable or joined strings is not seen, as when it is written to a script file.
+- Reading `approve.py` with `grep`, `rg`, `cat`, `head`, `tail` or `sed -n` is not an approval and is no longer blocked. Running it still is.
+- A block now starts with `zavisha guard: deliberate block, not a hook failure.`
+
 ## [1.29.0]
 
 The gate can ask the judge twice. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.0, `diagram` to 0.9.17, `prototype` to 0.4.9, `estimate` to 0.3.3 and `legal` to 0.1.7, because they vendor the changed core. The text of the `gate` skill changed; it was not evaluated again, so its attestation is out of date. The two passes were tested with a fake judge only.
