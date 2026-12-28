@@ -28,6 +28,8 @@ def _decision(command: str, root, tool: str = "Bash"):
     f"sed -n 1,40p {RESULT}",
     f"cat {TASK} && git -C ../other diff --stat",
     f"cat {TASK} {RESULT}",
+    f"cat {TASK} 2> /dev/null",
+    f"grep -E \"passed|failed$\" {TASK}",
 ])
 def test_ro_1_plain_reads_are_allowed(tmp_path, command):
     assert _decision(command, tmp_path).block is False
@@ -93,3 +95,42 @@ def test_ro_3_other_records_are_still_blocked(tmp_path, path):
 def test_ro_4_the_message_says_how_to_read_an_output(tmp_path):
     reason = _decision(f"python x.py {TASK}", tmp_path).reason
     assert "Read tool" in reason and "tasks/<id>.output" in reason
+
+
+# RO-5: text that the shell cuts into other commands or words than the guard does
+@pytest.mark.parametrize("command", [
+    f"cat {TASK} # it's\ncp evil {TASK}\n# '",
+    f"echo $'\\'' ; rm {TASK} #'",
+    f"git diff --no-index $'--output={TASK}' a b",
+    f"sed -n 1p $'-i' {TASK}",
+    f"rg $'--pre' tool a {TASK}",
+    f"echo evil2>&1/../{SID}/tasks/b2.output",
+    f"git log $x--output={TASK}",
+    f'git log "$x--output={TASK}"',
+    f"sed -n 1p $x-i {TASK}",
+    f"sed -n 1p ?i {TASK}",
+    f'git log "-\\\n-output={TASK}"',
+    f"git -C x,log -c alias.z='!tee' z {TASK}",
+    f"git -C x,log rm {TASK}",
+    f"git -C evil diff --no-index {TASK} x",
+    f"rg --hostname-bin=x --hyperlink-format=default a {TASK}",
+    f'cat {TASK}""/../../x.jsonl',
+    f"cat {TASK} *",
+    f"cat {TASK}; git log -[i]",
+    f"cat {TASK}; git log {{--output=x,-1}}",
+    f"cat {TASK}; git log @x",
+    f'cat {TASK}; git log "$x"',
+    f"cat {TASK}; git log\f--output=x",
+])
+def test_ro_5_text_the_shell_reads_differently_is_blocked(tmp_path, command):
+    assert _decision(command, tmp_path).block is True
+
+
+@pytest.mark.parametrize("command", [
+    f"Get-Content x 2>/dev/null/../../Users/x/{SID}/tasks/b2.output",
+    f"git log HEAD\u00a0--output={TASK}",
+    f'Get-Content {RESULT}"/../../subagents"/*',
+    f"Get-Content {TASK} # it's\nRemove-Item {TASK}\n# '",
+])
+def test_ro_5_powershell(tmp_path, command):
+    assert _decision(command, tmp_path, "PowerShell").block is True
