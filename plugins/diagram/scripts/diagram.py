@@ -45,8 +45,8 @@ from zavisha_core.diagram_host_import import (  # noqa: E402
 from zavisha_core.diagram_model import DIAGRAM_TYPES, parse_diagram  # noqa: E402
 from zavisha_core.diagram_types import SCHEMAS  # noqa: E402
 from zavisha_core.diagram_spec import (  # noqa: E402
-    SKETCH_AUDIENCES, check_diagram_artifact, create_diagram, create_sketch, promote_sketch, render,
-    replace_sketch_block)
+    SKETCH_AUDIENCES, check_diagram_artifact, create_diagram, create_sketch, not_a_diagram, promote_sketch,
+    render, replace_sketch_block)
 from zavisha_core.results import CheckResult, CheckStatus, exit_code, format_results  # noqa: E402
 
 TEMPLATES = PLUGIN / "templates" / "diagram"
@@ -82,7 +82,7 @@ def _check(path: Path, root: Path) -> list[CheckResult]:
         return [art]
     if art.meta.get("artifact") not in ("diagram", "diagram-sketch"):
         return [CheckResult("diagram.file", CheckStatus.ERROR,
-                            f"artifact '{art.meta.get('artifact')}' is not a diagram or a diagram-sketch", str(path))]
+                            not_a_diagram(art.meta.get("artifact")), str(path))]
     return check_diagram_artifact(art, root)
 
 
@@ -225,7 +225,7 @@ def _import(args, root: Path, apply: bool) -> list[CheckResult]:
         return replace_sketch_block(target, text)
     if kind != "diagram":
         return [CheckResult("diagram.file", CheckStatus.ERROR,
-                            f"artifact '{kind}' is not a diagram or a diagram-sketch{note}", str(target))]
+                            f"{not_a_diagram(kind)}{note}", str(target))]
     diagram_type = str(art.meta.get("diagram_type") or "")
     s = SCHEMAS.get(diagram_type)
     if s is not None and not s.importable:
