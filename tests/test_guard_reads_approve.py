@@ -89,6 +89,8 @@ def test_gr_2_a_hidden_second_command_is_blocked(tmp_path, command, tool):
     "sed -n 1p \recho -i approve.py",
     "l\\s approve.py",
     'rg "$$--pre=python" approve.py',
+    "sed -n 1p ]-i approve.py",
+    "rg ]--pre=python approve.py",
     "rg $x--pre=python y approve.py",
     "sed -n 1p ?i approve.py",
 ])

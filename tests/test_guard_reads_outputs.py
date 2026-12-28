@@ -143,6 +143,8 @@ def test_ro_5_powershell(tmp_path, command):
     f"sed -n 1p \recho -i {TASK}",
     f"rg x \recho --pre tool {TASK}",
     f"cat,/../evil.sh {TASK}",
+    f'sed -n 1p {TASK} ."-i"',
+    f'sed -n 1p {TASK} .""-i',
     f"l\\s {TASK}",
     f'Get-Content "{RESULT} /../../subagents/*"',
     f'Get-Content "{RESULT};/../../subagents/*"',

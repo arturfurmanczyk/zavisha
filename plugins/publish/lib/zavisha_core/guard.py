@@ -489,8 +489,8 @@ _ODD_SPACE_RE = re.compile(r"[^\S \t\r\n]|\\[\r\n]|\r(?!\n)")
 _VARIABLE_RE = re.compile(r"\$[\w@*!{\[$^]")
 # The next four look at the text with every quoted part replaced by ''.
 _SHELL_WORD_RE = re.compile(r"\$['\"]|(?:^|[\s;|&()])#")  # $'...' and a comment
-# PowerShell ends the word at a closing quote that started it (`"x"-i` is two words), and # there starts a comment.
-_GLUED_RE = re.compile(r"(?:^|[\s;|&(){},])''[^\s;|&(){},]|(?<!\w)#")
+# PowerShell ends the word at a closing quote that started it (`"x"-i`, `."-i"` and `]-i` are two words); # after a quote starts a comment.
+_GLUED_RE = re.compile(r"(?:^|[\s;|&(){},])''[^\s;|&(){},]|(?<!\w)#|(?:^|[\s;|&(){},])(?:\.''|\])")
 # A command name that is not plain letters and hyphens: `cat,/../x` in Bash and `l\\s` in PowerShell run a file.
 _BAD_NAME_RE = re.compile(r"(?:^|[;|&(){}\n])\s*(?!$|[\s;|&(){}]|[A-Za-z-]+(?:$|[\s;|&(){}]))")
 _GLOB_RE = re.compile(r"(?:^|[\s;|&()])[*?\[]")  # a pattern that may become an option
