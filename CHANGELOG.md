@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.29.2]
+
+Fewer false blocks of the guard, second part. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.2, `diagram` to 0.9.19, `prototype` to 0.4.11, `estimate` to 0.3.5 and `legal` to 0.1.9, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- A simple `$( )` inside a string, for example `echo "$(date)"` in a command that names git, is now read like a normal command instead of being refused as unreadable. A push or merge inside it is still stopped.
+- In PowerShell, a statement that starts with a variable or a string and is not invoked, for example `$null | codex`, is no longer treated as a hidden command name.
+- Both changes loosen the check. The guard now relies on reading these texts, where before it refused them.
+
 ## [1.29.1]
 
 Fewer false blocks of the guard. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.1, `diagram` to 0.9.18, `prototype` to 0.4.10, `estimate` to 0.3.4 and `legal` to 0.1.8, because they vendor the changed core. No skill text changed and no skill was evaluated again.
