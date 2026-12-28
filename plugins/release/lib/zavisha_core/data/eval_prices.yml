@@ -1,0 +1,20 @@
+# Anthropic API prices for the eval harness, USD per million tokens (standard, non-batch).
+# Pinned in plan 06 Task 0 from the PRICING page, read on `checked` below.
+source: https://platform.claude.com/docs/en/about-claude/pricing.md
+checked: "2026-12-07"
+# Batch API discount: 50 percent on every token kind. Batch cache prices (write and read) are
+# derived (half of the standard price), not printed on the pricing page.
+batch_factor: 0.5
+models:
+  claude-sonnet-5-5:
+    input: 2.0
+    output: 10.0
+    cache_write: 2.5   # 5-minute cache write; 1h caching is never used (1h would be 4)
+    cache_read: 0.1
+  # Haiku 5.5 has a long-context row for prompts over 100,000 tokens (input 0.50, output 2.50,
+  # write 0.625, read 0.05). The judge prompts are far below it, so only the base row is used here.
+  claude-haiku-5-5:
+    input: 0.1
+    output: 0.5
+    cache_write: 0.125  # 5-minute cache write
+    cache_read: 0.01

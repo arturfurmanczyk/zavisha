@@ -17,7 +17,7 @@ Zavisha proposes hours for each work item, as a low / likely / high range with a
 - `/estimate:compare-offers` - the offers that came back. In: the files of each firm, which you put into `raw/offers/`, and your confirmations and points. Out: a Word file with questions for each firm and an Excel comparison for you only.
 - `/estimate:offer` - the offer of a software house to its client. In: an approved estimate, and your rates for the client, reserve, terms and the data of both firms. Out: a Word offer for the client and a private Excel workbook with the price and the margin.
 
-The skills `rfp`, `compare-offers` and `offer` are evaluated and meet the bar, and are not attested yet.
+The skills `rfp`, `compare-offers` and `offer` are evaluated and attested for 0.4.0.
 
 ## Request for proposal and comparison of the offers
 

@@ -24,7 +24,7 @@ from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB", "LQ", "LA", "WL", "PART", "CRIT", "TQ")
+               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB", "LQ", "LA", "WL", "PART", "CRIT", "TQ", "REL")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -42,7 +42,9 @@ REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architectu
                               ("references/*", "decisions"),
                               # a legal case and its briefs cite LQ- ids in the first column
                               ("legal/*", "provisions"), ("legal/*", "options"),
-                              ("briefs/*", "questions"), ("briefs/*", "facts")})
+                              ("briefs/*", "questions"), ("briefs/*", "facts"),
+                              # a release plan cites requirements (REQ-, NFR-) in the first column
+                              ("releases/*", "trace")})
 # In an estimate or cost case file only these sections define ids; every other first column is a reference.
 ESTIMATE_DEFINING_SECTIONS = frozenset({"work-items", "other-costs", "feedback", "open-questions"})
 # Outside knowledge/estimates/ text such as `WI-12` is often a ticket number of another system, not a reference.

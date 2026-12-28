@@ -69,3 +69,42 @@ def test_gr_1_backslashes_in_paths_and_patterns_are_allowed(tmp_path, command, t
 ])
 def test_gr_2_text_powershell_reads_as_another_command_is_blocked(tmp_path, command):
     assert _blocked(command, tmp_path, "PowerShell") is True
+
+
+# GR-2: the shell ends a comment at the line end and knows $'...'; the guard must not see one quoted text there
+@pytest.mark.parametrize("command", [
+    "cat approve.py # it's\npython scripts/approve.py a.md\n# '",
+    "echo $'\\'' ; python scripts/approve.py a.md #'",
+])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_gr_2_a_hidden_second_command_is_blocked(tmp_path, command, tool):
+    assert _blocked(command, tmp_path, tool) is True
+
+
+@pytest.mark.parametrize("command", [
+    "cat 'approve.py'#'\npython scripts/approve.py a.md\n#'",
+    "cat,/../scripts/approve.py a.md",
+    'rg "x"--pre=python approve.py',
+    "rg x \recho --pre python approve.py",
+    "sed -n 1p \recho -i approve.py",
+    "l\\s approve.py",
+    'rg "$$--pre=python" approve.py',
+    "sed -n 1p ]-i approve.py",
+    "rg ]--pre=python approve.py",
+    "rg $x--pre=python y approve.py",
+    "sed -n 1p ?i approve.py",
+])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_gr_2_hidden_words_and_names_are_blocked(tmp_path, command, tool):
+    assert _blocked(command, tmp_path, tool) is True
+
+
+# GR-1: a variable or a pattern can only add an option, and these commands have none that writes or runs a program
+@pytest.mark.parametrize("command", [
+    'cat "$CLAUDE_PLUGIN_ROOT/scripts/approve.py"',
+    "grep -n main $R/scripts/approve.py",
+    "Get-Content $env:CLAUDE_PLUGIN_ROOT/scripts/approve.py",
+    "grep -n approve.py *.md",
+])
+def test_gr_1_variables_and_patterns_in_plain_reads_are_allowed(tmp_path, command):
+    assert _blocked(command, tmp_path) is False

@@ -296,6 +296,31 @@ def _legal_brief_rows(root: Path, path: Path) -> list[CheckResult]:
                         f"confidential terms: {len(rows) - replaced} kept, {replaced} replaced", path.as_posix())]
 
 
+def _release_plan_rows(root: Path, path: Path) -> tuple[list[CheckResult], str]:
+    """The `approval.release-plan` row and the digest to store; a `failed` first row refuses.
+
+    The checks run here whatever the gate report says, and the row names every result and decision with the person
+    who gave it: this click confirms them. Any exception refuses."""
+    try:
+        from . import release_checks, release_plan  # imported late, as above
+        rows = release_checks.check_plan(root, path)
+        bad = [r for r in rows if r.status in (CheckStatus.FAILED, CheckStatus.ERROR)]
+        confirmed = [] if bad else release_checks.decisions(release_plan.parse(path))
+        digest = "" if bad else release_checks.digest(path)
+    except Exception as exc:  # fail closed
+        return _fail("approval.release-plan", f"the plan cannot be checked ({type(exc).__name__}); nothing written",
+                     path), ""
+    if bad:
+        ids = ", ".join(dict.fromkeys(r.check_id for r in bad))
+        return _fail("approval.release-plan", f"checks of the release stop the approval: {ids}; nothing written",
+                     path) + bad, ""
+    warnings = [r for r in rows if r.status is CheckStatus.UNVERIFIED]
+    text = "confirmed: " + "; ".join(confirmed)
+    if warnings:  # in this row, because `unverified` rows would read as a gate that was not run
+        text += ". Not checked or to know: " + "; ".join(f"{r.check_id}: {r.message}" for r in warnings)
+    return [CheckResult("approval.release-plan", CheckStatus.PASSED, text, path.as_posix())], digest
+
+
 def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[CheckResult]:
     try:
         raw_bytes = path.read_bytes()  # read once: everything below is judged and written from these bytes
@@ -367,6 +392,13 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
             return brief_rows
         extra += brief_rows
 
+    release_digest = ""
+    if parsed.meta.get("artifact") == "release-plan":
+        release_rows, release_digest = _release_plan_rows(root, path)
+        if release_rows[0].status is CheckStatus.FAILED:
+            return release_rows
+        extra += release_rows
+
     pending: list[tuple[str, dict]] = []
     state, text, critical = _gate_state(root, rel, outside, raw_bytes)
     if state == "critical":
@@ -423,11 +455,16 @@ def _approve(path, approver, note, now, log_path, root, extra, signal) -> list[C
             line = f"approved_body: {legal_brief.body_hash(stamped)}"
             edited = (re.sub(r"(?m)^approved_body:[^\r\n]*", line, edited, count=1) if "approved_body" in stamped.meta
                       else edited.replace(f"status: approved{nl}", f"status: approved{nl}{line}{nl}", 1))
+    if release_digest:
+        line = f"approved_body: {_quote(release_digest)}"
+        edited = (re.sub(r"(?m)^approved_body:[^\r\n]*", line, edited, count=1) if "approved_body" in parsed.meta
+                  else edited.replace(f"status: approved{nl}", f"status: approved{nl}{line}{nl}", 1))
 
     check = parse_text(edited, path)
     if (not isinstance(check, Artifact) or check.meta.get("status") != "approved"
             or str(check.meta.get("version")) != new_version
             or check.meta.get("verified_by") != verified_by
+            or (release_digest and check.meta.get("approved_body") != release_digest)
             or (digest is not None and (check.meta.get("digest") != digest or content_digest(check) != digest))):
         return [CheckResult("approval.edit", CheckStatus.ERROR,
                             "textual frontmatter edit did not produce the expected metadata "

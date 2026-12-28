@@ -4,9 +4,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
-## [1.30.0]
+## [1.31.0]
 
-The request for proposal with a comparison of offers, and the offer of a software house to its client. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.0, `diagram` to 0.9.19, `prototype` to 0.4.11, `estimate` to 0.4.0 and `legal` to 0.1.9, because they vendor the changed core. Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `compare-offers` 100% / 17%, `rfp` 100% / 20% and `offer` 93% / 0%, with no critical failure with the skill. The answers of `compare-offers` and `offer` were graded again after conditions of their cases that refused right answers were corrected. Not attested yet.
+The request for proposal with a comparison of offers, and the offer of a software house to its client. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.0, `diagram` to 0.9.22, `prototype` to 0.4.14, `estimate` to 0.4.0, `legal` to 0.1.12 and `release` to 0.1.2, because they vendor the changed core. Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `compare-offers` 100% / 17%, `rfp` 100% / 20% and `offer` 93% / 0%, with no critical failure with the skill. The answers of `compare-offers` and `offer` were graded again after conditions of their cases that refused right answers were corrected. All three are attested for 0.4.0.
 
 ### Added
 
@@ -29,6 +29,41 @@ The request for proposal with a comparison of offers, and the offer of a softwar
 - A letterhead with a link in its text, an attached template or SharePoint data is refused.
 - Scans are not read.
 - The private files of offers and the offers of firms are not in git and need their own backup. When the private file of one offer is lost, no other offer or request can be exported until it is restored.
+
+## [1.30.1]
+
+The guard lets agents read their own task outputs, and gaps in its check for plain reads are closed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.1, `diagram` to 0.9.21, `prototype` to 0.4.13, `estimate` to 0.3.7, `legal` to 0.1.11 and `release` to 0.1.1, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- Reading the output of a background task or a saved tool result of the current session is no longer blocked when the whole command consists of plain reads. This loosens the check. Writing to these files, and any access that names the session's transcripts, is still blocked. The message of a block says how to read an output.
+
+### Security
+
+- Text that the shell reads differently than the guard, such as a comment with an apostrophe, `$'...'` or text glued to a quote, no longer passes as a plain read of `approve.py`. In versions 1.29.1 to 1.30.0 such a command could run an approval without the user's click.
+
+## [1.30.0]
+
+New optional plugin `release` 0.1.0: one release from finished code to production. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.0, `diagram` to 0.9.20, `prototype` to 0.4.12, `estimate` to 0.3.6 and `legal` to 0.1.10, because they vendor the changed core. The four new skills met the bar in series v1300-release (`setup`) and v1300-release-r2-regrade (`accept`, `prepare`, `ship`), after two skill texts and several grading conditions were corrected; they are not attested. The plugin has not been tried on a real release.
+
+### Added
+
+- `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship`: a profile of how the project is deployed, a release plan for exactly one commit with full tests, a secret scan and a dependency scan, acceptance by a person, deployment steps given one by one, a health check and the way back. The plugin never runs a production command.
+- The artifact type `release-plan` (`REL-NNN`). Its approval runs the checks of the release whatever the gate report says, names every result and decision with its person, and stores a digest; a plan, profile or code changed afterwards does not start.
+
+### Changed
+
+- `approve.py` also installs `tzdata` on Windows, for the service window of a release.
+
+## [1.29.2]
+
+Fewer false blocks of the guard, second part. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.2, `diagram` to 0.9.19, `prototype` to 0.4.11, `estimate` to 0.3.5 and `legal` to 0.1.9, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- A simple `$( )` inside a string, for example `echo "$(date)"` in a command that names git, is now read like a normal command instead of being refused as unreadable. A push or merge inside it is still stopped.
+- In PowerShell, a statement that starts with a variable or a string and is not invoked, for example `$null | codex`, is no longer treated as a hidden command name.
+- Both changes loosen the check. The guard now relies on reading these texts, where before it refused them.
 
 ## [1.29.1]
 
