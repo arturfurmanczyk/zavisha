@@ -441,7 +441,7 @@ Exports: generated from the Markdown, never edited back (Excel is output only in
 
 ### Request for proposal, offers of firms and the offer to a client (not released yet)
 
-Skills: `/estimate:rfp`, `/estimate:compare-offers` and `/estimate:offer`, with their rules in `references/rfp-rules.md` and `references/offer-rules.md`. They are written and not evaluated yet. No existing skill text changed.
+Skills: `/estimate:rfp`, `/estimate:compare-offers` and `/estimate:offer`, with their rules in `references/rfp-rules.md` and `references/offer-rules.md`. Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `compare-offers` 100% / 19%, `rfp` 100% / 20% and `offer` 93% / 0%, with no critical failure with the skill. The answers of `compare-offers` and `offer` were graded again after conditions of their cases that refused right answers were corrected. Not attested yet. No existing skill text changed.
 
 | Script | Commands |
 | --- | --- |

@@ -6,7 +6,7 @@ Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki 
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Jeszcze niewydane, bez numeru wersji: `estimate` dodaje `/estimate:rfp` i `/estimate:compare-offers`, czyli zapytanie ofertowe do kilku firm i porównanie ich ofert, oraz `/estimate:offer`, ofertę software house'u dla jego klienta. Opis niżej w części „Zapytania ofertowe i oferty”. Skille `rfp`, `compare-offers` i `offer` są napisane, ale jeszcze nieocenione (bez ewaluacji).
+Jeszcze niewydane, bez numeru wersji: `estimate` dodaje `/estimate:rfp` i `/estimate:compare-offers`, czyli zapytanie ofertowe do kilku firm i porównanie ich ofert, oraz `/estimate:offer`, ofertę software house'u dla jego klienta. Opis niżej w części „Zapytania ofertowe i oferty”. Skille `rfp`, `compare-offers` i `offer` są ocenione i spełniają próg, ale jeszcze nie są poświadczone.
 
 W wersji 1.28.1 sędzia B2 pisze w języku projektu, komunikaty bramki i sędziego są jaśniejsze, nowe pliki wiedzy dostają aktualne daty, a plik zmiany openspec liczy się jako źródło.
 
@@ -255,7 +255,7 @@ Ograniczenia:
 - Papier firmowy z linkiem w tekście, z dołączonym szablonem albo z danymi SharePoint jest odrzucany; najlepiej działa czysty plik z nagłówkiem i stopką.
 - Skany nie są czytane.
 - Nie ma przeliczania walut, umowy, VAT ani opinii prawnej, nie ma PDF, a zmieniony plik Word lub Excel nie jest wczytywany z powrotem (poza formularzem wypełnionym przez firmę).
-- Skille `rfp`, `compare-offers` i `offer` są napisane, ale jeszcze nieocenione (bez ewaluacji).
+- Skille `rfp`, `compare-offers` i `offer` są ocenione i spełniają próg, ale jeszcze nie są poświadczone.
 
 Foldery, pliki i pozostałe ograniczenia (po angielsku): [plugins/estimate/README.md](plugins/estimate/README.md).
 

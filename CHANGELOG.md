@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
-The request for proposal with a comparison of offers, and the offer of a software house to its client. No version number changes yet. The skills `rfp`, `compare-offers` and `offer` are written and not evaluated yet.
+The request for proposal with a comparison of offers, and the offer of a software house to its client. No version number changes yet. Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `compare-offers` 100% / 19%, `rfp` 100% / 20% and `offer` 93% / 0%, with no critical failure with the skill. The answers of `compare-offers` and `offer` were graded again after conditions of their cases that refused right answers were corrected. Not attested yet.
 
 ### Added
 

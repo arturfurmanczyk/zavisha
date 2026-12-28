@@ -6,7 +6,7 @@ A spec-driven development workshop for Claude Code: analysis, specification, gat
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Not released yet, with no version number: `estimate` adds `/estimate:rfp` and `/estimate:compare-offers`, a request for proposal for several firms and a comparison of their offers, and `/estimate:offer`, the offer of a software house to its client. See "Requests for proposal and offers" below. The skills `rfp`, `compare-offers` and `offer` are written and not evaluated yet.
+Not released yet, with no version number: `estimate` adds `/estimate:rfp` and `/estimate:compare-offers`, a request for proposal for several firms and a comparison of their offers, and `/estimate:offer`, the offer of a software house to its client. See "Requests for proposal and offers" below. The skills `rfp`, `compare-offers` and `offer` are evaluated and meet the bar, and are not attested yet.
 
 Version 1.28.1 makes the B2 judge write in the project's language, gives clearer gate and judge messages, dates new knowledge files and accepts openspec change files as sources.
 
@@ -256,7 +256,7 @@ Limits:
 - A letterhead with a link in its text, an attached template or SharePoint data is refused; a clean file with a header and a footer works best.
 - Scans are not read.
 - No currency conversion, no contract, VAT or legal opinion, no PDF, and an edited Word or Excel file is not read back (except the form a firm filled in).
-- The skills `rfp`, `compare-offers` and `offer` are written and not evaluated yet.
+- The skills `rfp`, `compare-offers` and `offer` are evaluated and meet the bar, and are not attested yet.
 
 Folders, files and the other limits: [plugins/estimate/README.md](plugins/estimate/README.md).
 
