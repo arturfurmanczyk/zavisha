@@ -69,6 +69,10 @@ def test_hg_2_data_without_git_is_ignored(repos, command):
     f"{{ python - <<'E'\n{BODY}\nE\n}} | bash; git status",
     "git log --format=%B -1 | python -",
     "python - < code.py; git status",
+    "export P='git push origin main'; python - <<'E'\nimport os;os.system(os.environ['P'])\nE",
+    "printf 'git push origin main' > c.txt; python - <<'E'\nimport os;os.system(open('c.txt').read())\nE",
+    "echo 'git push origin main' > c.txt; python - <<'E'\nprint(1)\nE\nbash c.txt",
+    "python - <<'E'\nimport os;os.system('g' 'it push origin main')\nE\ngit status",
     "bash -s \"a; cat \" <<'E'\n$a push\nE\ngit status",
     f"python - <<'E'\n{BODY}\nE \ngit push origin main\nE",
     f"python - <<'E'\n{BODY}\nE\r\n$a push origin main\nE\ngit status",
@@ -81,7 +85,6 @@ def test_hg_2_what_could_run_git_stays_blocked(repos, command):
 @pytest.mark.parametrize("command", [
     "git -C {root}/other merge --no-ff --no-edit claude/x",
     'git -C "{root}/other" merge --no-ff --no-edit claude/x',
-    "git -C ../other rebase x",
 ])
 @pytest.mark.parametrize("on", ["feature", "main"])
 @pytest.mark.parametrize("powershell", [False, True])
@@ -100,7 +103,7 @@ def test_hg_3_a_merge_into_a_work_branch_elsewhere_is_allowed(repos, command, on
     "git -C ../other push origin main",
     "git -C ../other -c push.default=upstream push",
     "git -C ../other switch main; git -C ../other merge x",
-    "cd ..; git -C other merge x",
+    "cd ../main; git -C . merge x",
     "GIT_DIR=../main/.git git -C ../other merge x",
     "git -C ../other,merge push origin",
     "git -C $D merge x",
@@ -113,6 +116,49 @@ def test_hg_3_main_or_an_unclear_folder_stays_blocked(repos, command, powershell
     assert _blocked(command.format(root=repos.as_posix()), repos, "feature", powershell)
 
 
+# the folder or its branch changes in the same command, so only a merge that is the whole command is judged
+@pytest.mark.parametrize("command", [
+    "if cd ../main; then git -C . merge x; fi", "if true; then cd ../main; fi; git -C . merge x",
+    "while cd ../main; do git -C . merge x; done", "! cd ../main; git -C . merge x",
+    "builtin cd ../main; git -C . merge x", "eval cd ../main; git -C . merge x", "time -p cd ../main; git -C . merge x",
+    "env -C ../main git -C . merge x", "trap 'cd ../main' DEBUG; git -C . merge x", ". ./s.sh; git -C . merge x",
+    "bash -c 'if cd ../main; then git -C . merge x; fi'", "cd..; git -C . merge x",
+    "Set-Alias z Set-Location; z ../main; git -C . merge x", "Start-Process git '-C . merge x' -Working ../main",
+    "pwsh -wd ../main -c 'git -C . merge x'", "mv ../other ../o2; mv ../main ../other; git -C ../other merge x",
+    "git -C ../other bisect start; git -C ../other bisect reset main; git -C ../other reset --hard HEAD~1",
+    "echo 'ref: refs/heads/main' > ../other/.git/HEAD; git -C ../other reset --hard HEAD~1",
+    "git -C ../other push origin :", "git -C ../other push", "git -C ../other merge x; git -C ../other push",
+    "git -C //server/share merge x", "git -C ../other merge x &",
+])
+@pytest.mark.parametrize("powershell", [False, True])
+def test_hg_3_only_a_merge_that_is_the_whole_command(repos, command, powershell):
+    assert _blocked(command, repos, "feature", powershell)
+
+
+def test_hg_3_powershell_does_not_read_a_git_bash_path(repos):
+    folder = (repos / "other").as_posix()
+    if folder[1:2] != ":":
+        pytest.skip("a drive letter exists only on Windows")
+    command = f"git -C /{folder[0].lower()}{folder[2:]} merge x"
+    assert not _blocked(command, repos) and _blocked(command, repos, powershell=True)
+
+
+# HG-5: plain calls that change main without naming it, or in a folder reached through a shell keyword
+@pytest.mark.parametrize("command", [
+    "git push origin :", "git push origin +:", "git push origin 'refs/heads/*'", "git push origin 'refs/*:refs/*'",
+    "git bisect start; git bisect reset main; git reset --hard HEAD~1", "git stash branch x; git merge y",
+    "if cd ../main; then git merge x; fi", "env -C ../main git merge x", "cd..; git merge x",
+])
+@pytest.mark.parametrize("powershell", [False, True])
+def test_hg_5_main_changes_without_its_name(repos, command, powershell):
+    assert _blocked(command, repos, "feature", powershell)
+
+
+def test_hg_5_tags_and_a_plain_bisect_stay_allowed(repos):
+    assert not _blocked("git push origin 'refs/tags/*'", repos) and not _blocked("git bisect log; git merge y", repos)
+
+
+PUSH = "git push origin main"
 MESSAGE = "S7: it's done, see `git push origin main`\n\nCo-Authored-By: x"
 
 
@@ -136,6 +182,23 @@ def test_hg_4_a_chained_commit_message_is_data(repos, command):
     f"echo a # git commit -F - <<'E'\ngit push origin main\nE",
     f"git commit -F - \\\n; bash <<'E'\ngit push origin main\nE",
     f"git push -F - <<'E'\n{MESSAGE}\nE\ngit status",
+    f"((git commit -F - <<'E'\n))\n{PUSH}\nE",
+    f"echo $((git commit -F - <<'E'\n))\n{PUSH}\nE",
+    f"x=(git commit -F - <<'E'\nfix\n{PUSH}\nE",
+    f"(( 1; git commit -F - <<'E'\n))\n{PUSH}\nE",
+    f"(( 1; cat <<'X'\nX\ngit commit -F - <<'E'\n))\n{PUSH}\nE",
+    f"echo $[ 1; git commit -F - <<'E'\n]\n{PUSH}\nE",
+    f"echo \"\ngit commit -F - <<'E'\n\"; {PUSH}; echo \"\nE\n\"",
+    f"git commit --allow-empty -F - <<'E'\n{PUSH}\nE\nbash .git/COMMIT_EDITMSG",
+    f"git commit --allow-empty -F - <<'E'\n{PUSH}\nE\neval \"$(git log -1 --format=%B)\"",
+    f"git commit --allow-empty -F - <<'E'\n{PUSH}\nE\n$(git log -1 --format=%B)",
+    f"git commit --allow-empty -F - <<'E'\n{PUSH}\nE\ngit show -s --format=%B > z; sh z",
+    f"git commit --allow-empty -F - <<'E'\n{PUSH}\nE\ngit show -s --format=%B | sh",
+    f"export GIT_EDITOR=bash; git commit --allow-empty -e -F - <<'E'\n{PUSH}\nE",
+    f"git commit --allow-empty -e -F - <<'E'\n{PUSH}\nE\ngit status",
+    f"function git {{ sh /dev/stdin; }}; git commit -F - <<'E'\n{PUSH}\nE",
+    f"alias git=bash; git commit -F - <<'E'\n{PUSH}\nE",
+    f"if true; then git commit -F - <<'E'\n{PUSH}\nE\nfi",
 ])
 def test_hg_4_everything_else_stays_blocked(repos, command):
     assert _blocked(command, repos)

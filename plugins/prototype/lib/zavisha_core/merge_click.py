@@ -46,12 +46,13 @@ with nothing before or after it (no `;`, `&&`, `||`, pipe, other redirect, `$` o
 a real one and the closing marker ends the command), the body is data. The `$( )` parts of a double-quoted
 here-string body are still read as commands. In Bash, the body of a data heredoc (`cat > notes.md <<'EOF'`, also
 `tee`, `python`, `node`; see `_shell_text`) is not searched for substitutions or obfuscated command names, because
-the shell expands nothing in it; literal git and gh calls in it still count. When such a body names no git or gh,
-also with its quotes taken out, it is left out of the scan, and so is the message of a `git commit ... -F - <<'EOF'`
-inside a longer command (`_without_data`).
+the shell expands nothing in it; literal git and gh calls in it still count.
 
-`git -C <folder>` with one plain folder is judged by the branch checked out in that folder; any other way to name a
-folder (`~`, a variable, a pattern, two `-C`, `--git-dir`, a `cd` before it) keeps the branch unknown.
+Three shapes are let through because the whole command can be read (`_without_data`, `_other_folder`):
+- data heredocs that name no git or gh and start no program, and the message of a `git commit ... -F - <<'EOF'`, are
+  left out of the scan, but only when every other command is on a short list of plain ones (`DATA_COMMANDS`, and git
+  calls that change no branch): no variable or path as a command name, group, `$( )`, assignment or shell keyword;
+- one plain `git -C <folder> merge <branch>` that is the whole command is judged by the branch of that folder.
 
 After a click (the latest user answer, no message typed after it; read with `approval_click.latest_click`) only
 these run, as one plain command (nothing chained, piped or redirected, no `$`):
@@ -81,7 +82,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .approval_click import FORBIDDEN, TYPOGRAPHIC_QUOTES, ClickError, _lock, _unlock, latest_click
-from .guard import GuardDecision
+from .guard import GuardDecision, _ODD_SPACE_RE, _QUOTED_RE, _SHELL_WORD_RE
 
 CLICKS_FILE = Path(".zavisha/state/merge-clicks.jsonl")
 DEFAULT_BRANCHES = ("main", "master")
@@ -97,7 +98,7 @@ PUSH_WINDOW = timedelta(minutes=10)
 # so the decision never depends on the hook timeout (a timed-out PreToolUse hook does not block).
 MAX_MARKERS = 20
 MAX_LENGTH = 20_000
-MAX_COMMIT_LINE = 1_000  # the text before the `<<` of a commit message
+MAX_HEREDOCS = 10  # more data heredocs than this in one command are read as before
 SCAN_DEADLINE_S = 5.0
 BRANCH_TIMEOUT = 10
 
@@ -121,11 +122,13 @@ KNOWN = VERBS | MOVES | frozenset({
     "hash-object", "maintenance", "merge-tree", "mergetool", "cherry", "show-branch", "verify-commit", "verify-tag", "whatchanged",
 })
 CD_WORDS = frozenset({"cd", "chdir", "pushd", "popd", "set-location", "sl", "push-location", "pop-location"})
-SKIP_WRAPPERS = frozenset({"sudo", "env", "command", "exec", "nohup", "time", "nice", "wsl", "wsl.exe",
+SKIP_WRAPPERS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "builtin",
+                           "sudo", "env", "command", "exec", "nohup", "time", "nice", "wsl", "wsl.exe",
                            "call", "start"})
 SHELL_WRAPPERS = {"bash": False, "sh": False, "zsh": False, "bash.exe": False, "sh.exe": False,
                   "pwsh": True, "pwsh.exe": True, "powershell": True, "powershell.exe": True}
 EXPR_WRAPPERS = frozenset({"iex", "invoke-expression"})
+CD_GLUED_RE = re.compile(r"cd(?:\.\.|[/\\])|[A-Za-z]:\Z", re.I)  # `cd..` and `cd\` need no space in PowerShell, `D:` changes the drive
 START_PROCESS = frozenset({"start-process", "saps"})
 # pwsh -e, -ec, -enc, -EncodedCommand, --encodedcommand, /enc (not -ExecutionPolicy)
 ENCODED_RE = re.compile(r"^(?:-{1,2}|/)e(?:c|n[a-z]*)?$", re.I)
@@ -146,11 +149,19 @@ MESSAGE_CAT_RE = re.compile(
 # after an escaped separator, and not in `<( )`, `>( )` or `$( )`, whose output may run) ...
 DATA_RECEIVER_RE = re.compile(
     r"(?:\A|(?<![\\<>$])[;&|(])[ \t]*(?:cat|tee|python3?|node)(?P<args>(?:[ \t>][^;&|()]*)?)\Z")
-# `git commit <plain words> -F -`: the body is the commit message
+# `git commit <known options> -F -`: the body is the commit message (no -e: an editor could run it)
 COMMIT_RECEIVER_RE = re.compile(
-    r"(?:\A|(?<![\\<>$])[;&|(])[ \t]*git[ \t]+commit(?:[ \t]+[\w./=:-]+)*?[ \t]+(?:-F[ \t]+-|--file[ =]-)[ \t]*\Z")
+    r"(?:\A|[;&])[ \t]*git commit(?: (?:-q|-a|-s|-aq|-qa|--quiet|--all|--amend|--allow-empty|--signoff|--no-verify))*"
+    r" (?:-F -|--file=-|--file -)[ \t]*\Z")
+# commands that may stand next to a data heredoc: they start no other program from text
+DATA_COMMANDS = frozenset({"cat", "tee", "python", "python3", "node", "echo", "sed", "grep", "ls", "head", "tail", "wc",
+                           "mkdir", "cd", "uv", "pytest", "date", "sort", "diff", "true", "sleep"})
+DATA_GIT = frozenset({"status", "diff", "log", "show", "add", "rev-parse", "ls-files", "commit", "merge-tree"})
+# code in a heredoc for python or node that can start a program: its text cannot be told harmless
+STARTS_PROGRAM_RE = re.compile(r"system|popen|subprocess|exec|eval|child_process|spawn|import_|importlib|getattr|ctypes"
+                               r"|runpy|startfile|pty|globals|builtins", re.I)
 # a folder after `git -C` that both shells and git read as written: no quote, `$`, `~`, pattern, comma or odd space
-PLAIN_FOLDER_RE = re.compile(r"(?:[A-Za-z]:|\.{1,2}(?=[/\\]|\Z))?[\w./\\ -]*", re.ASCII)
+PLAIN_FOLDER_RE = re.compile(r"(?![/\\]{2})(?:[A-Za-z]:)?[\w./\\ -]+", re.ASCII)
 # ... and the text after `<<` is a quoted delimiter with no pipe or substitution behind it
 DATA_OPENING_RE = re.compile(r"(?P<q>['\"])(?P<tag>[\w.-]+)(?P=q)(?=[ \t;&)<>]|\Z)[^|(`]*\Z")
 # Bash text that ends outside every string, `${ }`, backtick pair and `$( )` in a string (`_unquoted_end`). An expansion
@@ -518,13 +529,79 @@ def _names_git(text: str) -> bool:
 
 
 def _without_data(command: str) -> str:
-    """The Bash command without the heredoc bodies that are certainly data (see `_shell_text` for which ones are
-    read): a body that names no git or gh, and the message of `git commit ... -F -`. An interpreter or a commit whose
-    input was read this way gets a plain word instead of the heredoc, so it no longer counts as fed with unread text."""
-    return _shell_text(command, harmless_only=True)
+    """The Bash command without its heredocs when all of them are certainly data and the rest is plain; otherwise the
+    command as it is. All or nothing: Bash may read the lines of a heredoc as code when something before it is not
+    what it seems (`((git commit -F - <<'E'`), so every other part has to be known too (`_plain_around_data`)."""
+    if "<<" not in command or "\r" in command:
+        return command
+    lines, out, i, count = command.split("\n"), [], 0, 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if "<<" not in line:
+            out.append(line)
+            continue
+        count += 1
+        before, after = line.split("<<", 1)
+        commit = COMMIT_RECEIVER_RE.search(before)
+        receiver = commit or DATA_RECEIVER_RE.search(before)
+        opening = DATA_OPENING_RE.match(after)
+        if count > MAX_HEREDOCS or not receiver or not opening or "<" in after or after.endswith("\\"):
+            return command
+        tag = opening["tag"]
+        end = next((k for k in range(i, len(lines)) if lines[k].strip().startswith(tag)), None)
+        if end is None or lines[end] != tag or not _unquoted_end("\n".join([*out, before])):
+            return command
+        body = "\n".join(lines[i:end])
+        if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") and c not in "\n\t" for c in body):
+            return command
+        if not commit and (_names_git(body) or not _reads_files_only(receiver[0]) and STARTS_PROGRAM_RE.search(body)):
+            return command
+        out.append(before + " heredoc-text " + after[opening.end("tag") + 1:])
+        i = end + 1
+    rest = "\n".join(out)
+    return rest if _plain_around_data(rest) else command
 
 
-def _shell_text(command: str, harmless_only: bool = False) -> str:
+def _plain_around_data(text: str) -> bool:
+    """Every simple command of the text is a known one that changes no branch, runs no text and names git only as the
+    program: nothing here can turn a heredoc body, a file or a variable into a git call."""
+    text = re.sub(r"(?<!\S)2>(?:&1| ?/dev/null)(?=$|[\s;|&])", " ", text)
+    bare = _QUOTED_RE.sub("''", text)
+    if _ODD_SPACE_RE.search(text) or _SHELL_WORD_RE.search(bare) or any(x in text for x in ("$(", "${", "$[", "`")) \
+            or re.search(r"(?:^|[;|&\n])[ \t]*[^\s;|&]*[,$]", bare):
+        return False
+    try:
+        parts = _split(text, False)
+    except ParseError:
+        return False
+    for words, before, after in parts:
+        if set(before + after) - set(";&| >") or ">" in before + after and words[0] not in ("cat", "tee", "heredoc-text") \
+                and not before.endswith(">"):
+            return False
+        if before.endswith(">"):  # the target of a redirect and what follows it
+            words = ["cat", *words]
+        if words[0] == "git":
+            at = 3 if words[1:2] == ["-C"] else 1
+            if words[at:at + 1] == [] or words[at] not in DATA_GIT:
+                return False
+        elif words[0] not in DATA_COMMANDS or _names_git(" ".join(words)) \
+                or any(_base(w) in SHELL_WRAPPERS for w in words):
+            return False
+    return True
+
+
+def _other_folder(command: str) -> str | None:
+    """The folder of one plain `git -C <folder> merge ...` that is the whole command, the same for both shells."""
+    if "," in command or not is_plain(command):
+        return None
+    words = _segments(command, False)[0]
+    if words != _segments(command, True)[0] or words[:2] != ["git", "-C"] or words[3:4] != ["merge"]:
+        return None
+    return words[2] if PLAIN_FOLDER_RE.fullmatch(words[2]) else None
+
+
+def _shell_text(command: str) -> str:
     """The Bash command without the bodies of data heredocs: `cat`, `tee`, `python`, `python3` or `node` fed by
     `<<'TAG'` or `<<"TAG"` (quoted, so nothing in the body expands), alone on its line, not piped on and not opened
     inside a quoted string or a comment. The closing line stays. Reading stops at the first `<<` that is anything
@@ -542,8 +619,7 @@ def _shell_text(command: str, harmless_only: bool = False) -> str:
             head.append(line)
             continue
         before, after = line.split("<<", 1)
-        commit = COMMIT_RECEIVER_RE.search(before) if harmless_only and len(before) <= MAX_COMMIT_LINE else None
-        receiver = commit or DATA_RECEIVER_RE.search(before)
+        receiver = DATA_RECEIVER_RE.search(before)
         opening = DATA_OPENING_RE.match(after)
         if continued or "<<" in after or "#" in before or not receiver or not opening or after.endswith("\\"):
             break
@@ -556,18 +632,6 @@ def _shell_text(command: str, harmless_only: bool = False) -> str:
         end = next((k for k in range(i, len(lines)) if lines[k] == opening["tag"]), None)
         if end is None:
             break
-        if harmless_only:
-            body = "\n".join(lines[i:end])
-            if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") and c not in "\n\t" for c in body) \
-                    or any(x.strip().startswith(opening["tag"]) for x in lines[i:end]):
-                break  # Git Bash also ends the heredoc at `E\r`: where the body ends cannot be told
-            if commit is None and _names_git(body):
-                out += lines[i:end]  # kept: scanned like the rest of the command
-            elif "<" not in after[opening.end("tag"):] and (commit or not _reads_files_only(receiver[0])):
-                # the last input redirect is this heredoc: the command reads just this body
-                out[-1] = before + " heredoc-text " + after[opening.end("tag") + 1:]
-                head, i = [after], end + 1
-                continue
         head, i = [after], end
     return "\n".join(out + lines[i:])
 
@@ -759,7 +823,9 @@ class _Scan:
         self._branch: tuple[str | None] | None = None
         self.found: list[Touch] = []
         self.simple_bodies: list[str] = []  # simple `$( )` bodies read while no branch or folder change was seen
-        self.elsewhere: list[tuple[str, tuple]] = []  # calls let through by the branch of their `-C` folder
+        self.folder: str | None = None  # of a command that is one plain `git -C <folder> merge` (`_other_folder`)
+        self.known_remotes: set[str] | None = None
+        self.powershell = False
         self.full = ""  # the whole command text (a gh api body may be split off by braces)
         self.deadline = time.monotonic() + SCAN_DEADLINE_S
 
@@ -772,20 +838,23 @@ class _Scan:
         branch = self._branch[0]
         return ANY if branch is None else frozenset({branch.lower()}) & ANY
 
-    def folder_targets(self, folder: str) -> frozenset:
-        """Like `branch_targets`, for the folder of a `git -C <folder>`; ANY when it is not surely the one git uses."""
-        if self.moved or self.cwd is None or "," in self.full or not PLAIN_FOLDER_RE.fullmatch(folder):
+    def folder_targets(self, powershell: bool = False) -> frozenset:
+        """Like `branch_targets`, for the folder of `git -C <folder>`; ANY when it is not surely the one git uses."""
+        folder = self.folder
+        if self.moved or self.cwd is None or folder is None:
             return ANY
-        drive = re.match(r"/([A-Za-z])(?=/|\Z)", folder)
-        if os.name == "nt" and folder.startswith("/"):
-            if not drive:
-                return ANY  # `/tmp` and the like: Git Bash maps them to a folder this module does not know
-            folder = f"{drive[1]}:{folder[2:] or '/'}"
+        if os.name == "nt" and folder[0] in "/\\":
+            drive = re.match(r"/([A-Za-z])(?=/)", folder)
+            if not drive or powershell:
+                return ANY  # only Git Bash reads `/c/x` as `C:/x`; `/tmp` is a folder this module does not know
+            folder = f"{drive[1]}:{folder[2:]}"
         branch = current_branch(Path(self.cwd) / folder)
         return ANY if branch is None else frozenset({branch.lower()}) & ANY
 
     def command(self, words: list[str], powershell: bool, depth: int = 0) -> None:
         """One simple command: skip assignments and wrappers, then look at git/gh."""
+        if time.monotonic() > self.deadline:
+            raise ScanTimeout()  # calls to git to read a branch take time too
         i = 0
         while i < len(words):
             w = words[i]
@@ -793,10 +862,12 @@ class _Scan:
             if ASSIGNMENT_RE.match(w) or w.lower().startswith("$env:"):
                 i += 1
                 continue
-            if name in CD_WORDS:
+            if name in CD_WORDS or CD_GLUED_RE.match(w):
                 self.moved = True
                 return
             if name in SKIP_WRAPPERS:
+                if name == "env" and any(x.startswith(("-C", "--chdir")) for x in words[i + 1:]):
+                    self.moved = True
                 i += 1
                 continue
             if name in ("cmd", "cmd.exe"):
@@ -903,6 +974,8 @@ class _Scan:
             self.configured = True
         code: list[str] = []
         if depth == 0:
+            self.powershell = powershell
+            self.folder = _other_folder(command)
             message = _message_only(command, powershell)
             if message is not None:
                 command, code = message  # a plain commit or PR message: only the body is data
@@ -953,8 +1026,6 @@ class _Scan:
         finally:
             self.stdin_git, self.fed = outer, outer_fed
         if depth == 0 and self.moved:
-            # a switch after `git -C <folder> merge x` runs before it in the next round of a loop
-            self.found += [Touch(sub if sub in ("merge", "push") else "other", ANY, words) for sub, words in self.elsewhere]
             # `git switch main; echo "$(git push origin)"`: the push runs after the switch (in a loop, also when it is
             # written before it)
             for body in self.simple_bodies:
@@ -963,14 +1034,12 @@ class _Scan:
     def git(self, args: list[str]) -> None:
         moved = self.moved
         configured = self.configured  # `-c key=value` / `--config-env`: config can redirect a push or pull into main
-        folders: list[str | None] = []  # of `-C`; None for another way to name the repository
         i = 0
         while i < len(args) and args[i].startswith("-"):
             a = args[i]
             if a == "-C" or a.lower() in ("--git-dir", "--work-tree") or \
                     a.lower().startswith(("--git-dir=", "--work-tree=")):
                 moved = True
-                folders.append(args[i + 1] if a == "-C" and i + 1 < len(args) else None)
                 i += 1 if "=" in a else 2
                 continue
             if a.lower().startswith(("--config-env=", "--namespace=")):
@@ -993,12 +1062,7 @@ class _Scan:
         words = ("git", *args)
 
         def checked_out() -> frozenset:
-            if len(folders) == 1 and folders[0] is not None:
-                targets = self.folder_targets(folders[0])
-                if not targets:
-                    self.elsewhere.append((sub, words))
-                return targets
-            return self.branch_targets(moved)
+            return self.branch_targets(moved) if self.folder is None else self.folder_targets(self.powershell)
 
         if self.fed:
             # input from a pipe, heredoc or file cannot be read; a fed call that is not a ref-changing verb (a commit
@@ -1013,6 +1077,9 @@ class _Scan:
             if self._changes_branch(sub, rest):
                 self.moved = True
             return
+        if (sub == "bisect" and rest[:1] not in (["log"], ["view"], ["visualize"])) \
+                or (sub == "stash" and rest[:1] == ["branch"]):
+            self.moved = True  # they check out another commit or branch
         if sub not in KNOWN:
             self.found.append(Touch("other", ANY, words))  # an alias or a subcommand this module does not know
             return
@@ -1043,7 +1110,9 @@ class _Scan:
             return
         if sub in NAMED_ONLY or self._harmless(sub, rest):
             return
-        if sub == "push" and any(a.lower() in ("--all", "--mirror", "--branches") for a in rest):
+        if sub == "push" and any(a.lower() in ("--all", "--mirror", "--branches") or a in (":", "+:")
+                                 or any(c in a for c in "*?[") and not a.lstrip("+").startswith("refs/tags/")
+                                 for a in rest):
             self.found.append(Touch(kind, ANY, words))
             return
         targets = checked_out()
@@ -1097,6 +1166,11 @@ class _Scan:
         return len([a for a in rest if not a.startswith("-")]) <= 1
 
     def _remotes(self) -> set[str]:
+        if self.known_remotes is None:
+            self.known_remotes = self._read_remotes()
+        return self.known_remotes
+
+    def _read_remotes(self) -> set[str]:
         if self.cwd is None:
             return set()
         try:
