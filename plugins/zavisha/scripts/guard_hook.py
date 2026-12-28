@@ -127,7 +127,7 @@ def main() -> int:
         sys.stderr.write(f"zavisha guard: internal error ({exc!r}); allowing\n")
         return 0
     if decision.block:
-        sys.stderr.write(decision.reason + "\n")
+        sys.stderr.write("zavisha guard: deliberate block, not a hook failure.\n" + decision.reason + "\n")
         return 2
     if decision.allow:
         sys.stdout.write(json.dumps({"hookSpecificOutput": {

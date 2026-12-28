@@ -29,8 +29,10 @@ Plain reads stay allowed (`git log main`, `git diff main...x`, `git status`, `gi
 main:file`, `git commit` on main), and so do merges and pushes on a feature branch that name no main/master ref.
 `git fetch` and `git branch` count only when they name main/master; a bare `git pull` or `git pull <configured
 remote>` is the update from the remote (a path, URL or `.` is not); `git merge --abort`/`--quit` and `git push
---tags` change no branch. A pull, merge or rebase that names main/master on a feature branch is blocked with the
-hint to run `git fetch origin` and `git merge origin/main` instead.
+--tags` change no branch. Deleting other branches on a remote is allowed on any branch, main included, when the whole
+command is one plain `git push <remote> --delete <branch>...` or `git push <remote> :<branch>...` (also `-d`, `-q`)
+whose names are written out and none is main/master (`_deletes_other_branches`). A pull, merge or rebase that names
+main/master on a feature branch is blocked with the hint to run `git fetch origin` and `git merge origin/main` instead.
 
 The scanner reads the raw command text, here-string and heredoc bodies included: a body that is an argument, code
 given to a shell or interpreter, or input for git stays visible (an unbalanced body that names git or gh does not
@@ -42,7 +44,9 @@ messages through: when the whole command is exactly `git commit ... -m @'...'@` 
 with `--body`/`-b` from one here-string or `"$(cat <<'EOF' ... EOF)"`, or `--body-file -` from a quoted heredoc,
 with nothing before or after it (no `;`, `&&`, `||`, pipe, other redirect, `$` or second here-string; the opener is
 a real one and the closing marker ends the command), the body is data. The `$( )` parts of a double-quoted
-here-string body are still read as commands.
+here-string body are still read as commands. In Bash, the body of a data heredoc (`cat > notes.md <<'EOF'`, also
+`tee`, `python`, `node`; see `_shell_text`) is not searched for substitutions or obfuscated command names, because
+the shell expands nothing in it; literal git and gh calls in it still count.
 
 After a click (the latest user answer, no message typed after it; read with `approval_click.latest_click`) only
 these run, as one plain command (nothing chained, piped or redirected, no `$`):
@@ -132,6 +136,23 @@ MESSAGE_HEREDOC_RE = re.compile(
 MESSAGE_CAT_RE = re.compile(
     r"\A(?P<prefix>[^\r\n]*[ \t])\"\$\(cat[ \t]+<<[ \t]*(?P<q>['\"])(?P<tag>\w+)(?P=q)[ \t]*\n(?P<body>.*?)\n"
     r"(?P=tag)[ \t]*\n[ \t]*\)\"[ \t]*\n?\Z", re.S)
+# Bash data heredocs (`_shell_text`): the text before `<<` ends with a command that only takes the body as data (not
+# after an escaped separator, and not in `<( )`, `>( )` or `$( )`, whose output may run) ...
+DATA_RECEIVER_RE = re.compile(
+    r"(?:\A|(?<![\\<>$])[;&|(])[ \t]*(?:cat|tee|python3?|node)(?P<args>(?:[ \t>][^;&|()]*)?)\Z")
+# ... and the text after `<<` is a quoted delimiter with no pipe or substitution behind it
+DATA_OPENING_RE = re.compile(r"(?P<q>['\"])(?P<tag>[\w.-]+)(?P=q)(?=[ \t;&)<>]|\Z)[^|(`]*\Z")
+# Bash text that ends outside every string, `${ }`, backtick pair and `$( )` in a string (`_unquoted_end`). An expansion
+# that holds a quote, a backslash or another expansion does not match: where it ends cannot be told, so the heredoc body
+# stays. No two alternatives match the same text, so there is one reading and the match is linear.
+_BRACE_OR_TICK = r"\$\{[^{}()\"'`\\]*\}|`[^`\"'\\]*`"
+_DOUBLE_QUOTED = r"\"(?:[^\"\\`$]|\\.|\$(?![({\[])|\$\([^(){}\"'`\\#]*\)|" + _BRACE_OR_TICK + r")*\""
+UNQUOTED_END_RE = re.compile(
+    r"(?:[^\\'\"`$#]|\\.|'[^']*'|\$'(?:[^'\\]|\\.)*'|\$?" + _DOUBLE_QUOTED + "|" + _BRACE_OR_TICK
+    + r"|\$(?!['\"{\[$])"
+    r"|(?<=[^ \t\n;&|()<>])#"  # inside a word: plain text
+    r"|(?<![^ \t\n;&|(<>])(?<!\\[ \t\n;&|(<>])#[^\n]*(?=\n|\Z)"  # at the start of a word: a comment
+    r")*", re.S)
 # a here-string body line that may close it: a quote-like character (ASCII or typographic) and `@`
 QUOTE_AT_RE = re.compile("[\"'`\u2018-\u201f\u2032\u2033\u00b4]@")
 # R47: the only substitutions that may stay unparsed (their closing quote is in the rest) without counting: exact,
@@ -160,6 +181,14 @@ GH_COMMANDS = frozenset({"auth", "browse", "codespace", "cs", "gist", "issue", "
                          "variable", "help", "version", "copilot", "agent-task", "preview"})
 GIT_VALUE_OPTIONS = frozenset({"-c", "--namespace", "--exec-path", "--config-env", "--super-prefix"})
 MOVE_OPTIONS = ("-C", "--git-dir", "--work-tree")
+
+# A whole `git push` made only of characters that no shell expands or splits (no quote, `$`, backtick, backslash, brace,
+# glob, `~`, `@`, `%`, separator or line break), so both shells and git read the same words.
+PLAIN_PUSH_RE = re.compile(r"[ \t]*git[ \t]+push((?:[ \t]+[A-Za-z0-9_./:-]+)+)[ \t]*")
+REMOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")  # a configured name, not a path, URL or `ext::` command
+DELETED_BRANCH_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]*")
+DELETE_OPTIONS = frozenset({"--delete", "-d"})
+QUIET_OPTIONS = frozenset({"--quiet", "-q"})
 
 MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
@@ -433,6 +462,51 @@ def _plain_word(word: str, powershell: bool) -> bool:
         inner = word[1:-1]
         return not any(c in inner for c in '"$`') and (powershell or "\\" not in inner)
     return False
+
+
+def _unquoted_end(text: str) -> bool:
+    """What follows this Bash text is read as shell code, not as part of a string or an expansion."""
+    return UNQUOTED_END_RE.fullmatch(text) is not None
+
+
+def _balanced(text: str) -> bool:
+    """The text ends outside any quoted string: an even number of each quote, and Bash quoting that closes."""
+    return text.count("'") % 2 == 0 and text.count('"') % 2 == 0 and _unquoted_end(text)
+
+
+def _shell_text(command: str) -> str:
+    """The Bash command without the bodies of data heredocs: `cat`, `tee`, `python`, `python3` or `node` fed by
+    `<<'TAG'` or `<<"TAG"` (quoted, so nothing in the body expands), alone on its line, not piped on and not opened
+    inside a quoted string or a comment. The closing line stays. Reading stops at the first `<<` that is anything
+    else: the lines after it may be its body, so an opening among them may not be a real one. One pass."""
+    lines = command.split("\n")
+    out: list[str] = []
+    head: list[str] = []  # the kept text since the last opening (which was itself outside quotes)
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        continued = bool(out) and out[-1].endswith("\\")  # the line goes on from the one before: its start is no command
+        out.append(line)
+        i += 1
+        if "<<" not in line:
+            head.append(line)
+            continue
+        before, after = line.split("<<", 1)
+        receiver = DATA_RECEIVER_RE.search(before)
+        opening = DATA_OPENING_RE.match(after)
+        if continued or "<<" in after or "#" in before or not receiver or not opening or after.endswith("\\"):
+            break
+        # the receiver is a command of its own only when the text up to it ends outside strings and expansions:
+        # in `bash -s "a; cat " <<'E'` the body is code for bash
+        if not _unquoted_end("\n".join([*head, before[:receiver.start()]])):
+            break
+        if not _balanced("\n".join([*head, before])) or not _balanced(after):
+            break
+        end = next((k for k in range(i, len(lines)) if lines[k] == opening["tag"]), None)
+        if end is None:
+            break
+        head, i = [after], end
+    return "\n".join(out + lines[i:])
 
 
 def _obfuscated_command(text: str, powershell: bool) -> bool:
@@ -718,17 +792,19 @@ class _Scan:
             message = _message_only(command, powershell)
             if message is not None:
                 command, code = message  # a plain commit or PR message: only the body is data
+                shell = command
             else:
-                code = _substitutions(command, powershell)  # `$( )` and Bash backticks run wherever they stand
+                shell = command if powershell else _shell_text(command)
+                code = _substitutions(shell, powershell)  # `$( )` and Bash backticks run wherever they stand
             risky = _risky_verbs(self.full)
-            markers = command.count("$(") + (0 if powershell else command.count("`")) + len(code) * (message is not None)
-            if markers > MAX_MARKERS or len(command) > MAX_LENGTH:
+            markers = shell.count("$(") + (0 if powershell else shell.count("`")) + len(code) * (message is not None)
+            if markers > MAX_MARKERS or len(shell) > MAX_LENGTH:
                 if risky or GIT_OR_GH_RE.search(command) or any(GIT_OR_GH_RE.search(c) for c in code):
                     self.found.append(Touch("other", ANY, unread=True, limit=True))
                     return
                 code = []  # no git, gh or risky verb anywhere: nothing in the substitutions can touch main
-            elif risky and any(_obfuscated_command(t, powershell) for t in (command, *_command_texts(command, code,
-                                                                                                    powershell))):
+            elif risky and any(_obfuscated_command(t, powershell) for t in (shell, *_command_texts(shell, code,
+                                                                                                  powershell))):
                 self.found.append(Touch("other", ANY, unread=True))
                 return
         elif not suffix and _risky_verbs(self.full) and _obfuscated_command(command, powershell):
@@ -938,8 +1014,30 @@ class _Scan:
         return fields
 
 
+def _deletes_other_branches(command: str) -> bool:
+    """The whole command is one plain `git push` that only deletes named branches on a remote, none of them
+    main/master. Such a push names every ref it changes, so the checked-out branch does not matter. Anything else is
+    left to the scanner."""
+    match = PLAIN_PUSH_RE.fullmatch(command)
+    if not match:
+        return False
+    words = match[1].split()
+    options = {w for w in words if w.startswith("-")}
+    remote, *refs = [w for w in words if not w.startswith("-")] or [""]
+    if not refs or not REMOTE_NAME_RE.fullmatch(remote) or not options <= DELETE_OPTIONS | QUIET_OPTIONS:
+        return False
+    if not options & DELETE_OPTIONS:
+        if not all(r.startswith(":") for r in refs):
+            return False  # a ref without an empty source is pushed, not deleted
+        refs = [r[1:] for r in refs]
+    return all(DELETED_BRANCH_RE.fullmatch(r) and ".." not in r and r.upper() != "HEAD" and not _named(r)
+               for r in refs)
+
+
 def find_touches(command: str, cwd: Path | None, powershell: bool = False) -> list[Touch]:
     """Every call in the command that may change the default branch."""
+    if _deletes_other_branches(command):
+        return []
     scan = _Scan(cwd)
     scan.text(command, powershell, 0)
     return scan.found

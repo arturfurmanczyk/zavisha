@@ -4,8 +4,8 @@
 # ///
 """Run a quality gate:
   uv run --script gate.py b1 [PATHS...] [--changed-from REF] [--root PATH]
-  uv run --script gate.py b2 PATH [--context PATH...] [--root PATH]
-  uv run --script gate.py run PATH [--path short|full] [--context PATH...] [--root PATH]
+  uv run --script gate.py b2 PATH [--context PATH...] [--passes 1|2] [--root PATH]
+  uv run --script gate.py run PATH [--path short|full] [--context PATH...] [--passes 1|2] [--root PATH]
 
 Project root: --root, else $CLAUDE_PROJECT_DIR, else the current directory.
 Relative PATHS are taken from the current directory.
@@ -40,9 +40,15 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--context", nargs="+", default=None, metavar="PATH",
                        help="context files (default: approved files under knowledge/)")
         p.add_argument("--root", default=None, help="project root (default: $CLAUDE_PROJECT_DIR or cwd)")
+        p.add_argument("--passes", type=int, choices=[1, 2], default=1,
+                       help="2 = ask the judge twice and join the findings (slower, twice the usage)")
     run.add_argument("--path", dest="mode", choices=["short", "full"], default=None,
                      help="short = B1, full = B1 + B2 (default: gates.path_default)")
     args = parser.parse_args(argv)
+    if args.gate == "run" and args.passes == 2:
+        if args.mode == "short":
+            parser.error("--passes 2 needs the model review: use --path full")
+        args.mode = "full"
     root = Path(args.root or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     if args.gate in ("b2", "run"):
         return _judged(args, root)
@@ -61,7 +67,7 @@ def _judged(args: argparse.Namespace, root: Path) -> int:
     context = [Path.cwd() / p for p in args.context] if args.context else None
     instructions = PROMPT.read_text(encoding="utf-8")
     if args.gate == "run":
-        results = run_gate(root, target, args.mode, context, instructions=instructions)
+        results = run_gate(root, target, args.mode, context, instructions=instructions, passes=args.passes)
     else:
         findings: list = []
         try:
@@ -69,7 +75,7 @@ def _judged(args: argparse.Namespace, root: Path) -> int:
         except OSError:
             artifact_bytes = None
         results = run_b2(root, target, context, instructions=instructions, findings_out=findings,
-                         artifact_bytes=artifact_bytes)
+                         artifact_bytes=artifact_bytes, passes=args.passes)
         try:
             write_gate_report(root, target, results, findings, artifact_bytes)
         except (OSError, ValueError) as exc:

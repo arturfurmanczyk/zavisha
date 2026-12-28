@@ -2,11 +2,17 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.28.1 (worked hours and the report for an invoice)
+## Status: 1.30.0 (requests for proposal and offers)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Not released yet, with no version number: `estimate` adds `/estimate:rfp` and `/estimate:compare-offers`, a request for proposal for several firms and a comparison of their offers, and `/estimate:offer`, the offer of a software house to its client. See "Requests for proposal and offers" below. The skills `rfp`, `compare-offers` and `offer` are evaluated and meet the bar, and are not attested yet.
+Version 1.30.0 adds to `estimate` `/estimate:rfp` and `/estimate:compare-offers`, a request for proposal for several firms and a comparison of their offers, and `/estimate:offer`, the offer of a software house to its client. See "Requests for proposal and offers" below. The skills `rfp`, `compare-offers` and `offer` are evaluated and meet the bar, and are not attested yet.
+
+Version 1.29.1 makes the guard block fewer harmless commands: text written to a file with a heredoc and reading the approval script no longer stop it.
+
+Version 1.29.0 lets you ask for the gate twice on an important document: the judge runs two times and the findings are joined.
+
+Version 1.28.2 lets the guard delete another branch on the server while `main` is checked out, for example after a merged pull request.
 
 Version 1.28.1 makes the B2 judge write in the project's language, gives clearer gate and judge messages, dates new knowledge files and accepts openspec change files as sources.
 
@@ -227,6 +233,8 @@ Facts worth knowing before you use it: it never deletes or merges a tracker item
 ## Choosing the gate judge
 
 The model review (B2) of the gate runs on the judge in `gates.judge_model`: `claude` (default), `codex` or `ollama`. `/zavisha:init` proposes `codex` when the Codex CLI is installed, because a different model family gives the most independent review. It uses your own `codex login`; Zavisha never installs it or handles a key. `codex` is not allowed with `models.sensitive_tasks: local` (it sends material to OpenAI). A missing CLI, no sign-in or a usage limit makes B2 `unverified`, never `passed` and never another judge. `/zavisha:doctor` checks it with `codex login status` only.
+
+The judge does not find the same problems every time. For an important document ask for the gate "twice" (`gate.py run PATH --passes 2`): the judge runs two times and the findings are joined, at about twice the time and usage. In one small trial (8 synthetic documents) the second pass added 5 real problems to the 32 of the first.
 
 ## Consequence flags
 

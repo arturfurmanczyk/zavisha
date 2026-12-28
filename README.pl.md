@@ -2,11 +2,17 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.28.1 (przepracowane godziny i raport do faktury)
+## Status: 1.30.0 (zapytania ofertowe i oferty)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
 
-Jeszcze niewydane, bez numeru wersji: `estimate` dodaje `/estimate:rfp` i `/estimate:compare-offers`, czyli zapytanie ofertowe do kilku firm i porównanie ich ofert, oraz `/estimate:offer`, ofertę software house'u dla jego klienta. Opis niżej w części „Zapytania ofertowe i oferty”. Skille `rfp`, `compare-offers` i `offer` są ocenione i spełniają próg, ale jeszcze nie są poświadczone.
+W wersji 1.30.0 `estimate` dodaje `/estimate:rfp` i `/estimate:compare-offers`, czyli zapytanie ofertowe do kilku firm i porównanie ich ofert, oraz `/estimate:offer`, ofertę software house'u dla jego klienta. Opis niżej w części „Zapytania ofertowe i oferty”. Skille `rfp`, `compare-offers` i `offer` są ocenione i spełniają próg, ale jeszcze nie są poświadczone.
+
+W wersji 1.29.1 zabezpieczenie blokuje mniej niegroźnych poleceń: nie zatrzymuje już tekstu zapisywanego do pliku przez heredoc ani samego czytania skryptu zatwierdzania.
+
+W wersji 1.29.0 przy ważnym dokumencie można poprosić o bramkę „dwa razy”: sędzia pracuje dwukrotnie, a uwagi są łączone.
+
+W wersji 1.28.2 zabezpieczenie pozwala usunąć inną gałąź na serwerze, gdy projekt stoi na `main`, na przykład po scaleniu pull requesta.
 
 W wersji 1.28.1 sędzia B2 pisze w języku projektu, komunikaty bramki i sędziego są jaśniejsze, nowe pliki wiedzy dostają aktualne daty, a plik zmiany openspec liczy się jako źródło.
 
@@ -226,6 +232,8 @@ Warto wiedzieć przed użyciem: plugin nigdy nie usuwa ani nie scala elementów 
 ## Wybór sędziego bramki
 
 Przegląd modelem (B2) bramki działa na sędzim z `gates.judge_model`: `claude` (domyślnie), `codex` albo `ollama`. `/zavisha:init` proponuje `codex`, gdy Codex CLI jest zainstalowany, bo inna rodzina modeli daje najbardziej niezależną ocenę. Używa Twojego własnego `codex login`; Zavisha niczego nie instaluje i nie obsługuje klucza. `codex` jest niedozwolony przy `models.sensitive_tasks: local` (wysyła materiał do OpenAI). Brak CLI, logowania albo limit daje B2 `unverified`, nigdy `passed` i nigdy innego sędziego. `/zavisha:doctor` sprawdza go samym `codex login status`.
+
+Sędzia nie znajduje za każdym razem tych samych problemów. Przy ważnym dokumencie poproś o sprawdzenie „dwa razy” (`gate.py run PATH --passes 2`): sędzia pracuje dwukrotnie, a uwagi są łączone, kosztem mniej więcej dwukrotnie dłuższego czasu i większego zużycia. W jednej małej próbie (8 sztucznych dokumentów) drugi przebieg dodał 5 prawdziwych problemów do 32 z pierwszego.
 
 ## Sygnały konsekwencji
 

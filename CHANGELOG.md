@@ -4,7 +4,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
-The request for proposal with a comparison of offers, and the offer of a software house to its client. No version number changes yet. Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `compare-offers` 100% / 17%, `rfp` 100% / 20% and `offer` 93% / 0%, with no critical failure with the skill. The answers of `compare-offers` and `offer` were graded again after conditions of their cases that refused right answers were corrected. Not attested yet.
+## [1.30.0]
+
+The request for proposal with a comparison of offers, and the offer of a software house to its client. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.0, `diagram` to 0.9.19, `prototype` to 0.4.11, `estimate` to 0.4.0 and `legal` to 0.1.9, because they vendor the changed core. Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `compare-offers` 100% / 17%, `rfp` 100% / 20% and `offer` 93% / 0%, with no critical failure with the skill. The answers of `compare-offers` and `offer` were graded again after conditions of their cases that refused right answers were corrected. Not attested yet.
 
 ### Added
 
@@ -27,6 +29,32 @@ The request for proposal with a comparison of offers, and the offer of a softwar
 - A letterhead with a link in its text, an attached template or SharePoint data is refused.
 - Scans are not read.
 - The private files of offers and the offers of firms are not in git and need their own backup. When the private file of one offer is lost, no other offer or request can be exported until it is restored.
+
+## [1.29.1]
+
+Fewer false blocks of the guard. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.1, `diagram` to 0.9.18, `prototype` to 0.4.10, `estimate` to 0.3.4 and `legal` to 0.1.8, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- In Bash, the body of a quoted heredoc fed to `cat`, `tee`, `python` or `node` (for example `cat > notes.md <<'EOF'`) is no longer searched for substitutions or obfuscated command names, and does not count toward the size limit. Literal `git` and `gh` calls in it still count. This loosens the check: a push written in such a body under a variable or joined strings is not seen, as when it is written to a script file.
+- Reading `approve.py` with `grep`, `rg`, `cat`, `head`, `tail` or `sed -n` is not an approval and is no longer blocked. Running it still is.
+- A block now starts with `zavisha guard: deliberate block, not a hook failure.`
+
+## [1.29.0]
+
+The gate can ask the judge twice. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.0, `diagram` to 0.9.17, `prototype` to 0.4.9, `estimate` to 0.3.3 and `legal` to 0.1.7, because they vendor the changed core. The text of the `gate` skill changed; it was not evaluated again, so its attestation is out of date. The two passes were tested with a fake judge only.
+
+### Added
+
+- `gate.py run PATH --passes 2` and `gate.py b2 PATH --passes 2`: the judge is asked twice and the findings are joined (the same quote counts once, with the higher severity). It takes about twice the time and usage; one pass stays the default. A second pass without a verdict makes B2 `unverified`, never clean.
+
+## [1.28.2]
+
+One fix of the guard: deleting another branch on the server while `main` is checked out. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.28.2, `diagram` to 0.9.16, `prototype` to 0.4.8, `estimate` to 0.3.2 and `legal` to 0.1.6, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Fixed
+
+- The guard no longer blocks deleting another branch on the server while `main` or `master` is checked out, for example after a merged pull request. One plain `git push <remote> --delete <branch>...` or `git push <remote> :<branch>...` runs when every name is written out and none is `main` or `master`. Quotes, variables, braces and wildcards, other options, a path or address as the remote, and chained commands are still blocked there.
 
 ## [1.28.1]
 
