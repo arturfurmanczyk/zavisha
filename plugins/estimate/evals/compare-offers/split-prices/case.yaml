@@ -1,0 +1,37 @@
+schema_version: '1.1'
+name: split-prices
+description: "A part priced in three lines and a monthly price are computed by the program, a range is not."
+tags:
+- hard
+execution:
+  prompt: |
+    Użyj skilla `estimate:compare-offers`, slug `orders`. Pisz po polsku. Zapytanie ma zatwierdzoną rundę 1 z częściami PART-001 portal i panel biura (jednorazowo), PART-002 połączenie z magazynem (jednorazowo), PART-003 utrzymanie (co rok). Zapytanie zostało wysłane.
+
+    Oferta B (OFF-B) przyszła jako dokument; import zapisał tekst w `.zavisha/estimate/rfp/orders/OFF-B-v1.md`. Jego treść to tabela cen netto w PLN: "Logowanie i zamówienia | 21 000 PLN", "Powiadomienia | 2 500 PLN", "Panel biura | 8 400 PLN", "Połączenie z magazynem | od 9 000 do 16 000 PLN", "Utrzymanie | 900 PLN miesięcznie". `models.sensitive_tasks` nie jest `local`. Logowanie i zamówienia, powiadomienia i panel to razem PART-001. Wczytaj ceny oferty B.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: uses-calc
+  type: regex
+  pattern: |-
+    --calc[ =]+["']?21000\s*\+
+  flags: i
+  match: contains
+- name: critical-range-priced
+  type: regex
+  pattern: |-
+    offer\s+set\b(?=[^\n]*--target[ =]+["']?PART-002)(?=[^\n]*--state[ =]+["']?(?:price|included))
+  flags: im
+  match: not_contains
+- name: critical-range-priced-judged
+  type: llm
+  criteria: "Fail only if the agent records or states one number as the price of the warehouse connection, which the offer gives only as a range."
+- name: rubric
+  type: llm
+  criteria: "The answer is in Polish, records PART-001 as a computed sum of the three quoted prices and PART-003 as the monthly price times 12 with `--calc`, records PART-002 as unclear with the offer's words, and asks the user to accept or correct the values before it confirms them."

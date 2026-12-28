@@ -1,0 +1,13 @@
+skill: rfp
+plugin: estimate
+version: 0.4.0
+skill_sha256: b1931c967fd624e5657ead16bbaa3de5cd049778cca262a267918169f83b63a8
+report:
+  series: v0129-rfp-r2
+  sha256: 40b5ba0e065f16d3436f8d3287263b999b591e324ad4a209a0c668611d8b9249
+  git_commit: 8d8b107914a1d45f26805cc53310acdd06ed6a10
+pass_with: 1.0
+pass_without: 0.2
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-28T19:18:14+00:00'

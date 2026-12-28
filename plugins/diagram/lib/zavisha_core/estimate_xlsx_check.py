@@ -1,7 +1,8 @@
 """Recalculate the workbook of an estimate from its formulas and compare it with the totals of the program.
 
-Only the forms that `estimate_xlsx.py` and `work_log_xlsx.py` write are read: cell references, `+ - *`, `SUM`,
-`SUMIFS`, `MAX(expression, expression)`, `IF(a=b, "", a)`, `IF(ISNUMBER(cell), expression, "text")` and
+Only the forms that the workbooks of this package write are read: cell references, `+ - * /`, `SUM`, `SUMIFS`,
+`MAX(expression, expression)`, `ROUND(expression, digits)` with digits written as a whole number (half away from zero,
+as in Excel), `IF(a=b, "", a)`, `IF(ISNUMBER(cell), expression, "text")` and
 `IF(ISNUMBER(a), a, IF(ISNUMBER(b), b, "text"))`. Nothing is passed to `eval`. A message names a sheet and a cell, never
 an amount.
 """
@@ -9,7 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from . import estimate_comparison_xlsx as comparison
@@ -42,6 +43,7 @@ _WORDS_RE = re.compile(r'IF\(ISNUMBER\(([A-Z]{1,3}[0-9]+)\), ([A-Z]{1,3}[0-9]+),
 # A number from a cell of the same sheet, unless it is the one in the other cell.
 _UNLESS_RE = re.compile(r'IF\(([A-Z]{1,3}[0-9]+)=([A-Z]{1,3}[0-9]+), "", ([A-Z]{1,3}[0-9]+)\)')
 _STRING_RE = re.compile(r'"([^"]*)"')
+_DIGITS_RE = re.compile(r"[0-9]+")
 _SPACE_RE = re.compile(r" *")
 
 # The layout of the Summary and of the Hours sheet, as `estimate_xlsx.py` writes it.
@@ -137,9 +139,13 @@ class _Evaluator:
 
     def _product(self, title: str, where: str, body: str, at: int) -> tuple[Value, int]:
         result, at = self._operand(title, where, body, at)
-        while body[at:at + 1] == "*":
+        while body[at:at + 1] in ("*", "/"):
+            sign = body[at]
             right, at = self._operand(title, where, body, at + 1)
-            result = _number(result, where) * _number(right, where)
+            left, right = _number(result, where), _number(right, where)
+            if sign == "/" and not right:
+                raise ValueError(f"division by zero at {where}")
+            result = left * right if sign == "*" else left / right
         return result, at
 
     def _operand(self, title: str, where: str, body: str, at: int) -> tuple[Value, int]:
@@ -156,6 +162,13 @@ class _Evaluator:
             second, at = self._sum_of_products(title, where, body, _expect(body, at, ", ", where))
             result = max(_number(first, where), _number(second, where))
             at = _expect(body, at, ")", where)
+        elif body.startswith("ROUND(", at):
+            inner, at = self._sum_of_products(title, where, body, at + len("ROUND("))
+            digits = _DIGITS_RE.match(body, _expect(body, at, ", ", where))
+            if not digits:
+                raise ValueError(f"unknown formula form at {where}")
+            result = _round(_number(inner, where), int(digits[0]))
+            at = _expect(body, digits.end(), ")", where)
         else:
             match = _REF_RE.match(body, at)
             if not match:
@@ -226,6 +239,13 @@ def _number(value: Value, where: str) -> Decimal:
     if isinstance(value, str):
         raise ValueError(f"arithmetic with text at {where}")
     return value
+
+
+def _round(value: Decimal, digits: int) -> Decimal:
+    """Half away from zero. A number with no more places than asked for stays, so `quantize` cannot overflow."""
+    if -value.as_tuple().exponent <= digits:
+        return value
+    return value.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
 
 
 def _expect(body: str, at: int, wanted: str, where: str) -> int:

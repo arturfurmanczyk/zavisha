@@ -1,6 +1,7 @@
 """Apply a privacy level (off, rules, full) to one text file; shared by the privacy and analyst plugins."""
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -13,10 +14,35 @@ from .results import CheckResult, CheckStatus
 LEVEL_STRENGTH = {"off": 0, "rules": 1, "full": 2}
 NEVER_MESSAGE = ("privacy.mode is never in .zavisha/config.yml: sources are not imported or anonymised by the "
                  "workshop; nothing was read")
+OFFERS_REFUSED = ("raw/offers/ holds offers of firms and sources/ is in git: use /estimate:compare-offers; "
+                  "the file was left where it is")
 
 
 def never_result(location: str | None = None) -> list[CheckResult]:
     return [CheckResult("privacy.mode", CheckStatus.ERROR, NEVER_MESSAGE, location)]
+
+
+def is_offer(raw: Path, root: Path) -> bool:
+    """True when the file is in raw/offers/ as given or once its links are followed, in any letter case."""
+    given = Path(os.path.abspath(raw)), Path(os.path.abspath(root))
+    for path, base in (given, (Path(raw).resolve(), Path(root).resolve())):
+        parts = [p.casefold() for p in path.parts]
+        head = [p.casefold() for p in base.parts] + ["raw", "offers"]
+        if parts[:len(head)] == head and len(parts) > len(head):
+            return True
+    return False
+
+
+def _git_leaves_out(out: Path, root: Path) -> bool:
+    """True only when `out` (resolved, like `root`) is outside sources/ and git is sure to leave it out."""
+    from .estimate_rates import protected_path  # imported here: most callers of this module never ask git
+
+    if not out.is_relative_to(root):
+        return False
+    relative = out.relative_to(root)
+    if not relative.parts or relative.parts[0].casefold() == "sources":
+        return False
+    return protected_path(root, relative.as_posix()).status is CheckStatus.PASSED
 
 
 def weaker_level(asked: str | None, configured: str) -> str | None:
@@ -32,7 +58,10 @@ def run(src: Path, out: Path, level: str | None, root: Path, allow_download: boo
     """Anonymise one file at `level` (default: the project's privacy.level), never weaker than that level.
 
     `privacy.mode: never` is an error before the file is touched. Level full needs the local NER model;
-    `allow_download` is passed only after the user agreed to the model name and size."""
+    `allow_download` is passed only after the user agreed to the model name and size.
+
+    A file in raw/offers/ is written only where git is sure not to take it, and never into sources/."""
+    given = Path(src), Path(root)  # before the links are followed
     root = Path(root).resolve()
     try:
         cfg = load_config(root)
@@ -41,6 +70,8 @@ def run(src: Path, out: Path, level: str | None, root: Path, allow_download: boo
     src, out = Path(src).resolve(), Path(out).resolve()
     if cfg.privacy_mode == "never":
         return never_result(show(src, root))
+    if is_offer(*given) and not _git_leaves_out(out, root):
+        return error(OFFERS_REFUSED, "raw/offers/")
     refused = weaker_level(level, cfg.privacy_level)
     if refused:
         return [CheckResult("privacy.level", CheckStatus.ERROR, refused, show(src, root))]
