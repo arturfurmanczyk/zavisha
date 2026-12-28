@@ -186,8 +186,12 @@ PS_LITERAL_ESCAPE_RE = re.compile(r"`[^0abefnrtuv'\"$`\s]")
 # PowerShell text that can run a value without `&` or `.`: `$s.Invoke()`, `[scriptblock]::Create(...)`
 PS_RUNS_VALUE_RE = re.compile(r"\.\s*(invoke|create)", re.I)
 # a PowerShell word that starts like a value but may hold or lead to a command: `$x=git push ...`, `$x= . $y ...` (an
-# unquoted `=` not followed by a quote or `$`), or the bare `$` of `${x}=git ...`. `_split` does not see git in them.
-PS_GLUED_COMMAND_RE = re.compile(r"\$\Z|(?:[^'\"]|'[^']*'|\"[^\"]*\")*=(?!['\"$])")
+# unquoted `=` not followed by a value), or the bare `$` of `${x}=git ...`. `_split` does not see git in them. A value
+# starts with a quote or `$`, is a whole number (`1`, `-1.5`, `1+2`, `0x1F`, `10mb`; `7z` is a command) or starts with
+# a type (`[int]1`) and holds no `(` or backtick. Matched on the text from `_assignment_text`.
+PS_GLUED_COMMAND_RE = re.compile(
+    r"\$\Z|(?:[^'\"]|'[^']*'|\"[^\"]*\")*=(?!['\"$]|[-+]?(?:0x[0-9a-f]+|[0-9][0-9.,+*/%-]*(?:[kmgtp]b)?)\Z"
+    r"|\[[^(`=]*(?:=|\Z))", re.I)
 GH_MESSAGE_COMMANDS = (("pr", "create"), ("pr", "edit"), ("pr", "comment"), ("issue", "create"))
 CODE_FLAGS = frozenset({"-c", "-e", "-E", "--eval", "-p", "--print"})
 # commands that only print or search their arguments: a quoted "git push" in them runs nothing
@@ -539,6 +543,15 @@ def _value_position(before: str) -> bool:
     return not kept or head.endswith(("\n", "\r")) or kept.endswith((";", "|", "=", "{"))
 
 
+def _assignment_text(text: str, word: str, end: int) -> str:
+    """The raw `word` that ends at `end`; when it ends with `=` (`$x= 1`), with the next word of the line joined on."""
+    if not word.endswith("="):
+        return word
+    while end < len(text) and text[end] in " \t":
+        end += 1
+    return word + _raw_word(text, end)[0]
+
+
 def _obfuscated_command(text: str, powershell: bool) -> bool:
     """R47: a command word written so that no literal `git`/`gh` shows (`g''it`, `g"i"t`, `g\\it`, PowerShell
     g`it, `& ('g'+'it')`, `& $x`, `.( 'git' )`). Command positions: the start, after `; & | ( ) { }`, a newline, a
@@ -587,7 +600,7 @@ def _obfuscated_command(text: str, powershell: bool) -> bool:
                     return True
                 k, start = rest + len(nxt), False
                 continue
-            if values and word[0] in "$\"'" and not PS_GLUED_COMMAND_RE.match(word):
+            if values and word[0] in "$\"'" and not PS_GLUED_COMMAND_RE.match(_assignment_text(text, word, end)):
                 back = k  # look back over the whitespace and one character more, not over the whole text
                 while back and text[back - 1].isspace():
                     back -= 1

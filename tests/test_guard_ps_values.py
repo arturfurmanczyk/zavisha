@@ -37,12 +37,37 @@ GLUED = [
     "$x=$y=git push origin main",
     "$x= . $y push origin main",
     "${x}=git push origin main",
+    "$x= git push origin main",
+    "$x= & $y push origin main",
+    "$x=1; $y=git push origin main",
+    "$x=[string](. $y push origin main)",
+    "$x=[int]$y=git push origin main",
+    "$x=7z; git log main",
+]
+# an assignment glued to a plain value runs nothing
+GLUED_VALUES = [
+    "$x=1; git log main",
+    '$x= "a"; git status',
+    '$x= "a"; git log main',
+    '$x="a"; git log main',
+    "$x= 1; git log main",
+    "$x=-1.5; git log main",
+    "$x=10mb; git log main",
+    "$x=[int]1; git log main",
+    "$x=$y=1; git log main",
+    "$x=$true; git log main",
 ]
 
 
 # PV-1
 @pytest.mark.parametrize("command", VALUES)
 def test_pv_1_a_value_that_is_not_invoked_is_not_stopped(command):
+    assert find_touches(command, None, powershell=True) == [], command
+
+
+# PV-1
+@pytest.mark.parametrize("command", GLUED_VALUES)
+def test_pv_1_an_assignment_glued_to_a_value_is_not_stopped(command):
     assert find_touches(command, None, powershell=True) == [], command
 
 
