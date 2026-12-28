@@ -1,0 +1,13 @@
+skill: compare-offers
+plugin: estimate
+version: 0.4.0
+skill_sha256: 3377b532d13c4ca903998a9ca44938701c8d35ed43f28988f2c9a0f7199a18cf
+report:
+  series: v0129-compare-r2
+  sha256: 155714c713149e182e8a321ef6dc110119bee28a4c72b658e1b2ca819046dd12
+  git_commit: 5f3f712572c39248bfa7c47f080d7a04e5cd68b4
+pass_with: 1.0
+pass_without: 0.16666666666666666
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-28T19:18:14+00:00'
