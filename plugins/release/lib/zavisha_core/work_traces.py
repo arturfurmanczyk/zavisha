@@ -32,7 +32,7 @@ _ATTRS = ("linguist-generated", "linguist-vendored")
 _LOCK_NAMES = frozenset({"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "go.sum"})
 _ENDINGS = (".lock", ".min.js", ".min.css", ".map", ".pyc")
 _FOLDERS = frozenset({"node_modules", "vendor", "dist", "build", "__pycache__", ".venv", "venv"})
-_PREFIXES = ("knowledge/estimates/", "knowledge/work-log/", "exports/")
+_PREFIXES = ("knowledge/estimates/", "knowledge/work-log/", "knowledge/offers/", "exports/")
 _EMPTY_BLOBS = frozenset({"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
                           "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"})
 _HASH_RE = re.compile(r"[0-9a-fA-F]{4,40}")

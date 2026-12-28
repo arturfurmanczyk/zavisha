@@ -151,7 +151,8 @@ def test_ac_17_evaluate_forms() -> None:
 
 # AC-17
 @pytest.mark.parametrize("formula", [
-    "=A1/A1", "=1+1", "=MAX(A1:A2)", "=A1+A2", "=A1*A2", "=A2-A1", "=A9", "=SUM(A1:A9)", "=Z1", "=B1", "='T'!A1",
+    "=A1^A1", "=A2/A1", "=A1/A2", "=1+1", "=MAX(A1:A2)", "=A1+A2", "=A1*A2", "=A2-A1",
+    "=A9", "=SUM(A1:A9)", "=Z1", "=B1", "='T'!A1",
     "=SUMIFS(A1:A2)", "=A1 A1",
 ])
 def test_ac_17_evaluate_refuses(formula: str) -> None:

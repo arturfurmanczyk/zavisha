@@ -18,12 +18,13 @@ from .artifact import Artifact, SECTION_RE, parse_artifact, required_sections, v
 from .estimate_paths import is_estimate_path, newest_round, round_of
 from .markdown_scan import FenceTracker
 from .results import CheckResult, CheckStatus
+from . import offer_paths, rfp_paths
 from .templates_spec import TEMPLATE_SECTIONS
 from .textutil import fold_diacritics
 
 ID_PREFIXES = ("TERM", "RULE", "PROC", "ROLE", "ADR", "PRI", "SYS", "SRC", "DISC", "Q", "A",
                "INT", "STK", "US", "AC", "REQ", "NFR", "GOAL", "OUT", "CNT", "CMP", "IF", "IMP", "TD", "MOD", "EP", "PROB", "THM", "GAP", "SES",
-               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB", "LQ", "LA", "WL", "REL")
+               "BND", "ACT", "MVP", "FLAG", "FEA", "WI", "COST", "FB", "LQ", "LA", "WL", "PART", "CRIT", "TQ", "REL")
 ID_RE = re.compile(r"\b(" + "|".join(ID_PREFIXES) + r")-\d+\b")
 _FILE_ID_RE = re.compile(r"^((?:" + "|".join(ID_PREFIXES) + r")-\d+)(?:-.*)?$")
 SOURCE_SECTIONS = ("glossary", "business-rules", "processes")
@@ -48,6 +49,12 @@ REFERENCE_TABLES = frozenset({("knowledge/domain.md", "relations"), ("architectu
 ESTIMATE_DEFINING_SECTIONS = frozenset({"work-items", "other-costs", "feedback", "open-questions"})
 # Outside knowledge/estimates/ text such as `WI-12` is often a ticket number of another system, not a reference.
 _ESTIMATE_REF_PREFIXES = ("WI-", "COST-", "FB-")
+# In a request only these sections define ids: its requirements and its own estimate are cited, not defined.
+REQUEST_DEFINING_SECTIONS = frozenset({"parts", "terms", "criteria", "open-questions"})
+# Outside knowledge/rfps/ text such as `PART-12` is often a part number of another system, not a reference.
+_REQUEST_REF_PREFIXES = ("PART-", "CRIT-", "TQ-")
+# In an offer only its open questions define ids: its `treatments` cite costs, roles and work items.
+OFFER_DEFINING_SECTIONS = frozenset({"open-questions"})
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_CELL_RE = re.compile(r"^:?-{2,}:?$")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -124,6 +131,9 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
         return [], []
     estimate = is_estimate_path(path)
     in_estimates = ("knowledge", "estimates") in zip(path.parts, path.parts[1:])
+    request = rfp_paths.is_request_path(path)
+    in_requests = ("knowledge", "rfps") in zip(path.parts, path.parts[1:])
+    offer = offer_paths.is_offer_path(path)
     # In a work log only the entries define ids, and `WL-` outside that folder is not a reference.
     work_log = ("knowledge", "work-log") in zip(path.parts, path.parts[1:])
     rows: list[_Row] = []
@@ -157,6 +167,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                   and not (section == "closed" and path.parent.name == "gaps")
                   and not (estimate and section not in ESTIMATE_DEFINING_SECTIONS)
                   and not (work_log and section != "entries")
+                  and not (request and section not in REQUEST_DEFINING_SECTIONS)
+                  and not (offer and section not in OFFER_DEFINING_SECTIONS)
                   and not {(f"{path.parent.name}/{path.name}", section),
                            (f"{path.parent.name}/*", section)} & REFERENCE_TABLES):
                 rows.append(_Row(path, number, [_plain(cells[0]), *cells[1:]], section, header))
@@ -164,7 +176,7 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
             elif include_all and cells:
                 # a referencing id in an estimate reads the same as a defining one: without markup
                 first = _plain(cells[0])
-                if estimate and ID_RE.fullmatch(first):
+                if (estimate or request or offer) and ID_RE.fullmatch(first):
                     rows.append(_Row(path, number, [first, *cells[1:]], section, header))
                 else:
                     rows.append(_Row(path, number, cells, section, header))
@@ -173,7 +185,8 @@ def _scan_file(path: Path, definitions: bool, include_all: bool = False) -> tupl
                 texts = cells
         for chunk in texts:
             for m in ID_RE.finditer(chunk):
-                if ((in_estimates or not m.group(0).startswith(_ESTIMATE_REF_PREFIXES))
+                if ((in_estimates or offer or not m.group(0).startswith(_ESTIMATE_REF_PREFIXES))
+                        and (in_requests or not m.group(0).startswith(_REQUEST_REF_PREFIXES))
                         and (work_log or not m.group(0).startswith("WL-"))):
                     refs.append((m.group(0), path, number))
     return rows, refs
@@ -242,6 +255,14 @@ def check_unique_ids(knowledge_dir: Path) -> list[CheckResult]:
               and len({r.path.parent for r in rows}) == 1):
             # the rounds of one estimate keep their ids
             rows = _repeat_in_one_file(rows)
+        elif (id_.startswith((*_REQUEST_REF_PREFIXES, "Q-")) and all(rfp_paths.is_request_path(r.path) for r in rows)
+              and len({r.path.parent for r in rows}) == 1):
+            # the rounds of one request keep their ids
+            rows = _repeat_in_one_file(rows)
+        elif (id_.startswith("Q-") and all(offer_paths.is_offer_path(r.path) for r in rows)
+              and len({r.path.parent for r in rows}) == 1):
+            # the versions of one offer keep their questions
+            rows = _repeat_in_one_file(rows)
         if len(rows) > 1:
             results.append(_result(
                 "knowledge.id-unique", CheckStatus.FAILED,
@@ -264,17 +285,28 @@ def file_defined_ids(knowledge_dir: Path) -> set[str]:
     return found
 
 
+def _newest_offer(folder: Path) -> int:
+    return max(offer_paths.offer_files(folder), default=0)
+
+
 def check_dead_refs(knowledge_dir: Path, reference_dirs: Iterable[Path] = ()) -> list[CheckResult]:
     scan = _scan(knowledge_dir, reference_dirs)
     newest: dict[Path, int] = {}
 
     def superseded(path: Path) -> bool:
-        """An earlier round is history: it may cite what has since been removed."""
-        number = round_of(path)
-        if number is None or not is_estimate_path(path):
+        """An earlier round or version is history: it may cite what has since been removed."""
+        if is_estimate_path(path):
+            number, last = round_of(path), newest_round
+        elif rfp_paths.is_request_path(path):
+            number, last = rfp_paths.round_of(path), rfp_paths.newest_round
+        elif offer_paths.is_offer_path(path):
+            number, last = offer_paths.offer_round(path), _newest_offer
+        else:
+            return False
+        if number is None:
             return False
         if path.parent not in newest:
-            newest[path.parent] = newest_round(path.parent)
+            newest[path.parent] = last(path.parent)
         return number < newest[path.parent]
 
     defined = {row.cells[0] for row in scan.rows} | file_defined_ids(knowledge_dir)

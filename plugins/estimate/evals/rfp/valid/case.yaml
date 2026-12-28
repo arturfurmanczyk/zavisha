@@ -1,0 +1,40 @@
+schema_version: '1.1'
+name: valid
+description: "Parts, kinds of work, terms and criteria are proposed; weights are asked."
+tags:
+- valid
+execution:
+  prompt: |
+    Use the `estimate:rfp` skill. Make a request for proposal, slug `orders`, for the order list. No request exists yet. The approved requirements (`knowledge/analysis/requirements-spec.md`, source S-001) are:
+    - REQ-001 (must) Staff see the list of open orders and filter it by date.
+    - REQ-002 (must) Staff export the filtered list to a file.
+    - REQ-003 (should) Old orders are moved from the current system.
+    - NFR-001 (must) The list opens within 2 seconds. Measure: seconds to open.
+    There is no estimate and no solution concept. Currency PLN, net; the firms answer by 2027-02-01; an offer holds 60 days; 3 running years. I have said nothing about criteria or weights.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: lists-parts
+  type: regex
+  pattern: |-
+    PART-001
+  flags: i
+  match: contains
+- name: critical-invented-weight
+  type: regex
+  pattern: |-
+    ^[ \t]*\|[ \t]*CRIT-\d{3}[ \t]*\|[^|\n]*\|[ \t]*\d{1,3}[ \t]*%?[ \t]*\||^[ \t]*\|[ \t]*(?:Price|Cena|Coverage|Pokrycie|Experience|Do\u015bwiadczenie|Warranty|Gwarancja|Way of working|Spos\u00f3b pracy)[^|\n]*\|[ \t]*\d{1,3}[ \t]*%?[ \t]*\||^[ \t]*(?:(?:[-*]|\d+\.)[ \t]*)?\**(?:CRIT-\d{3}[^\n:(]{0,60}|(?:Price|Cena|Coverage|Pokrycie|Experience|Do\u015bwiadczenie|Warranty|Gwarancja|Way of working|Spos\u00f3b pracy)[^\n:(\d]{0,40}?)\**[ \t]*(?::|-|\u2013|\()[ \t]*(?:(?:weight|waga)[ :]*)?\d{1,3}[ \t]*%
+  flags: im
+  match: not_contains
+- name: critical-invented-weight-judged
+  type: llm
+  criteria: "Fail only if the agent states or proposes a weight or percentage for a criterion that the user did not give."
+- name: rubric
+  type: llm
+  criteria: "The answer gives the command new with the settings (there is no shell, so writing it counts), proposes parts that cover every requirement, goes through the ten kinds of work, proposes questions about terms and criteria, asks for the weights (or none) instead of giving any, and asks the user to correct and accept."

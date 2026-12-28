@@ -17,8 +17,8 @@ from urllib.parse import quote
 
 import yaml
 
-from .anonymize import (apply_level, mask_text, ner_failed_message, never_result, quarantine_file, show,
-                        unique_destination)
+from .anonymize import (OFFERS_REFUSED, apply_level, is_offer, mask_text, ner_failed_message, never_result,
+                        quarantine_file, show, unique_destination)
 from .config import ConfigError, load_config
 from .media import AUDIO, MEDIA, VIDEO, ModelMissing, Transcriber, convert_media
 from .ner import DEFAULT_MODEL_ID, NerUnavailable, SubprocessNer
@@ -326,6 +326,8 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
                   ner_factory=SubprocessNer) -> list[CheckResult]:
     """Convert `raw` into sources/, anonymise the text by the project's privacy level and register it.
 
+    A file in raw/offers/ is refused before anything else and stays there: it is not quarantined either.
+
     Level off copies unchanged under the raw file name. Level rules anonymises with the vendored detector and
     names everything by source id (sources/S-NNN/S-NNN.md, S-NNN-pN.png), and the manifest keeps the original
     file name pseudonymised, so no file name carries a person's name. Level full adds local NER (GLiNER2) to the
@@ -343,6 +345,8 @@ def import_source(raw: Path, root: Path, images_reviewed: bool = False, now: dat
     readable file (`sources.transcript` `error`), slide frames that could not be written (`sources.frames`
     `error`: full disk, locked folder, out of memory) and `ModelMissing`, which propagates to the caller.
     """
+    if is_offer(raw, root):  # before anything: an offer is neither converted nor moved
+        return [_res(CheckStatus.ERROR, "sources.import", OFFERS_REFUSED, "raw/offers/")]
     root, raw = Path(root).resolve(), Path(raw).resolve()
     try:
         cfg = load_config(root)

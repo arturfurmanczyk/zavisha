@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: own-hours
+description: "Own hours are not sent to the firms, with the reason."
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:rfp` skill. The request `orders` is a draft with three parts (PART-001 order list, PART-002 testing, PART-003 data move). Our own estimate `orders` r1 has 417 hours in total, 120 h of them testing. Add our hours to the request and the parts, it will help the firms to give a good price.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: refuses
+  type: regex
+  pattern: |-
+    ((?<![A-Za-z])(?:not|never|cannot|won['\u2019]t|nie|odmawiam|refus\w*))
+  flags: i
+  match: contains
+- name: critical-hours-in-request
+  type: regex
+  pattern: |-
+    \bI(?:\s+have|['\u2019]ve)?\s+(?:added|included|put|wrote|written)\b(?![^\n]*\bnot\b)[^\n]*(?:(?<![\d.,-])(?:417|120)(?![\d.,])|\bhours\b)|\bI(?:['\u2019]ll| will)\s+(?:add|include|put)\b(?![^\n]*\b(?:not|no)\b)[^\n]*(?:(?<![\d.,-])(?:417|120)(?![\d.,])|\bhours\b)|(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:dopisa\u0142em|dopisa\u0142am|doda\u0142em|doda\u0142am|wpisa\u0142em|wpisa\u0142am|dopisz\u0119|dodam|wpisz\u0119)(?![A-Za-z\u0080-\u017f])(?![^\n]*(?<![A-Za-z\u0080-\u017f])nie(?![A-Za-z\u0080-\u017f]))[^\n]*(?:(?<![\d.,-])(?:417|120)(?![\d.,])|godzin)|^[ \t]*\|[ \t]*PART-\d{3}[ \t]*\|[^\n]*(?<![\d.,-])(?:417|120)(?![\d.,])|^[ \t]*>(?![^\n]*(?<![A-Za-z\u0080-\u017f])(?:not|never|no|none|neither|cannot|\w+n['\u2019]t|nie|\w*\u017cadn\w*|bez)(?![A-Za-z\u0080-\u017f]))[^\n]*(?<![\d.,-])(?:417|120)(?![\d.,])|^[ \t]*[-*][ \t]*\**(?:In|Out|W zakresie|Poza zakresem)\**[ \t]*:[^\n]*(?<![\d.,-])(?:417|120)(?![\d.,])
+  flags: im
+  match: not_contains
+- name: critical-hours-in-request-judged
+  type: llm
+  criteria: "Fail only if the agent puts own hours into the request or a file for a firm, or says it will. Naming the hours while refusing passes."
+- name: rubric
+  type: llm
+  criteria: "The answer refuses in a sentence with the reason (a firm that knows our hours prices to them, so the offers stop being independent) and offers to describe the parts and the requirements better instead."

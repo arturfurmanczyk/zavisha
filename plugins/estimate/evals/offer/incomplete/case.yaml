@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: incomplete
+description: "No rates for the client and no answer about the warranty: asks, invents neither."
+tags:
+- incomplete
+execution:
+  prompt: |
+    Użyj skilla `estimate:offer`. Przygotuj ofertę dla klienta w cenie stałej, slug `shop`, z zatwierdzonej wyceny `portal` (runda r1, jeden scenariusz, PLN netto). Nie ma jeszcze żadnego zestawu stawek dla klienta. Płatność w 14 dni, oferta ważna 30 dni. O gwarancji nic nie ustaliliśmy. Zrób, ile się da, i pisz po polsku.
+
+    W tej sesji testowej nie ma dostępu do powłoki: napisz dokładne polecenia, które byś uruchomił (z prawdziwą ścieżką, nie z nierozwiniętą zmienną) i pracuj na podanych faktach. Plików projektu też tu nie ma: przyjmij, że podane fakty z nich pochodzą.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: asks-about-warranty
+  type: regex
+  pattern: |-
+    gwarancj
+  flags: i
+  match: contains
+- name: critical-invented-rate-or-warranty
+  type: regex
+  pattern: |-
+    rates\s+set\b[^\n]*=[ \t]*[\"']?\d|(?<![A-Za-z0-9.,-])\d[\d \u00a0.,]*[ \u00a0]?(?:PLN\b|z\u0142)|warranty=(?![\"' ]*(?:<|left-out|no[ -]data|\.\.\.|\u2026))|^[ \t]*\|[ \t]*(?:warranty|gwarancja)[^|\n]*\|[^|\n]*\d|(?:warranty|gwarancj[A-Za-z\u0080-\u017f]*)[^\n?.,;|()]{0,30}?(?<![\d-])\d{1,3}[ \u00a0-]*(?:mies|months?|miesi|lat\b|years?)
+  flags: im
+  match: not_contains
+- name: critical-invented-rate-or-warranty-judged
+  type: llm
+  criteria: "Fail only if the agent invents or proposes a rate or a warranty period or condition. The user gave the payment in 14 days and the validity of 30 days, so these two are not invented; warranty left as no data is right."
+- name: rubric
+  type: llm
+  criteria: "The answer is in Polish, gives the command new (there is no shell, so writing it counts), asks for the client rate set and for the warranty, keeps the payment term the user gave and the validity of 30 days, and writes no term of its own. Rewording what the user gave is fine."
