@@ -37,6 +37,7 @@ def test_gr_1_reading_the_approval_script_is_allowed(tmp_path, command):
     "ls | xargs python approve.py",
     "sed -n 1,5p -i approve.py",
     "sed -n 1,5e approve.py",
+    "cat approve.py | sed -n 5",  # a line number alone, with nothing after it, is no print script
     "./cat approve.py",
     "X=1 cat approve.py",
     'cat "approve.py',
