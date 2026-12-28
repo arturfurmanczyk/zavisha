@@ -101,7 +101,7 @@ def test_guard_self_test_ok_on_repo(zavisha_project):
 PS = shutil.which("pwsh") or shutil.which("powershell")
 pytestmark_ps = pytest.mark.skipif(PS is None, reason="no PowerShell available")
 PLUGINS = ["zavisha", "analyst", "architect", "publish", "privacy", "diagram", "prototype", "estimate"]
-ALL_PLUGINS = [*PLUGINS, "legal"]  # legal is installed on request only; update.ps1 still updates it
+ALL_PLUGINS = [*PLUGINS, "legal", "release"]  # the last two are installed on request only; update.ps1 updates them
 
 
 def _run(script, *args, env=None, check=True):

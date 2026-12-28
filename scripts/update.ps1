@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $Marketplace = 'zavisha'
-$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy', 'diagram', 'prototype', 'estimate', 'legal')
+$Plugins = @('zavisha', 'analyst', 'architect', 'publish', 'privacy', 'diagram', 'prototype', 'estimate', 'legal', 'release')
 
 function Quote-Arg([string]$Value) {
     if ($Value -match '\s') { return '"' + $Value + '"' }
@@ -63,7 +63,7 @@ try {
     Invoke-Claude @('plugin', 'marketplace', 'update', $Marketplace)
     foreach ($p in $Plugins) {
         if ($null -ne $installedIds -and $installedIds -notcontains "$p@$Marketplace") {
-            $how = if ($p -eq 'legal') { "optional: claude plugin install legal@$Marketplace" } else { 'run install.ps1' }
+            $how = if ($p -in @('legal', 'release')) { "optional: claude plugin install $p@$Marketplace" } else { 'run install.ps1' }
             Write-Host "NOTE $p@$Marketplace is not installed; skipping ($how)"
         } else {
             Invoke-Claude @('plugin', 'update', "$p@$Marketplace")

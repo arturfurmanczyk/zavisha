@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.30.0]
+
+New optional plugin `release` 0.1.0: one release from finished code to production. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.0, `diagram` to 0.9.20, `prototype` to 0.4.12, `estimate` to 0.3.6 and `legal` to 0.1.10, because they vendor the changed core. The four new skills met the bar in series v1300-release (`setup`) and v1300-release-r2-regrade (`accept`, `prepare`, `ship`), after two skill texts and several grading conditions were corrected; they are not attested. The plugin has not been tried on a real release.
+
+### Added
+
+- `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship`: a profile of how the project is deployed, a release plan for exactly one commit with full tests, a secret scan and a dependency scan, acceptance by a person, deployment steps given one by one, a health check and the way back. The plugin never runs a production command.
+- The artifact type `release-plan` (`REL-NNN`). Its approval runs the checks of the release whatever the gate report says, names every result and decision with its person, and stores a digest; a plan, profile or code changed afterwards does not start.
+
+### Changed
+
+- `approve.py` also installs `tzdata` on Windows, for the service window of a release.
+
 ## [1.29.2]
 
 Fewer false blocks of the guard, second part. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.29.2, `diagram` to 0.9.19, `prototype` to 0.4.11, `estimate` to 0.3.5 and `legal` to 0.1.9, because they vendor the changed core. No skill text changed and no skill was evaluated again.

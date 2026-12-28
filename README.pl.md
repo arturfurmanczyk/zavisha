@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.29.2 (przepracowane godziny i raport do faktury)
+## Status: 1.30.0 (wydanie na produkcję)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+Wersja 1.30.0 dodaje opcjonalną wtyczkę `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` i `/release:ship` prowadzą jedno wydanie od gotowego kodu do produkcji, a każde polecenie na produkcji wykonuje człowiek. Jej skille spełniły próg ewaluacji, ale nie są jeszcze poświadczone.
 
 W wersji 1.29.2 zniknęły kolejne niepotrzebne blokady: proste `$( )` w napisie i zmienne PowerShella, które nie są uruchamiane, nie zatrzymują już niegroźnego polecenia.
 
@@ -56,7 +58,7 @@ Potrzebujesz Claude Code, gita, Pythona 3.11+ jako `python` w PATH (na nim dzia�
    foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate') { claude plugin install "$p@zavisha" --scope local }
    ```
    Diagramy są opcjonalne: dodaj `claude plugin install diagram@zavisha --scope local` (potem `/diagram:setup` włącza obrazy PNG i SVG). Skrypt instalacyjny opisany niżej instaluje `diagram` razem z pozostałymi wtyczkami.
-   Wtyczka `legal` (pytania dla prawnika) nie należy do szybkiej instalacji; dodaj ją, gdy jest potrzebna: `claude plugin install legal@zavisha --scope local`.
+   Wtyczka `legal` (pytania dla prawnika) nie należy do szybkiej instalacji; dodaj ją, gdy jest potrzebna: `claude plugin install legal@zavisha --scope local`. Tak samo `release` (jedno wydanie na produkcję): `claude plugin install release@zavisha --scope local`.
    Bez `--scope local` wtyczki instalują się dla wszystkich Twoich projektów; i tak działają tylko w projektach zainicjowanych przez `/zavisha:init`. Plugin `prototype` warto instalować dla projektu (`--scope local` albo `--scope project`), żeby jego polecenia pojawiały się tylko tam, gdzie pokazujesz klientom prototypy.
 2. **Otwórz nową sesję** w tym samym folderze, żeby Claude Code wczytał wtyczki (jeśli po wpisaniu `/` nie widać `/zavisha:…`, uruchom aplikację ponownie).
 3. **Uruchom `/zavisha:doctor`**, żeby zobaczyć, czego brakuje, a potem **`/zavisha:init`**, żeby przygotować projekt. We wspólnym repozytorium `/zavisha:init` pyta, czy cały zespół ma dostać Zavishę; po „tak” Claude Code zaproponuje wtyczki każdemu, kto otworzy repozytorium, więc pozostali pomijają krok 1.
@@ -73,7 +75,7 @@ pwsh -File scripts/install.ps1
 
 Jeśli polityka wykonywania PowerShella blokuje skrypt, uruchom go tak jak wyżej (`pwsh -File`) albo użyj `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-Skrypt instaluje osiem wtyczek, także `diagram`, `prototype` i `estimate`, ale nie `legal` (dodasz ją poleceniem `claude plugin install legal@zavisha`); uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
+Skrypt instaluje osiem wtyczek, także `diagram`, `prototype` i `estimate`, ale nie `legal` ani `release` (dodasz je poleceniami `claude plugin install legal@zavisha` i `claude plugin install release@zavisha`); uruchom `/diagram:setup` (albo `/zavisha:init`, który go proponuje), żeby wybrać ustawienie obrazów, a do tego czasu `/zavisha:doctor` pokazuje wiersz `doctor.diagram.pictures` jako `unverified`. `scripts/update.ps1` aktualizuje tylko zainstalowane wtyczki i pomija `diagram`, gdy go nie ma.
 
 ### Zakresy instalacji
 
@@ -130,6 +132,10 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Sprawdzić, co może być problemem prawnym, i ułożyć pytania do prawnika | `/legal:review` |
 | Przygotować pakiet dla prawnika (Word) i odnotować wysłanie | `/legal:brief` |
 | Zapisać odpowiedź prawnika, pisemną lub ustną | `/legal:answer` |
+| Opisać raz, jak projekt się wdraża | `/release:setup` |
+| Uruchomić testy całości i skany oraz zapisać plan wydania | `/release:prepare` |
+| Podać wynik każdego kryterium odbioru wydania | `/release:accept` |
+| Wdrożyć zatwierdzone wydanie krok po kroku albo je wycofać | `/release:ship` |
 | Zobaczyć sygnały konsekwencji i niesprawdzone obszary oraz zapisać swoje decyzje | `/zavisha:flags` |
 | Zobaczyć, czy każdy scenariusz ma zadanie i test | `/zavisha:trace` |
 | Zatwierdzić szkic (zatwierdzasz kliknięciem) | `/zavisha:approve` |
@@ -262,6 +268,32 @@ Czego Zavisha nie wykrywa i nie robi:
 - Zmianę aktu widzi dopiero wtedy, gdy `/legal:review` albo `/legal:brief` sprawdzi go ponownie.
 - Imion i nazwisk nie wykrywa niezawodnie, a zastąpione słowo może zostać w odmianie, której nie ma na liście. Przed wysłaniem przeczytaj cały plik Word.
 - Strażnik kliknięć i kontrole czytają tekst; nie powstrzymają kogoś przed ręcznym skopiowaniem treści.
+
+## Wydanie na produkcję
+
+Opcjonalna wtyczka `release` prowadzi jedno wydanie, jeden commit, od gotowego kodu do produkcji: co sprawdzono, kto to odebrał, jakie kroki wykonać i jak się wycofać. Potrzebuje `zavisha` (przygotowanie projektu przez `/zavisha:init`, sygnały i zatwierdzanie), gita, uv, a do skanów programów gitleaks i osv-scanner albo Dockera z ich przypiętymi obrazami. Instalacja: `claude plugin install release@zavisha --scope local`.
+
+1. `/release:setup` opisuje raz, jak projekt się wdraża, w pliku `.zavisha/release.yml`, na podstawie dokumentów projektu i Twoich odpowiedzi: testy całości, kroki wdrożenia, kroki wycofania, adresy kontrolne, migracje, kopia i okno serwisowe.
+2. `/release:prepare` zbiera zmiany od ostatniego wydania, uruchamia testy całości, skan sekretów i skan zależności i zapisuje plan `knowledge/releases/REL-NNN.md`.
+3. `/release:accept` prowadzi przez kryteria odbioru na aplikacji działającej lokalnie albo na środowisku testowym, po jednym. Potem zatwierdzasz plan przez `/zavisha:approve`.
+4. `/release:ship` podaje kroki zatwierdzonego planu po jednym, zapisuje, jak poszły, odczytuje adresy kontrolne, przy błędzie pokazuje kroki wycofania i zamyka wydanie.
+
+Wtyczka uruchamia testy i skany, zapisuje plan i dziennik oraz sprawdza, czy commit i opis wdrożenia są tymi zatwierdzonymi. Ty podajesz każdy wynik odbioru i każdą decyzję o znalezisku, zatwierdzasz kliknięciem, wykonujesz każde polecenie na produkcji i decydujesz, czy się wycofać.
+
+Co wychodzi na zewnątrz: nazwy i wersje bibliotek do publicznej bazy OSV, tylko gdy skan zależności jest włączony (`scan.dependencies: auto`). Skan sekretów niczego nie wysyła. Kontrola po wdrożeniu wysyła zapytania GET pod adresy zapisane w opisie wdrożenia. Polecenia testów są Twoje i robią to, co w nich zapisano.
+
+Znane ograniczenia:
+
+- Wtyczki nie wypróbowano jeszcze na prawdziwym wydaniu.
+- Cztery skille spełniły próg ewaluacji, na opisanych sytuacjach i bez dostępu do powłoki. Nie są jeszcze poświadczone.
+- Każde polecenie na produkcji wykonuje człowiek. Wtyczka niczego nie wdraża.
+- Testy, skany, zatwierdzenie i wdrożenie trzeba zrobić w tym samym folderze projektu, bo pełne wyniki zostają w nim, poza gitem.
+- Bez gitleaks, osv-scanner albo ich obrazów Dockera skan jest pokazany jako niesprawdzony i każde wydanie wymaga Twojej decyzji w tej sprawie. Wtyczka niczego nie instaluje ani nie pobiera.
+- Opis wdrożenia odrzuca niektóre programy w poleceniach testów (między innymi `git`, `ssh` i `curl`), ale nie widzi, co uruchamia sam skrypt testów.
+- Wymagania i ich testy są wypisywane tylko w projekcie z OpenSpec albo Spec Kit i tylko te, które wymieniają pliki zmienione w wydaniu.
+- Krok można zapisać jako pominięty z uwagą. Wraca tylko pominięta kopia: przed migracją i przed krokiem, którego nie da się cofnąć.
+- Commit jest porównywany z wdrażaną gałęzią w stanie, w jakim ten komputer ostatnio ją pobrał. Gdy gałąź ma już nowszy kod, skrypt ostrzega, ale nie widzi, czy Twój krok wdraża ten commit, czy całą gałąź.
+- Projekt musi być głównym folderem swojego repozytorium git.
 
 ## Praca lokalna (working locally)
 

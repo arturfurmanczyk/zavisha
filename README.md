@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.29.2 (worked hours and the report for an invoice)
+## Status: 1.30.0 (release to production)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.30.0 adds the optional plugin `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship` lead one release from finished code to production, and a person runs every production command. Its skills met the bar in evaluation and are not attested yet.
 
 Version 1.29.2 removes more false blocks of the guard: a simple `$( )` inside a string and PowerShell variables that are not invoked no longer stop a harmless command.
 
@@ -56,7 +58,7 @@ You need Claude Code, git, Python 3.11+ as `python` on PATH (the hooks run on it
    foreach ($p in 'zavisha','analyst','architect','privacy','publish','prototype','estimate') { claude plugin install "$p@zavisha" --scope local }
    ```
    Diagrams are optional: add `claude plugin install diagram@zavisha --scope local` (then `/diagram:setup` turns on PNG and SVG pictures). The install script below installs `diagram` with the other plugins.
-   The `legal` plugin (questions for a lawyer) is not part of the quick install; add it when you need it: `claude plugin install legal@zavisha --scope local`.
+   The `legal` plugin (questions for a lawyer) is not part of the quick install; add it when you need it: `claude plugin install legal@zavisha --scope local`. The same goes for `release` (one release to production): `claude plugin install release@zavisha --scope local`.
    Without `--scope local` the plugins are installed for all your projects; they still act only in projects initialised with `/zavisha:init`. The `prototype` plugin is meant to be installed per project (`--scope local` or `--scope project`) so that its commands appear only where you show prototypes to clients.
 2. **Start a new session** in the same folder, so Claude Code loads the plugins (if `/zavisha:…` does not show up after typing `/`, restart the app).
 3. **Run `/zavisha:doctor`** to see what is missing, then **`/zavisha:init`** to set up the project. In a shared repository `/zavisha:init` asks whether the whole team should get Zavisha; on yes, Claude Code offers the plugins to everyone who opens the repository, so they skip step 1.
@@ -73,11 +75,11 @@ pwsh -File scripts/install.ps1
 
 If PowerShell's execution policy blocks the script, run it this way (as above with `pwsh -File`) or use `powershell -ExecutionPolicy Bypass -File scripts/install.ps1`.
 
-The script installs eight plugins, `diagram`, `prototype` and `estimate` included, but not `legal` (add it with `claude plugin install legal@zavisha`); run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
+The script installs eight plugins, `diagram`, `prototype` and `estimate` included, but not `legal` and `release` (add them with `claude plugin install legal@zavisha` and `claude plugin install release@zavisha`); run `/diagram:setup` (or `/zavisha:init`, which offers it) to choose pictures, until then `/zavisha:doctor` shows `doctor.diagram.pictures` as `unverified`. `scripts/update.ps1` updates only the plugins already installed and skips `diagram` when it is absent.
 
 ### Install scopes
 
-The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`, `estimate`, `legal`) can be installed in one of three scopes; run the command in the project directory:
+The marketplace is added once, at user level. Each plugin (`zavisha`, `analyst`, `architect`, `publish`, `privacy`, `diagram`, `prototype`, `estimate`, `legal`, `release`) can be installed in one of three scopes; run the command in the project directory:
 
 | Scope | Command | Who gets it |
 | --- | --- | --- |
@@ -129,6 +131,10 @@ The workshop never sets `status: approved` itself. A guard hook blocks agent edi
 | Find what may be a legal problem and turn it into questions for a lawyer | `/legal:review` |
 | Write the brief for a lawyer (Word) and record that you sent it | `/legal:brief` |
 | Record the lawyer's answer, written or oral | `/legal:answer` |
+| Describe once how the project is deployed | `/release:setup` |
+| Run the full tests and the scans and write the release plan | `/release:prepare` |
+| Give the result of each acceptance criterion of a release | `/release:accept` |
+| Deploy an approved release step by step, or go back | `/release:ship` |
 | Check an artifact before approval | `/zavisha:gate` |
 | See the consequence flags and the unchecked areas, and record your decisions | `/zavisha:flags` |
 | See whether every scenario has a task and a test | `/zavisha:trace` |
@@ -266,6 +272,32 @@ What Zavisha does not detect or do:
 - The export may refuse because a hidden name stands in the title or quoted words of an act (then only "keep" helps), a name of two characters inside another word is not found, and a short ordinary word as a name ("Play") gives many false alarms.
 - It does not anonymise. The export changes no words: it refuses while a name you listed stands in the brief and shows words that look like one, but it can miss split, respelled or inflected forms, and names of people are not detected reliably. Read the whole Word file before you send it; it is a help, not a guarantee.
 - The click guard and the checks read text; they do not stop someone from copying the content by hand.
+
+## Release to production
+
+The optional `release` plugin leads one release, one commit, from finished code to production: what was checked, who accepted it, which steps to take and how to go back. It needs `zavisha` (project setup with `/zavisha:init`, flags and approval), git, uv, and for the scans gitleaks and osv-scanner or Docker with their pinned images. It is installed on request: `claude plugin install release@zavisha --scope local`.
+
+1. `/release:setup` describes once how the project is deployed, in `.zavisha/release.yml`, from the project's own documents and your answers: full tests, deployment steps, rollback steps, health addresses, migrations, backup and service window.
+2. `/release:prepare` collects the changes since the last release, runs the full tests, the secret scan and the dependency scan, and writes the plan `knowledge/releases/REL-NNN.md`.
+3. `/release:accept` goes through the acceptance criteria on the application running locally or on a test environment, one at a time. Then you approve the plan with `/zavisha:approve`.
+4. `/release:ship` gives the steps of the approved plan one by one, records how each went, reads the health addresses, shows the rollback steps when something fails and closes the release.
+
+The plugin runs the test commands and the scans, writes the plan and the log, and checks that the commit and the profile are the approved ones. You give every acceptance result and every decision on a finding, approve with a click, run every production command and decide whether to go back.
+
+What goes out: names and versions of libraries to the public OSV database, only when the dependency scan is on (`scan.dependencies: auto`). The secret scan sends nothing. The health check sends GET requests to the addresses written in the profile. The test commands are your own and do what they are written to do.
+
+Known limits:
+
+- It has not been tried on a real release yet.
+- The four skills met the bar in evaluation, on described situations and without a shell. They are not attested yet.
+- A person runs every production command. The plugin does not deploy.
+- Tests, scans, approval and deployment must be done in the same project folder, because the full results stay there, outside git.
+- Without gitleaks, osv-scanner or their Docker images a scan is shown as not checked, and each release needs your decision about it. The plugin installs and pulls nothing.
+- The profile refuses some programs as test commands (`git`, `ssh`, `curl` and others), but does not see what a test script starts.
+- Requirements and their tests are listed only in a project with OpenSpec or Spec Kit, and only those that the changed files of the release name.
+- A step can be recorded as skipped with a note. Only a skipped backup comes back, before a migration or a step that cannot be undone.
+- The commit is compared with the deployed branch as this computer last fetched it. When the branch already holds newer code, the script warns; it cannot see whether your step deploys the commit or the whole branch.
+- The project has to be the top folder of its git repository.
 
 ## Working locally
 
