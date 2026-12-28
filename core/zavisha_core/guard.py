@@ -63,7 +63,9 @@ REASON_RELEASE = (
 REASON_PROTECTED = (
     "Blocked: the session records (.jsonl transcripts and session folders under the Claude projects "
     "folder) and .zavisha/state/ hold the user's approval clicks; agents cannot write, change or name "
-    "them. Other files there, such as memory/, are not affected."
+    "them. Other files there, such as memory/, are not affected. To read the output of a background task "
+    "(tasks/<id>.output) or a saved tool result (tool-results/<id>.txt), use the Read tool, or a command made only "
+    "of plain reads (cat, head, tail, grep, sed -n) with no variable, loop, redirect or other program."
 )
 REASON_REGISTER = (
     "Blocked: knowledge/analysis/flags.md is the consequence flag register, and only the plugin's scripts/flags.py "
@@ -217,11 +219,17 @@ def _folder_spellings(folder: Path) -> list[str]:
 
 def _names_protected(command: str, hook_input: dict) -> bool:
     """Text check on a shell command: .zavisha/state, the current session id, or a .jsonl path after
-    a transcripts folder. Listing a projects folder or reading its memory/ files stays allowed."""
+    a transcripts folder. Listing a projects folder or reading its memory/ files stays allowed, and so does a
+    command made only of plain reads that names the session just in the path of a task output or a tool result."""
     text = command.lower().replace("\\", "/")
     if ".zavisha/state" in text:
         return True
     sid = _session_id(hook_input)
+    if sid and sid in text:
+        # A task output can be a link to a transcript, so nothing that could write there may run in the same command.
+        rest = re.sub(re.escape(sid) + _OUTPUT_FILE, "", text)
+        if sid not in rest and _only_reads(command, git=True):
+            text = rest
     if sid and sid in text:
         return True
     needles = {".claude/projects", "claude_config_dir"}
@@ -448,6 +456,9 @@ def _writes_register(command: str, cwd: object = None) -> bool:
 
 
 _HARMLESS_REDIRECT_RE = re.compile(r"2>/dev/null|2>&1")
+# Below a session's folder: tasks/<id>.output (a background task) or tool-results/<id>.txt, and nothing after it.
+_OUTPUT_FILE = r"/(?:tasks/[a-z0-9_-]+\.output|tool-results/[a-z0-9_-]+\.txt)(?=$|[\s\"';|&])"
+_GIT_READS = frozenset({"status", "log", "diff", "show", "rev-parse"})
 _READ_COMMANDS = frozenset({"cd", "grep", "rg", "cat", "head", "tail", "cut", "ls", "wc", "echo", "sed", "get-content",
                             "select-string"})
 _SED_PRINT_RE = re.compile(r"\d+(?:,\d+)?p")
@@ -468,10 +479,20 @@ def _sed_only_prints(args: list[str]) -> bool:
     return bool(rest) and _SED_PRINT_RE.fullmatch(rest[0]) is not None and not any(w.startswith("-") for w in rest[1:])
 
 
-def _only_reads(command: str) -> bool:
+def _git_only_reads(args: list[str]) -> bool:
+    """The words after `git` are a reading subcommand, optionally after one `-C <folder>`; `--output` (also cut
+    short) writes a file and any other option before the subcommand can run a program."""
+    if args[:1] == ["-C"]:
+        args = args[2:]
+    return bool(args) and args[0] in _GIT_READS and not any(
+        w.startswith("--o") and w != "--oneline" for w in args[1:])
+
+
+def _only_reads(command: str, git: bool = False) -> bool:
     """Every part of the shell command is a plain read (grep, cat, head, ...) that writes no file and runs no other
     program, so a script name in it is only text. Anything that cannot be told is False, and so is text that Bash and
-    PowerShell would cut into different commands: the split below follows the Bash rules for both tools."""
+    PowerShell would cut into different commands: the split below follows the Bash rules for both tools.
+    `git`: `git status`, `log`, `diff`, `show` and `rev-parse` count as reads too."""
     remaining = _HARMLESS_REDIRECT_RE.sub("", command)
     if any(x in remaining for x in (">", "<", "`", "$(", *_POWERSHELL_ONLY)):
         return False
@@ -484,6 +505,8 @@ def _only_reads(command: str) -> bool:
         return False
     for words, _before, _after in parts:
         name = words[0].lower()
+        if git and name == "git" and _git_only_reads(words[1:]):
+            continue
         if name not in _READ_COMMANDS:
             return False
         if name == "rg" and any(w.startswith("--pre") for w in words):
