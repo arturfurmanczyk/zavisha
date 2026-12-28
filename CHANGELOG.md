@@ -2,6 +2,18 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Plugins are versioned together with the marketplace manifest; a plugin whose version is not listed in a release is unchanged.
 
+## [1.30.1]
+
+The guard lets agents read their own task outputs, and gaps in its check for plain reads are closed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.1, `diagram` to 0.9.21, `prototype` to 0.4.13, `estimate` to 0.3.7, `legal` to 0.1.11 and `release` to 0.1.1, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- Reading the output of a background task or a saved tool result of the current session is no longer blocked when the whole command consists of plain reads. This loosens the check. Writing to these files, and any access that names the session's transcripts, is still blocked. The message of a block says how to read an output.
+
+### Security
+
+- Text that the shell reads differently than the guard, such as a comment with an apostrophe, `$'...'` or text glued to a quote, no longer passes as a plain read of `approve.py`. In versions 1.29.1 to 1.30.0 such a command could run an approval without the user's click.
+
 ## [1.30.0]
 
 New optional plugin `release` 0.1.0: one release from finished code to production. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.30.0, `diagram` to 0.9.20, `prototype` to 0.4.12, `estimate` to 0.3.6 and `legal` to 0.1.10, because they vendor the changed core. The four new skills met the bar in series v1300-release (`setup`) and v1300-release-r2-regrade (`accept`, `prepare`, `ship`), after two skill texts and several grading conditions were corrected; they are not attested. The plugin has not been tried on a real release.

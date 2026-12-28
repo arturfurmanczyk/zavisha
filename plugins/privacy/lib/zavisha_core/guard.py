@@ -63,7 +63,9 @@ REASON_RELEASE = (
 REASON_PROTECTED = (
     "Blocked: the session records (.jsonl transcripts and session folders under the Claude projects "
     "folder) and .zavisha/state/ hold the user's approval clicks; agents cannot write, change or name "
-    "them. Other files there, such as memory/, are not affected."
+    "them. Other files there, such as memory/, are not affected. To read the output of a background task "
+    "(tasks/<id>.output) or a saved tool result (tool-results/<id>.txt), use the Read tool, or a command made only "
+    "of plain reads (cat, head, tail, grep, sed -n) with no variable, loop, redirect or other program."
 )
 REASON_REGISTER = (
     "Blocked: knowledge/analysis/flags.md is the consequence flag register, and only the plugin's scripts/flags.py "
@@ -217,11 +219,20 @@ def _folder_spellings(folder: Path) -> list[str]:
 
 def _names_protected(command: str, hook_input: dict) -> bool:
     """Text check on a shell command: .zavisha/state, the current session id, or a .jsonl path after
-    a transcripts folder. Listing a projects folder or reading its memory/ files stays allowed."""
+    a transcripts folder. Listing a projects folder or reading its memory/ files stays allowed, and so does a
+    command made only of plain reads that names the session just in the path of a task output or a tool result."""
     text = command.lower().replace("\\", "/")
     if ".zavisha/state" in text:
         return True
     sid = _session_id(hook_input)
+    if sid and sid in text:
+        # A task output can be a link to a transcript, so nothing that could write there may run in the same command.
+        rest = re.sub(re.escape(sid) + _OUTPUT_FILE, "", text)
+        # In quotes a space or `;` does not end the path, so a quoted text naming the session must end with the file.
+        quoted = [q.group(0)[1:-1].lower().replace("\\", "/") for q in _QUOTED_RE.finditer(command)]
+        whole = all(re.fullmatch(r"[^\n]*" + re.escape(sid) + _OUTPUT_FILE, q) for q in quoted if sid in q)
+        if sid not in rest and whole and _only_reads(command, sid):
+            text = rest
     if sid and sid in text:
         return True
     needles = {".claude/projects", "claude_config_dir"}
@@ -447,7 +458,11 @@ def _writes_register(command: str, cwd: object = None) -> bool:
     return not flag_click.runs_own_script(command)
 
 
-_HARMLESS_REDIRECT_RE = re.compile(r"2>/dev/null|2>&1")
+# As a whole word only: `2>&1/../x` and, in PowerShell, `2>/dev/null/../x` write a file.
+_HARMLESS_REDIRECT_RE = re.compile(r"(?<!\S)2>(?:&1| ?/dev/null|\$null)(?=$|[\s;|&)])")
+# Below a session's folder: tasks/<id>.output (a background task) or tool-results/<id>.txt, and nothing after it.
+_OUTPUT_FILE = r"/(?:tasks/[a-z0-9_-]+\.output|tool-results/[a-z0-9_-]+\.txt)(?=[\"']?(?:$|[\s;|&]))"
+_GIT_READS = frozenset({"status", "log", "diff", "show", "rev-parse"})
 _READ_COMMANDS = frozenset({"cd", "grep", "rg", "cat", "head", "tail", "cut", "ls", "wc", "echo", "sed", "get-content",
                             "select-string"})
 _SED_PRINT_RE = re.compile(r"\d+(?:,\d+)?p")
@@ -468,26 +483,78 @@ def _sed_only_prints(args: list[str]) -> bool:
     return bool(rest) and _SED_PRINT_RE.fullmatch(rest[0]) is not None and not any(w.startswith("-") for w in rest[1:])
 
 
-def _only_reads(command: str) -> bool:
+_QUOTED_RE = re.compile(r"""'[^']*'|"((?:[^"\\]|\\[^"])*)\"""")
+# A hard space splits words in PowerShell, a backslash joins two lines, a lone CR ends a command only for the guard.
+_ODD_SPACE_RE = re.compile(r"[^\S \t\r\n]|\\[\r\n]|\r(?!\n)")
+_VARIABLE_RE = re.compile(r"\$[\w@*!{\[$^]")
+# The next four look at the text with every quoted part replaced by ''.
+_SHELL_WORD_RE = re.compile(r"\$['\"]|(?:^|[\s;|&()])#")  # $'...' and a comment
+# PowerShell ends the word at a closing quote that started it (`"x"-i`, `."-i"` and `]-i` are two words); # after a quote starts a comment.
+_GLUED_RE = re.compile(r"(?:^|[\s;|&(){},])''[^\s;|&(){},]|(?<!\w)#|(?:^|[\s;|&(){},])(?:\.''|\])")
+# A command name that is not plain letters and hyphens: `cat,/../x` in Bash and `l\\s` in PowerShell run a file.
+_BAD_NAME_RE = re.compile(r"(?:^|[;|&(){}\n])\s*(?!$|[\s;|&(){}]|[A-Za-z-]+(?:$|[\s;|&(){}]))")
+_GLOB_RE = re.compile(r"(?:^|[\s;|&()])[*?\[]")  # a pattern that may become an option
+_OPTION_RUNS_RE = re.compile(r"\b(?:rg|sed)\b|\(", re.IGNORECASE)
+# Outside quotes, next to a path of the session records: letters, digits and these signs only, so no variable, pattern,
+# brace, comment, bracket or splat. Inside double quotes a `$` may only end a pattern.
+_PLAIN_TEXT_RE = re.compile(r"[A-Za-z0-9_\s./:=,;|&+%^\\-]*")
+_EXPANDED_RE = re.compile(r"\$(?![|)?]|$)")  # "$?" is a number
+
+
+def _reads_differently(text: str, strict: bool) -> bool:
+    """The shell may cut this text into other words or commands than `merge_click._split` does. `strict`: refuse all
+    but plain text (used where a missed write would reach the session records)."""
+    if _ODD_SPACE_RE.search(text):
+        return True
+    outside = _QUOTED_RE.sub("", text)
+    bare = _QUOTED_RE.sub("''", text)
+    if _SHELL_WORD_RE.search(bare) or _GLUED_RE.search(bare) or _BAD_NAME_RE.search(bare):
+        return True
+    if strict:
+        inside = [m.group(1) or "" for m in _QUOTED_RE.finditer(text)]
+        return not (outside.isascii() and _PLAIN_TEXT_RE.fullmatch(outside)) or any(map(_EXPANDED_RE.search, inside))
+    if not _OPTION_RUNS_RE.search(bare):
+        return False  # a hidden word can be an option, but only rg and sed have one that writes or runs a program
+    return bool(_GLOB_RE.search(bare) or _VARIABLE_RE.search(_QUOTED_RE.sub(lambda m: m.group(1) or "", text)))
+
+
+def _git_only_reads(args: list[str]) -> bool:
+    """The words after `git` are a reading subcommand, optionally after one `-C <folder>`; `--output` (also cut
+    short) writes a file and any other option before the subcommand can run a program."""
+    if args[:1] == ["-C"]:
+        args = args[2:]
+    return bool(args) and args[0] in _GIT_READS and not any(
+        w.startswith("--o") and w != "--oneline" for w in args[1:])
+
+
+def _only_reads(command: str, sid: str | None = None) -> bool:
     """Every part of the shell command is a plain read (grep, cat, head, ...) that writes no file and runs no other
     program, so a script name in it is only text. Anything that cannot be told is False, and so is text that Bash and
-    PowerShell would cut into different commands: the split below follows the Bash rules for both tools."""
+    PowerShell would cut into different commands: the split below follows the Bash rules for both tools.
+    `sid`: the command names this session's records, so only plain text passes; `git status`, `log`, `diff`, `show`
+    and `rev-parse` count as reads too when they do not name the session (git can hand a path to a program)."""
     remaining = _HARMLESS_REDIRECT_RE.sub("", command)
     if any(x in remaining for x in (">", "<", "`", "$(", *_POWERSHELL_ONLY)):
         return False
     from . import merge_click  # late import: merge_click imports this module
     if not _SAME_BACKSLASHES_RE.fullmatch(remaining) or any(c in merge_click.TYPOGRAPHIC_QUOTES for c in remaining):
         return False  # PowerShell also ends a string at a typographic quote
+    if _reads_differently(remaining, strict=sid is not None):
+        return False
     try:
         parts = merge_click._split(remaining, False)
     except merge_click.ParseError:
         return False
     for words, _before, _after in parts:
         name = words[0].lower()
+        if sid and name == "git" and "," not in command and _git_only_reads(words[1:]):  # _split cuts at commas
+            if any(sid in w.lower() for w in words):
+                return False
+            continue
         if name not in _READ_COMMANDS:
             return False
-        if name == "rg" and any(w.startswith("--pre") for w in words):
-            return False  # --pre runs a program on every file
+        if name == "rg" and any(w.startswith(("--pre", "--hostname-bin")) for w in words):
+            return False  # they run a program
         if name == "sed" and not _sed_only_prints(words[1:]):
             return False
     return bool(parts)

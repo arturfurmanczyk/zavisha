@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.30.0 (release to production)
+## Status: 1.30.1 (release to production)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.30.1 lets agents read the outputs of their own background tasks and closes gaps in the guard's check for plain reads, through which a specially written command could run an approval without your click.
 
 Version 1.30.0 adds the optional plugin `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` and `/release:ship` lead one release from finished code to production, and a person runs every production command. Its skills met the bar in evaluation and are not attested yet.
 

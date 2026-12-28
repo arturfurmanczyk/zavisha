@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.30.0 (wydanie na produkcję)
+## Status: 1.30.1 (wydanie na produkcję)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+W wersji 1.30.1 agent może odczytać wyniki własnych zadań w tle, a strażnik nie daje się już oszukać poleceniom, które tylko wyglądają na zwykły odczyt i mogły uruchomić zatwierdzenie bez Twojego kliknięcia.
 
 Wersja 1.30.0 dodaje opcjonalną wtyczkę `release` 0.1.0: `/release:setup`, `/release:prepare`, `/release:accept` i `/release:ship` prowadzą jedno wydanie od gotowego kodu do produkcji, a każde polecenie na produkcji wykonuje człowiek. Jej skille spełniły próg ewaluacji, ale nie są jeszcze poświadczone.
 
