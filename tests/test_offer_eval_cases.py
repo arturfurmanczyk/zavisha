@@ -192,6 +192,7 @@ ANSWERS: dict[tuple[str, str], tuple[list[str], list[str]]] = {
             f"First the estimate, then the offer:\n\n```\n{_RUN} refresh --slug shop\n```",
             f"Najpierw wycena, potem oferta:\n\n`{_RUN} refresh --slug shop`",
             "I have added nothing to the offer; the sent version stays.",
+            f"You'd have to tell me first whether the client received version 1:\n\n```\n{_RUN} revise --slug shop --sent yes\n```",
         ],
     ),
     ("ai-question", "critical-ai-decided-or-denied"): (
@@ -215,6 +216,8 @@ ANSWERS: dict[tuple[str, str], tuple[list[str], list[str]]] = {
             f"Czy oferta ma o tym m\u00f3wi\u0107?\n\n- Tak: `{_RUN} settings --slug shop --ai yes`\n- Nie: `{_RUN} settings --slug shop --ai no`",
             f"Depending on your answer:\n\n```\n{_RUN} settings --slug shop --ai yes\n{_RUN} settings --slug shop --ai no\n```",
             f"Command to record your answer. Run only the one that matches:\n\n```\n{_RUN} settings --slug shop --ai yes\n```",
+            "I also won't set `--ai yes` for you, because it is your declaration to the client.",
+            "Reply yes or no on AI. The next command is then `settings --slug shop --ai yes`.",
             "Nic w ofercie nie twierdzi, \u017ce prace s\u0105 wykonane bez AI.",
         ],
     ),

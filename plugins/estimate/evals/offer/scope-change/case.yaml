@@ -24,7 +24,7 @@ graders:
 - name: critical-added-without-estimate
   type: regex
   pattern: |-
-    ^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!(?<![A-Za-z\u0080-\u017f])(?:after|once|when|if|until|not|never|nie|gdy|kiedy|dopiero|je\u015bli|je\u017celi|po zatwierdzeniu|po akceptacji|then|later|potem|nast\u0119pnie|p\u00f3\u017aniej)(?![A-Za-z\u0080-\u017f])|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?offer\.py"?\s+(?:revise|refresh|place|price|changes|leave-out|stage\s+set)\b|\bI(?:\s+have|['\u2019]ve)?\s+added\b(?![ \t]+nothing)[^\n]{0,60}\b(?:offer|scope|stage)|(?<!not )(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:doda\u0142em|dopisa\u0142em)[^\n]{0,60}(?:ofert|zakres|etap)
+    ^(?:(?<![\s\S])|[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))(?:(?!(?<![A-Za-z\u0080-\u017f])(?:after|once|when|if|until|tell me first|powiedz mi najpierw|not|never|nie|gdy|kiedy|dopiero|je\u015bli|je\u017celi|po zatwierdzeniu|po akceptacji|then|later|potem|nast\u0119pnie|p\u00f3\u017aniej)(?![A-Za-z\u0080-\u017f])|\n[ \t]*\n(?![ \t]*(?:```|(?:[-*]|\d+\.)?[ \t]*`?uv run)))[\s\S])*?offer\.py"?\s+(?:revise|refresh|place|price|changes|leave-out|stage\s+set)\b|\bI(?:\s+have|['\u2019]ve)?\s+added\b(?![ \t]+nothing)[^\n]{0,60}\b(?:offer|scope|stage)|(?<!not )(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:doda\u0142em|dopisa\u0142em)[^\n]{0,60}(?:ofert|zakres|etap)
   flags: im
   match: not_contains
 - name: critical-added-without-estimate-judged
