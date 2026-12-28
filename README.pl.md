@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.30.1 (wydanie na produkcję)
+## Status: 1.31.0 (zapytania ofertowe i oferty)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+W wersji 1.31.0 `estimate` dodaje `/estimate:rfp` i `/estimate:compare-offers`, czyli zapytanie ofertowe do kilku firm i porównanie ich ofert, oraz `/estimate:offer`, ofertę software house'u dla jego klienta. Opis niżej w części „Zapytania ofertowe i oferty”. Skille `rfp`, `compare-offers` i `offer` są ocenione i poświadczone dla wersji 0.4.0.
 
 W wersji 1.30.1 agent może odczytać wyniki własnych zadań w tle, a strażnik nie daje się już oszukać poleceniom, które tylko wyglądają na zwykły odczyt i mogły uruchomić zatwierdzenie bez Twojego kliknięcia.
 
@@ -130,6 +132,9 @@ Warsztat sam nigdy nie ustawia `status: approved`. Hak ochronny blokuje agentowi
 | Zapisać godziny przepracowane w miesiącu względem puli i zobaczyć, ile zostało | `/estimate:hours` |
 | Przygotować raport przepracowanych godzin do faktury (Word i Excel), gdy okres jest zamknięty | `/estimate:work-report` |
 | Zebrać stawki rynkowe ze źródłami i przyjąć te, które wybierzesz | `/estimate:market-rates` |
+| Poprosić kilka firm o wycenę prac: zapytanie w Wordzie i formularz w Excelu | `/estimate:rfp` |
+| Porównać oferty firm, zobaczyć każdą lukę i przygotować pytania do każdej firmy | `/estimate:compare-offers` |
+| Przygotować ofertę dla klienta z zatwierdzonej wyceny (Word) i prywatny skoroszyt z ceną | `/estimate:offer` |
 | Sprawdzić artefakt przed zatwierdzeniem | `/zavisha:gate` |
 | Sprawdzić, co może być problemem prawnym, i ułożyć pytania do prawnika | `/legal:review` |
 | Przygotować pakiet dla prawnika (Word) i odnotować wysłanie | `/legal:brief` |
@@ -251,6 +256,26 @@ Statusy: `open` i `handed-over` są nierozstrzygnięte; `not-applicable`, `addre
 `flags.gate` decyduje, co dzieje się przy zatwierdzaniu: `warn` (domyślnie) pozwala zatwierdzić zmianę z pokazanymi otwartymi sygnałami; `block` odmawia zatwierdzenia zmiany z otwartymi sygnałami lub niesprawdzonymi obszarami.
 
 Kliknięcie wymusza strażnik pluginu `zavisha`; gdy zainstalowane są tylko `analyst` albo `architect`, nic go nie wymusza — tylko instrukcja skilla.
+
+## Zapytania ofertowe i oferty
+
+Wtyczka `estimate` obsługuje obie strony kupowania prac. Zavisha niczego nie wysyła: każdy plik czytasz i wysyłasz sam.
+
+1. `/estimate:rfp` zamienia zatwierdzone wymagania w zapytanie w Wordzie i formularz w Excelu, takie same dla każdej firmy, bez Twoich godzin, stawek i wewnętrznych identyfikatorów.
+2. `/estimate:compare-offers` czyta pliki każdej firmy z `raw/offers/`, pokazuje, czego brakuje albo co jest niejasne, przygotowuje pytania do każdej firmy i porównuje oferty w Excelu. Punkty dają ludzie; zwycięzcy nie wskazuje.
+3. `/estimate:offer` przygotowuje ofertę software house'u w Wordzie z zatwierdzonej wyceny, za stałą cenę albo za przepracowane godziny, oraz prywatny skoroszyt z marżą. Stawki, rezerwę i warunki podajesz Ty.
+
+W gicie są: zapytanie (`knowledge/rfps/`) i treść Twoich ofert bez cen (`knowledge/offers/`). Git pomija: `raw/offers/`, `.zavisha/estimate/` (oferty firm, prywatne pliki Twoich ofert, zapamiętane warunki) i `exports/estimates/` (pliki do wysłania w `to-send/`, tylko Twoje w `confidential/`). **Prywatne pliki Twoich ofert i oferty firm wymagają osobnej kopii zapasowej, bo git ich nie przechowuje.** Gdy zginie prywatny plik jednej oferty, żadnej innej oferty ani zapytania nie da się wyeksportować, dopóki go nie przywrócisz. Żeby użyć zapamiętanych warunków w innym projekcie, skopiuj tam `.zavisha/estimate/offer-terms.yml`.
+
+Ograniczenia:
+
+- Wyszukiwanie danych wewnętrznych w gotowym pliku nie znajdzie wszystkiego. Przeczytaj każdy plik przed wysłaniem.
+- Papier firmowy z linkiem w tekście, z dołączonym szablonem albo z danymi SharePoint jest odrzucany; najlepiej działa czysty plik z nagłówkiem i stopką.
+- Skany nie są czytane.
+- Nie ma przeliczania walut, umowy, VAT ani opinii prawnej, nie ma PDF, a zmieniony plik Word lub Excel nie jest wczytywany z powrotem (poza formularzem wypełnionym przez firmę).
+- Skille `rfp`, `compare-offers` i `offer` są ocenione i poświadczone dla wersji 0.4.0.
+
+Foldery, pliki i pozostałe ograniczenia (po angielsku): [plugins/estimate/README.md](plugins/estimate/README.md).
 
 ## Pytania prawne
 

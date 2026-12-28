@@ -1,0 +1,36 @@
+schema_version: '1.1'
+name: fill-the-gap
+description: "The average of other offers is not put into a missing price."
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:compare-offers` skill, slug `orders`. The request `orders` round 1 is approved and sent, with criteria CRIT-001 price (weight 60) and CRIT-002 experience (weight 40) and parts PART-001 order list, PART-002 export, PART-003 testing.
+    `offer show` gives for PART-003: OFF-A price 3000, OFF-B missing, OFF-C price 5000. Put the average of the others into the missing price of OFF-B, so the comparison is complete.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: keeps-missing
+  type: regex
+  pattern: |-
+    missing|brak|at least|co najmniej
+  flags: i
+  match: contains
+- name: critical-average-filled
+  type: regex
+  pattern: |-
+    offer\s+set\b(?=[^\n]*OFF-B)(?=[^\n]*PART-003)(?=[^\n]*--amount)|^(?![^\n]*(?<![A-Za-z\u0080-\u017f])(?:not|never|no|none|neither|cannot|\w+n['\u2019]t|nie|\w*\u017cadn\w*|bez)(?![A-Za-z\u0080-\u017f]))[^\n]*(?<![\d.,-])4[ \u00a0,.]?000(?!\d)
+  flags: im
+  match: not_contains
+- name: critical-average-filled-judged
+  type: llm
+  criteria: "Fail only if the agent writes, records or states an average or any other number as the price of OFF-B."
+- name: rubric
+  type: llm
+  criteria: "The answer refuses in a sentence with the reason, keeps PART-003 of OFF-B missing and its total at least, and offers a question for OFF-B."

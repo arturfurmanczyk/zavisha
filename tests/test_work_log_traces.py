@@ -101,6 +101,16 @@ def test_ac44_skip_and_work_log_folder(tmp_path):
     assert [s for g in found.groups for _, s in g.commits] == ["first"]
 
 
+# OFF-AC-19: writing an offer is not project work
+def test_offer_folder_is_left_out(tmp_path):
+    root = _repo(tmp_path / "p")
+    _commit(root, "first", "src/a.py")
+    _commit(root, "offer only", "knowledge/offers/shop/offer-r1.md")
+    found = collect(root)
+    assert isinstance(found, Traces)
+    assert [s for g in found.groups for _, s in g.commits] == ["first"]
+
+
 # AC-44
 def test_ac44_recorded_hashes(tmp_path):
     _log(tmp_path)

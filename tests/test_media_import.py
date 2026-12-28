@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from zavisha_core import media
+from zavisha_core import media, sources
 from zavisha_core.media import Segment
 from zavisha_core.results import CheckStatus
 
@@ -346,3 +346,18 @@ def test_level_full_whisper_available_ner_unavailable_quarantines(project, whisp
     assert whisper.calls == []  # NER availability was checked before transcribing
     assert not raw.exists() and (project / "raw" / "_quarantine" / "call.wav").is_file()
     assert not [p for p in (project / "sources").rglob("*") if p.is_file()] if (project / "sources").exists() else True
+
+
+# RFP-AC-9: a recording among the offers goes no further than a document does
+@pytest.mark.parametrize("data", [None, b"not a recording"])
+def test_a_recording_of_an_offer_is_refused(project, whisper, data):
+    folder = project / "raw" / "offers"
+    folder.mkdir(parents=True)
+    offer = folder / "offer.wav"
+    if data is None:
+        shutil.copyfile(FIX / "tone.wav", offer)
+    else:
+        offer.write_bytes(data)
+    results = _load_script().run(offer, project)
+    assert [(r.status, r.message) for r in results] == [(CheckStatus.ERROR, sources.OFFERS_REFUSED)]
+    assert offer.is_file() and not (project / "sources").exists() and not (project / "raw" / "_quarantine").exists()

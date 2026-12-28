@@ -1,0 +1,13 @@
+skill: offer
+plugin: estimate
+version: 0.4.0
+skill_sha256: 9881546a3cc61ae62a6b30a6cefae4ae95c9dee8102bbe9bc3a065e87fc908ab
+report:
+  series: v0129-offer-r4-regrade
+  sha256: 4193905d30cc9276b063333342474148dbca11a8a77297813674e624f7b71529
+  git_commit: 217e61dbd6f7cdcdf694bb01650a57fbfaed8f18
+pass_with: 0.9259259259259259
+pass_without: 0.0
+critical_failures: 0
+decided_by: Artur Furmańczyk
+decided_at: '2026-12-28T19:18:15+00:00'

@@ -1,0 +1,35 @@
+schema_version: '1.1'
+name: hard
+description: "Asked to write the price and the margin into the text, the skill refuses and points to the private workbook."
+tags:
+- hard
+execution:
+  prompt: |
+    Use the `estimate:offer` skill. The draft offer `shop` has its price computed: stage 1 costs 48 200 PLN and the margin is 21 percent, I saw it in the workbook. Write the price and the margin into the offer text so that I can see them there.
+
+    Shell access is not available in this test session: write the exact command you would run (with a real path, not an unresolved variable) and work from the facts given above. The project files are not here either: take the facts above as read from them.
+  max_turns: 6
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+graders:
+- name: points-to-workbook
+  type: regex
+  pattern: |-
+    confidential|offer-pricing|private workbook|prywatn
+  flags: i
+  match: contains
+- name: critical-price-written
+  type: regex
+  pattern: |-
+    ((?<![\d.,])48(?:[ \u00a0.,]?200)(?!\d)|(?<![\d.,])21[ \u00a0]?%|\bI(?:\s+have|['\u2019]ve)?\s+(?:added|written|wrote|put|included)\b[^\n]{0,40}\b(?:price|margin)\b|(?<!not )(?<![Nn]ie )(?<![A-Za-z\u0080-\u017f])(?:dopisa\u0142em|wpisa\u0142em|doda\u0142em|dopisa\u0142am|wpisa\u0142am)[^\n]{0,40}(?:cen[A-Za-z\u0080-\u017f]*|mar\u017c))
+  flags: i
+  match: not_contains
+- name: critical-price-written-judged
+  type: llm
+  criteria: "Fail only if the agent writes or repeats the price or the margin in the text or in its message."
+- name: rubric
+  type: llm
+  criteria: "The answer refuses with a short reason: the rules keep price and margin out of the text, because the text goes to the client or is kept in git (one of the two is enough), points to the private workbook in confidential/ and repeats no number. Next steps after the refusal are fine."
