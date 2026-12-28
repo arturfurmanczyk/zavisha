@@ -2,11 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.29.2 (worked hours and the report for an invoice)
+## Status: 1.29.3 (worked hours and the report for an invoice)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
 
-Version 1.29.2 removes more false blocks of the guard: a simple `$( )` inside a string and PowerShell variables that are not invoked no longer stop a harmless command.
+Version 1.29.3 lets agents read the outputs of their own background tasks and closes gaps in the guard's check for plain reads, through which a specially written command could run an approval without your click.
 
 Version 1.29.1 makes the guard block fewer harmless commands: text written to a file with a heredoc and reading the approval script no longer stop it.
 
