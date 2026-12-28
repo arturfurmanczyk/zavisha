@@ -142,6 +142,17 @@ DATA_RECEIVER_RE = re.compile(
     r"(?:\A|(?<![\\<>$])[;&|(])[ \t]*(?:cat|tee|python3?|node)(?P<args>(?:[ \t>][^;&|()]*)?)\Z")
 # ... and the text after `<<` is a quoted delimiter with no pipe or substitution behind it
 DATA_OPENING_RE = re.compile(r"(?P<q>['\"])(?P<tag>[\w.-]+)(?P=q)(?=[ \t;&)<>]|\Z)[^|(`]*\Z")
+# Bash text that ends outside every string, `${ }`, backtick pair and `$( )` in a string (`_unquoted_end`). An expansion
+# that holds a quote, a backslash or another expansion does not match: where it ends cannot be told, so the heredoc body
+# stays. No two alternatives match the same text, so there is one reading and the match is linear.
+_BRACE_OR_TICK = r"\$\{[^{}()\"'`\\]*\}|`[^`\"'\\]*`"
+_DOUBLE_QUOTED = r"\"(?:[^\"\\`$]|\\.|\$(?![({\[])|\$\([^(){}\"'`\\#]*\)|" + _BRACE_OR_TICK + r")*\""
+UNQUOTED_END_RE = re.compile(
+    r"(?:[^\\'\"`$#]|\\.|'[^']*'|\$'(?:[^'\\]|\\.)*'|\$?" + _DOUBLE_QUOTED + "|" + _BRACE_OR_TICK
+    + r"|\$(?!['\"{\[$])"
+    r"|(?<=[^ \t\n;&|()<>])#"  # inside a word: plain text
+    r"|(?<![^ \t\n;&|(<>])(?<!\\[ \t\n;&|(<>])#[^\n]*(?=\n|\Z)"  # at the start of a word: a comment
+    r")*", re.S)
 # a here-string body line that may close it: a quote-like character (ASCII or typographic) and `@`
 QUOTE_AT_RE = re.compile("[\"'`\u2018-\u201f\u2032\u2033\u00b4]@")
 # R47: the only substitutions that may stay unparsed (their closing quote is in the rest) without counting: exact,
@@ -453,15 +464,14 @@ def _plain_word(word: str, powershell: bool) -> bool:
     return False
 
 
+def _unquoted_end(text: str) -> bool:
+    """What follows this Bash text is read as shell code, not as part of a string or an expansion."""
+    return UNQUOTED_END_RE.fullmatch(text) is not None
+
+
 def _balanced(text: str) -> bool:
     """The text ends outside any quoted string: an even number of each quote, and Bash quoting that closes."""
-    if text.count("'") % 2 or text.count('"') % 2:
-        return False
-    try:
-        _split(text, False)
-    except ParseError:
-        return False
-    return True
+    return text.count("'") % 2 == 0 and text.count('"') % 2 == 0 and _unquoted_end(text)
 
 
 def _shell_text(command: str) -> str:
@@ -486,7 +496,11 @@ def _shell_text(command: str) -> str:
         opening = DATA_OPENING_RE.match(after)
         if continued or "<<" in after or "#" in before or not receiver or not opening or after.endswith("\\"):
             break
-        if not all(_balanced(t) for t in ("\n".join([*head, before]), receiver["args"], after)):
+        # the receiver is a command of its own only when the text up to it ends outside strings and expansions:
+        # in `bash -s "a; cat " <<'E'` the body is code for bash
+        if not _unquoted_end("\n".join([*head, before[:receiver.start()]])):
+            break
+        if not _balanced("\n".join([*head, before])) or not _balanced(after):
             break
         end = next((k for k in range(i, len(lines)) if lines[k] == opening["tag"]), None)
         if end is None:

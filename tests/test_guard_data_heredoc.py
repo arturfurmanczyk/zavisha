@@ -24,6 +24,34 @@ def test_gh_1_shell_text_drops_only_the_bodies():
     assert _shell_text(command) == "cd x && cat > \"a b\" <<'E'\nE\ntee n <<\"F-1\" > /dev/null\nF-1\ngit status"
 
 
+# GH-1: closed strings, expansions and comments before the receiver do not keep the body
+@pytest.mark.parametrize("opening", [
+    "cd \"$(git rev-parse --show-toplevel)\" && cat > \"${D}/n.md\" <<'E'",
+    "# a 'note' of \"mine\"\nx=${y:-z}; cat > n.md <<'E'",
+])
+def test_gh_1_shell_text_reads_past_closed_quoting(opening):
+    assert _shell_text(opening + "\n`x`\nE") == opening + "\nE"
+
+
+# `cat` is only text in an argument of bash, so bash runs the body
+CAT_IS_AN_ARGUMENT = [opening + " <<'E'\nx=g''it; $x push origin main\nE" for opening in (
+    "bash -s \"a; cat \"",
+    "bash -s \"${x:-\"; cat \"}\"",
+    "bash -s ${x:-a; cat }",
+    "bash -s `echo; cat `",
+    "bash -s \"`echo \"; cat \"`\"",
+    # the text after `cat` closes its quotes whether or not it starts inside a string
+    "bash -s \\\" \"a; cat \" ' \" ' \\' \"'\"",
+)]
+
+
+# GH-2, GH-3: the body of such a heredoc stays and counts
+@pytest.mark.parametrize("command", CAT_IS_AN_ARGUMENT)
+def test_gh_2_gh_3_body_run_by_bash_stays(command):
+    assert _shell_text(command) == command
+    assert find_touches(command, Path("."), False)
+
+
 # GH-2: literal git calls in a body, and everything outside a data heredoc body, still count
 @pytest.mark.parametrize("command", [
     "cat > x.sh <<'E'\ngit push origin main\nE\nbash x.sh",
