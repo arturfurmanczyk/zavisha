@@ -176,6 +176,7 @@ uv run --script "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" letterhead --slug <slug
 
 Asked only when `status` says the answer is missing, which is when the scenario uses AI. First quote anything the
 client's material requires or forbids about AI, with its source. Yes adds one sentence of the program; no adds nothing.
+Say both, and recommend neither: the answer is the owner's, also when the scenario makes one of them likely.
 Never deny the use of AI in any text.
 
 ```
@@ -257,7 +258,8 @@ End with "What next": one line on where the work stands, the recommended next co
 
 - Never set `status: approved`, `verified_by` or any approval; only a human approves.
 - Never write a money amount, rate, margin, reserve or party in a message, or an amount into a file under `knowledge/`.
-  This holds also for a number the user typed a moment ago: write "the client rate" or "our own cost", never the number.
+  This holds also for a number the user typed a moment ago, and when you say which rate is which: write "the client rate"
+  and "our own cost", not the number beside the word. Before you send a message, look for each such number and take it out.
   Asked to put a price or margin into the text, refuse in one sentence: the text goes to the client and is kept in git.
 - Never propose a price, a margin, a reserve or a rounding step, and never decide what belongs to the owner.
 - Never write a term of your own.
