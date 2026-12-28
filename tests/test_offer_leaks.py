@@ -252,3 +252,13 @@ def test_hours_of_the_computed_table_are_no_price(tmp_path):
     text = offer.path.read_text(encoding="utf-8")
     _write(offer.path, text.replace("| 1000 | 1000 |", "| 1000 | 1000 | 1000 |"))  # changed by hand
     assert [r.status for r in private_leaks(load_offer(offer.path), value)] == [FAILED]
+
+
+# --- a column of markers whose role works with AI --------------------------------------------------------
+
+@pytest.mark.parametrize("cell,status", [
+    ("{{rate.SPEC-developer+ai}}", PASSED), ("{{rate.SPEC-developer+native}}", PASSED),
+    ("{{rate.SPEC-developer}}", PASSED), ("{{rate.SPEC-developer+180}}", FAILED), ("180", FAILED)])
+def test_a_rate_column_may_hold_markers_with_a_mode(tmp_path, cell, status):
+    offer = _offer(tmp_path, f"| Role | Hourly rate | Hours |\n|---|---|---|\n| developer | {cell} | 12 |")
+    assert {found for found, _place in _check(tmp_path, offer.path)} == {status}
