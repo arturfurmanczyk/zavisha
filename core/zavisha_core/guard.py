@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-APPROVED_LINE_RE = re.compile(r"""^\s*status:\s*["'“”‘’]?approved["'“”‘’]?\s*$""", re.MULTILINE)
+APPROVED_LINE_RE = re.compile(r"""^[^\S\n]*status:\s*["'“”‘’]?approved["'“”‘’]?\s*$""", re.MULTILINE)
 APPROVAL_MARKERS = ("approve.py", "zavisha_core.approval", "from zavisha_core import approval")
 # The release (skill attestation) is human-only like approval, but has no click route: always blocked.
 RELEASE_MARKERS = ("skill_attest.py", "zavisha_core.eval.release", "from zavisha_core.eval import release")
@@ -88,8 +88,9 @@ REASON_GIT_MARKER = (
 # A delete, move or rename verb in command position (at the start, after ; & | ( or a newline, or after find's
 # -exec/-execdir, optionally after sudo, xargs or cmd /c), so a commit message such as "move .zavisha notes" does
 # not count; Python and .NET calls count anywhere.
+# A line break is a start of its own, so the space after a start stops at it: many empty lines would outlast the hook.
 _REMOVE_RE = re.compile(
-    r"(?:^|[;&|(\n{]|-exec(?:dir)?\s)\s*(?:sudo\s+|xargs\s+(?:-\S+\s+)*|cmd(?:\.exe)?\s+/[ck]\s+|&\s*)?"
+    r"(?:^|[;&|(\n{]|-exec(?:dir)?\s)[^\S\n]*(?:sudo\s+|xargs\s+(?:-\S+\s+)*|cmd(?:\.exe)?\s+/[ck]\s+|&\s*)?"
     r"(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|remove-item|move-item|rename-item|ri|mi|rni|"
     r"git(?:\s+-c\s+\S+)*\s+(?:rm|mv|clean))\b"
     r"|\bos\.(?:remove|unlink|rename|replace|rmdir|removedirs)\b|\bshutil\.(?:rmtree|move)\b"
@@ -97,7 +98,8 @@ _REMOVE_RE = re.compile(
     re.IGNORECASE)
 _ZAV_WORD_RE = re.compile(r"\.zav[a-z]*")
 _PATH_REST_RE = re.compile(r"/*([^\s\"'`;|&),]*)")
-_FIND_DELETE_RE = re.compile(r"\bfind\b[^;&|]*?(?:\s-delete\b|\s-exec(?:dir)?\s+(?:rm|del|shred|unlink)\b)")
+_FIND_RE = re.compile(r"\bfind\b")
+_FIND_DELETE_RE = re.compile(r"\s-delete\b|\s-exec(?:dir)?\s+(?:rm|del|shred|unlink)\b")
 _GIT_MARKER_RE = re.compile(r"zavisha\.initiali[sz]ed")
 # Removing or changing the git-config marker: --unset*, --remove-section/--rename-section of [zavisha], or a value.
 _GIT_MARKER_DROP_RE = re.compile(r"--unset|--remove-section|--rename-section|--replace-all|--edit|\s-e\b"
@@ -120,6 +122,15 @@ class GuardDecision:
     block: bool
     reason: str = ""
     allow: bool = False  # explicit allow: the user's approval click was checked
+
+
+def _find_deletes(text: str) -> bool:
+    """`find ... -delete` or `find ... -exec rm` within one simple command."""
+    for part in re.split("[;&|]", text):
+        found = _FIND_RE.search(part)
+        if found and _FIND_DELETE_RE.search(part, found.end()):
+            return True
+    return False
 
 
 def _session_id(hook_input: dict) -> str | None:
@@ -252,7 +263,7 @@ def removes_marker(command: str) -> bool:
     whole folder, its config or a wildcard over it, or with a wildcard over the name (`.zav*`). A deeper path such
     as `.zavisha/changes/x` alone does not count. Best effort, like the other text checks."""
     text = command.lower().replace("\\", "/")
-    if _FIND_DELETE_RE.search(text) and (".zav" in text or "config.y" in text):
+    if _find_deletes(text) and (".zav" in text or "config.y" in text):
         return True  # find ... -delete / -exec rm naming .zavisha or config.yml
     if ".zav" not in text or not _REMOVE_RE.search(text):
         return False
@@ -452,7 +463,7 @@ def _writes_register(command: str, cwd: object = None) -> bool:
     if not _names_register(command, cwd):
         return False
     if not (_WRITE_RE.search(command) or _REMOVE_RE.search(command) or _GIT_DIR_WRITE_RE.search(command)
-            or _FIND_DELETE_RE.search(command.lower()) or _TRUNCATE_RE.search(command)):
+            or _find_deletes(command.lower()) or _TRUNCATE_RE.search(command)):
         return False
     from . import flag_click  # late import: flag_click imports this module
     return not flag_click.runs_own_script(command)
@@ -492,7 +503,7 @@ _SHELL_WORD_RE = re.compile(r"\$['\"]|(?:^|[\s;|&()])#")  # $'...' and a comment
 # PowerShell ends the word at a closing quote that started it (`"x"-i`, `."-i"` and `]-i` are two words); # after a quote starts a comment.
 _GLUED_RE = re.compile(r"(?:^|[\s;|&(){},])''[^\s;|&(){},]|(?<!\w)#|(?:^|[\s;|&(){},])(?:\.''|\])")
 # A command name that is not plain letters and hyphens: `cat,/../x` in Bash and `l\\s` in PowerShell run a file.
-_BAD_NAME_RE = re.compile(r"(?:^|[;|&(){}\n])\s*(?!$|[\s;|&(){}]|[A-Za-z-]+(?:$|[\s;|&(){}]))")
+_BAD_NAME_RE = re.compile(r"(?:^|[;|&(){}\n])[^\S\n]*(?!$|[\s;|&(){}]|[A-Za-z-]+(?:$|[\s;|&(){}]))")
 _GLOB_RE = re.compile(r"(?:^|[\s;|&()])[*?\[]")  # a pattern that may become an option
 _OPTION_RUNS_RE = re.compile(r"\b(?:rg|sed)\b|\(", re.IGNORECASE)
 # Outside quotes, next to a path of the session records: letters, digits and these signs only, so no variable, pattern,

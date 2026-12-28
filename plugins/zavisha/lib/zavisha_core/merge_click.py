@@ -97,6 +97,7 @@ PUSH_WINDOW = timedelta(minutes=10)
 # so the decision never depends on the hook timeout (a timed-out PreToolUse hook does not block).
 MAX_MARKERS = 20
 MAX_LENGTH = 20_000
+MAX_COMMIT_LINE = 1_000  # the text before the `<<` of a commit message
 SCAN_DEADLINE_S = 5.0
 BRANCH_TIMEOUT = 10
 
@@ -188,6 +189,9 @@ QUOTED_VALUE_RE = re.compile(r"=['\"]")
 # backslashes and `+` joins taken out, so `pu''sh` and `('pu'+'sh')` still read as push)
 RISKY_VERB_RE = re.compile(r"\b(?:push|merge|pull|fetch|update-ref|branch|checkout|switch|reset|rebase|worktree|pr|api|"
                            r"main|master)\b", re.I)
+# `+` with the space around it; tried once per run of spaces, or a long run would outlast the hook (a hook that times
+# out does not block)
+PLUS_JOIN_RE = re.compile(r"(?<!\s)\s*\+\s*")
 COMMAND_START_CHARS = ";&|({\n\r`="  # `)` and `}` close a group: what follows them is not a command
 PLAIN_BARE_RE = re.compile(r"[\w:\\/.~-]+\Z")
 # a PowerShell backtick before a character that is not one of its escapes (0 a b e f n r t u v), a quote, `$`, a
@@ -509,7 +513,7 @@ def _balanced(text: str) -> bool:
 
 def _names_git(text: str) -> bool:
     """The text names git or gh, also when quotes, backslashes, joined lines or `+` cut the name."""
-    flat = re.sub(r"\s*\+\s*", "", re.sub(r"\\\r?\n|['\"`\\]", "", text))
+    flat = PLUS_JOIN_RE.sub("", re.sub(r"\\\r?\n|['\"`\\]", "", text))
     return bool(GIT_OR_GH_RE.search(text) or GIT_OR_GH_RE.search(flat))
 
 
@@ -538,7 +542,7 @@ def _shell_text(command: str, harmless_only: bool = False) -> str:
             head.append(line)
             continue
         before, after = line.split("<<", 1)
-        commit = COMMIT_RECEIVER_RE.search(before) if harmless_only else None
+        commit = COMMIT_RECEIVER_RE.search(before) if harmless_only and len(before) <= MAX_COMMIT_LINE else None
         receiver = commit or DATA_RECEIVER_RE.search(before)
         opening = DATA_OPENING_RE.match(after)
         if continued or "<<" in after or "#" in before or not receiver or not opening or after.endswith("\\"):
@@ -739,7 +743,7 @@ def _backtick_rests(text: str) -> set[str]:
 
 
 def _risky_verbs(text: str) -> bool:
-    flat = re.sub(r"\s*\+\s*", "", re.sub(r"['\"`\\]", "", text))
+    flat = PLUS_JOIN_RE.sub("", re.sub(r"['\"`\\]", "", text))
     return bool(RISKY_VERB_RE.search(flat))
 
 
