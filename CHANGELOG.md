@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.2]
+
+A push of a work branch from another folder is no longer blocked, and a session learns how to read the output of a background task. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.2, `diagram` to 0.9.24, `prototype` to 0.4.16, `estimate` to 0.4.2, `legal` to 0.1.14 and `release` to 0.1.4, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Added
+
+- At the start of a session in an initialised project, the zavisha plugin says to read a background task output or a saved tool result with the Read tool, because a shell command that names one together with another program is blocked.
+
+### Changed
+
+- One plain `git -C <folder> push <remote> <src>:<dst>` that is the whole command, with no side named main or master, is no longer blocked. A bare branch name is still blocked. This loosens the check.
+
 ## [1.31.1]
 
 The guard stops fewer harmless git commands, and gaps in it are closed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.1, `diagram` to 0.9.23, `prototype` to 0.4.15, `estimate` to 0.4.1, `legal` to 0.1.13 and `release` to 0.1.3, because they vendor the changed core. No skill text changed and no skill was evaluated again.
