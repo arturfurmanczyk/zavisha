@@ -180,3 +180,41 @@ def test_up_5_a_failed_config_call_alone_is_a_touch(repo, monkeypatch, failure, 
 
     monkeypatch.setattr(subprocess, "run", run)
     assert [t.targets for t in find_touches("git push origin work", repo, powershell)] == [ANY]
+
+
+# UP-1: a trailing shell comment is not a list of refspecs
+@SHELLS
+@pytest.mark.parametrize("default", ["upstream", "tracking", "matching"])
+@pytest.mark.parametrize("command", [
+    "git push # publish", "git push origin # publish the branch", "git push origin #publish a:b",
+    "git push -u origin # done", 'bash -c "git push origin # publish"',
+])
+def test_up_1_a_trailing_comment_does_not_hide_the_push(repo, command, default, powershell):
+    _git(repo, "config", "push.default", default)
+    assert _touch(command, repo, powershell)
+
+
+# UP-2
+@SHELLS
+@pytest.mark.parametrize("command", ["git push --tags # release", "git push origin work:work # keep the name"])
+def test_up_2_a_comment_does_not_block_a_harmless_push(repo, command, powershell):
+    _git(repo, "config", "push.default", "upstream")
+    assert not _touch(command, repo, powershell)
+
+
+# UP-3: git reads more than `true` as true; an empty value is false
+@pytest.mark.parametrize("line, touched", [
+    ("\tmirror = yes\n", True), ("\tmirror = on\n", True), ("\tmirror = 1\n", True), ("\tmirror\n", True),
+    ("\tmirror = false\n", False), ("\tmirror =\n", False),
+])
+def test_up_3_every_spelling_of_a_true_mirror(repo, line, touched):
+    with (repo / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write('[remote "backup"]\n\turl = ../backup.git\n' + line)
+    assert _touch("git push backup", repo, False) is touched
+
+
+# UP-1: a tag named like the branch makes git report the branch as heads/work
+def test_up_1_a_tag_with_the_name_of_the_branch(repo):
+    _git(repo, "config", "push.default", "upstream")
+    _git(repo, "tag", "work")
+    assert _touch("git push", repo, False)

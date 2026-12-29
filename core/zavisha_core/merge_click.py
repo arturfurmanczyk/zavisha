@@ -1197,7 +1197,9 @@ class _Scan:
         if proc.returncode != 0:
             return None
         found = [PUSH_CONFIG_LINE_RE.fullmatch(line) for line in proc.stdout.split("\n")]
-        return [(m["remote"] or ("default" if m["branch"] is None else "merge"), m["branch"] or "", m["value"] or "")
+        # a key written without `=` has no value here, and git reads it as true
+        return [(m["remote"] or ("default" if m["branch"] is None else "merge"), m["branch"] or "",
+                 "true" if m["value"] is None and m["remote"] == "mirror" else m["value"] or "")
                 for m in found if m]
 
     def _configured_push_targets(self, rest: list[str]) -> frozenset:
@@ -1210,6 +1212,15 @@ class _Scan:
         settings = self._push_config()
         if settings is None:
             return ANY
+        targets = self._push_targets(settings, rest)
+        comment = next((k for k, a in enumerate(rest) if a.startswith("#")), None)
+        # quoting is gone here, so a `#` word may be a comment or a quoted argument: both readings count
+        if comment is not None and not self._harmless("push", rest[:comment]):
+            targets |= self._push_targets(settings, rest[:comment])
+        return targets
+
+    def _push_targets(self, settings: list[tuple[str, str, str]], rest: list[str]) -> frozenset:
+        """`_configured_push_targets` for one reading of the words after `push`."""
         plain = [a for k, a in enumerate(rest)
                  if not a.startswith("-") and not (k and rest[k - 1] in PUSH_VALUE_OPTIONS)]
         refs = plain[1:]  # the first word is the remote
@@ -1221,7 +1232,7 @@ class _Scan:
                 default = value  # git prints every definition in the order it reads them: the last one wins
             elif kind == "merge" and value.lower() in ("refs/heads/main", "refs/heads/master"):
                 upstream.setdefault(branch, set()).update(_named(value))
-            elif kind == "mirror" and value.lower() == "true":
+            elif kind == "mirror" and value.lower() not in ("false", "no", "off", "0", ""):
                 return ANY
             elif kind == "push" and not explicit and (
                     _destinations(value) or "*" in value and not value.lstrip("+").startswith("refs/tags/")):
@@ -1231,7 +1242,8 @@ class _Scan:
         if default not in ("upstream", "tracking"):
             return frozenset()
         if not refs:
-            names = [self._branch[0] if self._branch else current_branch(self.cwd)]
+            # git says `heads/work` when a tag has the same name as the branch
+            names = [re.sub(r"\Aheads/", "", (self._branch[0] if self._branch else current_branch(self.cwd)) or "")]
         else:
             # git looks up the upstream only for a plain branch name: `HEAD`, `@` and `+work` go to their own name
             names = [re.sub(r"\A(?:refs/)?heads/", "", r) for r in refs
