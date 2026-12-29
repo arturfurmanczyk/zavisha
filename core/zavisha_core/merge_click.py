@@ -26,7 +26,10 @@ default branch when it invokes `git` (also `git.exe`, `git.cmd`, a full path, th
   grep, Write-Host, ...) are left alone; or
 - the command cannot be parsed and mentions git or gh.
 Plain reads stay allowed (`git log main`, `git diff main...x`, `git status`, `git fetch origin`, `git show
-main:file`, `git commit` on main), and so do merges and pushes on a feature branch that name no main/master ref.
+main:file`, `git commit` on main), and so do merges and pushes on a feature branch that name no main/master ref,
+except a push that git config can send to main/master (`push.default`, `branch.*.merge`, `remote.*.push`,
+`remote.*.mirror`; `_configured_push_targets`), which counts, also when that config cannot be read. A `git config` or
+`git branch -u` that changes these keys earlier in the same command is not handled, on purpose.
 `git fetch` and `git branch` count only when they name main/master; a bare `git pull` or `git pull <configured
 remote>` is the update from the remote (a path, URL or `.` is not); `git merge --abort`/`--quit` and `git push
 --tags` change no branch. Deleting other branches on a remote is allowed on any branch, main included, when the whole
@@ -68,7 +71,7 @@ while the target branch is checked out. Everything else that touches the default
 branch stays blocked, with a message to give the user the command to type. Every error blocks (fail closed).
 
 Known gaps (text checks only): a helper script, a variable that holds the command (except through `iex`), an
-alias or push/pull setting defined outside the command (shell alias, git config file) or an editor/IDE action is
+alias or pull setting defined outside the command (shell alias, git config file) or an editor/IDE action is
 not seen."""
 from __future__ import annotations
 
@@ -250,6 +253,13 @@ QUIET_OPTIONS = frozenset({"--quiet", "-q"})
 # The same for a whole `git -C <folder> push`
 PLAIN_MOVED_PUSH_RE = re.compile(r"[ \t]*git[ \t]+-C[ \t]+[A-Za-z0-9_./:-]+[ \t]+push((?:[ \t]+[A-Za-z0-9_./:-]+)+)[ \t]*")
 UPSTREAM_OPTIONS = frozenset({"-u", "--set-upstream"})
+# `git push` options whose value is the next word
+PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
+# The git config keys that decide where a push without a written destination lands
+PUSH_CONFIG_KEYS = r"^(push\.default|branch\..*\.merge|remote\..*\.(push|mirror))$"
+# One `<key> <value>` line of `git config --get-regexp`; the branch or remote name may hold dots, a key may have no value
+PUSH_CONFIG_LINE_RE = re.compile(
+    r"(?:push\.default|branch\.(?P<branch>.*?)\.merge|remote\..*?\.(?P<remote>push|mirror))(?: (?P<value>.*))?")
 
 MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
@@ -471,8 +481,10 @@ def _fed(before: str, after: str) -> bool:
 def current_branch(folder: Path) -> str | None:
     """The branch checked out in `folder`, or None when git cannot tell."""
     try:
+        # git prints UTF-8 on every system; the name is compared with the branch names in git config
         proc = subprocess.run(["git", "-C", str(folder), "rev-parse", "--abbrev-ref", "HEAD"],
-                              capture_output=True, text=True, timeout=BRANCH_TIMEOUT, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=BRANCH_TIMEOUT, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
     branch = proc.stdout.strip()
@@ -853,6 +865,7 @@ class _Scan:
         self.stdin_git = False  # the command pipes or redirects text that names git or gh
         self.fed = False  # the current simple command reads stdin from a pipe, heredoc or redirect
         self._branch: tuple[str | None] | None = None
+        self._push_settings: tuple[list[tuple[str, str, str]] | None] | None = None  # see `_push_config`
         self.found: list[Touch] = []
         self.simple_bodies: list[str] = []  # simple `$( )` bodies read while no branch or folder change was seen
         self.folder: str | None = None  # of a command that is one plain `git -C <folder> merge` (`_other_folder`)
@@ -1155,8 +1168,66 @@ class _Scan:
             self.found.append(Touch(kind, ANY, words))
             return
         targets = checked_out()
+        if sub == "push" and not targets:
+            targets = self._configured_push_targets(rest)
         if targets:
             self.found.append(Touch(kind, targets, words))
+
+    def _push_config(self) -> list[tuple[str, str, str]] | None:
+        """(kind, branch name or "", value) of every git config key that can redirect a push, where kind is "default",
+        "merge", "push" or "mirror"; None when git cannot tell. Read once per scan."""
+        if self._push_settings is None:
+            self._push_settings = (self._read_push_config(),)
+        return self._push_settings[0]
+
+    def _read_push_config(self) -> list[tuple[str, str, str]] | None:
+        try:
+            proc = subprocess.run(["git", "-C", str(self.cwd), "config", "--get-regexp", PUSH_CONFIG_KEYS],
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=BRANCH_TIMEOUT, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if proc.returncode == 1:
+            return []  # no such keys
+        if proc.returncode != 0:
+            return None
+        found = [PUSH_CONFIG_LINE_RE.fullmatch(line) for line in proc.stdout.split("\n")]
+        return [(m["remote"] or ("default" if m["branch"] is None else "merge"), m["branch"] or "", m["value"] or "")
+                for m in found if m]
+
+    def _configured_push_targets(self, rest: list[str]) -> frozenset:
+        """main/master that git config makes this push (from a work branch, naming neither) change; ANY when the config
+        cannot be read or the refs it sends cannot be told."""
+        settings = self._push_config()
+        if settings is None:
+            return ANY
+        plain = [a for k, a in enumerate(rest)
+                 if not a.startswith("-") and not (k and rest[k - 1] in PUSH_VALUE_OPTIONS)]
+        refs = plain[1:]  # the first word is the remote
+        explicit = bool(refs) and all(r.partition(":")[2] for r in refs)
+        default = ""
+        upstream: dict[str, set[str]] = {}  # local branch -> main/master it tracks
+        for kind, branch, value in settings:
+            if kind == "default":
+                default = value  # git prints every definition in the order it reads them: the last one wins
+            elif kind == "merge" and value.lower() in ("refs/heads/main", "refs/heads/master"):
+                upstream.setdefault(branch, set()).update(_named(value))
+            elif kind == "mirror" and value.lower() == "true":
+                return ANY
+            elif kind == "push" and not explicit and (
+                    _destinations(value) or "*" in value and not value.lstrip("+").startswith("refs/tags/")):
+                return ANY  # also for a bare `work`: git maps it through this refspec
+        if default == "matching" and not refs:
+            return ANY
+        if default not in ("upstream", "tracking"):
+            return frozenset()
+        if not refs:
+            names = [self._branch[0] if self._branch else current_branch(self.cwd)]
+        else:
+            # git looks up the upstream only for a plain branch name: `HEAD`, `@` and `+work` go to their own name
+            names = [re.sub(r"\A(?:refs/)?heads/", "", r) for r in refs
+                     if r not in ("HEAD", "@") and not r.startswith("+") and ":" not in r]
+        return frozenset().union(*(upstream.get(n, ()) for n in names))
 
     @staticmethod
     def _changes_branch(sub: str, rest: list[str]) -> bool:
