@@ -70,6 +70,30 @@ def test_up_1_branch_names_keep_their_dots_case_and_letters(repo, powershell):
     assert not _touch("git push origin other", repo, powershell)
 
 
+# UP-1: the number of a redirect is not a refspec
+@SHELLS
+@pytest.mark.parametrize("default", ["upstream", "tracking"])
+@pytest.mark.parametrize("command", [
+    "git push 2>&1", "git push origin 2>&1", "git push -u origin 2>&1", "git push origin 2>/dev/null",
+    "git push origin 2> err.txt", "git push origin 2>&1 | tail -3", "git push origin work 2>&1",
+    'bash -c "git push origin 2>&1"', 'bash -c "git push origin" 2>&1',
+])
+def test_up_1_a_redirect_does_not_hide_the_push(repo, command, default, powershell):
+    _git(repo, "config", "push.default", default)
+    assert [t.targets for t in find_touches(command, repo, powershell)] == [frozenset({"main"})]
+
+
+# UP-2: `2 >` is a branch named 2 and a redirect of the output, unlike `2>`
+@SHELLS
+@pytest.mark.parametrize("command", [
+    "git push origin HEAD 2>&1", "git push origin work:work 2>&1", "git push --tags 2>&1",
+    "git push origin --tags 2>&1", "git push origin 2 > out.txt",
+])
+def test_up_2_a_redirect_adds_no_touch(repo, command, powershell):
+    _git(repo, "config", "push.default", "upstream")
+    assert not _touch(command, repo, powershell)
+
+
 # UP-2
 @SHELLS
 @pytest.mark.parametrize("command", [
@@ -107,6 +131,7 @@ def test_up_3_other_push_defaults_ignore_the_upstream(repo, command, default, po
     ("push", "refs/heads/work:refs/heads/main", "git push origin", True),
     ("push", "refs/heads/work:refs/heads/main", "git push origin work", True),
     ("push", "refs/heads/work:refs/heads/main", "git push origin work:x", False),
+    ("push", "refs/heads/work:refs/heads/main", "git push origin work:x 2>&1", False),
     ("push", "refs/heads/*:refs/heads/*", "git push", True),
     ("push", "+refs/heads/*:refs/heads/*", "git push", True),
     ("push", "refs/tags/*:refs/tags/*", "git push", False),
@@ -124,6 +149,7 @@ def test_up_4_push_settings_of_the_remote(repo, key, value, command, expected, p
 @SHELLS
 @pytest.mark.parametrize("command,expected", [
     ("git push", True), ("git push origin", True), ("git push origin work", False),
+    ("git push origin 2>&1", True), ("git push origin work 2>&1", False),
 ])
 def test_up_5_matching_pushes_every_common_branch(repo, command, expected, powershell):
     _git(repo, "config", "push.default", "matching")

@@ -864,6 +864,7 @@ class _Scan:
         self.configured = False
         self.stdin_git = False  # the command pipes or redirects text that names git or gh
         self.fed = False  # the current simple command reads stdin from a pipe, heredoc or redirect
+        self.fd_number = False  # its last word is the number of a redirect (`2>&1`), which `_split` leaves as a word
         self._branch: tuple[str | None] | None = None
         self._push_settings: tuple[list[tuple[str, str, str]] | None] | None = None  # see `_push_config`
         self.found: list[Touch] = []
@@ -1066,16 +1067,20 @@ class _Scan:
                 self.found.append(Touch("other", ANY, unread=True))
             return
         # a shell or interpreter that reads its code from a pipe or a redirect (`echo 'git merge x' | bash`)
-        outer, outer_fed = self.stdin_git, self.fed
+        outer, outer_fed, outer_number = self.stdin_git, self.fed, self.fd_number
         self.stdin_git = outer or (any(c in command for c in "|<") and bool(GIT_OR_GH_RE.search(command)))
         try:
             for words, before, after in parts:
                 self.fed = outer_fed or _fed(before, after)
+                # kept from the outer command: `bash -c "git push origin" 2>&1` is read here as `git push origin 2`.
+                # The raw text tells `origin 2>x` (a redirect) from `origin 2 >x` (a branch named 2)
+                self.fd_number = outer_number or (after.startswith((">", "<")) and words[-1].isdecimal()
+                                                  and re.search(rf"\s{words[-1]}[<>]", command) is not None)
                 if after.startswith("{") and "push" in words and any(_base(w) == "git" for w in words):
                     self.found.append(Touch("push", ANY, tuple(words)))  # `HEAD:mai{n..n}`: Bash builds the name
                 self.command(words, powershell, depth)
         finally:
-            self.stdin_git, self.fed = outer, outer_fed
+            self.stdin_git, self.fed, self.fd_number = outer, outer_fed, outer_number
         if depth == 0 and self.moved:
             # `git switch main; echo "$(git push origin)"`: the push runs after the switch (in a loop, also when it is
             # written before it)
@@ -1198,6 +1203,10 @@ class _Scan:
     def _configured_push_targets(self, rest: list[str]) -> frozenset:
         """main/master that git config makes this push (from a work branch, naming neither) change; ANY when the config
         cannot be read or the refs it sends cannot be told."""
+        if self.fd_number and rest and rest[-1].isdecimal():
+            rest = rest[:-1]  # the 2 of `2>&1` is no refspec
+            if self._harmless("push", rest):
+                return frozenset()  # `git push origin --tags 2>&1`: the number hid this from the check in `git`
         settings = self._push_config()
         if settings is None:
             return ANY
