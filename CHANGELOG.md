@@ -4,6 +4,22 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.1]
+
+The guard stops fewer harmless git commands, and gaps in it are closed. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.1, `diagram` to 0.9.23, `prototype` to 0.4.15, `estimate` to 0.4.1, `legal` to 0.1.13 and `release` to 0.1.3, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Changed
+
+- `git merge-tree`, the preview of a merge, is no longer blocked.
+- A quoted heredoc for `cat`, `tee`, `python` or `node` that names no git, and the message of `git commit ... -F - <<'EOF'`, no longer block a longer command when every other part of it is a known plain command.
+- One plain `git -C <folder> merge <branch>` is judged by the branch checked out in that folder. These changes loosen the check.
+- The diagram check says "this file is not a diagram" for a knowledge file without an `artifact` key, instead of "artifact 'None'".
+
+### Security
+
+- A very long command (thousands of empty lines or spaces, or hundreds of `git pull`) could keep the guard busy past the time limit of the hook, after which it no longer blocks. The slow rules are gone, and the time spent asking git counts towards the guard's own limit.
+- Calls that change main without naming it, or after a hidden change of folder, are blocked: `git push origin :`, `git push origin 'refs/heads/*'`, `git bisect reset main` or `if cd ...; then` before a merge, `env -C`, and `cd..` in PowerShell. So are a push after the command itself wrote `.git/HEAD`, a push from a tag pattern to branches, and a branch name built with `{ }`.
+
 ## [1.31.0]
 
 The request for proposal with a comparison of offers, and the offer of a software house to its client. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.0, `diagram` to 0.9.22, `prototype` to 0.4.14, `estimate` to 0.4.0, `legal` to 0.1.12 and `release` to 0.1.2, because they vendor the changed core. Evaluation (Message Batches, judge `claude-haiku-5-5`; with the skill / without): `compare-offers` 100% / 17%, `rfp` 100% / 20% and `offer` 93% / 0%, with no critical failure with the skill. The answers of `compare-offers` and `offer` were graded again after conditions of their cases that refused right answers were corrected. All three are attested for 0.4.0.

@@ -118,6 +118,13 @@ def create_sketch(root: Path, slug: str, audience: str, templates_dir: Path,
                    {"audience": audience}, "diagram-sketch")
 
 
+def not_a_diagram(kind: object) -> str:
+    """The message for a file of another kind; a plain knowledge file has no `artifact` key at all."""
+    if kind is None:
+        return "this file is not a diagram: its front matter has no `artifact: diagram` (or diagram-sketch)"
+    return f"artifact '{kind}' is not a diagram or a diagram-sketch"
+
+
 def _refused(message: str, path: Path | None = None) -> list[CheckResult]:
     return [_result("diagram.promote", CheckStatus.FAILED, message, path)]
 
@@ -434,7 +441,7 @@ def render(path: Path, root: Path, renderer: PictureExporter | None, force: bool
         return _render_sketch(art, renderer)
     if kind != "diagram":
         return [_result("diagram.file", CheckStatus.FAILED,
-                        f"artifact '{kind}' is not a diagram or a diagram-sketch", path)]
+                        not_a_diagram(kind), path)]
     text = path.read_bytes().decode("utf-8")
     results, files, new_text = expected_output(path, art.meta, text)
     if new_text is None:

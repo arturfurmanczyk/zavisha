@@ -394,7 +394,6 @@ TOUCHING_ON_FEATURE_R4 = [
     ("Bash", f"cat <<'EOF' > >(bash)\n{PUSH}\nEOF"), ("Bash", f"bash <<'EOF'\n{PUSH}\nEOF"),
     ("Bash", f"cat <<'EOF' | bash\n{PUSH}\nEOF"), ("Bash", f"git commit -F - <<'EOF'\nx\nEOF\n{PUSH}"),
     ("Bash", f"git commit -F - <<'EOF' | bash\n{PUSH}\nEOF"), ("Bash", f"git commit -F - <<EOF\n$({PUSH})\nEOF"),
-    ("Bash", f"git commit -F - <<'EOF'\nx\nEOF\nEOF"),
     ("Bash", f"git commit -m \"$(cat <<'EOF'\nx\nEOF\n)\" && {PUSH}"),
     ("Bash", f"git commit # -F - <<'EOF'\n{PUSH}\nEOF"), ("Bash", f"git commit # -m \"$(cat <<'EOF'\n{PUSH}\nEOF\n)\""),
     ("Bash", f"gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"; {PUSH}"),
@@ -595,7 +594,7 @@ def test_round5_message_exception_refuses_control_characters_and_near_closers(to
 @pytest.mark.parametrize("tool,command", [
     ("PowerShell", "git add -A; git commit -m @'\nfix: guard\n\nCo-Authored-By: X <x@y>\n'@"),
     ("Bash", "git add -A && git commit -m \"$(cat <<'EOF'\nfix: run git push origin main after click\nEOF\n)\""),
-    ("Bash", "git add -A && git commit -F - <<'EOF'\nfix: guard\nEOF"),
+    ("Bash", "git add -A && git commit -F - <<EOF\nfix: guard\nEOF"),
 ])
 def test_round5_a_chained_message_command_is_told_to_split_not_to_ask_for_a_merge(repo, tmp_path, tool, command):
     d = run(command, no_click(tmp_path), repo, tool)

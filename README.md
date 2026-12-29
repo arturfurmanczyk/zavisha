@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.31.0 (requests for proposal and offers)
+## Status: 1.31.1 (requests for proposal and offers)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.31.1 lets the guard pass harmless git commands it used to stop (a preview of a merge, a commit message in a longer command, a merge into a work branch in another folder) and closes several ways to push main or outlast the guard.
 
 Version 1.31.0 adds to `estimate` `/estimate:rfp` and `/estimate:compare-offers`, a request for proposal for several firms and a comparison of their offers, and `/estimate:offer`, the offer of a software house to its client. See "Requests for proposal and offers" below. The skills `rfp`, `compare-offers` and `offer` are evaluated and attested for 0.4.0.
 

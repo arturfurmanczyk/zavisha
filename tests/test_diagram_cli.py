@@ -70,7 +70,19 @@ def test_check_non_diagram_artifact_is_error(tmp_path, capsys):
     other = root / "knowledge" / "other.md"
     other.write_text("---\nartifact: product\n---\n# x\n", encoding="utf-8")
     assert cli.main(["check", str(other), "--root", str(root)]) == 2
-    assert "diagram.file" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "diagram.file" in out and "artifact 'product' is not a diagram" in out
+
+
+@pytest.mark.parametrize("command", ["check", "render"])
+def test_a_plain_knowledge_file_is_told_it_is_no_diagram(tmp_path, capsys, command):
+    cli = _cli()
+    root = _project(tmp_path)
+    other = root / "knowledge" / "domain.md"
+    other.write_text("---\nstatus: draft\n---\n# Glossary\n", encoding="utf-8")
+    assert cli.main([command, str(other), "--root", str(root)]) != 0
+    out = capsys.readouterr().out
+    assert "this file is not a diagram" in out and "None" not in out
 
 
 # --- diff, import, promote ----------------------------------------------------------------------
