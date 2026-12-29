@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.31.1 (zapytania ofertowe i oferty)
+## Status: 1.31.2 (zapytania ofertowe i oferty)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+W wersji 1.31.2 strażnik przepuszcza wypchnięcie gałęzi roboczej z innego folderu, gdy cel jest podany wprost, a sesja dostaje wskazówkę, żeby wyniki zadań czytać narzędziem Read.
 
 W wersji 1.31.1 strażnik przepuszcza nieszkodliwe polecenia Gita, które wcześniej zatrzymywał (podgląd scalenia, wiadomość commita w dłuższym poleceniu, scalenie do gałęzi roboczej w innym folderze), i zamyka kilka sposobów na wypchnięcie `main` albo przeczekanie kontroli.
 
