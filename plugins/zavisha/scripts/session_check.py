@@ -1,7 +1,7 @@
 """SessionStart hook: prints environment warnings as session context. Standard library only.
 
-In an initialised project it prints only the output-reading hint when everything is fine. Always exits 0. Outside a
-project initialised with /zavisha:init (no .zavisha/config.yml in the project directory, the input cwd or a parent
+In an initialised project it prints only the two hints about reading outputs and writing commands when everything
+is fine. Always exits 0. Outside a project initialised with /zavisha:init (no .zavisha/config.yml in the project directory, the input cwd or a parent
 of either) it prints nothing at all.
 """
 from __future__ import annotations
@@ -157,6 +157,9 @@ CONVERSATION_HINT = ("Zavisha: talk to the user in '{lang}' (conversation_langua
 OUTPUT_HINT = ("Zavisha: read a background task output (tasks/<id>.output) or a saved tool result "
                "(tool-results/<id>.txt) with the Read tool; a shell command that names one together with another "
                "program, a variable or a pattern is blocked.")
+COMMAND_HINT = ("Zavisha: the merge guard can block a command it cannot read. Change files with the Edit and Write "
+                "tools, not with sed -i, python -c or printf; run a git commit that has a multi-line message as its "
+                "own command; do not start a program or script through a variable ($PY x, bash $F).")
 
 
 def conversation_hint(project_dir: Path) -> str | None:
@@ -248,6 +251,7 @@ def main() -> int:
     if hint:
         lines.append(hint)
     lines.append(OUTPUT_HINT)
+    lines.append(COMMAND_HINT)
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
