@@ -35,7 +35,8 @@ remote>` is the update from the remote (a path, URL or `.` is not); `git merge -
 --tags` change no branch. Deleting other branches on a remote is allowed on any branch, main included, when the whole
 command is one plain `git push <remote> --delete <branch>...` or `git push <remote> :<branch>...` (also `-d`, `-q`)
 whose names are written out and none is main/master (`_deletes_other_branches`). So is one plain `git -C <folder> push
-<remote> <src>:<dst>...` that is the whole command, when no side is main/master (`_pushes_work_branches_elsewhere`).
+<remote> <ref>...` that is the whole command, when each ref is `<src>:<dst>` with no side main/master, or the bare name
+of a local branch of that folder whose git config does not send it to main/master (`_pushes_work_branches_elsewhere`).
 A pull, merge or rebase that names main/master on a feature branch is blocked with the hint to run `git fetch origin`
 and `git merge origin/main` instead.
 
@@ -250,8 +251,9 @@ REMOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")  # a configured name,
 DELETED_BRANCH_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]*")
 DELETE_OPTIONS = frozenset({"--delete", "-d"})
 QUIET_OPTIONS = frozenset({"--quiet", "-q"})
-# The same for a whole `git -C <folder> push`
-PLAIN_MOVED_PUSH_RE = re.compile(r"[ \t]*git[ \t]+-C[ \t]+[A-Za-z0-9_./:-]+[ \t]+push((?:[ \t]+[A-Za-z0-9_./:-]+)+)[ \t]*")
+# The same for a whole `git -C <folder> push`: the folder, then the words after `push`
+PLAIN_MOVED_PUSH_RE = re.compile(
+    r"[ \t]*git[ \t]+-C[ \t]+([A-Za-z0-9_./:-]+)[ \t]+push((?:[ \t]+[A-Za-z0-9_./:-]+)+)[ \t]*")
 UPSTREAM_OPTIONS = frozenset({"-u", "--set-upstream"})
 # `git push` options whose value is the next word
 PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
@@ -1379,30 +1381,62 @@ def _deletes_other_branches(command: str) -> bool:
                for r in refs)
 
 
-def _pushes_work_branches_elsewhere(command: str) -> bool:
-    """The whole command is one plain `git -C <folder> push <remote> <src>:<dst>...` that names no main/master. Every
-    destination is written out, so the branch checked out in that folder does not matter. A bare name is not enough:
-    with `push.default=upstream`, `git push origin work` can land on main. Anything else is left to the scanner."""
+def _is_plain_branch(folder: Path, name: str) -> bool:
+    """`name` is a local branch in `folder` and not a symbolic ref (pushing an alias of main moves main)."""
+    ref = f"refs/heads/{name}"
+    try:
+        proc = subprocess.run(["git", "-C", str(folder), "for-each-ref", "--format=%(refname) %(symref)", ref],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=BRANCH_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # the pattern `refs/heads/feat` also lists `refs/heads/feat/x`, so the output has to be this one ref
+    return proc.returncode == 0 and proc.stdout.strip() == ref
+
+
+def _pushes_bare_names_safely(folder: str, cwd: Path | None, remote: str, refs: list[str]) -> bool:
+    """Every ref without `:` is a plain local branch of `folder` (relative to `cwd`), and the git config there does not
+    send the push to main/master. False when git cannot tell."""
+    if cwd is None:
+        return False
+    if os.name == "nt" and bool(Path(folder).drive) != bool(Path(folder).root):
+        return False  # Git Bash reads `/c/x` as `C:/x`, Python as `/c/x` on this drive; `D:x` depends on the shell too
+    path = Path(cwd) / folder
+    scan = _Scan(path)
+    for name in (r for r in refs if ":" not in r):
+        # one git call per name: a long list must not outlast the hook, which would then not block
+        if time.monotonic() > scan.deadline or not _is_plain_branch(path, name):
+            return False
+    settings = scan._push_config()
+    return settings is not None and not scan._push_targets(settings, [remote, *refs])
+
+
+def _pushes_work_branches_elsewhere(command: str, cwd: Path | None) -> bool:
+    """The whole command is one plain `git -C <folder> push <remote> <ref>...` that names no main/master. For a ref
+    `<src>:<dst>` the destination is written out, so neither the branch checked out in that folder nor its config
+    matters, and no git runs. A bare name is not enough on its own: with `push.default=upstream`, `git push origin work`
+    can land on main, so git is asked in that folder (`_pushes_bare_names_safely`). Anything else is left to the
+    scanner."""
     match = PLAIN_MOVED_PUSH_RE.fullmatch(command)
     if not match:
         return False
-    words = match[1].split()
+    words = match[2].split()
     options = {w for w in words if w.startswith("-")}
     remote, *refs = [w for w in words if not w.startswith("-")] or [""]
     if not refs or not REMOTE_NAME_RE.fullmatch(remote) or not options <= QUIET_OPTIONS | UPSTREAM_OPTIONS:
         return False
     for ref in refs:
         sides = ref.split(":")
-        if len(sides) != 2 or not all(DELETED_BRANCH_RE.fullmatch(s) and not s.endswith(("/", ".")) for s in sides):
+        if len(sides) > 2 or not all(DELETED_BRANCH_RE.fullmatch(s) and not s.endswith(("/", ".")) for s in sides):
             return False
-        if ".." in ref or "//" in ref or _named(ref) or sides[1].rsplit("/", 1)[-1].lower() == "head":
+        if ".." in ref or "//" in ref or _named(ref) or sides[-1].rsplit("/", 1)[-1].lower() == "head":
             return False
-    return True
+    return all(":" in r for r in refs) or _pushes_bare_names_safely(match[1], cwd, remote, refs)
 
 
 def find_touches(command: str, cwd: Path | None, powershell: bool = False) -> list[Touch]:
     """Every call in the command that may change the default branch."""
-    if _deletes_other_branches(command) or _pushes_work_branches_elsewhere(command):
+    if _deletes_other_branches(command) or _pushes_work_branches_elsewhere(command, cwd):
         return []
     scan = _Scan(cwd)
     scan.text(command, powershell, 0)
