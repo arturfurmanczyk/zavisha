@@ -29,7 +29,9 @@ Plain reads stay allowed (`git log main`, `git diff main...x`, `git status`, `gi
 main:file`, `git commit` on main), and so do merges and pushes on a feature branch that name no main/master ref,
 except a push that git config can send to main/master (`push.default`, `branch.*.merge`, `remote.*.push`,
 `remote.*.mirror`; `_configured_push_targets`), which counts, also when that config cannot be read. A `git config` or
-`git branch -u` that changes these keys earlier in the same command is not handled, on purpose.
+`git branch -u` that changes these keys earlier in the same command is not handled, on purpose. A branch listing that
+names main/master (`git branch --merged main`) is a plain read only when every other command in the whole text is on a
+short list of reads too (`_only_reads_and_lists_branches`), because its output can feed a command that deletes.
 `git fetch` and `git branch` count only when they name main/master; a bare `git pull` or `git pull <configured
 remote>` is the update from the remote (a path, URL or `.` is not); `git merge --abort`/`--quit` and `git push
 --tags` change no branch. Deleting other branches on a remote is allowed on any branch, main included, when the whole
@@ -262,6 +264,17 @@ PUSH_CONFIG_KEYS = r"^(push\.default|branch\..*\.merge|remote\..*\.(push|mirror)
 # One `<key> <value>` line of `git config --get-regexp`; the branch or remote name may hold dots, a key may have no value
 PUSH_CONFIG_LINE_RE = re.compile(
     r"(?:push\.default|branch\.(?P<branch>.*?)\.merge|remote\..*?\.(?P<remote>push|mirror))(?: (?P<value>.*))?")
+
+# A whole command that only reads and lists branches (`_only_reads_and_lists_branches`)
+LISTING_REDIRECT_RE = re.compile(r"(?<=\s)2>(?:&1|/dev/null)(?=[\s;|]|\Z)")
+LISTING_OPERATORS = frozenset({";", "&&", "||", "|"})
+LISTING_TEXT_COMMANDS = frozenset({"echo", "head", "tail", "grep", "wc"})
+LISTING_GIT_READS = frozenset({"status", "log", "diff", "show", "rev-parse", "rev-list", "merge-base"})
+# Without one of these, `git branch -v name` creates a branch
+LISTING_MODES = frozenset({"--list", "--merged", "--no-merged", "--contains", "--no-contains"})
+LISTING_FLAGS = frozenset({"-v", "-vv", "-a", "-r", "--all", "--remotes", "--verbose"})
+# PowerShell stop-parsing: quotes after it are plain text, so `_split` would hide the next lines in a string
+STOP_PARSING_RE = re.compile("[-\u2013-\u2015]{2}%")
 
 MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
@@ -1381,6 +1394,63 @@ def _deletes_other_branches(command: str) -> bool:
                for r in refs)
 
 
+def _git_words(words: list[str]) -> list[str]:
+    """The subcommand and its words of `git [-C <folder>] <sub> ...`; another global option stays in front, so it is
+    taken for an unknown subcommand."""
+    if words[0] != "git":
+        return []
+    return words[3:] if words[1:2] == ["-C"] else words[1:]
+
+
+def _is_branch_listing(words: list[str]) -> bool:
+    args = _git_words(words)
+    options = {w for w in args[1:] if w.startswith("-")}
+    modes = {w for w in options if w.partition("=")[0] in LISTING_MODES}
+    return args[:1] == ["branch"] and bool(modes) and options - modes <= LISTING_FLAGS
+
+
+def _is_listed_read(words: list[str]) -> bool:
+    """A simple command that may stand next to a branch listing: it changes no ref and starts no other program."""
+    if words[0] in LISTING_TEXT_COMMANDS:
+        return True
+    if words[0] == "cd":
+        return len(words) == 2
+    args = _git_words(words)
+    if args[:1] and args[0] in LISTING_GIT_READS:
+        # `--output` writes a file (it could be a ref), and git takes a shortened name
+        return not any(w.startswith(("--ou", "--ext-diff")) for w in args[1:])
+    return args in (["worktree", "list"], ["remote"], ["remote", "-v"])
+
+
+def _only_reads_and_lists_branches(command: str) -> bool:
+    """Every simple command only reads, and at least one is a branch listing, which may then name main/master. The
+    whole command has to be known: `git branch --merged main | xargs git branch -D` starts with the same listing.
+    Anything else is left to the scanner."""
+    if len(command) > MAX_LENGTH:
+        return False  # the splits below have no deadline, and a hook that times out does not block
+    text = LISTING_REDIRECT_RE.sub("", command)
+    if any(c in "$`<>(){}\\" or c in TYPOGRAPHIC_QUOTES for c in text) or "&" in text.replace("&&", ""):
+        return False
+    if _ODD_SPACE_RE.search(text) or STOP_PARSING_RE.search(text):
+        return False
+    # `_split` cuts words at commas and drops empty ones, which only PowerShell or no shell does: in `git -C "" push log
+    # main` it would take `push` for the folder. The second reading keeps such words, and both have to pass.
+    for reading in (text, re.sub(r"''|\"\"|,", "_", text)):
+        try:
+            parts = _split(reading, False)
+            # a quote in a comment would hide the next line in a string, so no `#` may start one
+            if parts != _split(reading, True) or parts != _split(reading, False, comments="#"):
+                return False
+        except ParseError:
+            return False
+        if any(op not in LISTING_OPERATORS for _words, before, after in parts for op in (*before.split(), after) if op):
+            return False
+        listings = [_is_branch_listing(words) for words, _before, _after in parts]
+        if not any(listings) or not all(listed or _is_listed_read(part[0]) for listed, part in zip(listings, parts)):
+            return False
+    return True
+
+
 def _is_plain_branch(folder: Path, name: str) -> bool:
     """`name` is a local branch in `folder` and not a symbolic ref (pushing an alias of main moves main)."""
     ref = f"refs/heads/{name}"
@@ -1436,7 +1506,8 @@ def _pushes_work_branches_elsewhere(command: str, cwd: Path | None) -> bool:
 
 def find_touches(command: str, cwd: Path | None, powershell: bool = False) -> list[Touch]:
     """Every call in the command that may change the default branch."""
-    if _deletes_other_branches(command) or _pushes_work_branches_elsewhere(command, cwd):
+    if _deletes_other_branches(command) or _only_reads_and_lists_branches(command) \
+            or _pushes_work_branches_elsewhere(command, cwd):
         return []
     scan = _Scan(cwd)
     scan.text(command, powershell, 0)
