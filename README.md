@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.31.3 (requests for proposal and offers)
+## Status: 1.31.4 (requests for proposal and offers)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.31.4 lets the guard pass a read-only branch listing and a plain push of a work branch from another folder.
 
 Version 1.31.3 makes the guard stop a push that git config would send to main or master.
 

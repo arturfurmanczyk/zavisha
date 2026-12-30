@@ -29,13 +29,16 @@ Plain reads stay allowed (`git log main`, `git diff main...x`, `git status`, `gi
 main:file`, `git commit` on main), and so do merges and pushes on a feature branch that name no main/master ref,
 except a push that git config can send to main/master (`push.default`, `branch.*.merge`, `remote.*.push`,
 `remote.*.mirror`; `_configured_push_targets`), which counts, also when that config cannot be read. A `git config` or
-`git branch -u` that changes these keys earlier in the same command is not handled, on purpose.
+`git branch -u` that changes these keys earlier in the same command is not handled, on purpose. A branch listing that
+names main/master (`git branch --merged main`) is a plain read only when every other command in the whole text is on a
+short list of reads too (`_only_reads_and_lists_branches`), because its output can feed a command that deletes.
 `git fetch` and `git branch` count only when they name main/master; a bare `git pull` or `git pull <configured
 remote>` is the update from the remote (a path, URL or `.` is not); `git merge --abort`/`--quit` and `git push
 --tags` change no branch. Deleting other branches on a remote is allowed on any branch, main included, when the whole
 command is one plain `git push <remote> --delete <branch>...` or `git push <remote> :<branch>...` (also `-d`, `-q`)
 whose names are written out and none is main/master (`_deletes_other_branches`). So is one plain `git -C <folder> push
-<remote> <src>:<dst>...` that is the whole command, when no side is main/master (`_pushes_work_branches_elsewhere`).
+<remote> <ref>...` that is the whole command, when each ref is `<src>:<dst>` with no side main/master, or the bare name
+of a local branch of that folder whose git config does not send it to main/master (`_pushes_work_branches_elsewhere`).
 A pull, merge or rebase that names main/master on a feature branch is blocked with the hint to run `git fetch origin`
 and `git merge origin/main` instead.
 
@@ -250,8 +253,9 @@ REMOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")  # a configured name,
 DELETED_BRANCH_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]*")
 DELETE_OPTIONS = frozenset({"--delete", "-d"})
 QUIET_OPTIONS = frozenset({"--quiet", "-q"})
-# The same for a whole `git -C <folder> push`
-PLAIN_MOVED_PUSH_RE = re.compile(r"[ \t]*git[ \t]+-C[ \t]+[A-Za-z0-9_./:-]+[ \t]+push((?:[ \t]+[A-Za-z0-9_./:-]+)+)[ \t]*")
+# The same for a whole `git -C <folder> push`: the folder, then the words after `push`
+PLAIN_MOVED_PUSH_RE = re.compile(
+    r"[ \t]*git[ \t]+-C[ \t]+([A-Za-z0-9_./:-]+)[ \t]+push((?:[ \t]+[A-Za-z0-9_./:-]+)+)[ \t]*")
 UPSTREAM_OPTIONS = frozenset({"-u", "--set-upstream"})
 # `git push` options whose value is the next word
 PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
@@ -260,6 +264,17 @@ PUSH_CONFIG_KEYS = r"^(push\.default|branch\..*\.merge|remote\..*\.(push|mirror)
 # One `<key> <value>` line of `git config --get-regexp`; the branch or remote name may hold dots, a key may have no value
 PUSH_CONFIG_LINE_RE = re.compile(
     r"(?:push\.default|branch\.(?P<branch>.*?)\.merge|remote\..*?\.(?P<remote>push|mirror))(?: (?P<value>.*))?")
+
+# A whole command that only reads and lists branches (`_only_reads_and_lists_branches`)
+LISTING_REDIRECT_RE = re.compile(r"(?<=\s)2>(?:&1|/dev/null)(?=[\s;|]|\Z)")
+LISTING_OPERATORS = frozenset({";", "&&", "||", "|"})
+LISTING_TEXT_COMMANDS = frozenset({"echo", "head", "tail", "grep", "wc"})
+LISTING_GIT_READS = frozenset({"status", "log", "diff", "show", "rev-parse", "rev-list", "merge-base"})
+# Without one of these, `git branch -v name` creates a branch
+LISTING_MODES = frozenset({"--list", "--merged", "--no-merged", "--contains", "--no-contains"})
+LISTING_FLAGS = frozenset({"-v", "-vv", "-a", "-r", "--all", "--remotes", "--verbose"})
+# PowerShell stop-parsing: quotes after it are plain text, so `_split` would hide the next lines in a string
+STOP_PARSING_RE = re.compile("[-\u2013-\u2015]{2}%")
 
 MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
@@ -1230,7 +1245,7 @@ class _Scan:
         for kind, branch, value in settings:
             if kind == "default":
                 default = value  # git prints every definition in the order it reads them: the last one wins
-            elif kind == "merge" and value.lower() in ("refs/heads/main", "refs/heads/master"):
+            elif kind == "merge" and _named(value):  # git also takes a hand-written `main` or `heads/main`
                 upstream.setdefault(branch, set()).update(_named(value))
             elif kind == "mirror" and value.lower() not in ("false", "no", "off", "0", ""):
                 return ANY
@@ -1379,30 +1394,120 @@ def _deletes_other_branches(command: str) -> bool:
                for r in refs)
 
 
-def _pushes_work_branches_elsewhere(command: str) -> bool:
-    """The whole command is one plain `git -C <folder> push <remote> <src>:<dst>...` that names no main/master. Every
-    destination is written out, so the branch checked out in that folder does not matter. A bare name is not enough:
-    with `push.default=upstream`, `git push origin work` can land on main. Anything else is left to the scanner."""
+def _git_words(words: list[str]) -> list[str]:
+    """The subcommand and its words of `git [-C <folder>] <sub> ...`; another global option stays in front, so it is
+    taken for an unknown subcommand."""
+    if words[0] != "git":
+        return []
+    return words[3:] if words[1:2] == ["-C"] else words[1:]
+
+
+def _is_branch_listing(words: list[str]) -> bool:
+    args = _git_words(words)
+    options = {w for w in args[1:] if w.startswith("-")}
+    modes = {w for w in options if w.partition("=")[0] in LISTING_MODES}
+    return args[:1] == ["branch"] and bool(modes) and options - modes <= LISTING_FLAGS
+
+
+def _is_listed_read(words: list[str]) -> bool:
+    """A simple command that may stand next to a branch listing: it changes no ref and starts no other program."""
+    if words[0] in LISTING_TEXT_COMMANDS:
+        return True
+    if words[0] == "cd":
+        return len(words) == 2
+    args = _git_words(words)
+    if args[:1] and args[0] in LISTING_GIT_READS:
+        # `--output` writes a file (it could be a ref), and git takes a shortened name
+        return not any(w.startswith(("--ou", "--ext-diff")) for w in args[1:])
+    return args in (["worktree", "list"], ["remote"], ["remote", "-v"])
+
+
+def _only_reads_and_lists_branches(command: str) -> bool:
+    """Every simple command only reads, and at least one is a branch listing, which may then name main/master. The
+    whole command has to be known: `git branch --merged main | xargs git branch -D` starts with the same listing.
+    Anything else is left to the scanner."""
+    if len(command) > MAX_LENGTH:
+        return False  # the splits below have no deadline, and a hook that times out does not block
+    text = LISTING_REDIRECT_RE.sub("", command)
+    if any(c in "$`<>(){}\\" or c in TYPOGRAPHIC_QUOTES for c in text) or "&" in text.replace("&&", ""):
+        return False
+    if _ODD_SPACE_RE.search(text) or STOP_PARSING_RE.search(text):
+        return False
+    # `_split` cuts words at commas and drops empty ones, which only PowerShell or no shell does: in `git -C "" push log
+    # main` it would take `push` for the folder. The second reading keeps such words, and both have to pass.
+    for reading in (text, re.sub(r"''|\"\"|,", "_", text)):
+        try:
+            parts = _split(reading, False)
+            # a quote in a comment would hide the next line in a string, so no `#` may start one
+            if parts != _split(reading, True) or parts != _split(reading, False, comments="#"):
+                return False
+        except ParseError:
+            return False
+        if any(op not in LISTING_OPERATORS for _words, before, after in parts for op in (*before.split(), after) if op):
+            return False
+        listings = [_is_branch_listing(words) for words, _before, _after in parts]
+        if not any(listings) or not all(listed or _is_listed_read(part[0]) for listed, part in zip(listings, parts)):
+            return False
+    return True
+
+
+def _is_plain_branch(folder: Path, name: str) -> bool:
+    """`name` is a local branch in `folder` and not a symbolic ref (pushing an alias of main moves main)."""
+    ref = f"refs/heads/{name}"
+    try:
+        proc = subprocess.run(["git", "-C", str(folder), "for-each-ref", "--format=%(refname) %(symref)", ref],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=BRANCH_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # the pattern `refs/heads/feat` also lists `refs/heads/feat/x`, so the output has to be this one ref
+    return proc.returncode == 0 and proc.stdout.strip() == ref
+
+
+def _pushes_bare_names_safely(folder: str, cwd: Path | None, remote: str, refs: list[str]) -> bool:
+    """Every ref without `:` is a plain local branch of `folder` (relative to `cwd`), and the git config there does not
+    send the push to main/master. False when git cannot tell."""
+    if cwd is None:
+        return False
+    if os.name == "nt" and bool(Path(folder).drive) != bool(Path(folder).root):
+        return False  # Git Bash reads `/c/x` as `C:/x`, Python as `/c/x` on this drive; `D:x` depends on the shell too
+    path = Path(cwd) / folder
+    scan = _Scan(path)
+    for name in (r for r in refs if ":" not in r):
+        # one git call per name: a long list must not outlast the hook, which would then not block
+        if time.monotonic() > scan.deadline or not _is_plain_branch(path, name):
+            return False
+    settings = scan._push_config()
+    return settings is not None and not scan._push_targets(settings, [remote, *refs])
+
+
+def _pushes_work_branches_elsewhere(command: str, cwd: Path | None) -> bool:
+    """The whole command is one plain `git -C <folder> push <remote> <ref>...` that names no main/master. For a ref
+    `<src>:<dst>` the destination is written out, so neither the branch checked out in that folder nor its config
+    matters, and no git runs. A bare name is not enough on its own: with `push.default=upstream`, `git push origin work`
+    can land on main, so git is asked in that folder (`_pushes_bare_names_safely`). Anything else is left to the
+    scanner."""
     match = PLAIN_MOVED_PUSH_RE.fullmatch(command)
     if not match:
         return False
-    words = match[1].split()
+    words = match[2].split()
     options = {w for w in words if w.startswith("-")}
     remote, *refs = [w for w in words if not w.startswith("-")] or [""]
     if not refs or not REMOTE_NAME_RE.fullmatch(remote) or not options <= QUIET_OPTIONS | UPSTREAM_OPTIONS:
         return False
     for ref in refs:
         sides = ref.split(":")
-        if len(sides) != 2 or not all(DELETED_BRANCH_RE.fullmatch(s) and not s.endswith(("/", ".")) for s in sides):
+        if len(sides) > 2 or not all(DELETED_BRANCH_RE.fullmatch(s) and not s.endswith(("/", ".")) for s in sides):
             return False
-        if ".." in ref or "//" in ref or _named(ref) or sides[1].rsplit("/", 1)[-1].lower() == "head":
+        if ".." in ref or "//" in ref or _named(ref) or sides[-1].rsplit("/", 1)[-1].lower() == "head":
             return False
-    return True
+    return all(":" in r for r in refs) or _pushes_bare_names_safely(match[1], cwd, remote, refs)
 
 
 def find_touches(command: str, cwd: Path | None, powershell: bool = False) -> list[Touch]:
     """Every call in the command that may change the default branch."""
-    if _deletes_other_branches(command) or _pushes_work_branches_elsewhere(command):
+    if _deletes_other_branches(command) or _only_reads_and_lists_branches(command) \
+            or _pushes_work_branches_elsewhere(command, cwd):
         return []
     scan = _Scan(cwd)
     scan.text(command, powershell, 0)

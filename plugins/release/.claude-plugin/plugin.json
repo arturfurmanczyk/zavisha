@@ -1,6 +1,6 @@
 {
   "name": "release",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "One release from finished code to production: checks, acceptance, approval, guided deployment steps, health checks and rollback. A person runs every production command.",
   "author": {
     "name": "Artur Furmańczyk",
