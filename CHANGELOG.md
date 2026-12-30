@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.4]
+
+The merge guard passes two harmless commands and closes one gap. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.4, `diagram` to 0.9.26, `prototype` to 0.4.18, `estimate` to 0.4.4, `legal` to 0.1.16 and `release` to 0.1.6, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Fixed
+
+- A command that only reads and lists branches naming main or master, such as `git branch --merged main`, is no longer blocked. A listing whose output goes to any command outside a short list of reads is still blocked.
+- A plain `git -C <folder> push <remote> <branch>` passes when the branch is a local branch of that folder and its git config does not send it to main or master.
+- With `push.default` set to `upstream` or `tracking`, a hand-written `branch.<name>.merge` of `main` or `heads/main` could still send a push to main. The guard now reads the short forms too.
+
 ## [1.31.3]
 
 The merge guard now stops a push that git config would send to main or master. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.3, `diagram` to 0.9.25, `prototype` to 0.4.17, `estimate` to 0.4.3, `legal` to 0.1.15 and `release` to 0.1.5, because they vendor the changed core. No skill text changed and no skill was evaluated again.
