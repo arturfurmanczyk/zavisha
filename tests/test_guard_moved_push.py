@@ -142,7 +142,10 @@ def test_bp_2_unknown_hook_folder_is_a_touch(tmp_path, monkeypatch, powershell):
     {"push.default": "upstream", "branch.work.merge": "refs/heads/main"},
     {"remote.origin.push": "refs/heads/work:refs/heads/main"},
     {"remote.origin.mirror": "true"},
-], ids=["upstream", "remote-push", "mirror"])
+    # git takes a hand-written short value too and pushes to main
+    {"push.default": "upstream", "branch.work.merge": "main"},
+    {"push.default": "upstream", "branch.work.merge": "heads/main"},
+], ids=["upstream", "remote-push", "mirror", "upstream-short", "upstream-heads"])
 def test_bp_2_config_that_sends_the_push_to_main_is_a_touch(tmp_path, monkeypatch, settings, powershell):
     repo = _make_repo(tmp_path, monkeypatch)
     for key, value in settings.items():

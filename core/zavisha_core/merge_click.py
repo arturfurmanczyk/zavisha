@@ -1245,7 +1245,7 @@ class _Scan:
         for kind, branch, value in settings:
             if kind == "default":
                 default = value  # git prints every definition in the order it reads them: the last one wins
-            elif kind == "merge" and value.lower() in ("refs/heads/main", "refs/heads/master"):
+            elif kind == "merge" and _named(value):  # git also takes a hand-written `main` or `heads/main`
                 upstream.setdefault(branch, set()).update(_named(value))
             elif kind == "mirror" and value.lower() not in ("false", "no", "off", "0", ""):
                 return ANY
