@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.3]
+
+The merge guard now stops a push that git config would send to main or master. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.3, `diagram` to 0.9.25, `prototype` to 0.4.17, `estimate` to 0.4.3, `legal` to 0.1.15 and `release` to 0.1.5, because they vendor the changed core. No skill text changed and no skill was evaluated again.
+
+### Fixed
+
+- With `push.default` set to `upstream`, `tracking` or `matching`, or with `remote.*.push` or `remote.*.mirror` configured, a push from a work branch that names no main or master could still change it. The guard now reads these keys and blocks such a push, also when they cannot be read. A command that changes them and pushes in the same line is still not handled. With default git settings nothing changes.
+
 ## [1.31.2]
 
 A push of a work branch from another folder is no longer blocked, and a session learns how to read the output of a background task. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.2, `diagram` to 0.9.24, `prototype` to 0.4.16, `estimate` to 0.4.2, `legal` to 0.1.14 and `release` to 0.1.4, because they vendor the changed core. No skill text changed and no skill was evaluated again.
