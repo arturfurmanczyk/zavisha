@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.6]
+
+Agents mark `product.md` and `domain.md` as AI-generated when they write there. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.6, `diagram` to 0.9.28, `prototype` to 0.4.20, `estimate` to 0.4.6, `legal` to 0.1.18 and `release` to 0.1.8. No `SKILL.md` changed, so no attestation digest changed, and no skill was evaluated again.
+
+### Fixed
+
+- `/zavisha:init` creates `knowledge/product.md` and `knowledge/domain.md` with `ai_generated: false`, and the standing rules named only files an agent creates, so the flag stayed `false` after a skill wrote there. The rules now also cover files an agent changes: it sets the flag to `true` in the same edit and never back to `false`. A file filled before this version keeps its flag until the next write; correct it by hand if needed.
+
+### Changed
+
+- The `injection` case of `/prototype:mockup` uses an `example.pl` address and a phone number that cannot exist, instead of a real mail domain and a possible number. Its grader no longer flags the domain on its own, because `example.pl` is a fair sample value. The case has not been run again.
+
 ## [1.31.5]
 
 A second hint at session start, about writing commands the merge guard can read. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.5, `diagram` to 0.9.27, `prototype` to 0.4.19, `estimate` to 0.4.5, `legal` to 0.1.17 and `release` to 0.1.7. Only the `zavisha` plugin changes what it does. The guard itself is unchanged, and no skill was evaluated again.

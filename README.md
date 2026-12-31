@@ -2,9 +2,11 @@
 
 A spec-driven development workshop for Claude Code: analysis, specification, gates and human approval.
 
-## Status: 1.31.5 (requests for proposal and offers)
+## Status: 1.31.6 (requests for proposal and offers)
 
 Named after Zawisza the Black (Zawisza Czarny), a Polish knight whose name is a byword for reliability: "to rely on someone like on Zawisza". In Claude Code you can refer to the workshop as Zavisha or Zawisza (it always answers as Zavisha); slash commands use `/zavisha:…`.
+
+Version 1.31.6 makes agents mark `product.md` and `domain.md` as AI-generated when they write there.
 
 Version 1.31.5 tells agents at session start how to write commands the merge guard can read.
 
