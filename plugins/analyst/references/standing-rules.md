@@ -4,7 +4,9 @@ Every analyst skill reads this file first. These rules hold in every skill and i
 
 ## Standing rules
 
-- Agents write drafts only. Every artifact an agent creates has `status: draft` and `ai_generated: true`.
+- Agents write drafts only. Every artifact an agent creates or changes has `status: draft` and `ai_generated: true`.
+  `knowledge/product.md` and `knowledge/domain.md` start with `ai_generated: false`: when you write a row or text
+  there, set it to `true` in the same edit, and never set it back to `false`.
   Only a human approves (`status: approved`, `verified_by`); an agent never sets either.
 - Agents read only artifacts with `status: approved` as facts. A `draft` input may be used, but the output lists
   it in `inputs` and never presents its content as confirmed.
