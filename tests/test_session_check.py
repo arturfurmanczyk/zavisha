@@ -214,7 +214,7 @@ def test_main_warns_in_an_initialised_project(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(session_check, "environment_warnings", lambda which: ["WARNING x"])
     monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
     assert session_check.main() == 0
-    assert capsys.readouterr().out == "WARNING x\n" + session_check.OUTPUT_HINT + "\n"
+    assert capsys.readouterr().out == "WARNING x\n" + session_check.OUTPUT_HINT + "\n" + session_check.COMMAND_HINT + "\n"
 
 
 def _config_yml(root, text):
@@ -406,7 +406,7 @@ def test_main_survives_a_failing_smart_app_control_probe(tmp_path, monkeypatch, 
         raise RuntimeError("registry exploded")
     monkeypatch.setattr(session_check, "smart_app_control_on", boom)
     assert session_check.main() == 0
-    assert capsys.readouterr().out == session_check.OUTPUT_HINT + "\n"
+    assert capsys.readouterr().out == session_check.OUTPUT_HINT + "\n" + session_check.COMMAND_HINT + "\n"
 
 
 # OH-1
@@ -418,14 +418,34 @@ def test_oh_1_hint_comes_last(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
     assert session_check.main() == 0
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 3
+    assert len(lines) == 4
     assert lines[0] == "WARNING x"
     assert "'de'" in lines[1]
     assert lines[2] == session_check.OUTPUT_HINT
+    assert lines[3] == session_check.COMMAND_HINT
 
 
 # OH-2
 def test_oh_2_no_hint_in_an_uninitialised_project(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    assert session_check.main() == 0
+    assert capsys.readouterr().out == ""
+
+
+# CH-1
+def test_ch_1_command_hint_is_printed_last(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    _config_yml(tmp_path, "work_model: ai-native\n")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(session_check, "environment_warnings", lambda which: [])
+    monkeypatch.setattr(session_check, "guard_self_test", lambda root: None)
+    assert session_check.main() == 0
+    assert capsys.readouterr().out.splitlines()[-1] == session_check.COMMAND_HINT
+
+
+# CH-2
+def test_ch_2_no_command_hint_in_an_uninitialised_project(tmp_path, monkeypatch, capsys):
     (tmp_path / ".git").mkdir()
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     assert session_check.main() == 0
