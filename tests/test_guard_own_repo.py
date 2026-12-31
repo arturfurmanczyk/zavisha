@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -215,3 +216,13 @@ def test_ms_2_a_git_bash_folder_of_another_repository_blocks(repos, tmp_path, na
 ])
 def test_ms_2_other_rooted_forms_stay_blocked(value, powershell, expected):
     assert _shell_folder(value, powershell) == expected
+
+
+@both_tools
+@pytest.mark.parametrize("value, expected", [
+    ("/c/x", "/c/x"), ("/tmp/x", "/tmp/x"), ("//c/x", "//c/x"), ("D:x", "D:x"), ("../x", "../x"), ("~/x", None),
+])
+def test_ms_2_other_systems_read_the_folder_as_written(monkeypatch, value, expected, tool):
+    # only the module's own `os` is replaced: a changed `os.name` in the real one would break `pathlib` and pytest
+    monkeypatch.setattr("zavisha_core.merge_click.os", SimpleNamespace(name="posix"))
+    assert _shell_folder(value, tool == "PowerShell") == expected
