@@ -67,7 +67,10 @@ these run, as one plain command (nothing chained, piped or redirected, no `$`):
 - `git merge [--no-ff|--ff-only|--squash] [--no-edit] <branch>` while the clicked branch is checked out;
 - `git push [origin] <target>` or `git push [origin] HEAD:<target>` (no force, delete, mirror, all, prune, `+`
   or empty source);
-- `gh pr merge [<n>|<url>] [--merge|--squash|--rebase] [--delete-branch]`.
+- `gh pr merge [<n>|<url>] [--merge|--squash|--rebase] [--delete-branch]`;
+- the same with the repository of the working folder named: `git -C <folder> merge|push ...` (one `-C`, right after
+  `git`; the branch of that folder counts) or `gh pr merge <n> ... --repo|-R <owner>/<name>` (a number, no URL). A name
+  of another repository, or one that cannot be confirmed, blocks and leaves the click unused (`_is_own_repository`).
 A click allows one such command; a local `git merge` may be followed by one `git push` of the same branch within
 10 minutes (both uses recorded in `.zavisha/state/merge-clicks.jsonl`); that push may name `HEAD:<target>` only
 while the target branch is checked out. Everything else that touches the default
@@ -279,9 +282,18 @@ STOP_PARSING_RE = re.compile("[-\u2013-\u2015]{2}%")
 MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
 PR_RE = re.compile(r"^(?:\d+|https://\S+/pull/\d+)$")
+PR_NUMBER_RE = re.compile(r"[0-9]+")
+REPO_OPTIONS = frozenset({"--repo", "-R"})
+SLUG_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+GITHUB_URL_RE = re.compile(r"(?:https://(?:[^@/\s]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                           r"(?P<slug>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?")
+# a folder that a shell may turn into another one: `~` (home), a PowerShell splat `@name`, a pattern
+EXPANDED_FOLDER_RE = re.compile(r"\A[~@]|[*?\[]")
 ALLOWED_SHAPES = ("`git merge [--no-ff|--ff-only|--squash] [--no-edit] <branch>` on the clicked branch, "
                   "`git push [origin] <target>` or `git push [origin] HEAD:<target>`, or "
-                  "`gh pr merge [<number>] [--merge|--squash|--rebase] [--delete-branch]`")
+                  "`gh pr merge [<number>] [--merge|--squash|--rebase] [--delete-branch]`"
+                  "; each may name this repository itself (`git -C <a folder of it>`, `gh --repo <its owner/name>`), "
+                  "never another one")
 
 REASON_NO_CLICK = (
     "Blocked: this command may change {target}. It runs only right after the user's click on '{label}' (in Polish "
@@ -325,6 +337,11 @@ REASON_NOT_ON_TARGET = (
 REASON_OTHER_TARGET = (
     "Blocked: the user's click named '{clicked}', but this command changes {target}. Ask the merge question again "
     "with an option '{label}', or give the user the command to type: {line}"
+)
+REASON_OTHER_REPO = (
+    "Blocked: after a click on 'Merge into ...' the command may name only the repository of the folder it runs in; "
+    "this one names another repository, or one that could not be confirmed, so the user's click was not used. Give "
+    "the user the command to type: {line}"
 )
 REASON_USED = (
     "Blocked: the user's click was already used (one merge, and after a local merge one push of the same branch "
@@ -1527,13 +1544,85 @@ def is_plain(command: str) -> bool:
         return False
 
 
-def allowed_shape(command: str) -> tuple[str, str | None] | None:
-    """(kind, target or None for either) when the command is one of the allow-listed plain shapes."""
+def _repository_and_words(command: str) -> tuple[tuple[str, str] | None, list[str]] | None:
+    """(the repository the command names or None, its words without that name); None when the command is not plain, the
+    two shells would read it differently, or it names a repository in a form that is not allowed."""
     if not is_plain(command):
         return None
     words = _segments(command, False)[0]
     if words != _segments(command, True)[0]:
         return None  # the two shells would read it differently
+    if words[:2] == ["git", "-C"]:
+        if len(words) < 4:
+            return None
+        named, words = ("folder", words[2]), ["git", *words[3:]]
+    elif words[:3] == ["gh", "pr", "merge"] and REPO_OPTIONS & set(words):
+        at = [k for k, w in enumerate(words) if w in REPO_OPTIONS]
+        value = words[at[0] + 1] if at[0] + 1 < len(words) else ""
+        if len(at) > 1 or not SLUG_RE.fullmatch(value):
+            return None
+        named, words = ("slug", value), words[:at[0]] + words[at[0] + 2:]
+        # gh takes the repository from a URL, not from --repo, and needs a number when --repo is given
+        if not any(PR_NUMBER_RE.fullmatch(w) for w in words[3:]):
+            return None
+    else:
+        return None, words
+    # `_split` cuts words at commas and drops empty ones, so the name read here may not be the one the shell passes on
+    if any(x in command for x in (",", "''", '""')):
+        return None
+    return named, words
+
+
+def named_repository(command: str) -> tuple[str, str] | None:
+    """("folder", <folder>) of `git -C <folder> ...`, ("slug", "<owner>/<name>") of `gh pr merge ... --repo|-R`, or None.
+    It does not say that the command is allowed: ask `allowed_shape` first."""
+    read = _repository_and_words(command)
+    return read[0] if read else None
+
+
+def _git_output(folder: Path, *args: str) -> str | None:
+    """What git prints in `folder`, or None on any error."""
+    try:
+        proc = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=BRANCH_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.strip() if proc.returncode == 0 else None
+
+
+def _common_dir(folder: Path) -> str | None:
+    """The git folder that all worktrees of one repository share, ready to compare."""
+    out = _git_output(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    # git before 2.31 prints the unknown option back and a relative `.git`, the same text for every repository
+    return os.path.normcase(os.path.realpath(out)) if out and os.path.isabs(out) else None
+
+
+def _is_own_repository(named: tuple[str, str], cwd: Path | None) -> bool:
+    """The repository from `named_repository` is certainly the one of `cwd`."""
+    if cwd is None:
+        return False
+    kind, value = named
+    if kind == "slug":
+        url = GITHUB_URL_RE.fullmatch(_git_output(cwd, "remote", "get-url", "origin") or "")
+        return url is not None and url["slug"].lower() == value.lower()
+    if EXPANDED_FOLDER_RE.search(value):
+        return False
+    if os.name == "nt" and bool(Path(value).drive) != bool(Path(value).root):
+        return False  # Git Bash reads `/c/x` as `C:/x`, Python as `/c/x` on this drive; `D:x` depends on the shell too
+    folder = Path(cwd) / value
+    if not folder.is_dir():
+        return False
+    own = _common_dir(cwd)
+    return own is not None and _common_dir(folder) == own
+
+
+def allowed_shape(command: str) -> tuple[str, str | None] | None:
+    """(kind, target or None for either) when the command is one of the allow-listed plain shapes. A repository it
+    names (`named_repository`) still has to be checked."""
+    read = _repository_and_words(command)
+    if read is None:
+        return None
+    words = read[1]
     name = words[0]
     args = words[1:]
     if name == "git" and args and args[0] == "merge":
@@ -1662,9 +1751,14 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
         if shape_target is not None and shape_target != chosen:
             return GuardDecision(True, REASON_OTHER_TARGET.format(clicked=f"Merge into {chosen}", target=shape_target,
                                                                   label=f"Merge into {shape_target}", line=line))
+        repository = named_repository(command)
+        # before the branch check, whose advice (switch to main) would be wrong for another repository
+        if repository is not None and not _is_own_repository(repository, cwd):
+            return GuardDecision(True, REASON_OTHER_REPO.format(line=line))
+        folder = Path(cwd) / repository[1] if repository is not None and repository[0] == "folder" else cwd
         on_target = None
         if kind == "merge" or (kind == "push" and "HEAD:" in line):
-            on = current_branch(cwd) if cwd is not None else None
+            on = current_branch(folder) if folder is not None else None
             on_target = on is not None and on.lower() == chosen
         if kind == "merge" and not on_target:
             return GuardDecision(True, REASON_NOT_ON_TARGET.format(target=chosen, line=line))
