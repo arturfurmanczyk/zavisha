@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.5]
+
+A second hint at session start, about writing commands the merge guard can read. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.5, `diagram` to 0.9.27, `prototype` to 0.4.19, `estimate` to 0.4.5, `legal` to 0.1.17 and `release` to 0.1.7. Only the `zavisha` plugin changes what it does. The guard itself is unchanged, and no skill was evaluated again.
+
+### Added
+
+- In an initialised project the session start now asks agents to change files with the Edit and Write tools, to run a git commit with a multi-line message as its own command, and not to start a program or script through a variable.
+
 ## [1.31.4]
 
 The merge guard passes two harmless commands and closes one gap. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.4, `diagram` to 0.9.26, `prototype` to 0.4.18, `estimate` to 0.4.4, `legal` to 0.1.16 and `release` to 0.1.6, because they vendor the changed core. No skill text changed and no skill was evaluated again.

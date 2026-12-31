@@ -1,8 +1,8 @@
 """SessionStart hook: prints environment warnings as session context. Standard library only.
 
 In an initialised project it prints only the two hints about reading outputs and writing commands when everything
-is fine. Always exits 0. Outside a project initialised with /zavisha:init (no .zavisha/config.yml in the project directory, the input cwd or a parent
-of either) it prints nothing at all.
+is fine. Always exits 0. Outside a project initialised with /zavisha:init (no .zavisha/config.yml in the project
+directory, the input cwd or a parent of either) it prints nothing at all.
 """
 from __future__ import annotations
 
