@@ -1575,7 +1575,7 @@ def _repository_and_words(command: str) -> tuple[tuple[str, str] | None, list[st
 
 def named_repository(command: str) -> tuple[str, str] | None:
     """("folder", <folder>) of `git -C <folder> ...`, ("slug", "<owner>/<name>") of `gh pr merge ... --repo|-R`, or None.
-    None also for a form that `allowed_shape` refuses, so it says nothing without that check."""
+    It does not say that the command is allowed: ask `allowed_shape` first."""
     read = _repository_and_words(command)
     return read[0] if read else None
 

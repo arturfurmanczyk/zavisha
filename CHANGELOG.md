@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.7]
+
+After the click on merge, a command may name the repository it works in. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.7, `diagram` to 0.9.29, `prototype` to 0.4.21, `estimate` to 0.4.7, `legal` to 0.1.19 and `release` to 0.1.9. No `SKILL.md` changed, so no attestation digest changed, and no skill was evaluated again.
+
+### Changed
+
+- The merge guard now runs `git -C <folder> merge|push` after the click when the folder belongs to the same repository as the working folder (also one of its worktrees), and `gh pr merge <number> --repo|-R <owner>/<name>` when the name is the GitHub origin of that repository. A command that names another repository, or one that cannot be confirmed, is blocked with a message of its own and leaves the click unused.
+
 ## [1.31.6]
 
 Agents mark `product.md` and `domain.md` as AI-generated when they write there. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.6, `diagram` to 0.9.28, `prototype` to 0.4.20, `estimate` to 0.4.6, `legal` to 0.1.18 and `release` to 0.1.8. No `SKILL.md` changed, so no attestation digest changed, and no skill was evaluated again.
