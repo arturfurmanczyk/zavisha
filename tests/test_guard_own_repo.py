@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 
 from test_merge_click import GIT, _git, clicked, needs_git, no_click, project, run, used
-from zavisha_core.merge_click import REASON_NOT_ON_TARGET, REASON_OTHER_REPO, allowed_shape, named_repository
+from zavisha_core.merge_click import (REASON_NOT_ON_TARGET, REASON_OTHER_REPO, _shell_folder, allowed_shape,
+                                      named_repository)
 
 pytestmark = needs_git
 both_tools = pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+windows_only = pytest.mark.skipif(os.name != "nt", reason="only Windows has drive letters")
 
 
 def _init(folder: Path) -> Path:
@@ -161,3 +163,55 @@ def test_or_1_named_repository_unit():
     assert allowed_shape("git -C x push origin HEAD:main") == ("push", "main")
     assert allowed_shape("git -C x merge feature") == ("merge", None)
     assert allowed_shape("gh pr merge --repo o/r 3") == ("gh", None)
+
+
+def msys(path: Path) -> str:
+    """The path as Git Bash writes it: `C:/x` is `/c/x`."""
+    text = path.as_posix()
+    return "/" + text[0].lower() + text[2:]
+
+
+GIT_BASH = ["git -C {folder} push origin main", "git -C {folder} merge feature"]
+
+
+@windows_only
+@pytest.mark.parametrize("upper", [False, True])
+@pytest.mark.parametrize("command", GIT_BASH)
+def test_ms_1_a_git_bash_folder_of_the_own_repository_runs(repos, tmp_path, command, upper):
+    folder = msys(repos["wt"])
+    if upper:
+        folder = folder[:2].upper() + folder[2:]
+    _assert_allowed_once(command.format(folder=folder), tmp_path, repos, "Bash")
+
+
+@windows_only
+def test_ms_1_merge_then_head_push_with_a_git_bash_folder(repos, tmp_path):
+    root, transcript, folder = project(tmp_path), clicked(tmp_path), msys(repos["wt"])
+    for command in (f"git -C {folder} merge feature", f"git -C {folder} push origin HEAD:main"):
+        d = run(command, transcript, root, "Bash", cwd=repos["repo"])
+        assert d is not None and d.allow and not d.block, (command, d)
+    assert [u["kind"] for u in used(root)] == ["merge", "push"]
+
+
+@windows_only
+@pytest.mark.parametrize("command", GIT_BASH)
+def test_ms_2_the_same_folder_from_powershell_blocks(repos, tmp_path, command):
+    _assert_other_repo(command.format(folder=msys(repos["wt"])), tmp_path, repos, "PowerShell")
+
+
+@windows_only
+@pytest.mark.parametrize("name", ["other", "clone", "nested", "missing"])
+def test_ms_2_a_git_bash_folder_of_another_repository_blocks(repos, tmp_path, name):
+    folder = msys(repos.get(name, tmp_path / "missing"))
+    # only a push: the clone stands on `feature`, so a merge there does not reach the click check
+    _assert_other_repo(f"git -C {folder} push origin main", tmp_path, repos, "Bash")
+
+
+@windows_only
+@pytest.mark.parametrize("value, powershell, expected", [
+    ("/c", False, None), ("//c/x", False, None), ("/tmp/x", False, None), ("/cygdrive/c/x", False, None),
+    ("~/x", False, None), ("D:x", False, None), ("/é/x", False, None), ("/c/x", False, "c:/x"),
+    ("C:/x", False, "C:/x"), ("../x", False, "../x"), ("/c/x", True, None),
+])
+def test_ms_2_other_rooted_forms_stay_blocked(value, powershell, expected):
+    assert _shell_folder(value, powershell) == expected
