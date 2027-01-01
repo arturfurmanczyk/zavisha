@@ -71,6 +71,7 @@ these run, as one plain command (nothing chained, piped or redirected, no `$`):
 - the same with the repository of the working folder named: `git -C <folder> merge|push ...` (one `-C`, right after
   `git`; the branch of that folder counts) or `gh pr merge <n> ... --repo|-R <owner>/<name>` (a number, no URL). A name
   of another repository, or one that cannot be confirmed, blocks and leaves the click unused (`_is_own_repository`).
+  On Windows `/c/x` is read as `c:/x` from the Bash tool only (`_shell_folder`).
 A click allows one such command; a local `git merge` may be followed by one `git push` of the same branch within
 10 minutes (both uses recorded in `.zavisha/state/merge-clicks.jsonl`); that push may name `HEAD:<target>` only
 while the target branch is checked out. Everything else that touches the default
@@ -289,6 +290,9 @@ GITHUB_URL_RE = re.compile(r"(?:https://(?:[^@/\s]+@)?github\.com/|git@github\.c
                            r"(?P<slug>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?")
 # a folder that a shell may turn into another one: `~` (home), a PowerShell splat `@name`, a pattern
 EXPANDED_FOLDER_RE = re.compile(r"\A[~@]|[*?\[]")
+# Git Bash passes `/c/x` to a Windows program as `C:/x`; not `str.isalpha`, which accepts letters that name no drive
+GIT_BASH_DRIVE_RE = re.compile(r"/([A-Za-z])/(.*)", re.S)
+DOUBLE_SLASH_DRIVE_RE = re.compile(r"[/\\]{2}[A-Za-z](?:[/\\]|\Z)")
 ALLOWED_SHAPES = ("`git merge [--no-ff|--ff-only|--squash] [--no-edit] <branch>` on the clicked branch, "
                   "`git push [origin] <target>` or `git push [origin] HEAD:<target>`, or "
                   "`gh pr merge [<number>] [--merge|--squash|--rebase] [--delete-branch]`"
@@ -1597,7 +1601,22 @@ def _common_dir(folder: Path) -> str | None:
     return os.path.normcase(os.path.realpath(out)) if out and os.path.isabs(out) else None
 
 
-def _is_own_repository(named: tuple[str, str], cwd: Path | None) -> bool:
+def _shell_folder(value: str, powershell: bool) -> str | None:
+    """The folder of `git -C <value>` as git receives it from the shell, or None when that is not certain."""
+    if EXPANDED_FOLDER_RE.search(value):
+        return None
+    if os.name != "nt":
+        return value
+    drive = None if powershell else GIT_BASH_DRIVE_RE.fullmatch(value)
+    if drive:
+        return f"{drive[1]}:/{drive[2]}"
+    # `//c/x` looks like a mistyped `/c/x`, but Python reads it as the share `x` of a server `c`: a drive and a root
+    if DOUBLE_SLASH_DRIVE_RE.match(value) or bool(Path(value).drive) != bool(Path(value).root):
+        return None  # `/tmp` is a folder this module does not know; `D:x` depends on the shell's folder on that drive
+    return value
+
+
+def _is_own_repository(named: tuple[str, str], cwd: Path | None, powershell: bool) -> bool:
     """The repository from `named_repository` is certainly the one of `cwd`."""
     if cwd is None:
         return False
@@ -1605,11 +1624,10 @@ def _is_own_repository(named: tuple[str, str], cwd: Path | None) -> bool:
     if kind == "slug":
         url = GITHUB_URL_RE.fullmatch(_git_output(cwd, "remote", "get-url", "origin") or "")
         return url is not None and url["slug"].lower() == value.lower()
-    if EXPANDED_FOLDER_RE.search(value):
+    shell_folder = _shell_folder(value, powershell)
+    if shell_folder is None:
         return False
-    if os.name == "nt" and bool(Path(value).drive) != bool(Path(value).root):
-        return False  # Git Bash reads `/c/x` as `C:/x`, Python as `/c/x` on this drive; `D:x` depends on the shell too
-    folder = Path(cwd) / value
+    folder = Path(cwd) / shell_folder
     if not folder.is_dir():
         return False
     own = _common_dir(cwd)
@@ -1753,9 +1771,12 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
                                                                   label=f"Merge into {shape_target}", line=line))
         repository = named_repository(command)
         # before the branch check, whose advice (switch to main) would be wrong for another repository
-        if repository is not None and not _is_own_repository(repository, cwd):
+        if repository is not None and not _is_own_repository(repository, cwd, powershell):
             return GuardDecision(True, REASON_OTHER_REPO.format(line=line))
-        folder = Path(cwd) / repository[1] if repository is not None and repository[0] == "folder" else cwd
+        folder = cwd
+        if repository is not None and repository[0] == "folder":
+            # the same reading as in `_is_own_repository`: the verified folder is the one whose branch counts
+            folder = Path(cwd) / _shell_folder(repository[1], powershell)
         on_target = None
         if kind == "merge" or (kind == "push" and "HEAD:" in line):
             on = current_branch(folder) if folder is not None else None

@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.8]
+
+After the click on merge, a folder written as Git Bash writes it is understood. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.8, `diagram` to 0.9.30, `prototype` to 0.4.22, `estimate` to 0.4.8, `legal` to 0.1.20 and `release` to 0.1.10. No `SKILL.md` changed, so no attestation digest changed, and no skill was evaluated again.
+
+### Fixed
+
+- The merge guard reads `git -C /c/...` as `git -C c:/...` on Windows when the command comes from the Bash tool, so a clicked merge or push with such a folder of the own repository now runs. The same form from PowerShell, and other folders that start with a slash, stay blocked.
+
 ## [1.31.7]
 
 After the click on merge, a command may name the repository it works in. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.7, `diagram` to 0.9.29, `prototype` to 0.4.21, `estimate` to 0.4.7, `legal` to 0.1.19 and `release` to 0.1.9. No `SKILL.md` changed, so no attestation digest changed, and no skill was evaluated again.
