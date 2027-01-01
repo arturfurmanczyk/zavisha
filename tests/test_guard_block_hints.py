@@ -142,3 +142,77 @@ def test_bh3_an_error_in_the_suggestion_keeps_the_plain_block(repo, monkeypatch)
     assert calls and d is not None and d.block and not d.allow
     assert d.reason == merge_click.REASON_NO_CLICK.format(target="main or master", label="Merge into main",
                                                           label_pl="Scal do main", line=command)
+
+
+UNPARSED = ("A part of it, usually inside $( ) or backticks, could not be parsed: run that part first as its own "
+            "command.")
+FED_GIT = "git reads its input from a pipe, heredoc or file there: run that git call on its own."
+
+
+def hidden_name(word: str) -> str:
+    return (f"The guard read `{word}` as a program name it cannot check; write the program's path or name there, "
+            "without a variable or quotes.")
+
+
+# (command, tool, the sentence added to the block)
+UNREAD = [
+    ("$T tests; git push origin work", "Bash", hidden_name("$T")),
+    ("g''it push origin main", "Bash", hidden_name("g''it")),
+    ("& ('g'+'it') push origin main", "PowerShell", hidden_name("'g'+'it')")),
+    ("g`it push origin main", "PowerShell", hidden_name("g`it")),
+    (". $cmd push origin main", "PowerShell", hidden_name("$cmd")),
+    (".('git') push origin main", "PowerShell", hidden_name(".('git')")),
+    # the text of a wrapper is checked on its own, after the whole command
+    ("""bash -c "g''it push origin main" """.strip(), "Bash", hidden_name("g''it")),
+    ("""echo "$(git log --format='%h (x)')" """.strip(), "Bash", UNPARSED),
+    ("echo 'x; git status", "Bash", UNPARSED),
+    # a body line that starts with the tag keeps the heredoc in the scan; a plainer body would let the command pass
+    ("git add a && git commit -F - <<'E'\nExplain the change\nE", "Bash", FED_GIT),
+    ("uv run pytest && git commit -F - <<'E'\nfix\nE", "Bash", FED_GIT),
+    ("echo x | git commit -F -", "Bash", FED_GIT),
+]
+
+
+def split_reason(command: str) -> str:
+    return merge_click.REASON_SPLIT.format(line=" ".join(command.split()))
+
+
+# BH-4
+@pytest.mark.parametrize("command,tool,cause", UNREAD)
+def test_bh4_the_block_names_what_stopped_the_reading(repo, command, tool, cause):
+    assert run(command, repo, tool).reason == f"{split_reason(command)} {cause}"
+
+
+# BH-4
+def test_bh4_the_word_is_one_line_of_at_most_40_characters(repo):
+    command = '$T"a\nb' + "x" * 60 + '" tests; git push origin work'
+    shown = '$T"a b' + "x" * 34
+    assert len(shown) == 40
+    assert run(command, repo).reason == f"{split_reason(command)} {hidden_name(shown)}"
+
+
+# BH-4
+def test_bh4_no_sentence_without_a_word_or_for_another_message(repo):
+    command = ". ; git push origin work"
+    assert run(command, repo).reason == split_reason(command)
+    d = run("echo x | git push origin work", repo)  # a fed push is a possible merge, not an unread command
+    assert d.block and "could not be read safely" not in d.reason and FED_GIT not in d.reason
+
+
+# BH-5
+@pytest.mark.parametrize("command,tool", [(command, tool) for command, tool, _cause in UNREAD])
+def test_bh5_the_block_and_the_answer_stay_the_same(repo, command, tool):
+    d = run(command, repo, tool)
+    assert d is not None and d.block and not d.allow
+    for powershell in (False, True):
+        words: list[str] = []
+        plain = merge_click._obfuscated_command(command, powershell)
+        answer = merge_click._obfuscated_command(command, powershell, words)
+        assert type(answer) is bool and answer is plain
+        assert len(words) == answer
+
+
+# BH-5
+def test_bh5_the_cause_does_not_count_when_touches_are_compared():
+    a, b = (merge_click.Touch("other", merge_click.ANY, unread=True, cause=c) for c in ("", "x"))
+    assert a == b and hash(a) == hash(b)

@@ -91,7 +91,7 @@ import shlex
 import subprocess
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -328,6 +328,13 @@ REASON_SPLIT = (
     "run each on its own (first `git add ...`, then the commit or PR command whose here-string or heredoc message is "
     "the whole command). Or give the user the command to type: {line}"
 )
+# What stopped the reading (`Touch.cause`): one more sentence after REASON_SPLIT
+CAUSE_HIDDEN_NAME = ("The guard read `{word}` as a program name it cannot check; write the program's path or name there, "
+                     "without a variable or quotes.")
+CAUSE_UNPARSED = ("A part of it, usually inside $( ) or backticks, could not be parsed: run that part first as its own "
+                  "command.")
+CAUSE_FED_GIT = "git reads its input from a pipe, heredoc or file there: run that git call on its own."
+CAUSE_WORD_LENGTH = 40
 REASON_LIMIT = (
     "Blocked: this command is too long or holds too many $( ) or backticks to be read safely, and it names git or "
     "gh, so it counts as a possible change of main or master. Split it into shorter plain commands and run each on "
@@ -377,6 +384,7 @@ class Touch:
     update: bool = False  # pull/merge/rebase naming main/master on a feature branch (update the branch from main)
     unread: bool = False  # no git verb could be read (unparsable text) or a message command fed inside a longer one
     limit: bool = False  # past MAX_MARKERS or MAX_LENGTH: not read at all
+    cause: str = field(default="", compare=False)  # a sentence for the message only: it never changes the decision
 
 
 class ParseError(Exception):
@@ -751,16 +759,27 @@ def _assignment_text(text: str, word: str, end: int) -> str:
     return word + _raw_word(text, end)[0]
 
 
-def _obfuscated_command(text: str, powershell: bool) -> bool:
+def _hidden_name_cause(words: list[str]) -> str:
+    """The sentence about the word that `_obfuscated_command` stopped at, or "" when it gave none."""
+    word = re.sub(r"\r\n?|\n", " ", words[0])[:CAUSE_WORD_LENGTH] if words else ""
+    return CAUSE_HIDDEN_NAME.format(word=word) if word else ""
+
+
+def _obfuscated_command(text: str, powershell: bool, words: list[str] | None = None) -> bool:
     """R47: a command word written so that no literal `git`/`gh` shows (`g''it`, `g"i"t`, `g\\it`, PowerShell
     g`it, `& ('g'+'it')`, `& $x`, `.( 'git' )`). Command positions: the start, after `; & | ( ) { }`, a newline, a
     backtick, `$(` or the `=` of an assignment; `NAME=value` words and PowerShell `$name =` are skipped; after the
     call operator `&` or the dot-source `.`, the next word must be a plain path. A command word that is not plain
     and holds a quote, backtick, `$`, `(`, `+` (or in Bash a backslash) counts. In PowerShell a statement that starts
     with `$` or a quote and is not invoked is a value, not a command (`_value_position`), unless the text calls
-    `.Invoke` or `.Create` or the word is an assignment glued to a command (`$x=git`). One pass over the text."""
+    `.Invoke` or `.Create` or the word is an assignment glued to a command (`$x=git`). One pass over the text.
+    `words` gets the word that made the answer True, for the message only; nothing when there is no such word."""
     risky = "'\"`$(+" + ("" if powershell else "\\")
-    if powershell and PS_LITERAL_ESCAPE_RE.search(text):
+    if powershell and (escape := PS_LITERAL_ESCAPE_RE.search(text)):
+        if words is not None:
+            # quotes end the word here: in `pwsh -c 'g`it push'` the quote belongs to the whole argument
+            at = escape.start()
+            words.append(re.split(r"[\s;|&(){}'\"]", text[:at])[-1] + re.match(r"[^\s;|&(){}'\"]*", text[at:])[0])
         return True  # g`it: a backtick before a plain letter only hides a name (also inside `pwsh -c '...'`)
     # PowerShell reads typographic quotes as string delimiters too
     sq_open = sq_close = "'" + ("‘’‚‛" if powershell else "")
@@ -790,12 +809,16 @@ def _obfuscated_command(text: str, powershell: bool) -> bool:
                 continue
             if word in ("&", ".") or (word.startswith((".(", "&(", "&$", ".$", "&'", '&"', ".'", '."'))):
                 if len(word) > 1:
+                    if words is not None:
+                        words.append(word)
                     return True
                 rest = end
                 while rest < n and text[rest] in " \t":
                     rest += 1
                 nxt, _ = _raw_word(text, rest)
                 if not nxt or not _plain_word(nxt, powershell):
+                    if words is not None and nxt:
+                        words.append(nxt)
                     return True
                 k, start = rest + len(nxt), False
                 continue
@@ -807,6 +830,8 @@ def _obfuscated_command(text: str, powershell: bool) -> bool:
                     k, start = end, False
                     continue
             if not _plain_word(word, powershell) and any(ch in word for ch in risky):
+                if words is not None:
+                    words.append(word)
                 return True
             k, start = end, False
             continue
@@ -1067,6 +1092,7 @@ class _Scan:
         if GIT_CONFIG_ENV_RE.search(command):
             self.configured = True
         code: list[str] = []
+        names: list[str] = []  # the command name that `_obfuscated_command` could not check
         if depth == 0:
             self.powershell = powershell
             if HEAD_FILE_RE.search(command) and WRITES_RE.search(command):
@@ -1087,13 +1113,13 @@ class _Scan:
                     self.found.append(Touch("other", ANY, unread=True, limit=True))
                     return
                 code = []  # no git, gh or risky verb anywhere: nothing in the substitutions can touch main
-            elif risky and any(_obfuscated_command(t, powershell) for t in (shell, *_command_texts(shell, code,
-                                                                                                  powershell))):
-                self.found.append(Touch("other", ANY, unread=True))
+            elif risky and any(_obfuscated_command(t, powershell, names)
+                               for t in (shell, *_command_texts(shell, code, powershell))):
+                self.found.append(Touch("other", ANY, unread=True, cause=_hidden_name_cause(names)))
                 return
-        elif not suffix and _risky_verbs(self.full) and _obfuscated_command(command, powershell):
-            # a wrapper's text; substitution rests were already checked from the top-level text
-            self.found.append(Touch("other", ANY, unread=True))  # a wrapper's text (`pwsh -c 'g`it ...'`)
+        elif not suffix and _risky_verbs(self.full) and _obfuscated_command(command, powershell, names):
+            # a wrapper's text (`pwsh -c 'g`it ...'`); substitution rests were already checked from the top-level text
+            self.found.append(Touch("other", ANY, unread=True, cause=_hidden_name_cause(names)))
             return
         for inner in code:
             self.text(inner, powershell, depth + 1, suffix=True)
@@ -1110,7 +1136,7 @@ class _Scan:
             if suffix and SAFE_SUBSTITUTION_RE.match(command):
                 return  # `"$(git branch --show-current)"`: the rest after `)` is read with the outer text
             if GIT_OR_GH_RE.search(command):
-                self.found.append(Touch("other", ANY, unread=True))
+                self.found.append(Touch("other", ANY, unread=True, cause=CAUSE_UNPARSED))
             return
         # a shell or interpreter that reads its code from a pipe or a redirect (`echo 'git merge x' | bash`)
         outer, outer_fed, outer_number = self.stdin_git, self.fed, self.fd_number
@@ -1169,7 +1195,8 @@ class _Scan:
         if self.fed:
             # input from a pipe, heredoc or file cannot be read; a fed call that is not a ref-changing verb (a commit
             # message in a chained command) gets the split-the-command message
-            self.found.append(Touch("other", ANY, words, unread=sub not in VERBS and sub not in MOVES))
+            self.found.append(Touch("other", ANY, words, unread=sub not in VERBS and sub not in MOVES,
+                                    cause=CAUSE_FED_GIT))
             return
         if sub in MOVES:
             forced = self._force_created(rest)
@@ -1826,7 +1853,9 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
             if any(t.limit for t in touches):
                 return GuardDecision(True, REASON_LIMIT.format(line=line))
             if all(t.unread for t in touches):
-                return GuardDecision(True, REASON_SPLIT.format(line=line))
+                reason = REASON_SPLIT.format(line=line)
+                cause = next((t.cause for t in touches if t.cause), "")
+                return GuardDecision(True, f"{reason} {cause}" if cause else reason)
             reason = REASON_NO_CLICK.format(target=target, label=label, label_pl=label_pl, line=line)
             hint = ""
             if scan_time < HINT_MAX_SCAN_S and all(t.targets == ANY for t in touches):
