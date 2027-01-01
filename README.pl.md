@@ -2,9 +2,11 @@
 
 Warsztat spec-driven development dla Claude Code: analiza, specyfikacja, bramki jakości i zatwierdzenie przez człowieka.
 
-## Status: 1.31.8 (zapytania ofertowe i oferty)
+## Status: 1.31.9 (zapytania ofertowe i oferty)
 
 Nazwa pochodzi od Zawiszy Czarnego: „polegać jak na Zawiszy”. W Claude Code możesz mówić do warsztatu „Zawisza” albo „Zavisha” (sam zawsze przedstawia się jako Zavisha); polecenia z ukośnikiem to `/zavisha:…`.
+
+W wersji 1.31.9 komunikat blokady mówi, jak przez nią przejść.
 
 W wersji 1.31.8 to polecenie może podać folder w zapisie Git Bash (`/c/...`).
 

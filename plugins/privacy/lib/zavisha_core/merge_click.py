@@ -76,6 +76,8 @@ A click allows one such command; a local `git merge` may be followed by one `git
 10 minutes (both uses recorded in `.zavisha/state/merge-clicks.jsonl`); that push may name `HEAD:<target>` only
 while the target branch is checked out. Everything else that touches the default
 branch stays blocked, with a message to give the user the command to type. Every error blocks (fail closed).
+A push or merge blocked only because a `cd` stands before it gets the `git -C <folder>` form suggested, when the guard
+itself lets that form through (`_moved_hint`); the suggestion never changes the decision.
 
 Known gaps (text checks only): a helper script, a variable that holds the command (except through `iex`), an
 alias or pull setting defined outside the command (shell alias, git config file) or an editor/IDE action is
@@ -89,7 +91,7 @@ import shlex
 import subprocess
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -280,6 +282,14 @@ LISTING_FLAGS = frozenset({"-v", "-vv", "-a", "-r", "--all", "--remotes", "--ver
 # PowerShell stop-parsing: quotes after it are plain text, so `_split` would hide the next lines in a string
 STOP_PARSING_RE = re.compile("[-\u2013-\u2015]{2}%")
 
+# The suggestion of the `git -C` form (`_moved_hint`)
+HINT_MAX_LENGTH = 2000
+HINT_MAX_SCAN_S = 1.0  # the suggestion scans and asks git again: after a slow scan the hook could time out and not block
+HINT_CD_WORDS = frozenset({"cd", "set-location"})
+HINT_WORD_RE = re.compile(r"[A-Za-z0-9_./:-]+")
+HINT_DROPPED_ENV = "GIT_SSH_COMMAND"
+REDIRECT_BEFORE_RE = re.compile(r"[<>][&|]?\Z")  # the operators before a word that is the target of a redirect
+
 MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
 PR_RE = re.compile(r"^(?:\d+|https://\S+/pull/\d+)$")
@@ -318,6 +328,13 @@ REASON_SPLIT = (
     "run each on its own (first `git add ...`, then the commit or PR command whose here-string or heredoc message is "
     "the whole command). Or give the user the command to type: {line}"
 )
+# What stopped the reading (`Touch.cause`): one more sentence after REASON_SPLIT
+CAUSE_HIDDEN_NAME = ("The guard read `{word}` as a program name it cannot check; write the program's path or name there, "
+                     "without a variable or quotes.")
+CAUSE_UNPARSED = ("A part of it, usually inside $( ) or backticks, could not be parsed: run that part first as its own "
+                  "command.")
+CAUSE_FED_GIT = "git reads its input from a pipe, heredoc or file there: run that git call on its own."
+CAUSE_WORD_LENGTH = 40
 REASON_LIMIT = (
     "Blocked: this command is too long or holds too many $( ) or backticks to be read safely, and it names git or "
     "gh, so it counts as a possible change of main or master. Split it into shorter plain commands and run each on "
@@ -367,6 +384,7 @@ class Touch:
     update: bool = False  # pull/merge/rebase naming main/master on a feature branch (update the branch from main)
     unread: bool = False  # no git verb could be read (unparsable text) or a message command fed inside a longer one
     limit: bool = False  # past MAX_MARKERS or MAX_LENGTH: not read at all
+    cause: str = field(default="", compare=False)  # a sentence for the message only: it never changes the decision
 
 
 class ParseError(Exception):
@@ -741,16 +759,27 @@ def _assignment_text(text: str, word: str, end: int) -> str:
     return word + _raw_word(text, end)[0]
 
 
-def _obfuscated_command(text: str, powershell: bool) -> bool:
+def _hidden_name_cause(words: list[str]) -> str:
+    """The sentence about the word that `_obfuscated_command` stopped at, or "" when it gave none."""
+    word = re.sub(r"\r\n?|\n", " ", words[0])[:CAUSE_WORD_LENGTH] if words else ""
+    return CAUSE_HIDDEN_NAME.format(word=word) if word else ""
+
+
+def _obfuscated_command(text: str, powershell: bool, words: list[str] | None = None) -> bool:
     """R47: a command word written so that no literal `git`/`gh` shows (`g''it`, `g"i"t`, `g\\it`, PowerShell
     g`it, `& ('g'+'it')`, `& $x`, `.( 'git' )`). Command positions: the start, after `; & | ( ) { }`, a newline, a
     backtick, `$(` or the `=` of an assignment; `NAME=value` words and PowerShell `$name =` are skipped; after the
     call operator `&` or the dot-source `.`, the next word must be a plain path. A command word that is not plain
     and holds a quote, backtick, `$`, `(`, `+` (or in Bash a backslash) counts. In PowerShell a statement that starts
     with `$` or a quote and is not invoked is a value, not a command (`_value_position`), unless the text calls
-    `.Invoke` or `.Create` or the word is an assignment glued to a command (`$x=git`). One pass over the text."""
+    `.Invoke` or `.Create` or the word is an assignment glued to a command (`$x=git`). One pass over the text.
+    `words` gets the word that made the answer True, for the message only; nothing when there is no such word."""
     risky = "'\"`$(+" + ("" if powershell else "\\")
-    if powershell and PS_LITERAL_ESCAPE_RE.search(text):
+    if powershell and (escape := PS_LITERAL_ESCAPE_RE.search(text)):
+        if words is not None:
+            # quotes end the word here: in `pwsh -c 'g`it push'` the quote belongs to the whole argument
+            at = escape.start()
+            words.append(re.split(r"[\s;|&(){}'\"]", text[:at])[-1] + re.match(r"[^\s;|&(){}'\"]*", text[at:])[0])
         return True  # g`it: a backtick before a plain letter only hides a name (also inside `pwsh -c '...'`)
     # PowerShell reads typographic quotes as string delimiters too
     sq_open = sq_close = "'" + ("‘’‚‛" if powershell else "")
@@ -780,12 +809,16 @@ def _obfuscated_command(text: str, powershell: bool) -> bool:
                 continue
             if word in ("&", ".") or (word.startswith((".(", "&(", "&$", ".$", "&'", '&"', ".'", '."'))):
                 if len(word) > 1:
+                    if words is not None:
+                        words.append(word)
                     return True
                 rest = end
                 while rest < n and text[rest] in " \t":
                     rest += 1
                 nxt, _ = _raw_word(text, rest)
                 if not nxt or not _plain_word(nxt, powershell):
+                    if words is not None and nxt:
+                        words.append(nxt)
                     return True
                 k, start = rest + len(nxt), False
                 continue
@@ -797,6 +830,8 @@ def _obfuscated_command(text: str, powershell: bool) -> bool:
                     k, start = end, False
                     continue
             if not _plain_word(word, powershell) and any(ch in word for ch in risky):
+                if words is not None:
+                    words.append(word)
                 return True
             k, start = end, False
             continue
@@ -1057,6 +1092,7 @@ class _Scan:
         if GIT_CONFIG_ENV_RE.search(command):
             self.configured = True
         code: list[str] = []
+        names: list[str] = []  # the command name that `_obfuscated_command` could not check
         if depth == 0:
             self.powershell = powershell
             if HEAD_FILE_RE.search(command) and WRITES_RE.search(command):
@@ -1077,13 +1113,13 @@ class _Scan:
                     self.found.append(Touch("other", ANY, unread=True, limit=True))
                     return
                 code = []  # no git, gh or risky verb anywhere: nothing in the substitutions can touch main
-            elif risky and any(_obfuscated_command(t, powershell) for t in (shell, *_command_texts(shell, code,
-                                                                                                  powershell))):
-                self.found.append(Touch("other", ANY, unread=True))
+            elif risky and any(_obfuscated_command(t, powershell, names)
+                               for t in (shell, *_command_texts(shell, code, powershell))):
+                self.found.append(Touch("other", ANY, unread=True, cause=_hidden_name_cause(names)))
                 return
-        elif not suffix and _risky_verbs(self.full) and _obfuscated_command(command, powershell):
-            # a wrapper's text; substitution rests were already checked from the top-level text
-            self.found.append(Touch("other", ANY, unread=True))  # a wrapper's text (`pwsh -c 'g`it ...'`)
+        elif not suffix and _risky_verbs(self.full) and _obfuscated_command(command, powershell, names):
+            # a wrapper's text (`pwsh -c 'g`it ...'`); substitution rests were already checked from the top-level text
+            self.found.append(Touch("other", ANY, unread=True, cause=_hidden_name_cause(names)))
             return
         for inner in code:
             self.text(inner, powershell, depth + 1, suffix=True)
@@ -1100,7 +1136,7 @@ class _Scan:
             if suffix and SAFE_SUBSTITUTION_RE.match(command):
                 return  # `"$(git branch --show-current)"`: the rest after `)` is read with the outer text
             if GIT_OR_GH_RE.search(command):
-                self.found.append(Touch("other", ANY, unread=True))
+                self.found.append(Touch("other", ANY, unread=True, cause=CAUSE_UNPARSED))
             return
         # a shell or interpreter that reads its code from a pipe or a redirect (`echo 'git merge x' | bash`)
         outer, outer_fed, outer_number = self.stdin_git, self.fed, self.fd_number
@@ -1159,7 +1195,8 @@ class _Scan:
         if self.fed:
             # input from a pipe, heredoc or file cannot be read; a fed call that is not a ref-changing verb (a commit
             # message in a chained command) gets the split-the-command message
-            self.found.append(Touch("other", ANY, words, unread=sub not in VERBS and sub not in MOVES))
+            self.found.append(Touch("other", ANY, words, unread=sub not in VERBS and sub not in MOVES,
+                                    cause=CAUSE_FED_GIT))
             return
         if sub in MOVES:
             forced = self._force_created(rest)
@@ -1727,13 +1764,72 @@ def _words(targets: frozenset) -> tuple[str, str, str]:
     return t, f"Merge into {t}", f"Scal do {t}"
 
 
+def _moved_hint(command: str, cwd: Path | None, powershell: bool) -> str:
+    """One sentence with the `git -C <folder>` form of the only push or merge after a leading `cd <folder>`, or "" when
+    that form is not certain to mean the same or would be blocked too."""
+    if cwd is None or len(command) > HINT_MAX_LENGTH or any(x in command for x in ("<<", "$(", "`")) \
+            or not powershell and "\\" in command:
+        return ""
+    try:
+        # `_split` cuts words at commas and drops empty ones; `%` is allowed in no folder or word below, so a word
+        # that it would change gives no suggestion
+        parts = _split(re.sub(r"''|\"\"|,", "%", command), powershell)
+    except ParseError:
+        return ""
+    commands: list[tuple[list[str], str]] = []  # (words, operator after), without redirects
+    for words, before, after in parts:
+        if after.startswith((">", "<")) and words[-1].isdecimal() and re.search(rf"\s{words[-1]}[<>]", command):
+            words = words[:-1]  # the 2 of `2>&1`
+        if REDIRECT_BEFORE_RE.search(before):
+            if len(words) > 1:
+                return ""  # words after the target (`push origin >log work`) still belong to the command before it
+            continue
+        if words:
+            commands.append((words, after))
+    if not commands or len(commands[0][0]) != 2 or commands[0][0][0].lower() not in HINT_CD_WORDS \
+            or parts[0][1].strip() or commands[0][1] not in ("&&", ";"):
+        # in a subshell or a pipe, or before `||`, the `cd` does not set the folder of what follows
+        return ""
+    calls = []
+    for words, after in commands[1:]:
+        at = next((k for k, w in enumerate(words) if not ASSIGNMENT_RE.match(w)), len(words))
+        call = words[at:]
+        if not call:
+            continue
+        if _base(call[0]) in CD_WORDS or CD_GLUED_RE.match(call[0]) or MOVES & {w.lower() for w in call}:
+            return ""
+        if call[0] == "git" and call[1:2] in (["push"], ["merge"]):
+            calls.append((words[:at], call[1:], after))
+    if len(calls) != 1:
+        return ""
+    assignments, args, after = calls[0]
+    if len(assignments) > 1 or any(a.partition("=")[0] != HINT_DROPPED_ENV for a in assignments):
+        return ""
+    # `wor{k,x}`: the shell builds the last word, `_split` ends the command before the brace
+    if after.startswith(("{", "(")) or not all(HINT_WORD_RE.fullmatch(a) for a in args):
+        return ""
+    folder = _shell_folder(commands[0][0][1], powershell)
+    folder = folder.replace("\\", "/") if folder else ""
+    if not PLAIN_FOLDER_RE.fullmatch(folder) or not (Path(cwd) / folder).is_dir():
+        return ""
+    quoted = f'"{folder}"' if " " in folder else folder
+    candidate = " ".join(["git", "-C", quoted, *args])
+    if find_touches(candidate, cwd, powershell):
+        return ""
+    hint = (f"The {args[0]} passes without a click when it is its own command: `{candidate}` "
+            "(run the rest separately).")
+    return f"{hint} Leave out {HINT_DROPPED_ENV}." if assignments else hint
+
+
 def check(command: str, transcript_path: str | None, root: Path, cwd: Path | None,
           tool: str = "Bash") -> GuardDecision | None:
     """None when the command does not touch the default branch; otherwise allow or block."""
     line = " ".join(command.split())
     powershell = tool == "PowerShell"
+    started = time.monotonic()
     try:
         touches = find_touches(command, cwd, powershell)
+        scan_time = time.monotonic() - started
     except ScanTimeout:  # fail closed in the process: the hook timeout never decides
         return GuardDecision(True, REASON_TIMEOUT.format(line=line))
     except Exception as exc:  # fail closed only for text that names git or gh
@@ -1759,8 +1855,17 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
             if any(t.limit for t in touches):
                 return GuardDecision(True, REASON_LIMIT.format(line=line))
             if all(t.unread for t in touches):
-                return GuardDecision(True, REASON_SPLIT.format(line=line))
-            return GuardDecision(True, REASON_NO_CLICK.format(target=target, label=label, label_pl=label_pl, line=line))
+                reason = REASON_SPLIT.format(line=line)
+                cause = next((t.cause for t in touches if t.cause), "")
+                return GuardDecision(True, f"{reason} {cause}" if cause else reason)
+            reason = REASON_NO_CLICK.format(target=target, label=label, label_pl=label_pl, line=line)
+            hint = ""
+            if scan_time < HINT_MAX_SCAN_S and all(t.targets == ANY for t in touches):
+                try:
+                    hint = _moved_hint(command, cwd, powershell)
+                except Exception:  # only advice: the block and its message stay as they are
+                    hint = ""
+            return GuardDecision(True, f"{reason} {hint}" if hint else reason)
         shape = allowed_shape(command) if len(touches) == 1 else None
         if shape is None:
             return GuardDecision(True, REASON_SHAPE.format(line=line))
