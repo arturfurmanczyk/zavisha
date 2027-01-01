@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import subprocess
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from zavisha_core.approval import approve
 from zavisha_core.results import CheckStatus
 
 TODAY = date.today().isoformat()
+YESTERDAY = (date.today() - timedelta(days=1)).isoformat()
 OFFER = ("--slug", "demo", "--offer", "OFF-A")
 FIRM_FILE = "raw/offers/Example-Alfa-offer"   # a file name often holds the name of the firm; it is never printed
 
@@ -129,7 +130,7 @@ def test_a_document_of_the_same_day_joins_the_form(portal):
     refused = _import(portal, _form(portal, "raw/offers/again.xlsx", 46000), *OFFER, "--same-version", code=1)
     assert "form first" in refused
     letter = _letter(portal)
-    _import(portal, letter, *OFFER, "--same-version", "--received", "2027-01-01", code=1)
+    _import(portal, letter, *OFFER, "--same-version", "--received", YESTERDAY, code=1)
     output = _import(portal, letter, *OFFER, "--same-version", code=None)
     assert "version 1: the document is added" in output
     [version] = portal.offers().offers[0].versions
