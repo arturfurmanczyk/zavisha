@@ -111,6 +111,15 @@ def test_bh2_no_suggestion_and_the_block_stays(repo, command):
 
 
 # BH-2
+def test_bh2_the_length_limit_is_exactly_2000_characters(repo):
+    longest = "cd ../wt && git push origin work; echo ".ljust(2000, "x")
+    assert_suggests(longest, repo, "git -C ../wt push origin work")
+    d = run(longest + "x", repo)
+    assert d is not None and d.block and not d.allow
+    assert "passes without a click" not in d.reason
+
+
+# BH-2
 def test_bh2_no_suggestion_after_a_slow_scan(repo, monkeypatch):
     command = "cd ../wt && git push origin work"
     assert HINT_RE.search(run(command, repo).reason)
