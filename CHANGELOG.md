@@ -4,6 +4,20 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [1.31.9]
+
+A blocked command now says more about how to get through. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.9, `diagram` to 0.9.31, `prototype` to 0.4.23, `estimate` to 0.4.9, `legal` to 0.1.21 and `release` to 0.1.11. No `SKILL.md` changed, so no attestation digest changed, and no skill was evaluated again.
+
+### Changed
+
+- When a push or merge of a work branch is blocked because a `cd` or `Set-Location` stands before it, the message gives the `git -C <folder> ...` form, and only when the guard itself lets that form through.
+- The "could not be read safely" message says what stopped the reading: a word taken for a program name, a part that could not be parsed, or git fed through a pipe or heredoc.
+- The guard allows and blocks the same commands as before.
+
+### Fixed
+
+- A test of the market observations of `estimate` no longer depends on the date it runs on.
+
 ## [1.31.8]
 
 After the click on merge, a folder written as Git Bash writes it is understood. The zavisha, analyst, architect, publish and privacy plugins and the marketplace move to 1.31.8, `diagram` to 0.9.30, `prototype` to 0.4.22, `estimate` to 0.4.8, `legal` to 0.1.20 and `release` to 0.1.10. No `SKILL.md` changed, so no attestation digest changed, and no skill was evaluated again.
