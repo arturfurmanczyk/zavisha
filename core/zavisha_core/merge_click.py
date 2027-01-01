@@ -290,7 +290,7 @@ HINT_WORD_RE = re.compile(r"[A-Za-z0-9_./:-]+")
 HINT_DROPPED_ENV = "GIT_SSH_COMMAND"
 REDIRECT_BEFORE_RE = re.compile(r"[<>][&|]?\Z")  # the operators before a word that is the target of a redirect
 
-MERGE_OPTIONS = frozenset({"--no-ff","--ff-only", "--squash", "--no-edit"})
+MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
 PR_RE = re.compile(r"^(?:\d+|https://\S+/pull/\d+)$")
 PR_NUMBER_RE = re.compile(r"[0-9]+")
@@ -1786,7 +1786,9 @@ def _moved_hint(command: str, cwd: Path | None, powershell: bool) -> str:
             continue
         if words:
             commands.append((words, after))
-    if not commands or len(commands[0][0]) != 2 or commands[0][0][0].lower() not in HINT_CD_WORDS:
+    if not commands or len(commands[0][0]) != 2 or commands[0][0][0].lower() not in HINT_CD_WORDS \
+            or parts[0][1].strip() or commands[0][1] not in ("&&", ";"):
+        # in a subshell or a pipe, or before `||`, the `cd` does not set the folder of what follows
         return ""
     calls = []
     for words, after in commands[1:]:

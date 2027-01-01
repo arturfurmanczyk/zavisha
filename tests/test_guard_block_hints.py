@@ -52,6 +52,7 @@ def assert_suggests(command: str, repo: Path, expected: str, tool: str = "Bash",
 # BH-1
 @pytest.mark.parametrize("command,call,dropped", [
     ("cd {wt} && git push origin work", "push origin work", False),
+    ("cd {wt}\ngit push origin work", "push origin work", False),
     ("cd {wt} && git merge --ff-only other 2>&1 | tail -3; git status", "merge --ff-only other", False),
     ("cd {wt}; GIT_SSH_COMMAND=ssh git push origin work; git status", "push origin work", True),
     ("cd {wt}; GIT_SSH_COMMAND='ssh -i key' git push origin work", "push origin work", True),
@@ -95,6 +96,9 @@ def test_bh1_git_bash_drive_folder(repo):
     "cd {wt} && cd ../repo && git merge work", "cd {wt} && git status; pushd ../repo; git merge work",
     "cd {wt} && git push origin work && git push origin side",
     "cd {wt}-missing && git push origin work",
+    # the `cd` does not set the folder the push runs in
+    "(cd {wt} && git status); git push origin work", "cd {wt} | git push origin work",
+    "cd {wt} || git push origin work", "cd {wt} & git push origin work",
     "cd {wt} && FOO=1 git push", "cd {wt} && FOO=1 git push origin work",
     "cd {wt} && GIT_SSH_COMMAND=ssh FOO=1 git push origin work",
     "cd {wt} && git push origin work; echo $(date)",
