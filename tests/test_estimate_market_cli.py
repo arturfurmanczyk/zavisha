@@ -1,7 +1,7 @@
 """The commands `estimate.py market ...`, run as a process (MR-AC-3, 7, 10, 13)."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from test_estimate_cli import RATES, REPO, Project, _fill, _new, _replace
@@ -15,6 +15,8 @@ from zavisha_core.work_log_spec import log_path
 
 DEV, ANALYST = "SPEC-developer", "SPEC-analyst"
 FIGURES = ("190.11", "210.37", "260.55")  # publishers A, B and C
+# relative to today: the commands run on the real date and judge an observation by its age
+PUBLISHED = f"{date.today() - timedelta(days=180):%Y-%m}"
 
 
 @pytest.fixture
@@ -26,7 +28,7 @@ def project(tmp_path, monkeypatch) -> Project:
 def _add(project: Project, *flags: str, spec: str = DEV, code: int = 0, **changes: str | None) -> str:
     values = {"code": spec, "kind": "client-price", "typical": FIGURES[0], "per": "hour", "currency": "PLN",
               "amounts": "net", "country": "PL", "source_type": "report", "publisher": "Publisher A",
-              "url": "https://example.com/a", "published": "2026-06", "place": "table of rates", **changes}
+              "url": "https://example.com/a", "published": PUBLISHED, "place": "table of rates", **changes}
     args = [part for name, value in values.items() if value is not None
             for part in (f"--{name.replace('_', '-')}", value)]
     return project.run("market", "add", *args, *flags, code=code)
@@ -81,12 +83,12 @@ def test_the_list_shows_ranges_sources_remarks_and_what_does_not_count(project):
     output = project.run("market", "list")
     group = _line(output, "lowest")
     for text in (DEV, "client-price", "PLN net", "PL", "lowest 190.11", "typical 210.37", "highest 260.55",
-                 "mean 220.34", "3 publishers", "oldest 2026-06"):
+                 "mean 220.34", "3 publishers", f"oldest {PUBLISHED}"):
         assert text in group, group
     assert "no data" in _line(output, f"{ANALYST}, b2b")
     assert "no data" in _line(output, f"{ANALYST}, client-price")  # the shown kind has no source
     seen = _line(output, "MR-002:")
-    for text in ("Publisher B", "https://example.com/b", "typical 210.37 per hour", "report", "published 2026-06",
+    for text in ("Publisher B", "https://example.com/b", "typical 210.37 per hour", "report", f"published {PUBLISHED}",
                  "read ", "table of rates"):
         assert text in seen, seen
     assert "not counted: older than 36 months" in _line(output, "MR-004:")
