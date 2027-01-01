@@ -76,6 +76,8 @@ A click allows one such command; a local `git merge` may be followed by one `git
 10 minutes (both uses recorded in `.zavisha/state/merge-clicks.jsonl`); that push may name `HEAD:<target>` only
 while the target branch is checked out. Everything else that touches the default
 branch stays blocked, with a message to give the user the command to type. Every error blocks (fail closed).
+A push or merge blocked only because a `cd` stands before it gets the `git -C <folder>` form suggested, when the guard
+itself lets that form through (`_moved_hint`); the suggestion never changes the decision.
 
 Known gaps (text checks only): a helper script, a variable that holds the command (except through `iex`), an
 alias or pull setting defined outside the command (shell alias, git config file) or an editor/IDE action is
@@ -280,7 +282,15 @@ LISTING_FLAGS = frozenset({"-v", "-vv", "-a", "-r", "--all", "--remotes", "--ver
 # PowerShell stop-parsing: quotes after it are plain text, so `_split` would hide the next lines in a string
 STOP_PARSING_RE = re.compile("[-\u2013-\u2015]{2}%")
 
-MERGE_OPTIONS = frozenset({"--no-ff", "--ff-only", "--squash", "--no-edit"})
+# The suggestion of the `git -C` form (`_moved_hint`)
+HINT_MAX_LENGTH = 2000
+HINT_MAX_SCAN_S = 1.0  # the suggestion scans and asks git again: after a slow scan the hook could time out and not block
+HINT_CD_WORDS = frozenset({"cd", "set-location"})
+HINT_WORD_RE = re.compile(r"[A-Za-z0-9_./:-]+")
+HINT_DROPPED_ENV = "GIT_SSH_COMMAND"
+REDIRECT_BEFORE_RE = re.compile(r"[<>][&|]?\Z")  # the operators before a word that is the target of a redirect
+
+MERGE_OPTIONS = frozenset({"--no-ff","--ff-only", "--squash", "--no-edit"})
 GH_MERGE_OPTIONS = frozenset({"--merge", "--squash", "--rebase", "--delete-branch"})
 PR_RE = re.compile(r"^(?:\d+|https://\S+/pull/\d+)$")
 PR_NUMBER_RE = re.compile(r"[0-9]+")
@@ -1727,13 +1737,70 @@ def _words(targets: frozenset) -> tuple[str, str, str]:
     return t, f"Merge into {t}", f"Scal do {t}"
 
 
+def _moved_hint(command: str, cwd: Path | None, powershell: bool) -> str:
+    """One sentence with the `git -C <folder>` form of the only push or merge after a leading `cd <folder>`, or "" when
+    that form is not certain to mean the same or would be blocked too."""
+    if cwd is None or len(command) > HINT_MAX_LENGTH or any(x in command for x in ("<<", "$(", "`")) \
+            or not powershell and "\\" in command:
+        return ""
+    try:
+        # `_split` cuts words at commas and drops empty ones; `%` is allowed in no folder or word below, so a word
+        # that it would change gives no suggestion
+        parts = _split(re.sub(r"''|\"\"|,", "%", command), powershell)
+    except ParseError:
+        return ""
+    commands: list[tuple[list[str], str]] = []  # (words, operator after), without redirects
+    for words, before, after in parts:
+        if after.startswith((">", "<")) and words[-1].isdecimal() and re.search(rf"\s{words[-1]}[<>]", command):
+            words = words[:-1]  # the 2 of `2>&1`
+        if REDIRECT_BEFORE_RE.search(before):
+            if len(words) > 1:
+                return ""  # words after the target (`push origin >log work`) still belong to the command before it
+            continue
+        if words:
+            commands.append((words, after))
+    if not commands or len(commands[0][0]) != 2 or commands[0][0][0].lower() not in HINT_CD_WORDS:
+        return ""
+    calls = []
+    for words, after in commands[1:]:
+        at = next((k for k, w in enumerate(words) if not ASSIGNMENT_RE.match(w)), len(words))
+        call = words[at:]
+        if not call:
+            continue
+        if _base(call[0]) in CD_WORDS or CD_GLUED_RE.match(call[0]) or MOVES & {w.lower() for w in call}:
+            return ""
+        if call[0] == "git" and call[1:2] in (["push"], ["merge"]):
+            calls.append((words[:at], call[1:], after))
+    if len(calls) != 1:
+        return ""
+    assignments, args, after = calls[0]
+    if len(assignments) > 1 or any(a.partition("=")[0] != HINT_DROPPED_ENV for a in assignments):
+        return ""
+    # `wor{k,x}`: the shell builds the last word, `_split` ends the command before the brace
+    if after.startswith(("{", "(")) or not all(HINT_WORD_RE.fullmatch(a) for a in args):
+        return ""
+    folder = _shell_folder(commands[0][0][1], powershell)
+    folder = folder.replace("\\", "/") if folder else ""
+    if not PLAIN_FOLDER_RE.fullmatch(folder) or not (Path(cwd) / folder).is_dir():
+        return ""
+    quoted = f'"{folder}"' if " " in folder else folder
+    candidate = " ".join(["git", "-C", quoted, *args])
+    if find_touches(candidate, cwd, powershell):
+        return ""
+    hint = (f"The {args[0]} passes without a click when it is its own command: `{candidate}` "
+            "(run the rest separately).")
+    return f"{hint} Leave out {HINT_DROPPED_ENV}." if assignments else hint
+
+
 def check(command: str, transcript_path: str | None, root: Path, cwd: Path | None,
           tool: str = "Bash") -> GuardDecision | None:
     """None when the command does not touch the default branch; otherwise allow or block."""
     line = " ".join(command.split())
     powershell = tool == "PowerShell"
+    started = time.monotonic()
     try:
         touches = find_touches(command, cwd, powershell)
+        scan_time = time.monotonic() - started
     except ScanTimeout:  # fail closed in the process: the hook timeout never decides
         return GuardDecision(True, REASON_TIMEOUT.format(line=line))
     except Exception as exc:  # fail closed only for text that names git or gh
@@ -1760,7 +1827,14 @@ def check(command: str, transcript_path: str | None, root: Path, cwd: Path | Non
                 return GuardDecision(True, REASON_LIMIT.format(line=line))
             if all(t.unread for t in touches):
                 return GuardDecision(True, REASON_SPLIT.format(line=line))
-            return GuardDecision(True, REASON_NO_CLICK.format(target=target, label=label, label_pl=label_pl, line=line))
+            reason = REASON_NO_CLICK.format(target=target, label=label, label_pl=label_pl, line=line)
+            hint = ""
+            if scan_time < HINT_MAX_SCAN_S and all(t.targets == ANY for t in touches):
+                try:
+                    hint = _moved_hint(command, cwd, powershell)
+                except Exception:  # only advice: the block and its message stay as they are
+                    hint = ""
+            return GuardDecision(True, f"{reason} {hint}" if hint else reason)
         shape = allowed_shape(command) if len(touches) == 1 else None
         if shape is None:
             return GuardDecision(True, REASON_SHAPE.format(line=line))
